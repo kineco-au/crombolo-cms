@@ -235,6 +235,8 @@ export class UmbSectionMainViewElement extends UmbLitElement {
 		if (!((this._views?.length > 0 && this._dashboards?.length > 0) || this._views?.length > 1)) {
 			return nothing;
 		}
+		// Crombolo: a section whose views open from a tree of its own has no tabs for them.
+		if (this._views.some((view) => (view.meta as { noTab?: boolean }).noTab)) return nothing;
 		// Only show views if there are more than one view or if there are both dashboards and views
 		return html`
 			<uui-tab-group slot="navigation" id="views">
