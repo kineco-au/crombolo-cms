@@ -19,6 +19,10 @@ export class UmbPartialViewCodeEditorWorkspaceViewElement extends UmbLitElement 
 	@state()
 	private _isReadOnly = false;
 
+	/** Crombolo: a module holds no markup, so nothing here inserts into it. */
+	@state()
+	private _isModule?: boolean;
+
 	@query('umb-code-editor')
 	private _codeEditor?: UmbCodeEditorElement;
 
@@ -32,6 +36,10 @@ export class UmbPartialViewCodeEditorWorkspaceViewElement extends UmbLitElement 
 
 			this.observe(this.#workspaceContext?.content, (content) => {
 				this._content = content;
+			});
+
+			this.observe(this.#workspaceContext?.isModule, (isModule) => {
+				this._isModule = isModule;
 			});
 
 			this.observe(
@@ -65,21 +73,23 @@ export class UmbPartialViewCodeEditorWorkspaceViewElement extends UmbLitElement 
 	override render() {
 		return html`
 			<uui-box>
-				<div slot="header" id="code-editor-menu-container">
-					<umb-templating-insert-menu
-						@insert=${this.#insertSnippet}
-						?disabled=${this._isReadOnly}
-						hidePartialViews></umb-templating-insert-menu>
-					<uui-button
-						look="secondary"
-						id="query-builder-button"
-						label=${this.localize.term('template_queryBuilder')}
-						?disabled=${this._isReadOnly}
-						@click=${this.#openQueryBuilder}>
-						<uui-icon name="icon-wand"></uui-icon>
-						<umb-localize key="template_queryBuilder">Query builder</umb-localize>
-					</uui-button>
-				</div>
+				${this._isModule
+					? nothing
+					: html`<div slot="header" id="code-editor-menu-container">
+							<umb-templating-insert-menu
+								@insert=${this.#insertSnippet}
+								?disabled=${this._isReadOnly}
+								hidePartialViews></umb-templating-insert-menu>
+							<uui-button
+								look="secondary"
+								id="query-builder-button"
+								label=${this.localize.term('template_queryBuilder')}
+								?disabled=${this._isReadOnly}
+								@click=${this.#openQueryBuilder}>
+								<uui-icon name="icon-wand"></uui-icon>
+								<umb-localize key="template_queryBuilder">Query builder</umb-localize>
+							</uui-button>
+						</div>`}
 				${this.#renderCodeEditor()}
 			</uui-box>
 		`;
