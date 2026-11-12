@@ -20,12 +20,18 @@ export class UmbUserGroupWorkspaceAssignAccessElement extends UmbLitElement {
 		{ alias: 'documentBlueprintAccess', value: { rootAccess: false, startNodes: [] } },
 	];
 
+	// Crombolo (story 302): only an administrator changes what a group grants
+	@state()
+	private _readOnly = true;
+
 	constructor() {
 		super();
 
 		this.consumeContext(UMB_USER_GROUP_WORKSPACE_CONTEXT, (instance) => {
 			this.#workspaceContext = instance;
 			if (!instance) return;
+
+			this.observe(instance.readOnly, (value) => (this._readOnly = value ?? true), '_observeReadOnly');
 
 			this.observe(instance.sections, (value) => this.#setValue('sections', value ?? []), '_observeSections');
 
@@ -208,7 +214,8 @@ export class UmbUserGroupWorkspaceAssignAccessElement extends UmbLitElement {
 								label=${field.label}
 								description=${ifDefined(field.description)}
 								property-editor-ui-alias=${field.propertyEditorUiAlias}
-								.config=${field.config}>
+								.config=${field.config}
+								?readonly=${this._readOnly}>
 							</umb-property>
 						`,
 					)}

@@ -13,6 +13,10 @@ export class UmbSectionPickerPropertyEditorUIElement extends UmbLitElement imple
 	@property({ attribute: false })
 	public value: Array<string> = [];
 
+	/** Crombolo (story 302): shown but not changed where the group is read-only. */
+	@property({ type: Boolean, reflect: true })
+	readonly = false;
+
 	public set config(config: UmbPropertyEditorConfigCollection | undefined) {
 		if (!config) return;
 		const minMax = config.getValueByAlias<UmbNumberRangeValueType>('validationLimit');
@@ -30,7 +34,12 @@ export class UmbSectionPickerPropertyEditorUIElement extends UmbLitElement imple
 
 	override render() {
 		return html`
-			<umb-input-section .selection=${this.value} .min=${this._min} .max=${this._max} @change=${this.#onChange}>
+			<umb-input-section
+				.selection=${this.value}
+				.min=${this._min}
+				.max=${this._max}
+				?readonly=${this.readonly}
+				@change=${this.#onChange}>
 			</umb-input-section>
 		`;
 	}
