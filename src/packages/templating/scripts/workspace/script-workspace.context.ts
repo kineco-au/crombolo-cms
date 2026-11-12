@@ -17,6 +17,9 @@ import type { IRoutingInfo, PageComponent } from '@umbraco-cms/backoffice/router
 import { UmbServerFileRenameWorkspaceRedirectController } from '@umbraco-cms/backoffice/server-file-system';
 import { UMB_SETTINGS_SECTION_PATH } from '@umbraco-cms/backoffice/settings';
 import type { UmbEntityModel } from '@umbraco-cms/backoffice/entity';
+import { UMB_SERVER_CONTEXT } from '@umbraco-cms/backoffice/server';
+
+const PRODUCTION_MODE_READ_ONLY_RULE_UNIQUE = 'UMB_PRODUCTION_MODE';
 
 export class UmbScriptWorkspaceContext
 	extends UmbEntityNamedDetailWorkspaceContextBase<UmbScriptDetailModel, UmbScriptDetailRepository>
@@ -24,11 +27,22 @@ export class UmbScriptWorkspaceContext
 {
 	public readonly content = this._data.createObservablePartOfCurrent((data) => data?.content);
 
+	// Crombolo (story 337): read-only where the site keeps these files read-only, as templates are
+	#isProductionMode?: boolean;
+
 	constructor(host: UmbControllerHost) {
 		super(host, {
 			workspaceAlias: UMB_SCRIPT_WORKSPACE_ALIAS,
 			entityType: UMB_SCRIPT_ENTITY_TYPE,
 			detailRepositoryAlias: UMB_SCRIPT_DETAIL_REPOSITORY_ALIAS,
+		});
+
+		this.consumeContext(UMB_SERVER_CONTEXT, (context) => {
+			if (!context) return;
+			this.observe(context.isProductionMode, (isProductionMode) => {
+				this.#isProductionMode = isProductionMode;
+				this.#applyProductionModeReadOnly();
+			});
 		});
 
 		this.routes.setRoutes([
@@ -62,6 +76,20 @@ export class UmbScriptWorkspaceContext
 				},
 			},
 		]);
+	}
+
+	override resetState() {
+		super.resetState();
+		this.#applyProductionModeReadOnly();
+	}
+
+	#applyProductionModeReadOnly() {
+		// Read-only until we confirm it's NOT production mode (safe default).
+		if (this.#isProductionMode === false) {
+			this.readOnlyGuard.removeRule(PRODUCTION_MODE_READ_ONLY_RULE_UNIQUE);
+		} else {
+			this.readOnlyGuard.addRule({ unique: PRODUCTION_MODE_READ_ONLY_RULE_UNIQUE, permitted: true });
+		}
 	}
 
 	protected override _getNavigationParentItemPath(entity: UmbEntityModel | undefined): string | undefined {
