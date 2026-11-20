@@ -15,7 +15,7 @@ import {
 } from '@umbraco-cms/backoffice/workspace';
 import type { IRoutingInfo, PageComponent } from '@umbraco-cms/backoffice/router';
 import { UmbServerFileRenameWorkspaceRedirectController } from '@umbraco-cms/backoffice/server-file-system';
-import { UMB_SETTINGS_SECTION_PATH } from '@umbraco-cms/backoffice/settings';
+import { UMB_CODE_SECTION_PATH } from '@umbraco-cms/backoffice/settings';
 import type { UmbEntityModel } from '@umbraco-cms/backoffice/entity';
 import { UMB_SERVER_CONTEXT } from '@umbraco-cms/backoffice/server';
 
@@ -93,7 +93,7 @@ export class UmbScriptWorkspaceContext
 	}
 
 	protected override _getNavigationParentItemPath(entity: UmbEntityModel | undefined): string | undefined {
-		if (!entity?.unique) return UMB_SETTINGS_SECTION_PATH;
+		if (!entity?.unique) return UMB_CODE_SECTION_PATH;
 		if (entity.entityType === UMB_SCRIPT_FOLDER_ENTITY_TYPE) {
 			return UMB_EDIT_SCRIPT_FOLDER_WORKSPACE_PATH_PATTERN.generateAbsolute({ unique: entity.unique });
 		}

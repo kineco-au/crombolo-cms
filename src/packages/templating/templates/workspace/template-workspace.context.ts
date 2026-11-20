@@ -16,7 +16,7 @@ import { UmbObjectState } from '@umbraco-cms/backoffice/observable-api';
 import type { UmbControllerHost } from '@umbraco-cms/backoffice/controller-api';
 import type { IRoutingInfo, PageComponent } from '@umbraco-cms/backoffice/router';
 import type { UmbEntityModel } from '@umbraco-cms/backoffice/entity';
-import { UMB_SETTINGS_SECTION_PATH } from '@umbraco-cms/backoffice/settings';
+import { UMB_CODE_SECTION_PATH } from '@umbraco-cms/backoffice/settings';
 import { UMB_SERVER_CONTEXT } from '@umbraco-cms/backoffice/server';
 
 const PRODUCTION_MODE_READ_ONLY_RULE_UNIQUE = 'UMB_PRODUCTION_MODE';
@@ -82,7 +82,7 @@ export class UmbTemplateWorkspaceContext
 	}
 
 	protected override _getNavigationParentItemPath(entity: UmbEntityModel | undefined): string | undefined {
-		if (!entity?.unique) return UMB_SETTINGS_SECTION_PATH;
+		if (!entity?.unique) return UMB_CODE_SECTION_PATH;
 		return UMB_EDIT_TEMPLATE_WORKSPACE_PATH_PATTERN.generateAbsolute({ unique: entity.unique });
 	}
 
