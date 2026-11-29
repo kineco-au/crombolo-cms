@@ -1744,3 +1744,192 @@ describe(`an item already here as a change leaves it is held (${dialectUnderTest
     expect(await target.held([made.key])).toEqual([made.key])
   }, 60_000)
 })
+
+const LOGIN = '6b2f1f0e-3c1d-4a8e-9f00-000000000460'
+const DENIED = '6b2f1f0e-3c1d-4a8e-9f00-000000000461'
+
+/** Story 460: who may see Home, set with a sign-in and an error page, in a workspace if named. */
+async function protect(s: Site, groups: string[], workspace?: string, method = 'POST') {
+  const set = await s.send(
+    method,
+    `${V1}/document/${HOME}/public-access`,
+    {
+      memberUserNames: [],
+      memberGroupNames: groups,
+      loginDocument: { id: LOGIN },
+      errorDocument: { id: DENIED },
+    },
+    workspace ? { 'crombolo-workspace': workspace } : {},
+  )
+  return set.status
+}
+
+/** Story 460: the groups who may see Home, or null for none. */
+async function homeGroups(s: Site) {
+  const read = await s.send('GET', `${V1}/document/${HOME}/public-access`)
+  if (read.status === 404) return null
+  return ((await read.json()) as { groups: Array<{ name: string }> }).groups.map((g) => g.name)
+}
+
+/** Story 460: the sign-in and error pages, and the member groups, made straight on a site. */
+async function membersArea(s: Site, groups = ['Gold', 'Subscribers']) {
+  await s.page('Login', {}, { key: LOGIN })
+  await s.page('Denied', {}, { key: DENIED })
+  for (const name of groups)
+    expect((await s.send('POST', `${V1}/member-group`, { name })).status).toBe(201)
+}
+
+/** What a change bundle carries of a page's rule, before and after. */
+function accessCarried(bundle: Bytes, key: string) {
+  const json = untar(bundle.bytes as Uint8Array<ArrayBuffer>).get('change.json')
+  const change = JSON.parse(new TextDecoder().decode(json)) as {
+    pages: Array<{
+      key: string
+      before: { access?: unknown } | null
+      after: { access?: unknown } | null
+    }>
+  }
+  const page = change.pages.find((p) => p.key === key)
+  return { before: page?.before?.access, after: page?.after?.access }
+}
+
+describe(`who may see a page moves with its changes (${dialectUnderTest}, story 460)`, () => {
+  test('set straight in Shared, it is recorded as a change to the page', async () => {
+    const source = await site()
+    await membersArea(source)
+    expect(await protect(source, ['Gold'])).toBe(201)
+    const made = await newest(source)
+    expect(accessCarried(made.bundle, HOME)).toEqual({
+      before: null,
+      after: {
+        loginNode: LOGIN,
+        errorNode: DENIED,
+        memberGroups: ['Gold'],
+        memberUserNames: [],
+      },
+    })
+  }, 30_000)
+
+  test('a change carries the rule and pages it names; staged on a locked site it applies, and a visitor signed out gets the sign-in page', async () => {
+    const source = await site()
+    for (const name of ['Gold'])
+      expect((await source.send('POST', `${V1}/member-group`, { name })).status).toBe(201)
+    const work = await source.opened('Members only')
+    await source.page('Login', {}, { key: LOGIN, workspace: work.key })
+    await source.page('Denied', {}, { key: DENIED, workspace: work.key })
+    expect(await protect(source, ['Gold'], work.key)).toBe(201)
+    await source.merge(work.key)
+    const a = await newest(source)
+    expect(accessCarried(a.bundle, HOME).after).toMatchObject({ memberGroups: ['Gold'] })
+
+    const target = await siteBeside()
+    expect((await target.send('POST', `${V1}/member-group`, { name: 'Gold' })).status).toBe(201)
+    target.h.server.config.contentEditing = 'locked'
+    // Who may see a page is a page write, refused here as one.
+    expect(await protect(target, ['Gold'])).toBe(409)
+    const staged = await target.put(a.bundle, '?stage=true')
+    expect(staged.status, await staged.clone().text()).toBe(200)
+    const { workspace, notes } = (await staged.json()) as { workspace: string; notes?: unknown[] }
+    expect(notes).toBeUndefined()
+    await target.merge(workspace)
+    expect(await homeGroups(target)).toEqual(['Gold'])
+    const page = await target.h.server.fetch(new Request(`${ORIGIN}/`))
+    // The sign-in page answers in Home's place; staged here with the source's template key,
+    // which this site does not have, it renders as a page with none (story 403).
+    const body = await page.text()
+    expect(body).toContain("'Login'")
+    expect(body).not.toContain('Home')
+  }, 60_000)
+
+  test('a rule naming a sign-in page the target lacks is refused, naming it', async () => {
+    const source = await site()
+    await membersArea(source)
+    const work = await source.opened('Members only')
+    expect(await protect(source, ['Gold'], work.key)).toBe(201)
+    await source.merge(work.key)
+    const a = await newest(source)
+    const target = await siteBeside()
+    const checked = await target.put(a.bundle, '?check=true')
+    expect(checked.status).toBe(409)
+    const said = (await checked.json()) as { refused: boolean; conflicts: Array<{ says: string }> }
+    expect(said.refused).toBe(true)
+    expect(said.conflicts.map((c) => c.says).join(' ')).toContain(LOGIN)
+    expect((await target.put(a.bundle, '?stage=true')).status).toBe(409)
+    expect(await homeGroups(target)).toBeNull()
+  }, 60_000)
+
+  test('a group the target lacks is staged all the same, and said in the preview', async () => {
+    const source = await site()
+    await membersArea(source, ['Platinum'])
+    const work = await source.opened('Platinum')
+    expect(await protect(source, ['Platinum'], work.key)).toBe(201)
+    await source.merge(work.key)
+    const a = await newest(source)
+    const target = await siteBeside()
+    await membersArea(target, [])
+    const checked = await target.put(a.bundle, '?check=true')
+    expect(checked.status, await checked.clone().text()).toBe(200)
+    const said = (await checked.json()) as { notes?: Array<{ item: string; says: string }> }
+    expect(said.notes?.map((n) => n.item)).toEqual([HOME])
+    expect(said.notes?.[0]?.says).toContain('"Platinum"')
+    const staged = await target.put(a.bundle, '?stage=true')
+    const { workspace } = (await staged.json()) as { workspace: string }
+    const view = (await (await target.send('GET', `${WORKSPACES}/${workspace}/merge`)).json()) as {
+      notes?: Array<{ group: string }>
+    }
+    expect(view.notes?.map((n) => n.group)).toEqual(['Platinum'])
+    await target.merge(workspace)
+    expect(await homeGroups(target)).toEqual([])
+  }, 60_000)
+
+  test('a change that did not touch the rule leaves the target’s as it is', async () => {
+    const made = await madeThere((s, w) => s.edit(HOME, { title: 'Spring sale' }, w))
+    const target = await siteBeside()
+    await membersArea(target)
+    expect(await protect(target, ['Subscribers'])).toBe(201)
+    expect((await target.put(made.bundle)).status).toBe(200)
+    expect(await target.fieldValue(HOME, 'title')).toBe('Spring sale')
+    expect(await homeGroups(target)).toEqual(['Subscribers'])
+  }, 60_000)
+
+  test('a rule changed on both sites is locked in the staged workspace, sent back, and applied with nothing to settle', async () => {
+    const source = await site()
+    const target = await siteBeside()
+    await membersArea(source)
+    await membersArea(target)
+    const work = await source.opened('Gold only')
+    expect(await protect(source, ['Gold'], work.key)).toBe(201)
+    await source.merge(work.key)
+    const a = await newest(source)
+    expect(await protect(target, ['Subscribers'])).toBe(201)
+    const h = (await target.changes())[0] as { key: string }
+
+    const staged = await target.put(a.bundle, '?stage=true')
+    expect(staged.status).toBe(409)
+    const { workspace, conflicts } = (await staged.json()) as {
+      workspace: string
+      conflicts: Array<{ says: string }>
+    }
+    expect(conflicts.map((c) => c.says).join(' ')).toContain('who may see it was changed here')
+    // Locked where it is staged: nothing is settled there.
+    expect(await protect(target, ['Gold'], workspace, 'PUT')).toBe(409)
+    const report = (await (
+      await target.send('GET', `${WORKSPACES}/${workspace}/merge`)
+    ).json()) as { conflicts: Array<{ field: string; lastChange: { key: string } | null }> }
+    expect(report.conflicts.map((c) => [c.field, c.lastChange?.key])).toEqual([['@access', h.key]])
+
+    const back = await bytesOf(await target.send('POST', `${WORKSPACES}/${workspace}/send-back`))
+    expect(carried(back).includes).toEqual([h.key])
+    expect(accessCarried(back, HOME)).toMatchObject({
+      before: null,
+      after: { memberGroups: ['Subscribers'] },
+    })
+    const there = await stagedBack(source, back)
+    await answer(source, there, { '@access': 'theirs' })
+    await source.merge(there)
+    const s = await newest(source)
+    const { merged } = await promote(target, [a.bundle, s.bundle])
+    expect(merged.status, await merged.clone().text()).toBe(200)
+    expect(await homeGroups(target)).toEqual(['Gold'])
+  }, 90_000)
+})
