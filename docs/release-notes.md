@@ -16,6 +16,9 @@ point at `docs/stories/`.
   dev dependencies beyond what `crombolo init` writes travel in its template
   (`webDevDependencies` in `template.json`), and `init` adds them to the `web/package.json`
   it writes, so a site made from it builds as the demo does.
+- **An import says whether it moved the schema:** `installBundleContent`'s result carries
+  `schema: { before, after }`, the schema state as the import began and left it, so a host
+  restarts the nodes still serving the old schema only when the two differ (story 453).
 
 ### Fixes
 

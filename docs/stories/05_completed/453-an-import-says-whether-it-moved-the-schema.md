@@ -32,9 +32,23 @@ schema, and the site's back office answered on the new schema afterwards.
 
 ## Acceptance criteria
 
-- [ ] `ContentImportResult.schema` is `{ before, after }`, each the schema state as
+- [x] `ContentImportResult.schema` is `{ before, after }`, each the schema state as
       `currentSchemaState` reads it, around the import.
-- [ ] An import that changes a type answers `before` ≠ `after`; one that changes only
+- [x] An import that changes a type answers `before` ≠ `after`; one that changes only
       content answers them equal.
-- [ ] The field is optional, so a caller written against an earlier release is unchanged.
-- [ ] Documented with the import's result.
+- [x] The field is optional, so a caller written against an earlier release is unchanged.
+- [x] Documented with the import's result.
+
+## Implementation
+
+- `installBundleContent` (`packages/server/src/bundle-install.ts`) reads `currentSchemaState`
+  as the import begins and as it ends, around the import it wraps, and answers
+  `schema: { before, after }` (each a state id, or `null`), refused imports included.
+- `tests/import-reaches-nodes.test.ts`, *the schema an import moves*, on both dialects. It
+  failed on Postgres at first for the test's own reason: `bundleOf` built its bundles with
+  `crombolo site build` in a child process that inherited the run's Postgres URL, so the
+  build synced the bundle's schema into the database the import then ran against, and the
+  import found it already there. The build now has a SQLite database of its own.
+- Documented in [`content-transfer.md`](../../content-transfer.md) ("Whether it moved the
+  schema"); the release notes, under Unreleased.
+

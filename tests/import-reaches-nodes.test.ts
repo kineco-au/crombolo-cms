@@ -126,7 +126,7 @@ async function cluster() {
 }
 
 /** Runs the command line beside the nodes, in a process of its own. */
-function crombolo(cwd: string, args: string[]) {
+function crombolo(cwd: string, args: string[], env: Record<string, string> = {}) {
   const proc = Bun.spawnSync(['bun', BIN, ...args], {
     cwd,
     env: {
@@ -135,6 +135,7 @@ function crombolo(cwd: string, args: string[]) {
       CROMBOLO_COMPONENTS_DIR: join(cwd, 'components'),
       CROMBOLO_MEDIA_DIR: join(cwd, 'media'),
       CROMBOLO_SECRET_KEY: 'a-test-secret-key-that-is-long-enough-to-use',
+      ...env,
     },
     stdin: 'ignore',
   })
@@ -148,7 +149,8 @@ function bundleOf(files: Record<string, string>) {
   const source = temp('source')
   write(source, { ...STRUCTURE, 'components/page.tsx': view('The old view'), ...files })
   const out = join(temp('bundle'), 'bundle')
-  crombolo(source, ['site', 'build', source, '--out', out])
+  // A database of its own: on Postgres the run's database is the site the bundle goes into.
+  crombolo(source, ['site', 'build', source, '--out', out], { CROMBOLO_DB: 'sqlite' })
   return out
 }
 
@@ -271,6 +273,27 @@ describe(`a revert, and an import inside a node (${dialectUnderTest})`, () => {
       await until(async () => (await (await visit(node, '/')).text()).includes('The new view'))
       expect(await (await visit(node, '/new.txt')).text()).toBe('new\n')
     }
+  }, 60_000)
+})
+
+describe(`the schema an import moves (${dialectUnderTest})`, () => {
+  test('is said, so a host knows its running nodes are behind; a view alone moves none', async () => {
+    const { h } = await cluster()
+    const install = (files: Record<string, string>) =>
+      installBundleContent(h.server.db, h.server.config, {
+        installTemplates: true,
+        bundle: bundleOf(files),
+        backupTaken: true,
+        replaceFiles: true,
+      })
+    const viewOnly = await install({ 'components/page.tsx': view('A view') })
+    expect(viewOnly.schema?.before).toBeNumber()
+    expect(viewOnly.schema?.after).toBe(viewOnly.schema?.before as number)
+    const typed = await install({
+      'schema/content-types/moved.toml':
+        '[content-type]\nalias = "moved"\nname = "Moved"\nicon = "icon-document"\nallow-at-root = true\n',
+    })
+    expect(typed.schema?.after).not.toBe(typed.schema?.before as number)
   }, 60_000)
 })
 

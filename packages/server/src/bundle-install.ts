@@ -28,6 +28,7 @@ import { ObjectTypes } from '@crombolo/core'
 import {
   answersByNode,
   ChangeRepository,
+  currentSchemaState,
   type Db,
   DictionaryRepository,
   describeRefFailure,
@@ -614,6 +615,11 @@ export interface ContentImportResult {
   provenance?: ProvenanceResult
   /** Applied, but a person should know why: unsigned or untrusted, outside production (story 316). */
   signatureWarning?: string
+  /**
+   * The schema state current before the import and after it: where they differ, nodes
+   * running before it are behind the database and drain until they restart.
+   */
+  schema?: { before: number | null; after: number | null }
 }
 
 /**
@@ -685,6 +691,18 @@ class InstallRefused extends Error {
  * media files it placed.
  */
 export async function installBundleContent(
+  db: Db,
+  config: CromboloConfig,
+  input: ContentImportInput,
+  vouch?: Vouch,
+): Promise<ContentImportResult> {
+  const state = async () => (await currentSchemaState(db).catch(() => undefined))?.id ?? null
+  const before = await state()
+  const result = await installBundleContentAs(db, config, input, vouch)
+  return { ...result, schema: { before, after: await state() } }
+}
+
+async function installBundleContentAs(
   db: Db,
   config: CromboloConfig,
   input: ContentImportInput,

@@ -329,6 +329,7 @@ requests, only server-side and build-time front ends can call it.
 | `283` | Library folders travel with their elements | should | M | done | — |
 | `424` | A replace takes the file's schema whatever its version | should | M | done | 105 |
 | `427` | A site file carries the schema the site has | should | M | done | 104, 424 |
+| `453` | An import says whether it moved the schema | should | S | done | — |
 
 ### Epic L — Routing
 
@@ -606,3 +607,5 @@ it.
 | `447` | Shared answers the workspace routes | should | M | done | 379, 401, 408, 446 |
 | `451` | A workspace shared with user groups | should | M | done | 384, 386 |
 | `454` | Extensions in a workspace | should | XL | backlog | 311, 312, 323, 378, 384 |
+| `457` | A staged workspace is taken whole: a file two changes edit keeps its base | must | M | ready | 383, 421, 439 |
+| `458` | A staged change that conflicts goes back to where it was made | should | L | ready | 457 |

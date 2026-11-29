@@ -975,6 +975,14 @@ runs in three phases (`installBundleContent`):
    what they replace is kept under the run (`previous/`). Contents move rather than
    folders, since a site folder can be a mount point.
 
+**Whether it moved the schema** (story `453`). The result's `schema` is `{ before, after }`,
+the id of the current schema state (`currentSchemaState`) as the import began and as it
+left it, or `null` where there is none. They differ when the import changed a document,
+media or data type, and are equal when it changed only content or files: nodes running
+before an import that moved it serve the old schema until they take the new one, so a host
+can restart them when, and only when, the two differ. The field is optional; a refused
+import answers it too, with the two equal.
+
 A failure before the swap leaves the site's files untouched and deletes the media
 files it placed. A schema type the file names by a key this site has never had,
 for an alias it has, is that same type: the sync keeps the row's key and writes it
