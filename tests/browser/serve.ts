@@ -12,9 +12,22 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import { packageInRoot, prepareRoot, recordExtension } from '@crombolo/backoffice-host'
-import { DEFAULT_DATA_TYPES, UserGroupRepository } from '@crombolo/data'
-import { createServer, loadConfig, VERSION } from '@crombolo/server'
+import {
+  BUNDLE_SCHEMA_VERSION,
+  packageInRoot,
+  prepareRoot,
+  recordExtension,
+} from '@crombolo/backoffice-host'
+import { ContentTypeRepository, DEFAULT_DATA_TYPES, UserGroupRepository } from '@crombolo/data'
+import {
+  createServer,
+  extensionRootKey,
+  loadConfig,
+  localBundleAdmin,
+  type PackageInstaller,
+  VERSION,
+} from '@crombolo/server'
+import { packDirectory } from '../support/bundles.ts'
 import { signIn, V1 } from '../support/harness.ts'
 import { seedBlockProblem } from './blocks/seed.ts'
 import { writeBlockSite } from './blocks/site.ts'
@@ -22,6 +35,8 @@ import {
   BLOCK_ONLY_ELEMENT_TYPE,
   BROWSER_ADMIN,
   CLOSED_SITE_HOME,
+  EXTENSION_ROOT_CHILD,
+  EXTENSION_SITE_NAME,
   MEMBER_DIRECTORY,
   MEMBERS_CONTENT_SITE,
 } from './fixtures.ts'
@@ -545,12 +560,170 @@ const closedSite = await createServer(
 Bun.serve(closedSite.serveOptions)
 console.log(`its closed site on http://127.0.0.1:${port + 2} (site ${closedRoot})`)
 
+// Story 459: a fourth site, with an extension that owns /shop and a `web` node beside it;
+// extension-root.browser.ts. Installed as the CLI installs one: the Marketplace needs a
+// registry, which the suite has not got.
+const shopRoot = mkdtempSync(join(repo, 'output', 'browser-site-'))
+cpSync(join(repo, 'apps/site/schema'), join(shopRoot, 'schema'), { recursive: true })
+cpSync(join(repo, 'apps/site/components'), join(shopRoot, 'components'), { recursive: true })
+writeFileSync(join(shopRoot, 'package.json'), JSON.stringify({ name: 'shop-site', private: true }))
+writeFileSync(
+  join(shopRoot, 'schema', 'content-types', 'shop-root.toml'),
+  `[content-type]
+alias = "shopRoot"
+name = "Shop root"
+compositions = ["homePage"]
+allow-children = ["contentPage"]
+components = ["contentPage"]
+default-component = "contentPage"
+`,
+)
+const shopPackage = join(shopRoot, 'package-test-shop')
+mkdirSync(join(shopPackage, 'src', 'server'), { recursive: true })
+writeFileSync(
+  join(shopPackage, 'package.json'),
+  JSON.stringify({
+    name: 'test-shop',
+    version: '1.0.0',
+    type: 'module',
+    keywords: ['crombolo-extension'],
+    exports: { '.': './src/server/index.js' },
+    files: ['src'],
+    peerDependencies: { '@crombolo/crombolo': `^${VERSION}` },
+    crombolo: {
+      id: 'test-shop',
+      name: 'Shop',
+      bundleType: 'extension',
+      server: 'testShop',
+      schemaVersion: BUNDLE_SCHEMA_VERSION,
+      migrations: 'compatible',
+      root: { path: '/shop', type: 'shopRoot' },
+      permissions: {
+        'routes.public': 'Answers under /shop',
+        'data.tables': 'Keeps what visitors send',
+      },
+    },
+  }),
+)
+writeFileSync(
+  join(shopPackage, 'src', 'server', 'index.js'),
+  `import { defineBundleTables, route } from '@crombolo/extension'
+
+export function testShop() {
+  return {
+    id: 'test-shop',
+    section: 'content',
+    capabilities: [],
+    tables: defineBundleTables('test-shop', [
+      { name: 'entries', release: '1.0.0', up: (s) => s.createTable('entry', { id: s.uuid().primaryKey(), text: s.text() }) },
+    ]),
+    routes: [
+      route('/shop/entries', {
+        GET: async (_r, { bundle }) => Response.json((await bundle.database.selectFrom('entry').select('text').execute()).map((row) => row.text)),
+        POST: async (request, { bundle }) => {
+          await bundle.database.insertInto('entry').values({ id: crypto.randomUUID(), text: await request.text() }).execute()
+          return Response.json({ ok: true })
+        },
+      }),
+    ],
+  }
+}
+`,
+)
+const shopTarball = join(shopRoot, 'test-shop-1.0.0.tgz')
+writeFileSync(shopTarball, packDirectory(shopPackage))
+const shopConfig = (role?: 'web') =>
+  loadConfig(
+    {
+      port: role ? port + 4 : port + 3,
+      ...(role ? { role } : {}),
+      siteName: EXTENSION_SITE_NAME,
+      sqliteFile: join(shopRoot, 'site.sqlite'),
+      schemaDir: join(shopRoot, 'schema'),
+      componentsDir: join(shopRoot, 'components'),
+      mediaDir: join(shopRoot, 'media'),
+      adminLogin: BROWSER_ADMIN.login,
+      adminPassword: BROWSER_ADMIN.password,
+      development: true,
+      immutableAssets: true,
+      workspaces: true,
+      // Plain http at 127.0.0.1, where a request outside the page won't send a Secure cookie.
+      secureCookies: false,
+    },
+    shopRoot,
+  )
+{
+  // First boot makes the database and a published Home for the root to go under.
+  const first = await createServer(shopConfig())
+  const admin = await signIn(first, {
+    username: BROWSER_ADMIN.login,
+    password: BROWSER_ADMIN.password,
+  })
+  const types = await admin.json<{ items: Array<{ id: string; name: string }> }>(
+    `${V1}/document-type/allowed-at-root?skip=0&take=10`,
+  )
+  const homeType = types.items.find((t) => t.name === 'Home Page') as { id: string }
+  const made = await admin.post(`${V1}/document`, {
+    documentType: { id: homeType.id },
+    template: null,
+    parent: null,
+    values: [{ alias: 'title', culture: null, segment: null, value: 'Home' }],
+    variants: [{ culture: null, segment: null, name: 'Home' }],
+  })
+  const home = made.headers.get('umb-generated-resource')
+  const shown = await admin.put(`${V1}/document/${home}/publish`, { publishSchedules: [] })
+  if (made.status !== 201 || shown.status !== 200)
+    throw new Error(`The shop site's home page was not published: ${await shown.text()}`)
+
+  // What `bun add` does in the extension's root: the package lands in its node_modules.
+  const install: PackageInstaller = async (action, specifier, where) => {
+    const json = JSON.parse(await Bun.file(join(where, 'package.json')).text())
+    json.dependencies ??= {}
+    if (action === 'add') {
+      cpSync(shopPackage, join(where, 'node_modules', 'test-shop'), { recursive: true })
+      json.dependencies['test-shop'] = specifier
+    }
+    writeFileSync(join(where, 'package.json'), JSON.stringify(json))
+    return { ok: true, output: '' }
+  }
+  const bundles = await localBundleAdmin(first.db, first.config, { install })
+  const installed = await bundles.install(
+    { id: null, name: 'browser suite', email: null, isAdmin: true, source: 'cli' },
+    { name: shopTarball, file: true, grant: ['routes.public', 'data.tables'] },
+  )
+  if (!installed.ok) throw new Error(`The shop extension did not install: ${installed.message}`)
+
+  // A page under its root, so removing it says how many go with it.
+  const childType = (await new ContentTypeRepository(first.db).byAlias('contentPage'))?.key
+  const child = await admin.post(`${V1}/document`, {
+    documentType: { id: childType },
+    template: null,
+    parent: { id: extensionRootKey('test-shop') },
+    values: [{ alias: 'title', culture: null, segment: null, value: EXTENSION_ROOT_CHILD }],
+    variants: [{ culture: null, segment: null, name: EXTENSION_ROOT_CHILD }],
+  })
+  if (child.status !== 201)
+    throw new Error(`The page under the shop's root was not made: ${await child.text()}`)
+  await first.close()
+}
+// Booted again on the same file, so the extension it granted starts.
+const shopSite = await createServer(shopConfig())
+Bun.serve(shopSite.serveOptions)
+console.log(`its extension site on http://127.0.0.1:${port + 3} (site ${shopRoot})`)
+// A node serving the site alone, on the same database, once the first has migrated it.
+const shopWeb = await createServer(shopConfig('web'))
+Bun.serve(shopWeb.serveOptions)
+console.log(`its web node on http://127.0.0.1:${port + 4}`)
+
 const stop = async () => {
+  await shopWeb.close()
+  await shopSite.close()
   await closedSite.close()
   await contentSite.close()
   await server.close()
   rmSync(contentRoot, { recursive: true, force: true })
   rmSync(closedRoot, { recursive: true, force: true })
+  rmSync(shopRoot, { recursive: true, force: true })
   rmSync(root, { recursive: true, force: true })
   process.exit(0)
 }

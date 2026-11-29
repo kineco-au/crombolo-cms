@@ -457,10 +457,13 @@ export async function ownerOfItem(db: Db, key: string): Promise<OwnerAnswer | un
   }
 }
 
-/** `GET …/crombolo/api/extensions/owner/{key}`: the owner, or 404 for an item no extension owns. */
+/**
+ * `GET …/crombolo/api/extensions/owner/{key}`: the owner, or `null` for an item no extension
+ * owns. Not a 404: the back office asks for every item it opens, and the site's own are most.
+ */
 export async function answerOwner(db: Db, key: string): Promise<Response> {
   const answer = await ownerOfItem(db, key).catch(() => undefined)
-  return answer ? Response.json(answer) : new Response('Not Found', { status: 404 })
+  return Response.json(answer ?? null)
 }
 
 /** The response headers that name an item's owner to a tool reading it. */

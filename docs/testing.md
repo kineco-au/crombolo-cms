@@ -629,7 +629,11 @@ property for every built-in data type, and a view that renders a crop of its
 image picker. The suite shares that one site, so every test names what it
 creates uniquely. Beside it, `serve.ts` boots a second site at `127.0.0.1` on the next
 port, whose members the first holds (story 444, `members-elsewhere.browser.ts`): a
-different host, so the two sites' sign-in cookies stay apart.
+different host, so the two sites' sign-in cookies stay apart. A fourth, at `127.0.0.1` three ports
+on, has an extension installed with a root at `/shop` and a `web` node on the same
+database one port further (story 459, `extension-root.browser.ts`). The suite has no
+npm registry, so `serve.ts` installs it before the session as the CLI does, from a
+packed file.
 
 | Spec                          | What it drives                                                                                                                                                                                                                                                                                                                                          |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -647,6 +651,7 @@ different host, so the two sites' sign-in cookies stay apart.
 | `blocks/single-block.browser.ts` | story 456: a Single Block's one block added, filled, saved, published and rendered, no second offered |
 | `blocks/rich-text-blocks.browser.ts` | story 456: a block inserted in rich text from the toolbar, deleted and brought back by the editor's undo, saved, published and rendered |
 | `blocks/variant-blocks.browser.ts` | story 456: a block that varies by culture edited in English and Danish, published in each, each rendered with its own text under its path-prefix hostname |
+| `extension-root.browser.ts` | story 459: an extension's root listed in Installed and under Home with its owner line; its Title changed in a workspace and merged into Shared; a write to its public route read back from the `web` node; removed in Installed, the dialog naming its root and the page under it, and the root restored from the recycle bin |
 
 ### In the pipeline
 

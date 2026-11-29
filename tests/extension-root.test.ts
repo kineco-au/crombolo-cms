@@ -505,7 +505,7 @@ describe(`an extension's root (${dialectUnderTest})`, () => {
       'This type belongs to the extension Shop. Any changes here are lost if the extension is reinstalled or upgraded.',
     )
     const homeKey = '5a0b6f3e-4c1d-4e2a-9b7c-0d1e2f3a4c01'
-    expect((await owner(homeKey)).status).toBe(404)
+    expect(await (await owner(homeKey)).json()).toBeNull()
     // The Management API's answer says so too.
     const read = await h.call(`${V1}/document/${CATALOGUE}`)
     expect(read.headers.get('crombolo-owned-by')).toBe('acme-shop')
@@ -516,7 +516,7 @@ describe(`an extension's root (${dialectUnderTest})`, () => {
   }, 120_000)
 
   test('removing it bins the root and its pages; its types wait until the bin is empty', async () => {
-    const { h, db, root, admin, install } = await site({ pages: home })
+    const { h, db, root, type, admin, install } = await site({ pages: home })
     expect((await install(SHOP)).ok).toBe(true)
     const key = extensionRootKey('@acme/shop')
     const listed = (await admin.installed()).items.find((item) => item.id === 'acme-shop')
@@ -532,15 +532,30 @@ describe(`an extension's root (${dialectUnderTest})`, () => {
     for (const page of [key, CATALOGUE, WIDGET])
       expect((await nodeOf(db, page))?.trashed).toBe(true)
     // Nothing guards it now, and nothing names it.
-    expect((await h.call(`${BACKOFFICE}/crombolo/api/extensions/owner/${CATALOGUE}`)).status).toBe(
-      404,
-    )
+    const unowned = await h.call(`${BACKOFFICE}/crombolo/api/extensions/owner/${CATALOGUE}`)
+    expect(unowned.status).toBe(200)
+    expect(await unowned.json()).toBeNull()
     const product = join(root, 'schema', 'content-types', 'product.toml')
     expect(existsSync(product)).toBe(true)
     expect(await new ContentTypeRepository(db).byAlias('product')).toBeDefined()
 
     // A restore works while its types are there.
     expect((await h.put(`${V1}/recycle-bin/document/${key}/restore`, {})).status).toBe(200)
+    expect((await nodeOf(db, key))?.trashed).toBe(false)
+    expect((await h.put(`${V1}/document/${key}/move-to-recycle-bin`, {})).status).toBe(200)
+    // Back where it was, named as the back office's Restore names it, though Home's type
+    // does not allow it; anywhere else the type's rules still hold.
+    const other = '5a0b6f3e-4c1d-4e2a-9b7c-0d1e2f3a4c09'
+    await (await documents(db)).createAndPublish(draft(other, type, null, 'Other'), null)
+    const elsewhere = await h.put(`${V1}/recycle-bin/document/${key}/restore`, {
+      target: { id: other },
+    })
+    expect(elsewhere.status).toBe(400)
+    expect(await elsewhere.text()).toContain('Shop root')
+    const back = await h.put(`${V1}/recycle-bin/document/${key}/restore`, {
+      target: { id: '5a0b6f3e-4c1d-4e2a-9b7c-0d1e2f3a4c01' },
+    })
+    expect(back.status, await back.clone().text()).toBe(200)
     expect((await nodeOf(db, key))?.trashed).toBe(false)
     expect((await h.put(`${V1}/document/${key}/move-to-recycle-bin`, {})).status).toBe(200)
 

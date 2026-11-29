@@ -38,6 +38,17 @@ export const CLOSED_SITE_URL = `http://127.0.0.1:${Number(process.env.CROMBOLO_B
 /** The closed site's published home page, which `serve.ts` makes. */
 export const CLOSED_SITE_HOME = 'Closed home'
 
+/**
+ * Story 459: a fourth site `serve.ts` boots, with an extension that owns /shop, its
+ * cookies kept apart by its own site name; and a `web` node on the same database.
+ */
+export const EXTENSION_SITE_URL = `http://127.0.0.1:${Number(process.env.CROMBOLO_BROWSER_PORT ?? 3210) + 3}`
+export const EXTENSION_WEB_URL = `http://127.0.0.1:${Number(process.env.CROMBOLO_BROWSER_PORT ?? 3210) + 4}`
+export const EXTENSION_SITE_NAME = 'Shop'
+
+/** The page `serve.ts` makes under the extension's root. */
+export const EXTENSION_ROOT_CHILD = 'Delivery'
+
 /** An element type `serve.ts` writes with no library flag, for the workspace hint. */
 export const BLOCK_ONLY_ELEMENT_TYPE = '7c4b1f0e-2a5d-4e8b-9f31-6d2c8a0b5e17'
 
