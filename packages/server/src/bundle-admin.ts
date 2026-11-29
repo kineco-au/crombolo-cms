@@ -42,10 +42,13 @@ import { siteLayouts } from './components.ts'
 import type { CromboloConfig } from './config.ts'
 import {
   extensionInstallProblem,
+  placeRootAlone,
   type RootSummary,
   removeExtensionItems,
   rootSummary,
   shippedPagesIn,
+  type UpgradeChanges,
+  upgradeChanges,
 } from './extension-root.ts'
 import { grantRefusal } from './grant-policy.ts'
 import {
@@ -135,6 +138,11 @@ export interface BundleAdmin {
   /** What installing a version would bring, with nothing installed. */
   inspect: Marketplace['inspect']
   install(actor: BundleActor, request: InstallRequest): Promise<InstallOutcome>
+  /**
+   * What upgrading an installed extension replaces that this site changed since its
+   * install (story 459), read before it runs; undefined when none is installed by that name.
+   */
+  upgradePreview(name: string): Promise<UpgradeChanges | undefined>
   /**
    * Removes an extension (story 328): stops it, forgets its grant and settings,
    * deletes its root, its build and its line, and keeps its data unless
@@ -309,6 +317,12 @@ export function createBundleAdmin(options: {
 
   return {
     inspect: (name, version) => marketplace.inspect(name, version),
+
+    async upgradePreview(name) {
+      const pkg = find(name)
+      if (pkg?.bundleType !== 'extension') return undefined
+      return upgradeChanges(db, config, pkg)
+    },
 
     async installed() {
       return {
@@ -681,6 +695,7 @@ export async function localBundleAdmin(
     applyContentOnInstall: true,
     installProblem: (pkg) =>
       extensionInstallProblem(db, config, pkg, shippedPagesIn(pkg.contentDir)),
+    placeRoot: (pkg) => placeRootAlone(db, config, pkg),
     contentApplied: async (packageName) =>
       (await new TransferRunRepository(db).appliedForPackage(packageName))?.packageVersion ?? null,
     applyContent: async (packageName) => {

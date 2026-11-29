@@ -6,7 +6,15 @@
  * removing it sends the root to the recycle bin, its types waiting there with it.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { route } from '@crombolo/common'
 import {
@@ -25,6 +33,7 @@ import {
   pageWarning,
   rootRemovalLine,
   routeAnswers,
+  syncSchemaDirectory,
   typeWarning,
   VERSION,
 } from '@crombolo/server'
@@ -56,6 +65,25 @@ alias = "product"
 name = "Product"
 allow-at-root = true
 allow-children = ["product"]
+
+[[property]]
+alias = "blurb"
+name = "Blurb"
+type = "textstring"
+`
+/** The next version's: a field more. */
+const PRODUCT_V2_TOML = `${PRODUCT_TOML}
+[[property]]
+alias = "price"
+name = "Price"
+type = "textstring"
+`
+/** The site's own change to it: a field it added. */
+const PRODUCT_HERE_TOML = `${PRODUCT_TOML}
+[[property]]
+alias = "extra"
+name = "Extra"
+type = "textstring"
 `
 const SCHEMA: BundleFile[] = [
   { path: 'schema/content-types/shop-root.toml', text: SHOP_ROOT_TOML },
@@ -101,14 +129,22 @@ const documents = async (db: Db) => {
   })
 }
 
-const draft = (key: string, typeKey: string, parentKey: string | null, name: string) => ({
+const draft = (
+  key: string,
+  typeKey: string,
+  parentKey: string | null,
+  name: string,
+  values: { alias: string; culture: null; segment: null; value: unknown }[] = [],
+) => ({
   key,
   contentTypeKey: typeKey,
   componentKey: null,
   parentKey,
-  values: [],
+  values,
   variants: [{ culture: null, segment: null, name }],
 })
+
+const blurb = (value: string) => [{ alias: 'blurb', culture: null, segment: null, value }]
 
 /** The payload a source site exports: Catalogue with Widget under it, and the types. */
 let payload: BundleFile[] = []
@@ -129,8 +165,8 @@ beforeAll(async () => {
   const db = source.server.db
   const type = (await new ContentTypeRepository(db).byAlias('product'))?.key as string
   const repo = await documents(db)
-  await repo.createAndPublish(draft(CATALOGUE, type, null, 'Catalogue'), null)
-  await repo.createAndPublish(draft(WIDGET, type, CATALOGUE, 'Widget'), null)
+  await repo.createAndPublish(draft(CATALOGUE, type, null, 'Catalogue', blurb('All of it')), null)
+  await repo.createAndPublish(draft(WIDGET, type, CATALOGUE, 'Widget', blurb('A widget')), null)
   const node = await new NodeRepository(db).byKey(CATALOGUE)
   const { set } = await exportBundle(db, {
     roots: node ? [node] : [],
@@ -152,6 +188,11 @@ interface Fixture {
   label: string
   root?: { path: string; type: string }
   pages?: boolean
+  version?: string
+  /** The schema it ships, in place of the first version's. */
+  schema?: BundleFile[]
+  /** No content at all: a server half, and its root. */
+  serverOnly?: boolean
 }
 
 const SHOP: Fixture = {
@@ -163,31 +204,72 @@ const SHOP: Fixture = {
 
 /** The package directory and its packed file. */
 function packageFor(fixture: Fixture): { dir: string; file: string } {
+  const version = fixture.version ?? '1.0.0'
+  if (fixture.serverOnly) return serverOnlyPackage(fixture, version)
   const info: BundlePackageInfo = {
     name: fixture.name,
-    version: '1.0.0',
+    version,
     id: fixture.id,
     label: fixture.label,
     peerRange: `^${VERSION}`,
     bundleType: 'extension',
     ...(fixture.root ? { root: fixture.root } : {}),
   }
+  const shipped = fixture.schema
+    ? [...payload.filter((file) => !file.path.startsWith('schema/')), ...fixture.schema]
+    : payload
   const files =
-    fixture.pages === false ? payload.filter((file) => !file.path.startsWith('nodes/')) : payload
+    fixture.pages === false ? shipped.filter((file) => !file.path.startsWith('nodes/')) : shipped
   const dir = temp(`package-${fixture.id}`)
   for (const file of writeBundlePackage(files, info)) {
     const target = join(dir, file.path)
     mkdirSync(join(target, '..'), { recursive: true })
     writeFileSync(target, file.bytes ?? (file.text as string))
   }
-  const file = join(temp('download'), `${fixture.id}-1.0.0.tgz`)
+  const file = join(temp('download'), `${fixture.id}-${version}.tgz`)
+  writeFileSync(file, packDirectory(dir))
+  return { dir, file }
+}
+
+/** A package with a server half and a root, and no content. */
+function serverOnlyPackage(fixture: Fixture, version: string): { dir: string; file: string } {
+  const dir = temp(`package-${fixture.id}`)
+  mkdirSync(join(dir, 'src', 'server'), { recursive: true })
+  writeFileSync(join(dir, 'src', 'server', 'index.ts'), 'export default () => ({})\n')
+  writeFileSync(
+    join(dir, 'package.json'),
+    JSON.stringify({
+      name: fixture.name,
+      version,
+      keywords: ['crombolo-extension'],
+      exports: { '.': './src/server/index.ts' },
+      files: ['src'],
+      peerDependencies: { '@crombolo/crombolo': `^${VERSION}` },
+      crombolo: {
+        id: fixture.id,
+        name: fixture.label,
+        bundleType: 'extension',
+        server: 'default',
+        schemaVersion: 6,
+        permissions: {},
+        ...(fixture.root ? { root: fixture.root } : {}),
+      },
+    }),
+  )
+  const file = join(temp('download'), `${fixture.id}-${version}.tgz`)
   writeFileSync(file, packDirectory(dir))
   return { dir, file }
 }
 
 /** A site with a page type, and whatever pages `pages` makes, before anything is installed. */
 async function site(
-  options: { routes?: unknown[]; pages?: (db: Db, type: string) => Promise<unknown> } = {},
+  options: {
+    routes?: unknown[]
+    pages?: (db: Db, type: string) => Promise<unknown>
+    /** A site that takes its content only by a change (story 388). */
+    locked?: boolean
+    workspaces?: boolean
+  } = {},
 ) {
   const root = temp('extension-root-site')
   mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
@@ -203,6 +285,8 @@ async function site(
       // An install's content run backs Postgres up first: here a dump that does nothing.
       ...(dialectUnderTest === 'postgres' ? { pgDump: 'true' } : {}),
       ...(options.routes ? { routes: options.routes as never } : {}),
+      ...(options.locked ? { contentEditing: 'locked' as const } : {}),
+      ...(options.workspaces ? { workspaces: true } : {}),
     },
   })
   open.push(h)
@@ -476,6 +560,217 @@ describe(`an extension's root (${dialectUnderTest})`, () => {
     const again = await install(SHOP)
     expect(again.ok, again.message).toBe(true)
     expect((await nodeOf(db, extensionRootKey('@acme/shop')))?.trashed).toBe(false)
+  }, 120_000)
+})
+
+const SHOP_V2: Fixture = {
+  ...SHOP,
+  version: '2.0.0',
+  schema: [
+    { path: 'schema/content-types/shop-root.toml', text: SHOP_ROOT_TOML },
+    { path: 'schema/content-types/product.toml', text: PRODUCT_V2_TOML },
+  ],
+}
+
+/** A page's value as the Management API reads it. */
+const fieldOf = async (h: Harness, key: string, alias: string, workspace?: string) =>
+  (
+    await h.json<{ values: { alias: string; value: unknown }[] }>(`${V1}/document/${key}`, {
+      headers: workspace ? { 'crombolo-workspace': workspace } : {},
+    })
+  ).values.find((value) => value.alias === alias)?.value
+
+/** A page's value as it stands in the database, past the server's caches. */
+const storedField = async (db: Db, key: string, alias: string) =>
+  (await (await documents(db)).byKey(key))?.values.find((value) => value.alias === alias)?.value
+
+/** Saves a page's blurb through the Management API, as an editor does. */
+async function editBlurb(h: Harness, key: string, value: string) {
+  const read = await h.json<{ values: { alias: string }[]; variants: { name: string }[] }>(
+    `${V1}/document/${key}`,
+  )
+  const saved = await h.put(`${V1}/document/${key}`, {
+    template: null,
+    values: [{ alias: 'blurb', culture: null, segment: null, value }],
+    variants: read.variants.map((variant) => ({
+      culture: null,
+      segment: null,
+      name: variant.name,
+    })),
+  })
+  expect(saved.status, await saved.clone().text()).toBe(200)
+}
+
+/** The site's own change to a type the extension ships: a field added, synced in. */
+async function addFieldHere(h: Harness, root: string) {
+  writeFileSync(join(root, 'schema', 'content-types', 'product.toml'), PRODUCT_HERE_TOML)
+  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.1.0"\n')
+  const report = await syncSchemaDirectory(h.server.db, h.server.config, {
+    nodeId: h.server.config.nodeId,
+    revision: h.server.config.schemaRevision,
+  })
+  expect(report.action, report.reason).toBe('applied')
+}
+
+describe(`an extension's upgrade (${dialectUnderTest})`, () => {
+  test('names what the site changed since install, then replaces it with the new version', async () => {
+    const { h, db, root, admin, install } = await site({ pages: home })
+    expect((await install(SHOP)).ok).toBe(true)
+    expect((await admin.upgradePreview('@acme/shop'))?.lines).toEqual([
+      'Nothing Shop ships has been changed here since it was installed.',
+    ])
+    await editBlurb(h, WIDGET, 'Edited here')
+    await addFieldHere(h, root)
+    const preview = await admin.upgradePreview('@acme/shop')
+    expect(preview?.pages).toEqual([{ key: WIDGET, name: 'Widget' }])
+    expect(preview?.types.map((type) => `${type.kind} ${type.alias}`)).toEqual([
+      'content-type product',
+    ])
+    expect(preview?.fields).toEqual([{ type: 'product', alias: 'extra' }])
+    expect(preview?.lines).toEqual([
+      'The page "Widget" was changed here since Shop was installed: the upgrade replaces it with the new version\'s.',
+      'The content type "product" was changed here since Shop was installed: the upgrade replaces it with the new version\'s.',
+      'The field "extra" this site added to "product" goes with the upgrade, and its values with it.',
+    ])
+    // Read only: nothing has changed.
+    expect(await fieldOf(h, WIDGET, 'blurb')).toBe('Edited here')
+    // The same answer for the back office, and 404 for nothing installed.
+    const asked = await h.call(
+      `${BACKOFFICE}/crombolo/api/extensions/installed/${encodeURIComponent('@acme/shop')}/upgrade`,
+    )
+    expect(((await asked.json()) as { lines: string[] }).lines).toEqual(preview?.lines as string[])
+    expect(
+      (await h.call(`${BACKOFFICE}/crombolo/api/extensions/installed/nothing/upgrade`)).status,
+    ).toBe(404)
+
+    const upgraded = await install(SHOP_V2)
+    expect(upgraded.ok, upgraded.message).toBe(true)
+    expect(upgraded.content?.applied, upgraded.content?.message).toBe(true)
+    expect(await storedField(db, WIDGET, 'blurb')).toBe('A widget')
+    expect(await storedField(db, CATALOGUE, 'blurb')).toBe('All of it')
+    const product = await new ContentTypeRepository(db).byAlias('product')
+    const fields = (product?.properties ?? []).map((property) => property.alias)
+    expect(fields).toContain('price')
+    expect(fields).not.toContain('extra')
+    expect(readFileSync(join(root, 'schema', 'content-types', 'product.toml'), 'utf8')).toContain(
+      'alias = "price"',
+    )
+    // Nothing else of the site's is touched: Home, and the root's place.
+    expect((await nodeOf(db, '5a0b6f3e-4c1d-4e2a-9b7c-0d1e2f3a4c01'))?.trashed).toBe(false)
+    expect((await nodeOf(db, CATALOGUE))?.parentId).toBe(
+      (await nodeOf(db, extensionRootKey('@acme/shop')))?.id as number,
+    )
+    expect((await admin.upgradePreview('@acme/shop'))?.lines).toEqual([
+      'Nothing Shop ships has been changed here since it was installed.',
+    ])
+  }, 180_000)
+})
+
+describe(`an extension on a locked site (${dialectUnderTest}, story 388)`, () => {
+  test('install, upgrade and remove make their own content changes there, and nothing else', async () => {
+    const { h, db, admin, install } = await site({ pages: home, locked: true })
+    const key = extensionRootKey('@acme/shop')
+    const installed = await install(SHOP)
+    expect(installed.ok, installed.message).toBe(true)
+    expect(installed.content?.applied, installed.content?.message).toBe(true)
+    expect((await nodeOf(db, key))?.trashed).toBe(false)
+    expect((await nodeOf(db, WIDGET))?.parentId).toBe((await nodeOf(db, CATALOGUE))?.id as number)
+    // The site's own editing stays locked.
+    const refused = await h.put(`${V1}/document/${WIDGET}`, {
+      template: null,
+      values: blurb('Edited here'),
+      variants: [{ culture: null, segment: null, name: 'Widget' }],
+    })
+    expect(refused.status).not.toBe(200)
+    expect(await fieldOf(h, WIDGET, 'blurb')).toBe('A widget')
+
+    const upgraded = await install(SHOP_V2)
+    expect(upgraded.ok, upgraded.message).toBe(true)
+    expect(upgraded.content?.applied, upgraded.content?.message).toBe(true)
+    const product = await new ContentTypeRepository(db).byAlias('product')
+    expect((product?.properties ?? []).map((property) => property.alias)).toContain('price')
+
+    const removed = await admin.uninstall(ACTOR, '@acme/shop')
+    expect(removed.ok, removed.message).toBe(true)
+    for (const page of [key, CATALOGUE, WIDGET])
+      expect((await nodeOf(db, page))?.trashed).toBe(true)
+    expect(await new ExtensionItemRepository(db).ownerOf(CATALOGUE)).toBeUndefined()
+  }, 180_000)
+})
+
+describe(`an extension with a root and no content (${dialectUnderTest})`, () => {
+  test('installs with its root page under the parent, and removing it bins the root', async () => {
+    const { db, admin, install } = await site({ pages: home })
+    const fixture: Fixture = {
+      name: '@acme/routes',
+      id: 'acme-routes',
+      label: 'Routes',
+      root: { path: '/routes', type: 'page' },
+      serverOnly: true,
+    }
+    const outcome = await install(fixture)
+    expect(outcome.ok, outcome.message).toBe(true)
+    expect(outcome.content).toBeUndefined()
+    const key = extensionRootKey('@acme/routes')
+    const root = await nodeOf(db, key)
+    expect(root?.text).toBe('routes')
+    expect(root?.parentId).toBe(
+      (await nodeOf(db, '5a0b6f3e-4c1d-4e2a-9b7c-0d1e2f3a4c01'))?.id as number,
+    )
+    expect(
+      (await new ExtensionItemRepository(db).of('acme-routes')).map((item) => item.kind),
+    ).toEqual(['root'])
+    const removed = await admin.uninstall(ACTOR, '@acme/routes')
+    expect(removed.ok, removed.message).toBe(true)
+    expect(removed.message).toContain('Its root, routes (/routes), is in the recycle bin.')
+    expect((await nodeOf(db, key))?.trashed).toBe(true)
+  }, 120_000)
+
+  test('is refused, and removed again, where no page answers its parent', async () => {
+    const { db, install } = await site()
+    const outcome = await install({
+      name: '@acme/routes',
+      id: 'acme-routes',
+      label: 'Routes',
+      root: { path: '/routes', type: 'page' },
+      serverOnly: true,
+    })
+    expect(outcome.ok).toBe(false)
+    expect(outcome.message).toContain('no page answers /, which its root page goes under')
+    expect(await nodeOf(db, extensionRootKey('@acme/routes'))).toBeUndefined()
+  }, 120_000)
+})
+
+describe(`what it ships, read in a workspace (${dialectUnderTest})`, () => {
+  test('names its owner as it does in Shared', async () => {
+    const { h, db, install } = await site({ pages: home, workspaces: true })
+    expect((await install(SHOP)).ok).toBe(true)
+    const opened = await h.call(`${BACKOFFICE}/crombolo/api/workspaces`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'Spring' }),
+    })
+    expect(opened.status, await opened.clone().text()).toBe(201)
+    const workspace = ((await opened.json()) as { key: string }).key
+    const type = (await new ContentTypeRepository(db).byAlias('product'))?.key as string
+    for (const [path, key] of [
+      ['document', CATALOGUE],
+      ['document', extensionRootKey('@acme/shop')],
+      ['document-type', type],
+    ] as const) {
+      const read = (headers: Record<string, string>) =>
+        Promise.all([
+          h.call(`${BACKOFFICE}/crombolo/api/extensions/owner/${key}`, { headers }),
+          h.call(`${V1}/${path}/${key}`, { headers }),
+        ])
+      const [ownerShared, itemShared] = await read({})
+      const [ownerThere, itemThere] = await read({ 'crombolo-workspace': workspace })
+      expect(itemThere.status, await itemThere.clone().text()).toBe(200)
+      expect(await ownerThere.json()).toEqual(await ownerShared.json())
+      for (const header of ['crombolo-owned-by', 'crombolo-owner-warning'])
+        expect(itemThere.headers.get(header)).toBe(itemShared.headers.get(header))
+      expect(itemThere.headers.get('crombolo-owner-warning')).toBeTruthy()
+    }
   }, 120_000)
 })
 

@@ -14,7 +14,12 @@
  * - **person** — importable, but somebody has to choose. A resolution answers it.
  * - **auto** — what the import will do, reported so it is not a surprise.
  */
-import { type DocumentValue, ObjectTypes, threeWay, validationPath } from '@crombolo/core'
+import {
+  type DocumentValue,
+  ObjectTypes,
+  threeWay as threeWayOf,
+  validationPath,
+} from '@crombolo/core'
 import {
   type AppliedState,
   appliedValueKey,
@@ -199,6 +204,11 @@ export interface CheckOptions {
    * and the Library stay where they are. `under`, when given, wins.
    */
   pagesUnder?: NodeRow | undefined
+  /**
+   * Story 459: nodes whose every difference takes the bundle's side, one only the site
+   * made included: an extension's own pages, which its upgrade replaces.
+   */
+  takeBundle?: ReadonlySet<string>
   /** Decisions by node key: the node's (`"*"`) and its properties'. */
   resolutions?: Readonly<Record<string, NodeResolutions>>
   /** One decision for every node that needs one. */
@@ -770,6 +780,10 @@ export async function checkBundle(
     const currentByKey = new Map(
       (current?.values ?? []).map((v) => [appliedValueKey(v.alias, v.culture, v.segment), v]),
     )
+    // An extension's own page takes the bundle's side of every difference (story 459).
+    const threeWay: typeof threeWayOf = options.takeBundle?.has(node.key)
+      ? (mine, theirs, base) => (threeWayOf(mine, theirs, base) === 'same' ? 'same' : 'take')
+      : threeWayOf
     const keepLocal: string[] = []
     const keepNames: string[] = []
     const changing = new Set<string>()

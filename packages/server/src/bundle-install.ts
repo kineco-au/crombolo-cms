@@ -24,7 +24,7 @@ import {
   readBundlePackage,
   readPackageJson,
 } from '@crombolo/backoffice-host/registry'
-import { ObjectTypes } from '@crombolo/core'
+import { normaliseUuid, ObjectTypes } from '@crombolo/core'
 import {
   answersByNode,
   ChangeRepository,
@@ -32,6 +32,8 @@ import {
   type Db,
   DictionaryRepository,
   describeRefFailure,
+  EXTENSION_TYPE_KINDS,
+  ExtensionItemRepository,
   Locks,
   type NodeRow,
   recordInLedger,
@@ -104,6 +106,7 @@ import {
   extensionInstallProblem,
   placeExtensionRoot,
   recordExtensionItems,
+  typePathsOf,
 } from './extension-root.ts'
 import { mediaStoreFor, placeBlobs } from './media-files.ts'
 import { type ProvenanceResult, provenanceProblem, verifyProvenance } from './provenance.ts'
@@ -756,6 +759,18 @@ async function installBundleContentAs(
     const problem = await extensionInstallProblem(db, config, extension, shippedPages)
     if (problem) return { ...refuse([problem]), provenance }
   }
+  // Its own pages and types, from an earlier install: an upgrade replaces them.
+  const owned = extension ? await new ExtensionItemRepository(db).of(extension.id) : []
+  const ownPages = new Set(owned.filter((item) => item.kind === 'page').map((item) => item.key))
+  const takeBundle = new Set(
+    set.nodes.filter((node) => ownPages.has(normaliseUuid(node.key))).map((node) => node.key),
+  )
+  const ownTypeFiles = typePathsOf(
+    carried,
+    new Set(
+      owned.filter((item) => EXTENSION_TYPE_KINDS.includes(item.kind)).map((item) => item.key),
+    ),
+  )
   if (manifest.media === 'omitted' && !input.allowMissingBlobs)
     return refuse([
       'this file was written without its media files (--no-media); pass --allow-missing-media to import the media items without them',
@@ -849,7 +864,9 @@ async function installBundleContentAs(
       backup,
     )
   const needingPermission = [
-    ...(plan ? replacementsNeedingPermission(plan, effective) : []),
+    ...(plan ? replacementsNeedingPermission(plan, effective) : []).filter(
+      (file) => !ownTypeFiles.has(file.path),
+    ),
     ...(effective.replaceFiles ? [] : code.filter((file) => file.action === 'overwrite')),
   ]
   if (needingPermission.length > 0)
@@ -938,6 +955,7 @@ async function installBundleContentAs(
           const imported = await importBundle(tx, set, {
             ...prepared.options,
             ...(root ? { pagesUnder: root.node } : {}),
+            ...(takeBundle.size > 0 ? { takeBundle } : {}),
             publish: effective.publish ?? false,
             nodeId: config.nodeId,
             label: input.label,

@@ -1064,6 +1064,17 @@ export function createRemote(options: RemoteOptions): Remote {
         return problem(403, { code: 'forbidden', title: 'You may not read this environment' })
       return Response.json(await bundles.installed())
     }
+    // Story 459: what an upgrade replaces that this site changed, before it runs.
+    const upgrading = /^installed\/(.+)\/upgrade$/.exec(what)
+    if (upgrading && request.method === 'GET') {
+      if (!atLeast('read')) return notAtLevel('read', 'reads')
+      if (!may(principal, RemotePermissions.Pull) && !mayChange(principal))
+        return problem(403, { code: 'forbidden', title: 'You may not read this environment' })
+      const changes = await bundles.upgradePreview(decodeURIComponent(upgrading[1] as string))
+      return changes
+        ? Response.json(changes)
+        : problem(404, { code: 'not-found', title: 'No extension is installed by that name' })
+    }
     if (!fromThisSiteOrBearer(request)) return new Response('Forbidden', { status: 403 })
     if (!atLeast('all')) return notAtLevel('all', 'installing and switching bundles')
     // Story 309: granting an installed extension what it asks for.

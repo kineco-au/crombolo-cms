@@ -14,8 +14,18 @@ import {
   underRoot,
 } from '@crombolo/backoffice-host/registry'
 import type { ItemCheck, ItemCheckResult, ProtectedAction } from '@crombolo/content'
-import { normaliseUuid, ObjectTypes, SEED_NAMESPACE, SystemNodes, uuidV5 } from '@crombolo/core'
 import {
+  normaliseUuid,
+  ObjectTypes,
+  SEED_NAMESPACE,
+  SystemNodes,
+  sameValue,
+  uuidV5,
+} from '@crombolo/core'
+import {
+  appendCacheInstruction,
+  appliedValueKey,
+  ContentAppliedRepository,
   ContentTypeRepository,
   currentSchemaState,
   type Db,
@@ -24,6 +34,7 @@ import {
   type ExtensionItemKind,
   ExtensionItemRepository,
   LanguageRepository,
+  Locks,
   NodeRepository,
   type NodeRow,
   PublishBlockedError,
@@ -312,6 +323,19 @@ export function shippedTypes(
   return out
 }
 
+/** The schema files of `carried` defining a type of these keys: an extension's own, on an upgrade. */
+export function typePathsOf(carried: CarriedSections, keys: ReadonlySet<string>): Set<string> {
+  const out = new Set<string>()
+  for (const path of carried.carries.schema ?? []) {
+    const match = /^schema\/([a-z-]+)\/[^/]+\.toml$/.exec(path)
+    const file = carried.files.get(path)
+    if (!match || !file) continue
+    const type = typeInFile(match[1] as string, path, readFileSync(file, 'utf8'))
+    if (type && keys.has(type.key)) out.add(path)
+  }
+  return out
+}
+
 /** Records what an install left the extension owning: its root, its pages and its types. */
 export async function recordExtensionItems(
   tx: Db,
@@ -331,6 +355,34 @@ export async function recordExtensionItems(
     ],
     ['root', 'page', 'content-type', 'media-type', 'data-type'],
   )
+}
+
+/**
+ * Story 459: the root page of an extension that carries no content, made as an install's
+ * content run makes it, and recorded as its own. Answers why it could not be, if it could not.
+ */
+export async function placeRootAlone(
+  db: Db,
+  config: Pick<CromboloConfig, 'nodeId'>,
+  pkg: Pick<BundlePackage, 'id' | 'name' | 'packageName' | 'field'>,
+): Promise<string | undefined> {
+  const root = pkg.field.root
+  if (!root) return undefined
+  const placed = await db.locks.withLock(Locks.ContentTree, () =>
+    db.transaction(async (tx) => {
+      const made = await placeExtensionRoot(tx, pkg, root, config.nodeId)
+      if ('problem' in made) return made.problem
+      await recordExtensionItems(tx, pkg, [], { carries: {}, files: new Map() })
+      return undefined
+    }),
+  )
+  if (placed) return placed
+  await appendCacheInstruction(db, {
+    kind: 'content',
+    payload: { extension: pkg.id },
+    by: config.nodeId,
+  }).catch(() => null)
+  return undefined
 }
 
 /** The refusal a protected page's move, trash or delete gets, naming the extension. */
@@ -566,4 +618,135 @@ export async function sweepExtensionTypes(db: Db, config: CromboloConfig): Promi
     byExtension.set(item.extensionId, [...(byExtension.get(item.extensionId) ?? []), item])
   for (const [id, list] of byExtension) await items.forget(id, list)
   return removed.flatMap(({ item }) => (item.alias ? [item.alias] : []))
+}
+
+/** What an upgrade replaces that the site changed since the extension was installed. */
+export interface UpgradeChanges {
+  extension: { id: string; name: string; version: string }
+  /** Its pages changed here since the install applied them. */
+  pages: { key: string; name: string }[]
+  /** Its types whose definition here is not the one the installed version shipped. */
+  types: { kind: ExtensionItemKind; key: string; alias: string }[]
+  /** The fields the site added to its types, which go with the upgrade, values and all. */
+  fields: { type: string; alias: string }[]
+  /** Each of them as a line to show before the upgrade runs; one line when there are none. */
+  lines: string[]
+}
+
+const KIND_WORDS: Partial<Record<ExtensionItemKind, string>> = {
+  'content-type': 'content type',
+  'media-type': 'media type',
+  'data-type': 'data type',
+}
+
+/** The lines an upgrade shows of what it replaces. Pure. */
+export function upgradeLines(
+  name: string,
+  changes: Pick<UpgradeChanges, 'pages' | 'types' | 'fields'>,
+): string[] {
+  if (changes.pages.length + changes.types.length + changes.fields.length === 0)
+    return [`Nothing ${name} ships has been changed here since it was installed.`]
+  return [
+    ...changes.pages.map(
+      (page) =>
+        `The page "${page.name}" was changed here since ${name} was installed: the upgrade replaces it with the new version's.`,
+    ),
+    ...changes.types.map(
+      (type) =>
+        `The ${KIND_WORDS[type.kind] ?? 'type'} "${type.alias}" was changed here since ${name} was installed: the upgrade replaces it with the new version's.`,
+    ),
+    ...changes.fields.map(
+      (field) =>
+        `The field "${field.alias}" this site added to "${field.type}" goes with the upgrade, and its values with it.`,
+    ),
+  ]
+}
+
+/** A definition as compared across sites: its key aside, which a sync may write back. */
+const definitionOf = (dir: string, file: string, text: string) => {
+  const kind = SCHEMA_KINDS.find((k) => k.dir === dir)
+  const parsed = kind?.parse(file, text).value as Record<string, unknown> | undefined
+  if (!parsed) return undefined
+  const { key: _key, ...rest } = parsed
+  return rest
+}
+
+/** The type files a package ships, by key: each one's folder, name and text. */
+function shippedTypeFiles(
+  contentDir: string | undefined,
+): Map<string, { dir: string; file: string; text: string }> {
+  const out = new Map<string, { dir: string; file: string; text: string }>()
+  if (!contentDir) return out
+  for (const kind of SCHEMA_KINDS) {
+    const dir = join(contentDir, 'schema', kind.dir)
+    if (!existsSync(dir)) continue
+    for (const name of readdirSync(dir)) {
+      if (!name.endsWith('.toml')) continue
+      const file = `schema/${kind.dir}/${name}`
+      const text = readFileSync(join(dir, name), 'utf8')
+      const type = typeInFile(kind.dir, file, text)
+      if (type) out.set(type.key, { dir: kind.dir, file, text })
+    }
+  }
+  return out
+}
+
+/**
+ * Story 459: what upgrading an installed extension replaces that this site changed: each
+ * page it ships whose values, names or place differ from what its install applied, each
+ * type whose definition differs from the one the installed version ships (read from the
+ * package still in its root), and each field the site added to one. Read only.
+ */
+export async function upgradeChanges(
+  db: Db,
+  config: Pick<CromboloConfig, 'schemaDir'>,
+  pkg: Pick<BundlePackage, 'id' | 'name' | 'version' | 'contentDir'>,
+): Promise<UpgradeChanges> {
+  const owned = await new ExtensionItemRepository(db).of(pkg.id)
+  const pages: UpgradeChanges['pages'] = []
+  const ownPages = owned.filter((item) => item.kind === 'page')
+  const applied = await new ContentAppliedRepository(db).byKeys(ownPages.map((item) => item.key))
+  const state = await currentSchemaState(db)
+  const documents = new DocumentRepository(db, {
+    nodeState: { version: state.version, revision: state.revision },
+  })
+  for (const item of ownPages) {
+    const base = applied.get(item.key)
+    const current = await documents.byKey(item.key)
+    if (!base || !current) continue
+    const values = new Map(
+      current.values.map((v) => [appliedValueKey(v.alias, v.culture, v.segment), v.value]),
+    )
+    const names = new Map(current.variants.map((v) => [v.culture ?? '', v.name]))
+    const changed =
+      Object.entries(base.values).some(([key, value]) => !sameValue(values.get(key), value)) ||
+      Object.entries(base.names).some(([culture, name]) => names.get(culture) !== name)
+    if (changed) pages.push({ key: item.key, name: current.variants[0]?.name ?? item.key })
+  }
+  const shipped = shippedTypeFiles(pkg.contentDir)
+  const types: UpgradeChanges['types'] = []
+  const fields: UpgradeChanges['fields'] = []
+  for (const item of owned) {
+    if (!SCHEMA_KINDS.some((k) => k.kind === item.kind)) continue
+    const theirs = shipped.get(item.key)
+    const file = schemaFileOf(config.schemaDir, item)
+    if (!theirs || !file) continue
+    const here = definitionOf(theirs.dir, theirs.file, readFileSync(file, 'utf8'))
+    const there = definitionOf(theirs.dir, theirs.file, theirs.text)
+    if (!here || !there) continue
+    const alias = item.alias ?? String(here.alias ?? item.key)
+    if (JSON.stringify(here) !== JSON.stringify(there))
+      types.push({ kind: item.kind, key: item.key, alias })
+    const theirFields = new Set(
+      ((there.properties as { alias: string }[] | undefined) ?? []).map((p) => p.alias),
+    )
+    for (const property of (here.properties as { alias: string }[] | undefined) ?? [])
+      if (!theirFields.has(property.alias)) fields.push({ type: alias, alias: property.alias })
+  }
+  const changes = { pages, types, fields }
+  return {
+    extension: { id: pkg.id, name: pkg.name, version: pkg.version },
+    ...changes,
+    lines: upgradeLines(pkg.name, changes),
+  }
 }

@@ -16,7 +16,12 @@
 import { css, html, nothing, repeat } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { carriesTags } from './bundles-carries.js'
-import { bundleSignature, installBundle, searchMarketplace } from './bundles-client.js'
+import {
+  bundleSignature,
+  installBundle,
+  searchMarketplace,
+  upgradePreview,
+} from './bundles-client.js'
 import { levelBlock, levelStyles } from './bundles-level.js'
 import { grantChoice, unvouchedLine, vouchState } from './bundles-level-words.js'
 import { signatureBlock, signatureStyles, signatureWords } from './bundles-signature.js'
@@ -41,6 +46,7 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
     _layoutChoice: { state: true },
     _reviewing: { state: true },
     _signatures: { state: true },
+    _upgrades: { state: true },
   }
 
   constructor() {
@@ -62,6 +68,7 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
     this._asks = []
     this._reviewing = ''
     this._signatures = new Map()
+    this._upgrades = new Map()
   }
 
   connectedCallback() {
@@ -116,6 +123,11 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
         return
       }
       this._signatures = new Map(this._signatures).set(item.name, checked)
+      // Story 459: an upgrade names what it replaces that this site changed, before it runs.
+      if (item.installedVersion) {
+        const changes = await upgradePreview(item.name).catch(() => null)
+        this._upgrades = new Map(this._upgrades).set(item.name, changes?.lines ?? [])
+      }
       this._reviewing = item.name
     } catch (error) {
       this._notice = error instanceof Error ? error.message : String(error)
@@ -130,6 +142,15 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
     return signatureBlock(signatureWords(checked.provenance, checked.refused, checked.policy))
   }
 
+  /** Story 459: what an upgrade replaces that this site changed, named before it runs. */
+  #replaces(item) {
+    const replaces = this._upgrades.get(item.name) ?? []
+    if (replaces.length === 0) return nothing
+    return html`<ul class="replaces" aria-label="What the upgrade replaces">
+      ${replaces.map((line) => html`<li>${line}</li>`)}
+    </ul>`
+  }
+
   /** The signature, and the install it leads to unless this site would refuse it. */
   #review(item) {
     const checked = this._signatures.get(item.name)
@@ -139,13 +160,14 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
       checked?.provenance?.state === 'unchecked'
     return html`
       ${this.#signature(item)}
+      ${this.#replaces(item)}
       <div class="actions">
         ${
           refused
             ? nothing
             : html`<uui-button
                 look="primary"
-                label="Install"
+                label=${item.installedVersion ? `Upgrade to ${item.version}` : 'Install'}
                 .state=${this._busy === item.name ? 'waiting' : undefined}
                 @click=${() => this.#install(item, false)}></uui-button>`
         }
@@ -248,6 +270,7 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
           unvouched: unvouchedLine(this._level, state),
         })}
         ${this.#signature(item)}
+        ${this.#replaces(item)}
         ${
           this._layout
             ? html`<uui-select
@@ -359,8 +382,25 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
                     </p>
                     ${this.#contentChoice(item)}
                     ${
-                      item.installedVersion
-                        ? html`<uui-tag look="positive">Installed ${item.installedVersion}</uui-tag>`
+                      item.installedVersion &&
+                      (
+                        item.installedVersion === item.version ||
+                          !this._installs ||
+                          !this._isAdmin ||
+                          (this._consenting !== item.name && this._reviewing !== item.name)
+                      )
+                        ? html`<uui-tag look="positive">Installed ${item.installedVersion}</uui-tag>
+                            ${
+                              item.installedVersion !== item.version &&
+                              this._installs &&
+                              this._isAdmin
+                                ? html`<uui-button
+                                    look="secondary"
+                                    label=${`Upgrade to ${item.version}`}
+                                    .state=${this._busy === item.name ? 'waiting' : undefined}
+                                    @click=${() => this.#requestInstall(item)}></uui-button>`
+                                : nothing
+                            }`
                         : !this._installs
                           ? this._elsewhere
                             ? html`<p class="meta">${this.#elsewhereLink() || this._elsewhere.message}</p>`
@@ -454,6 +494,10 @@ export default class CromboloBundlesMarketplaceElement extends UmbLitElement {
     }
     .consent .asks {
       margin: 0 0 var(--uui-size-space-3, 9px);
+      padding-left: 1.25em;
+    }
+    .replaces {
+      margin: var(--uui-size-space-3, 9px) 0 0;
       padding-left: 1.25em;
     }
     .consent .actions,

@@ -4352,6 +4352,74 @@
       ]
     },
     {
+      "name": "extension upgrade",
+      "description": "install a newer version of an installed extension, here or on another site",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "version",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "replaces",
+          "type": "integer"
+        },
+        {
+          "name": "restartPending",
+          "type": "boolean"
+        },
+        {
+          "name": "remote",
+          "type": "string",
+          "nullable": true
+        }
+      ],
+      "confirmation_bypass_arg": "--yes",
+      "args": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "the installed package name"
+        },
+        {
+          "name": "--version",
+          "type": "string",
+          "description": "the version to install; the latest otherwise"
+        },
+        {
+          "name": "--yes",
+          "type": "boolean",
+          "description": "go ahead without being asked"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": [
+        "usage",
+        "internal",
+        "refused",
+        "auth",
+        "not_found",
+        "unavailable",
+        "confirmation_required"
+      ]
+    },
+    {
       "name": "forms field add",
       "description": "add a field to a form",
       "effects": "idempotent",

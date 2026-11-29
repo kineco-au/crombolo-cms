@@ -10,6 +10,7 @@ import {
   type InstalledBundles,
   localBundleAdmin,
   type ProvenanceResult,
+  type UpgradeChanges,
   useSchemaStore,
 } from '@crombolo/server'
 import { CliError } from '../errors.ts'
@@ -58,6 +59,9 @@ export async function remoteBundles(remote: HostedSite) {
     name: site.name,
     site,
     installed: () => client.json<InstalledBundles>(base),
+    /** What an upgrade replaces that the site changed since install (story 459). */
+    upgradePreview: (name: string) =>
+      client.json<UpgradeChanges>(`${base}/${encodeURIComponent(name)}/upgrade`),
     install: (body: {
       name: string
       version?: string

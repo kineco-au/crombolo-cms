@@ -4805,6 +4805,32 @@ crombolo extension uninstall <name> [--profile <profile>] [--env <env>] [--drop-
 
 **Fails with:** `usage`, `internal`, `refused`, `auth`, `not_found`, `unavailable`, `confirmation_required`.
 
+### `crombolo extension upgrade`
+
+Install a newer version of an installed extension, here or on another site. Each run acts again.
+
+```
+crombolo extension upgrade <name> [--version <version>] [--yes] [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `name` | string | The installed package name. Required. |
+| `--version` | string | The version to install; the latest otherwise. |
+| `--yes` | boolean | Go ahead without being asked. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `name` (string)
+- `version` (string)
+- `replaces` (integer)
+- `restartPending` (boolean)
+- `remote` (string)
+
+**Fails with:** `usage`, `internal`, `refused`, `auth`, `not_found`, `unavailable`, `confirmation_required`.
+
 ### `crombolo bundle digest`
 
 Print the digest a bundle's signature covers. Changes nothing.

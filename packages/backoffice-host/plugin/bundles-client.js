@@ -33,6 +33,9 @@ export const bundleSignature = (name, version) =>
     `/signature?name=${encodeURIComponent(name)}${version ? `&version=${encodeURIComponent(version)}` : ''}`,
   )
 
+/** What upgrading an installed extension replaces that this site changed since install (story 459). */
+export const upgradePreview = (name) => json(`/installed/${encodeURIComponent(name)}/upgrade`)
+
 /** `settings` are saved once it is installed: the layout picked for its page templates (story 312). */
 export const installBundle = (
   name,

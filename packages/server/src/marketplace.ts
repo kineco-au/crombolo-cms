@@ -170,6 +170,11 @@ export interface MarketplaceOptions {
    */
   installProblem?: (pkg: BundlePackage) => Promise<string | undefined>
   /**
+   * Story 459: makes the root page of one that carries no content, whose content run
+   * would otherwise make it; answers why it could not, and the install is undone.
+   */
+  placeRoot?: (pkg: BundlePackage) => Promise<string | undefined>
+  /**
    * False refuses installing and removing here: the dependency belongs in
    * `package.json` and a deploy, so every node has it and it outlives a restart.
    */
@@ -788,6 +793,16 @@ export function createMarketplace(options: MarketplaceOptions): Marketplace {
       undo()
       options.extensions.invalidate()
       return { ok: false, message: `${name} was not installed: ${DELEGATE_NEEDS_PERSON}.` }
+    }
+    if (found.field.root && !found.carries.content && options.placeRoot) {
+      const unplaced = await options
+        .placeRoot(found)
+        .catch((error: unknown) => (error instanceof Error ? error.message : String(error)))
+      if (unplaced) {
+        undo()
+        options.extensions.invalidate()
+        return { ok: false, message: `${name} was removed again: ${unplaced}` }
+      }
     }
     await options.grants?.grant(found, request.by ?? null, {
       delegateKey: delegates ? request.delegateTo : null,

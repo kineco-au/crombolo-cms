@@ -236,6 +236,7 @@ import { activityPath, answerActivity } from './extension-activity.ts'
 import {
   answerOwner,
   extensionInstallProblem,
+  placeRootAlone,
   shippedPagesIn,
   sweepExtensionTypes,
   withOwnerHeaders,
@@ -743,6 +744,7 @@ export async function createServer(
     // Story 459: its root and the keys it ships, before it is granted.
     installProblem: (pkg) =>
       extensionInstallProblem(db, config, pkg, shippedPagesIn(pkg.contentDir)),
+    placeRoot: (pkg) => placeRootAlone(db, config, pkg),
     installs: config.runtimeInstalls,
     installsElsewhere: config.installsElsewhere,
     policy: config.bundlePolicy,
@@ -4048,6 +4050,12 @@ export async function createServer(
       const granting = mayGrant(principal.isAdmin)
       if (action === 'installed' && request.method === 'GET')
         return Response.json({ ...(await bundleAdmin.installed()), mayGrant: granting })
+      // Story 459: what an upgrade replaces that this site changed, before it runs.
+      const upgrading = /^installed\/(.+)\/upgrade$/.exec(action)
+      if (upgrading && request.method === 'GET') {
+        const changes = await bundleAdmin.upgradePreview(decodeURIComponent(upgrading[1] as string))
+        return changes ? Response.json(changes) : new Response('Not Found', { status: 404 })
+      }
 
       // Where a version was built, for the Install panel before anything is
       // installed (story 060), and whether this site would take it.
