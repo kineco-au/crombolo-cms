@@ -73,7 +73,7 @@ it, a change carries it in the page's state, and every merge, conflict, staging,
    it; old bundles carry none and change no rule. The page's fields for merging and diffing
    (`change-transfer.ts`, beside `@name`) gain `@access`, and a direct edit in Shared
    (`content-events.ts`, on `publicAccessChanged`) records the page's state before and after
-   in the person's open change, as a page edit does.
+   in the person's open change and closes it, as a publish does.
 5. **The merge** (`workspace-merge-run.ts`, `documents.ts`'s rebase answers): `@access` is
    compared and answered as `@template` is; the merge writes the rule into `public_access`
    (or removes it), for a whole merge and a merge of the page alone.
@@ -162,8 +162,9 @@ it, a change carries it in the page's state, and every merge, conflict, staging,
 - **In a person's own workspace** (a site requiring workspaces), a rule waits for the page's
   next publish, which merges the page alone, rule included; it is not merged at once as a move
   is.
-- **A direct edit of a rule in Shared joins the person's open change**, as a save does: it does
-  not close it and raise `Crombolo.ChangePublished`, as a publish does.
+- **A direct edit of a rule in Shared is passed on as a publish is:** it is live once set, so
+  it closes the person's open change and raises `Crombolo.ChangePublished` with `Kind: access`
+  (the user's call, 2026-11-29), as story 411's unpublish and move do.
 - **The rule carries usernames readable** in a change, as a change carries values; a site
   export seals them.
 

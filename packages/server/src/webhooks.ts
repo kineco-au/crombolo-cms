@@ -273,7 +273,7 @@ export interface WebhookFacts extends RaisedWebhookEvent {
     /** Story 397: published in the person's own workspace, merging that page alone. */
     from?: 'own-workspace'
     /** Story 411: what it did, other than a publish or a schedule. */
-    kind?: 'unpublish' | 'move' | 'reorder' | 'delete' | 'schedule'
+    kind?: 'unpublish' | 'move' | 'reorder' | 'delete' | 'schedule' | 'access'
     /** Story 417: the times the change set, per language, in UTC; empty when it cleared them. */
     schedule?: Array<{
       culture: string | null

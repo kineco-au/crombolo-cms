@@ -204,7 +204,8 @@ Management API's (above, "Moving a change without the remote").
   Absent, the change did not touch it, and the target's rule stays as it is, which is
   how a bundle written before 0.86.0 reads. A workspace's merge records the rule before
   and after among its change's items (`access/<page key>`), and so does a rule set
-  straight in Shared, in the person's open change with the page. Staged, the rule goes on
+  straight in Shared, with the page, closing the person's change as a publish does: it is
+  live once set, so it is announced at once, `Kind: access`. Staged, the rule goes on
   the staged copy of the page as a field, `@access`: one the target changed since is a
   conflict like any other (story `439`), locked in a staged workspace, sent back and
   excused by `includes` (stories `457`, `458`). A rule naming a sign-in or error page that

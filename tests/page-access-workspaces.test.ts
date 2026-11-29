@@ -2,7 +2,7 @@
  * Story 460: who may see a page is part of the page. Set, changed or removed in a
  * workspace it lands there, is served on the workspace's address, and its merge puts it
  * in Shared; changed on both sides it is a conflict on `@access`, settled either way; set
- * straight in Shared it is recorded in the person's change.
+ * straight in Shared it closes the person's change and is announced, as a publish is.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -167,6 +167,32 @@ describe(`who may see a page, in a workspace (${dialectUnderTest}, story 460)`, 
     expect((await s.merge(again)).status).toBe(200)
     expect(await s.groupsOn(s.home)).toBeNull()
     expect(heading(await (await s.visit('http://localhost/')).text())).toBe('Home')
+  }, 30_000)
+
+  test('set straight in Shared, it closes the change and is announced, as a publish is', async () => {
+    const s = await site()
+    const announced = async () =>
+      (
+        await s.h.server.db.q
+          .selectFrom('content_event')
+          .select('facts')
+          .where('kind', '=', 'change-published')
+          .execute()
+      ).map(
+        (e) =>
+          (JSON.parse(String(e.facts)) as { webhook: { change: { key: string; kind?: string } } })
+            .webhook.change,
+      )
+    const before = (await announced()).length
+    const set = await s.send('POST', `${V1}/document/${s.home}/public-access`, s.rule(['Gold']))
+    expect(set.status, await set.clone().text()).toBe(201)
+    const after = await announced()
+    expect(after.slice(before)).toEqual([expect.objectContaining({ kind: 'access' })])
+    const removed = await s.send('DELETE', `${V1}/document/${s.home}/public-access`)
+    expect(removed.status).toBe(200)
+    const last = (await announced()).slice(after.length)
+    expect(last).toEqual([expect.objectContaining({ kind: 'access' })])
+    expect(last[0]?.key).not.toBe(after.at(-1)?.key)
   }, 30_000)
 
   test("a workspace's address serves its rule; Shared's is as it was", async () => {

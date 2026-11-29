@@ -62,7 +62,7 @@ export interface EventSink {
       changeId: string
       key: string
       /** Story 411: what the page's merge did, other than a publish. */
-      kind?: 'unpublish' | 'move' | 'reorder' | 'delete' | 'schedule'
+      kind?: 'unpublish' | 'move' | 'reorder' | 'delete' | 'schedule' | 'access'
       page?: { key: string; name: string | null }
       /** Story 417: the times the merge set, per language, in UTC; empty when cleared. */
       schedule?: ReadonlyArray<{

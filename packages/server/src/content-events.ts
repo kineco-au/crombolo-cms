@@ -124,7 +124,7 @@ async function needsOf(tx: Db, key: string) {
 }
 
 /** Story 411: what a change did, as `Change.Kind` says; a publish or a schedule says none. */
-export type ChangeKind = 'unpublish' | 'move' | 'reorder' | 'delete' | 'schedule'
+export type ChangeKind = 'unpublish' | 'move' | 'reorder' | 'delete' | 'schedule' | 'access'
 
 /** A schedule's times as the event carries them (story 417). */
 type ScheduleTimes = ReturnType<typeof scheduleEntries>
@@ -223,9 +223,19 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
       return
     }
     if (!key) return
-    // Story 460: who may see the page is part of it, recorded in the change with it.
+    // Story 460: who may see the page is part of it, and live once set: passed on as a publish is.
     if (event.type === 'publicAccessChanged' && event.after !== undefined) {
-      await changes.accessOf(userKey, { key, kind: 'document' }, event.before ?? null, event.after)
+      if (
+        !(await changes.accessOf(
+          userKey,
+          { key, kind: 'document' },
+          event.before ?? null,
+          event.after,
+        ))
+      )
+        return
+      const closed = await changes.closeOpen(userKey)
+      if (closed) await announceChange(tx, key, { ...closed, kind: 'access' }, actor)
       return
     }
     if (SAVES.has(event.type)) await changes.pageSavedBy(userKey, { key, kind: 'document' })
