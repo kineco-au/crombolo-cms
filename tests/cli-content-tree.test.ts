@@ -4,7 +4,7 @@
  * operations decide is tested on both dialects in content-tree.test.ts.
  */
 
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ObjectTypes } from '@crombolo/core'
@@ -22,6 +22,9 @@ import {
 } from '@crombolo/data'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
+
+// Each test runs the CLI several times, which the default 5s leaves no room for under load.
+setDefaultTimeout(30_000)
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 let site: string

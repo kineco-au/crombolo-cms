@@ -102,6 +102,10 @@ point at `docs/stories/`.
 
 ### Fixes
 
+- **Answering a page's conflicts no longer undoes what Shared changed without one** (story
+  463): the page began again from Shared's latest but kept the workspace's copy of every
+  field not answered `theirs`, so a field Shared changed that the workspace never touched,
+  such as its name, was put back when the workspace merged.
 - **A page restored to where it was is not held to its type's placement rules** (story 459),
   as one restored with no target was not: the back office's Restore names the original
   parent. This applies to every page, not only an extension's.

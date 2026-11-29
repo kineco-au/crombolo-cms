@@ -30,6 +30,7 @@ import {
   STORAGE_COLUMN,
   SYSTEM_MEDIA_TYPE_KEYS,
   SystemNodes,
+  sameValue,
   toEditorValue,
   type ValidatedElementType,
   type ValueStorageTypeName,
@@ -1468,7 +1469,7 @@ export class DocumentRepository {
    */
   async rebaseWorkspacePage(
     key: string,
-    answers: Readonly<Record<string, 'mine' | 'theirs'>>,
+    asked: Readonly<Record<string, 'mine' | 'theirs'>>,
   ): Promise<boolean> {
     const workspace = this.#workspace
     if (workspace === undefined) throw new WorkspaceRefusedError('Only a workspace rebases a page.')
@@ -1479,6 +1480,17 @@ export class DocumentRepository {
         const wd = node ? await repo.#workspaceDocument(node.id) : undefined
         if (!node || !wd || wd.created) return false
         const merge = await repo.#mergePage(node, wd)
+        // Story 463: what Shared changed and the workspace did not is Shared's, as the merge
+        // would take it, before the base moves past it; the person's answers decide the rest.
+        const answers: Record<string, 'mine' | 'theirs'> = {}
+        for (const field of merge.fields)
+          if (
+            field.base !== undefined &&
+            sameValue(field.mine, field.base) &&
+            !sameValue(field.theirs, field.base)
+          )
+            answers[field.field] = 'theirs'
+        Object.assign(answers, asked)
         const head = await repo.#headEvent(node.id)
         // Story 439: answered, what a staged change found is the base no longer.
         await new WorkspaceRepository(tx).clearStagedBases(workspace, node.key)

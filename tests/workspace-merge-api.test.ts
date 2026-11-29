@@ -3,7 +3,8 @@
  * says what a merge would do, `POST` does it, for someone holding the merge
  * permission and every change's own verbs; a conflict is answered in the
  * workspace, a pending change can be dropped, and a merged workspace takes no
- * more edits. What it merges is announced as Shared's own writes are.
+ * more edits. What it merges is announced as Shared's own writes are. Story 463: answering a
+ * page's conflicts keeps what Shared changed that the workspace did not.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -48,15 +49,16 @@ type = "textstring"
 
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
 
-async function site(extra: Partial<CromboloConfig> = {}) {
+async function site(extra: Partial<CromboloConfig> = {}, toml = PAGE_TOML) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'workspace-merge-api-'))
   dirs.push(root)
   for (const dir of ['schema/content-types', 'components'])
     mkdirSync(join(root, dir), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
+  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), toml)
+  for (const component of ['page', 'alt'])
+    writeFileSync(join(root, 'components', `${component}.tsx`), 'export default () => <main />\n')
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -384,4 +386,131 @@ describe(`a host merges a workspace through the remote (${dialectUnderTest})`, (
     expect((await api(h, 'POST')).status).toBe(200)
     expect(await titleOf(h, home)).toBe('Sale on')
   })
+})
+
+// Story 463: a page with three fields, and a second template, for what Shared changed alone.
+const THREE_FIELDS = `[content-type]
+alias = "page"
+name = "Page"
+allow-at-root = true
+components = ["page", "alt"]
+default-component = "page"
+
+[[property]]
+alias = "title"
+name = "Title"
+type = "textstring"
+
+[[property]]
+alias = "summary"
+name = "Summary"
+type = "textstring"
+
+[[property]]
+alias = "intro"
+name = "Intro"
+type = "textstring"
+`
+
+describe(`answering a page's conflicts keeps what Shared changed without one (${dialectUnderTest}, story 463)`, () => {
+  type Values = Partial<Record<'title' | 'summary' | 'intro', string>>
+  async function twoSides() {
+    const s = await site({}, THREE_FIELDS)
+    const alt = (await new ComponentRepository(s.db).byAlias('alt'))?.key as string
+    /** Home as it is read, in a workspace when one is named. */
+    const home = async (key: string, workspace?: string) => {
+      const doc = (await (await s.read(s.h, key, workspace)).json()) as {
+        values: Array<{ alias: string; value: unknown }>
+        variants: Array<{ name: string }>
+        template: { id: string } | null
+      }
+      const values: Values = {}
+      for (const v of doc.values) values[v.alias as keyof Values] = String(v.value ?? '')
+      return { name: doc.variants[0]?.name, template: doc.template?.id, values }
+    }
+    /** Saves every field, as the back office does, with the name and template given. */
+    const put = async (
+      key: string,
+      change: { name?: string; template?: string; values: Values },
+      workspace?: string,
+    ) => {
+      const copy = await s.read(s.h, key, workspace)
+      const doc = (await copy.json()) as Record<string, unknown> & {
+        values: Array<{ alias: string; value: unknown }>
+        variants: Array<Record<string, unknown>>
+      }
+      const now = await home(key, workspace)
+      const values = { ...now.values, ...change.values }
+      const saved = await s.send(
+        s.h,
+        'PUT',
+        `${V1}/document/${key}`,
+        {
+          ...doc,
+          ...(change.template ? { template: { id: change.template } } : {}),
+          values: Object.entries(values).map(([alias, value]) => ({
+            alias,
+            culture: null,
+            segment: null,
+            value,
+          })),
+          variants: doc.variants.map((v) => ({ ...v, name: change.name ?? v.name })),
+        },
+        {
+          'if-match': copy.headers.get('etag') as string,
+          ...(workspace ? s.inside(workspace) : {}),
+        },
+      )
+      expect(saved.status, await saved.clone().text()).toBe(200)
+    }
+    const key = await s.page('Home', 'Welcome')
+    await put(key, { values: { summary: 'Short', intro: 'Hello' } })
+    const work = await s.opened(s.h, 'Second')
+    // The workspace changes the title and the intro, saving every field.
+    await put(key, { values: { title: 'Mine', intro: 'Mine too' } }, work.key)
+    // Shared, meanwhile, renames it, takes the other template, and changes the title and summary.
+    await put(key, {
+      name: 'Home renamed',
+      template: alt,
+      values: { title: 'Theirs', summary: 'Longer' },
+    })
+    const merge = () => s.send(s.h, 'POST', `${WORKSPACES}/${work.key}/merge`, {})
+    const refused = await merge()
+    expect(refused.status).toBe(409)
+    expect(
+      ((await refused.json()) as { conflicts: Array<{ field: string }> }).conflicts.map(
+        (c) => c.field,
+      ),
+    ).toEqual(['title||'])
+    const answer = async (side: 'mine' | 'theirs') => {
+      const answered = await s.send(s.h, 'POST', `${WORKSPACES}/${work.key}/conflicts`, {
+        page: key,
+        answers: { 'title||': side },
+      })
+      expect(answered.status).toBe(200)
+      expect(((await answered.json()) as { conflicts: unknown[] }).conflicts).toEqual([])
+    }
+    return { s, key, work, alt, home, merge, answer }
+  }
+
+  test('answered mine: the workspace keeps its title and intro, and takes what Shared changed alone', async () => {
+    const { key, work, alt, home, merge, answer } = await twoSides()
+    await answer('mine')
+    const inWorkspace = await home(key, work.key)
+    expect(inWorkspace).toMatchObject({ name: 'Home renamed', template: alt })
+    expect(inWorkspace.values).toEqual({ title: 'Mine', summary: 'Longer', intro: 'Mine too' })
+    expect((await merge()).status).toBe(200)
+    const shared = await home(key)
+    expect(shared).toMatchObject({ name: 'Home renamed', template: alt })
+    expect(shared.values).toEqual({ title: 'Mine', summary: 'Longer', intro: 'Mine too' })
+  }, 30_000)
+
+  test("answered theirs: Shared's title, and still the workspace's own intro", async () => {
+    const { key, alt, home, merge, answer } = await twoSides()
+    await answer('theirs')
+    expect((await merge()).status).toBe(200)
+    const shared = await home(key)
+    expect(shared).toMatchObject({ name: 'Home renamed', template: alt })
+    expect(shared.values).toEqual({ title: 'Theirs', summary: 'Longer', intro: 'Mine too' })
+  }, 30_000)
 })

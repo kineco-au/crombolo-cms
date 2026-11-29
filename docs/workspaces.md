@@ -495,7 +495,10 @@ tree's lock:
   got: the rule goes in, and nobody is in the group until someone is.
 - **A conflict is answered in the workspace:** `POST /{key}/conflicts` takes `mine` or
   `theirs` per field, and the page begins again from Shared's latest, keeping the
-  workspace's value or taking Shared's, so the next merge finds nothing to ask.
+  workspace's value or taking Shared's, so the next merge finds nothing to ask. Every field
+  Shared changed that the workspace did not (its name, its template, a language's name and
+  who may see it among them) is taken from Shared as it begins again, as a merge would take
+  it, so answering never undoes Shared's other changes (story `463`).
 - **Replayed through Shared's own writes,** as new events with new ids: a save sending
   every value, then publish or unpublish per language as the workspace left them, then
   each pending move, reorder and delete. A page made in the workspace becomes Shared's,
