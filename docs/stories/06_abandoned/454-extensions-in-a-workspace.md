@@ -1,5 +1,7 @@
 # 454 — Extensions in a workspace
 
+**Abandoned (2026-11-29):** superseded by 459, which runs one extension per site beside it rather than a copy per workspace: its writes land in the person's workspace, its content lives under a root of its own, and its tables hold only live data.
+
 **Epic:** S — Workspaces and changes · **Priority:** should · **Size:** XL
 **Depends on:** 311, 312, 323, 378, 384
 
