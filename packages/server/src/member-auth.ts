@@ -74,6 +74,7 @@ import { MemberClaims } from './member-claims.ts'
 import { createMemberResetLinks, type ResetLinkOutcome } from './member-reset.ts'
 import { SharedRateLimiter } from './shared-rate-limit.ts'
 import { MEMBER_TWO_FACTOR_PROVIDER, TwoFactorService } from './two-factor.ts'
+import { servingWorkspace } from './workspace-site-scope.ts'
 
 /** The key member tickets are signed with, generated once and shared by every node. */
 const SIGNING_KEY = 'crombolo/memberCookieKey'
@@ -389,7 +390,8 @@ export function createMemberAuth(
   const resolve: MemberAuth['resolve'] = async (request) => (await session(request))?.member
 
   const decide: MemberAuth['decide'] = async (content, member) => {
-    const entry = await access.entryFor(content.key)
+    // Story 460: on a workspace's site, who may see a page is as the workspace has it.
+    const entry = await access.entryFor(content.key, servingWorkspace()?.id)
     if (!entry) return { status: 'allowed' }
     const here = content.key.toLowerCase()
     // The login and error pages must render even when they sit inside the

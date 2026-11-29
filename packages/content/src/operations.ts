@@ -23,8 +23,10 @@ import {
   InvalidParentError,
   NodeRepository,
   type NodeRow,
+  type PageAccess,
   PublicAccessRepository,
   PublishBlockedError,
+  pageAccess,
   type SetDomainsResult,
   StaleRevisionError,
   sql,
@@ -1345,6 +1347,10 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       return file ? { status: 'ok', file } : { status: 'ok' }
     },
 
+    /**
+     * Who may see a page. Story 460: in a workspace, its copy of the page holds the rule
+     * until its merge; in Shared, the event says the rule before and after for its change.
+     */
     async setPublicAccess(
       actor: Actor,
       key: string,
@@ -1352,13 +1358,20 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       change: 'added' | 'set',
     ): Promise<PublicAccessStatus> {
       if (!(await isDocument(key))) return 'content-not-found'
-      if (workspace !== undefined) return 'forbidden'
       if (!(await permits(actor, 'publicAccess', key))) return 'forbidden'
       if (!(await isDocument(input.loginDocumentKey))) return 'login-node-not-found'
       if (!(await isDocument(input.errorDocumentKey))) return 'error-node-not-found'
+      const after = pageAccess({
+        loginNode: input.loginDocumentKey,
+        errorNode: input.errorDocumentKey,
+        memberGroups: input.memberGroupNames,
+        memberUserNames: input.memberUserNames,
+      })
+      const before = await ruleNow(key)
       const saved = await commit(
         actor,
-        async (_tx, txDb) => {
+        async (tx, txDb) => {
+          if (workspace !== undefined) return tx.setWorkspaceAccess(key, after)
           const done = await new PublicAccessRepository(txDb).save({
             nodeKey: key,
             loginNodeKey: input.loginDocumentKey,
@@ -1367,9 +1380,9 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
             memberUserNames: input.memberUserNames,
           })
           if (done) await accessInstruction(txDb)
-          return done
+          return done !== undefined
         },
-        (done) => (done ? [{ type: 'publicAccessChanged', key, change }] : []),
+        (done) => (done ? [{ type: 'publicAccessChanged', key, change, before, after }] : []),
       )
       if (!saved) return 'content-not-found'
       changed()
@@ -1378,20 +1391,30 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
 
     async removePublicAccess(actor: Actor, key: string): Promise<PublicAccessStatus> {
       if (!(await isDocument(key))) return 'content-not-found'
-      if (workspace !== undefined) return 'forbidden'
       if (!(await permits(actor, 'publicAccess', key))) return 'forbidden'
+      const before = await ruleNow(key)
+      if (workspace !== undefined && before === null) return 'entry-not-found'
       const removed = await commit(
         actor,
-        async (_tx, txDb) => {
+        async (tx, txDb) => {
+          if (workspace !== undefined) return tx.setWorkspaceAccess(key, null)
           const done = await new PublicAccessRepository(txDb).remove(key)
           if (done) await accessInstruction(txDb)
           return done
         },
-        (done) => (done ? [{ type: 'publicAccessChanged', key, change: 'removed' }] : []),
+        (done) =>
+          done
+            ? [{ type: 'publicAccessChanged', key, change: 'removed', before, after: null }]
+            : [],
       )
       if (!removed) return 'entry-not-found'
       changed()
       return 'ok'
+    },
+
+    /** Story 460: who may see a page itself, as these operations read it: `null` for none. */
+    async publicAccessOf(key: string): Promise<PageAccess | null> {
+      return ruleNow(key)
     },
 
     /** The repository these operations write through, for reads that go with them. */
@@ -1400,7 +1423,15 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
 
   async function isDocument(key: string): Promise<boolean> {
     const node = await nodes.byKey(key)
-    return node?.objectType === repo.objectType
+    // Story 460: in a workspace, a page made there is one too.
+    return node !== undefined && repo.sees(node)
+  }
+
+  /** Story 460: the rule on a page itself: the workspace's where it set one, else Shared's. */
+  async function ruleNow(key: string): Promise<PageAccess | null> {
+    const own = workspace === undefined ? undefined : await repo.workspaceAccess(key)
+    if (own !== undefined) return own
+    return new PublicAccessRepository(db).ruleOf(key)
   }
 
   /**

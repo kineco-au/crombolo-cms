@@ -54,6 +54,7 @@ import { recordSearchRemovals, searchesOutsideDatabase } from '../search-provide
 import type { CoreTables } from '../tables.gen.ts'
 import { recordFiles } from './media-access.ts'
 import { NodeRepository, type NodeRow } from './nodes.ts'
+import { type PageAccess, PublicAccessRepository, storedAccess } from './public-access.ts'
 import { WorkspaceRepository } from './workspaces.ts'
 
 export type EventKind = 'save' | 'publish' | 'rollback' | 'migrate'
@@ -267,7 +268,8 @@ export class InvalidParentError extends Error {}
 
 /**
  * One field of a page as a merge compares it (story 380): a value by
- * `alias|culture|segment`, `@name` or `@name:<iso>`, or `@template` (a key).
+ * `alias|culture|segment`, `@name` or `@name:<iso>`, `@template` (a key), or `@access`,
+ * who may see it (story 460): a rule, or `null` for none.
  * `undefined` is "not there".
  */
 export interface MergeField {
@@ -1250,7 +1252,8 @@ export class DocumentRepository {
     }
     const head = await this.#workspaceHead(node.id)
     const baseFacts = await eventFacts(wd.baseEventId)
-    const mineFacts = await eventFacts(head ? Number(head.id) : null)
+    // Story 460: one it only set who may see has no event of its own: as begun.
+    const mineFacts = head ? await eventFacts(Number(head.id)) : baseFacts
     const sharedHead = fresh ? undefined : await this.#headEvent(theirsId)
     const theirsFacts = await eventFacts(sharedHead?.id)
     fields.push(
@@ -1267,6 +1270,34 @@ export class DocumentRepository {
         theirs: theirsFacts?.template,
       },
     )
+
+    // Story 460: who may see it. A rule the workspace never touched is Shared's, shown through.
+    const held = (
+      await this.#db.q
+        .selectFrom('workspace_document')
+        .select(['access', 'base_access'])
+        .where('workspace_id', '=', workspace)
+        .where('node_id', '=', node.id)
+        .execute()
+    )[0]
+    const own = storedAccess(held?.access)
+    if (!fresh || own !== undefined) {
+      const theirsRule = fresh
+        ? undefined
+        : await new PublicAccessRepository(this.#db).ruleOfNode(theirsId)
+      fields.push({
+        field: '@access',
+        base: fresh
+          ? undefined
+          : twinId !== undefined
+            ? null
+            : own === undefined
+              ? theirsRule
+              : (storedAccess(held?.base_access) ?? null),
+        mine: own === undefined ? (twinId !== undefined ? null : (theirsRule ?? null)) : own,
+        theirs: theirsRule,
+      })
+    }
 
     // Per language: names and published state.
     const mineCultures = await this.#db.q
@@ -1373,6 +1404,58 @@ export class DocumentRepository {
     }
   }
 
+  /** Story 460: who may see a page as this workspace set it: undefined where it set nothing. */
+  async workspaceAccess(key: string): Promise<PageAccess | null | undefined> {
+    const workspace = this.#workspace
+    if (workspace === undefined) return undefined
+    const node = await this.#nodes.byKey(key)
+    if (!node || !this.sees(node)) return undefined
+    const row = (
+      await this.#db.q
+        .selectFrom('workspace_document')
+        .select('access')
+        .where('workspace_id', '=', workspace)
+        .where('node_id', '=', node.id)
+        .execute()
+    )[0]
+    return storedAccess(row?.access)
+  }
+
+  /**
+   * Story 460: who may see a page, set in this workspace, or `null` to remove Shared's. The
+   * first time, Shared's rule then is kept as its merge base. False for a page it cannot see.
+   */
+  async setWorkspaceAccess(key: string, access: PageAccess | null): Promise<boolean> {
+    const workspace = this.#workspace
+    if (workspace === undefined) throw new WorkspaceRefusedError('Only a workspace holds a rule.')
+    const node = await this.#nodes.byKey(key)
+    if (!node || !this.sees(node)) return false
+    await this.#touch(node)
+    const row = (
+      await this.#db.q
+        .selectFrom('workspace_document')
+        .select('access')
+        .where('workspace_id', '=', workspace)
+        .where('node_id', '=', node.id)
+        .execute()
+    )[0]
+    const base =
+      row?.access === null || row?.access === undefined
+        ? {
+            base_access: JSON.stringify(
+              await new PublicAccessRepository(this.#db).ruleOfNode(node.id),
+            ),
+          }
+        : {}
+    await this.#db.q
+      .updateTable('workspace_document')
+      .set({ access: JSON.stringify(access), ...base })
+      .where('workspace_id', '=', workspace)
+      .where('node_id', '=', node.id)
+      .execute()
+    return true
+  }
+
   /** Shared's latest event for a page, which a pending change is checked against (story 380). */
   async sharedHeadEvent(nodeId: number): Promise<number | null> {
     return (await this.#headEvent(nodeId))?.id ?? null
@@ -1448,6 +1531,32 @@ export class DocumentRepository {
             .where('workspace_id', '=', workspace)
             .where('node_id', '=', node.id)
             .where('language_id', '=', language.id)
+            .execute()
+        }
+        // Story 460: Shared's rule taken is the workspace's no more; its own kept is based on Shared's now.
+        const held = (
+          await tx.q
+            .selectFrom('workspace_document')
+            .select('access')
+            .where('workspace_id', '=', workspace)
+            .where('node_id', '=', node.id)
+            .execute()
+        )[0]
+        if (held?.access !== null && held?.access !== undefined) {
+          const theirs = answers['@access'] === 'theirs'
+          await tx.q
+            .updateTable('workspace_document')
+            .set(
+              theirs
+                ? { access: null, base_access: null }
+                : {
+                    base_access: JSON.stringify(
+                      await new PublicAccessRepository(tx).ruleOfNode(node.id),
+                    ),
+                  },
+            )
+            .where('workspace_id', '=', workspace)
+            .where('node_id', '=', node.id)
             .execute()
         }
         const name = answers['@name'] === 'theirs'

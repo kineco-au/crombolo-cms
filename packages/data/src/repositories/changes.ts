@@ -24,6 +24,9 @@ export const SCHEDULE_PREFIX = 'schedules/'
 /** Story 411: where a change keeps a page's place and whether it was published: `places/<key>`. */
 export const PLACE_PREFIX = 'places/'
 
+/** Story 460: where a change keeps who may see a page, before and after: `access/<key>`. */
+export const ACCESS_PREFIX = 'access/'
+
 /** Story 411: where a change keeps the order of a parent's children: `orders/<key>` or `orders/root`. */
 export const ORDER_PREFIX = 'orders/'
 
@@ -439,6 +442,24 @@ export class ChangeRepository {
   }
 
   /**
+   * Story 460: who may see a page, set, changed or removed by a person straight in Shared:
+   * in their open change with the page, its rule before their first such change and now.
+   */
+  async accessOf(
+    madeBy: string,
+    page: { key: string; kind: string },
+    before: unknown,
+    after: unknown,
+    now = new Date(),
+  ): Promise<boolean> {
+    const id = await this.#openEdit(madeBy, now)
+    if (!(await this.#recordPage(id, page, true))) return false
+    await this.#keepItem(id, `${ACCESS_PREFIX}${normaliseUuid(page.key)}`, before, after)
+    await this.#touch(id, now)
+    return true
+  }
+
+  /**
    * Story 425: a page a person made or moved straight in Shared, with its parent's children
    * in order then, so it takes the same place where the change is taken.
    */
@@ -630,7 +651,12 @@ export class ChangeRepository {
    * A page in a change: its event now, and, the first time, the event it stood at
    * before: the one before its latest write, or where the last change left it.
    */
-  async #recordPage(id: string, page: { key: string; kind: string }): Promise<boolean> {
+  async #recordPage(
+    id: string,
+    page: { key: string; kind: string },
+    /** Story 460: not saved by what is recorded, so it stood at its latest event before too. */
+    unsaved = false,
+  ): Promise<boolean> {
     const nodeKey = normaliseUuid(page.key)
     const node = await this.#db.q
       .selectFrom('node')
@@ -674,9 +700,11 @@ export class ChangeRepository {
     const before =
       left[0]?.event_id !== undefined && left[0]?.event_id !== null
         ? Number(left[0].event_id)
-        : versions[1]
-          ? Number(versions[1].id)
-          : null
+        : unsaved
+          ? head
+          : versions[1]
+            ? Number(versions[1].id)
+            : null
     await this.#db.q
       .insertInto('content_transfer_change')
       .values({

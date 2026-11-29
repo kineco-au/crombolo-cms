@@ -34,8 +34,53 @@ export interface PublicAccessInput {
   memberUserNames: readonly string[]
 }
 
+/**
+ * A page's rule as it moves with the page (story 460): its sign-in and error pages by key,
+ * who may see it by name. A workspace holds one, a change carries one.
+ */
+export interface PageAccess {
+  loginNode: string
+  errorNode: string
+  memberGroups: string[]
+  memberUserNames: string[]
+}
+
+/** A rule in one shape, keys normalised and names sorted, so two compare by their JSON. Pure. */
+export function pageAccess(rule: {
+  loginNode: string
+  errorNode: string
+  memberGroups?: readonly string[]
+  memberUserNames?: readonly string[]
+}): PageAccess {
+  const names = (list: readonly string[] | undefined) =>
+    [...new Set((list ?? []).filter((n) => n.trim() !== ''))].sort()
+  return {
+    loginNode: normaliseUuid(rule.loginNode),
+    errorNode: normaliseUuid(rule.errorNode),
+    memberGroups: names(rule.memberGroups),
+    memberUserNames: names(rule.memberUserNames),
+  }
+}
+
+/** An entry's rule, as a page carries it. Pure. */
+export const accessOfEntry = (entry: PublicAccessEntry): PageAccess =>
+  pageAccess({
+    loginNode: entry.loginNodeKey,
+    errorNode: entry.errorNodeKey,
+    memberGroups: entry.memberGroupNames,
+    memberUserNames: entry.memberUserNames,
+  })
+
+/** A workspace's stored rule: undefined where it set none, `null` where it removed Shared's. Pure. */
+export function storedAccess(text: string | null | undefined): PageAccess | null | undefined {
+  if (text === null || text === undefined) return undefined
+  const parsed = JSON.parse(text) as PageAccess | null
+  return parsed === null ? null : pageAccess(parsed)
+}
+
 interface EntryRow {
   id: number
+  node_id: number
   key: string
   node_key: string
   login_key: string
@@ -50,6 +95,7 @@ const entries = (db: Db) =>
     .innerJoin('node as e', 'e.id', 'a.error_node_id')
     .select([
       'a.id',
+      'a.node_id',
       'a.key',
       'n.unique_id as node_key',
       'l.unique_id as login_key',
@@ -96,29 +142,88 @@ export class PublicAccessRepository {
 
   /**
    * Every protected node with who may see it, in two queries: what a request
-   * checking many pages at once reads, rather than an entry per page.
+   * checking many pages at once reads, rather than an entry per page. In a
+   * workspace (story 460), the rules it set over Shared's.
    */
-  async allRules(): Promise<
-    Array<{ nodeId: number; memberGroupNames: string[]; memberUserNames: string[] }>
-  > {
+  async allRules(
+    workspace?: number,
+  ): Promise<Array<{ nodeId: number; memberGroupNames: string[]; memberUserNames: string[] }>> {
     const all = await this.#db.q.selectFrom('public_access').select(['id', 'node_id']).execute()
-    if (all.length === 0) return []
-    const rules = await this.#db.q
-      .selectFrom('public_access_rule')
-      .select(['public_access_id', 'rule_type', 'rule_value'])
-      .execute()
-    return all.map((entry) => {
-      const own = rules.filter((r) => Number(r.public_access_id) === Number(entry.id))
-      return {
-        nodeId: Number(entry.node_id),
-        memberGroupNames: own
-          .filter((r) => r.rule_type === MEMBER_GROUP_RULE)
-          .map((r) => r.rule_value),
-        memberUserNames: own
-          .filter((r) => r.rule_type === MEMBER_USERNAME_RULE)
-          .map((r) => r.rule_value),
-      }
-    })
+    const own = workspace === undefined ? new Map() : await this.#workspaceRules(workspace)
+    if (all.length === 0 && own.size === 0) return []
+    const rules =
+      all.length === 0
+        ? []
+        : await this.#db.q
+            .selectFrom('public_access_rule')
+            .select(['public_access_id', 'rule_type', 'rule_value'])
+            .execute()
+    const shared = all
+      .filter((entry) => !own.has(Number(entry.node_id)))
+      .map((entry) => {
+        const mine = rules.filter((r) => Number(r.public_access_id) === Number(entry.id))
+        return {
+          nodeId: Number(entry.node_id),
+          memberGroupNames: mine
+            .filter((r) => r.rule_type === MEMBER_GROUP_RULE)
+            .map((r) => r.rule_value),
+          memberUserNames: mine
+            .filter((r) => r.rule_type === MEMBER_USERNAME_RULE)
+            .map((r) => r.rule_value),
+        }
+      })
+    const set = [...own].flatMap(([nodeId, rule]) =>
+      rule
+        ? [{ nodeId, memberGroupNames: rule.memberGroups, memberUserNames: rule.memberUserNames }]
+        : [],
+    )
+    return [...shared, ...set]
+  }
+
+  /** Story 460: the rules a workspace set or removed, by node id; `null` for one removed. */
+  async #workspaceRules(
+    workspace: number,
+    nodeIds?: readonly number[],
+  ): Promise<Map<number, PageAccess | null>> {
+    if (nodeIds?.length === 0) return new Map()
+    let query = this.#db.q
+      .selectFrom('workspace_document')
+      .select(['node_id', 'access'])
+      .where('workspace_id', '=', workspace)
+      .where('access', 'is not', null)
+    if (nodeIds) query = query.where('node_id', 'in', [...nodeIds])
+    const rows = await query.execute()
+    return new Map(rows.map((r) => [Number(r.node_id), storedAccess(r.access) ?? null]))
+  }
+
+  /** Story 460: a rule a workspace set, as an entry protecting the page it is on. */
+  async #workspaceEntry(
+    nodeId: number,
+    rule: PageAccess,
+    nodes: NodeRepository,
+  ): Promise<PublicAccessEntry | undefined> {
+    const node = await nodes.byId(nodeId)
+    if (!node) return undefined
+    return {
+      key: '',
+      nodeKey: normaliseUuid(node.key),
+      loginNodeKey: rule.loginNode,
+      errorNodeKey: rule.errorNode,
+      memberGroupNames: [...rule.memberGroups],
+      memberUserNames: [...rule.memberUserNames],
+    }
+  }
+
+  /** Story 460: the rule on a page itself as Shared has it: `null` for none. */
+  async ruleOf(nodeKey: string): Promise<PageAccess | null> {
+    const entry = await this.byNodeKey(nodeKey)
+    return entry ? accessOfEntry(entry) : null
+  }
+
+  /** Story 460: the rule on Shared's page by its node, `null` for none. */
+  async ruleOfNode(nodeId: number): Promise<PageAccess | null> {
+    const row = await entries(this.#db).where('a.node_id', '=', nodeId).executeTakeFirst()
+    return row ? accessOfEntry(await this.#hydrate(row)) : null
   }
 
   /** Story 444: each Shared page's own entry whose rule names this member group. */
@@ -143,8 +248,15 @@ export class PublicAccessRepository {
     return found
   }
 
-  /** The entry protecting this page itself, if any. */
-  async byNodeKey(nodeKey: string): Promise<PublicAccessEntry | undefined> {
+  /** The entry protecting this page itself, if any; in a workspace, its own first (story 460). */
+  async byNodeKey(nodeKey: string, workspace?: number): Promise<PublicAccessEntry | undefined> {
+    if (workspace !== undefined) {
+      const nodes = new NodeRepository(this.#db, { workspace })
+      const node = await nodes.byKey(nodeKey)
+      const own = node ? (await this.#workspaceRules(workspace, [node.id])).get(node.id) : undefined
+      if (own === null) return undefined
+      if (own && node) return this.#workspaceEntry(node.id, own, nodes)
+    }
     const row = await entries(this.#db)
       .where('n.unique_id', '=', normaliseUuid(nodeKey))
       // Story 436: Shared's item under the key first.
@@ -155,10 +267,13 @@ export class PublicAccessRepository {
 
   /**
    * The entry that governs a page: its own, else the nearest protected
-   * ancestor's. `undefined` means the page is open to everyone.
+   * ancestor's. `undefined` means the page is open to everyone. In a workspace
+   * (story 460), a rule it set or removed stands over Shared's on that page.
    */
-  async entryFor(nodeKey: string): Promise<PublicAccessEntry | undefined> {
-    const node = await this.#nodes.byKey(nodeKey)
+  async entryFor(nodeKey: string, workspace?: number): Promise<PublicAccessEntry | undefined> {
+    const nodes =
+      workspace === undefined ? this.#nodes : new NodeRepository(this.#db, { workspace })
+    const node = await nodes.byKey(nodeKey)
     if (!node) return undefined
     // `path` is "-1,1050,1063": the ids from the root down. The nearest
     // protected ancestor governs, so the deepest match wins.
@@ -167,6 +282,23 @@ export class PublicAccessRepository {
       .map((part) => Number(part))
       .filter((id) => Number.isFinite(id))
     if (ids.length === 0) return undefined
+    const own = workspace === undefined ? new Map() : await this.#workspaceRules(workspace, ids)
+    if (own.size > 0) {
+      const shared = new Map(
+        (await entries(this.#db).where('a.node_id', 'in', ids).execute()).map((row) => [
+          Number(row.node_id),
+          row,
+        ]),
+      )
+      for (const id of [...ids].reverse()) {
+        const rule = own.get(id)
+        if (rule) return this.#workspaceEntry(id, rule, nodes)
+        if (rule === null) continue
+        const row = shared.get(id)
+        if (row) return this.#hydrate(row)
+      }
+      return undefined
+    }
     const row = await entries(this.#db)
       .where('a.node_id', 'in', ids)
       .orderBy('n.level', 'desc')
@@ -176,8 +308,8 @@ export class PublicAccessRepository {
   }
 
   /** Whether an ancestor above this page is protected, which the editor shows. */
-  async isProtectedByAncestor(nodeKey: string): Promise<boolean> {
-    const entry = await this.entryFor(nodeKey)
+  async isProtectedByAncestor(nodeKey: string, workspace?: number): Promise<boolean> {
+    const entry = await this.entryFor(nodeKey, workspace)
     return entry !== undefined && entry.nodeKey !== normaliseUuid(nodeKey)
   }
 
@@ -238,6 +370,22 @@ export class PublicAccessRepository {
       }
     })
     return this.byNodeKey(input.nodeKey)
+  }
+
+  /** Story 460: a page's rule put as a change has it, or removed with `null`; false when a page it names is missing. */
+  async put(nodeKey: string, rule: PageAccess | null): Promise<boolean> {
+    if (rule === null) {
+      await this.remove(nodeKey)
+      return true
+    }
+    const saved = await this.save({
+      nodeKey,
+      loginNodeKey: rule.loginNode,
+      errorNodeKey: rule.errorNode,
+      memberGroupNames: rule.memberGroups,
+      memberUserNames: rule.memberUserNames,
+    })
+    return saved !== undefined
   }
 
   async remove(nodeKey: string): Promise<boolean> {

@@ -7,6 +7,8 @@
  */
 import { type DocumentValue, normaliseUuid, ObjectTypes } from '@crombolo/core'
 import {
+  ACCESS_PREFIX,
+  appendCacheInstruction,
   type ChangeItemInput,
   ChangeRepository,
   type ContentKind,
@@ -14,6 +16,8 @@ import {
   DocumentRepository,
   type DocumentRepositoryOptions,
   Locks,
+  type PageAccess,
+  PublicAccessRepository,
   type ScheduleEntryAt,
   SystemNodes,
   siblingsPath,
@@ -428,7 +432,28 @@ export async function runWorkspaceMerge(
           }
           schedules.push(planned)
         }
+        // Story 460: a rule a page takes names its sign-in and error pages, which Shared must have.
+        const accessBlockers: string[] = []
+        const madeHere = new Set(
+          first.flatMap(({ plan }) =>
+            plan.pages.filter((p) => p.page.made).map((p) => normaliseUuid(p.page.key)),
+          ),
+        )
+        for (const { plan } of first)
+          for (const page of plan.pages) {
+            const rule = takenAccess(page)
+            if (!rule) continue
+            for (const [key, what] of [
+              [rule.loginNode, 'sign-in'],
+              [rule.errorNode, 'error'],
+            ] as const)
+              if (!madeHere.has(normaliseUuid(key)) && !(await shared.nodes.byKey(key)))
+                accessBlockers.push(
+                  `"${page.name}": who may see it names its ${what} page (${key}), which Shared does not have.`,
+                )
+          }
         const blockers = [
+          ...accessBlockers,
           ...scheduleBlockers,
           ...fileBlockers,
           ...betweenThem(first),
@@ -532,7 +557,7 @@ export async function runWorkspaceMerge(
             n === 0
               ? (first[0] as { plan: MergePlan }).plan
               : narrowed(await planFor(shared, workspaces, workspace))
-          await apply(shared, plan, record, options, {
+          await apply(shared, tx, plan, record, options, {
             merged,
             forApproval,
             done,
@@ -665,9 +690,16 @@ export async function runWorkspaceMerge(
   return outcome as WorkspaceMergeOutcome
 }
 
+/** Story 460: the rule a page's plan takes, when it takes one: `null` removes Shared's. */
+function takenAccess(plan: PageMergePlan): PageAccess | null | undefined {
+  const field = plan.take.find((f) => f.field === '@access')
+  return field ? ((field.mine ?? null) as PageAccess | null) : undefined
+}
+
 /** One workspace's plan, written into Shared through its own save, publish, move and delete. */
 async function apply(
   sharedAll: DocumentRepository,
+  tx: Db,
   plan: MergePlan,
   record: (event: DocumentEvent) => Promise<void>,
   options: WorkspaceMergeOptions,
@@ -703,7 +735,7 @@ async function apply(
     const shared = sharedAll.ofKind(page.kind)
     const before = page.made ? undefined : await shared.eventMarkers(page.key)
     if (page.made) await shared.adoptWorkspacePage(page.nodeId)
-    if (page.made || pagePlan.take.length > 0) {
+    if (page.made || pagePlan.take.some((f) => f.field !== '@access')) {
       await shared.update(saveOf(pagePlan, options.userId))
       await record({ type: page.made ? 'created' : 'saved', key: page.key })
     }
@@ -750,6 +782,43 @@ async function apply(
       eventId: after?.head ?? null,
     })
   }
+
+  // Story 460: who may see each page, once every page it may name is in Shared.
+  const rules = new PublicAccessRepository(tx)
+  let rulesChanged = false
+  for (const pagePlan of plan.pages) {
+    const after = takenAccess(pagePlan)
+    if (after === undefined) continue
+    const key = pagePlan.page.key
+    const before = await rules.ruleOf(key)
+    if (JSON.stringify(before) === JSON.stringify(after)) continue
+    if (!(await rules.put(key, after)))
+      throw new Error(`"${pagePlan.name}": who may see it names a page Shared does not have.`)
+    rulesChanged = true
+    await record({
+      type: 'publicAccessChanged',
+      key,
+      change: after === null ? 'removed' : before === null ? 'added' : 'set',
+      before,
+      after,
+    })
+    const path = `${ACCESS_PREFIX}${normaliseUuid(key)}`
+    const held = out.removed.findIndex((i) => i.path === path)
+    const first = held >= 0 ? (out.removed.splice(held, 1)[0]?.before ?? null) : undefined
+    out.removed.push({
+      path,
+      kind: 'page',
+      class: 'none',
+      before: first === undefined ? JSON.stringify(before) : first,
+      after: JSON.stringify(after),
+    })
+  }
+  if (rulesChanged)
+    await appendCacheInstruction(tx, {
+      kind: 'content',
+      payload: { publicAccess: true },
+      by: options.repository?.nodeId,
+    })
 
   // Story 411: each parent's children's order before its first reorder, for the change.
   const orders = new Map<string, { parentKey: string | null; before: string[] }>()

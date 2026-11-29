@@ -115,7 +115,7 @@ import { serviceAccountUses } from './service-accounts.ts'
 import { TwoFactorService, USER_TWO_FACTOR_PROVIDER } from './two-factor.ts'
 import { createWebhookService, type WebhookService } from './webhooks.ts'
 import { createWorkspaceSchema } from './workspace-schema.ts'
-import { inWorkspaces } from './workspaces.ts'
+import { currentWorkspace, inWorkspaces } from './workspaces.ts'
 
 /** Re-exported for tests; the canonical list lives in @crombolo/core. */
 export const CORE_SECTIONS = CORE_SECTION_ALIASES
@@ -732,6 +732,7 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
     }
     deps.publicAccess = createPublicAccessPort(options.db, {
       nodeId: options.schema?.nodeId,
+      workspace: () => currentWorkspace()?.id,
       onChange: () => options.cache?.invalidate(),
       ...(elsewhere ? { named: remoteNames(elsewhere) } : {}),
     })

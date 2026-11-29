@@ -129,6 +129,11 @@ export const WORKSPACE_OPERATIONS: ReadonlySet<string> = new Set([
   'PutDocumentSort',
   'PutDocumentByIdSortChildren',
   'PutDocumentRootSortChildren',
+  // Story 460: who may see a page is part of the page, set in the workspace and merged with it.
+  'GetDocumentByIdPublicAccess',
+  'PostDocumentByIdPublicAccess',
+  'PutDocumentByIdPublicAccess',
+  'DeleteDocumentByIdPublicAccess',
   // Story 390: its media and Library items, made and changed as its pages are.
   'PostMedia',
   'PutMediaById',
@@ -344,9 +349,6 @@ export const WORKSPACE_REFUSALS: ReadonlyMap<string, string> = new Map([
   ['DeleteRecycleBinDocumentById', 'The recycle bin is Shared’s: empty it there.'],
   ['DeleteRecycleBinDocument', 'The recycle bin is Shared’s: empty it there.'],
   ['PutDocumentByIdDomains', 'A page’s hostnames are the site’s, and are set in Shared.'],
-  ['PostDocumentByIdPublicAccess', 'Who may see a page is the site’s, and is set in Shared.'],
-  ['PutDocumentByIdPublicAccess', 'Who may see a page is the site’s, and is set in Shared.'],
-  ['DeleteDocumentByIdPublicAccess', 'Who may see a page is the site’s, and is set in Shared.'],
   ['PutDocumentByIdNotifications', 'Notifications are the site’s, and are set in Shared.'],
   ['PostPartialViewFolder', 'Folders are the site’s, and are changed in Shared.'],
   ['DeletePartialViewFolderByPath', 'Folders are the site’s, and are changed in Shared.'],

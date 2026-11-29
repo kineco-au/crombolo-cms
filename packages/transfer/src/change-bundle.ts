@@ -8,6 +8,7 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
+import type { BundleAccess } from './model.ts'
 import { writeBundlePackage } from './package.ts'
 import {
   type BundleFile,
@@ -41,6 +42,11 @@ export interface ChangePageState {
   published: boolean
   /** Story 395: when it goes live and comes down, per language, as the change set it. */
   schedule?: PageSchedule
+  /**
+   * Story 460: who may see it, as the change left it: its sign-in and error pages by key,
+   * the groups and members by name; `null` for none. Absent, the change did not touch it.
+   */
+  access?: BundleAccess | null
 }
 
 /** A page's schedule: per language, when it is published and unpublished, or none. */

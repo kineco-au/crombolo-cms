@@ -346,7 +346,7 @@ import { createTrustedSignersAdmin } from './trusted-signers-admin.ts'
 import { changeUrlOptions, urlSettingEditable } from './url-settings.ts'
 import type { JobsStatus } from './worker-watch.ts'
 import { inSchemaPlace, type SchemaPlace } from './workspace-schema-dir.ts'
-import { workspaceSiteScope } from './workspace-site-scope.ts'
+import { servingWorkspace, workspaceSiteScope } from './workspace-site-scope.ts'
 
 export { PREVIEW_COOKIE }
 
@@ -1745,7 +1745,7 @@ export async function createServer(
               mayRead: (chain) => canReadDocumentAt(editor, chain),
             }
           },
-          protection: () => new PublicAccessRepository(db).allRules(),
+          protection: () => new PublicAccessRepository(db).allRules(servingWorkspace()?.id),
           member: (token) => deliveryMembers.member(token),
           mediaRules: () => new MediaAccessRepository(db).allRules(),
           media: createDeliveryMediaPort(db, mediaCache),
@@ -2229,6 +2229,8 @@ export async function createServer(
   if (workspaceProcesses) await processRows.nodeStarted(schema.nodeId).catch(() => {})
   const workspacesApi = createWorkspacesApi(db, {
     enabled: () => workspacesOn(config),
+    // Story 460: the groups a rule may name, for the merge view to say which it lacks.
+    memberGroups: async () => (await memberGroupsNamed()).map((g) => g.name),
     // Story 458: a staged workspace sent back to where its changes were made.
     changes: () => (workspacesOn(config) ? changeTransfer : undefined),
     mayPull: (principal) => may(principal, RemotePermissions.Pull),
@@ -2341,6 +2343,7 @@ export async function createServer(
     merge: () => core.operations.merge,
     groupsManaged: () => groupsManaged(config),
     locked: () => contentLocked(config),
+    memberGroups: async () => (await memberGroupsNamed()).map((g) => g.name),
   })
   // Story 394: the remote's change routes, on the Management API for a bearer token.
   const managementChanges = createChangeRoutes({

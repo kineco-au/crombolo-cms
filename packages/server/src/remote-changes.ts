@@ -402,6 +402,8 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
               action: p.action,
             })),
             files: received.change.files.map((f) => ({ path: f.path, class: f.class })),
+            // Story 460: what it stages as it comes but should be known.
+            ...(outcome.notes ? { notes: outcome.notes } : {}),
           })
         }
         const stage = url.searchParams.get('stage') === 'true'
@@ -432,6 +434,7 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
               workspace: outcome.workspace?.key ?? null,
               skipped: outcome.skipped,
               conflicts: outcome.conflicts,
+              ...(outcome.notes ? { notes: outcome.notes } : {}),
             },
             { status: outcome.conflicts.length > 0 ? 409 : 200 },
           )

@@ -151,6 +151,10 @@ export async function undoMediaMemberUploads(db: Db): Promise<void> {
   // 059, forms in the Library (story 239), 058, bundle schema picks (story
   // 226), and 057, site settings types (story 058): columns on tables that stay.
   // 072, what each extension did (story 327): a table of its own.
+  // 112, who may see a page in a workspace (story 460): columns on a table that stays.
+  for (const column of ['access', 'base_access'])
+    await db.exec(`ALTER TABLE workspace_document DROP COLUMN ${column}`)
+  await db.exec("DELETE FROM migration_history WHERE name = 'AddWorkspaceAccess'")
   // 111, what an extension owns (story 459): a table of its own.
   await db.exec('DROP TABLE IF EXISTS extension_item')
   await db.exec("DELETE FROM migration_history WHERE name = 'AddExtensionItems'")

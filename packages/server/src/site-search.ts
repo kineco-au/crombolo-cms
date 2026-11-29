@@ -12,6 +12,7 @@ import {
   type SearchResult,
   type SiteSearchPort,
 } from '@crombolo/render'
+import { servingWorkspace } from './workspace-site-scope.ts'
 
 /** The search `search()` calls during one render, for `member` or for nobody signed in. */
 export function siteSearchFor(
@@ -20,7 +21,8 @@ export function siteSearchFor(
   member: RequestMember | undefined,
 ): SiteSearchPort {
   return async (query, options) => {
-    const rules = await new PublicAccessRepository(db).allRules()
+    // Story 460: on a workspace's site, its rules over Shared's.
+    const rules = await new PublicAccessRepository(db).allRules(servingWorkspace()?.id)
     const access = branchAccess(
       rules,
       member ? { username: member.username, groups: member.roles } : undefined,

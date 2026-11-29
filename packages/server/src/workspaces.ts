@@ -775,6 +775,37 @@ export function fileRefusals(principal: Principal, writes: Record<string, unknow
   return out
 }
 
+/**
+ * Story 460: each group a rule the merge takes names that the site has not got: the rule
+ * goes in, and nobody is in the group here until someone is. None when the groups can't be read.
+ */
+async function groupNotes(
+  plan: MergePlan,
+  memberGroups: (() => Promise<readonly string[]>) | undefined,
+): Promise<Array<{ key: string; name: string; group: string; says: string }>> {
+  const rules = plan.pages.flatMap((p) => {
+    const rule = p.take.find((f) => f.field === '@access')?.mine as
+      | { memberGroups?: string[] }
+      | null
+      | undefined
+    return rule?.memberGroups?.length ? [{ page: p, groups: rule.memberGroups }] : []
+  })
+  if (rules.length === 0 || !memberGroups) return []
+  const known = await memberGroups().catch(() => undefined)
+  if (!known) return []
+  const here = new Set(known)
+  return rules.flatMap(({ page, groups }) =>
+    groups
+      .filter((g) => !here.has(g))
+      .map((group) => ({
+        key: page.page.key,
+        name: page.name,
+        group,
+        says: `"${page.name}" is for members of "${group}", a group this site does not have: nobody here is in it until someone is.`,
+      })),
+  )
+}
+
 /** A merge's plan as its routes answer it. */
 const planView = (plan: MergePlan) => ({
   pages: plan.pages.map((p) => ({
@@ -815,6 +846,8 @@ export function createWorkspacesApi(
     merge?: () => WorkspaceMerging
     nodeState?: NodeSchemaState
     required?: () => boolean
+    /** Story 460: the member groups a rule may name here. */
+    memberGroups?: () => Promise<readonly string[]>
     /** Story 388: the site takes its content only by a change; where it is edited. */
     locked?: () => boolean
     /** Story 386: the diff, conflicts and checks a command line asks for. */
@@ -1611,8 +1644,10 @@ export function createWorkspacesApi(
             ? await options.changes?.()?.lastChanges(found)
             : undefined
           const view = planView(plan)
+          const notes = await groupNotes(plan, options.memberGroups)
           return answer({
             ...view,
+            ...(notes.length > 0 ? { notes } : {}),
             ...(last
               ? {
                   conflicts: view.conflicts.map((c) => ({

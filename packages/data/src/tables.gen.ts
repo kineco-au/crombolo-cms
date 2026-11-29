@@ -1096,6 +1096,8 @@ export interface CoreTables {
     workspace_id: Generated<number>
   }
   workspace_document: {
+    access: string | null
+    base_access: string | null
     base_event_id: number | null
     base_published: Bool | null
     created: Bool

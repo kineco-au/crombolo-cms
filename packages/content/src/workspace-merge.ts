@@ -173,10 +173,11 @@ export function planWorkspaceMerge(
   return { pages: planned, pending: pendingPlans, conflicts, findings }
 }
 
-/** A field as a person reads it: `its name`, `its template`, or the property, with its language. */
+/** A field as a person reads it: `its name`, `its template`, `who may see it`, or the property, with its language. */
 export function fieldWords(field: string): string {
   if (field === '@name') return 'its name'
   if (field === '@template') return 'its template'
+  if (field === '@access') return 'who may see it'
   if (field.startsWith('@name:')) return `its name in ${field.slice(6)}`
   const [alias, culture, segment] = field.split('|')
   const where = [culture, segment].filter(Boolean).join(', ')

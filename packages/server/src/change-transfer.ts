@@ -14,6 +14,7 @@ import { REMOVED_PAGE_PREFIX } from '@crombolo/content'
 import type { DocumentAggregate } from '@crombolo/core'
 import { isFileObjectKey, normaliseUuid, ObjectTypes, validationPath } from '@crombolo/core'
 import {
+  ACCESS_PREFIX,
   appliedWith,
   ChangeRepository,
   ChangeSourceRepository,
@@ -26,8 +27,11 @@ import {
   type DocumentRepositoryOptions,
   fromDbBool,
   ORDER_PREFIX,
+  type PageAccess,
   type PagePlace,
   PLACE_PREFIX,
+  PublicAccessRepository,
+  pageAccess,
   SCHEDULE_PREFIX,
   SIBLINGS_PREFIX,
   TransferRunRepository,
@@ -239,6 +243,8 @@ export interface StageOutcome {
   conflicts: ChangeConflict[]
   /** Story 403: refused before anything was staged; `conflicts` names what it needs. */
   refused?: boolean
+  /** Story 460: what is staged as it comes but should be known, such as a group this site lacks. */
+  notes?: ChangeConflict[]
 }
 
 export type ApplyOutcome =
@@ -275,6 +281,8 @@ export interface ChangeTransferOptions {
   locked?: () => boolean
   /** Story 405: whether user groups are defined outside the site, so a change carrying one is refused. */
   groupsManaged?: () => boolean
+  /** Story 460: the member groups a rule here may name; by default the site's own. */
+  memberGroups?: () => Promise<readonly string[]>
 }
 
 const fieldOf = (v: {
@@ -328,8 +336,18 @@ function fieldsOf(state: ChangePageState | null): Map<string, unknown> {
   out.set('@name', state.name)
   for (const [culture, name] of Object.entries(state.names ?? {})) out.set(`@name:${culture}`, name)
   for (const v of state.values) out.set(fieldOf(v), v.value)
+  // Story 460: who may see it, where the change touched it.
+  if (state.access !== undefined)
+    out.set(ACCESS_FIELD, state.access === null ? null : pageAccess(state.access))
   return out
 }
+
+/** Story 460: who may see a page, as a field of its state. */
+const ACCESS_FIELD = '@access'
+
+/** A field as a conflict names it to a person. */
+const fieldSaid = (field: string) =>
+  field === ACCESS_FIELD ? 'who may see it' : (field.split('|')[0] as string)
 
 /** A File's upload (story 450), carried beside the media files under its own key. */
 const FILE_OBJECT = /files\/[0-9a-f-]{36}\/\d+\/[^"'\s?#\\]+/g
@@ -487,6 +505,18 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           JSON.parse(i.after as string) as PageSchedule,
         ]),
     )
+    // Story 460: who may see each page, before and after the change.
+    const rules = new Map(
+      items
+        .filter((i) => i.path.startsWith(ACCESS_PREFIX))
+        .map((i) => [
+          normaliseUuid(i.path.slice(ACCESS_PREFIX.length)),
+          {
+            before: JSON.parse(i.before ?? 'null') as PageAccess | null,
+            after: JSON.parse(i.after ?? 'null') as PageAccess | null,
+          },
+        ]),
+    )
     // Story 411: where each page stood before and after, and the orders it set.
     const places = new Map(
       items
@@ -522,6 +552,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       if (
         item.path.startsWith(REMOVED_PAGE_PREFIX) ||
         item.path.startsWith(SCHEDULE_PREFIX) ||
+        item.path.startsWith(ACCESS_PREFIX) ||
         item.path.startsWith(PLACE_PREFIX) ||
         item.path.startsWith(SIBLINGS_PREFIX) ||
         item.path.startsWith(ORDER_PREFIX)
@@ -564,6 +595,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         await lastChangeOfNode(row.nodeKey, row.beforeEventId, change.key),
       )
       if (page.after && schedule) page.after.schedule = schedule
+      const rule = rules.get(normaliseUuid(row.nodeKey))
+      if (rule) {
+        if (page.before) page.before.access = rule.before
+        if (page.after) page.after.access = rule.after
+      }
       const place = places.get(normaliseUuid(row.nodeKey))
       if (place) placeOn(page, place)
       if (page.kind === 'document' && (action === 'create' || page.beforeParentKey !== undefined)) {
@@ -613,17 +649,22 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       const before = page.made ? null : await stateAt(page.kind, page.baseEvent)
       const shape = after ?? before
       if (!shape) continue
-      pages.push(
-        pageOf(
-          page.key,
-          page.kind,
-          page.made ? 'create' : 'update',
-          shape,
-          before,
-          after ?? null,
-          null,
-        ),
+      const out = pageOf(
+        page.key,
+        page.kind,
+        page.made ? 'create' : 'update',
+        shape,
+        before,
+        after ?? null,
+        null,
       )
+      // Story 460: who may see it, where the workspace changed it.
+      const rule = page.fields.find((f) => f.field === ACCESS_FIELD)
+      if (rule && out.after && !same(rule.mine, rule.base) && !(page.made && rule.mine === null)) {
+        out.after.access = (rule.mine ?? null) as PageAccess | null
+        if (out.before) out.before.access = (rule.base ?? null) as PageAccess | null
+      }
+      pages.push(out)
     }
     for (const pending of await new WorkspaceRepository(db).pending(workspace.id)) {
       if (pending.kind !== 'delete' && pending.kind !== 'trash') continue
@@ -927,7 +968,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     }
     // Story 458: sent back to where a change staged here was made, it is worked in here.
     await workspaces.setStaged(workspace.id, staged, !todo.some((b) => b.change.kind === SENT_BACK))
-    return { workspace: (await workspaces.byKey(workspace.key)) ?? workspace, skipped, conflicts }
+    const notes = await groupsLacking(todo)
+    return {
+      workspace: (await workspaces.byKey(workspace.key)) ?? workspace,
+      skipped,
+      conflicts,
+      ...(notes.length > 0 ? { notes } : {}),
+    }
   }
 
   /**
@@ -967,6 +1014,17 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           item: page.key,
           says: `"${named}": "${page.after?.name ?? page.key}" needs ${what}, which this site does not have.`,
         })
+      // Story 460: the sign-in and error pages a rule names, here, in the workspace or coming.
+      for (const page of change.pages) {
+        const rule = page.action === 'delete' ? undefined : page.after?.access
+        if (!rule) continue
+        for (const [key, what] of [
+          [rule.loginNode, 'sign-in'],
+          [rule.errorNode, 'error'],
+        ] as const)
+          if (!(await pageIsHere(key, todo, into)))
+            needs(page, `its ${what} page (${normaliseUuid(key)}), which who may see it names`)
+      }
       for (const page of change.pages) {
         if (page.action === 'delete' || !page.after) continue
         if (await repo(page.kind).byKey(page.key)) continue
@@ -993,6 +1051,63 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
     }
     return out
+  }
+
+  /** Story 460: whether a page a rule names is here, in the workspace, or made by a change coming. */
+  async function pageIsHere(
+    key: string,
+    todo: ReadonlyArray<{ change: ChangeBundle }>,
+    into: Workspace | undefined,
+  ): Promise<boolean> {
+    const wanted = normaliseUuid(key)
+    if (
+      todo.some((b) =>
+        b.change.pages.some(
+          (p) => p.kind === 'document' && p.action !== 'delete' && normaliseUuid(p.key) === wanted,
+        ),
+      )
+    )
+      return true
+    if (await repo('document').byKey(wanted)) return true
+    return into !== undefined && (await repo('document', into.id).byKey(wanted)) !== undefined
+  }
+
+  /** Story 460: each group a carried rule names that this site has not got: staged, and said. */
+  async function groupsLacking(
+    todo: ReadonlyArray<{ change: ChangeBundle }>,
+  ): Promise<ChangeConflict[]> {
+    const named = todo.flatMap(({ change }) =>
+      change.pages.flatMap((page) =>
+        page.action !== 'delete' && page.after?.access
+          ? [{ change, page, groups: page.after.access.memberGroups }]
+          : [],
+      ),
+    )
+    if (!named.some((n) => n.groups.length > 0)) return []
+    // Members another site holds may not answer: the rule is staged all the same.
+    const known = await memberGroupNames().catch(() => undefined)
+    if (!known) return []
+    const here = new Set(known)
+    return named.flatMap(({ change, page, groups }) =>
+      groups
+        .filter((g) => !here.has(g))
+        .map((group) => ({
+          change: change.key,
+          item: page.key,
+          says: `"${change.name ?? change.key}": "${page.after?.name ?? page.key}" is for members of "${group}", a group this site does not have: nobody here is in it until someone is.`,
+        })),
+    )
+  }
+
+  /** The member groups a rule here may name. */
+  async function memberGroupNames(): Promise<readonly string[]> {
+    if (options.memberGroups) return options.memberGroups()
+    const rows = await db.q
+      .selectFrom('node')
+      .select('text')
+      .where('node_object_type', '=', ObjectTypes.MemberGroup)
+      .execute()
+    return rows.map((r) => String(r.text ?? ''))
   }
 
   /** Story 403: the page's type as this site keys it: by its key, or else by its alias. */
@@ -1023,6 +1138,12 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     return found ? String(found.unique_id) : undefined
   }
 
+  /** Story 460: who may see a page in a workspace: as it set it, else as Shared has it. */
+  async function accessHere(here: DocumentRepository, key: string): Promise<PageAccess | null> {
+    const own = await here.workspaceAccess(key)
+    return own !== undefined ? own : new PublicAccessRepository(db).ruleOf(key)
+  }
+
   async function stagePage(
     workspace: Workspace,
     page: ChangeBundlePage,
@@ -1048,11 +1169,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     if (page.action === 'delete') {
       // Story 430: in this site's bin already, there it stays.
       if (!target || (node?.trashed && !(await comingOut(workspace, node)))) return
-      const now = stateOf(target)
-      if (
-        !same([...fieldsOf(now)].sort(), [...fieldsOf(page.before)].sort()) &&
-        !(await excused())
-      ) {
+      const nowFields = fieldsOf(stateOf(target))
+      if (page.before?.access !== undefined)
+        nowFields.set(ACCESS_FIELD, await accessHere(here, page.key))
+      if (!same([...nowFields].sort(), [...fieldsOf(page.before)].sort()) && !(await excused())) {
         moved(label)
         conflict(label, `${label} was changed here since, so it is not deleted.`)
         return
@@ -1097,6 +1217,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       })
       if (after.published) await doing('publish', () => here.publish(page.key, null))
       await doing('place', () => placeAmong(here, page))
+      // Story 460: who may see it, as the change made it.
+      if (after.access)
+        await doing('change', () =>
+          here.setWorkspaceAccess(page.key, pageAccess(after.access as PageAccess)),
+        )
       return
     }
 
@@ -1116,6 +1241,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     }
     const now = (await here.byKey(page.key)) ?? target
     const nowFields = fieldsOf(stateOf(now))
+    // Story 460: who may see it here: as staged before this, else as this site has it.
+    if (after.access !== undefined || page.before?.access !== undefined)
+      nowFields.set(ACCESS_FIELD, await accessHere(here, page.key))
     const beforeFields = fieldsOf(page.before)
     const afterFields = fieldsOf(after)
     const taken = new Map<string, unknown>()
@@ -1134,10 +1262,14 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         held(page.key, mergeFieldOf(field), b)
         conflict(
           label,
-          `${label}: ${field.split('|')[0]} was changed here since. Choose which to keep in the workspace's conflicts.`,
+          `${label}: ${fieldSaid(field)} was changed here since. Choose which to keep in the workspace's conflicts.`,
         )
       }
     }
+    // Story 460: the rule goes on the staged copy as it is, beside the page's content.
+    const rule = taken.get(ACCESS_FIELD) as PageAccess | null | undefined
+    const ruleTaken = taken.delete(ACCESS_FIELD)
+    if (ruleTaken) await doing('change', () => here.setWorkspaceAccess(page.key, rule ?? null))
     if (taken.size > 0) {
       const values: ChangeValue[] = now.values.map((v) =>
         taken.has(fieldOf(v)) ? { ...v, value: taken.get(fieldOf(v)) } : v,
@@ -1452,7 +1584,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const holders = new Map<string, string>()
     const walk = async (
       item: { page: string } | { file: string },
-      foundAt: (c: { beforeEventId: number | null; before: string | null }) => Promise<boolean>,
+      foundAt: (c: {
+        id: string
+        beforeEventId: number | null
+        before: string | null
+      }) => Promise<boolean>,
     ) => {
       const touched = await changes.touching(item)
       const taken = await changes.takenFromElsewhere(touched.map((t) => t.key))
@@ -1489,6 +1625,16 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         }
         if (!state) return true
         const then = new Map([...fieldsOf(state)].map(([f, v]) => [mergeFieldOf(f), v]))
+        // Story 460: who may see it, as the change found it where it changed it; else as found.
+        if (page.found.has(ACCESS_FIELD)) {
+          const item = (await changes.itemsOf(c.id, { pages: true })).find(
+            (i) => i.path === `${ACCESS_PREFIX}${key}`,
+          )
+          then.set(
+            ACCESS_FIELD,
+            item ? JSON.parse(item.before ?? 'null') : page.found.get(ACCESS_FIELD),
+          )
+        }
         return [...page.found].every(([field, value]) => same(then.get(field), value))
       })
     for (const [path, file] of files)
@@ -1567,7 +1713,15 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         pages.set(key, {
           ...rest,
           action: first.action === 'create' ? 'create' : page.action,
-          before: first.before,
+          // Story 460: who may see it as the first that touched it found it, and the last left it.
+          before:
+            first.before && first.before.access === undefined && page.before?.access !== undefined
+              ? { ...first.before, access: page.before.access }
+              : first.before,
+          after:
+            page.after && page.after.access === undefined && first.after?.access !== undefined
+              ? { ...page.after, access: first.after.access }
+              : page.after,
           lastChange: first.lastChange,
           ...(from !== page.parentKey ? { beforeParentKey: from } : {}),
           ...(first.restored || page.restored ? { restored: true as const } : {}),

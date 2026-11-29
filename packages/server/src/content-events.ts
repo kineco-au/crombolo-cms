@@ -223,6 +223,11 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
       return
     }
     if (!key) return
+    // Story 460: who may see the page is part of it, recorded in the change with it.
+    if (event.type === 'publicAccessChanged' && event.after !== undefined) {
+      await changes.accessOf(userKey, { key, kind: 'document' }, event.before ?? null, event.after)
+      return
+    }
     if (SAVES.has(event.type)) await changes.pageSavedBy(userKey, { key, kind: 'document' })
     // Story 425: one just made is kept with its place among its parent's children.
     if (event.type === 'created' || event.type === 'createdAndPublished') {

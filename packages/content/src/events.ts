@@ -5,7 +5,7 @@
  * notifications — and the server adds live backoffice refresh. The mappings here
  * are pure, so every transport turns one event into the same entries.
  */
-import type { Db } from '@crombolo/data'
+import type { Db, PageAccess } from '@crombolo/data'
 import { type Actor, actorName, actorNote, actorUserKey } from './actor.ts'
 
 export type DocumentEvent =
@@ -37,7 +37,14 @@ export type DocumentEvent =
   | { type: 'sorted'; parentKey: string | null; before?: readonly string[] }
   | { type: 'rolledBack'; key: string; versionId: string }
   | { type: 'domainsAssigned'; key: string }
-  | { type: 'publicAccessChanged'; key: string; change: 'added' | 'set' | 'removed' }
+  | {
+      type: 'publicAccessChanged'
+      key: string
+      change: 'added' | 'set' | 'removed'
+      /** Story 460: the page's rule before and after, `null` for none, as its change records it. */
+      before?: PageAccess | null
+      after?: PageAccess | null
+    }
 
 /**
  * Where an operation reports what it did (story 171). `record` runs inside the

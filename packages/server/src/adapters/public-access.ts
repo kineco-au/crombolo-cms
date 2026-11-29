@@ -27,6 +27,8 @@ import {
 
 export interface PublicAccessOptions {
   nodeId?: string
+  /** Story 460: the workspace the request is in, whose rules it reads. */
+  workspace?: () => number | undefined
   onChange?: () => void | Promise<void>
   /** Story 444: how the names in a rule are found, when another site holds the members. */
   named?: {
@@ -54,8 +56,17 @@ export function createPublicAccessPort(
   const nodes = new NodeRepository(db)
 
   const isDocument = async (key: string) => {
-    const node = await nodes.byKey(key)
-    return node?.objectType === ObjectTypes.Document
+    const workspace = options.workspace?.()
+    const node = await (workspace === undefined
+      ? nodes
+      : new NodeRepository(db, { workspace })
+    ).byKey(key)
+    return (
+      node?.objectType === ObjectTypes.Document ||
+      (workspace !== undefined &&
+        node?.objectType === ObjectTypes.WorkspaceDocument &&
+        node.workspaceId === workspace)
+    )
   }
 
   const groupsNamed = async (names: readonly string[]): Promise<MemberGroupItem[]> => {
@@ -106,9 +117,10 @@ export function createPublicAccessPort(
   return {
     async entry(documentKey, includeAncestors) {
       if (!(await isDocument(documentKey))) return { status: 'content-not-found' }
+      const workspace = options.workspace?.()
       const found = includeAncestors
-        ? await access.entryFor(documentKey)
-        : await access.byNodeKey(documentKey)
+        ? await access.entryFor(documentKey, workspace)
+        : await access.byNodeKey(documentKey, workspace)
       if (!found) return { status: 'entry-not-found' }
       return { status: 'ok', entry: await toResponse(found, documentKey) }
     },
