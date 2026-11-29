@@ -41,7 +41,8 @@ A change touching nothing an extension owns is unaffected, and applies as it doe
     extension removed there, or never installed): refused, 409, naming the item and the
     extension, as above.
 - **Where it was made, a workspace based before an upgrade** has a conflict, at merge, on each
-  extension item it changed: the version it was based on is not the one installed now. It is
+  extension item it changed that the upgrade replaced in Shared (narrowed when built, the
+  user's call): the version it was based on is not the one installed now. It is
   settled as any conflict is (update from Shared, or take a side), so the change the merge
   makes is against the version installed then. This is what makes the version a change names
   true of its edits.
@@ -62,8 +63,10 @@ A change touching nothing an extension owns is unaffected, and applies as it doe
       anything is staged, naming the extension and the versions (or that it isn't installed).
 - [x] A change made where an item is not an extension's, onto a site where it is, is refused,
       409, naming the item and the extension.
-- [x] A workspace based before an upgrade has a conflict at merge on each extension item it
-      changed, settled as any conflict is; the merged change names the version installed then.
+- [x] A workspace based before an upgrade has a finding at merge on each extension item it
+      changed that the upgrade replaced in Shared (reworded 2026-11-29, the user's call: an item
+      the upgrade left alone is not flagged), settled by updating from Shared, answering its
+      conflicts, or accepting it; the merged change names the version installed then.
 - [x] An upgrade's own change, staged on a site not yet upgraded, waits, and once the site
       upgrades it is held as already here.
 - [x] The check (`PUT changes?check=true`), the stage answer and the remote protocol carry the
