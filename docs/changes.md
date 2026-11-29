@@ -177,6 +177,13 @@ Management API's (above, "Moving a change without the remote").
   `depends`, a page is looked for in the workspace before Shared, so one an earlier change
   made is changed or deleted there rather than made twice, and staging a change already
   staged there skips it. A page that cannot be staged is a conflict naming it.
+- **What is here already as it leaves it is held** (story `459`): a file whose text is the
+  change's *after*, a page whose fields and parent are as it leaves them, a delete of
+  something already in the bin or gone, is staged as nothing, never a conflict, even when
+  the change depends on changes this site lacks. So an extension's install, upgrade or
+  remove, made on a locked site and then arriving from where content is made, is taken as
+  held; edits the change carries beyond that apply as any edit does, and a field changed on
+  both sites still conflicts.
 - **Refused when it needs what the site lacks** (story `403`): a new page whose content
   type is neither here (by key or alias), in the workspace it goes into, nor carried by
   the change, or whose blocks name an element type this site has not got, is refused

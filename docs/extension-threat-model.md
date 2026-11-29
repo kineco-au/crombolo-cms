@@ -64,6 +64,8 @@ Status: **covered**, **partly** (a gap is named), or **open**.
 | T17 | **Running code it fetched after install**: saving a module to load, or running text with `eval` or `new Function` | **Covered (435).** No `--allow-write`, and no read of its data folder: it keeps files through the host. V8's `--disallow-code-generation-from-strings`. Its build refuses an `import()` of a module named at run time in its own code | — |
 | T18 | **Script in a file it puts in the site's `public/`**, served from the back office's origin | **Covered (435).** An extension's HTML, SVG or XML in `public/` is refused at check and install, by name; any such file in `public/`, the site's own too, is served with `content-security-policy: sandbox` | — |
 | T19 | **Script in rich text it saves**, which renders unclean on the back office's origin | **Covered (435).** Rich text written through `bundle.api` is held to the safe baseline (330) before it is stored; the answer names what was removed. An editor's own rich text is theirs | — |
+| T20 | **A change that skips the way the site's changes are made**: a write with nobody behind it, or one landing in Shared on a site that takes changes in workspaces | **Covered (459).** No jobs, schedules or content event handlers; its writes through `api` carry the person's workspace and meet the API's rules for it; a `web` node refuses its writes to the site's content | Its own tables hold visitors' data live, never in a workspace, as members and form entries are |
+| T21 | **An extension claiming the site's addresses**: a route over a page or another's path, or test entries from a preview among real ones | **Covered (459).** Public routes answer only under its declared root, a path install refuses where a page, a site route or another extension answers; on a workspace's address a visitor's write is refused (409) | — |
 
 ## What process isolation does and does not stop
 
@@ -113,14 +115,13 @@ The catalogue is in story 308, and once built in [`bundles.md`](bundles.md),
 members, form definitions and entries, the dictionary, content types, webhooks,
 workflows, redirects and sign-in providers, with users read only. Besides the areas:
 - `http.outbound`, with its origins;
-- `routes.public`;
-- `events.content`;
+- `routes.public`, under the root it declares (459);
 - `member.delegate`;
 - `user.delegate`, to act for the person using it across every area, from 325;
   without it, an extension acts as itself;
 - `templates`, from 312.
 
-`backoffice.code`, from 320, is retired (431).
+`backoffice.code`, from 320, is retired (431), and `events.content` (459).
 
 What needs no permission is the extension's own: its log, its own tables, and
 the section it declares, and its described screens.
@@ -153,6 +154,7 @@ someone vouched for. Unrestricted, for back-office code, went with it (story 431
 | 431 | An extension's own back-office code is refused and Unrestricted retired; the site's own back-office code is the site's (T8) |
 | 435 | An extension runs only what was installed, and writes no script into the site (T17, T18, T19) |
 | 316 | A site bundle is applied only from a key or CI build the site trusts (T16) |
+| 459 | An extension owns one root of the site and runs on every node; no headless work, its writes in the person's workspace (T20, T21) |
 
 Story 303 is absorbed by 306 and 312, and 307 was merged into them.
 

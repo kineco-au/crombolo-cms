@@ -318,6 +318,9 @@ wrote it.
   handoff to that page on the workspace's site.
 - **The site's own code runs as on the site:** routes and server actions on a workspace's
   host write to Shared, a form's entry included.
+- **An extension's public routes** (story 459) read the workspace's content there: what
+  they read through `api` is the workspace's. A visitor's write to one answers 409, "This
+  is a workspace's preview", so a preview never writes the extension's tables.
 
 ## Over HTTP
 
@@ -519,6 +522,12 @@ types and data types (`376`), views, stylesheets and scripts (`377`), and langua
 dictionary, blueprints, forms and workflows (`392`). What a workspace does not hold is
 still changed directly: the recycle bins, Library and blueprint folders, copies, a
 dictionary import, and what is not content, such as members, users and form entries.
+
+An extension's routes and screens (story 459) are sent the tab's workspace too, and what
+they write through `api` lands there, in the person's rights; one naming none on a site
+requiring workspaces lands in the person's own. What an extension's install, upgrade or
+remove makes (its root, the pages and types it ships) is written in Shared, as the one
+exception to a locked site ([`bundles.md`](bundles.md), "An extension's root").
 
 ## Its life as events (story 400)
 

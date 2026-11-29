@@ -1261,6 +1261,10 @@ under `replaced/` with `files.json`; those still revert as they did.
 the components cache is rebuilt from `components/` and cleared at boot, and these
 have to outlive a restart to be worth taking.
 
+Removing an extension with a root (story 459) sends its root and the pages under it to
+the recycle bin whatever `--drop-content` says, and its types go once nothing is of them
+("An extension's root", Part 3).
+
 ### Known rough edge
 
 A re-install rewrites a schema file that the sync had annotated with assigned
@@ -1962,14 +1966,14 @@ each permission with the reason it needs it, and it is held to that.
   - `member.delegate` acts for the member calling a site route;
   - `user.delegate` acts for the person using it in the back office, across every
     area, from story 325: see "Acting for the person" below;
-  - `events.content` is called for content events;
   - `http.outbound` sends to the origins it names;
-  - `routes.public` answers routes anyone may call;
+  - `routes.public` answers routes anyone may call, under its root (story 459);
   - `templates` renders components into pages, from story 312;
   - `data.tables` keeps its own tables in the site's database, from story 321:
     see Part 4.
 
-  `backoffice.code` (story 320) is retired (story 431), refused by name.
+  `backoffice.code` (story 320) is retired (story 431), and `events.content` (story
+  459), each refused by name: an extension runs no work with nobody behind it.
 
 - **Levels** (story 324). The install panel, Installed and the command line say how
   far an extension reaches before anything else, as one of two levels computed from
@@ -2038,7 +2042,9 @@ each permission with the reason it needs it, and it is held to that.
     sections they hold. A job or an event acts for whoever granted it, through `api`
     alone; a visitor on a public route borrows nobody. It may never install or grant
     extensions, reach the site as a remote, or change users and groups, for anyone,
-    administrators included. Asking for it beside an area permission is refused, since
+    administrators included. A back-office route's or screen's call carries the
+    workspace the back office named, in the person's rights (story 459,
+    [`extensions.md`](extensions.md)). Asking for it beside an area permission is refused, since
     it already reaches them. What it writes is in the audit log as the person, with the
     detail "<Extension>, for <person>". `actAs` is retired: a manifest asking for it is
     refused by name, and `extension migrate` rewrites it to `user.delegate`.
@@ -2047,7 +2053,7 @@ each permission with the reason it needs it, and it is held to that.
 - **At boot:**
   - each capability needs one of its permissions (`media` also `member.delegate`);
   - each permission must be used;
-  - event handlers need `events.content`, and site routes `routes.public`;
+  - site routes need `routes.public`, and a root they answer under (story 459);
   - tables need `data.tables`, and `data.tables` needs tables.
 - **Schema 3,** names without reasons, is still read for an extension already
   installed: `documents.read` is read as `content.read`. A new install, or an
@@ -2096,6 +2102,10 @@ each permission with the reason it needs it, and it is held to that.
   own database, and do not travel in an export or a pull.
 
 ### Jobs
+
+Since story 459 only a bundle the site's own config imports runs jobs, schedules and
+event handlers: it is the site's code. An installed extension declaring one is refused,
+by name ([`extensions.md`](extensions.md), "A root of its own, and every node").
 
 A bundle declares background jobs and schedules on its `ServerBundle`, run by
 the same queue as the site's ([`rendering.md`](rendering.md#background-jobs);
@@ -2228,6 +2238,79 @@ were `{ method, path, audience, handler }` objects whose handler took
    `principal` and `caller` are on the context.
 5. `rateLimit: { max, perSeconds }` becomes `{ perMinute }`.
 6. Add `"schemaVersion": 2` to the package's `crombolo` field.
+
+### An extension's root
+
+Story 459. An extension with public routes, or whose payload ships pages, owns one place
+in the site: its **root page** at its **root path** (not its install folder, story 326's
+root).
+
+```json
+"crombolo": { "root": { "path": "/shop", "type": "shopRoot" } }
+```
+
+- **Where it goes:** under the page answering the parent path, `/shop` under the page at
+  `/`, `/docs/api` under the page at `/docs`. The path is found in Shared's tree, drafts
+  included, by each page's segment; `/` is the first top-level page. The root page takes
+  the parent's domains and its languages where its type varies by culture, is named by the
+  segment, uses its type's default template, and is published where it can be (a draft
+  under an unpublished parent, or where its type has mandatory values).
+- **What install refuses**, before anything is granted, naming who answers:
+  - no page at the parent path: "… cannot be installed at /shop: no page answers /, which
+    its root page goes under.";
+  - a page there: "… the page "Shop" answers there.";
+  - a site route at or under the path: "… the site's route /shop/:id answers there.";
+  - another extension's root at, above or below it: "… the extension Shop owns /store.";
+  - a page it ships whose key another extension, or another kind of item, holds here;
+  - a root type neither the site nor the package has.
+- **The same keys on every site:** the root page's key is the UUID v5 of
+  `extension-root:<package name>` (`extensionRootKey`), and each page and type it ships
+  keeps the key its package gives it. A page with its key already here (a reinstall, or one
+  a change brought) is kept as it is; one in the recycle bin is restored there.
+- **Its pages** (`pagesUnder`): the payload's pages with no parent in it or here go under
+  the root; media and Library items stay where they are.
+- **While it is installed** the root page's URL stays the declared path: a name, or a URL
+  name, giving another segment is refused (400). It, and any page above it, cannot be
+  moved, sent to the recycle bin or deleted (409): "This page is the root of the extension
+  Shop, which owns /shop: it cannot be moved or deleted while the extension is installed."
+- **What it ships is the site's to edit, with a warning.** The root, each page and each
+  content, media and data type the install brings is recorded as the extension's
+  (`extension_item`, migration 111). Its editor, in a workspace or in Shared, shows one
+  line: "This content belongs to the extension ⟨name⟩. Any changes here are lost if the
+  extension is reinstalled or upgraded." ("This type belongs to …" for a type). Tools read
+  it from `GET <backoffice>/crombolo/api/extensions/owner/{key}`, or the
+  `Crombolo-Owned-By` and `Crombolo-Owner-Warning` headers on the Management API's answer
+  for a document, document type, media type or data type.
+- **An extension with only code** (no payload) gets its root page at install too
+  (`placeRootAlone`), with the same checks.
+- **An upgrade names what it replaces, before it runs:** each page it ships changed here
+  since install (its values and names against what the install applied, `content_applied`;
+  the root is never replaced), each content, media or data type it ships whose file differs
+  from the installed version's own (the package is still in its root), and each field the
+  site added to one of them, whose values go with it. The install panel lists them under
+  "What the upgrade replaces" beside **Upgrade to ⟨version⟩**; `crombolo extension upgrade
+  <name> [--version <v>] [--yes]` prints them (`replaces …`, or "Nothing ⟨name⟩ ships has
+  been changed here since it was installed.") and asks; `GET
+  <backoffice>/crombolo/api/extensions/installed/<name>/upgrade` answers `{ extension, pages,
+  types, fields, lines }`, and the remote protocol's `installed/<name>/upgrade` the same. The
+  upgrade then takes the new version's pages (`takeBundle` in the content check) and schema
+  files, with no `--replace-files`; nothing else of the site is touched.
+- **Everything under it is content** like any page: edited in a workspace, merged, and moved
+  between sites. Its tables hold what visitors write, live, never in a workspace.
+- **Removing it** sends the root and everything under it to the recycle bin, after a
+  warning naming them: "Its root, Shop (/shop), and the 12 pages under it, go to the
+  recycle bin." (Installed's remove dialog, and `extension uninstall` before it asks). This
+  replaces story 328's "content is kept by default" for the root. Its types are recorded as
+  removed and stay while anything is of them, the bin included, so a restore still works;
+  once nothing is (on emptying the bin, deleting from it, or at the next start) their files
+  leave `schema/` and the schema is synced. A data type goes once the extension's other
+  removed types have.
+- **On a locked site** (`CROMBOLO_CONTENT=locked`, story 388), install, upgrade and remove
+  still make these changes there, the extension's own items and nothing else. The same
+  install, upgrade or remove arriving as a change from where content is made finds them
+  already as it leaves them, and is taken as held ([`changes.md`](changes.md)); a change
+  carrying edits to them applies as any edit does. A remove is no change of its own:
+  each site removes the extension, and both then hold the same.
 
 ### Who is asking: `caller`
 

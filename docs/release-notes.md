@@ -8,6 +8,28 @@ point at `docs/stories/`.
 
 ### Features
 
+- **An extension owns a root of the site, and runs on every node** (story 459). An
+  extension with public routes or pages declares `crombolo.root`, a path such as `/shop`
+  and its root page's type; install makes the root page under the page at the parent path
+  (its key derived from the extension's name, so every site holds the same one), refusing
+  a path a page, a site route or another extension answers. Its URL stays the declared
+  path, and it cannot be moved or deleted while the extension is installed; the package's
+  pages install under it. Its public routes answer only under it, and on a workspace's
+  address read that workspace and refuse a visitor's write (409). What it ships is edited
+  in a workspace or Shared like the site's own, each page and type with one line saying
+  the extension owns it (`Crombolo-Owner-Warning` for tools); an upgrade names what it
+  replaces before it runs (`crombolo extension upgrade`, and **Upgrade to ⟨version⟩** in the
+  install panel), then replaces them. Remove sends the root and its
+  pages to the recycle bin, and its types go once the bin holds none of their content. On a
+  locked site, install, upgrade and remove still make the extension's own changes, and the
+  same change arriving from where content is made is taken as held.
+- **An extension's writes are the person's, in their workspace** (story 459): the back
+  office sends its workspace to an extension's routes and screens, and what they write
+  through `api` lands there, held to the API's rules; on a site requiring workspaces one
+  naming none lands in the person's own.
+- **`web` nodes run extensions** (story 459): their components, public routes and writes
+  to their own tables, which every node now opens; their writes to the site's content are
+  refused there (409). With more than one node, an extension's tables need Postgres.
 - **The headless Harbourstone demos are styled with Tailwind too:** the Next.js and
   single-page apps through Tailwind's PostCSS plugin, with the site's theme and shared
   patterns as `@theme` and `@utility` in each app's `globals.css`, and the CMS's own views
@@ -56,8 +78,24 @@ point at `docs/stories/`.
   moment every 200ms on SQLite, so a save or a command waiting for the lock gets it
   instead of being told "Someone else is changing this content right now".
 
+### Upgrade notes
+
+- **Breaking: extensions run no headless work** (story 459). Jobs, schedules and content
+  event handlers, and the `events.content` permission, are refused at `extension check`,
+  discovery and install, by name. An extension installed before that declares one is left
+  off at start, with the reason in Installed and `crombolo extension list`, until a version
+  without it is installed. A bundle the site's config imports is the site's own code and
+  keeps them.
+- **Breaking: public routes and pages need a root** (story 459). An installed extension
+  with `routes.public` or shipped pages and no `crombolo.root`, or answering a site route
+  outside its root, is left off at start, saying so: its public pages stop when the CMS is
+  upgraded, until a version declaring a root is installed.
+
 ### Migrations
 
+- **111 `AddExtensionItems`** (expand, 459): `extension_item`, what each installed extension
+  owns (its root page, the pages and the content, media and data types it ships), and the
+  types a removed one leaves until the recycle bin holds none of their content.
 - **110 `AddSentBackChanges`** (expand, 458): `sent_back_change`, each change a site sent
   back to where a staged change was made, with the send-back that carried it.
 

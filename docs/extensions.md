@@ -48,8 +48,9 @@ dependency of the site is named and not started):
    `import()` of a module named at run time in its own code.
 3. **It describes itself:** the SDK's runner calls the factory `crombolo.server`
    names with the extension's settings, and sends back its id, section,
-   capabilities, routes, tables, events, jobs, schedules, media folders and form
-   workflow types.
+   capabilities, routes, tables, media folders, form workflow types, components and
+   screens, and the names of any jobs, schedules and event handlers, so the start can
+   refuse them (story 459).
 4. **It is mounted** (`isolatedBundle`): an ordinary `ServerBundle` built from
    that description, whose handlers send each call to the process. The host's
    checks (`bundles.ts`, story 309's grant) run on it exactly as on one
@@ -65,11 +66,61 @@ answer too. The reasons:
 - it offers `middleware`, which only the site's own code may (it would put a
   round trip on every request);
 - it adds form field types, whose markup renders inside the page (story 312);
+- it declares jobs, schedules or content event handlers, or asks for `events.content`,
+  each named (story 459, "No headless work" below);
+- it answers routes on the site or ships pages, and declares no root; or it answers a
+  route outside its root (story 459, "Its root" below);
 - on Postgres, its tables' role cannot be created by the CMS's database user
   (`OwnerSetupNeededError`, which says what to run). A host avoids it by making
   the role first with `ownerSetup` (story 321, `data-model.md`);
 - started while the site runs, a site route another already answers, which the
   reason names with its owner.
+
+## A root of its own, and every node (story 459)
+
+An extension runs once per site, beside it, and owns at most one place in it.
+
+- **No headless work.** Jobs, schedules and content event handlers had nobody behind
+  them, which a site that takes every change in a workspace has nowhere to put. An
+  extension declaring one, or asking for `events.content`, is refused at
+  `extension check`, discovery and install, each by name; one installed before is left
+  off at start, with the reason in Installed and `crombolo extension list`. What one
+  did belongs in the site's own code, or is a person's action on one of its screens. A
+  bundle the site's config imports is the site's own code, and keeps its jobs and
+  events.
+- **Its root.** An extension with public routes, or whose payload ships pages, declares
+  the path it owns and its root page's content type:
+
+  ```json
+  "crombolo": { "root": { "path": "/shop", "type": "shopRoot" } }
+  ```
+
+  One with only screens, sections, back-office routes or components declares none and
+  takes no path. Without one, such an extension is refused at check, discovery and
+  install; installed before, it is left off at start, saying so. A `routes.public`
+  path outside the root is refused at check (a path written in its source) and at start
+  (every path it describes). The root page, its guards and what the package ships are in
+  [`bundles.md`](bundles.md), "An extension's root".
+- **Public routes** answer under the root, reads and visitors' writes alike. On a
+  workspace's address they read that workspace's content: `api` carries the workspace,
+  which the host vouches for, and the API lets the extension read it there and nothing
+  else. A visitor's write there answers 409, "This is a workspace's preview", so trying
+  a page out in a workspace puts no test entries among real ones.
+- **Writes are the person's, in their workspace.** The back office sends its workspace
+  (`Crombolo-Workspace`) on calls to an extension's routes and screens, as on its own
+  Management API calls (`workspace-client.js`, `extension-screen.js`). A call through
+  `api` made while answering one carries that request's workspace
+  (`BundleCaller.workspace`, `createBundleApi`'s `workspace`), and the API holds it to
+  the rules its own calls meet: one the person may use, `mine` opening their own, a
+  merged one refused. On a site requiring workspaces, a back-office route's call naming
+  none is sent in the person's own, so it is never refused for naming none.
+- **Every node runs it.** A `web` node loads the site's extensions too, for their
+  components, public routes and writes to their own tables, which every node opens
+  (only a node that owns the database migrates them). Through `api` it reads the site
+  there as anywhere; a write to the site's content is refused there with 409, "This node
+  serves the site only". Screens and back-office routes stay with the nodes that serve
+  the back office. With more than one node, its tables need Postgres, which the install
+  says beside `data.tables`.
 
 ## The channel
 
@@ -78,12 +129,12 @@ frames of JSON, each prefixed with its length (`@crombolo/extension/channel`).
 The extension's console is sent to the site's log, since standard output is the
 channel.
 
-- **Calls from the CMS:** a route, an event, a job, a form workflow's run, a
-  table step's backfill. Each carries what the handler is given, encoded:
+- **Calls from the CMS:** a route, a screen, a component's render, a form workflow's
+  run, a table step's backfill. Each carries what the handler is given, encoded:
   - data as data, dates, bytes, maps, URLs, errors and a route's `Result`
     tagged so they arrive as themselves;
-  - each function (a capability method, `setCookie`, `member()`,
-    `job.progress`) as a number in that call's table, which the extension calls
+  - each function (a capability method, `setCookie`, `member()`) as a number in
+    that call's table, which the extension calls
     back. The table is dropped when the call answers, so a capability kept for
     later no longer works;
   - each `AbortSignal` as a number, aborted on the other side when it aborts
@@ -226,8 +277,7 @@ its counts by kind over the window at the top, then each row newest first,
 filterable by kind and by person, with an export as CSV.
 
 - **What a row is:** a write, a request out, rows written to its own tables, a
-  refused call, a route, event, job or workflow it ran, and a screen opened or
-  pressed. Reads of one kind for one person fold into one row a minute, "read
+  refused call, a route or workflow it ran, and a screen opened or pressed. Reads of one kind for one person fold into one row a minute, "read
   pages, 50 times".
 - **What a row holds:** the kind, the area (the capability, the API's area, the
   host, the table, the route or the screen), the verb, a key from the path when it
@@ -297,10 +347,10 @@ installs the extension, that it needs a role and schema of its own.
 
 | It | Then |
 |---|---|
-| throws | that call fails: a route answers 500, an event or a job is retried as any other |
+| throws | that call fails: a route answers 500, a screen shows the problem |
 | exits or crashes | every call in flight fails, and the next call starts it again, after a back-off that doubles from a second to a minute |
 | hangs | its call fails after 30 seconds (`extensions.<id>.timeoutMs`); a process that then does not answer a ping in 2 seconds is stopped, and started again |
-| is idle | stopped after 5 minutes without a call, unless it answers routes; the next event or job starts it |
+| is idle | stopped after 5 minutes without a call, unless it answers routes; the next call starts it |
 
 The site keeps serving throughout.
 
@@ -355,8 +405,14 @@ Measured on macOS, arm64, Deno 2.9.6, with Simple Redirects (2026-11-09):
 ## Tests
 
 - `tests/extension-isolation.test.ts`: one test per threat the process answers
-  (T1, T2, T7, T11, T14), a job over the channel, and an extension that cannot
-  run apart being left off.
+  (T1, T2, T7, T11, T14), and an extension that cannot run apart being left off,
+  headless work and public routes with no root among them (story 459).
+- `tests/extension-shape.test.ts`: the root's declaration, and `extension check`
+  refusing headless work, content events, routes or pages with no root, and a route
+  outside it; `tests/extension-workspace.test.ts`: writes in the person's workspace,
+  and public routes on a workspace's address; `tests/extension-web-node.test.ts`: an
+  extension on a `web` node; `tests/extension-root.test.ts`: the root page, what it
+  ships, and removing it.
 - `tests/extension-discovery.test.ts`, `tests/simple-redirects.test.ts` and
   `tests/entra-bundle.test.ts` run their extensions in Deno.
 - CI runs these on macOS and Windows as well as Linux (`extensions` in
