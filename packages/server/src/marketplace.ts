@@ -165,6 +165,11 @@ export interface MarketplaceOptions {
   /** The site's `applyBundleContentOnInstall`. */
   applyContentOnInstall?: boolean
   /**
+   * Story 459: why an extension that landed cannot be installed as its root and pages
+   * are, read before it is granted; one refused is removed again.
+   */
+  installProblem?: (pkg: BundlePackage) => Promise<string | undefined>
+  /**
    * False refuses installing and removing here: the dependency belongs in
    * `package.json` and a deploy, so every node has it and it outlives a restart.
    */
@@ -769,6 +774,12 @@ export function createMarketplace(options: MarketplaceOptions): Marketplace {
         `${name}@${found.version} turned out to ask for more than was granted, so it was removed again.`,
         layoutChoice(layoutAsked(found.field)),
       )
+    }
+    const placed = await options.installProblem?.(found)
+    if (placed) {
+      undo()
+      options.extensions.invalidate()
+      return { ok: false, message: `${name} was removed again: ${placed}` }
     }
     // What was granted is recorded against the version that landed, for every
     // extension: a grant is what lets one run (story 309).

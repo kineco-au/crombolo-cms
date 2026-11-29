@@ -451,6 +451,17 @@ export interface CoreTables {
     person_name: string | null
     verb: string | null
   }
+  extension_item: {
+    alias: string | null
+    extension_id: string
+    extension_name: string
+    item_key: string
+    kind: string
+    package_name: string
+    path: string | null
+    recorded_at: Timestamp
+    removed_at: Timestamp | null
+  }
   extension_setting: {
     bundle_id: string
     setting_key: string

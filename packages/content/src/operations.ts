@@ -152,7 +152,15 @@ export interface DocumentOperationsOptions {
    * and body are checked here.
    */
   checkItem?(item: ItemCheck): Promise<ItemCheckResult | undefined>
+  /**
+   * Story 459: why these pages may not be moved, trashed or deleted, if they may not:
+   * an installed extension's root, or a page above one.
+   */
+  protectedPage?(keys: readonly string[], action: ProtectedAction): Promise<string | undefined>
 }
+
+/** What a protected page is refused. */
+export type ProtectedAction = 'move' | 'trash' | 'delete'
 
 /** An item as a save is about to write it. */
 export interface ItemCheck {
@@ -161,6 +169,8 @@ export interface ItemCheck {
   /** Where it is going; undefined for a save, which leaves it where it is. */
   parentKey: string | null | undefined
   name: string
+  /** Every variant's name, the first being `name`. */
+  names?: readonly string[]
   values: readonly DocumentValue[]
 }
 
@@ -419,6 +429,19 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     return out
   }
 
+  /** Story 459: the refusal for a selection holding a page that may not go, if it holds one. */
+  const protectedRefusal = async (
+    found: readonly NodeRow[],
+    action: ProtectedAction,
+  ): Promise<Refusal | undefined> => {
+    if (!options.protectedPage || found.length === 0) return undefined
+    const reason = await options.protectedPage(
+      found.map((node) => node.key),
+      action,
+    )
+    return reason ? refuse('conflict', 409, reason) : undefined
+  }
+
   /** The pages of a selection the actor may not `kind`, as one refusal naming each. */
   const deniedOf = async (
     actor: Actor,
@@ -454,6 +477,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
   ): Promise<SelectionResult> => {
     const found = await pagesFor(keys)
     if (!Array.isArray(found)) return found
+    const guarded = await protectedRefusal(found, 'move')
+    if (guarded) return guarded
     const target = targetKey ? await nodes.byKey(targetKey) : undefined
     if (targetKey && (!target || !repo.sees(target)))
       return refuse('notFound', 404, 'The document or target could not be found.')
@@ -540,6 +565,11 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
   ): Promise<SelectionResult> => {
     const found = await pagesFor(keys)
     if (!Array.isArray(found)) return found
+    const guarded = await protectedRefusal(
+      found.filter((node) => !node.trashed),
+      'trash',
+    )
+    if (guarded) return guarded
     const denied = await deniedOf(actor, 'trash', found)
     if (denied) return denied
     const covered = (node: NodeRow) =>
@@ -579,6 +609,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       contentTypeKey,
       parentKey,
       name: input.variants[0]?.name ?? '',
+      names: input.variants.map((variant) => variant.name),
       values: input.values,
     })
     if (result?.refused) return refuse('invalid', 400, result.refused)
@@ -1070,6 +1101,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (!node || node.objectType !== repo.objectType) return refuse('notFound', 404, NOT_FOUND)
       if (options_.fromBin && !node.trashed)
         return refuse('invalid', 400, 'The document is not in the recycle bin')
+      const guarded = await protectedRefusal([node], 'delete')
+      if (guarded) return guarded
       if (!(await permits(actor, 'delete', options_.fromBin ? 'bin' : key))) return forbidden()
       // Story 411: one deleted from outside the bin, as it stood, for its change to carry.
       const was = node.trashed ? undefined : await repo.byKey(key)
@@ -1392,7 +1425,10 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
  * reaches anyone else only by its merge (story 380).
  */
 export function createWorkspaceOperations(
-  options: Pick<DocumentOperationsOptions, 'db' | 'repository' | 'refusalReason' | 'checkItem'>,
+  options: Pick<
+    DocumentOperationsOptions,
+    'db' | 'repository' | 'refusalReason' | 'checkItem' | 'protectedPage'
+  >,
   workspace: { id: number; name: string },
 ): DocumentOperations {
   return createDocumentOperations({
@@ -1401,6 +1437,7 @@ export function createWorkspaceOperations(
     events: workspaceAuditSink(workspace.name),
     refusalReason: options.refusalReason,
     checkItem: options.checkItem,
+    protectedPage: options.protectedPage,
   })
 }
 

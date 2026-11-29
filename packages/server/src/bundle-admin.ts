@@ -40,6 +40,13 @@ import { CommandError, installBundleContent, revertSections } from './bundle-ins
 import { componentsWritten } from './bundle-sections.ts'
 import { siteLayouts } from './components.ts'
 import type { CromboloConfig } from './config.ts'
+import {
+  extensionInstallProblem,
+  type RootSummary,
+  removeExtensionItems,
+  rootSummary,
+  shippedPagesIn,
+} from './extension-root.ts'
 import { grantRefusal } from './grant-policy.ts'
 import {
   createMarketplace,
@@ -80,6 +87,8 @@ export interface InstalledBundles {
     couldNotStart?: string
     /** Components an earlier install copied into the site's `components/`, to review (story 312). */
     copiedComponents?: string[]
+    /** Its root page, with the pages under it, and what removing it does with them (story 459). */
+    root?: RootSummary
   })[]
 }
 
@@ -136,7 +145,15 @@ export interface BundleAdmin {
     actor: BundleActor,
     name: string,
     options?: { dropData?: boolean; dropContent?: boolean; revertContent?: boolean },
-  ): Promise<InstallOutcome & { dropped?: string[]; roleLeft?: string; dataKept?: boolean }>
+  ): Promise<
+    InstallOutcome & {
+      dropped?: string[]
+      roleLeft?: string
+      dataKept?: boolean
+      /** The root it sent to the recycle bin, with the pages under it (story 459). */
+      root?: RootSummary
+    }
+  >
   /** Deletes the data an extension removed earlier left behind: its tables and its folder. */
   dropLeftData(actor: BundleActor, id: string): Promise<SwitchOutcome & { dropped?: string[] }>
   /** Turns a bundle's server features off or on; `id` is its bundle id or its package name. */
@@ -161,6 +178,10 @@ export interface BundleAdmin {
     request: { grant: readonly string[]; delegateTo?: string | null },
   ): Promise<SwitchOutcome>
 }
+
+/** What a remove says of the root it sent to the recycle bin (story 459). Pure. */
+export const binnedLine = (root: Pick<RootSummary, 'name' | 'path' | 'pages'>): string =>
+  `Its root, ${root.name} (${root.path}), ${root.pages === 0 ? 'is' : `and the ${root.pages === 1 ? 'page' : `${root.pages} pages`} under it are`} in the recycle bin.`
 
 /** What restarting will make live, said after an install that changed code. */
 export const RESTART_NOTICE = 'It takes effect when the site restarts: `crombolo restart`.'
@@ -312,8 +333,13 @@ export function createBundleAdmin(options: {
                     .catch(() => undefined)
                 : undefined
             const copied = run ? componentsWritten(config, run.id) : []
+            const root =
+              pkg.bundleType === 'extension'
+                ? await rootSummary(db, pkg.id).catch(() => undefined)
+                : undefined
             return {
               ...item,
+              ...(root ? { root } : {}),
               settings: await settingsView(pkg),
               ...(failed ? { couldNotStart: failed.reason } : {}),
               ...(copied.length > 0 ? { copiedComponents: copied } : {}),
@@ -454,6 +480,8 @@ export function createBundleAdmin(options: {
       }
       const outcome = await marketplace.uninstall(name)
       if (!outcome.ok) return outcome
+      // Story 459: its root and what is under it go to the recycle bin; its types wait for it.
+      const binned = id ? await removeExtensionItems(db, config, id) : undefined
       let dropped: string[] = []
       let roleLeft: string | undefined
       if (id && options.dropData) {
@@ -468,6 +496,7 @@ export function createBundleAdmin(options: {
         [
           options.dropData ? 'removed with its data' : 'removed; its data kept',
           dropContent ? 'and the content it added' : '',
+          binned ? `its root ${binned.path} to the recycle bin` : '',
           roleLeft ? `the role ${roleLeft} could not be dropped` : '',
         ]
           .filter(Boolean)
@@ -477,8 +506,10 @@ export function createBundleAdmin(options: {
         ...outcome,
         ...(options.dropData ? { dropped } : { dataKept: true }),
         ...(roleLeft ? { roleLeft } : {}),
+        ...(binned ? { root: binned } : {}),
         message: [
           outcome.message,
+          binned ? binnedLine(binned) : '',
           options.dropData
             ? dropped.length > 0
               ? `Its data was deleted: ${dropped.join(', ')}.`
@@ -648,6 +679,8 @@ export async function localBundleAdmin(
     installs: true,
     policy: config.bundlePolicy,
     applyContentOnInstall: true,
+    installProblem: (pkg) =>
+      extensionInstallProblem(db, config, pkg, shippedPagesIn(pkg.contentDir)),
     contentApplied: async (packageName) =>
       (await new TransferRunRepository(db).appliedForPackage(packageName))?.packageVersion ?? null,
     applyContent: async (packageName) => {

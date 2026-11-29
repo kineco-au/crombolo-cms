@@ -100,6 +100,11 @@ import {
 import { type CromboloConfig, groupsManaged, usersManaged, VERSION } from './config.ts'
 import { dictionaryToUdt, importDictionaryUdt, writeDictionaryUdt } from './dictionary-transfer.ts'
 import { syncDomainsFile } from './domains.ts'
+import {
+  extensionInstallProblem,
+  placeExtensionRoot,
+  recordExtensionItems,
+} from './extension-root.ts'
 import { mediaStoreFor, placeBlobs } from './media-files.ts'
 import { type ProvenanceResult, provenanceProblem, verifyProvenance } from './provenance.ts'
 import { componentAliasesIn, syncSchemaDirectory } from './schema.ts'
@@ -742,6 +747,15 @@ async function installBundleContentAs(
     return refuse(['only a whole-site file (crombolo site export) can replace a site'])
   const missing = requiresProblems(manifest, config.siteDir)
   if (missing.length > 0) return refuse(missing)
+  // Story 459: an extension's root and the keys it ships, before anything is written.
+  const extension = bundle.package.bundleType === 'extension' ? bundle.package : undefined
+  const shippedPages = set.nodes
+    .filter((node) => node.kind === 'document')
+    .map((node) => ({ key: node.key, name: node.variants[0]?.name ?? node.key }))
+  if (extension) {
+    const problem = await extensionInstallProblem(db, config, extension, shippedPages)
+    if (problem) return { ...refuse([problem]), provenance }
+  }
   if (manifest.media === 'omitted' && !input.allowMissingBlobs)
     return refuse([
       'this file was written without its media files (--no-media); pass --allow-missing-media to import the media items without them',
@@ -916,8 +930,14 @@ async function installBundleContentAs(
               }
             }
           }
+          // Story 459: its root page, once the schema its type may come in is here.
+          const root = extension?.field.root
+            ? await placeExtensionRoot(tx, extension, extension.field.root, config.nodeId)
+            : undefined
+          if (root && 'problem' in root) throw new InstallRefused([root.problem])
           const imported = await importBundle(tx, set, {
             ...prepared.options,
+            ...(root ? { pagesUnder: root.node } : {}),
             publish: effective.publish ?? false,
             nodeId: config.nodeId,
             label: input.label,
@@ -926,6 +946,7 @@ async function installBundleContentAs(
             exact: Boolean(replace),
           })
           if (!imported.runId) throw new InstallRefused([], imported)
+          if (extension) await recordExtensionItems(tx, extension, shippedPages, carried)
           await recordPruned(tx, imported.runId, pruned)
           if (replacing) await new ChangeRepository(tx).markReplacing(imported.runId)
           return imported

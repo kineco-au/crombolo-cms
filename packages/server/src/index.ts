@@ -92,6 +92,7 @@ export {
   removeExtension,
 } from './extension-install.ts'
 export { denoArguments, netHosts, processReads } from './extension-process.ts'
+export * from './extension-root.ts'
 export { normaliseScreenResult, safeScreenHref, screenValues } from './extension-screens.ts'
 export { extensionPackageProblems, extensionSourceProblems } from './extension-shape.ts'
 export { extensionSqlProblem } from './extension-sql.ts'

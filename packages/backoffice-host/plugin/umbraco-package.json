@@ -862,6 +862,24 @@
     },
     {
       "type": "workspaceFooterApp",
+      "alias": "Crombolo.WorkspaceFooterApp.ExtensionOwner",
+      "name": "Crombolo Extension Owner Line",
+      "element": "/crombolo-plugin/extension-owner-line.js",
+      "weight": 920,
+      "conditions": [
+        {
+          "alias": "Umb.Condition.WorkspaceAlias",
+          "oneOf": [
+            "Umb.Workspace.Document",
+            "Umb.Workspace.DocumentType",
+            "Umb.Workspace.MediaType",
+            "Umb.Workspace.DataType"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "workspaceFooterApp",
       "alias": "Crombolo.WorkspaceFooterApp.FormTypeNote",
       "name": "Crombolo Form Type Note",
       "element": "/crombolo-plugin/form-type-note.js",

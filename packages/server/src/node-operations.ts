@@ -14,8 +14,10 @@ import {
   type DocumentOperations,
   type ElementOperations,
   type EventSink,
+  type ItemCheck,
   type MediaOperations,
   type MergePlan,
+  type ProtectedAction,
   previewWorkspaceMerge,
   runWorkspaceMerge,
   SILENT,
@@ -50,6 +52,11 @@ import {
 import type { ContentNotifier } from './content-notifications.ts'
 import { writeDomainsFor } from './domains.ts'
 import type { EmailPort } from './email.ts'
+import {
+  createExtensionRootCheck,
+  protectedPageReason,
+  sweepExtensionTypes,
+} from './extension-root.ts'
 import { createFileIntake, TemporaryFileMissingError } from './file-intake.ts'
 import { createFileItemCheck, type FileWinners } from './file-items.ts'
 import type { MediaFileStore } from './media-files.ts'
@@ -131,12 +138,17 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
   const refusalReason = (error: unknown) =>
     error instanceof TemporaryFileMissingError ? error.message : undefined
   let winners: () => FileWinners | undefined = () => undefined
-  const checkItem = createFileItemCheck({
+  const fileItemCheck = createFileItemCheck({
     db,
     cache,
     mediaFiles: options.mediaFiles,
     winners: () => winners(),
   })
+  // Story 459: an extension's root keeps the segment its path gives it.
+  const rootCheck = createExtensionRootCheck(db)
+  const checkItem = async (item: ItemCheck) => (await rootCheck(item)) ?? fileItemCheck(item)
+  const protectedPage = (keys: readonly string[], action: ProtectedAction) =>
+    protectedPageReason(db, keys, action)
   // Story 400: each write to Shared asks the open workspaces holding its item how they merge now.
   const conflicts = createConflictWatch({ repository, files: () => workspaceSchema })
   const watched = <S extends { record(tx: Db, event: never, actor: never): Promise<void> }>(
@@ -151,7 +163,31 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           await conflicts.itemWritten(tx, key, actorUserKey(actor) ?? null)
       },
     }) as S
-  const contentEvents = watched(options.contentEvents ?? SILENT)
+  // Story 459: a page deleted for good may be the last of a removed extension's type.
+  let sweeping = false
+  let sweepAgain = false
+  const sweepTypes = () => {
+    if (sweeping) {
+      sweepAgain = true
+      return
+    }
+    sweeping = true
+    void (async () => {
+      do {
+        sweepAgain = false
+        await sweepExtensionTypes(db, options.config).catch(() => [])
+      } while (sweepAgain)
+      sweeping = false
+    })()
+  }
+  const watchedEvents = watched(options.contentEvents ?? SILENT)
+  const contentEvents: EventSink = {
+    ...watchedEvents,
+    afterCommit(event, actor) {
+      watchedEvents.afterCommit?.(event, actor)
+      if (event.type === 'binEmptied' || event.type === 'deleted') sweepTypes()
+    },
+  }
   const tracker = cache
     ? createRedirectTracker({
         cache,
@@ -198,6 +234,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       writeDomainsFor(db, options.config.siteDir, node, assignment),
     refusalReason,
     checkItem,
+    protectedPage,
   })
   const media = createMediaOperations({
     db,
@@ -249,7 +286,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
   /** The document operations in a workspace (story 375): its pages, audited, announced nowhere else. */
   const documentsIn = (workspace: Workspace): DocumentOperations =>
     createWorkspaceOperations(
-      { db, repository, refusalReason, checkItem },
+      { db, repository, refusalReason, checkItem, protectedPage },
       { id: workspace.id, name: workspace.name },
     )
   const gate = approvalsGate(approvals)

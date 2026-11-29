@@ -233,6 +233,13 @@ import { emailAvailability, emailReady } from './email.ts'
 import { noticeAboutEmail } from './email-notice.ts'
 import { createEmailSettings, type EmailSettingsInput } from './email-settings.ts'
 import { activityPath, answerActivity } from './extension-activity.ts'
+import {
+  answerOwner,
+  extensionInstallProblem,
+  shippedPagesIn,
+  sweepExtensionTypes,
+  withOwnerHeaders,
+} from './extension-root.ts'
 import { warnAboutAppPlugins } from './extensions-notice.ts'
 import {
   type FileWinners,
@@ -733,6 +740,9 @@ export async function createServer(
     contentApplied: async (packageName) =>
       (await new TransferRunRepository(db).appliedForPackage(packageName))?.packageVersion ?? null,
     applyContentOnInstall: config.applyBundleContentOnInstall,
+    // Story 459: its root and the keys it ships, before it is granted.
+    installProblem: (pkg) =>
+      extensionInstallProblem(db, config, pkg, shippedPagesIn(pkg.contentDir)),
     installs: config.runtimeInstalls,
     installsElsewhere: config.installsElsewhere,
     policy: config.bundlePolicy,
@@ -1869,6 +1879,11 @@ export async function createServer(
   const images = new ImageProcessor(mediaStore)
   // Asked at boot, so the first AVIF request does not wait on it.
   void canEncodeAvif()
+  // Story 459: the types removed extensions left that the bin no longer holds content of.
+  if (servesBackOffice)
+    void sweepExtensionTypes(db, config).catch((error: unknown) =>
+      log.warn("Removed extensions' types could not be swept: {error}", { error }),
+    )
   const publicMedia = mediaStore.publicUrl?.('media/file')
 
   /** At most 30 reports a minute from one address. */
@@ -3930,6 +3945,9 @@ export async function createServer(
     if (extensionsApi) {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
+      // Story 459: which extension owns a page or type, for the line where it is edited.
+      const owned = /^owner\/([0-9a-f-]{36})$/i.exec(pathname.slice(extensionsApi.length))
+      if (owned && request.method === 'GET') return answerOwner(db, owned[1] as string)
       if (!hasSection(principal, 'settings')) return new Response('Forbidden', { status: 403 })
       const action = pathname.slice(extensionsApi.length)
 
@@ -5402,7 +5420,8 @@ export async function createServer(
           headers: { 'content-type': 'application/json' },
         })
       }
-      return api.dispatch(request)
+      // Story 459: a page or type an extension owns says so to a tool reading it.
+      return withOwnerHeaders(db, pathname.slice(apiPrefix.length), await api.dispatch(request))
     }
 
     // Approving a command-line sign-in (story 107): signed in first, then back here.

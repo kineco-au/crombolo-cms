@@ -66,6 +66,17 @@ export default class ExtensionUninstall extends BaseCommand {
     this.say(`  removes  ${going.join(', ')}${site ? ` on ${site.name}` : ''}`)
     if (!dropData)
       this.say('  keeps    its data, in case it is installed again (--drop-data deletes it)')
+    // Story 459: its root and the pages under it go to the recycle bin, said before.
+    const listed = await (site
+      ? remoteBundles(site).then((remote) => remote.installed())
+      : withLocalBundles((admin) => admin.installed())
+    )
+      .then((installed) => installed.items)
+      .catch(() => [])
+    const root = listed.find(
+      (item) => item.packageName === args.name || item.id === args.name,
+    )?.root
+    if (root) this.say(`  bins     ${root.warning}`)
     if (!flags['no-verify'])
       await confirm(`Remove ${args.name}? (y/N)`, {
         bypass: '--no-verify',

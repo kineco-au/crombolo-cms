@@ -78,7 +78,12 @@ export async function remoteBundles(remote: HostedSite) {
         body: JSON.stringify(body),
       }),
     uninstall: (name: string, options: { dropData?: boolean; dropContent?: boolean } = {}) =>
-      client.json<{ ok: boolean; message: string; restartPending?: boolean }>(
+      client.json<{
+        ok: boolean
+        message: string
+        restartPending?: boolean
+        root?: { path: string }
+      }>(
         `${base}/${encodeURIComponent(name)}${
           options.dropData || options.dropContent
             ? `?${new URLSearchParams({

@@ -39,6 +39,8 @@ export interface BundlePackageInfo {
    * A change (story 383) is a private package too.
    */
   bundleType: BundleType | 'change'
+  /** Story 459: the path an extension owns and its root page's type. */
+  root?: { path: string; type: string }
   /**
    * An extension's code (story 312): its files under `src/`, outside the
    * payload, the factory `crombolo.server` names, and the permissions it asks
@@ -115,6 +117,7 @@ export function bundlePackageJson(
       name: info.label,
       bundleType: info.bundleType,
       content: true,
+      ...(info.root ? { root: { ...info.root } } : {}),
       ...(info.code
         ? { server: info.code.server, schemaVersion: 6, permissions: { ...info.code.permissions } }
         : {}),

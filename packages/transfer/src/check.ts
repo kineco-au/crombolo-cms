@@ -185,9 +185,20 @@ export function choicesFor(finding: {
   }
 }
 
+/** Where a node of this kind with no parent here is placed: `under`, or a page's `pagesUnder`. */
+export const underOf = (
+  options: Pick<CheckOptions, 'under' | 'pagesUnder'>,
+  kind: string,
+): NodeRow | undefined => options.under ?? (kind === 'document' ? options.pagesUnder : undefined)
+
 export interface CheckOptions {
   /** Re-root the bundle here instead of at the parents it names. */
   under?: NodeRow | undefined
+  /**
+   * Story 459: where its pages with no parent here go, an extension's root page; media
+   * and the Library stay where they are. `under`, when given, wins.
+   */
+  pagesUnder?: NodeRow | undefined
   /** Decisions by node key: the node's (`"*"`) and its properties'. */
   resolutions?: Readonly<Record<string, NodeResolutions>>
   /** One decision for every node that needs one. */
@@ -407,7 +418,7 @@ export async function checkBundle(
   for (const expected of set.manifest.dependencies.expected) {
     // A re-root answers the parent case: nothing else has to exist for it.
     const isParentOnly = expected.why.startsWith('parent of')
-    if (isParentOnly && options.under) continue
+    if (isParentOnly && (options.under || options.pagesUnder)) continue
     const row = expectedRows.get(expected.key)
     if (row && !row.trashed) continue
     findings.push({
@@ -667,7 +678,7 @@ export async function checkBundle(
 
     if (!existing) {
       // A sibling of the same name is a URL clash, which is a person's call.
-      const parentKey = options.under?.key ?? node.parent
+      const parentKey = underOf(options, node.kind)?.key ?? node.parent
       const siblings =
         siblingNames.get(parentKey ?? '') ??
         new Set(
@@ -834,7 +845,7 @@ export async function checkBundle(
     let moveTo: string | null | undefined
     let reorder = false
     let keepOrder = false
-    if (base && !options.under) {
+    if (base && !underOf(options, node.kind)) {
       const parentNow = current?.parentKey ?? null
       const side = threeWay(parentNow, node.parent, { value: base.parent })
       const decision = side === 'ask' ? ask(PARENT_HANDLE, null, 'place in the tree') : side

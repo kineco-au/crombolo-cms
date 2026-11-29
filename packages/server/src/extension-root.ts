@@ -1,0 +1,569 @@
+/**
+ * What an extension owns in the site (story 459): its root page at the path it declares,
+ * made at install under the page at the parent path, guarded while it is installed and
+ * sent to the recycle bin when it is removed; and the pages and types its package ships,
+ * recorded so editing one says whose it is. docs/extensions.md, "Its root".
+ */
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import {
+  type BundlePackage,
+  type ExtensionRoot,
+  rootParentPath,
+  rootSegment,
+  underRoot,
+} from '@crombolo/backoffice-host/registry'
+import type { ItemCheck, ItemCheckResult, ProtectedAction } from '@crombolo/content'
+import { normaliseUuid, ObjectTypes, SEED_NAMESPACE, SystemNodes, uuidV5 } from '@crombolo/core'
+import {
+  ContentTypeRepository,
+  currentSchemaState,
+  type Db,
+  DocumentRepository,
+  type ExtensionItem,
+  type ExtensionItemKind,
+  ExtensionItemRepository,
+  LanguageRepository,
+  NodeRepository,
+  type NodeRow,
+  PublishBlockedError,
+} from '@crombolo/data'
+import { URL_NAME_ALIAS, urlSegmentFor } from '@crombolo/render'
+import {
+  dataTypeKeyFor,
+  parseContentType,
+  parseDataType,
+  parseMediaType,
+  typeKeyFor,
+} from '@crombolo/schema'
+import type { CarriedSections } from './bundle-sections.ts'
+import type { CromboloConfig } from './config.ts'
+import { syncSchemaDirectory } from './schema.ts'
+import { publishSchema } from './schema-store.ts'
+
+/** The root page's key: the same on every site that installs the extension. Pure. */
+export const extensionRootKey = (packageName: string): string =>
+  uuidV5(`extension-root:${packageName}`, SEED_NAMESPACE)
+
+/** The line a page the extension ships, or its root, shows where it is edited. Pure. */
+export const pageWarning = (name: string): string =>
+  `This content belongs to the extension ${name}. Any changes here are lost if the extension is reinstalled or upgraded.`
+
+/** The line a content, media or data type it ships shows. Pure. */
+export const typeWarning = (name: string): string =>
+  `This type belongs to the extension ${name}. Any changes here are lost if the extension is reinstalled or upgraded.`
+
+/** A page as the tree walk sees it. */
+interface PathPage {
+  node: NodeRow
+  name: string
+}
+
+const segmentOf = (node: NodeRow): string => urlSegmentFor(node.text ?? '', null)
+
+async function documentChildren(db: Db, parentId: number): Promise<NodeRow[]> {
+  return (await new NodeRepository(db).children(parentId, ObjectTypes.Document, 0, 10_000)).items
+}
+
+/**
+ * The page answering a path in Shared's tree, drafts included: `/` is the first page at
+ * the top; below it, each segment a child's name gives, the top's other pages answering
+ * their own segment, as Umbraco's default URLs have it. A page's URL name is not read.
+ */
+export async function pageAtPath(db: Db, path: string): Promise<PathPage | undefined> {
+  const tops = await documentChildren(db, SystemNodes.Root)
+  const home = tops[0]
+  if (!home) return undefined
+  const segments = path.split('/').filter(Boolean)
+  if (segments.length === 0) return { node: home, name: home.text ?? '' }
+  let candidates = [...(await documentChildren(db, home.id)), ...tops.slice(1)]
+  let found: NodeRow | undefined
+  for (const segment of segments) {
+    found = candidates.find((node) => segmentOf(node) === segment)
+    if (!found) return undefined
+    candidates = await documentChildren(db, found.id)
+  }
+  return found ? { node: found, name: found.text ?? '' } : undefined
+}
+
+/** Whether a site route's path answers at `path` or below it. Pure. */
+export function routeAnswers(route: string, path: string): boolean {
+  const fixed = route.replace(/[:*(].*$/, '').replace(/\/+$/, '') || '/'
+  if (fixed !== '/' && (underRoot(path, fixed) || underRoot(fixed, path))) return true
+  try {
+    return new URLPattern({ pathname: route }).test({ pathname: path })
+  } catch {
+    return false
+  }
+}
+
+/** The site routes the server mounts, but for those of `except`'s own extension. */
+function siteRoutePaths(config: CromboloConfig, except: string): { path: string; owner: string }[] {
+  return [
+    ...(config.routes ?? []).map((route) => ({ path: route.path, owner: "the site's route" })),
+    ...config.bundles
+      .filter((bundle) => bundle.id !== except)
+      .flatMap((bundle) =>
+        (bundle.routes ?? [])
+          .filter((route) => route.options.audience !== 'backoffice')
+          .map((route) => ({ path: route.path, owner: `the bundle ${bundle.id}'s route` })),
+      ),
+  ]
+}
+
+/** A page the package ships, as an install checks its key. */
+export interface ShippedPage {
+  key: string
+  name: string
+}
+
+/** The pages a package's payload ships, read from its `nodes/`. */
+export function shippedPagesIn(contentDir: string | undefined): ShippedPage[] {
+  if (!contentDir) return []
+  const dir = join(contentDir, 'nodes')
+  if (!existsSync(dir)) return []
+  const out: ShippedPage[] = []
+  for (const file of readdirSync(dir)) {
+    if (!file.endsWith('.json')) continue
+    try {
+      const node = JSON.parse(readFileSync(join(dir, file), 'utf8')) as {
+        key?: unknown
+        kind?: unknown
+        variants?: { name?: unknown }[]
+      }
+      if (node.kind !== 'document' || typeof node.key !== 'string') continue
+      const name = node.variants?.[0]?.name
+      out.push({ key: node.key, name: typeof name === 'string' ? name : node.key })
+    } catch {}
+  }
+  return out
+}
+
+/**
+ * Why an extension cannot be installed here as its root and pages are, if it cannot: its
+ * path answered by a page, a site route or another extension, no page at its parent path,
+ * or a key it ships held here by something else. Read only.
+ */
+export async function extensionInstallProblem(
+  db: Db,
+  config: CromboloConfig,
+  pkg: Pick<BundlePackage, 'id' | 'name' | 'packageName' | 'field'>,
+  pages: readonly ShippedPage[],
+): Promise<string | undefined> {
+  const items = new ExtensionItemRepository(db)
+  const nodes = new NodeRepository(db)
+  const root = pkg.field.root
+  const label = pkg.name
+  if (root) {
+    for (const other of await items.roots())
+      if (
+        other.extensionId !== pkg.id &&
+        other.path &&
+        (underRoot(other.path, root.path) || underRoot(root.path, other.path))
+      )
+        return `${label} cannot be installed at ${root.path}: the extension ${other.extensionName} owns ${other.path}.`
+    const route = siteRoutePaths(config, pkg.id).find((r) => routeAnswers(r.path, root.path))
+    if (route)
+      return `${label} cannot be installed at ${root.path}: ${route.owner} ${route.path} answers there.`
+    const parentPath = rootParentPath(root.path)
+    const parent = await pageAtPath(db, parentPath)
+    if (!parent)
+      return `${label} cannot be installed at ${root.path}: no page answers ${parentPath}, which its root page goes under.`
+    const there = await pageAtPath(db, root.path)
+    if (there && normaliseUuid(there.node.key) !== extensionRootKey(pkg.packageName))
+      return `${label} cannot be installed at ${root.path}: the page "${there.name}" answers there.`
+    const held = await nodes.byKey(extensionRootKey(pkg.packageName))
+    if (held && held.objectType !== ObjectTypes.Document)
+      return `${label} cannot be installed: its root page's key ${held.key} is another item's here.`
+  }
+  for (const page of pages) {
+    const held = await nodes.byKey(page.key)
+    if (!held) continue
+    const owner = await items.ownerOf(page.key)
+    if (owner && owner.extensionId !== pkg.id)
+      return `${label} cannot be installed: the page "${page.name}" it ships has the key ${page.key}, which the extension ${owner.extensionName} owns here.`
+    if (held.objectType !== ObjectTypes.Document)
+      return `${label} cannot be installed: the page "${page.name}" it ships has the key ${page.key}, which another item here holds.`
+  }
+  return undefined
+}
+
+/**
+ * The root page, made under the page at its parent path, of its type, in the parent's
+ * languages, and published where the parent is; one already here is kept as it is, and
+ * one in the recycle bin is restored under the parent. In the install's transaction,
+ * which holds the content-tree lock, after the schema its type may come in.
+ */
+export async function placeExtensionRoot(
+  tx: Db,
+  pkg: Pick<BundlePackage, 'name' | 'packageName'>,
+  root: ExtensionRoot,
+  nodeId: string,
+): Promise<{ node: NodeRow } | { problem: string }> {
+  const key = extensionRootKey(pkg.packageName)
+  const state = await currentSchemaState(tx)
+  const repo = new DocumentRepository(tx, {
+    nodeState: { version: state.version, revision: state.revision },
+    nodeId,
+    inTreeLock: true,
+  })
+  const nodes = new NodeRepository(tx)
+  const parentPath = rootParentPath(root.path)
+  const existing = await nodes.byKey(key)
+  if (existing && !existing.trashed) return { node: existing }
+  const parent = await pageAtPath(tx, parentPath)
+  if (!parent)
+    return {
+      problem: `${pkg.name} cannot be installed at ${root.path}: no page answers ${parentPath}, which its root page goes under.`,
+    }
+  if (existing) {
+    await repo.restore(key, parent.node.key)
+    return { node: (await nodes.byKey(key)) as NodeRow }
+  }
+  const type = await new ContentTypeRepository(tx).byAlias(root.type)
+  if (!type)
+    return {
+      problem: `${pkg.name}'s root page is of the type "${root.type}", which neither the site nor the extension has.`,
+    }
+  let cultures: string[] = []
+  if (type.variesByCulture) {
+    const above = await repo.byKey(parent.node.key)
+    cultures = (above?.variants ?? [])
+      .map((variant) => variant.culture)
+      .filter((culture): culture is string => Boolean(culture))
+    if (cultures.length === 0) {
+      const fallback = (await new LanguageRepository(tx).all()).find((l) => l.isDefault)
+      if (fallback) cultures = [fallback.isoCode]
+    }
+  }
+  const name = rootSegment(root.path)
+  const input = {
+    key,
+    contentTypeKey: type.key,
+    componentKey: type.defaultComponentKey,
+    parentKey: parent.node.key,
+    values: [],
+    variants:
+      cultures.length > 0
+        ? cultures.map((culture) => ({ culture, segment: null, name }))
+        : [{ culture: null, segment: null, name }],
+  }
+  // Published where it can be: under a draft parent, or of a type whose values it lacks, a draft.
+  try {
+    const made = await repo.createAndPublish(input, cultures.length > 0 ? cultures : null)
+    if (!made.ok) await repo.create(input)
+  } catch (error) {
+    if (!(error instanceof PublishBlockedError)) throw error
+    await repo.create(input)
+  }
+  return { node: (await nodes.byKey(key)) as NodeRow }
+}
+
+const SCHEMA_KINDS: ReadonlyArray<{
+  dir: string
+  kind: ExtensionItemKind
+  parse: typeof parseContentType | typeof parseMediaType | typeof parseDataType
+  keyFor: (alias: string) => string
+}> = [
+  {
+    dir: 'content-types',
+    kind: 'content-type',
+    parse: parseContentType,
+    keyFor: (a) => typeKeyFor('document', a),
+  },
+  {
+    dir: 'media-types',
+    kind: 'media-type',
+    parse: parseMediaType,
+    keyFor: (a) => typeKeyFor('media', a),
+  },
+  { dir: 'data-types', kind: 'data-type', parse: parseDataType, keyFor: dataTypeKeyFor },
+]
+
+/** A schema file's type: its kind, key and alias; undefined for anything else. */
+function typeInFile(
+  dir: string,
+  file: string,
+  text: string,
+): { kind: ExtensionItemKind; key: string; alias: string } | undefined {
+  const kind = SCHEMA_KINDS.find((k) => k.dir === dir)
+  if (!kind) return undefined
+  const parsed = kind.parse(file, text)
+  if (!parsed.value) return undefined
+  return {
+    kind: kind.kind,
+    key: normaliseUuid(parsed.value.key ?? kind.keyFor(parsed.value.alias)),
+    alias: parsed.value.alias,
+  }
+}
+
+/** The content, media and data types a package's schema carries. */
+export function shippedTypes(
+  carried: CarriedSections,
+): { kind: ExtensionItemKind; key: string; alias: string }[] {
+  const out: { kind: ExtensionItemKind; key: string; alias: string }[] = []
+  for (const path of carried.carries.schema ?? []) {
+    const match = /^schema\/([a-z-]+)\/[^/]+\.toml$/.exec(path)
+    const file = carried.files.get(path)
+    if (!match || !file) continue
+    const type = typeInFile(match[1] as string, path, readFileSync(file, 'utf8'))
+    if (type) out.push(type)
+  }
+  return out
+}
+
+/** Records what an install left the extension owning: its root, its pages and its types. */
+export async function recordExtensionItems(
+  tx: Db,
+  pkg: Pick<BundlePackage, 'id' | 'name' | 'packageName' | 'field'>,
+  pages: readonly ShippedPage[],
+  carried: CarriedSections,
+): Promise<void> {
+  const root = pkg.field.root
+  await new ExtensionItemRepository(tx).record(
+    { id: pkg.id, name: pkg.name, packageName: pkg.packageName },
+    [
+      ...(root
+        ? [{ kind: 'root' as const, key: extensionRootKey(pkg.packageName), path: root.path }]
+        : []),
+      ...pages.map((page) => ({ kind: 'page' as const, key: page.key })),
+      ...shippedTypes(carried),
+    ],
+    ['root', 'page', 'content-type', 'media-type', 'data-type'],
+  )
+}
+
+/** The refusal a protected page's move, trash or delete gets, naming the extension. */
+const protectedReason = (root: ExtensionItem, page: string | undefined): string =>
+  `${page ? `"${page}" holds the root of` : 'This page is the root of'} the extension ${root.extensionName}, which owns ${root.path}: it cannot be moved or deleted while the extension is installed.`
+
+/**
+ * Story 459: why these pages may not be moved, trashed or deleted: an installed
+ * extension's root, or a page above one, which would take it along.
+ */
+export async function protectedPageReason(
+  db: Db,
+  keys: readonly string[],
+  _action: ProtectedAction,
+): Promise<string | undefined> {
+  const roots = await new ExtensionItemRepository(db).roots()
+  if (roots.length === 0) return undefined
+  const wanted = new Set(keys.map(normaliseUuid))
+  const nodes = new NodeRepository(db)
+  for (const root of roots) {
+    if (wanted.has(root.key)) return protectedReason(root, undefined)
+    const node = await nodes.byKey(root.key)
+    if (!node) continue
+    const above = node.path
+      .split(',')
+      .map(Number)
+      .filter((id) => id > 0 && id !== node.id)
+    for (const row of await nodes.byIds(above))
+      if (wanted.has(normaliseUuid(row.key))) return protectedReason(root, row.text ?? undefined)
+  }
+  return undefined
+}
+
+/**
+ * Story 459: a save of an extension's root whose name, or URL name, would give it
+ * another segment than its path's is refused: its address stays its path.
+ */
+export function createExtensionRootCheck(db: Db) {
+  return async (item: ItemCheck): Promise<ItemCheckResult | undefined> => {
+    const owner = await new ExtensionItemRepository(db).ownerOf(item.key)
+    if (owner?.kind !== 'root' || !owner.path) return undefined
+    const wanted = rootSegment(owner.path)
+    const urlNames = item.values
+      .filter((value) => value.alias === URL_NAME_ALIAS && typeof value.value === 'string')
+      .map((value) => String(value.value))
+      .filter((value) => value.trim().length > 0)
+    const given = urlNames.length > 0 ? urlNames : [...(item.names ?? [item.name])]
+    const wrong = given.find((name) => urlSegmentFor(name, null) !== wanted)
+    if (wrong === undefined) return undefined
+    return {
+      refused: `"${wrong}" would move this page from ${owner.path}: it is the root of the extension ${owner.extensionName}, and its address stays ${owner.path} while the extension is installed. Give it a name, or a URL name, that makes "${wanted}".`,
+    }
+  }
+}
+
+/** What an item's owner answers: the extension, what it owns this as, and the line to show. */
+export interface OwnerAnswer {
+  extension: { id: string; name: string }
+  kind: ExtensionItemKind
+  warning: string
+}
+
+/** The installed extension that owns an item, with the line it shows; undefined for none. */
+export async function ownerOfItem(db: Db, key: string): Promise<OwnerAnswer | undefined> {
+  const owner = await new ExtensionItemRepository(db).ownerOf(key)
+  if (!owner) return undefined
+  const page = owner.kind === 'root' || owner.kind === 'page'
+  return {
+    extension: { id: owner.extensionId, name: owner.extensionName },
+    kind: owner.kind,
+    warning: page ? pageWarning(owner.extensionName) : typeWarning(owner.extensionName),
+  }
+}
+
+/** `GET …/crombolo/api/extensions/owner/{key}`: the owner, or 404 for an item no extension owns. */
+export async function answerOwner(db: Db, key: string): Promise<Response> {
+  const answer = await ownerOfItem(db, key).catch(() => undefined)
+  return answer ? Response.json(answer) : new Response('Not Found', { status: 404 })
+}
+
+/** The response headers that name an item's owner to a tool reading it. */
+export const OWNED_BY_HEADER = 'Crombolo-Owned-By'
+export const OWNER_WARNING_HEADER = 'Crombolo-Owner-Warning'
+
+const ITEM_PATH = /^(?:v\d+\/)?(document|document-type|media-type|data-type)\/([0-9a-f-]{36})$/i
+
+/** Printable ASCII for a header: anything else percent-encoded. Pure. */
+const headerSafe = (text: string): string =>
+  text.replace(/[^\x20-\x7e]/g, (c) => encodeURIComponent(c))
+
+/**
+ * A Management API answer about a page or type an extension owns, with the headers that
+ * say so: its id, and the line the back office shows. `rest` is the path after the API's
+ * prefix; any other answer goes back as it came.
+ */
+export async function withOwnerHeaders(
+  db: Db,
+  rest: string,
+  response: Response,
+): Promise<Response> {
+  const match = ITEM_PATH.exec(rest)
+  if (!match || response.status >= 300) return response
+  const answer = await ownerOfItem(db, match[2] as string).catch(() => undefined)
+  if (!answer) return response
+  const out = new Response(response.body, response)
+  out.headers.set(OWNED_BY_HEADER, answer.extension.id)
+  out.headers.set(OWNER_WARNING_HEADER, headerSafe(answer.warning))
+  return out
+}
+
+/** An installed extension's root, as Installed and a remove's warning name it. */
+export interface RootSummary {
+  key: string
+  name: string
+  path: string
+  /** The pages under it, in Shared and not in the recycle bin. */
+  pages: number
+  /** What removing the extension does with them. */
+  warning: string
+}
+
+/** The line a remove shows for an extension with a root. Pure. */
+export function rootRemovalLine(root: { name: string; path: string; pages: number }): string {
+  const under =
+    root.pages === 0
+      ? ','
+      : root.pages === 1
+        ? ', and the page under it,'
+        : `, and the ${root.pages} pages under it,`
+  return `Its root, ${root.name} (${root.path})${under} ${root.pages === 0 ? 'goes' : 'go'} to the recycle bin.`
+}
+
+/** An installed extension's root page, with how many pages are under it; undefined for none. */
+export async function rootSummary(db: Db, extensionId: string): Promise<RootSummary | undefined> {
+  const root = (await new ExtensionItemRepository(db).of(extensionId)).find(
+    (item) => item.kind === 'root',
+  )
+  if (!root?.path) return undefined
+  const nodes = new NodeRepository(db)
+  const node = await nodes.byKey(root.key)
+  if (!node || node.trashed) return undefined
+  const pages = (await nodes.descendants(node, [ObjectTypes.Document])).length
+  const summary = {
+    key: root.key,
+    name: node.text ?? rootSegment(root.path),
+    path: root.path,
+    pages,
+  }
+  return { ...summary, warning: rootRemovalLine(summary) }
+}
+
+/**
+ * Story 459: removing an extension sends its root and everything under it to the recycle
+ * bin, and marks what it owns removed, its types kept until the bin holds none of their
+ * content. Answers the root it sent there, if any.
+ */
+export async function removeExtensionItems(
+  db: Db,
+  config: CromboloConfig,
+  extensionId: string,
+): Promise<RootSummary | undefined> {
+  const summary = await rootSummary(db, extensionId)
+  const items = new ExtensionItemRepository(db)
+  await items.remove(extensionId)
+  if (summary)
+    await new DocumentRepository(db, { nodeId: config.nodeId }).moveToRecycleBin(summary.key)
+  await sweepExtensionTypes(db, config)
+  return summary
+}
+
+/** The schema file defining a type, in the site's schema directory. */
+function schemaFileOf(
+  schemaDir: string,
+  item: Pick<ExtensionItem, 'kind' | 'key'>,
+): string | undefined {
+  const kind = SCHEMA_KINDS.find((k) => k.kind === item.kind)
+  if (!kind) return undefined
+  const dir = join(schemaDir, kind.dir)
+  if (!existsSync(dir)) return undefined
+  for (const name of readdirSync(dir)) {
+    if (!name.endsWith('.toml')) continue
+    const file = join(dir, name)
+    const type = typeInFile(kind.dir, `schema/${kind.dir}/${name}`, readFileSync(file, 'utf8'))
+    if (type?.key === item.key) return file
+  }
+  return undefined
+}
+
+/**
+ * The types removed extensions left that no content is of any more, the bin included,
+ * taken out of the site's schema; a data type once its extension's other types have
+ * gone. Run once the bin is emptied, a page is deleted from it, and at start. Answers
+ * the aliases removed. A sync that refuses puts the files back, and they wait.
+ */
+export async function sweepExtensionTypes(db: Db, config: CromboloConfig): Promise<string[]> {
+  const items = new ExtensionItemRepository(db)
+  const waiting = await items.removedTypes()
+  if (waiting.length === 0) return []
+  const documents = new ContentTypeRepository(db)
+  const media = new ContentTypeRepository(db, { kind: 'media' })
+  const going: ExtensionItem[] = []
+  const staying = new Set<string>()
+  for (const item of waiting) {
+    if (item.kind === 'data-type') continue
+    const count = await (item.kind === 'media-type' ? media : documents).contentCount(item.key)
+    if (count === 0) going.push(item)
+    else staying.add(item.extensionId)
+  }
+  for (const item of waiting)
+    if (item.kind === 'data-type' && !staying.has(item.extensionId)) going.push(item)
+  if (going.length === 0) return []
+  const removed: { item: ExtensionItem; file: string | undefined; text: string | undefined }[] = []
+  for (const item of going) {
+    const file = schemaFileOf(config.schemaDir, item)
+    const text = file ? readFileSync(file, 'utf8') : undefined
+    if (file) rmSync(file, { force: true })
+    removed.push({ item, file, text })
+  }
+  if (removed.some((entry) => entry.file)) {
+    const report = await syncSchemaDirectory(db, config, {
+      nodeId: config.nodeId,
+      revision: config.schemaRevision,
+    }).catch(() => undefined)
+    if (!report || report.action === 'refused' || report.action === 'skipped-older') {
+      for (const entry of removed)
+        if (entry.file && entry.text) writeFileSync(entry.file, entry.text)
+      return []
+    }
+    if (config.schemaStore) await publishSchema(config.schemaStore, config.schemaDir)
+  }
+  const byExtension = new Map<string, ExtensionItem[]>()
+  for (const { item } of removed)
+    byExtension.set(item.extensionId, [...(byExtension.get(item.extensionId) ?? []), item])
+  for (const [id, list] of byExtension) await items.forget(id, list)
+  return removed.flatMap(({ item }) => (item.alias ? [item.alias] : []))
+}

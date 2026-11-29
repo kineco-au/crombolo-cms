@@ -62,6 +62,7 @@ import {
   type NodePlan,
   propertyHandle,
   type TransferCheck,
+  underOf,
 } from './check.ts'
 import type { BundleKind, BundleNode, ContentSet } from './model.ts'
 import { type AppliedPerson, applyPeople } from './people-apply.ts'
@@ -320,8 +321,8 @@ async function applyBundle(tx: Db, set: ContentSet, options: ImportOptions): Pro
         !created.has(node.parent) &&
         !before.has(node.parent) &&
         !foldersHere.has(node.parent)
-          ? (options.under?.key ?? null)
-          : (node.parent ?? options.under?.key ?? null)
+          ? (underOf(options, node.kind)?.key ?? null)
+          : (node.parent ?? underOf(options, node.kind)?.key ?? null)
       await repo.create({
         key: node.key,
         contentTypeKey: type.key,

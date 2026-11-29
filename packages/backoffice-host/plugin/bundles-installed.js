@@ -427,6 +427,7 @@ export default class CromboloBundlesInstalledElement extends UmbLitElement {
         Removing ${item.name} stops it, forgets what it was granted, and deletes its files. Its
         data and any content it added stay unless you tick them here.
       </p>
+      ${item.root?.warning ? html`<p class="root" data-mark="remove-root">${item.root.warning}</p>` : nothing}
       <uui-checkbox
         label="Also delete its data. Nothing is backed up first."
         .checked=${this._dropData}
