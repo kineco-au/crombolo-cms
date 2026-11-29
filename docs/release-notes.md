@@ -62,6 +62,18 @@ point at `docs/stories/`.
   (409), and a group the site lacks is staged all the same and named in `notes`, in the
   stage and check answers and the merge view. Changed on both sides it is a conflict on the
   page's `@access` field ("who may see it"), settled `mine` or `theirs` as any field is.
+- **A change to an extension's items waits for the version it was made with** (story 462).
+  A change touching an extension's root, the pages it ships or its types names the extension
+  and the version installed where it was made (`extensions` in its bundle). On a site
+  running an older version it stages and waits, saying so in the stage and check answers'
+  new `waiting`, the staged workspace's merge view and the back office ("Made with Shop
+  2.1.0; this site has 2.0.0. Upgrade Shop to apply it."), and its merge, like a one-step
+  apply, is refused (409) with those words until the site upgrades; then Apply goes through
+  with nothing sent again. Onto a newer version, a site without the extension, or a site
+  whose extension owns an item the change's site does not, it is refused before anything is
+  staged. Where changes are made, a workspace opened before an extension was upgraded has a
+  finding at its merge, `extension-upgraded`, for each of its items it changed from what
+  Shared held before the upgrade, settled as a conflict is or accepted.
 - **An import says whether it moved the schema:** `installBundleContent`'s result carries
   `schema: { before, after }`, the schema state as the import began and left it, so a host
   restarts the nodes still serving the old schema only when the two differ (story 453).
@@ -137,6 +149,12 @@ point at `docs/stories/`.
   published.
 - **With more than one node, an extension with tables needs Postgres** (story 459): every
   node now opens them.
+- **A change to an extension's items now waits for its version** (story 462): a pipeline
+  promoting changes should upgrade an extension on each site before the changes made with
+  its new version arrive, or expect them to wait (`waiting` in the stage answer, 409 on a
+  one-step apply). Changes exported by an earlier release name no versions and are staged
+  as before. The stage answer is 409 with `refused: true` when a change is refused before
+  anything is staged, as the check's already was.
 - **Members held by another site** (story 461): a call to the site in `members.source`
   now gives up after 5 seconds, not 10; set `members.timeoutMs` for another limit.
   `/health` gains a `members` entry on such a site, and still answers 200 while that site

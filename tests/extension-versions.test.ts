@@ -419,7 +419,11 @@ async function site() {
 
 /** A second site beside the first: on Postgres, on a database of its own. */
 async function siteBeside() {
-  if (dialectUnderTest !== 'postgres') return site()
+  return dialectUnderTest === 'postgres' ? postgresBeside() : site()
+}
+
+/** The second site on a database of its own beside the run's, on the same Postgres server. */
+async function postgresBeside() {
   const url = new URL(Bun.env.CROMBOLO_POSTGRES_URL ?? Bun.env.DATABASE_URL ?? '')
   const beside = `${url.pathname.slice(1)}_beside`
   const admin = new Bun.SQL({ url: url.toString(), max: 1 })

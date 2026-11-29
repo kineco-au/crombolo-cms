@@ -121,6 +121,13 @@ An extension runs once per site, beside it, and owns at most one place in it.
   serves the site only". Screens and back-office routes stay with the nodes that serve
   the back office. With more than one node, its tables need Postgres, which the install
   says beside `data.tables`.
+- **A change to its items waits for its version** (story `462`). A change touching its root,
+  the pages it ships or its types names it at the version installed where the change was
+  made, and applies only where the same version runs. On a site with an older one it stages
+  and waits; upgrading the extension there releases it, and Apply goes through with nothing
+  sent again. On a site with a newer one, or without it, it is refused. Upgrading where
+  content is made leaves each workspace that changed one of its items before the upgrade a
+  finding to settle at its merge. [`changes.md`](changes.md), "An extension's version".
 
 ## The channel
 

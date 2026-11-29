@@ -148,7 +148,8 @@ Management API's (above, "Moving a change without the remote").
   `media/`, a File's upload among them under its own `files/` key (story 450)
   (`@crombolo/transfer`'s `writeChangeBundle`, `readChangeBundle`). It carries
   the change's identity, the changes it depends on, the changes it includes (`includes`,
-  story `458`, absent before 0.86.0), each file with its text before and
+  story `458`, absent before 0.86.0), the extensions whose items it touches at the versions
+  it was made with (`extensions`, story `462`, below), each file with its text before and
   after, and each page, media item or Library item with its values, names and
   publishing before and after, matched on another site by key, and a page's members-only
   rule where the change set, changed or removed it (story `460`, below). A page the change
@@ -231,6 +232,51 @@ Management API's (above, "Moving a change without the remote").
 - **Page edits since a point** export as one change, each page as it stood then and now.
 - **A whole site** applied into a site with no pages is its first change (`bundle`); over
   one holding pages, it is recorded as `replace`.
+
+### An extension's version (story 462)
+
+An extension owns its root, the pages it ships and its content, media and data types
+(`extension_item`, story `459`), under the same keys on every site that installs it, and each
+site installs and upgrades it itself. A change to those items is true of the version it was
+made with, so it applies only where that version runs.
+
+- **What a change names:** `extensions`, each extension owning a page it carries or a type one
+  of its schema files defines, once, as `{ id, name, version }`: the version whose content
+  stood where it was made when the change was made (the standing install or upgrade of the
+  package then, `content_transfer_run`), or the version installed, for an extension with no
+  content of its own or an open workspace's export. A change touching none names none
+  (`[]`). A bundle written before 0.86.0 has no `extensions` and is taken as touching none:
+  it stages as before. A site bundle (story `399`) names none.
+- **Where it is applied,** each named extension is compared with the version installed there:
+  - **The same:** it applies as any change does.
+  - **Older here:** staged, it waits. The stage and `check` answers list it in `waiting`
+    ("Made with Shop 2.1.0; this site has 2.0.0. Upgrade Shop to apply it."), the staged
+    workspace's merge view (`GET <plugin>/api/workspaces/{key}/merge`) says so in `waiting`
+    and the back office's Apply is off, and its merge is refused (409) with the same words.
+    The staged change keeps the versions it names (`StagedChange.extensions`), and the merge
+    compares them with what is installed each time, so once the site upgrades, Apply goes
+    through with nothing sent again. A one-step apply (`PUT changes`) is refused (409) with
+    the same words, and nothing is staged.
+  - **Newer here, or not installed:** refused before anything is staged (409, `refused`),
+    naming the extension and both versions, or that it is not installed here: waiting would
+    never let it through, so it is made again where it came from once that site runs the
+    same version.
+  - **An item only this site's extension owns** (the extension removed where the change was
+    made, or never installed there): refused before anything is staged (409), naming the
+    item and the extension.
+- **An extension's own install and upgrade** are changes like any other and name their
+  version: an upgrade's change waits on a site not yet upgraded, and once that site upgrades
+  its items are already as the change leaves them, so its merge writes nothing of them and
+  records the change as applied.
+- **Where a change is made,** a workspace opened before an upgrade has a finding at its merge
+  for each extension item it changed from what Shared held before the upgrade: "\"Widget\":
+  made with Shop 1.0.0; Shop 2.0.0 is installed now." It is settled as a conflict is:
+  answering the page's conflicts (`POST /{key}/conflicts`) or updating the workspace from
+  Shared (`POST /{key}/update`, for a type's file) bases the item on Shared as it is now, and
+  accepting `extension-upgraded` merges it as it is. Either way the change the merge makes
+  names the version installed then. An item the workspace changed from Shared as it is now
+  is none: the version is the workspace's opening's, from the package's installs and
+  upgrades (`content_transfer_run`), so nothing more is stored for it.
 
 ### A conflict sent back (story 458)
 

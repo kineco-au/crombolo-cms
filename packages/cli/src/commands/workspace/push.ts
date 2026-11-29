@@ -69,8 +69,10 @@ export default class WorkspacePush extends BaseCommand {
         const body = (await staged.json()) as {
           workspace: string | null
           conflicts: Array<{ says: string }>
+          waiting?: Array<{ says: string }>
         }
         for (const c of body.conflicts ?? []) this.say(`  conflict  ${c.says}`)
+        for (const w of body.waiting ?? []) this.say(`  waiting  ${w.says}`)
         if ((body.conflicts ?? []).length > 0) this.outcome = 'conflicts_found'
         this.say(
           `  sent: a workspace there holds it${body.workspace ? ` (${body.workspace})` : ''}`,

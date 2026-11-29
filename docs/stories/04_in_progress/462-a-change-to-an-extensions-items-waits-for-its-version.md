@@ -98,3 +98,79 @@ A change touching nothing an extension owns is unaffected, and applies as it doe
 7. **Docs:** `changes.md` (what a change names, the waiting), `extensions.md` (upgrading the
    receiving site releases what waits), `remote-protocol.md` (the stage answer's waiting and
    the refusals), the release notes.
+
+## Implementation
+
+- **What a change names** (`ChangeBundle.extensions`, `packages/transfer/src/change-bundle.ts`;
+  `packages/server/src/extension-versions.ts`): each export looks up the page keys it carries
+  and the type keys its schema files define (`typeOfSchemaFile`, `extension-root.ts`) in
+  `extension_item` (`ExtensionItemRepository.ownersOf`) and names each owner once,
+  `{ id, name, version }`. A change made here names the version whose content stood here when
+  it was made (`TransferRunRepository.versionAt`, the standing install or upgrade of the
+  package then), else the one installed; an open workspace's export and page edits since a
+  point, the one installed. One touching none writes `extensions: []`; a bundle without the
+  field (before 0.86.0) is taken as touching none; a site bundle names none; a send-back
+  names its parts' extensions. No migration.
+- **The receiving site** (`checkVersions`, called from `stage` in `change-transfer.ts` beside
+  `lackingIn`): each named extension against the version installed here
+  (`installedExtensions`, from the site's installed packages). Older here: staged, its
+  `StagedChange.extensions` kept and `waiting` on the stage outcome; newer, missing, or an
+  item this site's extension owns that the change does not name: refused before anything
+  is staged, with the other refusals. A one-step `apply` stages with `refuseWaiting`, so a
+  change that would wait is refused with the same words and nothing is staged.
+- **Apply** (`WorkspaceMerging.run` in `node-operations.ts`): a workspace holding a staged
+  change is refused (409) while any extension it names is not at that version here
+  (`waitingIn`), recomputed each time, so an upgrade releases it. This is the merge itself,
+  so the back office's Apply, the workspace routes, the remote protocol's
+  `workspaces/{key}/merge`, `PUT changes` and a workspace opened to work in all meet it.
+  `WorkspaceMerging.waiting` gives the words to `GET <plugin>/api/workspaces/{key}/merge`
+  (`waiting`).
+- **Where it was made** (`upgradedSince`): a workspace holding no staged change has, for each
+  extension item it changed whose base is not what Shared holds now (a page's base event not
+  Shared's head, a type file's base not Shared's text), a finding
+  `extension-upgraded:<key>` when the version standing at the workspace's opening differs from
+  the one installed now ("\"Widget\": made with Shop 1.0.0; Shop 2.0.0 is installed now.").
+  `WorkspaceMergeOptions.findings` (`workspace-merge-run.ts`) adds them to the merge's own, so
+  they are accepted, listed and refused as findings are; the preview adds them to the plan.
+  Answering the page's conflicts or updating the workspace from Shared re-bases the item and
+  ends it; accepting `extension-upgraded` merges it as it is. The change it makes names the
+  version installed then.
+- **The remote protocol** (`remote-changes.ts`): the check's and the stage's answers carry
+  `waiting`; the stage's carries `refused: true` when refused before staging, as the check's
+  did. `crombolo workspace push` and `pull` print each `waiting` line.
+- **The back office** (`workspaces-page.js`): the merge view lists what it waits for under
+  *Waiting* and keeps Apply off, its status line saying the first.
+- **Tests** (`tests/extension-versions.test.ts`, both dialects, two sites side by side, the
+  second on a database of its own on Postgres, with an extension installed at two versions):
+  what a change names (and none; a bundle without the field taken as touching none; `[]`
+  refused for an item the extension here owns); staged onto an older version it waits, the
+  check, the stage answer, the merge view and Apply all say so, a one-step apply is refused
+  and changes nothing, the upgrade releases it; onto a newer version or a site without it,
+  refused at stage, check and apply, nothing staged; an item owned only here refused; a
+  workspace based before an upgrade, its page settled by answering its conflicts and by
+  accepting, the merged change naming 2.0.0; a type file settled by updating from Shared; an
+  upgrade's own change waiting, then applied and held.
+- **Docs:** [`changes.md`](../../changes.md) ("An extension's version"),
+  [`extensions.md`](../../extensions.md), [`remote-protocol.md`](../../remote-protocol.md), the
+  release notes (a feature and an upgrade note).
+
+### Changed from the plan
+
+- **Plan 4 (the source's base versions) has no column:** the version at the workspace's base
+  is the one standing at its opening, from the package's installs and upgrades
+  (`content_transfer_run`), and an item counts only where its own base is not what Shared
+  holds now. That is what lets updating from Shared, or answering the page's conflicts,
+  settle it without anything stored. It differs from "each extension item it changed" in one
+  case: an item the upgrade left as it was (its base still Shared's now) has no finding,
+  since its edit is as true of the new version as of the old.
+- **It is a finding, not a field conflict:** accepted with `extension-upgraded` ("take a
+  side": the workspace's), or ended by re-basing the item; the back office's existing
+  accept list shows it.
+- **Plan 3's refusal is in the merge,** not only in `apply`, so every path to a staged
+  workspace's merge meets it, including one opened to work in.
+- **Plan 6's tests are their own file,** `tests/extension-versions.test.ts`, not a block in
+  `change-transfer.test.ts`: they need real installs and upgrades of a packed extension, as
+  `extension-same-keys.test.ts` does, which that file's sites do not have.
+- **"Held as already here"** for an upgrade's own change needed nothing new: once the site
+  has upgraded, its items stand as the change leaves them, so the merge writes nothing of
+  them and records the change as applied, and staging it again skips it.

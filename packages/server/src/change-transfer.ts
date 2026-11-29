@@ -809,7 +809,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     // Story 462: an extension it names newer here or missing, or an item only this site's owns.
     const waiting: ChangeConflict[] = []
     for (const { change } of todo) {
-      const versions = await checkVersions(db, installed(), change)
+      const versions = await checkVersions(db, installed, change)
       for (const r of versions.refused)
         lacking.push({
           change: change.key,

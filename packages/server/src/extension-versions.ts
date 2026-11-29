@@ -118,11 +118,12 @@ export interface VersionCheck {
 /** How a change's extensions stand here. A change naming none (before 0.86.0) is taken as touching none. */
 export async function checkVersions(
   db: Db,
-  installed: ReadonlyMap<string, InstalledExtension>,
+  installedNow: () => ReadonlyMap<string, InstalledExtension>,
   change: Pick<ChangeBundle, 'extensions' | 'pages' | 'files'>,
 ): Promise<VersionCheck> {
   const out: VersionCheck = { refused: [], waiting: [] }
   if (!change.extensions) return out
+  const installed = change.extensions.length > 0 ? installedNow() : new Map()
   for (const named of change.extensions) {
     const at = standing(named, installed)
     if (at.standing === 'same') continue
@@ -181,7 +182,7 @@ export async function upgradedSince(
   db: Db,
   workspace: Workspace,
   plan: { pages: readonly PlannedPage[] },
-  installed: ReadonlyMap<string, InstalledExtension>,
+  installedNow: () => ReadonlyMap<string, InstalledExtension>,
   textNow: ((path: string) => Promise<string | null>) | undefined,
 ): Promise<MergeFinding[]> {
   if (workspace.stagedChanges) return []
@@ -197,6 +198,8 @@ export async function upgradedSince(
     }
   if (moved.size === 0) return []
   const owners = await new ExtensionItemRepository(db).ownersOf(moved.keys())
+  if (owners.size === 0) return []
+  const installed = installedNow()
   const runs = new TransferRunRepository(db)
   const versions = new Map<string, { before?: string; now?: string }>()
   const out: MergeFinding[] = []

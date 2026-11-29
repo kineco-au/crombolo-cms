@@ -344,7 +344,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       db,
       workspace,
       plan,
-      installedExtensions(options.config.siteDir),
+      () => installedExtensions(options.config.siteDir),
       workspaceSchema ? (path) => workspaceSchema.textNow(path) : undefined,
     )
     return { plan, found }
@@ -354,15 +354,17 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       const { plan, found } = await planned(workspace)
       return found.length > 0 ? { ...plan, findings: [...plan.findings, ...found] } : plan
     },
-    waiting: async (workspace) =>
-      waitingIn(workspace.stagedChanges ?? [], installedExtensions(options.config.siteDir)).map(
-        (w) => w.says,
-      ),
+    async waiting(workspace) {
+      const staged = workspace.stagedChanges ?? []
+      if (!staged.some((c) => c.extensions?.length)) return []
+      return waitingIn(staged, installedExtensions(options.config.siteDir)).map((w) => w.says)
+    },
     async run(chosen, principal, run) {
       const list: readonly Workspace[] = Array.isArray(chosen) ? chosen : [chosen as Workspace]
       const names = list.map((w) => `"${w.name}"`).join(', ')
       // Story 462: a staged change waits until this site runs the extension versions it names.
-      const installed = installedExtensions(options.config.siteDir)
+      const naming = list.some((w) => w.stagedChanges?.some((c) => c.extensions?.length))
+      const installed = naming ? installedExtensions(options.config.siteDir) : new Map()
       const waiting = list.flatMap((w) =>
         waitingIn(w.stagedChanges ?? [], installed).map((x) =>
           list.length > 1 ? `In "${w.name}": ${x.says}` : x.says,
