@@ -104,6 +104,11 @@ export interface ChangeBundle {
    * applied. Absent in a bundle written before 0.86.0.
    */
   includes?: string[]
+  /**
+   * Story 462: each extension owning an item it touches, with the version installed where it
+   * was made. Absent in a bundle written before 0.86.0, which is taken as touching none.
+   */
+  extensions?: ChangeExtension[]
   files: ChangeBundleFile[]
   pages: ChangeBundlePage[]
   /** Media files it carries, by their address. */
@@ -113,6 +118,13 @@ export interface ChangeBundle {
    * order and the order it found.
    */
   orders?: ChangeOrder[]
+}
+
+/** Story 462: an extension a change touches the items of, by its id, at a version. */
+export interface ChangeExtension {
+  id: string
+  name: string
+  version: string
 }
 
 /** A parent's children reordered by a change (story 411); `parentKey` null: the top level. */

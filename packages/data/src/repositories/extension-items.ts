@@ -152,6 +152,20 @@ export class ExtensionItemRepository {
     ).map(fromRow)
   }
 
+  /** Story 462: the installed extension owning each of these items, by item key. */
+  async ownersOf(keys: Iterable<string>): Promise<Map<string, ExtensionItem>> {
+    const wanted = [...new Set([...keys].map(normaliseUuid))]
+    const out = new Map<string, ExtensionItem>()
+    for (let i = 0; i < wanted.length; i += 500) {
+      const rows = await this.#select()
+        .where('item_key', 'in', wanted.slice(i, i + 500))
+        .where('removed_at', 'is', null)
+        .execute()
+      for (const item of rows.map(fromRow)) if (!out.has(item.key)) out.set(item.key, item)
+    }
+    return out
+  }
+
   /** Marks everything an extension owns as removed: its types wait for the bin to empty. */
   async remove(extensionId: string): Promise<void> {
     await this.#db.q

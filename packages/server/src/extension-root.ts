@@ -308,6 +308,20 @@ function typeInFile(
   }
 }
 
+/** Story 462: the type a schema file at a path defines (`schema/content-types/x.toml`), if one. */
+export function typeOfSchemaFile(
+  path: string,
+  text: string | null,
+): { kind: ExtensionItemKind; key: string; alias: string } | undefined {
+  const match = /^schema\/([a-z-]+)\/[^/]+\.toml$/.exec(path)
+  if (!match || text === null) return undefined
+  try {
+    return typeInFile(match[1] as string, path, text)
+  } catch {
+    return undefined
+  }
+}
+
 /** The content, media and data types a package's schema carries. */
 export function shippedTypes(
   carried: CarriedSections,

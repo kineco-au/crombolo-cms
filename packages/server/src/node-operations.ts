@@ -16,6 +16,7 @@ import {
   type EventSink,
   type ItemCheck,
   type MediaOperations,
+  type MergeFinding,
   type MergePlan,
   type ProtectedAction,
   previewWorkspaceMerge,
@@ -57,6 +58,7 @@ import {
   protectedPageReason,
   sweepExtensionTypes,
 } from './extension-root.ts'
+import { installedExtensions, upgradedSince, waitingIn } from './extension-versions.ts'
 import { createFileIntake, TemporaryFileMissingError } from './file-intake.ts'
 import { createFileItemCheck, type FileWinners } from './file-items.ts'
 import type { MediaFileStore } from './media-files.ts'
@@ -89,6 +91,8 @@ export interface NodeOperations {
 /** A workspace's merge: what it would do, and doing it, as the person merging. */
 export interface WorkspaceMerging {
   preview(workspace: Workspace): Promise<MergePlan>
+  /** Story 462: why a staged workspace waits: the extension versions its changes name, not run here. */
+  waiting?(workspace: Workspace): Promise<string[]>
   /** One workspace, several as one, or `only` one page of a person's own. */
   run(
     workspaces: Workspace | readonly Workspace[],
@@ -333,12 +337,51 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       }
     },
   }
+  /** Story 462: a workspace's merge plan, with what an extension upgraded since says of it. */
+  const planned = async (workspace: Workspace) => {
+    const plan = await previewWorkspaceMerge(db, repository, workspace)
+    const found = await upgradedSince(
+      db,
+      workspace,
+      plan,
+      installedExtensions(options.config.siteDir),
+      workspaceSchema ? (path) => workspaceSchema.textNow(path) : undefined,
+    )
+    return { plan, found }
+  }
   const merge: WorkspaceMerging = {
-    preview: (workspace) => previewWorkspaceMerge(db, repository, workspace),
+    async preview(workspace) {
+      const { plan, found } = await planned(workspace)
+      return found.length > 0 ? { ...plan, findings: [...plan.findings, ...found] } : plan
+    },
+    waiting: async (workspace) =>
+      waitingIn(workspace.stagedChanges ?? [], installedExtensions(options.config.siteDir)).map(
+        (w) => w.says,
+      ),
     async run(chosen, principal, run) {
       const list: readonly Workspace[] = Array.isArray(chosen) ? chosen : [chosen as Workspace]
       const names = list.map((w) => `"${w.name}"`).join(', ')
+      // Story 462: a staged change waits until this site runs the extension versions it names.
+      const installed = installedExtensions(options.config.siteDir)
+      const waiting = list.flatMap((w) =>
+        waitingIn(w.stagedChanges ?? [], installed).map((x) =>
+          list.length > 1 ? `In "${w.name}": ${x.says}` : x.says,
+        ),
+      )
+      if (waiting.length > 0)
+        return {
+          ok: false,
+          blockers: [...new Set(waiting)],
+          plan: await previewWorkspaceMerge(db, repository, list[0] as Workspace),
+        }
+      const findings = new Map<number, MergeFinding[]>()
+      if (run.only === undefined)
+        for (const workspace of list) {
+          const { found } = await planned(workspace)
+          if (found.length > 0) findings.set(workspace.id, found)
+        }
       const outcome = await runWorkspaceMerge(list, {
+        ...(findings.size > 0 ? { findings } : {}),
         db,
         repository,
         events: contentEvents,

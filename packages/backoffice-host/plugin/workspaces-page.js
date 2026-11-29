@@ -833,7 +833,14 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     const findings = plan.findings ?? []
     const waiting = findings.filter((f) => !accepted.has(f.id)).length
     const blocked = [...(plan.pending ?? [])].filter((p) => p.conflict)
-    const ready = conflicts.length === 0 && blocked.length === 0 && waiting === 0 && !done
+    // Story 462: a staged change waits until this site runs the extension version it names.
+    const upgrade = plan.waiting ?? []
+    const ready =
+      conflicts.length === 0 &&
+      blocked.length === 0 &&
+      waiting === 0 &&
+      upgrade.length === 0 &&
+      !done
     const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
     const left = [
       conflicts.length > 0 ? `Settle ${count(conflicts.length, 'conflict')}` : '',
@@ -857,6 +864,14 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         ${conflicts.length > 0 ? html`<span class="chip warn">${count(conflicts.length, 'conflict')}${readOnly ? '' : ' to settle'}</span>` : nothing}
         ${findings.length > 0 && !readOnly ? html`<span class="chip">${count(findings.length, 'thing')} to accept</span>` : nothing}
       </div>
+      ${
+        !readOnly && upgrade.length > 0
+          ? html`<div class="field wide">
+              <h3>Waiting <span class="hint">for this site to upgrade an extension</span></h3>
+              ${upgrade.map((words) => html`<div class="card"><span>${words}</span></div>`)}
+            </div>`
+          : nothing
+      }
       ${
         !readOnly && staged && conflicts.length > 0
           ? html`<div class="field wide">
@@ -1027,7 +1042,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
               )}`
           : staged
             ? html`<span slot="footer-info" class="hint" role="status">
-                  ${says || (ready ? 'Applied, its changes are in Shared and the workspace is closed.' : 'It cannot be applied as it is.')}
+                  ${says || (ready ? 'Applied, its changes are in Shared and the workspace is closed.' : upgrade.length > 0 ? upgrade[0] : 'It cannot be applied as it is.')}
                 </span>
                 ${actionButtons(
                   { kind: 'danger', label: 'Reject', onClick: () => this.#reject(view) },

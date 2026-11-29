@@ -29,6 +29,7 @@ import type { Actor } from './actor.ts'
 import type { DocumentEvent, EventSink } from './events.ts'
 import {
   fieldWords,
+  type MergeFinding,
   type MergePlan,
   mergeBlockers,
   type PageMergePlan,
@@ -68,6 +69,8 @@ export interface WorkspaceMergeOptions {
    * (story 383). The schedules each one staged are set with it (story 423).
    */
   appliedChanges?: ReadonlyArray<{ key: string; name: string | null }>
+  /** Story 462: findings the server makes of a workspace, by its id, accepted as the merge's own. */
+  findings?: ReadonlyMap<number, readonly MergeFinding[]>
 }
 
 /** How a merge plans and writes a workspace's files, which the server knows. */
@@ -360,8 +363,14 @@ export async function runWorkspaceMerge(
                 findings: plan.findings.filter((f) => f.key !== null && only.has(f.key)),
               }
         const first: Array<{ workspace: Workspace; plan: MergePlan }> = []
-        for (const workspace of list)
-          first.push({ workspace, plan: narrowed(await planFor(shared, workspaces, workspace)) })
+        for (const workspace of list) {
+          const plan = await planFor(shared, workspaces, workspace)
+          const more = options.findings?.get(workspace.id) ?? []
+          first.push({
+            workspace,
+            plan: narrowed({ ...plan, findings: [...plan.findings, ...more] }),
+          })
+        }
         const filePlans: unknown[] = []
         const fileBlockers: string[] = []
         for (const workspace of list) {

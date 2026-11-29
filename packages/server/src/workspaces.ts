@@ -1645,9 +1645,12 @@ export function createWorkspacesApi(
             : undefined
           const view = planView(plan)
           const notes = await groupNotes(plan, options.memberGroups)
+          // Story 462: a staged change waiting for this site to run the extension version it names.
+          const waiting = found.stagedChanges ? ((await merging.waiting?.(found)) ?? []) : []
           return answer({
             ...view,
             ...(notes.length > 0 ? { notes } : {}),
+            ...(waiting.length > 0 ? { waiting } : {}),
             ...(last
               ? {
                   conflicts: view.conflicts.map((c) => ({

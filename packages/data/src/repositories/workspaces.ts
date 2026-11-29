@@ -33,6 +33,11 @@ export interface StagedChange {
   /** Story 458: the changes whose effect it carries, recorded as applied with it. */
   includes?: string[]
   /**
+   * Story 462: the extensions it touches, at the versions it was made with: its merge waits
+   * until this site runs each of them.
+   */
+  extensions?: Array<{ id: string; name: string; version: string }>
+  /**
    * Story 439: for a field this site changed since the change began, the value the change
    * found, by page key and merge field: the merge reads it as the field's base, so it asks.
    */

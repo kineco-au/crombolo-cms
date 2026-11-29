@@ -241,6 +241,7 @@ import {
   sweepExtensionTypes,
   withOwnerHeaders,
 } from './extension-root.ts'
+import { installedExtensions } from './extension-versions.ts'
 import { warnAboutAppPlugins } from './extensions-notice.ts'
 import {
   type FileWinners,
@@ -2347,6 +2348,7 @@ export async function createServer(
     groupsManaged: () => groupsManaged(config),
     locked: () => contentLocked(config),
     memberGroups: async () => (await memberGroupsNamed()).map((g) => g.name),
+    installed: () => installedExtensions(config.siteDir),
   })
   // Story 394: the remote's change routes, on the Management API for a bearer token.
   const managementChanges = createChangeRoutes({

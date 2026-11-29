@@ -143,6 +143,15 @@ export class TransferRunRepository {
     return row ? mapRun(row) : undefined
   }
 
+  /** Story 462: the version of a package whose content stood here at a time, if any did. */
+  async versionAt(packageName: string, at: Date): Promise<string | undefined> {
+    const row = await this.#standing()
+      .where('package_name', '=', packageName)
+      .where('started_at', '<=', DbDate.toDb(at) as never)
+      .executeTakeFirst()
+    return (row?.package_version as string | null | undefined) ?? undefined
+  }
+
   /** The versions of a package one signer's bundles brought, in applied imports (story 316). */
   async versionsSignedBy(signer: string, packageName: string): Promise<string[]> {
     const rows = await this.#db.q

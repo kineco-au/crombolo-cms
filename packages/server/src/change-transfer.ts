@@ -45,6 +45,7 @@ import {
   type ChangeBundle,
   type ChangeBundleFile,
   type ChangeBundlePage,
+  type ChangeExtension,
   type ChangeOrder,
   type ChangePageState,
   type ChangeValue,
@@ -58,6 +59,12 @@ import {
   WORKSPACE_DICTIONARY,
   writeDictionaryLines,
 } from './adapters/workspace-dictionary.ts'
+import {
+  checkVersions,
+  extensionsNamed,
+  type InstalledExtension,
+  itemsCarried,
+} from './extension-versions.ts'
 import type { MediaFileStore } from './media-files.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
 import { readUdt, type UdtItem } from './udt.ts'
@@ -245,6 +252,8 @@ export interface StageOutcome {
   refused?: boolean
   /** Story 460: what is staged as it comes but should be known, such as a group this site lacks. */
   notes?: ChangeConflict[]
+  /** Story 462: staged, it waits for this site to run the extension version a change names. */
+  waiting?: ChangeConflict[]
 }
 
 export type ApplyOutcome =
@@ -283,6 +292,8 @@ export interface ChangeTransferOptions {
   groupsManaged?: () => boolean
   /** Story 460: the member groups a rule here may name; by default the site's own. */
   memberGroups?: () => Promise<readonly string[]>
+  /** Story 462: the extensions installed here, by id; none when not given. */
+  installed?: () => ReadonlyMap<string, InstalledExtension>
 }
 
 const fieldOf = (v: {
@@ -362,6 +373,10 @@ const carriedKey = (media: MediaFileStore, url: string) =>
 
 export function createChangeTransfer(options: ChangeTransferOptions) {
   const { db } = options
+  const installed = () => options.installed?.() ?? new Map<string, InstalledExtension>()
+  /** Story 462: the extensions owning what a change carries, at the version it was made with. */
+  const namedFor = (change: Pick<ChangeBundle, 'pages' | 'files'>, at?: Date) =>
+    extensionsNamed(db, installed(), itemsCarried(change).keys(), at)
   const repo = (kind: PageKind, workspace?: number) =>
     new DocumentRepository(db, {
       ...options.repository,
@@ -433,6 +448,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     pages: ChangeBundlePage[]
     orders?: ChangeOrder[]
     includes?: readonly string[]
+    /** Story 462: absent only for a site bundle, which names none. */
+    extensions?: ChangeExtension[]
   }): ChangeBundle {
     const added = new Set<string>()
     for (const page of input.pages) {
@@ -450,6 +467,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       ...(input.includes && input.includes.length > 0
         ? { includes: [...new Set(input.includes)].sort() }
         : {}),
+      ...(input.extensions ? { extensions: input.extensions } : {}),
       files: input.files,
       pages: input.pages,
       media: [...added].sort(),
@@ -623,6 +641,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       orders,
       // Story 458: the changes its run applied besides itself, which it carries.
       includes: await changes.includedIn(change.id, change.key),
+      extensions: await namedFor({ pages, files }, change.startedAt),
     })
     return { change: bundle, media: await mediaBytes(bundle.media) }
   }
@@ -683,6 +702,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       depends: [],
       files,
       pages,
+      extensions: await namedFor({ pages, files }),
     })
     return { change: bundle, media: await mediaBytes(bundle.media) }
   }
@@ -723,6 +743,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       depends: [],
       files: [],
       pages,
+      extensions: await namedFor({ pages, files: [] }),
     })
     return { change: bundle, media: await mediaBytes(bundle.media) }
   }
@@ -739,6 +760,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     into?: Workspace,
     /** Story 400: staged only to see what it would do, so the workspace raises nothing. */
     quiet = false,
+    /** Story 462: applied at once, so a change that would wait for an upgrade is refused. */
+    refuseWaiting = false,
   ): Promise<StageOutcome> {
     const changes = new ChangeRepository(db)
     const keys = bundles.map((b) => b.change.key)
@@ -783,8 +806,23 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
     // Story 403: what a page needs that neither this site, the workspace nor the change has.
     const lacking = await lackingIn(todo, into)
+    // Story 462: an extension it names newer here or missing, or an item only this site's owns.
+    const waiting: ChangeConflict[] = []
+    for (const { change } of todo) {
+      const versions = await checkVersions(db, installed(), change)
+      for (const r of versions.refused)
+        lacking.push({
+          change: change.key,
+          item: r.item,
+          says: `"${change.name ?? change.key}": ${r.says}`,
+        })
+      for (const w of versions.waiting)
+        waiting.push({ change: change.key, item: w.extension.name, says: w.says })
+    }
     if (lacking.length > 0)
       return { workspace: undefined, skipped, conflicts: lacking, refused: true }
+    if (refuseWaiting && waiting.length > 0)
+      return { workspace: undefined, skipped, conflicts: waiting, refused: true }
 
     const coming = new Set(todo.map((b) => normaliseUuid(b.change.key)))
     const known = new Set([
@@ -949,6 +987,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           ...(schedules.length > 0 ? { schedules } : {}),
           ...(Object.keys(bases).length > 0 ? { bases } : {}),
           ...(change.includes && change.includes.length > 0 ? { includes: change.includes } : {}),
+          ...(change.extensions && change.extensions.length > 0
+            ? { extensions: change.extensions }
+            : {}),
         })
     }
     // Story 458: what a change staged here before left in conflict with this site's own
@@ -974,6 +1015,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       skipped,
       conflicts,
       ...(notes.length > 0 ? { notes } : {}),
+      ...(waiting.length > 0 ? { waiting } : {}),
     }
   }
 
@@ -1481,7 +1523,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     principal: Principal,
     run: { userId?: number; accepted?: readonly string[] },
   ): Promise<ApplyOutcome> {
-    const staged = await stage(bundles, principal)
+    const staged = await stage(bundles, principal, undefined, false, true)
     if (staged.refused)
       return { ok: false, skipped: staged.skipped, conflicts: staged.conflicts, workspace: null }
     const workspace = staged.workspace
@@ -1738,6 +1780,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     for (const [key, page] of pages)
       if (page.action === 'create' && page.after === null) pages.delete(key)
     const keys = new Set(parts.map((p) => normaliseUuid(p.key)))
+    // Story 462: each extension at the version the last of them to name it was made with.
+    const extensions = new Map<string, ChangeExtension>()
+    for (const part of parts) for (const e of part.extensions ?? []) extensions.set(e.id, e)
     return bundleOf({
       key: input.key,
       name: input.name,
@@ -1749,6 +1794,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       pages: [...pages.values()],
       orders: [...orders.values()],
       includes: [...keys],
+      extensions: [...extensions.values()].sort((a, b) => a.id.localeCompare(b.id)),
     })
   }
 

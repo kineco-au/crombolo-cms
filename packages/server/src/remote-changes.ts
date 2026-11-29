@@ -404,6 +404,8 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
             files: received.change.files.map((f) => ({ path: f.path, class: f.class })),
             // Story 460: what it stages as it comes but should be known.
             ...(outcome.notes ? { notes: outcome.notes } : {}),
+            // Story 462: staged, it would wait for this site to upgrade an extension.
+            ...(outcome.waiting ? { waiting: outcome.waiting } : {}),
           })
         }
         const stage = url.searchParams.get('stage') === 'true'
@@ -434,7 +436,10 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
               workspace: outcome.workspace?.key ?? null,
               skipped: outcome.skipped,
               conflicts: outcome.conflicts,
+              // Story 462: refused before anything was staged, as the check says.
+              ...(outcome.refused ? { refused: true } : {}),
               ...(outcome.notes ? { notes: outcome.notes } : {}),
+              ...(outcome.waiting ? { waiting: outcome.waiting } : {}),
             },
             { status: outcome.conflicts.length > 0 ? 409 : 200 },
           )
