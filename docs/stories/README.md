@@ -611,4 +611,4 @@ it.
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `457` | A staged workspace is taken whole: a file two changes edit keeps its base | must | M | done | 383, 421, 439 |
 | `458` | A staged change that conflicts goes back to where it was made | should | L | done | 457 |
-| `460` | Who may see a page moves with its changes | should | M | in progress | 375, 383, 388, 414, 423 |
+| `460` | Who may see a page moves with its changes | should | M | done | 375, 383, 388, 414, 423 |
