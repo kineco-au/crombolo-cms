@@ -47,23 +47,23 @@ workspace, failed at the merge for every file two of them edited, and went throu
 
 ## Acceptance criteria
 
-- [ ] Two changes to one file staged into one workspace merge as the second left it; a
+- [x] Two changes to one file staged into one workspace merge as the second left it; a
       change whose *before* is not what the workspace holds is merged three ways against it.
-- [ ] A staged workspace stays locked when it conflicts: applying it with a conflict
+- [x] A staged workspace stays locked when it conflicts: applying it with a conflict
       (`PUT changes`, at once, as a pipeline does) leaves it read-only and names it with its
       conflicts, and settling a conflict in it (`POST /{key}/conflicts`) is refused, saying
       it can be rejected, sent back, or opened to work in.
-- [ ] Opening a staged workspace to work in is a choice, in the back office and as
+- [x] Opening a staged workspace to work in is a choice, in the back office and as
       `POST <plugin>/api/workspaces/{key}/editable` (and the remote protocol's equivalent):
       it becomes an ordinary workspace, settled as `439` and `456` settle one, and nothing
       more is staged into it (`into=` refuses it, as now).
-- [ ] Rejecting a staged workspace discards it whole, in the back office and the API.
-- [ ] The back office shows a staged workspace as locked: Apply, Reject and Open to work in,
+- [x] Rejecting a staged workspace discards it whole, in the back office and the API.
+- [x] The back office shows a staged workspace as locked: Apply, Reject and Open to work in,
       no editing.
-- [ ] Tests on both dialects: the two-change file merge; a conflicting staged workspace stays
+- [x] Tests on both dialects: the two-change file merge; a conflicting staged workspace stays
       locked and refuses answers; opened to work in, it is settled and merged; `into=` a
       workspace opened to work in is refused and its edits untouched.
-- [ ] [`changes.md`](../../changes.md), the remote protocol table, and the release notes
+- [x] [`changes.md`](../../changes.md), the remote protocol table, and the release notes
       (the change to staging with a conflict is named there).
 
 ## Plan
@@ -91,4 +91,32 @@ staging and then merging does, so it can be rejected, sent back or opened to wor
 7. **Docs:** [`changes.md`](../../changes.md), the remote protocol table, the release notes.
 
 Workspaces already left editable by a conflicting apply stay as they are.
+
+## Implementation
+
+- **The file fix** (`stage`, `packages/server/src/change-transfer.ts`): the trial's change as it
+  was handed over. A file the workspace holds as this change found it keeps the base it has;
+  otherwise the change's *before* is the base. A change that creates a file another site
+  also created (no *before* on either side) is still a conflict, as two creations are.
+- **Locked on conflict:** `apply` no longer turns a conflicting staged workspace into one to
+  edit. `POST /{key}/conflicts`, `POST /{key}/files/resolve` and `POST /{key}/update` refuse a
+  staged read-only workspace (409, `STAGED_WHOLE` in `workspaces.ts`).
+- **Open to work in:** `POST <plugin>/api/workspaces/{key}/editable`, for whoever may merge;
+  409 for a workspace holding no staged change; for good, so `into=` refuses it (as it did an
+  `editable=true` one). The remote protocol reaches it as `workspaces/{key}/editable`, since
+  it forwards every workspace route.
+- **Reject** is the discard, `DELETE <plugin>/api/workspaces/{key}`.
+- **The back office** (`workspaces-page.js`): a locked staged workspace's merge view is
+  *Apply ⟨name⟩*, lists its conflicts without the settle buttons, and offers Reject (asked
+  first), Open to work in and Apply. Not exercised by a browser test here.
+- **Tests** (`tests/change-transfer.test.ts`, both dialects): *a file two changes edit, staged
+  together, is applied as the last left it*; *story 457: a file a staged change found
+  otherwise is merged three ways against its before*; *story 457: a staged workspace is taken
+  whole*; *story 457: nothing is staged into a workspace opened to work in, and its edits
+  stand* (opened through the remote protocol). The tests that settled a staged workspace in
+  place (*a field the target changed since…*, story 439's, and
+  `tests/integration/change-transfer.integration.ts`) now check the refusal and open it first.
+- **Docs:** [`changes.md`](../../changes.md), [`workspaces.md`](../../workspaces.md),
+  [`remote-protocol.md`](../../remote-protocol.md), the release notes (a feature, naming the
+  change to a conflicting one-step apply, and a fix).
 

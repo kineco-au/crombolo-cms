@@ -260,6 +260,37 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     workspacesChanged()
   }
 
+  /** Story 457: a staged workspace rejected whole. */
+  async #reject(view) {
+    const yes = await ask(this, {
+      headline: `Reject ${view.name}?`,
+      content: 'The changes it holds are discarded, and nothing of them reaches Shared.',
+      confirmLabel: 'Reject',
+    })
+    if (!yes) return
+    try {
+      await workspacesApi.discard(view.key)
+    } catch (error) {
+      this._merge = { ...this._merge, says: error.message }
+      return
+    }
+    if (here(this.#mine)?.key === view.key) chooseWorkspace(null)
+    workspacesChanged()
+    showWorkspace('shared')
+  }
+
+  /** Story 457: a staged workspace opened to work in, so its conflicts are settled here. */
+  async #workIn(view) {
+    try {
+      await workspacesApi.editable(view.key)
+    } catch (error) {
+      this._merge = { ...this._merge, says: error.message }
+      return
+    }
+    workspacesChanged()
+    location.reload()
+  }
+
   #accept(id, yes) {
     const accepted = new Set(this._merge.accepted)
     if (yes) accepted.add(id)
@@ -781,13 +812,15 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     ].filter(Boolean)
     const pending = plan.pending ?? []
     const items = (plan.pages?.length ?? 0) + pending.length + (diff.files?.length ?? 0)
+    // Story 457: a staged change is applied whole or rejected whole, never settled here.
+    const staged = view.staged === true
     return html`<section class="detail"><div class="merge">
       <button type="button" class="link back" @click=${() => showWorkspace(view.key)}>
         ← ${view.name}
       </button>
       <div class="head">
         <span class="dot" style=${`background:${colourOf(view.key)}`}></span>
-        <h2>${readOnly ? `Changes in ${view.name}` : `Merge ${view.name} into Shared`}</h2>
+        <h2>${readOnly ? `Changes in ${view.name}` : staged ? `Apply ${view.name}` : `Merge ${view.name} into Shared`}</h2>
       </div>
       <div class="chips">
         <span class="chip">${count(plan.pages?.length ?? 0, 'page')}</span>
@@ -796,8 +829,32 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         ${findings.length > 0 && !readOnly ? html`<span class="chip">${count(findings.length, 'thing')} to accept</span>` : nothing}
       </div>
       ${
-        !readOnly && conflicts.length + settled.length > 0
+        !readOnly && staged && conflicts.length > 0
           ? html`<div class="field wide">
+              <h3>Conflicts <span class="hint">changed here since the change was made</span></h3>
+              <p class="hint">
+                A staged change is applied whole or rejected whole. Reject it, send it back to where
+                it was made, or open it to work in to settle these here.
+              </p>
+              ${conflicts.map(
+                (c) =>
+                  html`<div class="card conflict-card">
+                    <span><strong>${c.name ?? c.key}</strong> · ${c.words ?? mergeField(c.field)}</span>
+                    <div class="sides">
+                      <div class="side">
+                        <span class="side-label">In the change</span>
+                        <span class="value">${mergeValue(c.mine)}</span>
+                      </div>
+                      <div class="side">
+                        <span class="side-label">In Shared</span>
+                        <span class="value">${mergeValue(c.theirs)}</span>
+                      </div>
+                    </div>
+                  </div>`,
+              )}
+            </div>`
+          : !readOnly && conflicts.length + settled.length > 0
+            ? html`<div class="field wide">
               <h3>Conflicts <span class="hint">changed here and in Shared: choose which to keep</span></h3>
               ${conflicts.map(
                 (c) =>
@@ -825,7 +882,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
                   </div>`,
               )}
             </div>`
-          : nothing
+            : nothing
       }
       ${
         !readOnly && findings.length > 0
@@ -938,7 +995,25 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
                       onClick: () => showWorkspace(view.key, 'merge'),
                     },
               )}`
-          : html`<span slot="footer-info" class="hint" role="status">
+          : staged
+            ? html`<span slot="footer-info" class="hint" role="status">
+                  ${says || (ready ? 'Applied, its changes are in Shared and the workspace is closed.' : 'It cannot be applied as it is.')}
+                </span>
+                ${actionButtons(
+                  { kind: 'danger', label: 'Reject', onClick: () => this.#reject(view) },
+                  {
+                    kind: 'secondary',
+                    label: 'Open to work in',
+                    onClick: () => this.#workIn(view),
+                  },
+                  {
+                    kind: 'primary',
+                    label: 'Apply',
+                    disabled: !ready,
+                    onClick: () => this.#mergeNow(view),
+                  },
+                )}`
+            : html`<span slot="footer-info" class="hint" role="status">
                 ${says || (left.length > 0 ? `${left.join(' and ')} first.` : 'Once merged, the workspace is closed and its changes are in Shared.')}
               </span>
               ${actionButtons(

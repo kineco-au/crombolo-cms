@@ -406,6 +406,9 @@ describe('a change moved between two running copies of a site', () => {
       await served.call('GET', `${WORKSPACES}/${said.workspace}/merge`)
     ).json()) as { conflicts: Array<{ field: string; mine: unknown; theirs: unknown }> }
     expect(plan.conflicts).toMatchObject([{ field: 'title||', mine: 'Summer', theirs: 'Ours' }])
+    // Story 457: a staged change is settled only once opened to work in.
+    const opened = await served.call('POST', `${WORKSPACES}/${said.workspace}/editable`)
+    expect(opened.status, await opened.clone().text()).toBe(200)
     const answered = await served.call('POST', `${WORKSPACES}/${said.workspace}/conflicts`, {
       page: home,
       answers: { 'title||': 'mine' },

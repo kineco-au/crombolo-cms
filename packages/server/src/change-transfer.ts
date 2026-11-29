@@ -761,7 +761,19 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       for (const file of change.files) {
         const now = (await store.files(workspace.id, file.path)).get(file.path) ?? null
         if (now !== file.before && missing.length > 0) moved(file.path)
-        await store.rebase(workspace.id, file.path, file.before, file.after)
+        // Staged over a change before it here that left the file as this one found it, the
+        // file keeps the base that one gave it (this site's own), so the merge brings both;
+        // otherwise this change's before is the base, and the merge goes three ways.
+        const earlier =
+          now === file.before
+            ? (await store.changes(workspace.id, file.path)).find((c) => c.path === file.path)
+            : undefined
+        await store.rebase(
+          workspace.id,
+          file.path,
+          earlier ? earlier.base : file.before,
+          file.after,
+        )
         if (file.path.startsWith('schema/')) typesChanged = true
       }
       // Story 434: the types a change makes are there before its pages, which may be of them.
@@ -1263,17 +1275,14 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       return { ok: false, skipped: staged.skipped, conflicts: staged.conflicts, workspace: null }
     const workspace = staged.workspace
     if (!workspace) return { ok: true, skipped: staged.skipped, changeId: null }
-    const workspaces = new WorkspaceRepository(db)
-    if (staged.conflicts.length > 0) {
-      // Left to be settled: someone edits it, then merges it.
-      await workspaces.setStaged(workspace.id, workspace.stagedChanges, false)
+    // Story 457: left locked, to be rejected, sent back, or opened to work in.
+    if (staged.conflicts.length > 0)
       return {
         ok: false,
         skipped: staged.skipped,
         conflicts: staged.conflicts,
         workspace: workspace.key,
       }
-    }
     return mergeStaged(workspace, principal, run, staged.skipped)
   }
 

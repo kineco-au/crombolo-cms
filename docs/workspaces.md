@@ -337,7 +337,8 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 | `GET /{key}/merge` | what a merge would do: each page and the fields it takes, what it publishes, what waits, conflicts, findings, and what the caller may not do |
 | `POST /{key}/merge` `{ accept?, rehearse? }` | merges it (see below); `rehearse` runs it all and undoes it |
 | `POST /merge` `{ workspaces, accept? }` | merges several as one |
-| `POST /{key}/conflicts` `{ page, answers }` | answers a page's conflicts in the workspace, `mine` or `theirs` per field |
+| `POST /{key}/conflicts` `{ page, answers }` | answers a page's conflicts in the workspace, `mine` or `theirs` per field; refused (409) in a staged workspace not opened to work in (story 457) |
+| `POST /{key}/editable` | opens a staged workspace to work in, for good, for someone who may merge: it is then settled and edited like any other, and nothing more is staged into it (story 457) |
 | `DELETE /{key}/pending/{id}` | drops a pending move, reorder or delete, or a `gone` marker, so it does not go |
 | `GET /mine` | whether the site requires a workspace, and the caller's own |
 | `GET /{key}/files` | each definition file it changed, with its class, and what conflicts with Shared |

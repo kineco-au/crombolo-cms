@@ -487,6 +487,10 @@ export interface SharedRoutes {
 const json = (body: unknown, status = 200) => Response.json(body, { status })
 const refused = (message: string, status: number) => json({ message }, status)
 
+/** Story 457: what a staged workspace offers instead of being settled where it is staged. */
+export const STAGED_WHOLE =
+  'A staged change is applied whole or rejected whole: reject it, send it back to where it was made, or open it to work in to settle it here.'
+
 /** What a locked site says of a write it refuses (story 388), in the API and the back office. */
 /**
  * Story 410: whether a path names a place on a workspace's own site and nothing else:
@@ -1510,6 +1514,21 @@ export function createWorkspacesApi(
         const verdict = pageVerdict((rendered ?? { status: 'error' }) as WorkspaceRendered)
         if (!verdict.ok) await options.checks?.().note(found, path, verdict.says)
         return json(rendered)
+      }
+      // Story 457: nothing is settled in a staged workspace until someone opens it to work in.
+      const settling =
+        (sub === 'update' && !member) ||
+        (sub === 'files' && member === 'resolve') ||
+        (sub === 'conflicts' && !member)
+      if (found.stagedReadOnly && settling && request.method === 'POST')
+        return refused(STAGED_WHOLE, 409)
+      if (sub === 'editable' && !member && request.method === 'POST') {
+        if (found.state !== 'open') return refused('This workspace was merged already.', 409)
+        if (!found.stagedChanges)
+          return refused('It holds no staged change: it is one to work in.', 409)
+        if (!mayMerge(principal)) return refused('You may not apply changes here.', 403)
+        if (found.stagedReadOnly) await workspaces.setStaged(found.id, found.stagedChanges, false)
+        return json(viewOf((await workspaces.byKey(found.key)) ?? found, principal))
       }
       if (schema && sub === 'update' && !member && request.method === 'POST') {
         if (found.state === 'merged') return refused('This workspace was merged already.', 409)

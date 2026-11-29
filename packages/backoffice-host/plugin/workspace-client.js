@@ -503,6 +503,8 @@ export const workspacesApi = {
   answer: (key, page, field, side) =>
     call(`/${key}/conflicts`, { method: 'POST', body: { page, answers: { [field]: side } } }),
   merge: (key, accept) => call(`/${key}/merge`, { method: 'POST', body: { accept } }),
+  /** Story 457: a staged workspace opened to work in, for good. */
+  editable: (key) => call(`/${key}/editable`, { method: 'POST' }),
   members: (key) => call(`/${key}/members`),
   share: (key, userKey) => call(`/${key}/members`, { method: 'POST', body: { userKey } }),
   unshare: (key, userKey) => call(`/${key}/members/${userKey}`, { method: 'DELETE' }),

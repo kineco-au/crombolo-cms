@@ -158,8 +158,14 @@ Management API's (above, "Moving a change without the remote").
   its values refer to. A target missing one refuses only an item that is not as the
   change found it, naming the missing change.
 - **Staged** (`?stage=true`), it is a workspace on the target, read-only, its owner
-  whoever staged it: each file put in with the change's *before* as its base and its
-  *after* as its text, so the merge goes three ways against the target's now; each page
+  whoever staged it, applied whole by its merge or rejected whole by its discard (story
+  `457`): nothing is edited, updated from Shared or settled in it, a conflict included, until
+  someone who may merge opens it to work in (`POST <plugin>/api/workspaces/{key}/editable`, or
+  `editable=true` when staging), after which it is an ordinary workspace and nothing more is
+  staged into it. Each file is put in with the change's *before* as its base and its
+  *after* as its text, so the merge goes three ways against the target's now; a file an
+  earlier change staged there left as this one found it keeps the base it has and takes this
+  one's *after*, so two changes to one file merge as the later left it; each page
   with only the fields the change altered. A field the target changed since, a page made
   separately at the same address, a delete of a page edited or still used there, or a
   move of a page moved there since, is a conflict. Its address serves it (`379`), and its
@@ -189,7 +195,8 @@ Management API's (above, "Moving a change without the remote").
   change is not applied and its workspace stays open for the page to be fixed there
   ([`api-contract.md`](api-contract.md), "Blocks are validated as Umbraco's are").
 - **Applied** (`PUT changes`), it is staged and merged at once. A conflict leaves the
-  workspace open to edit, holding the change, and changes nothing in Shared; a finding
+  workspace holding the change, staged and locked as any staged workspace is (story `457`),
+  and changes nothing in Shared; a finding
   (`382`) is counted against the target and refused until accepted there (`?accept=`).
 - **An open workspace** exports as the change its merge will be, under the workspace's
   key, since a whole workspace's merge takes its key as its change's.

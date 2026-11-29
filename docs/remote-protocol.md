@@ -891,7 +891,8 @@ in the environment's listing says whether the caller may.
 
 - **A body that does not match its hash,** or is not a whole change bundle, is 400.
 - **A refused apply changes nothing** and answers the workspace holding the change,
-  where it can be settled and merged. A staged workspace is applied by its merge
+  staged and locked (story 457): it is applied by its merge, rejected by its discard, or
+  opened to work in (`POST workspaces/{key}/editable`) and settled there. A staged workspace is applied by its merge
   (`workspaces/{key}/merge`), several staged into one together. A change already held
   is skipped and named in `skipped`.
 

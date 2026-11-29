@@ -418,6 +418,16 @@ describe(`a change moved between sites (${dialectUnderTest})`, () => {
     }
     expect(body.conflicts.map((c) => c.says).join(' ')).toContain('title')
     expect(await target.fieldValue(HOME, 'title')).toBe('Ours')
+    // Story 457: left locked, settled only once someone opens it to work in.
+    const locked = await target.send('POST', `${WORKSPACES}/${body.workspace}/conflicts`, {
+      page: HOME,
+      answers: { 'title||': 'mine' },
+    })
+    expect(locked.status).toBe(409)
+    expect(((await locked.json()) as { message: string }).message).toContain('applied whole')
+    const opened = await target.send('POST', `${WORKSPACES}/${body.workspace}/editable`)
+    expect(opened.status, await opened.clone().text()).toBe(200)
+    expect(((await opened.json()) as { staged: boolean }).staged).toBe(false)
     // Left to settle: edited there, the edit kept as its answer, and merged.
     await target.edit(HOME, { title: 'Spring sale, ours' }, body.workspace)
     expect(
@@ -502,6 +512,12 @@ describe(`a change moved between sites (${dialectUnderTest})`, () => {
       expect(refused.status).toBe(409)
       expect(await target.fieldValue(HOME, 'title')).toBe('Ours')
 
+      // Story 457: answered only once opened to work in.
+      const locked = { page: HOME, answers: { 'title||': answer } }
+      expect(
+        (await target.send('POST', `${WORKSPACES}/${workspace}/conflicts`, locked)).status,
+      ).toBe(409)
+      expect((await target.send('POST', `${WORKSPACES}/${workspace}/editable`)).status).toBe(200)
       const answered = await target.send('POST', `${WORKSPACES}/${workspace}/conflicts`, {
         page: HOME,
         answers: { 'title||': answer },
@@ -562,6 +578,143 @@ describe(`a change moved between sites (${dialectUnderTest})`, () => {
     expect((await target.held([one?.key as string, two?.key as string])).sort()).toEqual(
       [one?.key as string, two?.key as string].sort(),
     )
+  }, 30_000)
+
+  test('a file two changes edit, staged together, is applied as the last left it', async () => {
+    const source = await site()
+    type Language = { isoCode: string; name: string; isDefault: boolean } & Record<string, unknown>
+    const languages = async (s: Awaited<ReturnType<typeof site>>) =>
+      (
+        (await (await s.send('GET', `${V1}/language?skip=0&take=10`)).json()) as {
+          items: Language[]
+        }
+      ).items
+    const { isoCode, ...language } = (await languages(source)).find((l) => l.isDefault) as Language
+    const renameIn = async (change: string, name: string) => {
+      const workspace = await source.opened(change)
+      const saved = await source.send(
+        'PUT',
+        `${V1}/language/${isoCode}`,
+        { ...language, name },
+        { 'crombolo-workspace': workspace.key },
+      )
+      expect(saved.status, await saved.text()).toBeLessThan(300)
+      await source.merge(workspace.key)
+    }
+    // languages.toml, which both sites hold: edited by one change, then by the next.
+    await renameIn('First rename', 'First name')
+    await renameIn('Second rename', 'Second name')
+    const all = await source.changes()
+    const bundles = [
+      await source.take(`changes/${all.find((c) => c.name === 'First rename')?.id}/bundle`),
+      await source.take(`changes/${all.find((c) => c.name === 'Second rename')?.id}/bundle`),
+    ]
+    await source.close()
+
+    const target = await site()
+    const staged = (await (await target.put(bundles[0] as Bytes, '?stage=true')).json()) as {
+      workspace: string
+    }
+    expect(
+      (await target.put(bundles[1] as Bytes, `?stage=true&into=${staged.workspace}`)).status,
+    ).toBe(200)
+    // The file keeps the base the target gave it, so the merge brings both edits.
+    await target.merge(staged.workspace)
+    expect((await languages(target)).find((l) => l.isDefault)?.name).toBe('Second name')
+  }, 30_000)
+
+  test('story 457: a file a staged change found otherwise is merged three ways against its before', async () => {
+    const source = await site()
+    type Language = { isoCode: string; name: string; isDefault: boolean } & Record<string, unknown>
+    const languages = async (s: Awaited<ReturnType<typeof site>>) =>
+      (
+        (await (await s.send('GET', `${V1}/language?skip=0&take=10`)).json()) as {
+          items: Language[]
+        }
+      ).items
+    const { isoCode, ...language } = (await languages(source)).find((l) => l.isDefault) as Language
+    const renameIn = async (change: string, name: string) => {
+      const workspace = await source.opened(change)
+      const saved = await source.send(
+        'PUT',
+        `${V1}/language/${isoCode}`,
+        { ...language, name },
+        { 'crombolo-workspace': workspace.key },
+      )
+      expect(saved.status, await saved.text()).toBeLessThan(300)
+      await source.merge(workspace.key)
+      const made = (await source.changes()).find((c) => c.name === change) as { id: string }
+      return source.take(`changes/${made.id}/bundle`)
+    }
+    // The first makes languages.toml, which both sites then hold; the second edits it.
+    const first = await renameIn('First rename', 'First name')
+    const second = await renameIn('Second rename', 'Second name')
+    await source.close()
+
+    const target = await site()
+    expect((await target.put(first)).status).toBe(200)
+    // The target adds a language since: languages.toml is not as the second change found it.
+    const added = await target.send('POST', `${V1}/language`, {
+      isoCode: 'fr-FR',
+      name: 'French',
+      isDefault: false,
+      isMandatory: false,
+      fallbackIsoCode: null,
+    })
+    expect(added.status, await added.text()).toBeLessThan(300)
+    const staged = await target.put(second, '?stage=true')
+    expect(staged.status, await staged.clone().text()).toBe(200)
+    await target.merge(((await staged.json()) as { workspace: string }).workspace)
+    const after = await languages(target)
+    expect(after.find((l) => l.isDefault)?.name).toBe('Second name')
+    expect(after.some((l) => l.isoCode === 'fr-FR')).toBe(true)
+  }, 30_000)
+
+  test('story 457: a staged workspace is taken whole: locked when it conflicts, rejected whole', async () => {
+    const made = await madeThere((s, w) => s.edit(HOME, { title: 'Spring sale' }, w))
+    const target = await site()
+    await target.edit(HOME, { title: 'Ours' })
+    const refused = await target.put(made.bundle)
+    expect(refused.status).toBe(409)
+    const { workspace } = (await refused.json()) as { workspace: string }
+    const view = (await (await target.send('GET', `${WORKSPACES}/${workspace}`)).json()) as {
+      staged: boolean
+    }
+    expect(view.staged).toBe(true)
+    // Nothing is edited, updated from Shared or settled in it.
+    const document = await target.read(HOME, workspace)
+    const edited = await target.send('PUT', `${V1}/document/${HOME}`, document, {
+      'crombolo-workspace': workspace,
+    })
+    expect(edited.status).toBe(409)
+    expect((await target.send('POST', `${WORKSPACES}/${workspace}/update`)).status).toBe(409)
+    // Rejected, it is gone whole: nothing of it reached Shared, and the change is not held.
+    expect((await target.send('DELETE', `${WORKSPACES}/${workspace}`)).status).toBeLessThan(300)
+    expect(await target.fieldValue(HOME, 'title')).toBe('Ours')
+    expect(await target.held([made.key])).toEqual([])
+    // Opening one to work in is a choice only a staged workspace has.
+    const own = await target.opened('Mine')
+    expect((await target.send('POST', `${WORKSPACES}/${own.key}/editable`)).status).toBe(409)
+  }, 30_000)
+
+  test('story 457: nothing is staged into a workspace opened to work in, and its edits stand', async () => {
+    const first = await madeThere((s, w) => s.edit(HOME, { title: 'Spring sale' }, w))
+    const second = await madeThere((s, w) => s.edit(HOME, { intro: 'Come in' }, w))
+    const target = await site()
+    const staged = (await (await target.put(first.bundle, '?stage=true')).json()) as {
+      workspace: string
+    }
+    // Opened through the remote protocol, as a host would.
+    const opened = await target.remote(`workspaces/${staged.workspace}/editable`, {
+      method: 'POST',
+    })
+    expect(opened.status, await opened.clone().text()).toBe(200)
+    await target.edit(HOME, { title: 'Spring sale, ours' }, staged.workspace)
+    expect((await target.put(second.bundle, `?stage=true&into=${staged.workspace}`)).status).toBe(
+      404,
+    )
+    expect(await target.fieldValue(HOME, 'title', staged.workspace)).toBe('Spring sale, ours')
+    expect(await target.fieldValue(HOME, 'intro', staged.workspace)).toBe('Hello')
   }, 30_000)
 
   test('a change without the earlier change it depends on is refused, naming it', async () => {

@@ -19,9 +19,18 @@ point at `docs/stories/`.
 - **An import says whether it moved the schema:** `installBundleContent`'s result carries
   `schema: { before, after }`, the schema state as the import began and left it, so a host
   restarts the nodes still serving the old schema only when the two differ (story 453).
+- **A staged workspace is taken whole** (story 457): it is applied or rejected as it is, and
+  in the back office shows Apply, Reject and Open to work in. **A one-step apply
+  (`PUT changes`) that conflicts now leaves its workspace locked**, where it used to leave
+  one to edit: a conflict in a staged workspace is settled only once someone opens it to work
+  in (`POST <plugin>/api/workspaces/{key}/editable`), so `POST /{key}/conflicts`, a file's
+  `resolve` and `update` are refused (409) in one not opened.
 
 ### Fixes
 
+- **Two changes to one file staged together no longer conflict with themselves:** a language
+  renamed twice, or a type, stylesheet or component edited in two changes, staged into one
+  workspace, merges as the last of them left it (story 457).
 - **The container image builds between releases.** It packs this checkout's packages
   whether or not the registry holds their version (`publish-packages.ts --dry-run
   --pack-all`); after a release, when it did, the image was built with nothing in it.
