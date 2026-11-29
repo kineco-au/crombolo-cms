@@ -6,6 +6,8 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.86.0 — 2026-11-29
+
 ### Features
 
 **Extensions**
