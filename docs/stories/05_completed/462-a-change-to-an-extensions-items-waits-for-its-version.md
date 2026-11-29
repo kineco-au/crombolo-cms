@@ -51,24 +51,24 @@ A change touching nothing an extension owns is unaffected, and applies as it doe
 
 ## Acceptance criteria
 
-- [ ] A change touching items an extension owns names each extension and the version installed
+- [x] A change touching items an extension owns names each extension and the version installed
       where the change was made (`ChangeBundle.extensions`); one touching none names none, and a
       bundle written before 0.86.0 names none and is treated as touching none.
-- [ ] Staged on a site with an older version, the staged workspace shows it waiting, naming the
+- [x] Staged on a site with an older version, the staged workspace shows it waiting, naming the
       extension and both versions, and Apply answers 409 with the same words; after the
       extension is upgraded to that version, Apply applies it.
-- [ ] A one-step apply onto an older version answers 409 with the same words; nothing changes.
-- [ ] Onto a newer version, or a site without the extension, it is refused, 409, before
+- [x] A one-step apply onto an older version answers 409 with the same words; nothing changes.
+- [x] Onto a newer version, or a site without the extension, it is refused, 409, before
       anything is staged, naming the extension and the versions (or that it isn't installed).
-- [ ] A change made where an item is not an extension's, onto a site where it is, is refused,
+- [x] A change made where an item is not an extension's, onto a site where it is, is refused,
       409, naming the item and the extension.
-- [ ] A workspace based before an upgrade has a conflict at merge on each extension item it
+- [x] A workspace based before an upgrade has a conflict at merge on each extension item it
       changed, settled as any conflict is; the merged change names the version installed then.
-- [ ] An upgrade's own change, staged on a site not yet upgraded, waits, and once the site
+- [x] An upgrade's own change, staged on a site not yet upgraded, waits, and once the site
       upgrades it is held as already here.
-- [ ] The check (`PUT changes?check=true`), the stage answer and the remote protocol carry the
+- [x] The check (`PUT changes?check=true`), the stage answer and the remote protocol carry the
       waiting and the refusals.
-- [ ] Tests on both dialects, two sites side by side (`siteBeside`); `changes.md`,
+- [x] Tests on both dialects, two sites side by side (`siteBeside`); `changes.md`,
       `extensions.md`, `remote-protocol.md` and the release notes.
 
 ## Plan
@@ -174,3 +174,12 @@ A change touching nothing an extension owns is unaffected, and applies as it doe
 - **"Held as already here"** for an upgrade's own change needed nothing new: once the site
   has upgraded, its items stand as the change leaves them, so the merge writes nothing of
   them and records the change as applied, and staging it again skips it.
+
+### Test runs (2026-11-29)
+
+- Full suites: SQLite 5493 pass, 13 skip, 0 fail (an earlier run's one failure, the dialect-skip
+  rule on an early return in the new file's `siteBeside`, fixed); Postgres 5494 pass, 14 skip,
+  0 fail.
+- Integration on Postgres (`CROMBOLO_INTEGRATION_DB=postgres`): 29 pass, 2 skip, 0 fail.
+- `tests/extension-versions.test.ts`: 7 pass on each dialect; `extension-same-keys` unchanged.
+- `bun run check` clean.
