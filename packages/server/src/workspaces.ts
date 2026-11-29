@@ -29,6 +29,7 @@ import {
   WorkspacePermissions,
 } from '@crombolo/core'
 import {
+  appliedWith,
   type Db,
   DocumentRepository,
   isWorkspaceMember,
@@ -43,7 +44,9 @@ import {
   WorkspaceRepository,
 } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
+import type { ChangeTransfer } from './change-transfer.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
+import { packChange } from './remote-changes.ts'
 import { originOf } from './seo.ts'
 import type { SharedCheckResult } from './shared-check.ts'
 import {
@@ -862,6 +865,10 @@ export function createWorkspacesApi(
     }
     /** Story 447: Shared, answering the same routes under the key `shared`. */
     shared?: () => SharedRoutes | undefined
+    /** Story 458: changes moved between sites, for a staged workspace's send-back. */
+    changes?: () => Pick<ChangeTransfer, 'sendBack' | 'lastChanges'> | undefined
+    /** Story 458: whether someone may take changes from this site, as a send-back does. */
+    mayPull?: (principal: Principal) => boolean
   },
 ) {
   const workspaces = new WorkspaceRepository(db)
@@ -916,14 +923,16 @@ export function createWorkspacesApi(
     if (refusals.length > 0)
       return json({ message: 'You may not make every change it holds.', refusals }, 403)
     // Story 383: the changes from other sites it holds are applied by it, each recorded once.
-    const appliedChanges = chosen.flatMap((one) => one.stagedChanges ?? [])
+    const staged = chosen.flatMap((one) => one.stagedChanges ?? [])
+    const appliedChanges = appliedWith(staged)
     const outcome = await merging.run(chosen, principal, {
       accepted,
       rehearse: asked.rehearse === true,
       ...(await userIdOf(db, principal)),
       ...(appliedChanges.length > 0 ? { appliedChanges } : {}),
-      ...(appliedChanges.length === 1 && chosen.length === 1
-        ? { changeKey: appliedChanges[0]?.key }
+      // Story 458: a staged workspace opened to work in merges as a change of its own.
+      ...(staged.length === 1 && chosen.length === 1 && chosen[0]?.stagedReadOnly
+        ? { changeKey: staged[0]?.key }
         : {}),
     })
     if (!outcome.ok)
@@ -1522,6 +1531,44 @@ export function createWorkspacesApi(
         (sub === 'conflicts' && !member)
       if (found.stagedReadOnly && settling && request.method === 'POST')
         return refused(STAGED_WHOLE, 409)
+      // Story 458: rejected, with this site's changes behind its conflicts sent back as one.
+      if (sub === 'send-back' && !member && request.method === 'POST') {
+        const transfer = options.changes?.()
+        if (!transfer) return refused('Changes do not move between sites here.', 404)
+        if (found.state !== 'open') return refused('This workspace was merged already.', 409)
+        if (!found.stagedChanges)
+          return refused('It holds no staged change: there is nothing to send back.', 409)
+        if (!found.stagedReadOnly)
+          return refused('It was opened to work in: its conflicts are settled here.', 409)
+        if (!mayMerge(principal)) return refused('You may not apply changes here.', 403)
+        if (options.mayPull && !options.mayPull(principal))
+          return refused('Sending changes back takes them from this site, which needs Pull.', 403)
+        if (!owner && !principal.isAdmin)
+          return refused('Only its owner rejects a staged workspace.', 403)
+        const inUse = await workspaces.typesUsedElsewhere(found.id)
+        if (inUse.length > 0) return refused(usedElsewhereWords(found, inUse), 409)
+        const sent = await transfer.sendBack(found, principal)
+        if (!sent.ok) return json({ message: sent.says, holders: sent.holders }, 409)
+        const files = await filesNamedBy(db, found.id)
+        await workspaces.discard(found.id, principal.id)
+        options.onClosed?.(found.key)
+        options.onDiscardedFiles?.(files)
+        await audit(
+          principal,
+          'Send back',
+          found,
+          `Rejected "${found.name}" and sent back ${sent.sent.length} change(s) as "${sent.change.name}"`,
+          client,
+        )
+        const bytes = packChange(sent.change, sent.media)
+        return new Response(bytes, {
+          headers: {
+            'content-type': 'application/gzip',
+            'crombolo-sha256': new Bun.CryptoHasher('sha256').update(bytes).digest('hex'),
+            'content-disposition': `attachment; filename="change-${sent.change.key}.tgz"`,
+          },
+        })
+      }
       if (sub === 'editable' && !member && request.method === 'POST') {
         if (found.state !== 'open') return refused('This workspace was merged already.', 409)
         if (!found.stagedChanges)
@@ -1564,12 +1611,30 @@ export function createWorkspacesApi(
         if (sub === 'merge' && !member && request.method === 'GET') {
           const plan = await merging.preview(found)
           const files = schema ? await schema.plan(found.id) : undefined
+          // Story 458: in a staged workspace, the change here that last changed each item in conflict.
+          const last = found.stagedChanges
+            ? await options.changes?.()?.lastChanges(found)
+            : undefined
+          const view = planView(plan)
           return answer({
-            ...planView(plan),
+            ...view,
+            ...(last
+              ? {
+                  conflicts: view.conflicts.map((c) => ({
+                    ...c,
+                    lastChange: last.pages.get(normaliseUuid(c.key)) ?? null,
+                  })),
+                }
+              : {}),
             files: files
               ? {
                   writes: Object.keys(files.writes).map((key) => schema?.shown(key) ?? key),
-                  conflicts: files.conflicts,
+                  conflicts: last
+                    ? files.conflicts.map((c) => ({
+                        ...c,
+                        lastChange: last.files.get(c.path) ?? null,
+                      }))
+                    : files.conflicts,
                   problems: files.problems,
                   class: files.change,
                   // Story 382: each item, its class, and whether it must be accepted.

@@ -224,6 +224,7 @@ describe('the media verbs (story 088)', () => {
       'AddWorkspaceGroups',
       'FileTypeWording',
       'AddWorkspaceColour',
+      'AddSentBackChanges',
     ])
     const held = async (key: string) =>
       (

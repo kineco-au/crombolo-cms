@@ -14,7 +14,7 @@ import {
   readLedger,
   readState,
   STATE_CONTENT_APPLIED,
-  STATE_WORKSPACE_COLOUR,
+  STATE_SENT_BACK_CHANGES,
   seedIdentity,
 } from '@crombolo/data'
 import { summariseUpgrades, VERSION } from '@crombolo/server'
@@ -177,10 +177,11 @@ describe('upgrading from the previous release', () => {
       'AddWorkspaceGroups',
       'FileTypeWording',
       'AddWorkspaceColour',
+      'AddSentBackChanges',
     ])
-    expect(await readState(db)).toBe(STATE_WORKSPACE_COLOUR)
+    expect(await readState(db)).toBe(STATE_SENT_BACK_CHANGES)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.85.0', steps: 60 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.86.0', steps: 61 })
   })
 
   test('the Changes dashboard reports the version, the install and the last upgrade', async () => {

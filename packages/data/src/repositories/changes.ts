@@ -177,6 +177,149 @@ export class ChangeRepository {
     ])
   }
 
+  /** Story 458: the changes a run applied besides itself, which its bundle names as `includes`. */
+  async includedIn(runId: string, self: string): Promise<string[]> {
+    const rows = await this.#db.q
+      .selectFrom('applied_change')
+      .select('change_key')
+      .where('run_id', '=', runId)
+      .execute()
+    const own = normaliseUuid(self)
+    return rows
+      .map((r) => String(r.change_key))
+      .filter((k) => k !== own)
+      .sort()
+  }
+
+  /** Story 458: which of these changes this site took from another site. */
+  async takenFromElsewhere(keys: readonly string[]): Promise<Set<string>> {
+    const wanted = [...new Set(keys.map(normaliseUuid))]
+    if (wanted.length === 0) return new Set()
+    const rows = await this.#db.q
+      .selectFrom('applied_change')
+      .select('change_key')
+      .where('change_key', 'in', wanted)
+      .execute()
+    return new Set(rows.map((r) => String(r.change_key)))
+  }
+
+  /** Story 458: changes sent back to where a staged change was made, in the send-back `sentIn`. */
+  async sentBack(
+    sentIn: { key: string; name: string | null },
+    keys: readonly string[],
+  ): Promise<void> {
+    const at = DbDate.toDb(new Date())
+    for (const key of new Set(keys.map(normaliseUuid)))
+      await this.#db.q
+        .insertInto('sent_back_change')
+        .values({
+          change_key: key,
+          sent_in: normaliseUuid(sentIn.key),
+          sent_in_name: sentIn.name,
+          sent_at: at,
+        })
+        .execute()
+  }
+
+  /** Story 458: the send-back each of these changes went in, by change; those never sent are absent. */
+  async sentBackIn(
+    keys: readonly string[],
+  ): Promise<Map<string, { key: string; name: string | null }>> {
+    const wanted = [...new Set(keys.map(normaliseUuid))]
+    const out = new Map<string, { key: string; name: string | null }>()
+    if (wanted.length === 0) return out
+    const rows = await this.#db.q
+      .selectFrom('sent_back_change')
+      .select(['change_key', 'sent_in', 'sent_in_name'])
+      .where('change_key', 'in', wanted)
+      .orderBy('sent_at', 'desc')
+      .execute()
+    for (const r of rows)
+      if (!out.has(String(r.change_key)))
+        out.set(String(r.change_key), {
+          key: String(r.sent_in),
+          name: (r.sent_in_name as string | null) ?? null,
+        })
+    return out
+  }
+
+  /**
+   * Story 458: the applied changes that touched a page (by key) or a file (by path), newest
+   * first, each with where it found the item: the page's event before it, or the file's text.
+   */
+  async touching(item: { page: string } | { file: string }): Promise<
+    Array<{
+      id: string
+      key: string
+      name: string | null
+      beforeEventId: number | null
+      before: string | null
+    }>
+  > {
+    if ('page' in item) {
+      const rows = await this.#db.q
+        .selectFrom('content_transfer_change as c')
+        .innerJoin('content_transfer_run as r', 'r.id', 'c.run_id')
+        .select([
+          'r.id',
+          'r.change_key',
+          'r.name',
+          'c.before_event_id',
+          'c.event_id',
+          'c.id as row',
+        ])
+        .where('c.node_key', '=', normaliseUuid(item.page))
+        .where('r.status', '=', 'applied')
+        .execute()
+      const at = (r: (typeof rows)[number]) => Number(r.event_id ?? r.before_event_id ?? 0)
+      return rows
+        .sort((a, b) => at(b) - at(a) || Number(b.row) - Number(a.row))
+        .map((r) => ({
+          id: String(r.id),
+          key: String(r.change_key ?? r.id),
+          name: (r.name as string | null) ?? null,
+          beforeEventId: r.before_event_id === null ? null : Number(r.before_event_id),
+          before: null,
+        }))
+    }
+    const versions = (await this.versions(item.file)).reverse()
+    const runs = new Map(
+      (
+        await (versions.length === 0
+          ? Promise.resolve([])
+          : this.#db.q
+              .selectFrom('content_transfer_run')
+              .select(['id', 'change_key', 'name', 'status'])
+              .where('id', 'in', [...new Set(versions.map((v) => v.changeId))])
+              .execute())
+      ).map((r) => [String(r.id), r]),
+    )
+    return versions.flatMap((v) => {
+      const run = runs.get(v.changeId)
+      if (run?.status !== 'applied') return []
+      return [
+        {
+          id: v.changeId,
+          key: String(run.change_key ?? run.id),
+          name: (run.name as string | null) ?? null,
+          beforeEventId: null,
+          before: v.before,
+        },
+      ]
+    })
+  }
+
+  /** Story 458: closes a direct-edit change still gathering edits, so later ones start another. */
+  async closeIfOpen(id: string, now = new Date()): Promise<void> {
+    await this.#db.q
+      .updateTable('content_transfer_run')
+      .set({ closed_at: DbDate.toDb(now) })
+      .where('id', '=', id)
+      .where('change_kind', '=', 'edit')
+      .where('closed_at', 'is', null)
+      .execute()
+  }
+
   /** Whether the site holds any page, media item or Library item outside a workspace. */
   async holdsPages(): Promise<boolean> {
     const rows = await this.#db.q

@@ -85,6 +85,7 @@ import { remoteTrustMigration } from './remote-trust.ts'
 import { richTextUiMigration } from './rich-text-ui.ts'
 import { searchIndexMigration } from './search-index.ts'
 import { searchRemovalsMigration } from './search-removals.ts'
+import { sentBackChangesMigration } from './sent-back-changes.ts'
 import { servedChangesMigration } from './served-changes.ts'
 import { serverRoleMigration } from './server-role.ts'
 import { serviceAccountSecretsMigration } from './service-account-secrets.ts'
@@ -233,4 +234,5 @@ export const cromboloPlan = new MigrationPlan([
   workspaceGroupsMigration,
   fileTypeWordingMigration,
   workspaceColourMigration,
+  sentBackChangesMigration,
 ])

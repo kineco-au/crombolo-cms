@@ -7,7 +7,7 @@
  * command says where it acts, and its exit code says why it stopped.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { connect, DocumentRepository } from '@crombolo/data'
 import { seedKey } from '@crombolo/server'
@@ -283,6 +283,43 @@ describe('workspaces from the command line', () => {
     expect(discarded.code).not.toBe(0)
     expect(discarded.out + discarded.err).toContain('Shared cannot be discarded')
   }, 120_000)
+
+  test('changes send-back rejects a staged workspace that conflicts and writes what goes back (story 458)', async () => {
+    const siteC = join(root, 'c')
+    const siteD = join(root, 'd')
+    for (const copy of [siteC, siteD]) {
+      rmSync(copy, { recursive: true, force: true })
+      cpSync(siteA(), copy, { recursive: true })
+    }
+    writeFileSync(join(root, 'profiles'), `[c]\npath = "${siteC}"\n\n[d]\npath = "${siteD}"\n`)
+    // Each copy's own workspace begun afresh, so neither holds the other's.
+    for (const copy of [siteC, siteD]) {
+      const mine = own(copy)
+      if (mine) ok(copy, 'workspace', 'discard', mine.key, '--yes')
+    }
+    ok(siteD, 'content', 'update', '/Home', '--set', 'title=On D', '--publish')
+    ok(siteD, 'workspace', 'merge', own(siteD).key, '--yes')
+    ok(siteC, 'content', 'update', '/Home', '--set', 'title=On C', '--publish')
+    const pushed = JSON.parse(
+      cli(siteC, ['workspace', 'push', own(siteC).key, '--to', 'd', '--yes', '-o', 'json']).out,
+    ) as { workspace: string; conflicts: unknown[] }
+    expect(pushed.conflicts.length).toBeGreaterThan(0)
+
+    const out = join(root, 'sent-back.tgz')
+    const sent = json<{ where: string; out: string; sha256: string }>(
+      siteD,
+      'changes',
+      'send-back',
+      pushed.workspace,
+      '--out',
+      out,
+    )
+    expect(sent.out).toBe(out)
+    expect(new Bun.CryptoHasher('sha256').update(readFileSync(out)).digest('hex')).toBe(sent.sha256)
+    // Rejected, the staged workspace is gone.
+    expect(cli(siteD, ['changes', 'send-back', pushed.workspace, '--out', out]).code).not.toBe(0)
+    expect(await titleIn(siteD, HOME())).toBe('On D')
+  }, 180_000)
 
   test('a site with workspaces off refuses the workspace commands by name', () => {
     const run = cli(siteA(), ['workspace', 'list'], false)

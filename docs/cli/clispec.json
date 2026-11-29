@@ -768,6 +768,56 @@
       "outcomes": ["problems_found"]
     },
     {
+      "name": "changes send-back",
+      "description": "reject a staged workspace and write this site's changes behind its conflicts, as one change to send back to where it was made",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "out",
+          "type": "string"
+        },
+        {
+          "name": "sha256",
+          "type": "string"
+        }
+      ],
+      "args": [
+        {
+          "name": "workspace",
+          "type": "string",
+          "required": true,
+          "description": "the workspace, by its name or key, or shared for what the site holds"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--include-private",
+          "type": "boolean",
+          "description": "an administrator: read a workspace you are not in, a person’s own included"
+        },
+        {
+          "name": "--out",
+          "type": "string",
+          "required": true,
+          "description": "the file to write the change to"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "conflict"]
+    },
+    {
       "name": "changes stage",
       "description": "stage a site bundle, or a site's checkout, into a workspace there as a change, measured from its source's last merge",
       "effects": "non_idempotent",

@@ -64,30 +64,30 @@ command line, or a pipeline using the remote protocol.
 
 ## Acceptance criteria
 
-- [ ] A change bundle may name `includes`: changes whose effect it carries. Applied, each is
+- [x] A change bundle may name `includes`: changes whose effect it carries. Applied, each is
       recorded as applied there under its own key; one the site already holds is left.
-- [ ] A staged workspace's merge report names, for each item in conflict, the change on
+- [x] A staged workspace's merge report names, for each item in conflict, the change on
       this site that last changed it.
-- [ ] *Reject and send back* rejects a staged workspace and gives one change bundle holding
+- [x] *Reject and send back* rejects a staged workspace and gives one change bundle holding
       every item of the changes behind its conflicts and naming them as `includes`: in the
       back office (a download), as `POST <plugin>/api/workspaces/{key}/send-back`, the
       remote protocol, and the command line.
-- [ ] Staged on the source, the bundle always opens a new workspace to work in: `into=`
+- [x] Staged on the source, the bundle always opens a new workspace to work in: `into=`
       is refused for it, and no workspace open on the source changes.
-- [ ] Merged on the source, an item the source's Shared also changed is a conflict settled
+- [x] Merged on the source, an item the source's Shared also changed is a conflict settled
       there; a staged workspace opened to work in merges as a change of its own, including
       the staged changes, while a locked one merges under the staged change's key, as now.
-- [ ] Staged on the target, an item in conflict only with a change the staged changes
+- [x] Staged on the target, an item in conflict only with a change the staged changes
       include is taken as the last of them left it; one changed there since is still a
       conflict.
-- [ ] A send-back carries only changes the source lacks: a change applied here from the
+- [x] A send-back carries only changes the source lacks: a change applied here from the
       source, or sent back before, is left out. One with nothing left to carry is refused
       (409), saying the source holds them and that the workspace can be opened to work in,
       and the staged workspace is kept.
-- [ ] Tests on both dialects: a page and a file changed on both sites go round the trip
+- [x] Tests on both dialects: a page and a file changed on both sites go round the trip
       and apply cleanly, keeping both sites' edits; a target edit after the one sent back
       still conflicts; an open workspace on the source is left untouched.
-- [ ] Tests that no merge loops, on both dialects:
+- [x] Tests that no merge loops, on both dialects:
       - **Rounds end:** the target edited again during the round trip; the second send-back
         carries only that edit, and the promotion after it applies. Two edits, two rounds.
       - **Nothing to send:** the same change promoted again without what settled it
@@ -102,7 +102,7 @@ command line, or a pipeline using the remote protocol.
       - **Every way out ends it:** after each of the above, the next promotion applies
         with no conflict, or the workspace is merged; none needs a third attempt with
         nothing changed.
-- [ ] [`changes.md`](../../changes.md), the change bundle's format, the remote protocol
+- [x] [`changes.md`](../../changes.md), the change bundle's format, the remote protocol
       table, the command line's help, and the release notes.
 
 ## Plan
@@ -131,3 +131,65 @@ command line, or a pipeline using the remote protocol.
    above, in their own `describe`, each driving the round trip to its end.
 9. **Docs:** `changes.md`, the bundle format, the remote protocol table, the CLI's help, the
    release notes.
+
+## Implementation
+
+- **Format:** `ChangeBundle.includes?` (`packages/transfer/src/change-bundle.ts`), absent in
+  older bundles. A change's export names as `includes` every change its run applied besides
+  itself (`applied_change.run_id`, `ChangeRepository.includedIn`), so no column was needed for
+  it. `StagedChange.includes` keeps them in a staged workspace, and a staged workspace's merge
+  records each staged change and each one it includes as applied (`appliedWith`,
+  `packages/data/src/repositories/workspaces.ts`), one already held left, as before.
+- **The merge key:** `mergeStaged` and the workspace routes' merge give the staged change's
+  key only to a locked workspace holding one; one opened to work in merges under its own key.
+- **The merge report:** in a staged workspace, `GET /{key}/merge` gives each page conflict and
+  each file conflict `lastChange: { key, name }`, the change here that last touched the item
+  (`ChangeRepository.touching`). The back office shows it on the locked view's conflicts.
+- **Send back** (`sendBack` in `change-transfer.ts`, `POST <plugin>/api/workspaces/{key}/send-back`
+  for its owner or an administrator who may merge and pull): for each item the merge report
+  has in conflict, the changes here that touched it, newest first, back to the one whose
+  *before* is what the staged changes found (the conflict's base, a file's base), stopping at
+  one taken from another site (`applied_change`) or sent back before. Those changes are
+  exported and taken as one bundle, `kind: "send-back"`, under a key of its own, each item as
+  the first found it and the last left it, naming them as `includes`; an open direct edit
+  among them is closed first. What was sent is recorded (`sent_back_change`, migration 110),
+  the workspace discarded and the bundle answered. None left is 409, naming what the other
+  site holds ("…, which came from there", "…, sent back in … (key)"), and the workspace kept.
+  The remote protocol reaches it as `workspaces/{key}/send-back`; the back office's locked
+  view has *Reject and send back*, which downloads it; the command line has
+  `crombolo changes send-back <workspace> --out <file>`.
+- **The source's staging:** a send-back is staged into a new workspace, opened to work in;
+  `into=` refuses it (409 `sent-back` on the remote protocol, a refusal in `stage` too).
+- **The target's staging:** an item not as a staged change found it, whose last change here
+  is one a change staged in the same workspace includes, is taken as the staged changes leave
+  it: a field is taken without a held base, a delete or move goes ahead, a file is put in with
+  Shared's text as its base, so the merge takes it whole. A change staged later (`into=`)
+  that includes it clears the held bases an earlier one left, and rebases its files.
+- **Tests** (`tests/change-transfer.test.ts`, both dialects; a second site on Postgres runs on
+  a database of its own, `siteBeside`): *a page and a file changed on both sites go round the
+  trip…* (with the merge report, an open workspace on the source untouched and `into=` it
+  refused), *a target edit after the one sent back still conflicts*, *a change bundle names
+  what it includes; one the site holds already is left*, and, under *no merge loops*: rounds
+  end (the second send-back through the remote protocol), nothing to send, a cause from the
+  source, sent back twice, the source moving meanwhile; each ends with the promotion or
+  merge applying. `tests/workspace-cli.test.ts`: *changes send-back rejects a staged workspace
+  that conflicts and writes what goes back*.
+- **Docs:** [`changes.md`](../../changes.md) ("A conflict sent back", the bundle's
+  `includes`, the merge key), [`workspaces.md`](../../workspaces.md),
+  [`remote-protocol.md`](../../remote-protocol.md), the CLI reference, the release notes.
+
+### Changed from the plan
+
+- **Plan 6 said a bundle with `includes` always opens a workspace to work in.** The merge
+  that settles a send-back on the source includes it too, and that change must stage into the
+  target's locked workspace with the change it settles (`into=`), so the rule is for a
+  send-back alone (`kind: "send-back"`), as the criterion says.
+- **`-o <file>` is `--out <file>`:** `-o` is every command's `--output` already, and the
+  other commands that write a file take `--out`.
+- **The refusal names the send-back**, the change the source holds that includes them: the
+  target never sees the source's settling merge until it is sent back, so that is what it
+  can name. A change taken from another site counts as one the source holds; which site it
+  came from is not recorded.
+- **What send-back looks at is the merge report's conflicts:** page fields, files, and moves
+  or deletes waiting. A delete or move a staged change could not do at staging, and which
+  never reached the workspace, is not among them.

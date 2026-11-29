@@ -5506,6 +5506,30 @@ crombolo changes check [--profile <profile>] [--env <env>] [--include-private] [
 
 **Outcomes:** `problems_found`.
 
+### `crombolo changes send-back`
+
+Reject a staged workspace and write this site's changes behind its conflicts, as one change to send back to where it was made. Each run acts again.
+
+```
+crombolo changes send-back <workspace> [--profile <profile>] [--env <env>] [--include-private] --out <out>
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `workspace` | string | The workspace, by its name or key, or shared for what the site holds. Required. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+| `--out` | string | The file to write the change to. Required. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `out` (string)
+- `sha256` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `conflict`.
+
 ### `crombolo changes stage`
 
 Stage a site bundle, or a site's checkout, into a workspace there as a change, measured from its source's last merge. Each run acts again.

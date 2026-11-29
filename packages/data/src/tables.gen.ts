@@ -818,6 +818,12 @@ export interface CoreTables {
     node_key: string
     removed_at: Timestamp
   }
+  sent_back_change: {
+    change_key: string
+    sent_at: Timestamp
+    sent_in: string
+    sent_in_name: string | null
+  }
   served_change: {
     change_key: string
     reported_at: Timestamp

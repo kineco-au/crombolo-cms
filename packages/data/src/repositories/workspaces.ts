@@ -30,6 +30,8 @@ export const TOUCHED_WITHIN_MS = 7 * 24 * 60 * 60 * 1000
 export interface StagedChange {
   key: string
   name: string | null
+  /** Story 458: the changes whose effect it carries, recorded as applied with it. */
+  includes?: string[]
   /**
    * Story 439: for a field this site changed since the change began, the value the change
    * found, by page key and merge field: the merge reads it as the field's base, so it asks.
@@ -933,6 +935,24 @@ export async function dropWorkspaceSchema(db: Db, id: number): Promise<void> {
   const nodes = [...types, ...dataTypes]
   if (nodes.length > 0) await db.q.deleteFrom('node').where('id', 'in', nodes).execute()
   await new WorkspaceFileRepository(db).discard(id)
+}
+
+/**
+ * Story 458: what a staged workspace's merge records as applied: each change staged there
+ * and each change one of them includes, once each. Pure.
+ */
+export function appliedWith(
+  staged: readonly StagedChange[],
+): Array<{ key: string; name: string | null }> {
+  const out = new Map<string, { key: string; name: string | null }>()
+  for (const change of staged) {
+    const key = normaliseUuid(change.key)
+    if (!out.has(key)) out.set(key, { key: change.key, name: change.name })
+    for (const included of change.includes ?? [])
+      if (!out.has(normaliseUuid(included)))
+        out.set(normaliseUuid(included), { key: included, name: null })
+  }
+  return [...out.values()]
 }
 
 function stagedOf(

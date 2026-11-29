@@ -93,6 +93,11 @@ export interface ChangeBundle {
   source: string
   /** Changes it needs: those that made what it touches or refers to. */
   depends: string[]
+  /**
+   * Story 458: changes whose effect it carries, each recorded as applied where it is
+   * applied. Absent in a bundle written before 0.86.0.
+   */
+  includes?: string[]
   files: ChangeBundleFile[]
   pages: ChangeBundlePage[]
   /** Media files it carries, by their address. */

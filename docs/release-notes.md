@@ -25,6 +25,18 @@ point at `docs/stories/`.
   one to edit: a conflict in a staged workspace is settled only once someone opens it to work
   in (`POST <plugin>/api/workspaces/{key}/editable`), so `POST /{key}/conflicts`, a file's
   `resolve` and `update` are refused (409) in one not opened.
+- **A staged change that conflicts goes back to where it was made** (story 458): *Reject and
+  send back* (`POST <plugin>/api/workspaces/{key}/send-back`, the back office's merge view,
+  the remote protocol, `crombolo changes send-back <workspace> -o <file>`) rejects a staged
+  workspace and gives one change bundle holding this site's changes behind its conflicts,
+  naming them in its new `includes`. Staged where the changes were made, it opens a workspace
+  of its own to settle them in, and what that merge sends back includes them, so it applies
+  here without the conflict. A change this site took from there, or sent back before, is not
+  sent again: with nothing left to send, send-back is refused (409). A staged workspace's
+  merge report names the change here behind each conflict (`lastChange`). **A staged
+  workspace opened to work in now merges as a change of its own**, under the workspace's
+  key, recording the staged changes as applied; a locked one still merges under the staged
+  change's key.
 
 ### Fixes
 
@@ -43,6 +55,11 @@ point at `docs/stories/`.
   which right after a large import or publish commits page after page, pauses for a
   moment every 200ms on SQLite, so a save or a command waiting for the lock gets it
   instead of being told "Someone else is changing this content right now".
+
+### Migrations
+
+- **110 `AddSentBackChanges`** (expand, 458): `sent_back_change`, each change a site sent
+  back to where a staged change was made, with the send-back that carried it.
 
 ## v0.85.0 — 2026-11-28
 

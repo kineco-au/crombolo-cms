@@ -8,7 +8,7 @@
  * Two sites cannot share one Postgres schema in a test, so each test runs the
  * source first, takes its change as bytes, and then the target.
  */
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
@@ -23,6 +23,7 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
+import { untar } from './support/tar.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -89,8 +90,8 @@ interface Bytes {
   sha: string
 }
 
-/** One copy of the site, holding Home as both copies began. */
-async function site() {
+/** One copy of the site, holding Home as both copies began; with `styles`, a stylesheet too. */
+async function site(options: { styles?: string } = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'change-transfer-'))
   dirs.push(root)
@@ -101,8 +102,13 @@ async function site() {
   writeFileSync(join(root, 'schema', 'content-types', 'tag.toml'), TAG_TOML)
   writeFileSync(join(root, 'schema', 'data-types', 'tags.toml'), TAGS_TOML)
   writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
+  if (options.styles !== undefined) {
+    mkdirSync(join(root, 'css'), { recursive: true })
+    writeFileSync(join(root, 'css', 'site.css'), options.styles)
+  }
   const h = await signedInServer({
     config: {
+      ...(options.styles !== undefined ? { stylesheetsDir: join(root, 'css') } : {}),
       siteDir: root,
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -289,8 +295,26 @@ async function site() {
     ).json()) as { values: Array<{ alias: string; value: { src: string } }> }
     return { key, src: media.values.find((v) => v.alias === 'umbracoFile')?.value.src as string }
   }
+  /** Story 458: the stylesheet saved, in a workspace when one is named, and read back. */
+  const styles = async (content: string, workspace?: string) => {
+    const saved = await send(
+      'PUT',
+      `${V1}/stylesheet/${encodeURIComponent('/site.css')}`,
+      { content },
+      workspace ? { 'crombolo-workspace': workspace } : {},
+    )
+    expect(saved.status, await saved.clone().text()).toBe(200)
+  }
+  const stylesheet = async () =>
+    (
+      (await (await send('GET', `${V1}/stylesheet/${encodeURIComponent('/site.css')}`)).json()) as {
+        content: string
+      }
+    ).content
   await page('Home', { title: 'Welcome', intro: 'Hello' }, { key: HOME })
   return {
+    styles,
+    stylesheet,
     image,
     h,
     send,
@@ -1216,4 +1240,359 @@ describe('story 434: workspaces that make the same page, and a type staged elsew
     expect(refused.status).toBe(409)
     expect(JSON.stringify(await refused.json())).toContain('Proof page Y')
   }, 30_000)
+})
+
+/** The runs' databases a second site was given one beside, each dropped once the file is done. */
+const besides: string[] = []
+afterAll(async () => {
+  for (const base of besides) {
+    const url = new URL(base)
+    const admin = new Bun.SQL({ url: base, max: 1 })
+    await admin
+      .unsafe(`DROP DATABASE IF EXISTS "${url.pathname.slice(1)}_beside" WITH (FORCE)`)
+      .catch(() => {})
+      .finally(() => admin.close().catch(() => {}))
+  }
+})
+
+/**
+ * Story 458: a second site running beside the first. On Postgres each test's site resets the
+ * run's one database, so the second is given a database of its own on the same server.
+ */
+async function siteBeside(options: { styles?: string } = {}) {
+  return dialectUnderTest === 'postgres' ? postgresBeside(options) : site(options)
+}
+
+/** The second site on a database of its own beside the run's, on the same Postgres server. */
+async function postgresBeside(options: { styles?: string }) {
+  const url = new URL(Bun.env.CROMBOLO_POSTGRES_URL ?? Bun.env.DATABASE_URL ?? '')
+  const beside = `${url.pathname.slice(1)}_beside`
+  const admin = new Bun.SQL({ url: url.toString(), max: 1 })
+  try {
+    const found = await admin.unsafe(`SELECT 1 FROM pg_database WHERE datname = '${beside}'`)
+    if (found.length === 0) await admin.unsafe(`CREATE DATABASE "${beside}"`)
+  } finally {
+    await admin.close()
+  }
+  if (!besides.includes(url.toString())) besides.push(url.toString())
+  const was = Bun.env.CROMBOLO_POSTGRES_URL
+  Bun.env.CROMBOLO_POSTGRES_URL = Object.assign(new URL(url), { pathname: `/${beside}` }).toString()
+  try {
+    return await site(options)
+  } finally {
+    if (was === undefined) delete Bun.env.CROMBOLO_POSTGRES_URL
+    else Bun.env.CROMBOLO_POSTGRES_URL = was
+  }
+}
+
+type Site = Awaited<ReturnType<typeof site>>
+
+/** What a change bundle's bytes carry, read back. */
+function carried(bundle: Bytes) {
+  const json = untar(bundle.bytes as Uint8Array<ArrayBuffer>).get('change.json')
+  return JSON.parse(new TextDecoder().decode(json)) as {
+    key: string
+    kind: string
+    includes?: string[]
+  }
+}
+
+/** A response's bundle, as bytes to send on. */
+async function bytesOf(response: Response): Promise<Bytes> {
+  expect(response.status, await response.clone().text()).toBe(200)
+  return {
+    bytes: new Uint8Array(await response.arrayBuffer()),
+    sha: response.headers.get('crombolo-sha256') as string,
+  }
+}
+
+/** The site's newest change, as bytes, with its key. */
+async function newest(s: Site) {
+  const made = (await s.changes())[0] as { id: string; key: string; name: string | null }
+  return { ...made, bundle: await s.take(`changes/${made.id}/bundle`) }
+}
+
+/** Changes staged into one workspace, the first opening it, then merged: the merge's answer. */
+async function promote(s: Site, bundles: Bytes[]) {
+  const first = await s.put(bundles[0] as Bytes, '?stage=true')
+  const { workspace } = (await first.json()) as { workspace: string }
+  for (const bundle of bundles.slice(1)) {
+    const staged = await s.put(bundle, `?stage=true&into=${workspace}`)
+    expect([200, 409], await staged.clone().text()).toContain(staged.status)
+  }
+  const merged = await s.send('POST', `${WORKSPACES}/${workspace}/merge`, { accept: [] })
+  return { workspace, merged }
+}
+
+/** A send-back staged where the change was made: its workspace, opened to work in. */
+async function stagedBack(s: Site, bundle: Bytes) {
+  const staged = await s.put(bundle, '?stage=true')
+  expect([200, 409], await staged.clone().text()).toContain(staged.status)
+  const { workspace } = (await staged.json()) as { workspace: string }
+  return workspace
+}
+
+/** Answers a page's conflicts in a workspace. */
+async function answer(s: Site, workspace: string, answers: Record<string, 'mine' | 'theirs'>) {
+  const answered = await s.send('POST', `${WORKSPACES}/${workspace}/conflicts`, {
+    page: HOME,
+    answers,
+  })
+  expect(answered.status, await answered.clone().text()).toBe(200)
+}
+
+const STYLES = 'a { color: black; }\nb { color: black; }\nc { color: black; }\n'
+
+/**
+ * Both sites, with Home's title (and, with `styles`, the stylesheet's first line) changed on
+ * each: A on the source, H on the target, and A staged on the target in conflict with H.
+ */
+async function conflicting(options: { styles?: boolean } = {}) {
+  const css = options.styles ? { styles: STYLES } : {}
+  const source = await site(css)
+  const target = await siteBeside(css)
+  const work = await source.opened('Spring sale')
+  await source.edit(HOME, { title: 'Spring sale' }, work.key)
+  if (options.styles)
+    await source.styles(STYLES.replace('a { color: black; }', 'a { color: blue; }'), work.key)
+  await source.merge(work.key)
+  const a = await newest(source)
+  if (options.styles)
+    await target.styles(
+      STYLES.replace('a { color: black; }', 'a { color: red; }').replace(
+        'c { color: black; }',
+        'c { color: green; }',
+      ),
+    )
+  await target.edit(HOME, { title: 'Ours', intro: 'Ours too' })
+  const h = (await target.changes())[0] as { id: string; key: string }
+  const staged = await target.put(a.bundle, '?stage=true')
+  expect(staged.status).toBe(409)
+  const { workspace } = (await staged.json()) as { workspace: string }
+  return { source, target, a, h, workspace }
+}
+
+describe(`a staged change that conflicts goes back to where it was made (${dialectUnderTest}, story 458)`, () => {
+  test('a page and a file changed on both sites go round the trip and apply, keeping both sites’ edits', async () => {
+    const { source, target, a, h, workspace } = await conflicting({ styles: true })
+    // The merge report names the change here behind each conflict.
+    const report = (await (
+      await target.send('GET', `${WORKSPACES}/${workspace}/merge`)
+    ).json()) as {
+      conflicts: Array<{ key: string; lastChange: { key: string } | null }>
+      files: { conflicts: Array<{ path: string; lastChange: { key: string } | null }> }
+    }
+    expect(report.conflicts.map((c) => [c.key, c.lastChange?.key])).toEqual([[HOME, h.key]])
+    expect(report.files.conflicts.map((c) => [c.path, c.lastChange?.key])).toEqual([
+      ['stylesheets/site.css', h.key],
+    ])
+
+    // Rejected and sent back: one change naming H, and the staged workspace gone.
+    const back = await bytesOf(await target.send('POST', `${WORKSPACES}/${workspace}/send-back`))
+    const k = carried(back)
+    expect(k.kind).toBe('send-back')
+    expect(k.includes).toEqual([h.key])
+    expect((await target.send('GET', `${WORKSPACES}/${workspace}`)).status).toBe(404)
+
+    // At the source: a workspace of its own, to work in; one open there is left alone.
+    const drafts = await source.opened('Drafts')
+    await source.edit(HOME, { intro: 'Draft' }, drafts.key)
+    expect((await source.put(back, `?stage=true&into=${drafts.key}`)).status).toBeGreaterThan(399)
+    const there = await stagedBack(source, back)
+    expect(there).not.toBe(drafts.key)
+    const view = (await (await source.send('GET', `${WORKSPACES}/${there}`)).json()) as {
+      staged: boolean
+    }
+    expect(view.staged).toBe(false)
+    // Settled there: both titles, and the stylesheet's first line both ways, its last as H left it.
+    await source.edit(HOME, { title: 'Spring sale, ours' }, there)
+    await answer(source, there, { 'title||': 'mine' })
+    const settled = STYLES.replace('a { color: black; }', 'a { color: purple; }').replace(
+      'c { color: black; }',
+      'c { color: green; }',
+    )
+    const resolved = await source.send('POST', `${WORKSPACES}/${there}/files/resolve`, {
+      path: 'stylesheets/site.css',
+      text: settled,
+    })
+    expect(resolved.status, await resolved.clone().text()).toBe(200)
+    await source.merge(there)
+    expect(await source.fieldValue(HOME, 'intro', drafts.key)).toBe('Draft')
+    expect(await source.held([k.key, h.key])).toEqual(expect.arrayContaining([k.key, h.key]))
+    const s = await newest(source)
+    expect(s.key).toBe(there)
+    expect(carried(s.bundle).includes).toEqual([h.key, k.key].sort())
+
+    // Back at the target, A and what settled it apply together, keeping both sites' edits.
+    const { merged } = await promote(target, [a.bundle, s.bundle])
+    expect(merged.status, await merged.clone().text()).toBe(200)
+    expect(await target.fieldValue(HOME, 'title')).toBe('Spring sale, ours')
+    expect(await target.fieldValue(HOME, 'intro')).toBe('Ours too')
+    expect(await target.stylesheet()).toBe(settled)
+    expect(await target.held([a.key, s.key, k.key])).toEqual(
+      expect.arrayContaining([a.key, s.key, k.key]),
+    )
+  }, 90_000)
+
+  test('a target edit after the one sent back still conflicts', async () => {
+    const { source, target, a, workspace } = await conflicting()
+    const back = await bytesOf(await target.send('POST', `${WORKSPACES}/${workspace}/send-back`))
+    await target.edit(HOME, { title: 'Ours, later' })
+    const there = await stagedBack(source, back)
+    await answer(source, there, { 'title||': 'mine' })
+    await source.merge(there)
+    const s = await newest(source)
+    const { merged } = await promote(target, [a.bundle, s.bundle])
+    expect(merged.status).toBe(409)
+    expect(await merged.text()).toContain('title')
+    expect(await target.fieldValue(HOME, 'title')).toBe('Ours, later')
+  }, 60_000)
+
+  test('a change bundle names what it includes; one the site holds already is left', async () => {
+    const { source, target, a, h, workspace } = await conflicting()
+    const back = await bytesOf(await target.send('POST', `${WORKSPACES}/${workspace}/send-back`))
+    const there = await stagedBack(source, back)
+    await answer(source, there, { 'title||': 'theirs' })
+    await source.merge(there)
+    // Settled as the source had it, S leaves Home alone, and A's title is taken whole.
+    const s = await newest(source)
+    expect(carried(s.bundle).includes).toEqual([h.key, carried(back).key].sort())
+    const { merged } = await promote(target, [a.bundle, s.bundle])
+    expect(merged.status, await merged.clone().text()).toBe(200)
+    expect(await target.fieldValue(HOME, 'title')).toBe('Spring sale')
+    expect(await target.fieldValue(HOME, 'intro')).toBe('Ours too')
+    // H was made here: it is held as itself, never recorded again as applied from elsewhere.
+    const rows = await target.h.server.db.q
+      .selectFrom('applied_change')
+      .select('change_key')
+      .where('change_key', '=', h.key)
+      .execute()
+    expect(rows).toEqual([])
+  }, 60_000)
+})
+
+describe(`no merge loops (${dialectUnderTest}, story 458)`, () => {
+  test('rounds end: an edit during the round trip goes back alone, and the promotion after it applies', async () => {
+    const { source, target, a, h, workspace } = await conflicting()
+    const first = await bytesOf(await target.send('POST', `${WORKSPACES}/${workspace}/send-back`))
+    await target.edit(HOME, { title: 'Ours again' })
+    const h2 = (await target.changes())[0] as { key: string }
+    let there = await stagedBack(source, first)
+    await answer(source, there, { 'title||': 'mine' })
+    await source.merge(there)
+    const s1 = await newest(source)
+
+    const round = await promote(target, [a.bundle, s1.bundle])
+    expect(round.merged.status).toBe(409)
+    // The second, through the remote protocol, carries the edit made since and nothing more.
+    const second = await bytesOf(
+      await target.remote(`workspaces/${round.workspace}/send-back`, { method: 'POST' }),
+    )
+    expect(carried(second).includes).toEqual([h2.key])
+    expect(carried(second).includes).not.toContain(h.key)
+    there = await stagedBack(source, second)
+    await source.merge(there)
+    const s2 = await newest(source)
+
+    const last = await promote(target, [a.bundle, s1.bundle, s2.bundle])
+    expect(last.merged.status, await last.merged.clone().text()).toBe(200)
+    expect(await target.fieldValue(HOME, 'title')).toBe('Ours again')
+  }, 90_000)
+
+  test('nothing to send: the same change again conflicts, and send-back is refused naming what settled it', async () => {
+    const { source, target, a, workspace } = await conflicting()
+    const back = await bytesOf(await target.send('POST', `${WORKSPACES}/${workspace}/send-back`))
+    const k = carried(back)
+    const there = await stagedBack(source, back)
+    await answer(source, there, { 'title||': 'mine' })
+    await source.merge(there)
+    const s = await newest(source)
+
+    // A again, without what settled it: the same conflict, and nothing the source lacks.
+    const again = await target.put(a.bundle, '?stage=true')
+    expect(again.status).toBe(409)
+    const { workspace: waiting } = (await again.json()) as { workspace: string }
+    const refused = await target.send('POST', `${WORKSPACES}/${waiting}/send-back`)
+    expect(refused.status).toBe(409)
+    const says = ((await refused.json()) as { message: string }).message
+    expect(says).toContain(k.key)
+    expect(says).toContain('opened to work in')
+    expect((await target.send('GET', `${WORKSPACES}/${waiting}`)).status).toBe(200)
+
+    // What settled it, staged with it, ends it.
+    expect((await target.put(s.bundle, `?stage=true&into=${waiting}`)).status).toBe(200)
+    await target.merge(waiting)
+    expect(await target.fieldValue(HOME, 'title')).toBe('Ours')
+  }, 60_000)
+
+  test('a conflict whose cause came from the source is not sent back; opened to work in, it is settled', async () => {
+    const source = await site()
+    const target = await siteBeside()
+    const draft = await source.opened('Draft')
+    await source.edit(HOME, { title: 'Draft title' }, draft.key)
+    const open = await source.take(`workspaces/${draft.key}/change`)
+    const work = await source.opened('Spring sale')
+    await source.edit(HOME, { title: 'Spring sale' }, work.key)
+    await source.merge(work.key)
+    const a = await newest(source)
+
+    expect((await target.put(a.bundle)).status).toBe(200)
+    const staged = await target.put(open, '?stage=true')
+    expect(staged.status).toBe(409)
+    const { workspace } = (await staged.json()) as { workspace: string }
+    const refused = await target.send('POST', `${WORKSPACES}/${workspace}/send-back`)
+    expect(refused.status).toBe(409)
+    const says = ((await refused.json()) as { message: string }).message
+    expect(says).toContain(a.key)
+    expect(says).toContain('came from there')
+
+    expect((await target.send('POST', `${WORKSPACES}/${workspace}/editable`)).status).toBe(200)
+    // Opened to work in, it is settled here and no longer sent back.
+    expect((await target.send('POST', `${WORKSPACES}/${workspace}/send-back`)).status).toBe(409)
+    await answer(target, workspace, { 'title||': 'mine' })
+    await target.merge(workspace)
+    expect(await target.fieldValue(HOME, 'title')).toBe('Draft title')
+
+    // Merged where it was made, it is held here already, so its promotion changes nothing.
+    await answer(source, draft.key, { 'title||': 'mine' })
+    await source.merge(draft.key)
+    const d = await newest(source)
+    expect(d.key).toBe(draft.key)
+    const promoted = await target.put(d.bundle)
+    expect(promoted.status).toBe(200)
+    expect(((await promoted.json()) as { skipped: string[] }).skipped).toEqual([draft.key])
+  }, 60_000)
+
+  test('sent back twice: the second staging at the source is skipped as held', async () => {
+    const { source, target, a, workspace } = await conflicting()
+    const back = await bytesOf(await target.send('POST', `${WORKSPACES}/${workspace}/send-back`))
+    const there = await stagedBack(source, back)
+    await answer(source, there, { 'title||': 'mine' })
+    await source.merge(there)
+    const s = await newest(source)
+    const twice = await source.put(back, '?stage=true')
+    expect(twice.status).toBe(200)
+    expect(await twice.json()).toMatchObject({ workspace: null, skipped: [carried(back).key] })
+
+    const { merged } = await promote(target, [a.bundle, s.bundle])
+    expect(merged.status, await merged.clone().text()).toBe(200)
+    expect(await target.fieldValue(HOME, 'title')).toBe('Ours')
+  }, 60_000)
+
+  test('the source moving meanwhile is a conflict settled in the send-back’s workspace, never a refusal', async () => {
+    const { source, target, a, workspace } = await conflicting()
+    const back = await bytesOf(await target.send('POST', `${WORKSPACES}/${workspace}/send-back`))
+    const there = await stagedBack(source, back)
+    await source.edit(HOME, { title: 'Spring sale!' })
+    const x = await newest(source)
+    const refused = await source.send('POST', `${WORKSPACES}/${there}/merge`, { accept: [] })
+    expect(refused.status).toBe(409)
+    await answer(source, there, { 'title||': 'mine' })
+    await source.merge(there)
+    const s = await newest(source)
+
+    const { merged } = await promote(target, [a.bundle, x.bundle, s.bundle])
+    expect(merged.status, await merged.clone().text()).toBe(200)
+    expect(await target.fieldValue(HOME, 'title')).toBe('Ours')
+  }, 60_000)
 })

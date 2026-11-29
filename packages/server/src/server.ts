@@ -2216,6 +2216,9 @@ export async function createServer(
   if (workspaceProcesses) await processRows.nodeStarted(schema.nodeId).catch(() => {})
   const workspacesApi = createWorkspacesApi(db, {
     enabled: () => workspacesOn(config),
+    // Story 458: a staged workspace sent back to where its changes were made.
+    changes: () => (workspacesOn(config) ? changeTransfer : undefined),
+    mayPull: (principal) => may(principal, RemotePermissions.Pull),
     locked: () => contentLocked(config),
     editedAt: () => config.contentEditedAt ?? null,
     checks: () => workspaceChecks,

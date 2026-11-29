@@ -147,7 +147,8 @@ Management API's (above, "Moving a change without the remote").
   package's identity, `change.json`, and the media files it added or replaced under
   `media/`, a File's upload among them under its own `files/` key (story 450)
   (`@crombolo/transfer`'s `writeChangeBundle`, `readChangeBundle`). It carries
-  the change's identity, the changes it depends on, each file with its text before and
+  the change's identity, the changes it depends on, the changes it includes (`includes`,
+  story `458`, absent before 0.86.0), each file with its text before and
   after, and each page, media item or Library item with its values, names and
   publishing before and after, matched on another site by key. A page the change
   deleted is kept among its items as it stood, since a delete takes its history.
@@ -194,6 +195,9 @@ Management API's (above, "Moving a change without the remote").
   $.values[?(@.alias == 'tags' …)].value: Maximum 1 entries, 1 too many."), so the
   change is not applied and its workspace stays open for the page to be fixed there
   ([`api-contract.md`](api-contract.md), "Blocks are validated as Umbraco's are").
+- **Opened to work in, a staged workspace merges as a change of its own** (story `458`),
+  under the workspace's key, with the changes staged in it recorded as applied; a locked
+  one merges under the staged change's key when it holds one.
 - **Applied** (`PUT changes`), it is staged and merged at once. A conflict leaves the
   workspace holding the change, staged and locked as any staged workspace is (story `457`),
   and changes nothing in Shared; a finding
@@ -203,6 +207,54 @@ Management API's (above, "Moving a change without the remote").
 - **Page edits since a point** export as one change, each page as it stood then and now.
 - **A whole site** applied into a site with no pages is its first change (`bundle`); over
   one holding pages, it is recorded as `replace`.
+
+### A conflict sent back (story 458)
+
+A staged workspace that conflicts meets what was done here since its changes were made: a
+fix made straight on this site, say. Rejecting it and sending it again changes nothing, and
+editing it here is what story `457` stops. *Reject and send back* sends this site's changes
+to where the staged ones were made, to be settled with the work there and come back as part
+of the next change.
+
+- **Every change bundle may name `includes`:** changes whose effect it carries. Applied,
+  each is recorded as applied under its own key (`applied_change`), one the site holds
+  already left as it is. A change's bundle names as `includes` every change its run applied
+  besides itself, so a merge of a workspace opened to work in carries the changes staged in
+  it, and the changes those include.
+- **The merge report names the change behind each conflict:** in a staged workspace,
+  `GET <plugin>/api/workspaces/{key}/merge` gives each conflict, a page's field or a file,
+  the change here that last changed it, `lastChange: { key, name }`.
+- **Reject and send back** (`POST <plugin>/api/workspaces/{key}/send-back`, the remote
+  protocol's `workspaces/{key}/send-back`, the back office's *Reject and send back*, which
+  downloads it, and `crombolo changes send-back <workspace> --out <file>`) discards the
+  staged workspace and answers one change bundle, `kind: "send-back"`, under a key of its
+  own. For each item in conflict it takes the changes here that touched it, newest first,
+  back to the one that found it as the staged changes did, and holds every item of those
+  changes, oldest first, each as the first found it and the last left it, naming them as
+  `includes`. Whole changes go, not only the items in conflict, so where they are taken
+  holds all of each. A direct edit still gathering edits is closed, so later edits are a
+  change of their own.
+- **Only what the other site lacks goes:** a change this site took from another site, or
+  sent back before (`sent_back_change`, migration 110), stops the search for that item.
+  With nothing left to send, send-back is refused (409), naming the change there that holds
+  each ("…, which came from there", or "…, sent back in …"), and the staged workspace is
+  kept: what that site sends next should settle them, and the workspace can still be opened
+  to work in here.
+- **Staged where its changes were made,** a send-back always opens a workspace of its own,
+  opened to work in: `into` is refused, and no workspace open there changes. It merges three
+  ways against that site's Shared like any workspace, so an item it changed too is a
+  conflict settled there, and its merge is a change of its own that includes the send-back
+  and the changes it carries. A send-back staged again after that merge is skipped as held.
+- **Staged back here,** an item in conflict only with a change the staged changes include is
+  taken as the last staged change to touch it left it: this site's last change to it is one
+  of them, so the staged changes have settled it. That holds for a page's fields (and its
+  delete or move) and for a file, which then takes the staged text whole. A change made here
+  since, which nothing staged includes, is still a conflict, and can be sent back in turn:
+  each round carries only what the other site lacks, so rounds end once this site stops
+  being edited meanwhile.
+- **Carrying it between the sites is the caller's:** the back office's download, the command
+  line, or a pipeline that stages what comes back with the changes it settles (`into`), as
+  any promotion does.
 
 ### A site bundle staged as a change (story 399)
 

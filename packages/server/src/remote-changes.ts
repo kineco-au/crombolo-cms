@@ -19,7 +19,7 @@ import {
   readChangeBundle,
   writeChangeBundle,
 } from '@crombolo/transfer'
-import type { ChangeTransfer } from './change-transfer.ts'
+import { type ChangeTransfer, SENT_BACK } from './change-transfer.ts'
 import { extractTarball, writeNpmTarball } from './tar.ts'
 
 interface Problem {
@@ -412,6 +412,14 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
           const into = intoKey && UUID.test(intoKey) ? await workspaces.byKey(intoKey) : undefined
           if (intoKey && (!into?.stagedReadOnly || into.state !== 'open'))
             return problem(404, { code: 'not-found', title: 'There is no such staged change here' })
+          // Story 458: a change sent back is worked in where it arrives, in a workspace of its own.
+          if (intoKey && received.change.kind === SENT_BACK)
+            return problem(409, {
+              code: 'sent-back',
+              title: 'A change sent back is staged into a workspace of its own',
+              detail:
+                'It is worked in where it arrives, three ways against Shared: stage it without into.',
+            })
           const outcome = await transfer.stage([received], principal, into)
           // Story 386: a workspace pulled to work on, rather than a change to look at.
           if (url.searchParams.get('editable') === 'true' && outcome.workspace)

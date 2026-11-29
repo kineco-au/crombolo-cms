@@ -887,9 +887,13 @@ in the environment's listing says whether the caller may.
 | `POST <api>/environments/{id}/changes/check` `{ since?, all? }` | checks what the site shares since a change, or as a whole: `{ ok, since, upTo, changes, pages, failures, notChecked }` (story 406, [changes](changes.md#shared-checked-since-a-change-story-406)), `notChecked` a list of `{ kind, item, why, says }` since 0.78.0 (story 418); needs Pull |
 | `PUT <api>/environments/{id}/changes` `?accept=` | applies the change in the body (`Crombolo-Sha256` required): `{ ok, skipped, changeId }`, or 409 `{ conflicts, workspace }` |
 | `PUT <api>/environments/{id}/changes?stage=true` `&into=` `&visibility=editors` | stages it, in a new workspace or `into` a staged one: `{ workspace, skipped, conflicts }`; with `visibility=editors`, shown to the site's editors to read before it is applied (story 416); `into` stages over the changes staged there before, skipping one already staged (story 421) |
+| `POST <api>/environments/{id}/workspaces/{key}/send-back` | rejects a staged workspace and answers this site's changes behind its conflicts as one change bundle, naming them in `includes` (story 458, [changes](changes.md#a-conflict-sent-back-story-458)); 409 `conflict` when there is nothing to send back. Needs level `content`, as the workspace routes do |
 | `PUT <api>/environments/{id}/changes/from-site` `?source=&into=&base=&prune=&check=` | stages a site bundle as a change, measured from the source's last merge (story 399, [changes](changes.md#a-site-bundle-staged-as-a-change-story-399)): `{ workspace, skipped, conflicts, pages, files, leftOut }` |
 
 - **A body that does not match its hash,** or is not a whole change bundle, is 400.
+- **A change sent back** (`kind: "send-back"`, story 458) is staged into a workspace of its
+  own, opened to work in: `into` is refused (409 `sent-back`), and applied, it merges only
+  when nothing in it conflicts.
 - **A refused apply changes nothing** and answers the workspace holding the change,
   staged and locked (story 457): it is applied by its merge, rejected by its discard, or
   opened to work in (`POST workspaces/{key}/editable`) and settled there. A staged workspace is applied by its merge

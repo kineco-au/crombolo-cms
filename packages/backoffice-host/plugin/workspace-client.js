@@ -505,6 +505,23 @@ export const workspacesApi = {
   merge: (key, accept) => call(`/${key}/merge`, { method: 'POST', body: { accept } }),
   /** Story 457: a staged workspace opened to work in, for good. */
   editable: (key) => call(`/${key}/editable`, { method: 'POST' }),
+  /** Story 458: a staged workspace rejected, and what goes back as a change bundle to download. */
+  sendBack: async (key) => {
+    const response = await fetch(`${base()}/crombolo/api/workspaces/${key}/send-back`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { accept: 'application/gzip, application/json' },
+    })
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}))
+      throw Object.assign(new Error(body.message ?? `The server answered ${response.status}.`), {
+        body,
+        status: response.status,
+      })
+    }
+    const named = /filename="([^"]+)"/.exec(response.headers.get('content-disposition') ?? '')
+    return { blob: await response.blob(), filename: named?.[1] ?? 'sent-back.tgz' }
+  },
   members: (key) => call(`/${key}/members`),
   share: (key, userKey) => call(`/${key}/members`, { method: 'POST', body: { userKey } }),
   unshare: (key, userKey) => call(`/${key}/members/${userKey}`, { method: 'DELETE' }),

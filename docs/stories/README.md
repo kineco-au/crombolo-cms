@@ -608,4 +608,4 @@ it.
 | `451` | A workspace shared with user groups | should | M | done | 384, 386 |
 | `454` | Extensions in a workspace | should | XL | backlog | 311, 312, 323, 378, 384 |
 | `457` | A staged workspace is taken whole: a file two changes edit keeps its base | must | M | done | 383, 421, 439 |
-| `458` | A staged change that conflicts goes back to where it was made | should | L | ready | 457 |
+| `458` | A staged change that conflicts goes back to where it was made | should | L | done | 457 |

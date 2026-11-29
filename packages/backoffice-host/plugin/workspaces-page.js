@@ -279,6 +279,35 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     showWorkspace('shared')
   }
 
+  /**
+   * Story 458: a staged workspace rejected, and this site's changes behind its conflicts
+   * downloaded as one change, to be staged where its changes were made.
+   */
+  async #sendBack(view) {
+    const yes = await ask(this, {
+      headline: `Reject ${view.name} and send it back?`,
+      content:
+        "The changes it holds are discarded, and this site's changes behind its conflicts download as one change. Stage that where the changes were made, settle it there, and send what it merges back here.",
+      confirmLabel: 'Reject and send back',
+    })
+    if (!yes) return
+    let sent
+    try {
+      sent = await workspacesApi.sendBack(view.key)
+    } catch (error) {
+      this._merge = { ...this._merge, says: error.message }
+      return
+    }
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(sent.blob)
+    link.download = sent.filename
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
+    if (here(this.#mine)?.key === view.key) chooseWorkspace(null)
+    workspacesChanged()
+    showWorkspace('shared')
+  }
+
   /** Story 457: a staged workspace opened to work in, so its conflicts are settled here. */
   async #workIn(view) {
     try {
@@ -840,6 +869,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
                 (c) =>
                   html`<div class="card conflict-card">
                     <span><strong>${c.name ?? c.key}</strong> · ${c.words ?? mergeField(c.field)}</span>
+                    ${c.lastChange ? html`<span class="hint">Last changed here by ${c.lastChange.name ?? c.lastChange.key}</span>` : nothing}
                     <div class="sides">
                       <div class="side">
                         <span class="side-label">In the change</span>
@@ -1001,6 +1031,15 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
                 </span>
                 ${actionButtons(
                   { kind: 'danger', label: 'Reject', onClick: () => this.#reject(view) },
+                  ...(conflicts.length > 0 || (plan.files?.conflicts?.length ?? 0) > 0
+                    ? [
+                        {
+                          kind: 'secondary',
+                          label: 'Reject and send back',
+                          onClick: () => this.#sendBack(view),
+                        },
+                      ]
+                    : []),
                   {
                     kind: 'secondary',
                     label: 'Open to work in',
