@@ -166,7 +166,7 @@ not cover.
 | `445` | A provisioned member is changed only by what provisioned it | should | S | done | 030, 034, 035 |
 | `446` | A site open only to its back-office users | should | M | done | 031, 305 |
 | `448` | The command line manages members held by another site | must | M | done | 444 |
-| `461` | Members held by another site say when that site can't be reached | should | S | ready | 444 |
+| `461` | Members held by another site say when that site can't be reached | should | S | done | 444 |
 
 ### Epic E — Cross-cutting
 
