@@ -166,6 +166,7 @@ not cover.
 | `445` | A provisioned member is changed only by what provisioned it | should | S | done | 030, 034, 035 |
 | `446` | A site open only to its back-office users | should | M | done | 031, 305 |
 | `448` | The command line manages members held by another site | must | M | done | 444 |
+| `461` | Members held by another site say when that site can't be reached | should | S | ready | 444 |
 
 ### Epic E — Cross-cutting
 
@@ -610,3 +611,4 @@ it.
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `457` | A staged workspace is taken whole: a file two changes edit keeps its base | must | M | done | 383, 421, 439 |
 | `458` | A staged change that conflicts goes back to where it was made | should | L | done | 457 |
+| `460` | Who may see a page moves with its changes | should | M | ready | 375, 383, 388, 414, 423 |
