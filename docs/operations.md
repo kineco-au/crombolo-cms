@@ -372,6 +372,9 @@ Public access protects a branch by member group or by named member. As Umbraco
 does, a protected page is **rewritten** to its login or error page rather than
 redirected, so the visitor keeps the URL they asked for; the nearest protected
 ancestor governs, and a login page inside the branch it protects still renders.
+A rule is part of its page (story 460): set in a workspace it is the workspace's until
+the merge, served on the workspace's address, and it moves to another site with the
+page's change ([`workspaces.md`](workspaces.md), [`changes.md`](changes.md)).
 A template receives the member as a prop:
 
 ```tsx

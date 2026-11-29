@@ -59,6 +59,19 @@ point at `docs/stories/`.
   workspace opened to work in now merges as a change of its own**, under the workspace's
   key, recording the staged changes as applied; a locked one still merges under the staged
   change's key.
+- **Who may see a page moves with its changes** (story 460). Setting, changing or removing
+  a page's members-only rule in a workspace lands in the workspace, is served on its
+  address, and merges with it into Shared; set straight in Shared, it is recorded in the
+  person's change with the page. A change's bundle carries each page's rule (`access` in
+  its page state: sign-in and error pages by key, groups and members by name), and staging
+  it on another site applies it, so a locked site has members-only pages; one naming a
+  sign-in or error page the site, the workspace and the change all lack is refused (409),
+  and a group the site lacks is staged all the same and named in `notes`, in the stage and
+  check answers and the merge view. Changed on both sides it is a conflict on the page's
+  `@access` field ("who may see it"), settled `mine` or `theirs` as any field is.
+  **The public access routes now honour the workspace header**: on a site requiring
+  workspaces a rule set with none named is refused (409), and the back office's lands in
+  the person's own workspace, going to Shared with the page's next publish.
 
 ### Fixes
 
@@ -95,6 +108,8 @@ point at `docs/stories/`.
 
 ### Migrations
 
+- **112 `AddWorkspaceAccess`** (expand, 460): `workspace_document.access` and `base_access`,
+  the rule a workspace set on its copy of a page and Shared's when it first set one.
 - **111 `AddExtensionItems`** (expand, 459): `extension_item`, what each installed extension
   owns (its root page, the pages and the content, media and data types it ships), and the
   types a removed one leaves until the recycle bin holds none of their content.

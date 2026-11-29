@@ -150,7 +150,8 @@ Management API's (above, "Moving a change without the remote").
   the change's identity, the changes it depends on, the changes it includes (`includes`,
   story `458`, absent before 0.86.0), each file with its text before and
   after, and each page, media item or Library item with its values, names and
-  publishing before and after, matched on another site by key. A page the change
+  publishing before and after, matched on another site by key, and a page's members-only
+  rule where the change set, changed or removed it (story `460`, below). A page the change
   deleted is kept among its items as it stood, since a delete takes its history.
   Languages, forms, workflows and the dictionary travel as files, blueprints as pages
   (story 392); on the target the dictionary merges by item, against its rows.
@@ -196,6 +197,21 @@ Management API's (above, "Moving a change without the remote").
   page: `GET <plugin>/api/workspaces/{key}/merge` lists it with both values, the merge is
   refused naming it, and `POST /{key}/conflicts { page, answers }` settles it, `mine` the
   change's value and `theirs` this site's. A change this site lacks is named beside it.
+- **Who may see a page goes with it** (story `460`). A page's state carries `access`
+  where the change touched its rule: `{ loginNode, errorNode, memberGroups,
+  memberUserNames }`, the pages by key and the groups and members by name, as a site
+  export's does but readable, as a change's values are; `null` where it removed one.
+  Absent, the change did not touch it, and the target's rule stays as it is, which is
+  how a bundle written before 0.86.0 reads. A workspace's merge records the rule before
+  and after among its change's items (`access/<page key>`), and so does a rule set
+  straight in Shared, in the person's open change with the page. Staged, the rule goes on
+  the staged copy of the page as a field, `@access`: one the target changed since is a
+  conflict like any other (story `439`), locked in a staged workspace, sent back and
+  excused by `includes` (stories `457`, `458`). A rule naming a sign-in or error page that
+  the target, the workspace it goes into and the changes being staged all lack is refused
+  before anything is staged (409), naming the page by key. A group the target lacks is no
+  refusal: the rule names it, nobody is in it there until someone is, and the stage and
+  `check` answers say so in `notes`, as the merge view does.
 - **Blocks a save would refuse** (story `456`): once staged, each page the change leaves
   holding blocks Umbraco would refuse is a conflict naming the page and the path into its
   value, in Umbraco's words ("\"Home\" holds what a save refuses, at
@@ -334,8 +350,9 @@ written as before; a member a directory keeps is the directory's alone (story `4
 docs/configuration.md, "Members managed from outside the site"). The site the content is
 made on can manage those members from its own Members section (story `444`,
 docs/configuration.md, "Members held by another site"): they are written there directly,
-never moved by a change. A page's Public Access rule travels with the page and names the
-serving site's groups by name; a group renamed from the content site rewrites its rules
+never moved by a change. A page's Public Access rule travels with the page in its changes
+(story `460`) and names the serving site's groups by name; the locked site refuses setting
+one itself, as it refuses a page write; a group renamed from the content site rewrites its rules
 there, and the next change carries them. Locked content locks the code too, as `CROMBOLO_CODE=locked` does.
 Languages, the dictionary, blueprints, form definitions and workflow set-up stay
 writable until changes carry them (story `392`).

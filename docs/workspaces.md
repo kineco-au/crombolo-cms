@@ -37,8 +37,13 @@ which.
   are; a media item's file is its own until the merge (below).
 - **Languages, the dictionary, blueprints, forms and workflow set-up** (`392`): the first
   four as files in its copy, blueprints as pages are (below).
+- **Who may see a page** (story `460`): setting, changing or removing its members-only
+  rule changes the workspace's copy of the page, read back there
+  (`GET …/document/{id}/public-access` with the header) and served on its address, while
+  Shared's stays as it is until the merge. A page whose rule the workspace never touched
+  shows Shared's.
 - **Not yet:** copying a page, bringing back an earlier
-  version, the recycle bin, publishing a whole branch, hostnames, who may see a page and
+  version, the recycle bin, publishing a whole branch, hostnames and
   notifications. Each is refused in a workspace with a reason, and done in Shared.
 - **Never:** users, groups, members and settings. They are the site's.
 
@@ -78,6 +83,12 @@ wrote it.
     one sets is taken, and what they set differently is a conflict on that field, answered
     as any other. The copy goes when the workspace closes. The same change staged into two
     workspaces merges in both, and is held once.
+- **Who may see a page** is `workspace_document.access` (story 460, migration 112): the
+  rule the workspace set, as JSON (its sign-in and error pages by key, groups and members by
+  name), `null` for one it removed, empty for one it never touched. `base_access` keeps
+  Shared's rule when the workspace first set one, its merge base. Shared enforces only
+  `public_access`, which a merge writes; a workspace's address reads its own rules over
+  Shared's (`PublicAccessRepository.entryFor` and `allRules` given the workspace).
 - **Per-language state** is `workspace_document_culture`, a copy of the page's
   `document_culture_variation` rows taken when the workspace first writes it.
 - **Pending moves, reorders and deletes** are `workspace_pending` rows, with where the
@@ -471,11 +482,17 @@ A merge (`packages/content/src/workspace-merge.ts` plans it, `workspace-merge-ru
 runs it) is all of a workspace or none of it, in one transaction under the content
 tree's lock:
 
-- **Per field, three ways.** Each value (by property, language and segment), each name
-  and the template are compared as the page began (`base_event_id`), as the workspace
-  has it, and as Shared has it now, by the rule a content import uses (`threeWay` in
-  `@crombolo/core`). A field only one side changed comes from that side; one both
-  changed differently is a conflict, and the merge is refused naming it.
+- **Per field, three ways.** Each value (by property, language and segment), each name,
+  the template and who may see it (`@access`, story `460`) are compared as the page began
+  (`base_event_id`; for the rule, `base_access`), as the workspace has it, and as Shared
+  has it now, by the rule a content import uses (`threeWay` in `@crombolo/core`). A field
+  only one side changed comes from that side; one both changed differently is a conflict,
+  and the merge is refused naming it ("who may see it").
+- **A rule taken is written to Shared** (story `460`) once every page is in, so a sign-in
+  page made in the workspace can be named; one naming a sign-in or error page Shared will
+  not have refuses the merge, saying which. A page whose rule alone changed is not saved
+  again. The merge view lists in `notes` each group a rule names that the site has not
+  got: the rule goes in, and nobody is in the group until someone is.
 - **A conflict is answered in the workspace:** `POST /{key}/conflicts` takes `mine` or
   `theirs` per field, and the page begins again from Shared's latest, keeping the
   workspace's value or taking Shared's, so the next merge finds nothing to ask.
@@ -519,7 +536,8 @@ person may make each of its changes; otherwise it stays published there and the 
 says why. The merge raises `Crombolo.ChangePublished`, as a publish in Shared does, with
 `From: "own-workspace"` (story `397`, [`webhooks.md`](webhooks.md)). The same refusal covers everything a workspace holds: media and Library items (`390`),
 types and data types (`376`), views, stylesheets and scripts (`377`), and languages, the
-dictionary, blueprints, forms and workflows (`392`). What a workspace does not hold is
+dictionary, blueprints, forms and workflows (`392`), and who may see a page (`460`), which
+in the person's own workspace goes to Shared with the page's next publish. What a workspace does not hold is
 still changed directly: the recycle bins, Library and blueprint folders, copies, a
 dictionary import, and what is not content, such as members, users and form entries.
 
