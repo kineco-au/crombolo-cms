@@ -296,7 +296,7 @@ requests, only server-side and build-time front ends can call it.
 | `336` | A bundle's components are installed as code | must | M | done | — |
 | `337` | The back office writes templates only where the site allows | should | S | done | — |
 | `435` | An extension runs only what was installed, and writes no script into the site | must | L | done | 311, 312, 330 |
-| `459` | An extension owns a root of the site, and runs on every node | should | XL | ready | 311, 312, 321, 326, 328, 380 |
+| `459` | An extension owns a root of the site, and runs on every node | should | XL | done | 311, 312, 321, 326, 328, 380 |
 
 ### Epic J — Forms
 

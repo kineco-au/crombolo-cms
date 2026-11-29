@@ -118,40 +118,40 @@ which extension.
 
 ## Acceptance criteria
 
-- [ ] **Writes in the workspace:** a write through `api` from an extension's route or screen,
+- [x] **Writes in the workspace:** a write through `api` from an extension's route or screen,
       called from the back office in a workspace, lands in that workspace; with `mine`, in the
       person's own; in a workspace they may not use, refused as the back office's would be.
       On a site requiring workspaces, a back-office route's write is never refused for naming
       none.
-- [ ] **No headless work:** an extension declaring jobs, schedules or `events.content` is
+- [x] **No headless work:** an extension declaring jobs, schedules or `events.content` is
       refused at check, discovery and install, by name; one installed before is left off at
       start with that reason in Installed.
-- [ ] **A root only when needed:** an extension with public routes or pages and no root is
+- [x] **A root only when needed:** an extension with public routes or pages and no root is
       refused at check, discovery and install, by name; one with neither installs with none;
       one installed before with routes or pages but no root is left off at start, saying so.
-- [ ] **Its root:** a declared path and root type install a root page under the page at the
+- [x] **Its root:** a declared path and root type install a root page under the page at the
       parent path (refused, naming it, where none answers); a path already
       answered is refused naming who answers it; the root's URL cannot be changed, and it
       cannot be deleted or moved while installed; the package's pages land under it.
-- [ ] **Public routes** outside the root are refused; under it they answer reads and visitor
+- [x] **Public routes** outside the root are refused; under it they answer reads and visitor
       writes, and on a workspace's address read that workspace's content and refuse writes
       (409).
-- [ ] **Every node:** on a site with separate back-office and `web` nodes, a `web` node
+- [x] **Every node:** on a site with separate back-office and `web` nodes, a `web` node
       renders the extension's components and answers its public routes and table writes, and
       refuses its writes to the site's content.
-- [ ] **What it ships:** editing one of its pages or types, in a workspace or in Shared, shows
+- [x] **What it ships:** editing one of its pages or types, in a workspace or in Shared, shows
       the warning; an upgrade names the changed pages and types and the fields whose values go
       before it runs, then replaces them.
-- [ ] **The same keys everywhere:** two sites installing the extension hold its root page and
+- [x] **The same keys everywhere:** two sites installing the extension hold its root page and
       shipped pages and types under the same keys; on a locked site install, upgrade and
       remove make their content changes there; a change carrying the same install, upgrade
       or remove from another site is taken as held, and one carrying edits to them applies.
-- [ ] **Remove:** the warning names the root and its pages; they go to the recycle bin; its
+- [x] **Remove:** the warning names the root and its pages; they go to the recycle bin; its
       types stay while the bin holds any of its content, and go once it holds none.
-- [ ] **Tests** for each, on both dialects; a browser journey: install an extension with a
+- [x] **Tests** for each, on both dialects; a browser journey: install an extension with a
       root, edit a page under it in a workspace and merge it, call a public route that writes,
       see the write on a `web` node, remove it and restore the root from the bin.
-- [ ] **Docs:** `extensions.md`, `bundles.md` (the payload's pages under the root, the
+- [x] **Docs:** `extensions.md`, `bundles.md` (the payload's pages under the root, the
       removed permissions), `workspaces.md`, the extension SDK's reference, the threat model
       and the release notes.
 
@@ -199,3 +199,100 @@ which extension.
    model, the release notes (the breaking changes named: headless work, and routes or pages
    with no root, both left off).
 
+
+## Implementation
+
+- **The manifest** (`packages/backoffice-host/src/bundle-package.ts`): `crombolo.root: { path, type }`
+  (`ExtensionRoot`, `ROOT_PATH`, `rootShapeProblems`, held in `validateBundlePackage`), with
+  `rootParentPath`, `rootSegment`, `underRoot` and `shipsPages`. `extensionShapeProblems`
+  refuses `events.content` and public routes or shipped pages with no root; it is not part of
+  what makes a package a bundle, so one installed before is still found and left off at start
+  (`startExtension`'s refusals), the reason in Installed and `extension list`
+  (`bundle-admin.ts installed()`, on any node).
+- **No headless work:** the runner no longer dispatches events or jobs, and `isolatedBundle`
+  wires none; the description still names them so `isolationProblems` refuses them by name
+  ("it declares jobs (sweep), schedules, content event handlers (…)"), and a site route
+  outside the root, or with none. Before anything runs, `extension-shape.ts` reads the server
+  half's source as story 440's event-name check does (jobs, schedules, `events: {`, and each
+  `route('/…')` path written in it), at `extension check`, a file install (`declaresIn`) and
+  what lands in a root (`landedProblem`); a registry version is held to the manifest's part
+  (`declaresAt`). A bundle the site's config imports is the site's own code and keeps them.
+- **Writes in the workspace:** the back office sends `Crombolo-Workspace` on calls to
+  `/crombolo/api/bundle/…` (`inWorkspace`) and on a screen's call (`extension-screen.js`).
+  `BundleCaller`'s back-office kind carries the request's `workspace` (`backOfficeCaller`),
+  and `createBundleApi`'s `workspace` sends it on each `api` call, where the Management API's
+  own scope holds it to the person (`mine`, may use, merged refused); with none on a site
+  requiring workspaces it sends `mine`. `workspace-header.ts` holds the header's name.
+- **Public routes on a workspace's address:** `workspace-site-scope.ts` makes the workspace
+  site's scope module-wide (`servingWorkspace`). A visitor's write to a bundle's site route
+  there answers 409 ("This is a workspace's preview"); `api` calls made answering one carry
+  the workspace with the host's vouch (`vouchedWorkspaceOf`), which the scope lets read it.
+- **Every node:** every node opens every owner's tables (`core.ts`; only an owner migrates
+  them, a live start on `web` opens without provisioning). On a node that serves no back
+  office, an in-process `api` read is answered by the back-office handler; a write answers
+  409, "This node serves the site only" (`server.ts`). `data.tables` says at install that
+  several nodes need Postgres (`DATA_TABLES_DETAIL`).
+- **The root and what it ships** (`packages/server/src/extension-root.ts`, migration 111
+  `AddExtensionItems`, `extension_item` / `ExtensionItemRepository`): placed in the content
+  run after the schema sync (`placeExtensionRoot`), or alone for an extension with no payload
+  (`placeRootAlone`); refusals by `extensionInstallProblem` before the grant; pages under it by
+  `CheckOptions.pagesUnder`; the segment lock as a `checkItem`; move, trash and delete guarded
+  by `DocumentOperationsOptions.protectedPage` (409), for Shared and workspaces. The owner line
+  is `extension-owner-line.js` (a `workspaceFooterApp` on documents, document, media and data
+  types) over `GET <backoffice>/crombolo/api/extensions/owner/{key}`; tools get
+  `Crombolo-Owned-By` and `Crombolo-Owner-Warning`.
+- **Upgrade:** `upgradeChanges` compares each shipped page with `content_applied`, each
+  shipped type's schema file with the installed package's own, and lists the fields the site
+  added; `GET …/extensions/installed/<name>/upgrade`, the remote protocol's
+  `installed/<name>/upgrade`, the install panel's "What the upgrade replaces" and
+  `crombolo extension upgrade`. The upgrade takes its own pages (`CheckOptions.takeBundle`) and
+  schema files without `--replace-files`.
+- **Remove** (`removeExtensionItems`): the root and its pages to the bin after the warning
+  (`rootSummary`), its types marked removed and swept (`sweepExtensionTypes`) after a bin
+  deletion or emptying and at start, once nothing is of them.
+- **Staging** (`change-transfer.ts`): a file already as a change leaves it is held, before
+  the missing-dependency check; pages were already held field by field.
+- **Tests,** both dialects: `tests/extension-shape.test.ts`, `extension-workspace.test.ts`,
+  `extension-web-node.test.ts`, `extension-root.test.ts`, `extension-same-keys.test.ts`;
+  `extension-isolation`, `extension-live-start`, `extension-delegate`, `marketplace`,
+  `change-transfer`, `workspace-backoffice` and `dashboard` extended or changed; the browser
+  journey `tests/browser/extension-root.browser.ts`.
+- **Docs:** `extensions.md` ("A root of its own, and every node"), `bundles.md` ("An
+  extension's root", Permissions, Jobs, Undoing one), `workspaces.md`, `changes.md`, `api.md`
+  (the SDK's row), the threat model (T20, T21), the release notes, the CLI reference.
+
+### Changed from the plan
+
+- **Plan 1 named the process and the channel:** nothing crosses the channel for it. Each
+  capability is built per call in the CMS from the caller, and its lent functions run in the
+  call's async context, so the workspace rides on the caller.
+- **Headless work at check and install is found in the source**, as story 440's event names
+  are: nothing runs before a grant, and a computed route path is caught at start instead.
+- **A `web` node's write gate is for `api`:** a member's media or a redirect written there is
+  as before. Its reads through `api` are answered in-process there, which they were not.
+- **A remove is no change of its own:** each site removes the extension and both hold the
+  same, so there is no change from where content is made to take as held; an install and an
+  upgrade are, and are held.
+- **The root page is published where it can be,** and left a draft under an unpublished
+  parent or where its type has mandatory values, rather than refusing the install; a page
+  above the root is guarded too, since moving it takes the root along.
+- **"Changed since install" for a type** compares against the installed package's own files,
+  still in its root, so it needs no digest column.
+- **Restoring a page to where it was** skips its type's placement rules, as a restore with no
+  target did: the back office's Restore names the original parent, and an extension's root is
+  placed whatever its parent allows. Another target is still held to them.
+- **The owner endpoint answers `null`** for an item no extension owns, not 404: the back
+  office asks it for every item it opens.
+- **The browser journey installs in the suite's setup,** as the command line does, since the
+  Marketplace needs a registry the suite has not got; the journey checks the install in
+  Installed and the tree, then edits in a workspace, merges, writes through a public route,
+  reads it from a `web` node, removes and restores.
+
+### Test runs (2026-11-29)
+
+- Full suites: SQLite 5458 pass, 13 skip, 1 fail (`dashboard.test.ts`, the new owner line among
+  the framework's manifests, fixed and passing since); Postgres 5460 pass, 14 skip, 0 fail.
+- Integration: SQLite 107 pass; Postgres (`CROMBOLO_INTEGRATION_DB=postgres`) 105 pass, 2 skip.
+- After the journey's two fixes, the files they touch again: SQLite 188 pass, Postgres 149
+  pass.
+- Browser: `extension-root.browser.ts`, 1 passed.

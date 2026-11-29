@@ -62,6 +62,8 @@ point at `docs/stories/`.
 
 ### Fixes
 
+- **A page restored to where it was is not held to its type's placement rules** (story 459),
+  as one restored with no target was not: the back office's Restore names the original parent.
 - **Two changes to one file staged together no longer conflict with themselves:** a language
   renamed twice, or a type, stylesheet or component edited in two changes, staged into one
   workspace, merges as the last of them left it (story 457).
