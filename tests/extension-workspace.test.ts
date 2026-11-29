@@ -38,7 +38,7 @@ type = "textstring"
 `
 
 /** Makes a page through `api` from a back-office route, as the person calling it. */
-const WRITER = `import { route } from '@crombolo/extension'
+const WRITER = `import { notice, route, screen } from '@crombolo/extension'
 
 export function writer() {
   return {
@@ -53,6 +53,17 @@ export function writer() {
         },
       }, { audience: 'backoffice' }),
     ],
+    screens: {
+      maker: {
+        view: () => screen('Maker', []),
+        actions: {
+          make: async ({ bundle, input }) => {
+            const made = await bundle.api.post('management/api/v1/document', input.page)
+            return { screen: screen('Maker', [notice(String(made.status))]), state: { key: made.headers.get('umb-generated-resource') } }
+          },
+        },
+      },
+    },
   }
 }
 `
@@ -201,6 +212,21 @@ describe(`an extension's writes are the person's, in their workspace (${dialectU
     const shared = await make(h, 'Shared page')
     expect(shared.status, shared.body).toBe(201)
     expect(await status(shared.key as string)).toBe(200)
+  }, 90_000)
+
+  test('a write from its screen lands there too', async () => {
+    const { h, status, opened, pageBody } = await site()
+    const sale = await opened(h, 'Spring sale')
+    const answered = await h.call(`${BACKOFFICE}/crombolo/api/bundle/writer/_screen/maker`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'crombolo-workspace': sale.key },
+      body: JSON.stringify({ action: 'make', input: { page: pageBody('Screen page') } }),
+    })
+    const body = (await answered.json()) as { state?: { key?: string }; problem?: string }
+    expect(body.problem).toBeUndefined()
+    const key = body.state?.key as string
+    expect(await status(key, sale.key)).toBe(200)
+    expect(await status(key)).toBe(404)
   }, 90_000)
 
   test('with mine, in the person’s own; in one they may not use, refused as the API refuses', async () => {
