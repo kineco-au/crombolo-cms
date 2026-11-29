@@ -8,6 +8,8 @@ point at `docs/stories/`.
 
 ### Features
 
+**Extensions**
+
 - **An extension owns a root of the site, and runs on every node** (story 459). An
   extension with public routes or pages declares `crombolo.root`, a path such as `/shop`
   and its root page's type; install makes the root page under the page at the parent path
@@ -15,14 +17,16 @@ point at `docs/stories/`.
   a path a page, a site route or another extension answers. Its URL stays the declared
   path, and it cannot be moved or deleted while the extension is installed; the package's
   pages install under it. Its public routes answer only under it, and on a workspace's
-  address read that workspace and refuse a visitor's write (409). What it ships is edited
-  in a workspace or Shared like the site's own, each page and type with one line saying
-  the extension owns it (`Crombolo-Owner-Warning` for tools); an upgrade names what it
-  replaces before it runs (`crombolo extension upgrade`, and **Upgrade to ⟨version⟩** in the
-  install panel), then replaces them. Remove sends the root and its
-  pages to the recycle bin, and its types go once the bin holds none of their content. On a
-  locked site, install, upgrade and remove still make the extension's own changes, and the
-  same change arriving from where content is made is taken as held.
+  address read that workspace and refuse a visitor's write (409). Remove sends the root and
+  its pages to the recycle bin, and its types go once the bin holds none of their content.
+- **What an extension ships is edited like the site's own** (story 459), in a workspace or
+  Shared, each page and type with one line saying the extension owns it and that an upgrade
+  replaces changes made to it (`Crombolo-Owner-Warning` and `Crombolo-Owned-By` for tools,
+  `GET <backoffice>/crombolo/api/extensions/owner/{key}`). An upgrade names what it replaces
+  before it runs (`crombolo extension upgrade <name>`, and **Upgrade to ⟨version⟩** in the
+  install panel), then replaces them. On a locked site, install, upgrade and remove still
+  make the extension's own changes, and the same change arriving from where content is
+  made is taken as held.
 - **An extension's writes are the person's, in their workspace** (story 459): the back
   office sends its workspace to an extension's routes and screens, and what they write
   through `api` lands there, held to the API's rules; on a site requiring workspaces one
@@ -30,22 +34,13 @@ point at `docs/stories/`.
 - **`web` nodes run extensions** (story 459): their components, public routes and writes
   to their own tables, which every node now opens; their writes to the site's content are
   refused there (409). With more than one node, an extension's tables need Postgres.
-- **The headless Harbourstone demos are styled with Tailwind too:** the Next.js and
-  single-page apps through Tailwind's PostCSS plugin, with the site's theme and shared
-  patterns as `@theme` and `@utility` in each app's `globals.css`, and the CMS's own views
-  of `harbourstone-next` as the other demos are.
-- **A template's front end brings its own build packages:** a site's `web/package.json`
-  dev dependencies beyond what `crombolo init` writes travel in its template
-  (`webDevDependencies` in `template.json`), and `init` adds them to the `web/package.json`
-  it writes, so a site made from it builds as the demo does.
-- **An import says whether it moved the schema:** `installBundleContent`'s result carries
-  `schema: { before, after }`, the schema state as the import began and left it, so a host
-  restarts the nodes still serving the old schema only when the two differ (story 453).
+
+**Moving changes between sites**
+
 - **A staged workspace is taken whole** (story 457): it is applied or rejected as it is, and
-  in the back office shows Apply, Reject and Open to work in. **A one-step apply
-  (`PUT changes`) that conflicts now leaves its workspace locked**, where it used to leave
-  one to edit: a conflict in a staged workspace is settled only once someone opens it to work
-  in (`POST <plugin>/api/workspaces/{key}/editable`), so `POST /{key}/conflicts`, a file's
+  in the back office shows Apply, Reject and Open to work in. A conflict in a staged
+  workspace is settled only once someone opens it to work in
+  (`POST <plugin>/api/workspaces/{key}/editable`), so `POST /{key}/conflicts`, a file's
   `resolve` and `update` are refused (409) in one not opened.
 - **A staged change that conflicts goes back to where it was made** (story 458): *Reject and
   send back* (`POST <plugin>/api/workspaces/{key}/send-back`, the back office's merge view,
@@ -55,43 +50,52 @@ point at `docs/stories/`.
   of its own to settle them in, and what that merge sends back includes them, so it applies
   here without the conflict. A change this site took from there, or sent back before, is not
   sent again: with nothing left to send, send-back is refused (409). A staged workspace's
-  merge report names the change here behind each conflict (`lastChange`). **A staged
-  workspace opened to work in now merges as a change of its own**, under the workspace's
-  key, recording the staged changes as applied; a locked one still merges under the staged
-  change's key.
+  merge report names the change here behind each conflict (`lastChange`).
 - **Who may see a page moves with its changes** (story 460). Setting, changing or removing
   a page's members-only rule in a workspace lands in the workspace, is served on its
-  address, and merges with it into Shared; set straight in Shared, it is recorded in the
-  person's change with the page. A change's bundle carries each page's rule (`access` in
-  its page state: sign-in and error pages by key, groups and members by name), and staging
-  it on another site applies it, so a locked site has members-only pages; one naming a
-  sign-in or error page the site, the workspace and the change all lack is refused (409),
-  and a group the site lacks is staged all the same and named in `notes`, in the stage and
-  check answers and the merge view. Changed on both sides it is a conflict on the page's
-  `@access` field ("who may see it"), settled `mine` or `theirs` as any field is.
-  **The public access routes now honour the workspace header**: on a site requiring
-  workspaces a rule set with none named is refused (409), and the back office's lands in
-  the person's own workspace, going to Shared with the page's next publish.
+  address, and merges with it into Shared. Set straight in Shared, it is live at once, so it
+  closes the person's change and raises `Crombolo.ChangePublished` with the new
+  `Kind: access`, as an unpublish or a move does. A change's bundle carries each page's rule
+  (`access` in its page state: sign-in and error pages by key, groups and members by name),
+  and staging it on another site applies it, so a locked site has members-only pages; one
+  naming a sign-in or error page the site, the workspace and the change all lack is refused
+  (409), and a group the site lacks is staged all the same and named in `notes`, in the
+  stage and check answers and the merge view. Changed on both sides it is a conflict on the
+  page's `@access` field ("who may see it"), settled `mine` or `theirs` as any field is.
+- **An import says whether it moved the schema:** `installBundleContent`'s result carries
+  `schema: { before, after }`, the schema state as the import began and left it, so a host
+  restarts the nodes still serving the old schema only when the two differ (story 453).
+
+**Sites and templates**
+
+- **The headless Harbourstone demos are styled with Tailwind too:** the Next.js and
+  single-page apps through Tailwind's PostCSS plugin, with the site's theme and shared
+  patterns as `@theme` and `@utility` in each app's `globals.css`, and the CMS's own views
+  of `harbourstone-next` as the other demos are.
+- **A template's front end brings its own build packages:** a site's `web/package.json`
+  dev dependencies beyond what `crombolo init` writes travel in its template
+  (`webDevDependencies` in `template.json`), and `init` adds them to the `web/package.json`
+  it writes, so a site made from it builds as the demo does.
 
 ### Fixes
 
 - **A page restored to where it was is not held to its type's placement rules** (story 459),
-  as one restored with no target was not: the back office's Restore names the original parent.
+  as one restored with no target was not: the back office's Restore names the original
+  parent. This applies to every page, not only an extension's.
 - **Two changes to one file staged together no longer conflict with themselves:** a language
   renamed twice, or a type, stylesheet or component edited in two changes, staged into one
   workspace, merges as the last of them left it (story 457).
-- **The container image builds between releases.** It packs this checkout's packages
-  whether or not the registry holds their version (`publish-packages.ts --dry-run
-  --pack-all`); after a release, when it did, the image was built with nothing in it.
-- **Next.js 16.4.6** for new sites' front ends (`crombolo init --next`, and the demos):
-  16.4.3, pinned before, has a security advisory, and Next.js refuses to build with it.
-
 - **A command run beside a busy SQLite site waits rather than failing.** SQLite waited 5
   seconds for the write lock whatever `CROMBOLO_LOCK_TIMEOUT_SECONDS` said; it now waits
   as long as that says, 15 seconds by default, as Postgres does. And search indexing,
   which right after a large import or publish commits page after page, pauses for a
   moment every 200ms on SQLite, so a save or a command waiting for the lock gets it
   instead of being told "Someone else is changing this content right now".
+- **The container image builds between releases.** It packs this checkout's packages
+  whether or not the registry holds their version (`publish-packages.ts --dry-run
+  --pack-all`); after a release, when it did, the image was built with nothing in it.
+- **Next.js 16.4.6** for new sites' front ends (`crombolo init --next`, and the demos):
+  16.4.3, pinned before, has a security advisory, and Next.js refuses to build with it.
 
 ### Upgrade notes
 
@@ -104,7 +108,26 @@ point at `docs/stories/`.
 - **Breaking: public routes and pages need a root** (story 459). An installed extension
   with `routes.public` or shipped pages and no `crombolo.root`, or answering a site route
   outside its root, is left off at start, saying so: its public pages stop when the CMS is
-  upgraded, until a version declaring a root is installed.
+  upgraded, until a version declaring a root is installed. Run `crombolo extension list`
+  after upgrading to see which.
+- **Breaking: a one-step apply that conflicts leaves its workspace locked** (story 457).
+  `PUT changes` with conflicts used to leave a workspace to edit; it now leaves a staged
+  one, applied or rejected whole, and a host or script that settled the conflicts in it
+  must first open it to work in (`POST <plugin>/api/workspaces/{key}/editable`).
+- **A staged workspace opened to work in merges as a change of its own** (story 458), under
+  the workspace's key, recording the staged changes as applied; a locked one still merges
+  under the staged change's key. A host matching merges to changes by key should expect
+  either.
+- **On a site requiring workspaces, a page's members-only rule waits for its publish**
+  (story 460). The public access routes now honour the workspace header: the back office's
+  rule lands in the person's own workspace and reaches the site with the page's next
+  publish, where it used to apply at once, and a rule set with no workspace named is
+  refused (409).
+- **`Crombolo.ChangePublished` has a new `Kind`, `access`** (story 460): a consumer that
+  switches on `Kind` should take it as a change to who may see the page, with nothing
+  published.
+- **With more than one node, an extension with tables needs Postgres** (story 459): every
+  node now opens them.
 
 ### Migrations
 
