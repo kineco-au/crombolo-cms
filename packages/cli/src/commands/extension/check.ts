@@ -9,7 +9,11 @@ import {
   SITE_PACKAGE_NOT_INSTALLED,
   validateBundlePackage,
 } from '@crombolo/backoffice-host/registry'
-import { extensionEventNameProblems, extractTarball } from '@crombolo/server'
+import {
+  extensionEventNameProblems,
+  extensionPackageProblems,
+  extractTarball,
+} from '@crombolo/server'
 import { loadBundle } from '@crombolo/transfer'
 import { Args } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
@@ -58,7 +62,11 @@ export default class ExtensionCheck extends BaseCommand {
     const problems =
       field?.bundleType === 'site' ? [SITE_PACKAGE_NOT_INSTALLED] : validateBundlePackage(json, dir)
     if (field?.bundleType !== 'site')
-      problems.push(...extensionDialogProblems(dir), ...extensionEventNameProblems(dir))
+      problems.push(
+        ...extensionDialogProblems(dir),
+        ...extensionEventNameProblems(dir),
+        ...extensionPackageProblems(dir, (field ?? {}) as Record<string, unknown>),
+      )
     if (problems.length === 0 && field?.content === true)
       problems.push(
         ...loadBundle(dir).problems.map((problem) => `${problem.file}: ${problem.message}`),

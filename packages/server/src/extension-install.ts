@@ -14,6 +14,7 @@ import {
   type BundlePackage,
   type DeclaredPermission,
   extensionDialogProblems,
+  extensionShapeProblems,
   forgetExtension,
   isSchema3Field,
   type PackageJson,
@@ -32,6 +33,7 @@ import {
 import { LOCAL_BUNDLES_DIR, localBundleFileName } from '@crombolo/transfer'
 import { loadConfig } from './config.ts'
 import { extensionEventNameProblems } from './extension-event-names.ts'
+import { extensionPackageProblems } from './extension-shape.ts'
 import {
   type ProvenancePolicy,
   type ProvenanceResult,
@@ -198,7 +200,10 @@ export async function declaresAt(
       return 'site-package'
     if (!resolved || !version) return 'not-a-bundle'
     // Why it is not one, so its author knows what to change: a layout before 0.59 among them (story 320).
-    const problems = validateBundlePackage(version)
+    const problems = [
+      ...validateBundlePackage(version),
+      ...extensionShapeProblems((version.crombolo ?? {}) as Record<string, unknown>),
+    ]
     if (problems.length > 0) return { refused: problems }
     const dist = (version as { dist?: Dist }).dist
     const field = version.crombolo as {
@@ -257,6 +262,8 @@ export async function declaresIn(file: string): Promise<FileDeclaration | string
     const problems = validateBundlePackage(json)
     if (problems.length > 0 || typeof json.name !== 'string' || typeof json.version !== 'string')
       return `${file} is not an extension for this site, so it was not installed.`
+    const shape = extensionPackageProblems(root, json.crombolo as Record<string, unknown>)
+    if (shape.length > 0) return `${file} was not installed: ${shape.join('; ')}.`
     const field = json.crombolo as {
       id: string
       server?: string
@@ -480,6 +487,9 @@ function landedProblem(
   const events = extensionEventNameProblems(dir)
   if (events.length > 0)
     return `${name}@${read.bundle.version} was removed again: ${events.join('; ')}.`
+  const shape = extensionPackageProblems(dir, read.bundle.field)
+  if (shape.length > 0)
+    return `${name}@${read.bundle.version} was removed again: ${shape.join('; ')}.`
   return undefined
 }
 

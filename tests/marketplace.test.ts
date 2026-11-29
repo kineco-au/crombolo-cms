@@ -650,6 +650,30 @@ describe('a bundle that runs code on the server (story 194)', () => {
     expect(calls).toEqual([])
   })
 
+  test('one asking for content events, or public routes with no root, is refused by name (story 459)', async () => {
+    const calls: Call[] = []
+    const { market } = marketplace({
+      calls,
+      server: ['@acme/tasks'],
+      field: {
+        '@acme/tasks': {
+          permissions: {
+            'events.content': 'Hears of publishes',
+            'routes.public': 'Answers on the site',
+          },
+        },
+      },
+    })
+    const outcome = await market.install('@acme/tasks', undefined, {
+      isAdmin: true,
+      grant: ['events.content', 'routes.public'],
+    })
+    expect(outcome.ok).toBe(false)
+    expect(outcome.message).toContain('"events.content"')
+    expect(outcome.message).toContain('declares no "crombolo.root"')
+    expect(calls).toEqual([])
+  })
+
   test('a version that asks for more after the listing is removed again', async () => {
     const root = site()
     const calls: Call[] = []

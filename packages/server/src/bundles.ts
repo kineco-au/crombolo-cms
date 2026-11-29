@@ -102,6 +102,8 @@ import type { BundleIdentityProviders } from './identity-provider-overrides.ts'
 import { type JobInfo, type JobSchedule, jobProblems, type OwnerJobs } from './owner-jobs.ts'
 import type { DeclaredRoute } from './routes.ts'
 import type { BundleEvents } from './webhooks.ts'
+import { workspaceHeaderOf } from './workspace-header.ts'
+import { servingWorkspace } from './workspace-site-scope.ts'
 
 /** The segment every bundle's routes hang below, inside the plugin API. */
 export const BUNDLE_API_SEGMENT = 'bundle'
@@ -273,7 +275,12 @@ export interface BundleMember {
  * route's user, a signed-in member, or the public. Frozen.
  */
 export type BundleCaller =
-  | { readonly kind: 'backoffice'; readonly principal: Principal }
+  | {
+      readonly kind: 'backoffice'
+      readonly principal: Principal
+      /** The workspace the back office named on the request, which `api` works in (story 459). */
+      readonly workspace?: string
+    }
   | { readonly kind: 'member'; readonly member: BundleMember; readonly via: 'cookie' | 'token' }
   | { readonly kind: 'public' }
   /** A background job (story 187): nobody, treated as the public. */
@@ -1006,7 +1013,7 @@ export function createServerBundles(options: ServerBundlesOptions): ServerBundle
         : undefined
       : screen.view
     if (!handler) return new Response('Not Found', { status: 404 })
-    const caller: BundleCaller = Object.freeze({ kind: 'backoffice', principal })
+    const caller = backOfficeCaller(principal, request)
     const log = logs.get(bundle.id)
     try {
       const answer = await handler({
@@ -1033,14 +1040,20 @@ export function createServerBundles(options: ServerBundlesOptions): ServerBundle
     }
   }
 
-  /** A site route that answers as waiting while its bundle is off. */
+  /**
+   * A site route that answers as waiting while its bundle is off, and on a workspace's
+   * address takes no visitor's write (story 459): a preview never puts entries among real ones.
+   */
   const whileOn = (bundleId: string, route: SiteRoute): SiteRoute => {
     const isOn = options.isOn
-    if (!isOn) return route
     const handlers: SiteRoute['handlers'] = {}
     for (const [method, handler] of Object.entries(route.handlers))
       handlers[method as RouteMethod] = (request, context) =>
-        isOn(bundleId) ? handler(request, context) : disabledResponse(bundleId)
+        isOn && !isOn(bundleId)
+          ? disabledResponse(bundleId)
+          : !READS.has(method) && servingWorkspace()
+            ? previewRefusal()
+            : handler(request, context)
     return { ...route, handlers }
   }
 
@@ -1114,7 +1127,7 @@ export function createServerBundles(options: ServerBundlesOptions): ServerBundle
         const params = matchRoute(route.path, requested)
         if (!params) continue
         if (options.isOn && !options.isOn(bundle.id)) return disabledResponse(bundle.id)
-        const caller: BundleCaller = Object.freeze({ kind: 'backoffice', principal })
+        const caller = backOfficeCaller(principal, request)
         return invoke(
           { route: route as SiteRoute, owner: `the bundle ${bundle.id}` },
           request,
@@ -1132,6 +1145,25 @@ export function createServerBundles(options: ServerBundlesOptions): ServerBundle
 }
 
 const PUBLIC_CALLER: BundleCaller = Object.freeze({ kind: 'public' })
+
+const READS = new Set(['GET', 'HEAD', 'OPTIONS'])
+
+/** What a visitor's write to an extension answers on a workspace's address (story 459). */
+const previewRefusal = () =>
+  Response.json(
+    {
+      title: "This is a workspace's preview",
+      status: 409,
+      detail: 'What visitors send is taken on the site itself, never on a preview of a workspace.',
+    },
+    { status: 409, headers: { 'content-type': 'application/problem+json' } },
+  )
+
+/** A back-office caller, with the workspace its request names (story 459). */
+const backOfficeCaller = (principal: Principal, request: Request): BundleCaller => {
+  const workspace = workspaceHeaderOf(request)
+  return Object.freeze({ kind: 'backoffice', principal, ...(workspace ? { workspace } : {}) })
+}
 
 const SCREEN_ID = /^[a-z][a-z0-9-]{0,39}$/
 

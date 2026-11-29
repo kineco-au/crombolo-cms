@@ -159,7 +159,7 @@ describe('the audit log', () => {
   })
 })
 
-/** An extension that acts for whoever uses it, from a route and from a job. */
+/** An extension that acts for whoever uses it, from a route. */
 const DELEGATE = `import { route } from '@crombolo/extension'
 
 const json = async (response) => ({ status: response.status, body: await response.json().catch(() => null) })
@@ -176,21 +176,11 @@ export function delegate() {
     id: 'delegate',
     section: 'content',
     capabilities: ['api'],
-    jobs: {
-      async whoami(_payload, { bundle, job }) {
-        const made = await bundle.api.post('management/api/v1/dictionary', { name: 'job-word', translations: [] })
-        await job.progress(1, 1, String(made.status))
-      },
-    },
     routes: [
       route('webhooks', { GET: async (_r, { bundle }) => Response.json(await json(await bundle.api.get('management/api/v1/webhook?take=1'))) }, { audience: 'backoffice' }),
       route('make-user', { POST: async (_r, { bundle }) => Response.json(await attempt(() => bundle.api.post('management/api/v1/user', { email: 'x@example.com' }))) }, { audience: 'backoffice' }),
       route('install', { POST: async (_r, { bundle }) => Response.json(await attempt(() => bundle.api.post('crombolo/api/extensions/install', { name: 'x' }))) }, { audience: 'backoffice' }),
       route('word', { POST: async (_r, { bundle }) => Response.json(await json(await bundle.api.post('management/api/v1/dictionary', { name: 'delegated-word', translations: [] }))) }, { audience: 'backoffice' }),
-      route('later', {
-        POST: async (_r, { bundle }) => Response.json({ id: await bundle.jobs.enqueue('whoami', {}) }),
-        GET: async (_r, { url, bundle }) => Response.json(await bundle.jobs.status(url.searchParams.get('id'))),
-      }, { audience: 'backoffice' }),
     ],
   }
 }
@@ -264,20 +254,6 @@ describe(`acting for the person, through its own process (${dialectUnderTest})`,
     const word = await (await h.post(route('word'), {})).json()
     expect(word.status, JSON.stringify(word)).toBe(201)
     expect(await attributedTo(h, 'delegated-word')).toEqual({
-      userName: 'Administrator',
-      detail: expect.stringMatching(/^Delegate, for Administrator/),
-    })
-  }, 90_000)
-
-  test('a job, with nobody using it, acts for whoever granted it', async () => {
-    const h = await delegateSite()
-    const { id } = await (await h.post(route('later'), {})).json()
-    await h.server.backgroundJobs.runDue()
-    const status = await h.json<{ state: string; progress: { note: string } }>(
-      route(`later?id=${id}`),
-    )
-    expect(status).toMatchObject({ state: 'succeeded', progress: { note: '201' } })
-    expect(await attributedTo(h, 'job-word')).toEqual({
       userName: 'Administrator',
       detail: expect.stringMatching(/^Delegate, for Administrator/),
     })

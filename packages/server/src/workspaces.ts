@@ -44,6 +44,7 @@ import {
   WorkspaceRepository,
 } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
+import { vouchedWorkspaceOf } from './bundle-api.ts'
 import type { ChangeTransfer } from './change-transfer.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
 import { packChange } from './remote-changes.ts'
@@ -55,21 +56,13 @@ import {
   type WorkspaceChecks,
   type WorkspaceRendered,
 } from './workspace-checks.ts'
+import { OWN_WORKSPACE, WORKSPACE_HEADER, workspaceHeaderOf } from './workspace-header.ts'
 import { workspaceMarks } from './workspace-marks.ts'
 import type { WorkspaceSchema } from './workspace-schema.ts'
 
-export const WORKSPACE_HEADER = 'crombolo-workspace'
+export { WORKSPACE_HEADER, workspaceHeaderOf }
 
 const held = new AsyncLocalStorage<Workspace>()
-
-/**
- * The workspace a request's header names: undefined for none, and for `shared`, which is
- * the same as none (story 447).
- */
-export function workspaceHeaderOf(request: Request): string | undefined {
-  const named = request.headers.get(WORKSPACE_HEADER)?.trim()
-  return named && named.toLowerCase() !== SHARED_WORKSPACE_KEY ? named : undefined
-}
 
 /** The workspace the request being answered works in; undefined for Shared. */
 export const currentWorkspace = (): Workspace | undefined => held.getStore()
@@ -105,8 +98,7 @@ const WORKSPACE_READS = new Set([
 ])
 const POSTED_READS = new Set(['check', 'open'])
 
-/** The header's word for a person's own unnamed workspace (story 380). */
-export const OWN_WORKSPACE = 'mine'
+export { OWN_WORKSPACE }
 
 /**
  * What merges a person's own page at once, by what it does: a publish (story 380), and an
@@ -190,7 +182,10 @@ export function createWorkspaceScope(db: Db, settings: WorkspaceScopeOptions | (
       }
     } else found = principal && UUID.test(key) ? await workspaces.byKey(key) : undefined
     // Someone else's workspace answers as one that is not there, so none is revealed.
-    if (!found || !principal || !mayUse(found, principal))
+    // Story 459: an extension answering a visitor on this workspace's site reads it there.
+    const vouched =
+      request.method === 'GET' && found !== undefined && vouchedWorkspaceOf(request) === found.key
+    if (!found || !principal || !(vouched || mayUse(found, principal)))
       return problem(404, 'There is no such workspace.')
     if (found.state === 'merged')
       return problem(409, 'This workspace was merged', 'Open another to go on working.')

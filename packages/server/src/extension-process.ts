@@ -13,7 +13,13 @@
 import { AsyncResource } from 'node:async_hooks'
 import { mkdirSync, realpathSync } from 'node:fs'
 import { dirname, extname, join, sep } from 'node:path'
-import { BACKOFFICE_DIR, type BundlePackage, SERVER_DIR } from '@crombolo/backoffice-host/registry'
+import {
+  BACKOFFICE_DIR,
+  type BundlePackage,
+  HEADLESS_RETIRED,
+  SERVER_DIR,
+  underRoot,
+} from '@crombolo/backoffice-host/registry'
 import {
   CHUNK_BYTES,
   decode,
@@ -888,53 +894,6 @@ export function isolatedBundle(process: ExtensionProcess): ServerBundle {
         }
       : {}),
     ...(d.media ? { media: d.media as ServerBundle['media'] } : {}),
-    ...(d.events.length > 0
-      ? {
-          events: Object.fromEntries(
-            d.events.map((alias) => [
-              alias,
-              async (context: { signal?: AbortSignal }) =>
-                (
-                  await timed(
-                    process.activity,
-                    {
-                      extensionId: d.id,
-                      personKey: null,
-                      personName: null,
-                      kind: 'call',
-                      area: `event ${alias}`,
-                    },
-                    () => process.call('event', { name: alias }, context),
-                  )
-                ).value as never,
-            ]),
-          ),
-        }
-      : {}),
-    ...(d.jobs.length > 0
-      ? {
-          jobs: Object.fromEntries(
-            d.jobs.map((name) => [
-              name,
-              async (payload: unknown, context: unknown) =>
-                (
-                  await timed(
-                    process.activity,
-                    {
-                      extensionId: d.id,
-                      personKey: null,
-                      personName: null,
-                      kind: 'call',
-                      area: `job ${name}`,
-                    },
-                    () => process.call('job', { name }, { payload, context }, { timeoutMs: null }),
-                  )
-                ).value,
-            ]),
-          ),
-        }
-      : {}),
-    ...(d.schedules ? { schedules: d.schedules as ServerBundle['schedules'] } : {}),
     ...((d.screens ?? []).length > 0
       ? {
           screens: Object.fromEntries(
@@ -999,8 +958,26 @@ export function isolatedBundle(process: ExtensionProcess): ServerBundle {
 }
 
 /** Why a described extension cannot run apart from the CMS, if it cannot. */
-export function isolationProblems(description: ExtensionDescription): string[] {
+export function isolationProblems(description: ExtensionDescription, root?: string): string[] {
   const problems: string[] = []
+  // Story 459: nothing it does runs with nobody behind it.
+  const headless = [
+    ...(description.jobs.length > 0 ? [`jobs (${description.jobs.join(', ')})`] : []),
+    ...(hasSchedules(description.schedules) ? ['schedules'] : []),
+    ...(description.events.length > 0
+      ? [`content event handlers (${description.events.join(', ')})`]
+      : []),
+  ]
+  if (headless.length > 0)
+    problems.push(`it declares ${headless.join(', ')}, and ${HEADLESS_RETIRED}`)
+  const site = description.routes.filter((route) => route.options?.audience !== 'backoffice')
+  if (site.length > 0 && !root)
+    problems.push(
+      'it answers routes on the site and declares no "crombolo.root" for them to answer under',
+    )
+  for (const route of site)
+    if (root && !underRoot(root, route.path))
+      problems.push(`it answers ${route.path} on the site, which is outside its root, ${root}`)
   if (description.middleware)
     problems.push(
       "it offers middleware, which only the site's own code may: middleware runs on every request",
@@ -1009,3 +986,6 @@ export function isolationProblems(description: ExtensionDescription): string[] {
     problems.push('it adds form field types, which an extension cannot add until story 312')
   return problems
 }
+
+const hasSchedules = (schedules: unknown) =>
+  Array.isArray(schedules) ? schedules.length > 0 : Boolean(schedules)

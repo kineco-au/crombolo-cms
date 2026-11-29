@@ -3,7 +3,8 @@
  * was not granted. One test per threat the process answers
  * (docs/extension-threat-model.md, "What process isolation does"): secrets (T1),
  * the database (T2), outbound requests (T7), another extension's data (T11) and
- * a broken or hostile extension stopping the site (T14).
+ * a broken or hostile extension stopping the site (T14). Story 459: one declaring
+ * headless work is left off, saying so.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { chmodSync, writeFileSync } from 'node:fs'
@@ -49,12 +50,6 @@ export function probe() {
         up: (s) => s.createTable('note', { id: s.uuid().primaryKey(), text: s.text() }),
       },
     ]),
-    jobs: {
-      async note(payload, { bundle, job }) {
-        await bundle.database.insertInto('note').values({ id: crypto.randomUUID(), text: payload.text }).execute()
-        await job.progress(1, 1, 'written')
-      },
-    },
     routes: [
       route('env', { GET: answer(() => Deno.env.toObject()) }, { audience: 'backoffice' }),
       route('read', { GET: answer((_r, { url }) => Deno.readTextFileSync(url.searchParams.get('path'))) }, { audience: 'backoffice' }),
@@ -86,14 +81,6 @@ export function probe() {
         }),
       }, { audience: 'backoffice' }),
       route('theirs', { GET: answer((_r, { bundle }) => bundle.database.selectFrom('user').selectAll().execute()) }, { audience: 'backoffice' }),
-      route('later', {
-        POST: answer(async (_r, { bundle }) => bundle.jobs.enqueue('note', { text: 'from a job' })),
-        GET: answer(async (_r, { url, bundle }) => {
-          const job = await bundle.jobs.status(url.searchParams.get('id'))
-          const notes = (await bundle.database.selectFrom('note').select('text').execute()).map((row) => row.text)
-          return { state: job?.state, progress: job?.progress, notes }
-        }),
-      }, { audience: 'backoffice' }),
       route('attach', { GET: answer((_r, { url, bundle }) => raw(bundle.database, url.searchParams.get('sql'))) }, { audience: 'backoffice' }),
     ],
   }
@@ -230,20 +217,6 @@ describe('an extension in its own process', () => {
   }, 90_000)
 })
 
-describe('over the channel', () => {
-  test('a job runs in its process, with its progress and its tables', async () => {
-    const { h, get } = await probeSite()
-    const queued = await h.post(`${BACKOFFICE}/crombolo/api/bundle/probe/later`, {})
-    const { value: id } = (await queued.json()) as { value: string }
-    await h.server.backgroundJobs.runDue()
-    expect(((await get(`later?id=${id}`)).body as Attempt).value).toMatchObject({
-      state: 'succeeded',
-      progress: { done: 1, total: 1, note: 'written' },
-      notes: ['from a job'],
-    })
-  }, 60_000)
-})
-
 describe('an extension that cannot run apart from the CMS', () => {
   test('is left off, saying why, and the site starts without it', async () => {
     const dir = siteDeclaring('extension-isolation-off', {
@@ -259,12 +232,42 @@ describe('an extension that cannot run apart from the CMS', () => {
           'index.js': `export function chain() { return { id: 'chain', section: 'settings', capabilities: [], middleware: () => undefined } }\n`,
         },
       },
+      // Story 459: public routes with nowhere of their own to answer.
+      '@acme/rootless': {
+        json: {
+          exports: './index.js',
+          crombolo: {
+            id: 'rootless',
+            name: 'Rootless',
+            server: 'rootless',
+            permissions: { 'routes.public': 'Answers on the site' },
+          },
+        },
+        files: {
+          'index.js': `export function rootless() { return { id: 'rootless', section: 'settings', capabilities: [] } }\n`,
+        },
+      },
+      // Story 459: work with nobody behind it is refused by name.
+      '@acme/sweeper': {
+        json: {
+          exports: './index.js',
+          crombolo: { id: 'sweeper', name: 'Sweeper', server: 'sweeper' },
+        },
+        files: {
+          'index.js': `export function sweeper() { return { id: 'sweeper', section: 'settings', capabilities: [], jobs: { sweep() {} }, schedules: [{ job: 'sweep', cron: '0 * * * *' }], events: { 'Crombolo.ContentPublished': () => {} } } }\n`,
+        },
+      },
     })
     const h = await signedInServer({
       config: {
         siteDir: dir,
         componentsDir: join(dir, 'components'),
-        extensions: { bunny: { grant: [] }, chain: { grant: [] } },
+        extensions: {
+          bunny: { grant: [] },
+          chain: { grant: [] },
+          sweeper: { grant: [] },
+          rootless: { grant: ['routes.public'] },
+        },
       },
     })
     open.push(h)
@@ -276,6 +279,13 @@ describe('an extension that cannot run apart from the CMS', () => {
     const reason = (id: string) => listed.items.find((item) => item.id === id)?.couldNotStart
     expect(reason('bunny')).toContain('Bun is not defined')
     expect(reason('chain')).toContain('middleware')
+    expect(reason('sweeper')).toContain(
+      'it declares jobs (sweep), schedules, content event handlers (Crombolo.ContentPublished)',
+    )
+    expect(reason('sweeper')).toContain('no longer runs work with nobody behind it')
+    expect(reason('rootless')).toContain(
+      'it answers routes on the site ("routes.public") and declares no "crombolo.root"',
+    )
   }, 60_000)
 
   // The stand-in is a shell script, which Windows cannot run as a program.

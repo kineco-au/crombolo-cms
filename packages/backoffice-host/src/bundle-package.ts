@@ -86,6 +86,106 @@ export interface CromboloField {
    * screens its server half describes.
    */
   sections?: ExtensionSection[]
+  /**
+   * The place in the site it owns (story 459): its root page at `path`, of the content
+   * type `type`. Needed when it answers routes on the site or ships pages.
+   */
+  root?: ExtensionRoot
+}
+
+/** An extension's root: the path its root page answers, and that page's content type. */
+export interface ExtensionRoot {
+  path: string
+  type: string
+}
+
+/** A root path: one or more lowercase segments, never the site's own `/`. */
+export const ROOT_PATH = /^(?:\/[a-z0-9][a-z0-9-]{0,62}){1,8}$/
+
+const TYPE_ALIAS = /^[A-Za-z][A-Za-z0-9_]{0,99}$/
+
+/** Why a declared root is not one, if it is not. Pure. */
+export function rootShapeProblems(f: Record<string, unknown>): string[] {
+  if (f.root === undefined) return []
+  const root = f.root as Record<string, unknown> | null
+  if (!isPlainObject(root))
+    return [
+      '"crombolo.root" is the path it owns and its root page\'s type: { "path": "/shop", "type": "shopRoot" }',
+    ]
+  const problems: string[] = []
+  if (typeof root.path !== 'string' || !ROOT_PATH.test(root.path))
+    problems.push(
+      `"crombolo.root.path" is a path below the site's home, such as /shop or /docs/api: lowercase letters, digits and hyphens${typeof root.path === 'string' ? `, not ${JSON.stringify(root.path)}` : ''}`,
+    )
+  if (typeof root.type !== 'string' || !TYPE_ALIAS.test(root.type))
+    problems.push('"crombolo.root.type" is the alias of its root page\'s content type')
+  if (f.bundleType !== 'extension') problems.push('only an extension declares "crombolo.root"')
+  return problems
+}
+
+/** The parent path of a root: `/` for `/shop`, `/docs` for `/docs/api`. Pure. */
+export const rootParentPath = (path: string): string => path.slice(0, path.lastIndexOf('/')) || '/'
+
+/** The URL segment its root page answers on: the path's last. Pure. */
+export const rootSegment = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
+
+/** Whether a site path is its root's or below it. Pure. */
+export const underRoot = (root: string, path: string): boolean =>
+  path === root || path.startsWith(`${root}/`)
+
+/** Whether a package's payload carries pages: a document among its `nodes/`. */
+export function shipsPages(directory: string | undefined): boolean {
+  if (!directory) return false
+  const nodes = join(directory, 'nodes')
+  if (!isDirectory(nodes)) return false
+  for (const name of readdirSync(nodes)) {
+    if (!name.endsWith('.json')) continue
+    try {
+      const node = JSON.parse(readFileSync(join(nodes, name), 'utf8')) as { kind?: unknown }
+      if (node.kind === 'document') return true
+    } catch {}
+  }
+  return false
+}
+
+/** Why an extension's jobs, schedules and content event handlers are refused (story 459). */
+export const HEADLESS_RETIRED =
+  'an extension no longer runs work with nobody behind it: what it did belongs in the site\'s own code, or is a person\'s action on one of its screens (docs/extensions.md, "No headless work")'
+
+/** Why `events.content` is refused (story 459). */
+export const EVENTS_CONTENT_RETIRED =
+  'an extension no longer runs when pages change: what it did belongs in the site\'s own code, or is a person\'s action on one of its screens (docs/extensions.md, "No headless work")'
+
+/**
+ * What an extension's manifest asks for that this release does not run (story 459): content
+ * events, and public routes or pages with no root to put them under. Not part of what makes
+ * it a bundle, so one installed before is still found, and left off at start saying why.
+ * Pure but for reading `nodes/`.
+ */
+export function extensionShapeProblems(
+  field: { bundleType?: unknown; permissions?: unknown; root?: unknown; content?: unknown },
+  directory?: string,
+): string[] {
+  if (field.bundleType !== 'extension') return []
+  const problems: string[] = []
+  const permissions = field.permissions
+  const asks = (name: string) =>
+    Array.isArray(permissions)
+      ? permissions.includes(name)
+      : Boolean(permissions && typeof permissions === 'object' && name in permissions)
+  if (asks('events.content'))
+    problems.push(`it asks for "events.content", and ${EVENTS_CONTENT_RETIRED}`)
+  if (field.root === undefined) {
+    if (asks('routes.public'))
+      problems.push(
+        'it answers routes on the site ("routes.public") and declares no "crombolo.root": the path it owns, which its routes answer under, and its root page\'s type',
+      )
+    if (field.content === true && shipsPages(directory))
+      problems.push(
+        'it ships pages and declares no "crombolo.root": the path it owns, which its pages install under, and its root page\'s type',
+      )
+  }
+  return problems
 }
 
 /** A section an extension declares: its manifest alias, its address, and its places. */
@@ -523,6 +623,7 @@ export function validateBundlePackage(json: PackageJson, directory?: string): st
 
   problems.push(...screenEntryProblems(f, schema))
   problems.push(...sectionProblems(f))
+  problems.push(...rootShapeProblems(f))
 
   const hasExtensions = Array.isArray(f.extensions) && f.extensions.length > 0
   if (!hasExtensions && f.content === undefined && f.server === undefined)

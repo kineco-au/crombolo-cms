@@ -338,6 +338,7 @@ import { createTrustedSignersAdmin } from './trusted-signers-admin.ts'
 import { changeUrlOptions, urlSettingEditable } from './url-settings.ts'
 import type { JobsStatus } from './worker-watch.ts'
 import { inSchemaPlace, type SchemaPlace } from './workspace-schema-dir.ts'
+import { workspaceSiteScope } from './workspace-site-scope.ts'
 
 export { PREVIEW_COOKIE }
 
@@ -661,11 +662,6 @@ export async function createServer(
   } = core
   // Story 379: while a request is served from a workspace's site, the cache and the
   // renderer it reads are the workspace's; everything handed them follows.
-  const workspaceSiteScope = new AsyncLocalStorage<{
-    cache: PublishedCache
-    renderer: Renderer
-    workspace?: { id: number; key: string }
-  }>()
   const viaWorkspaceSite = <T extends object>(
     shared: T,
     pick: (site: { cache: PublishedCache; renderer: Renderer }) => T,
@@ -2582,6 +2578,22 @@ export async function createServer(
     // The remote protocol (story 107), where the backoffice is: it acts as a person.
     if (servesBackOffice) {
       const response = await remote.handle(request, url)
+      if (response) return response
+    }
+
+    // Story 459: an extension on a node that serves the site alone reads the site through
+    // `api` as anywhere; its changes to the site's content are made where the back office is.
+    if (!servesBackOffice && actingPrincipalOf(request)) {
+      if (request.method !== 'GET' && request.method !== 'HEAD')
+        return Response.json(
+          {
+            title: 'This node serves the site only',
+            status: 409,
+            detail: "An extension changes the site's content where the back office is served.",
+          },
+          { status: 409, headers: { 'content-type': 'application/problem+json' } },
+        )
+      const response = await serveBackOffice(request, url)
       if (response) return response
     }
 

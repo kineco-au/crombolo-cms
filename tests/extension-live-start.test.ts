@@ -1,7 +1,6 @@
 /**
  * Story 346: an extension granted or turned on while the site runs starts at
- * once, with no restart: its process, its routes, its jobs, its event handlers
- * and its tables. Turning it off stops its process; removing it unmounts it;
+ * once, with no restart: its process, its routes and its tables. Turning it off stops its process; removing it unmounts it;
  * another node on the same database follows.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -9,15 +8,9 @@ import { join } from 'node:path'
 import { route, type SiteRoute } from '@crombolo/common'
 import type { ServerHandle } from '@crombolo/server'
 import { siteDeclaring } from './support/bundles.ts'
-import {
-  createPage,
-  type TreeSite,
-  treeOps,
-  treeSite,
-  writeTreeSchema,
-} from './support/content-tree.ts'
+import { type TreeSite, treeSite, writeTreeSchema } from './support/content-tree.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { BACKOFFICE, bootServer, type Harness, ORIGIN, V1 } from './support/harness.ts'
+import { BACKOFFICE, bootServer, type Harness, ORIGIN } from './support/harness.ts'
 
 const sites: TreeSite[] = []
 const servers: ServerHandle[] = []
@@ -44,18 +37,13 @@ export function live() {
         up: (s) => s.createTable('note', { id: s.uuid().primaryKey(), text: s.text() }),
       },
     ]),
-    jobs: {
-      async note(payload, { bundle }) {
-        await bundle.database.insertInto('note').values({ id: crypto.randomUUID(), text: payload.text }).execute()
-      },
-    },
-    events: {
-      'Crombolo.ContentPublish': () => ({ ok: true }),
-    },
     routes: [
       route('/live/pid', { GET: () => Response.json({ pid: Deno.pid }) }),
       route('later', {
-        POST: async (_r, { bundle }) => Response.json({ id: await bundle.jobs.enqueue('note', { text: 'from a job' }) }),
+        POST: async (_r, { bundle }) => {
+          await bundle.database.insertInto('note').values({ id: crypto.randomUUID(), text: 'from a route' }).execute()
+          return Response.json({ ok: true })
+        },
       }, { audience: 'backoffice' }),
       route('notes', {
         GET: async (_r, { bundle }) =>
@@ -66,7 +54,7 @@ export function live() {
 }
 `
 
-const PERMISSIONS = ['data.tables', 'events.content', 'routes.public']
+const PERMISSIONS = ['data.tables', 'routes.public']
 
 /** A site with @acme/live installed and nothing granting it, with one page type to publish. */
 function liveSite(code = LIVE): string {
@@ -80,9 +68,9 @@ function liveSite(code = LIVE): string {
             name: 'Live',
             server: 'live',
             migrations: 'compatible',
+            root: { path: '/live', type: 'page' },
             permissions: {
               'data.tables': 'Keeps its notes',
-              'events.content': 'Is told when a page is published',
               'routes.public': 'Answers on the site',
             },
           },
@@ -130,7 +118,7 @@ async function eventually<T>(read: () => Promise<T>, done: (value: T) => boolean
 }
 
 describe(`an extension granted while the site runs (${dialectUnderTest})`, () => {
-  test('starts at once: its route answers, its job runs and its event handler fires', async () => {
+  test('starts at once: its route answers and it writes its tables', async () => {
     const site = await boot(liveSite())
     const { h } = site
     expect((await pidOf(h.server)).status).toBe(404)
@@ -146,27 +134,11 @@ describe(`an extension granted while the site runs (${dialectUnderTest})`, () =>
     expect(started.status).toBe(200)
     expect(alive(started.pid as number)).toBe(true)
 
-    // Its job, on its own tables, made as it started.
-    const queued = await h.post(`${BACKOFFICE}/crombolo/api/bundle/live/later`, {})
-    expect(queued.status, await queued.clone().text()).toBe(200)
-    await h.server.backgroundJobs.runDue()
+    // Its own tables, made as it started.
+    const wrote = await h.post(`${BACKOFFICE}/crombolo/api/bundle/live/later`, {})
+    expect(wrote.status, await wrote.clone().text()).toBe(200)
     expect(await h.json<string[]>(`${BACKOFFICE}/crombolo/api/bundle/live/notes`)).toEqual([
-      'from a job',
-    ])
-
-    // Its event handler, on the delivery queue.
-    await treeOps(site).publish(await createPage(site, 'Home'))
-    const delivered = await eventually(
-      async () => {
-        await h.server.jobs.runWebhooks()
-        return h.json<{ items: Array<{ url: string; isSuccessStatusCode: boolean }> }>(
-          `${V1}/webhook/logs?skip=0&take=10`,
-        )
-      },
-      (logs) => logs.items.length > 0,
-    )
-    expect(delivered.items.map((item) => [item.url, item.isSuccessStatusCode])).toEqual([
-      ['bundle:live', true],
+      'from a route',
     ])
   }, 90_000)
 

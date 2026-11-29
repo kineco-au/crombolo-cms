@@ -175,7 +175,9 @@ export const inWorkspace = (required, storage) => (request) => {
   requiredHere = required
   const path = new URL(request.url, globalThis.location?.href ?? 'http://localhost/').pathname
   const header = headerFor(currentWorkspace(storage), required)
-  if (header && path.includes('/management/api/') && !request.headers.has(WORKSPACE_HEADER))
+  // Story 459: an extension's routes write through the site as the person, in this workspace.
+  const toSite = path.includes('/management/api/') || path.includes('/crombolo/api/bundle/')
+  if (header && toSite && !request.headers.has(WORKSPACE_HEADER))
     request.headers.set(WORKSPACE_HEADER, header)
   const purpose = purposeFor(globalThis.location?.pathname)
   if (purpose && path.includes('/management/api/') && !request.headers.has(PURPOSE_HEADER))

@@ -812,6 +812,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       let typesChanged = false
       for (const file of change.files) {
         const now = (await store.files(workspace.id, file.path)).get(file.path) ?? null
+        // Story 459: here already as the change leaves it, it is held, whatever the change found.
+        if (now === file.after) continue
         const taken = options.schema()?.textNow && (await excused({ file: file.path }))
         if (now !== file.before && missing.length > 0 && !taken) moved(file.path)
         // Staged over a change before it here that left the file as this one found it, the

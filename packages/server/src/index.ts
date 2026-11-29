@@ -93,6 +93,7 @@ export {
 } from './extension-install.ts'
 export { denoArguments, netHosts, processReads } from './extension-process.ts'
 export { normaliseScreenResult, safeScreenHref, screenValues } from './extension-screens.ts'
+export { extensionPackageProblems, extensionSourceProblems } from './extension-shape.ts'
 export { extensionSqlProblem } from './extension-sql.ts'
 export * from './extensions-notice.ts'
 export * from './external-sign-in.ts'

@@ -137,6 +137,8 @@ import { redirectAfterUrlChange, type UrlChangeContext } from './url-settings.ts
 import { assertViewRuntime } from './view-runtime.ts'
 import { bundleEventProblems, createWebhookService } from './webhooks.ts'
 import { createWorkerWatch } from './worker-watch.ts'
+import { OWN_WORKSPACE } from './workspace-header.ts'
+import { servingWorkspace } from './workspace-site-scope.ts'
 
 /** What only the serving half of a node supplies; a worker leaves each out. */
 export interface CoreHooks {
@@ -277,9 +279,9 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   }
   setFormFieldTypes(formTypes.types, formTypes.renderers)
   let chains = tablesChains(config, config.bundles, bundlePackages)
-  // A `web` node reads the site's tables for its named queries, and nothing of a
-  // bundle's; a worker runs bundles' jobs, so it opens every owner's.
-  let opened = config.role === 'web' ? chains.filter((chain) => chain.id === SITE_OWNER) : chains
+  // Every node opens every owner's tables: a `web` node answers extensions' public routes
+  // and their writes to their own tables too (story 459). Only an owner migrates them.
+  let opened = chains
   let booted: Awaited<ReturnType<typeof bootstrapDatabase>>
   for (;;) {
     try {
@@ -304,7 +306,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       )
       config.bundles = config.bundles.filter((bundle) => bundle.id !== process.id)
       chains = tablesChains(config, config.bundles, bundlePackages)
-      opened = config.role === 'web' ? chains.filter((chain) => chain.id === SITE_OWNER) : chains
+      opened = chains
     }
   }
   const siteChains = chains.filter((chain) => chain.id === SITE_OWNER)
@@ -733,6 +735,17 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
           backOfficePath: config.backOfficePath,
           granted,
           dispatch: () => bundleDispatch,
+          // Story 459: the person's workspace, as the back office named it; their own where one is required.
+          workspace: () => {
+            if (caller.kind !== 'backoffice') {
+              const serving = servingWorkspace()
+              return serving ? { key: serving.key, vouched: true } : undefined
+            }
+            const key =
+              caller.workspace ??
+              (config.workspaces && config.workspacesRequired ? OWN_WORKSPACE : undefined)
+            return key ? { key } : undefined
+          },
           principal: async () => {
             const itself = extensionPrincipal(
               { id: bundle.id, name: pkg?.name ?? bundle.id },
@@ -829,7 +842,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     const kept = chains.find((chain) => chain.id === bundle.id)
     if (kept) return kept
     const [chain] = tablesChains({ ...config, database: undefined }, [bundle], [pkg])
-    if (!chain || config.role === 'web') return chain
+    if (!chain) return chain
     const pending = (await pendingTablesSteps(db, [chain]))[0]?.pending ?? []
     if (owns) {
       if (pending.length > 0 && !config.development)

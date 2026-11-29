@@ -9,6 +9,7 @@ import type { BundlePackage, ExtensionRegistry } from '@crombolo/backoffice-host
 import {
   createExtensionRegistry,
   type ExtensionSetting,
+  extensionShapeProblems,
   isUpperLevel,
   LEVEL_WORDS,
   levelOf,
@@ -299,7 +300,11 @@ export function createBundleAdmin(options: {
           (await marketplace.installed()).map(async (item) => {
             const pkg = find(item.packageName)
             if (!pkg) return item
-            const failed = options.failed?.().find((candidate) => candidate.id === pkg.id)
+            // Story 459: what it is left off for is known from its package, on any node.
+            const shape = extensionShapeProblems(pkg.field, pkg.directory)
+            const failed =
+              options.failed?.().find((candidate) => candidate.id === pkg.id) ??
+              (shape.length > 0 ? { reason: shape.join('; ') } : undefined)
             const run =
               pkg.bundleType === 'extension'
                 ? await new TransferRunRepository(db)

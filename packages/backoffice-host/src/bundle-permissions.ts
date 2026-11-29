@@ -78,6 +78,10 @@ export const USER_DELEGATE = 'user.delegate'
 export const USER_DELEGATE_DETAIL =
   'When nobody is using it, for a scheduled job or an event, it acts for whoever granted it instead. It may never install or grant extensions, or change users and groups, for anyone.'
 
+/** What the install says beside `data.tables` (story 459): every node writes its tables. */
+export const DATA_TABLES_DETAIL =
+  'Every node that serves the site writes its tables, so a site served by more than one node keeps them in Postgres.'
+
 /** Each area's read and write, which `user.delegate` already covers. */
 export const AREA_PERMISSIONS: readonly string[] = Object.keys(BUNDLE_PERMISSIONS).filter(
   (permission) => /^[a-zA-Z]+\.(read|write)$/.test(permission),
@@ -298,6 +302,7 @@ export function describePermissions(permissions: readonly (string | DeclaredPerm
       reason: declared.reason,
       ...(declared.origins ? { origins: declared.origins } : {}),
       ...(declared.permission === USER_DELEGATE ? { warning: USER_DELEGATE_DETAIL } : {}),
+      ...(declared.permission === 'data.tables' ? { warning: DATA_TABLES_DETAIL } : {}),
     }
   })
 }

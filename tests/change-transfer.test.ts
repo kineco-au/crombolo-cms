@@ -1596,3 +1596,151 @@ describe(`no merge loops (${dialectUnderTest}, story 458)`, () => {
     expect(await target.fieldValue(HOME, 'title')).toBe('Ours')
   }, 60_000)
 })
+
+const OFFERS = '6b2f1f0e-3c1d-4a8e-9f00-000000000459'
+const EXTRA = 'p { margin: 0; }\n'
+const EXTRA_V2 = 'p { margin: 0; }\nq { margin: 1px; }\n'
+
+/** What an install makes on a site: a page under its key and a stylesheet; in a workspace when named. */
+async function install(s: Site, workspace?: string) {
+  const headers = workspace ? { 'crombolo-workspace': workspace } : {}
+  await s.page(
+    'Offers',
+    { title: 'Offers', intro: 'Shipped' },
+    { key: OFFERS, parent: HOME, ...(workspace ? { workspace } : {}) },
+  )
+  const made = await s.send(
+    'POST',
+    `${V1}/stylesheet`,
+    { name: 'extra.css', parent: null, content: EXTRA },
+    headers,
+  )
+  expect(made.status, await made.clone().text()).toBe(201)
+}
+
+const extra = async (s: Site) => {
+  const found = await s.send('GET', `${V1}/stylesheet/${encodeURIComponent('/extra.css')}`)
+  return found.status === 200 ? ((await found.json()) as { content: string }).content : null
+}
+
+/** A change made on a source site: `before` in Shared, then `work` in a workspace, merged. */
+async function changeFrom(
+  before: (s: Site) => Promise<void>,
+  work: (s: Site, workspace: string) => Promise<void>,
+  accept: string[] = [],
+) {
+  const source = await site({ styles: STYLES })
+  await before(source)
+  const workspace = await source.opened('Extension')
+  await work(source, workspace.key)
+  await source.merge(workspace.key, accept)
+  const made = await newest(source)
+  await source.close()
+  return made
+}
+
+/** A change staged on a site: its status, its conflicts' texts and its workspace. */
+async function staging(s: Site, bundle: Bytes) {
+  const staged = await s.put(bundle, '?stage=true')
+  const body = (await staged.json()) as {
+    workspace: string
+    conflicts?: Array<{ says: string }>
+  }
+  return {
+    status: staged.status,
+    says: (body.conflicts ?? []).map((c) => c.says),
+    workspace: body.workspace,
+  }
+}
+
+describe(`an item already here as a change leaves it is held (${dialectUnderTest}, story 459)`, () => {
+  test('a page and a file the change makes, held here as it leaves them, stage with no conflict and merge', async () => {
+    const made = await changeFrom(
+      async () => {},
+      (s, w) => install(s, w),
+    )
+    const target = await site({ styles: STYLES })
+    await install(target)
+    const staged = await staging(target, made.bundle)
+    expect([staged.status, staged.says]).toEqual([200, []])
+    await target.merge(staged.workspace)
+    expect(await target.fieldValue(OFFERS, 'intro')).toBe('Shipped')
+    expect(await extra(target)).toBe(EXTRA)
+    expect(await target.held([made.key])).toEqual([made.key])
+  }, 60_000)
+
+  test('a change carrying an edit besides what is held applies the edit', async () => {
+    const made = await changeFrom(install, async (s, w) => {
+      await s.edit(OFFERS, { title: 'Offers v2', intro: 'Edited there' }, w)
+      const saved = await s.send(
+        'PUT',
+        `${V1}/stylesheet/${encodeURIComponent('/extra.css')}`,
+        { content: EXTRA_V2 },
+        { 'crombolo-workspace': w },
+      )
+      expect(saved.status, await saved.clone().text()).toBe(200)
+    })
+    const target = await site({ styles: STYLES })
+    await install(target)
+    await target.edit(OFFERS, { title: 'Offers v2' })
+    const saved = await target.send('PUT', `${V1}/stylesheet/${encodeURIComponent('/extra.css')}`, {
+      content: EXTRA_V2,
+    })
+    expect(saved.status).toBe(200)
+    const staged = await staging(target, made.bundle)
+    expect([staged.status, staged.says]).toEqual([200, []])
+    await target.merge(staged.workspace)
+    expect(await target.fieldValue(OFFERS, 'title')).toBe('Offers v2')
+    expect(await target.fieldValue(OFFERS, 'intro')).toBe('Edited there')
+    expect(await extra(target)).toBe(EXTRA_V2)
+  }, 60_000)
+
+  test('an edit to a field this site changed too still conflicts, and only there', async () => {
+    const made = await changeFrom(install, (s, w) =>
+      s.edit(OFFERS, { title: 'Offers v2', intro: 'Edited there' }, w),
+    )
+    const target = await site({ styles: STYLES })
+    await install(target)
+    await target.edit(OFFERS, { title: 'Offers v2', intro: 'Edited here' })
+    const staged = await staging(target, made.bundle)
+    expect(staged.status).toBe(409)
+    expect(staged.says.some((s) => s.includes('intro was changed here since'))).toBe(true)
+    expect(staged.says.some((s) => s.includes('title'))).toBe(false)
+  }, 60_000)
+
+  test('a delete of a page and a file already gone here is held', async () => {
+    const made = await changeFrom(
+      install,
+      async (s, w) => {
+        const binned = await s.send(
+          'PUT',
+          `${V1}/document/${OFFERS}/move-to-recycle-bin`,
+          {},
+          { 'crombolo-workspace': w },
+        )
+        expect(binned.status, await binned.clone().text()).toBe(200)
+        const deleted = await s.send(
+          'DELETE',
+          `${V1}/stylesheet/${encodeURIComponent('/extra.css')}`,
+          undefined,
+          { 'crombolo-workspace': w },
+        )
+        expect(deleted.status, await deleted.clone().text()).toBe(200)
+      },
+      ['page-deleted', 'file-removed'],
+    )
+    const target = await site({ styles: STYLES })
+    await install(target)
+    expect(
+      (await target.send('PUT', `${V1}/document/${OFFERS}/move-to-recycle-bin`, {})).status,
+    ).toBe(200)
+    expect(
+      (await target.send('DELETE', `${V1}/stylesheet/${encodeURIComponent('/extra.css')}`)).status,
+    ).toBe(200)
+    const staged = await staging(target, made.bundle)
+    expect([staged.status, staged.says]).toEqual([200, []])
+    await target.merge(staged.workspace)
+    expect(await extra(target)).toBe(null)
+    expect(await target.held([made.key])).toEqual([made.key])
+  }, 60_000)
+})

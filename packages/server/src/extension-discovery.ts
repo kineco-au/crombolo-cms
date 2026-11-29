@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import type { BundlePackage } from '@crombolo/backoffice-host'
 import {
   type ExtensionSetting,
+  extensionShapeProblems,
   INSTALLED_AS_DEPENDENCY,
   readSettings,
   USER_DELEGATE,
@@ -145,12 +146,16 @@ export async function startExtension(
   activity?: ActivityRecorder,
 ): Promise<ExtensionStart> {
   // Story 326: an extension runs from a root of its own, never as a dependency of the site.
+  // Story 459: headless work, and public routes or pages with nowhere of their own to be.
+  const shape = extensionShapeProblems(pkg.field, pkg.directory)
   const refused =
     pkg.linked && Bun.env.NODE_ENV === 'production'
       ? LINKED_IN_PRODUCTION
       : pkg.dependency
         ? INSTALLED_AS_DEPENDENCY
-        : undefined
+        : shape.length > 0
+          ? shape.join('; ')
+          : undefined
   if (refused) {
     log.error('{package} is not started: {reason}', { package: pkg.packageName, reason: refused })
     return { status: 'failed', reason: refused }
@@ -179,7 +184,7 @@ export async function startExtension(
   })
   try {
     const description = await process.start()
-    const problems = isolationProblems(description)
+    const problems = isolationProblems(description, pkg.field.root?.path)
     if (description.id !== pkg.id)
       problems.push(`it calls itself "${description.id}", where its package.json says "${pkg.id}"`)
     if (problems.length > 0) throw new Error(`It cannot run: ${problems.join('; ')}.`)

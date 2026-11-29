@@ -20,6 +20,7 @@ import {
 } from '@crombolo/core'
 import { sanitiseHtml } from '@crombolo/render'
 import { type ActivityPerson, type ActivityRecorder, timed } from './extension-activity.ts'
+import { WORKSPACE_HEADER } from './workspace-header.ts'
 
 /** A permission's reach: the paths, under the back office, its methods may call. */
 interface Reach {
@@ -234,6 +235,19 @@ export function actingPrincipalOf(request: Request): Principal | undefined {
   return secret === SECRET && call ? acting.get(call) : undefined
 }
 
+const vouched = new Map<string, string>()
+
+/**
+ * The workspace an in-process request from an extension may read because the host vouched
+ * for it (story 459): the one whose site the visitor it answers is on. Undefined otherwise.
+ */
+export function vouchedWorkspaceOf(request: Request): string | undefined {
+  const value = request.headers.get(ACTING_HEADER)
+  if (!value) return undefined
+  const [secret, call] = value.split('.')
+  return secret === SECRET && call ? vouched.get(call) : undefined
+}
+
 const calling = new AsyncLocalStorage<{ id: string; name: string }>()
 
 /** The extension whose call to `api` is being answered, while it is. */
@@ -278,6 +292,12 @@ export function createBundleApi(options: {
   backOfficePath: string
   granted: () => readonly string[]
   principal: () => Promise<Principal | undefined>
+  /**
+   * The workspace each call works in (story 459): the back office's, held to the person's
+   * rules by the API; or the one whose site a visitor is on, which the host vouches for and
+   * the API then lets it read.
+   */
+  workspace?: () => { key: string; vouched?: boolean } | undefined
   dispatch: () => ((request: Request) => Promise<Response>) | undefined
 }): BundleApi {
   const base = options.backOfficePath.replace(/\/+$/, '')
@@ -314,17 +334,20 @@ export function createBundleApi(options: {
     const principal = await options.principal()
     if (!principal) throw new ApiRefusedError(`${options.bundleId} has no one to act as.`)
     const call = crypto.randomUUID()
+    const workspace = options.workspace?.()
     // Story 435: rich text it writes carries no script, as its components do not (330).
     const cleaned = verb === 'GET' || verb === 'DELETE' ? undefined : cleanMarkup(body)
     const sent = new Request(`${options.origin}${base}/${clean}`, {
       method: verb,
       headers: {
         [ACTING_HEADER]: `${SECRET}.${call}`,
+        ...(workspace ? { [WORKSPACE_HEADER]: workspace.key } : {}),
         ...(body === undefined ? {} : { 'content-type': 'application/json' }),
       },
       body: body === undefined ? undefined : JSON.stringify(cleaned?.body ?? body),
     })
     acting.set(call, principal)
+    if (workspace?.vouched) vouched.set(call, workspace.key)
     try {
       const answered = await timed(options.activity?.recorder, event, () =>
         calling.run({ id: options.bundleId, name: options.bundleName ?? options.bundleId }, () =>
@@ -342,6 +365,7 @@ export function createBundleApi(options: {
       })
     } finally {
       acting.delete(call)
+      vouched.delete(call)
     }
   }
   return {

@@ -2,7 +2,7 @@
  * The extension's end of the channel (story 311), run under Deno. The CMS
  * builds an entry that imports the extension and calls `run` with it: this
  * builds the extension from its factory, describes it to the CMS, then answers
- * routes, events, jobs, workflows and backfills as the CMS sends them.
+ * routes, screens, components, workflows and backfills as the CMS sends them.
  *
  * Everything the extension does to the site goes back over the channel: each
  * capability is a function the CMS lent for this one call, and its tables are a
@@ -63,6 +63,7 @@ export interface ExtensionDescription {
     }[]
   }
   media?: unknown
+  /** Named only so the CMS can refuse them (story 459): an extension runs no headless work. */
   events: string[]
   jobs: string[]
   schedules?: unknown
@@ -380,10 +381,6 @@ export async function run(module: Record<string, unknown>, exportName: string): 
         context.site = noSite
         return handler(requestFor(id, frame.request as never), context)
       }
-      case 'event':
-        return bundle.events[frame.name as string](context)
-      case 'job':
-        return bundle.jobs[frame.name as string](context.payload, context.context)
       case 'workflow': {
         const workflow = (bundle.forms?.workflows ?? []).find(
           (candidate: { type: string }) => candidate.type === frame.name,

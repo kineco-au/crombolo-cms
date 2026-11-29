@@ -149,6 +149,7 @@ import {
   WORKSPACE_HEADER,
   whoSees,
   workspaceFacts,
+  workspaceHeaders,
   workspaceRows,
 } from '../packages/backoffice-host/plugin/workspace-client.js'
 
@@ -181,6 +182,15 @@ describe('the switch, in the browser', () => {
         storage,
       )(new Request('http://local/umbraco/crombolo/api/x')).headers.has(WORKSPACE_HEADER),
     ).toBe(false)
+    // Story 459: an extension's routes and screens write as the person, in the tab's workspace.
+    for (const path of ['bundle/shop/make', 'bundle/shop/_screen/orders'])
+      expect(
+        inWorkspace(
+          false,
+          storage,
+        )(new Request(`http://local/umbraco/crombolo/api/${path}`)).headers.get(WORKSPACE_HEADER),
+      ).toBe('abc')
+    expect(workspaceHeaders(storage)).toEqual({ [WORKSPACE_HEADER]: 'abc' })
     chooseWorkspace(null, storage)
     expect(headerFor(null, false)).toBeUndefined()
     expect(headerFor(null, true)).toBe('mine')
