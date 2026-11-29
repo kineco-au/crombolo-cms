@@ -26,10 +26,10 @@ section shows a generic error, or nothing, with no word of why or where.
 
 Decided in planning (2026-11-29):
 
-- **Visitors too.** The public site's sign-in, registration and profile actions, which `444`
-  also sends to the source, answer 503 with "Signing in isn't available right now. Try again
-  shortly." in place of a server error; a visitor already signed in keeps their session, which
-  is checked here.
+- **Visitors are unaffected** (reworded 2026-11-29, the user's call): planning took the public
+  site's sign-in, registration and profile actions to go to the source, but `444` turns them
+  off on such a site (404, "Members are kept at ⟨site⟩"), and they never call it. They stay
+  off, answering at once whether or not the source answers; no visitor is signed in here.
 - **The health check reports it, and stays 200** (settled 2026-11-29, below): the `members`
   entry says `degraded`, and since when, while the source doesn't answer. The entry comes from
   the last real member call and a probe at most every 30 seconds, so `/health` never waits on
@@ -53,8 +53,8 @@ stricter rule can read the entry.
       within the timeout.
 - [x] The Members and Member groups sections and the member editor show the message and Try
       again, and recover when the source answers.
-- [x] Visitor sign-in, registration and profile actions answer 503 with the message; a signed-in
-      visitor's session keeps working.
+- [x] Visitor sign-in, registration and profile routes still answer `444`'s 404 at once while the
+      source is down or hangs, and never call it.
 - [x] `/health`'s `members` entry says `degraded`, and since when, while the source is down,
       and answering once it is; `/health` answers 200 throughout and never waits on the source.
 - [x] Tests on both dialects, with a source that refuses and one that hangs; a browser
@@ -69,8 +69,8 @@ stricter rule can read the entry.
    `config.ts`.
 2. **The API:** the member and member group operations (`member-admin.ts` and the Management
    API handlers it serves) answer 503 with the problem naming the address.
-3. **Visitors:** `site-members-remote.ts`'s sign-in, registration and profile paths answer 503
-   with the visitor's message.
+3. **Visitors:** nothing to change (`444`'s `memberAuthOff`); a test holds that the routes answer
+   at once with the source hanging.
 4. **The back office:** the Members and Member groups sections and the member editor show the
    message and Try again in place of the list or form (the plugin, re-registered views; no
    patching).
