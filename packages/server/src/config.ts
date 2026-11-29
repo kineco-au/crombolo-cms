@@ -884,6 +884,11 @@ export interface CromboloConfig {
      */
     client?: { id: string; secret: string }
     /**
+     * Story 461: how long, in milliseconds, a call to the `source` site may take before
+     * it counts as not answering. 5000 by default.
+     */
+    timeoutMs?: number
+    /**
      * Story 444: on the site that holds the members, the service accounts whose
      * `Crombolo-Acting-For` header names who acted, in the audit. `CROMBOLO_MEMBERS_ACTORS_FROM`.
      */
@@ -1749,6 +1754,11 @@ function membersElsewhere(members: CromboloConfig['members']): CromboloConfig['m
   if (!id || !secret)
     throw new Error(
       `members.source is ${source}, but no service account there is named: set members.client, or CROMBOLO_MEMBERS_CLIENT_ID and CROMBOLO_MEMBERS_CLIENT_SECRET.`,
+    )
+  const timeoutMs = members?.timeoutMs
+  if (timeoutMs !== undefined && !(Number.isSafeInteger(timeoutMs) && timeoutMs >= 1))
+    throw new Error(
+      `members.timeoutMs is ${String(timeoutMs)}: it is a whole number of milliseconds, at least 1.`,
     )
   return { ...next, source: source.replace(/\/+$/, ''), client: { id, secret } }
 }

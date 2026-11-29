@@ -2131,6 +2131,9 @@ export async function createServer(
       ...(config.role === 'web' ? {} : { jobs: core.workerWatch.status() }),
       // Reported, never drained on: one workspace failing is its owner's to fix.
       workspaces: { failing: failingWorkspaces },
+      // Story 461: reported, never drained on: a site whose members another holds runs
+      // on its own otherwise, and draining it would make that site's outage this one's.
+      ...(membersSource ? { members: membersSource.health() } : {}),
     }
   }
 

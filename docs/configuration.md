@@ -637,9 +637,18 @@ no path, or a source with no client, refuses to boot, saying which.
 - **`site().members`** reads and writes the serving site's members through the same
   account. A job needs no `members.actAs`: it acts through the account, and is named in
   that site's audit by what it is (`job imports.nightly`).
-- **While the serving site isn't answering,** the Management API answers 503, "Members are
-  kept at <site>, which isn't answering.", and nothing is written here. The Members section
-  says so, with Try again (`<backoffice>/crombolo/api/members-source`).
+- **While the serving site isn't answering** (story 461): it refuses the connection, fails
+  (a 5xx) or takes longer than `members.timeoutMs` (5000 by default, a whole number of
+  milliseconds; anything else refuses to boot), every member and member group operation of
+  the Management API, read or write, answers 503, "Members are kept at <site>, which isn't
+  answering.", and nothing is written or queued here. The few that never ask it answer as
+  before: checking a new member's form, a member's ancestors (none) and this site's own
+  references to a member. The Members and Member groups lists and a member's editor show
+  that line and Try again in place of the list or form, and come back once it answers
+  (`<backoffice>/crombolo/api/members-source`). Visitors are unaffected: sign-in,
+  registration and the rest answer 404 here at any time, as above. `/health` reports it
+  and stays 200: see docs/operations.md, "`/health` on a site whose members another site
+  holds".
 
 **Who acted.** Each write carries `Crombolo-Acting-For: <id>|<name>`, each part
 URI-encoded: the back-office user, or the site's code or job that wrote. The serving site

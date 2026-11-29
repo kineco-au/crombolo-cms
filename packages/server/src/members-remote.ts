@@ -84,6 +84,16 @@ export class MembersSourceError extends Error {
   }
 }
 
+/**
+ * Story 461: the other site didn't answer, timed out or failed: every member and member
+ * group operation answers 503 naming its address.
+ */
+export class MembersSourceDown extends MembersSourceError {
+  constructor(readonly address: string) {
+    super('unreachable', notAnswering(address))
+  }
+}
+
 /** What the Members section says while the other site isn't answering. Pure. */
 export const notAnswering = (source: string) =>
   `Members are kept at ${source}, which isn't answering.`
@@ -109,9 +119,19 @@ export interface CallOptions {
   actingFor?: ActingFor
 }
 
+/** Story 461: when the other site last answered, and since when it hasn't; epoch ms. */
+export interface Reachability {
+  lastAnswered?: number
+  downSince?: number
+  /** When the last call, answered or not, ended. */
+  lastHeard?: number
+}
+
 export interface MembersClient {
   /** The other site's address, as configured. */
   readonly source: string
+  /** Story 461: what the calls made so far say of the other site. */
+  reachability(): Reachability
   /** One Management API operation; throws `MembersSourceError` when the site doesn't answer. */
   call(operationId: OperationId, options?: CallOptions): Promise<Response>
   /**
@@ -132,6 +152,8 @@ export interface MembersClientOptions {
 const MANAGEMENT = '/umbraco/management/api/v1'
 /** The other site's own routes, at the default back-office path. */
 const PLUGIN_API = `${DEFAULT_BACKOFFICE_PATH}/crombolo/api`
+/** Story 461: how long a call to the other site may take, unless `members.timeoutMs` says. */
+export const MEMBERS_TIMEOUT_MS = 5000
 /** A token is given up this long before it expires, so a request never carries a dead one. */
 const MARGIN_MS = 30_000
 
@@ -167,18 +189,28 @@ export function createMembersClient(options: MembersClientOptions): MembersClien
   const source = options.source.replace(/\/+$/, '')
   const send = options.fetch ?? fetch
   const now = options.now ?? Date.now
-  const timeoutMs = options.timeoutMs ?? 10_000
+  const timeoutMs = options.timeoutMs ?? MEMBERS_TIMEOUT_MS
   let held: { token: string; until: number } | undefined
   let asking: Promise<string> | undefined
+  const heard: Reachability = {}
+
+  const down = (): never => {
+    heard.lastHeard = now()
+    heard.downSince ??= heard.lastHeard
+    throw new MembersSourceDown(source)
+  }
 
   const reach = async (url: string, init: RequestInit): Promise<Response> => {
     let response: Response
     try {
       response = await send(url, { ...init, signal: AbortSignal.timeout(timeoutMs) })
     } catch {
-      throw new MembersSourceError('unreachable', notAnswering(source))
+      return down()
     }
-    if (response.status >= 500) throw new MembersSourceError('unreachable', notAnswering(source))
+    if (response.status >= 500) return down()
+    heard.lastHeard = now()
+    heard.lastAnswered = heard.lastHeard
+    heard.downSince = undefined
     return response
   }
 
@@ -261,6 +293,7 @@ export function createMembersClient(options: MembersClientOptions): MembersClien
 
   return {
     source,
+    reachability: () => ({ ...heard }),
     call(operationId, call = {}) {
       const operation = operationOf(operationId)
       return authorised(urlOf(operation, call), operation.method.toUpperCase(), call)
@@ -628,6 +661,30 @@ export function rulesFollowRenames(
 }
 
 const GROUPS_FOR_MS = 60_000
+/** Story 461: `/health` asks the other site itself no more often than this. */
+export const MEMBERS_PROBE_MS = 30_000
+
+/**
+ * Story 461: `/health`'s `members` entry. `degraded` while the other site isn't
+ * answering, and since when; `unknown` before anything has asked it.
+ */
+export interface MembersSourceHealth {
+  status: 'answering' | 'degraded' | 'unknown'
+  since: string | null
+  lastAnswered: string | null
+}
+
+/** The entry for what the calls so far say. Pure. */
+export function membersHealthOf(heard: Reachability): MembersSourceHealth {
+  const at = (ms: number | undefined) => (ms === undefined ? null : new Date(ms).toISOString())
+  const status =
+    heard.downSince !== undefined
+      ? 'degraded'
+      : heard.lastAnswered !== undefined
+        ? 'answering'
+        : 'unknown'
+  return { status, since: at(heard.downSince), lastAnswered: at(heard.lastAnswered) }
+}
 
 /** Everything this site keeps of the other site: the client, and its groups for a minute. */
 export interface MembersSource {
@@ -640,6 +697,11 @@ export interface MembersSource {
   forgetGroups(): void
   /** Whether the other site answers this site's account now. */
   answering(): Promise<{ ok: true } | { ok: false; message: string }>
+  /**
+   * Story 461: `/health`'s entry, from the last call made, never waiting on the other
+   * site: when nothing has been heard for `MEMBERS_PROBE_MS`, a probe starts behind it.
+   */
+  health(): MembersSourceHealth
 }
 
 export function createMembersSource(
@@ -648,6 +710,7 @@ export function createMembersSource(
 ): MembersSource {
   const now = options.now ?? Date.now
   let kept: { groups: NamedGroup[]; until: number } | undefined
+  let probing: Promise<unknown> | undefined
   const members = remoteMembers(client)
   const all = async (): Promise<NamedGroup[]> => {
     const found: NamedGroup[] = []
@@ -660,10 +723,37 @@ export function createMembersSource(
     }
     return found.sort((a, b) => a.name.localeCompare(b.name))
   }
+  const answering = async (): Promise<{ ok: true } | { ok: false; message: string }> => {
+    try {
+      const response = await client.call('GetMemberGroup', { query: { skip: 0, take: 1 } })
+      if (response.ok) return { ok: true }
+      return {
+        ok: false,
+        message: await sentenceOf(response, 'The site that holds the members refused that.'),
+      }
+    } catch (error) {
+      if (error instanceof MembersSourceError) return { ok: false, message: error.message }
+      throw error
+    }
+  }
   return {
     source: client.source,
     client,
     members,
+    answering,
+    health() {
+      const heard = client.reachability()
+      if (
+        !probing &&
+        (heard.lastHeard === undefined || now() - heard.lastHeard >= MEMBERS_PROBE_MS)
+      )
+        probing = answering()
+          .catch(() => undefined)
+          .finally(() => {
+            probing = undefined
+          })
+      return membersHealthOf(heard)
+    },
     async groups() {
       if (kept && kept.until > now()) return kept.groups
       const groups = await all()
@@ -672,19 +762,6 @@ export function createMembersSource(
     },
     forgetGroups() {
       kept = undefined
-    },
-    async answering() {
-      try {
-        const response = await client.call('GetMemberGroup', { query: { skip: 0, take: 1 } })
-        if (response.ok) return { ok: true }
-        return {
-          ok: false,
-          message: await sentenceOf(response, 'The site that holds the members refused that.'),
-        }
-      } catch (error) {
-        if (error instanceof MembersSourceError) return { ok: false, message: error.message }
-        throw error
-      }
     },
   }
 }
@@ -697,7 +774,14 @@ export function membersSourceFor(
   const source = config.members?.source
   const client = config.members?.client
   if (!source || !client) return undefined
-  return createMembersSource(createMembersClient({ source, client, fetch: options.fetch }))
+  return createMembersSource(
+    createMembersClient({
+      source,
+      client,
+      fetch: options.fetch,
+      timeoutMs: config.members?.timeoutMs,
+    }),
+  )
 }
 
 /** The sentence a path this site no longer serves for members gives. Pure. */

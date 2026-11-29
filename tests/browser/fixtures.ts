@@ -30,6 +30,14 @@ export const MEMBERS_CONTENT_SITE = {
 export const CONTENT_SITE_URL = `http://127.0.0.1:${Number(process.env.CROMBOLO_BROWSER_PORT ?? 3210) + 1}`
 
 /**
+ * Story 461: the content site reaches the suite's server for its members through a
+ * front `serve.ts` runs here; POST `down` or `up` to this path on it to make it fail or
+ * answer again.
+ */
+export const MEMBERS_SOURCE_URL = `http://localhost:${Number(process.env.CROMBOLO_BROWSER_PORT ?? 3210) + 5}`
+export const MEMBERS_SOURCE_SWITCH = '/__browser-suite/members-source'
+
+/**
  * Story 446: a third site `serve.ts` boots, open only to its back-office users. On
  * 127.0.0.1 beside the content site, its cookies kept apart by its own site name.
  */

@@ -39,6 +39,7 @@ import {
   EXTENSION_SITE_NAME,
   MEMBER_DIRECTORY,
   MEMBERS_CONTENT_SITE,
+  MEMBERS_SOURCE_SWITCH,
 } from './fixtures.ts'
 
 const repo = join(import.meta.dir, '../..')
@@ -486,6 +487,23 @@ await seedBlockProblem(server.db, server.schema.nodeState)
 Bun.serve(server.serveOptions)
 console.log(`browser suite server on http://localhost:${port} (site ${root})`)
 
+// Story 461: the content site reaches the suite's server through this, which
+// members-elsewhere.browser.ts makes fail and answer again (`MEMBERS_SOURCE_SWITCH`).
+const membersFront = { down: false }
+Bun.serve({
+  port: port + 5,
+  hostname: 'localhost',
+  async fetch(request) {
+    const url = new URL(request.url)
+    if (url.pathname === MEMBERS_SOURCE_SWITCH && request.method === 'POST') {
+      membersFront.down = (await request.text()) === 'down'
+      return new Response(null, { status: 204 })
+    }
+    if (membersFront.down) return new Response('Service Unavailable', { status: 503 })
+    return fetch(new Request(`http://localhost:${port}${url.pathname}${url.search}`, request))
+  },
+})
+
 // Story 444: a second site, content made here and members held by the suite's server.
 const contentRoot = mkdtempSync(join(repo, 'output', 'browser-site-'))
 cpSync(join(repo, 'apps/site/schema'), join(contentRoot, 'schema'), { recursive: true })
@@ -502,7 +520,7 @@ const contentSite = await createServer(
       adminPassword: BROWSER_ADMIN.password,
       development: true,
       immutableAssets: true,
-      members: { source: `http://localhost:${port}`, client: MEMBERS_CONTENT_SITE },
+      members: { source: `http://localhost:${port + 5}`, client: MEMBERS_CONTENT_SITE },
     },
     contentRoot,
   ),

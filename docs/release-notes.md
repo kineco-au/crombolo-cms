@@ -66,6 +66,15 @@ point at `docs/stories/`.
   `schema: { before, after }`, the schema state as the import began and left it, so a host
   restarts the nodes still serving the old schema only when the two differ (story 453).
 
+**Members**
+
+- **Members held by another site say when that site can't be reached** (story 461): every
+  member and member group operation answers 503 naming its address, within
+  `members.timeoutMs` (5000 by default); the Members and Member groups lists and a
+  member's editor show that line with Try again in place of the list or form, and come
+  back once it answers. `/health` has a `members` entry, `degraded` and since when while
+  it isn't answering, and stays 200 for it; it never waits on that site.
+
 **Sites and templates**
 
 - **The headless Harbourstone demos are styled with Tailwind too:** the Next.js and
@@ -128,6 +137,10 @@ point at `docs/stories/`.
   published.
 - **With more than one node, an extension with tables needs Postgres** (story 459): every
   node now opens them.
+- **Members held by another site** (story 461): a call to the site in `members.source`
+  now gives up after 5 seconds, not 10; set `members.timeoutMs` for another limit.
+  `/health` gains a `members` entry on such a site, and still answers 200 while that site
+  is down: drain on the entry only if that is wanted.
 
 ### Migrations
 

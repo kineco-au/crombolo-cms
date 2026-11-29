@@ -23,10 +23,17 @@ import {
 import {
   actingForValue,
   createMembersClient,
+  createMembersSource,
   createRemoteSiteMembers,
   exportSite,
   loadConfig,
+  MEMBERS_PROBE_MS,
+  MEMBERS_TIMEOUT_MS,
+  MembersSourceDown,
+  type MembersSourceHealth,
   memberBody,
+  membersHealthOf,
+  membersKeptAt,
   membersSourceFor,
   notAnswering,
   readActingFor,
@@ -34,9 +41,18 @@ import {
   withSiteWrites,
 } from '@crombolo/server'
 import {
+  AWAY_VIEWS,
+  applyMembersSource,
+  awayRoute,
+  checkSource,
   keptAtLine,
+  MEMBER_AWAY,
+  NEEDS_SOURCE,
   notAnsweringLine,
   renameWarning,
+  SOURCE_CONDITION,
+  shownFor,
+  sourceState,
 } from '../packages/backoffice-host/plugin/members-source.js'
 import { dialectUnderTest } from './support/db.ts'
 import {
@@ -101,7 +117,12 @@ interface Options {
   /** Whether the holding site trusts the content site's account to say who acted. */
   trusted?: boolean
   managedBy?: string[]
+  /** Story 461: the content site's `members.timeoutMs`. */
+  timeoutMs?: number
 }
+
+/** Story 461: what the address the content site calls does: pass to the holding site, hang or fail. */
+type FrontMode = 'up' | 'hang' | 'fail'
 
 async function sites(options: Options = {}) {
   const holding = await signedInServer({
@@ -123,7 +144,21 @@ async function sites(options: Options = {}) {
     fetch: (request) => holding.server.fetch(request),
   })
   served.push(server)
-  const source = `http://127.0.0.1:${server.port}`
+  // Story 461: the content site calls the holding site through this, which can be made
+  // to hang or fail and then answer again at the same address.
+  const front = { mode: 'up' as FrontMode, asked: 0 }
+  const frontServer = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    fetch: (request) => {
+      front.asked += 1
+      if (front.mode === 'hang') return new Promise<Response>(() => {})
+      if (front.mode === 'fail') return new Response('Service Unavailable', { status: 503 })
+      return holding.server.fetch(request)
+    },
+  })
+  served.push(frontServer)
+  const source = `http://127.0.0.1:${frontServer.port}`
 
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'members-elsewhere-'))
@@ -142,7 +177,11 @@ async function sites(options: Options = {}) {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
       mediaDir: join(root, 'media'),
-      members: { source, client: CLIENT },
+      members: {
+        source,
+        client: CLIENT,
+        ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}),
+      },
     },
   })
   open.push(content)
@@ -202,7 +241,8 @@ async function sites(options: Options = {}) {
   return {
     holding,
     content,
-    server,
+    server: frontServer,
+    front,
     source,
     register,
     made,
@@ -653,6 +693,345 @@ describe(`members held by another site (${dialectUnderTest})`, () => {
     expect((await client.call('GetMemberGroup', { query: { skip: 0, take: 1 } })).ok).toBe(true)
     expect(asked).toBe(2)
   }, 30_000)
+})
+
+/** Story 461: every member and member group operation of the Management API, as the content site is asked it. */
+const memberOperations = (member: string, group: string) =>
+  [
+    ['GET', `${V1}/filter/member?skip=0&take=10`],
+    ['GET', `${V1}/item/member?id=${member}`],
+    ['GET', `${V1}/item/member/search?query=ada&skip=0&take=10`],
+    ['POST', `${V1}/member`, memberBodyFor('ada')],
+    ['GET', `${V1}/member/${member}`],
+    ['PUT', `${V1}/member/${member}`, savedAs(memberBodyFor('ada') as unknown as MemberResponse)],
+    ['DELETE', `${V1}/member/${member}`],
+    [
+      'PUT',
+      `${V1}/member/${member}/validate`,
+      savedAs(memberBodyFor('ada') as unknown as MemberResponse),
+    ],
+    ['GET', `${V1}/item/member-group?id=${group}`],
+    ['GET', `${V1}/member-group?skip=0&take=10`],
+    ['POST', `${V1}/member-group`, { name: 'Gold' }],
+    ['GET', `${V1}/member-group/${group}`],
+    ['PUT', `${V1}/member-group/${group}`, { name: 'Gold plus' }],
+    ['DELETE', `${V1}/member-group/${group}`],
+    ['GET', `${V1}/tree/member-group/root?skip=0&take=10`],
+  ] as const
+
+describe(`when the site that holds them doesn't answer (461, ${dialectUnderTest})`, () => {
+  const ask = (h: Harness, [method, path, body]: readonly [string, string, unknown?]) =>
+    h.call(path, {
+      method,
+      ...(body === undefined
+        ? {}
+        : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+    })
+
+  const answersDown = async (h: Harness, source: string, withinMs: number) => {
+    const member = crypto.randomUUID()
+    const group = crypto.randomUUID()
+    for (const operation of memberOperations(member, group)) {
+      const started = performance.now()
+      const answer = await ask(h, operation)
+      const took = performance.now() - started
+      const said = (await answer.json().catch(() => ({}))) as { title?: string }
+      expect({
+        operation: operation.slice(0, 2),
+        status: answer.status,
+        title: said.title,
+      }).toEqual({ operation: operation.slice(0, 2), status: 503, title: notAnswering(source) })
+      expect(took).toBeLessThan(withinMs)
+    }
+  }
+
+  test('a site that refuses: every member and group operation answers 503 naming it, and nothing is written', async () => {
+    const { content, server, source, memberRows, groupRows } = await sites()
+    server.stop(true)
+    await answersDown(content, source, 5000)
+    // What only this site knows: a new member's form checked against its member types, a
+    // member's ancestors (none), and this site's own references to a member.
+    const member = crypto.randomUUID()
+    for (const [method, path, body] of [
+      ['POST', `${V1}/member/validate`, memberBodyFor('ada')],
+      ['GET', `${V1}/item/member/ancestors?id=${member}`],
+      ['GET', `${V1}/member/${member}/referenced-by?skip=0&take=10`],
+      ['GET', `${V1}/member/${member}/referenced-descendants?skip=0&take=10`],
+      ['GET', `${V1}/member/are-referenced?id=${member}`],
+    ] as const)
+      expect({ path, status: (await ask(content, [method, path, body])).status }).toEqual({
+        path,
+        status: 200,
+      })
+    expect(await memberRows()).toBe(0)
+    expect(await groupRows()).toBe(0)
+  }, 60_000)
+
+  test('a site that hangs: every operation answers 503 within members.timeoutMs', async () => {
+    const { content, front, source } = await sites({ timeoutMs: 300 })
+    front.mode = 'hang'
+    await answersDown(content, source, 300 * 3 + 1000)
+  }, 60_000)
+
+  test('a site that fails answers 503 too, and the section works again once it answers', async () => {
+    const { content, front, source, made } = await sites()
+    front.mode = 'fail'
+    const listed = await content.call(`${V1}/filter/member?skip=0&take=10`)
+    expect(listed.status).toBe(503)
+    expect(((await listed.json()) as { title: string }).title).toBe(notAnswering(source))
+    front.mode = 'up'
+    const key = await made(await content.post(`${V1}/member`, memberBodyFor('ada')))
+    expect((await content.call(`${V1}/member/${key}`)).status).toBe(200)
+  }, 30_000)
+
+  test('a call waits 5 seconds by default, members.timeoutMs another time, and a bad one refuses to boot', () => {
+    expect(MEMBERS_TIMEOUT_MS).toBe(5000)
+    const base = { source: 'https://members.example.test', client: CLIENT }
+    expect(loadConfig({ members: { ...base, timeoutMs: 1500 } }).members?.timeoutMs).toBe(1500)
+    for (const timeoutMs of [0, -1, 1.5, Number.NaN])
+      expect(() => loadConfig({ members: { ...base, timeoutMs } })).toThrow(
+        `members.timeoutMs is ${timeoutMs}: it is a whole number of milliseconds, at least 1.`,
+      )
+  })
+
+  test('visitors: sign-in, registration and their profile never ask that site, so answer as at any time', async () => {
+    const { content, front, visit, source } = await sites({ timeoutMs: 2000 })
+    front.mode = 'hang'
+    front.asked = 0
+    for (const path of ['login', 'register', 'forgot-password', 'profile']) {
+      const started = performance.now()
+      const answer = await visit(content, `/umbraco/members/${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ username: 'ada', password: 'x', email: 'ada@example.test' }),
+      })
+      expect(performance.now() - started).toBeLessThan(1000)
+      expect(answer.status).toBe(404)
+      expect(((await answer.json()) as { message: string }).message).toBe(membersKeptAt(source))
+    }
+    expect(front.asked).toBe(0)
+  }, 30_000)
+
+  test('/health says members are degraded, and since when, while it is down; answering once it is back; 200 throughout', async () => {
+    const { content, front } = await sites({ timeoutMs: 400 })
+    type Health = { ok: boolean; members: MembersSourceHealth }
+    const health = async () => {
+      const started = performance.now()
+      const answer = await content.server.fetch(new Request(`${ORIGIN}/health`))
+      const took = performance.now() - started
+      expect(answer.status).toBe(200)
+      expect(took).toBeLessThan(200)
+      return (await answer.json()) as Health
+    }
+    const settles = async (status: MembersSourceHealth['status']) => {
+      for (let i = 0; i < 50; i++) {
+        const seen = await health()
+        if (seen.members.status === status) return seen
+        await Bun.sleep(50)
+      }
+      throw new Error(`/health's members entry never said ${status}`)
+    }
+
+    expect((await content.call(`${V1}/member-group?skip=0&take=1`)).status).toBe(200)
+    const answering = await health()
+    expect(answering.ok).toBe(true)
+    expect(answering.members).toMatchObject({ status: 'answering', since: null })
+    expect(answering.members.lastAnswered).not.toBeNull()
+
+    front.mode = 'hang'
+    const before = Date.now()
+    expect((await content.call(`${V1}/member-group?skip=0&take=1`)).status).toBe(503)
+    const down = await health()
+    expect(down.ok).toBe(true)
+    expect(down.members.status).toBe('degraded')
+    expect(Date.parse(down.members.since as string)).toBeGreaterThanOrEqual(before)
+    expect(down.members.lastAnswered).toBe(answering.members.lastAnswered)
+
+    // Still down: the time it went down is kept, not moved on by each failure.
+    expect((await content.call(`${V1}/member-group?skip=0&take=1`)).status).toBe(503)
+    expect((await health()).members.since).toBe(down.members.since)
+
+    front.mode = 'up'
+    expect((await content.call(`${V1}/member-group?skip=0&take=1`)).status).toBe(200)
+    const back = await settles('answering')
+    expect(back.ok).toBe(true)
+    expect(back.members.since).toBeNull()
+  }, 30_000)
+
+  test('/health asks that site itself, behind its answer, when nothing has been heard of it for 30 seconds', async () => {
+    const { content, front } = await sites({ timeoutMs: 400 })
+    const health = async () =>
+      (
+        (await (await content.server.fetch(new Request(`${ORIGIN}/health`))).json()) as {
+          members: MembersSourceHealth
+        }
+      ).members
+    front.asked = 0
+    expect((await health()).status).toBe('unknown')
+    for (let i = 0; i < 50 && (await health()).status === 'unknown'; i++) await Bun.sleep(50)
+    expect((await health()).status).toBe('answering')
+    const asked = front.asked
+    // Heard of a moment ago: /health asks nothing more.
+    for (let i = 0; i < 5; i++) await health()
+    expect(front.asked).toBe(asked)
+  }, 30_000)
+})
+
+describe('the back office while that site is away (461)', () => {
+  const away = { source: 'https://www.example.com', answering: false, message: 'x' }
+  const here = { source: 'https://www.example.com', answering: true }
+
+  test('the lists and the editor show until it is known not to answer, the line in their place only then', () => {
+    for (const answer of [null, undefined, here])
+      expect([shownFor(answer, true), shownFor(answer, false)]).toEqual([true, false])
+    expect([shownFor(away, true), shownFor(away, false)]).toEqual([false, true])
+  })
+
+  test('the Members and Member groups lists need it; the line, and the editor’s guard, are added', () => {
+    const registered: Array<{ alias: string; conditions?: unknown[] }> = []
+    const appended: Array<[string, unknown]> = []
+    const registry = {
+      register: (manifest: { alias: string }) => registered.push(manifest),
+      appendCondition: (alias: string, condition: unknown) => appended.push([alias, condition]),
+    }
+    expect(applyMembersSource(registry, { source: null })).toBe(false)
+    expect(registered).toEqual([])
+    expect(applyMembersSource(registry, away)).toBe(true)
+    expect(sourceState.get()).toEqual(away)
+    expect(appended).toEqual(
+      NEEDS_SOURCE.map((alias) => [alias, { alias: SOURCE_CONDITION.alias, answering: true }]),
+    )
+    expect(NEEDS_SOURCE).toEqual([
+      'Umb.WorkspaceView.MemberRoot.Collection',
+      'Umb.WorkspaceView.MemberGroupRoot.Collection',
+    ])
+    const aliases = registered.map((m) => m.alias)
+    for (const manifest of [SOURCE_CONDITION, ...AWAY_VIEWS, MEMBER_AWAY])
+      expect(aliases).toContain(manifest.alias)
+    for (const view of AWAY_VIEWS)
+      expect(view.conditions).toContainEqual({ alias: SOURCE_CONDITION.alias, answering: false })
+    expect(AWAY_VIEWS.map((v) => v.conditions[0]?.match)).toEqual([
+      'Umb.Workspace.MemberRoot',
+      'Umb.Workspace.MemberGroupRoot',
+    ])
+    expect(MEMBER_AWAY.conditions).toEqual([
+      { alias: 'Umb.Condition.WorkspaceAlias', match: 'Umb.Workspace.Member' },
+    ])
+  })
+
+  test('an editor’s routes become the line’s, at paths the router takes as new', () => {
+    expect(awayRoute({ path: 'edit/:unique' }).path).toBe('edit/:uniqueAway')
+    expect(awayRoute({ path: 'create/:memberTypeUnique' }).path).toBe(
+      'create/:memberTypeUniqueAway',
+    )
+  })
+
+  test('one answer is shared by the screens opening together, and Try again asks afresh', async () => {
+    let asked = 0
+    const fetcher = (async () => {
+      asked += 1
+      return Response.json(asked === 1 ? away : here)
+    }) as unknown as typeof fetch
+    const seen: unknown[] = []
+    const stop = sourceState.subscribe((answer: unknown) => seen.push(answer))
+    try {
+      await Promise.all([checkSource({ fetcher }), checkSource({ fetcher })])
+      expect(asked).toBe(1)
+      expect(await checkSource({ fetcher, fresh: true })).toEqual(here)
+      expect(asked).toBe(2)
+      expect(seen).toEqual([away, here])
+    } finally {
+      stop()
+    }
+  })
+})
+
+describe('the members entry (461)', () => {
+  test('is said from what the calls so far heard', () => {
+    expect(membersHealthOf({})).toEqual({ status: 'unknown', since: null, lastAnswered: null })
+    expect(membersHealthOf({ lastAnswered: 0, lastHeard: 0 })).toEqual({
+      status: 'answering',
+      since: null,
+      lastAnswered: '1970-01-01T00:00:00.000Z',
+    })
+    expect(membersHealthOf({ lastAnswered: 0, downSince: 1000, lastHeard: 2000 })).toEqual({
+      status: 'degraded',
+      since: '1970-01-01T00:00:01.000Z',
+      lastAnswered: '1970-01-01T00:00:00.000Z',
+    })
+  })
+
+  test('a probe goes at most every 30 seconds, never waited for, and a refusal or failure is down since its first', async () => {
+    let now = 1_000_000
+    let probes = 0
+    let answer: () => Promise<Response> = async () => Response.json({ items: [], total: 0 })
+    const client = createMembersClient({
+      source: 'http://members.example.test',
+      client: CLIENT,
+      now: () => now,
+      fetch: (async (input: RequestInfo | URL) => {
+        if (String(input).endsWith('/security/back-office/token'))
+          return Response.json({ access_token: 't', expires_in: 3600 })
+        probes += 1
+        return answer()
+      }) as typeof fetch,
+    })
+    const source = createMembersSource(client, { now: () => now })
+    const settled = () => Bun.sleep(5)
+
+    expect(source.health().status).toBe('unknown')
+    await settled()
+    expect(probes).toBe(1)
+    expect(source.health().status).toBe('answering')
+    now += MEMBERS_PROBE_MS - 1
+    source.health()
+    await settled()
+    expect(probes).toBe(1)
+
+    answer = async () => {
+      throw new TypeError('connection refused')
+    }
+    now += 1
+    expect(source.health().status).toBe('answering')
+    await settled()
+    expect(probes).toBe(2)
+    expect(source.health()).toMatchObject({
+      status: 'degraded',
+      since: new Date(now).toISOString(),
+    })
+    const since = source.health().since
+    now += MEMBERS_PROBE_MS
+    source.health()
+    await settled()
+    expect(probes).toBe(3)
+    expect(source.health().since).toBe(since)
+
+    answer = async () => new Response('Bad Gateway', { status: 502 })
+    now += MEMBERS_PROBE_MS
+    source.health()
+    await settled()
+    expect(source.health().since).toBe(since)
+
+    answer = async () => Response.json({ items: [], total: 0 })
+    now += MEMBERS_PROBE_MS
+    source.health()
+    await settled()
+    expect(source.health()).toMatchObject({ status: 'answering', since: null })
+  })
+
+  test('a call that fails throws MembersSourceDown, naming the address', async () => {
+    const client = createMembersClient({
+      source: 'http://members.example.test/',
+      client: CLIENT,
+      fetch: (async () => {
+        throw new TypeError('connection refused')
+      }) as unknown as typeof fetch,
+    })
+    const failed = await client.call('GetMemberGroup').catch((error: unknown) => error)
+    expect(failed).toBeInstanceOf(MembersSourceDown)
+    expect((failed as MembersSourceDown).address).toBe('http://members.example.test')
+    expect((failed as MembersSourceDown).message).toBe(notAnswering('http://members.example.test'))
+  })
 })
 
 describe(`without the setting (${dialectUnderTest})`, () => {

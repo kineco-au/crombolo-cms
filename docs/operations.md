@@ -1956,6 +1956,30 @@ old node's reads correct, so it keeps serving until it is replaced. A
 contract (a framework contract, or `types purge`) is ledgered as one, and a
 `web` node that is behind drains as soon as it sees one ran after it booted.
 
+### `/health` on a site whose members another site holds
+
+With `members.source` set (story 444), `/health` has a `members` entry (story 461) saying
+whether the site that holds them answers:
+
+```json
+"members": { "status": "degraded", "since": "2026-11-29T10:04:12.000Z", "lastAnswered": "2026-11-29T10:03:40.000Z" }
+```
+
+- **`status`** is `answering`, `degraded` while that site refuses the connection, fails (a
+  5xx) or takes longer than `members.timeoutMs`, or `unknown` before anything has asked it.
+  `since` is when it stopped answering, kept until it answers again (null while it does);
+  `lastAnswered` is the last time it did.
+- **It never fails `/health`:** the node answers 200 throughout, as far as the members go.
+  A site whose members another holds runs on its own otherwise, its pages, back office and
+  content included; draining it each time the other site sleeps, restarts or is down
+  would make that site's outage this one's. Monitoring reads the entry; the Members section
+  and the Management API (503) say it to people. A host that wants the stricter rule can
+  read the entry and drain on it.
+- **It never waits on that site:** the entry is what the last real member call heard, and
+  when nothing has been heard for 30 seconds `/health` starts a probe (one member group
+  asked for) behind its answer, so the next `/health` has it. A probe waits at most
+  `members.timeoutMs`.
+
 ### Pausing editing
 
 ```

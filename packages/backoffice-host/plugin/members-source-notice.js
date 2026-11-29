@@ -4,28 +4,37 @@
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
-import { keptAtLine, membersSource, notAnsweringLine } from './members-source.js'
+import { checkSource, keptAtLine, notAnsweringLine, sourceState } from './members-source.js'
 
 export default class CromboloMembersSourceNoticeElement extends UmbLitElement {
   static properties = { _answer: { state: true }, _checking: { state: true } }
 
+  #stop
+
   constructor() {
     super()
-    this._answer = null
+    this._answer = sourceState.get()
     this._checking = false
-    this.#check()
+    this.#check(false)
   }
 
-  async #check() {
+  connectedCallback() {
+    super.connectedCallback()
+    this.#stop = sourceState.subscribe((answer) => {
+      this._answer = answer
+    })
+  }
+
+  disconnectedCallback() {
+    this.#stop?.()
+    super.disconnectedCallback()
+  }
+
+  // Story 461: the lists that need the other site come back by themselves once it answers.
+  async #check(fresh) {
     this._checking = true
-    this._answer = await membersSource()
+    await checkSource({ fresh })
     this._checking = false
-  }
-
-  async #tryAgain() {
-    await this.#check()
-    // What the section showed was asked while the site was away: ask again now it answers.
-    if (this._answer?.answering) window.location.reload()
   }
 
   render() {
@@ -39,7 +48,7 @@ export default class CromboloMembersSourceNoticeElement extends UmbLitElement {
         look="secondary"
         label="Try again"
         ?disabled=${this._checking}
-        @click=${() => this.#tryAgain()}
+        @click=${() => this.#check(true)}
       ></uui-button>
     </div>`
   }

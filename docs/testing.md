@@ -629,7 +629,9 @@ property for every built-in data type, and a view that renders a crop of its
 image picker. The suite shares that one site, so every test names what it
 creates uniquely. Beside it, `serve.ts` boots a second site at `127.0.0.1` on the next
 port, whose members the first holds (story 444, `members-elsewhere.browser.ts`): a
-different host, so the two sites' sign-in cookies stay apart. A fourth, at `127.0.0.1` three ports
+different host, so the two sites' sign-in cookies stay apart. It reaches the first through
+a front five ports on, which a journey makes fail and answer again (story 461,
+`MEMBERS_SOURCE_SWITCH`). A fourth, at `127.0.0.1` three ports
 on, has an extension installed with a root at `/shop` and a `web` node on the same
 database one port further (story 459, `extension-root.browser.ts`). The suite has no
 npm registry, so `serve.ts` installs it before the session as the CLI does, from a

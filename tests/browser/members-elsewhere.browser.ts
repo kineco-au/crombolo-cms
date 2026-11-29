@@ -2,6 +2,9 @@
  * Story 444 in the real back office: on a site whose members the suite's server holds,
  * the Members section says where they are kept, lists them, and saves a change there; a
  * member group renamed from it warns how many pages' rules name the group first.
+ *
+ * Story 461: with that site not answering, the Members and Member groups lists and a
+ * member's editor say so with Try again in their place, and come back once it answers.
  */
 import type { APIRequestContext, Page } from '@playwright/test'
 import {
@@ -9,6 +12,8 @@ import {
   CONTENT_SITE_URL,
   expect,
   MEMBERS_CONTENT_SITE,
+  MEMBERS_SOURCE_SWITCH,
+  MEMBERS_SOURCE_URL,
   settle,
   signIn,
   test,
@@ -177,4 +182,72 @@ test('renaming a member group warns how many pages’ rules name it, then rename
     (await onContentSite(page, 'GET', `/document/${pageKey}/public-access`)).text,
   )
   expect(rewritten.groups.map((g: { name: string }) => g.name)).toEqual([`${groupName} plus`])
+})
+
+/** Makes the address the content site reaches its members at fail, or answer again. */
+async function membersSourceIs(request: APIRequestContext, state: 'down' | 'up') {
+  const switched = await request.post(`${MEMBERS_SOURCE_URL}${MEMBERS_SOURCE_SWITCH}`, {
+    data: state,
+    headers: { 'content-type': 'text/plain' },
+  })
+  expect(switched.status()).toBe(204)
+}
+
+test('with the site that holds them down, the Members section says so in place of lists and forms, and comes back', async ({
+  page,
+  diagnostics,
+}) => {
+  await signIn(page)
+  await contentSiteAccount(page)
+  const name = unique('away')
+  const key = await createMember(page.request, name)
+  await signInToContentSite(page)
+  const section = `${CONTENT_SITE_URL}/crombolo/section/member-management`
+  const away = page.locator('[data-mark="members-source-unavailable"]')
+  const line = `Members are kept at ${MEMBERS_SOURCE_URL}, which isn't answering.`
+  const sidebarLink = (label: RegExp) =>
+    page.locator('umb-section-sidebar').getByRole('link', { name: label })
+
+  // What the editor and lists asked for while it was down fails, as it should.
+  diagnostics.allowed.push("which isn't answering", 'status of 503 (Service Unavailable)')
+  await membersSourceIs(page.request, 'down')
+  try {
+    await page.goto(section)
+    await settle(page)
+    await sidebarLink(/^Members$/).click()
+    await expect(away).toContainText(line)
+    await expect(page.locator('crombolo-member-table')).toHaveCount(0)
+
+    await sidebarLink(/^Member groups$/i).click()
+    await expect(away).toContainText(line)
+    await expect(page.locator('umb-table')).toHaveCount(0)
+
+    await page.goto(`${section}/workspace/member/edit/${key}`)
+    await settle(page)
+    await expect(away).toContainText(line)
+    await expect(page.getByRole('textbox', { name: 'Enter a name...' })).toHaveCount(0)
+
+    // Try again while it is still down: still down, said the same.
+    await away.getByRole('button', { name: 'Try again' }).click()
+    await expect(away).toContainText(line)
+  } finally {
+    await membersSourceIs(page.request, 'up')
+  }
+
+  await away.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('textbox', { name: 'Enter a name...' })).toHaveValue(name)
+  await expect(away).toHaveCount(0)
+
+  await membersSourceIs(page.request, 'down')
+  try {
+    await page.goto(section)
+    await settle(page)
+    await sidebarLink(/^Members$/).click()
+    await expect(away).toContainText(line)
+  } finally {
+    await membersSourceIs(page.request, 'up')
+  }
+  await away.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.locator('crombolo-member-table').getByRole('link', { name })).toBeVisible()
+  await expect(away).toHaveCount(0)
 })
