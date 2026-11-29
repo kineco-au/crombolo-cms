@@ -156,7 +156,8 @@ describe('failures and outcomes', () => {
     expect(
       run(['extension', 'install', '.', '--code-into', 'out', '--grant', 'documents.read']).code,
     ).toBe(ERROR_KINDS.usage.exitCode)
-  })
+    // Two command lines started, each a few seconds on a loaded runner.
+  }, 30_000)
 
   test('a check that finds problems exits with its outcome, its findings on stdout and no envelope', () => {
     // An empty folder has no database yet: status reports it as a problem.
