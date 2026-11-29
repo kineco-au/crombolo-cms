@@ -159,6 +159,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'headerApp:Crombolo.HeaderApp.MediaJobs',
       'headerApp:Crombolo.HeaderApp.Settings',
       'workspaceFooterApp:Crombolo.WorkspaceFooterApp.ElementTypeHint',
+      'workspaceFooterApp:Crombolo.WorkspaceFooterApp.ExtensionOwner',
       'workspaceFooterApp:Crombolo.WorkspaceFooterApp.FormTypeNote',
       'backofficeEntryPoint:Crombolo.EntryPoint.HelpMenu',
       'section:Crombolo.Section.Forms',
