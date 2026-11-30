@@ -95,7 +95,7 @@ export class UmbPreviewEnvironmentsElement extends UmbLitElement {
 				</div>
 				<uui-symbol-expand slot="extra" id="expand-symbol" .open=${this._popoverOpen}></uui-symbol-expand>
 			</uui-button>
-			<uui-popover-container id="options-popover" placement="top-end" @toggle=${this.#onPopoverToggle}>
+			<uui-popover-container id="options-popover" placement="bottom-end" @toggle=${this.#onPopoverToggle}>
 				<umb-popover-layout>
 					${repeat(
 						this._items,

@@ -87,7 +87,7 @@ export class UmbPreviewElement extends UmbLitElement {
 				position: absolute;
 				inset: 0;
 
-				padding-bottom: 40px;
+				padding-top: 40px;
 			}
 
 			#loading {
@@ -141,7 +141,7 @@ export class UmbPreviewElement extends UmbLitElement {
 				align-items: center;
 
 				position: absolute;
-				bottom: 0;
+				top: 0;
 				left: 0;
 				right: 0;
 
@@ -185,13 +185,13 @@ export class UmbPreviewElement extends UmbLitElement {
 
 			@keyframes menu-bar-animation {
 				0% {
-					bottom: -50px;
+					top: -50px;
 				}
 				40% {
-					bottom: -50px;
+					top: -50px;
 				}
 				80% {
-					bottom: 0px;
+					top: 0px;
 				}
 			}
 		`,
