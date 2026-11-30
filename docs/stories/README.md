@@ -261,4 +261,3 @@ it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
-| `464` | Who may see a page holds up past its merge | should | M | in progress | 400, 403, 418, 460, 465 |
