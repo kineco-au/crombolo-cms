@@ -12,9 +12,27 @@ point at `docs/stories/`.
   alias, whatever made it (the back office, a type allowing it, a schema sync), and a
   renamed template takes its new alias's key. A key it had before still finds it, so pages,
   types, older bundles and tools naming it by that key keep working.
+- **A page's template moves with its changes** (story 464). A change carries each page's
+  template by alias. A change that sets a page's template now sets it where the change is
+  staged; until now that was left behind. A template changed on both sites is a conflict
+  like any field. A template the target lacks is made at staging when the change brings
+  its view. Otherwise, a page the change leaves unpublished arrives with none, and the
+  check says so; a page left published refuses the change, naming the template.
+
+### Fixes
+
+- **A workspace's check sees who may see a page as the workspace has it** (story 464). A
+  page the workspace protected, regrouped or opened up is rendered for the members the
+  workspace's rule allows, not Shared's.
+- **A page a change makes on another site arrives with its template** (story 464). It used
+  to carry the source's template key, which no other site had, so a members-only page's
+  sign-in page, for one, showed a page with nothing on it.
 
 ### Upgrade notes
 
+- **A change that publishes a page with a template the target lacks is refused** (story
+  464), where it used to arrive with no template. Deploy the template first, or stage the
+  change that brings its view.
 - **Every template's key changes** (story 465) to the one derived from its alias, at the
   first start after migration 113. Pages and types keep their templates. A tool that
   stored a template's key still finds it by that key, but is answered with the new one. A

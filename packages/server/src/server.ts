@@ -2286,14 +2286,18 @@ export async function createServer(
   /**
    * A page as a check renders it (story 418): a page only members may see, as a member of
    * the groups it allows would; a page with no template, saying whether its type allows any.
+   * In a workspace, who may see it is as the workspace has it (story 464).
    */
   async function renderForCheck(
     renderer: Pick<Renderer, 'render'>,
     path: string,
+    workspace?: { id: number },
   ): Promise<WorkspaceRendered> {
     let result = await renderer.render(path)
     const content = 'content' in result ? result.content : undefined
-    const entry = content ? await new PublicAccessRepository(db).entryFor(content.key) : undefined
+    const entry = content
+      ? await new PublicAccessRepository(db).entryFor(content.key, workspace?.id)
+      : undefined
     if (entry)
       result = await renderer.render(path, undefined, {
         member: {
@@ -2330,7 +2334,7 @@ export async function createServer(
     schema: () => workspaceSchema,
     async render(workspace, path) {
       const site = await workspaceSites.siteFor(workspace)
-      return renderForCheck(site.renderer, path)
+      return renderForCheck(site.renderer, path, workspace)
     },
     async urlOf(workspace, key) {
       const site = await workspaceSites.siteFor(workspace)

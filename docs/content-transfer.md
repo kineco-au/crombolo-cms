@@ -114,7 +114,8 @@ whose sign-in page is in neither the bundle nor the site is blocking; a member
 group that does not exist here is reported, and nobody can see the page until
 it does. A change moved between sites carries a page's rule the same way where the change
 set it (story `460`), with the usernames readable, as a change's values are
-([`changes.md`](changes.md)).
+([`changes.md`](changes.md)). It carries a page's template by alias too, as this
+bundle does (story `464`).
 
 A media node carries `mediaAccess` when it sets anything (story 196): `rule`
 (whether anyone may see it, its member groups with whether each may see and

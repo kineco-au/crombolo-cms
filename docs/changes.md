@@ -75,7 +75,9 @@ change's id, as Shared serves it.
   and the errors `render` notes: a page of a type with no template (as a headless site's
   are) is not checked and does not fail; a page of a type with templates and none chosen
   fails, "It has no template chosen."; a page only members may see is rendered as a member
-  of the groups it allows would see it. Each failure says what went wrong in words.
+  of the groups it allows would see it. In a workspace's check that is the rule as the
+  workspace has it: one it set, changed or removed, not Shared's (story `464`). Each
+  failure says what went wrong in words.
 - **`notChecked` is a list of `{ kind, item, why, says }`** (story `418`; a list of
   sentences before 0.78.0): `kind` is `page`, `file` or `site`; `why` is `no-template`,
   `not-published` or `over-the-limit` for a page, `at-merge` or `at-start` for the rest;
@@ -214,6 +216,25 @@ Management API's (above, "Moving a change without the remote").
   before anything is staged (409), naming the page by key. A group the target lacks is no
   refusal: the rule names it, nobody is in it there until someone is, and the stage and
   `check` answers say so in `notes`, as the merge view does.
+- **A page's template goes with it** (story `464`). Each state of a page or blueprint
+  carries `template`, its template's alias, or `null` for none. Every site keys a
+  template the same, from its alias (story `465`), but the alias is what is compared.
+  Staged, it is a field like the page's name, `@template`, compared with the target's
+  template now: a change that sets an existing page's template sets it there, and one
+  the target changed since is a conflict (story `439`), with its base held by key, as
+  the merge compares it. A page the change makes takes the target's template of that
+  alias. A template the target lacks:
+  - **The changes, or the workspace they go into, bring its view** (`components/<alias>.tsx`):
+    staging makes the template's row at once, with no view until the merge brings it.
+    A `check` makes nothing.
+  - **Nothing brings it, and the change leaves the page unpublished:** the page is
+    staged with no template, and `notes` says so.
+  - **Nothing brings it, and the change leaves the page published:** the change is
+    refused before anything is staged (409), naming the page and the template, so no
+    page goes live with nothing to render.
+
+  A bundle from before 0.87.0, and a site bundle, carry no `template`: a page it makes
+  takes the template key it carries, and an existing page keeps its own.
 - **Blocks a save would refuse** (story `456`): once staged, each page the change leaves
   holding blocks Umbraco would refuse is a conflict naming the page and the path into its
   value, in Umbraco's words ("\"Home\" holds what a save refuses, at

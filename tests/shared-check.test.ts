@@ -320,6 +320,58 @@ describe(`Shared checked since a change (${dialectUnderTest})`, () => {
     expect(JSON.stringify(whole.body)).not.toContain('It answered')
   })
 
+  test("a workspace's check renders a page as the workspace's rule has it (story 464)", async () => {
+    const { send, made, saveView } = await site()
+    for (const name of ['Staff', 'Gold'])
+      expect((await send('POST', `${V1}/member-group`, { name })).status).toBe(201)
+    const signIn = await made('page', 'Sign in', false)
+    const rule = (groups: string[]) => ({
+      memberUserNames: [],
+      memberGroupNames: groups,
+      loginDocument: { id: signIn },
+      errorDocument: { id: signIn },
+    })
+    const access = `${V1}/document/${await made('members', 'Staff only', true)}/public-access`
+    expect((await send('POST', access, rule(['Staff']))).status).toBe(201)
+    const unruled = `${V1}/document/${await made('members', 'Open', true)}/public-access`
+    /** Who the page was rendered for, as its view, set to say so, fails with it. */
+    const renderedAs = async (
+      change: (workspace: string) => Promise<unknown>,
+      at = '/staff-only',
+    ) => {
+      const opened = await send('POST', WORKSPACES, { name: 'Who may see it' })
+      const { key } = (await opened.json()) as { key: string }
+      await change(key)
+      await saveView(
+        '/members.tsx',
+        "export default ({ member }) => { throw new Error('for ' + (member ? member.roles.join() : 'nobody')) }\n",
+        key,
+      )
+      const checked = (await (
+        await send('POST', `${WORKSPACES}/${key}/check`, {})
+      ).json()) as Checked
+      return checked.failures.find((f) => f.item === at)?.says
+    }
+
+    expect(await renderedAs(async () => {})).toBe('for Staff')
+    expect(
+      await renderedAs(
+        async (w) => expect((await send('POST', unruled, rule(['Gold']), w)).status).toBe(201),
+        '/open',
+      ),
+    ).toBe('for Gold')
+    expect(
+      await renderedAs(async (w) =>
+        expect((await send('PUT', access, rule(['Gold']), w)).status).toBe(200),
+      ),
+    ).toBe('for Gold')
+    expect(
+      await renderedAs(async (w) =>
+        expect((await send('DELETE', access, undefined, w)).status).toBe(200),
+      ),
+    ).toBe('for nobody')
+  })
+
   test('a workspace’s check passes a renamed page with no template, and notes no error (story 418)', async () => {
     const { h, send, rename, made } = await site()
     const headless = await made('headless', 'Headless', false)

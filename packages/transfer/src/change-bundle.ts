@@ -47,6 +47,11 @@ export interface ChangePageState {
    * the groups and members by name; `null` for none. Absent, the change did not touch it.
    */
   access?: BundleAccess | null
+  /**
+   * Story 464: its template, by alias, the same on every site; `null` for none. Absent in a
+   * bundle from before, which leaves the page's template as the target has it.
+   */
+  template?: string | null
 }
 
 /** A page's schedule: per language, when it is published and unpublished, or none. */

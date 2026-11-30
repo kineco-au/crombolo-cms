@@ -73,26 +73,26 @@ These three gaps were left by `460`, which made who may see a page one of its fi
 
 ## Acceptance criteria
 
-- [ ] A workspace's check of a page the workspace limited to a group renders it as a member
+- [x] A workspace's check of a page the workspace limited to a group renders it as a member
       of that group, and checks that page, not its sign-in page.
-- [ ] A workspace's check of a page whose groups the workspace changed renders it as a member
+- [x] A workspace's check of a page whose groups the workspace changed renders it as a member
       of the workspace's groups; one whose rule the workspace removed renders it signed out.
       Shared's check still reads Shared's rule.
-- [ ] Setting, changing or removing a page's rule in Shared, against an open workspace that
+- [x] Setting, changing or removing a page's rule in Shared, against an open workspace that
       set its own rule on that page, raises `Crombolo.WorkspaceConflicted` naming the page,
       once until it is answered, including where the workspace changed nothing else on the page.
-- [ ] A change carries each page's template by alias in its states; staged onto another
+- [x] A change carries each page's template by alias in its states; staged onto another
       site, a page it makes, or whose template it changes, takes that site's template of the
       same alias. A template changed on both sides is a conflict on `@template`, settled
       either way, and locked, sent back and excused as any field is.
-- [ ] A template the target lacks: made as a row at staging when the change or the workspace
+- [x] A template the target lacks: made as a row at staging when the change or the workspace
       brings its view; otherwise none, noted, for a page left unpublished; otherwise the
       change refused, naming the page and the template. A bundle with no `template` stages as
       it does today.
-- [ ] A members-only page and its sign-in page, made in a workspace on one site and staged
+- [x] A members-only page and its sign-in page, made in a workspace on one site and staged
       onto another, render there: a visitor signed out is shown the sign-in page's own
       template.
-- [ ] Tests on both dialects; `changes.md` (the page's template in a change),
+- [x] Tests on both dialects; `changes.md` (the page's template in a change),
       `workspaces.md` (checks of a protected page), `webhooks.md` if the conflict event needed
       a fix, and the release notes.
 
@@ -158,3 +158,54 @@ No migration. `465` lands first; `templateKeyFor(alias)` below is its derived ke
    - `content-transfer.md`: a change carries a template by alias, as an export does;
    - `webhooks.md`, if step 2 needed a fix;
    - the release notes.
+
+## Implementation
+
+- **Checks** (`server.ts`): `renderForCheck(renderer, path, workspace?)` reads the rule with
+  `PublicAccessRepository.entryFor(key, workspace.id)`. The workspace's checks pass their
+  workspace; Shared's check passes none.
+- **The conflict event already held.** A rule written in Shared goes through the watched
+  content event sink, and the merge preview compares `@access`, so only the test was added.
+- **The state** (`ChangePageState.template?: string | null`, `transfer/src/change-bundle.ts`):
+  - `pageOf` (`change-transfer.ts`) sets it on a document's or blueprint's states from the
+    site's template aliases, read once per export (`templateAliases`). That covers a
+    change, a workspace and edits since a point.
+  - `stateOf` is untouched, so a site snapshot's pages compare as before.
+  - `fieldsOf` adds `@template` where a state carries it; `fieldSaid` says "its template".
+- **Staging** (`stagePage`):
+  - The target's `@template` now is the alias of its template, beside `@access`.
+  - A made page takes `template(after.template)`, or the bundle's `componentKey` where
+    the state carries none.
+  - An existing page whose `@template` is taken is updated with the target's key for the
+    alias.
+  - A held base is `templateKeyFor(alias)`, since the merge compares keys.
+- **A template the target lacks** (`templatesLacking`, before anything is staged):
+  - It looks at each page the changes make, or whose template they change, with a
+    template this site has no row for.
+  - The changes' files, or the workspace's, holding `components/<alias>.tsx` (or `.ts`)
+    bring it. `templateHere` then makes the row at staging (`ComponentRepository.save`, no
+    view), except while only checking.
+  - Otherwise, a page left published is refused with the other `lacking` refusals, and
+    one left unpublished is noted in `notes` with the groups 460 names.
+- **The send-back** (458) compares a found `@template` with the change's own version by key.
+- **Tests,** both dialects:
+  - `tests/shared-check.test.ts`: a workspace's check renders a page for the workspace's
+    rule, set, regrouped and removed. Its view fails naming who it was rendered for.
+  - `tests/workspace-events.test.ts`: Shared's rule against a workspace's raises
+    `WorkspaceConflicted` once until answered, where the workspace set only the rule.
+  - `tests/change-transfer.test.ts`, "a page's template moves with its changes": five
+    tests, listed in the plan's step 7. 460's journey now expects the sign-in page's own
+    template.
+- **Docs:** `changes.md`, `content-transfer.md`, the release notes.
+
+### Changed from the plan
+
+- **A version's template:** `stateAt` reads the template a page had at that version.
+  `DocumentRepository.atVersion` answers the page's current template for every version,
+  so a change's `before` named the template the change had set, and no template change
+  ever showed. `atVersion` itself is left as it is: version history, rollback, undo and
+  notifications read it too, and changing them is its own story.
+- **No test of a bundle from before this.** A bundle with no `template` takes the path a
+  site bundle does, which the site-bundle tests stage.
+- **`webhooks.md` and `workspaces.md` are unchanged.** The conflict event needed no fix,
+  and checks are described in `changes.md`, which `workspaces.md` points to.

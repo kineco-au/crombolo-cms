@@ -11,12 +11,13 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
+import { SYSTEM_MEDIA_TYPE_KEYS, templateKeyFor } from '@crombolo/core'
 import { ComponentRepository, ContentTypeRepository, DataTypeRepository } from '@crombolo/data'
 import { encodePng, REMOTE_API_PATH } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
+  giveAdminsInstallCode,
   type Harness,
   ORIGIN,
   signedInServer,
@@ -1834,9 +1835,10 @@ describe(`who may see a page moves with its changes (${dialectUnderTest}, story 
     await target.merge(workspace)
     expect(await homeGroups(target)).toEqual(['Gold'])
     const page = await target.h.server.fetch(new Request(`${ORIGIN}/`))
-    // The sign-in page answers in Home's place, with its template: every site keys it the
-    // same (story 465).
-    expect(await page.text()).toBe('<main></main>')
+    // The sign-in page answers in Home's place, rendered with its own template (story 464).
+    const body = await page.text()
+    expect(body).toBe('<main></main>')
+    expect(await templateOf(target, LOGIN)).toBe('page')
   }, 60_000)
 
   test('a rule naming a sign-in page the target lacks is refused, naming it', async () => {
@@ -1930,4 +1932,216 @@ describe(`who may see a page moves with its changes (${dialectUnderTest}, story 
     expect(merged.status, await merged.clone().text()).toBe(200)
     expect(await homeGroups(target)).toEqual(['Gold'])
   }, 90_000)
+})
+
+/** Story 464: a template on a site, its row and its view, as a type allowing it would make. */
+async function withTemplate(s: Site, alias: string) {
+  writeFileSync(
+    join(s.h.server.config.componentsDir, `${alias}.tsx`),
+    `export default () => <main>${alias} view</main>\n`,
+  )
+  return (
+    await new ComponentRepository(s.h.server.db).save({
+      key: templateKeyFor(alias),
+      name: alias,
+      alias,
+      content: null,
+    })
+  ).key
+}
+
+/** A page's template set, in a workspace when one is named, and published with `publish`. */
+async function retemplate(s: Site, key: string, alias: string, workspace?: string, publish = true) {
+  const id = (await new ComponentRepository(s.h.server.db).byAlias(alias))?.key
+  const headers = workspace ? { 'crombolo-workspace': workspace } : {}
+  const document = await s.read(key, workspace)
+  const saved = await s.send(
+    'PUT',
+    `${V1}/document/${key}`,
+    { ...document, template: { id } },
+    headers,
+  )
+  expect(saved.status, await saved.clone().text()).toBe(200)
+  if (publish)
+    expect(
+      (
+        await s.send(
+          'PUT',
+          `${V1}/document/${key}/publish`,
+          { publishSchedules: [{ culture: null }] },
+          headers,
+        )
+      ).status,
+    ).toBe(200)
+}
+
+/** A page's template, by alias, in a workspace when one is named. */
+async function templateOf(s: Site, key: string, workspace?: string) {
+  const id = ((await s.read(key, workspace)) as { template?: { id: string } | null }).template?.id
+  return id ? ((await new ComponentRepository(s.h.server.db).byKey(id))?.alias ?? null) : null
+}
+
+/** A page made unpublished, in a workspace. */
+async function draft(s: Site, name: string, alias: string, workspace: string) {
+  const type = (await new ContentTypeRepository(s.h.server.db).byAlias('page'))?.key as string
+  const id = (await new ComponentRepository(s.h.server.db).byAlias(alias))?.key
+  const created = await s.send(
+    'POST',
+    `${V1}/document`,
+    {
+      documentType: { id: type },
+      template: { id },
+      parent: null,
+      values: [],
+      variants: [{ culture: null, segment: null, name }],
+    },
+    { 'crombolo-workspace': workspace },
+  )
+  expect(created.status, await created.clone().text()).toBe(201)
+  return created.headers.get('umb-generated-resource') as string
+}
+
+describe(`a page's template moves with its changes (${dialectUnderTest}, story 464)`, () => {
+  test('a page a change makes takes the template of its alias here, however this site keys it', async () => {
+    let offer = ''
+    const made = await madeThere(async (s, w) => {
+      await withTemplate(s, 'landing')
+      offer = await s.page('Offer', {}, { workspace: w })
+      await retemplate(s, offer, 'landing', w)
+    })
+    const page = (
+      carried(made.bundle) as unknown as {
+        pages: Array<{ key: string; after: { template?: string } }>
+      }
+    ).pages.find((p) => p.key === offer)
+    expect(page?.after.template).toBe('landing')
+    const target = await site()
+    const here = await withTemplate(target, 'landing')
+    // Keyed otherwise here, as a key kept from before story 465 could be.
+    const other = crypto.randomUUID()
+    await target.h.server.db.q
+      .updateTable('node')
+      .set({ unique_id: other })
+      .where('unique_id', '=', here)
+      .execute()
+    expect((await target.put(made.bundle)).status).toBe(200)
+    expect(((await target.read(offer)) as { template?: { id: string } }).template?.id).toBe(other)
+  }, 30_000)
+
+  test("an existing page's template set by a change is set where it is staged", async () => {
+    const made = await madeThere(async (s, w) => {
+      await withTemplate(s, 'landing')
+      await retemplate(s, HOME, 'landing', w)
+    })
+    const target = await site()
+    await withTemplate(target, 'landing')
+    expect((await target.put(made.bundle)).status).toBe(200)
+    expect(await templateOf(target, HOME)).toBe('landing')
+  }, 30_000)
+
+  test('a template changed on both sites is a conflict on its template, answered either way', async () => {
+    const made = await madeThere(async (s, w) => {
+      await withTemplate(s, 'landing')
+      await retemplate(s, HOME, 'landing', w)
+    })
+    for (const [which, kept] of [
+      ['mine', 'landing'],
+      ['theirs', 'other'],
+    ] as const) {
+      const target = await site()
+      await withTemplate(target, 'landing')
+      await withTemplate(target, 'other')
+      await retemplate(target, HOME, 'other')
+      const staged = await target.put(made.bundle, '?stage=true')
+      expect(staged.status).toBe(409)
+      const { workspace, conflicts } = (await staged.json()) as {
+        workspace: string
+        conflicts: Array<{ says: string }>
+      }
+      expect(conflicts.map((c) => c.says).join(' ')).toContain('its template was changed here')
+      const opened = await target.send('POST', `${WORKSPACES}/${workspace}/editable`)
+      expect(opened.status, await opened.clone().text()).toBe(200)
+      await answer(target, workspace, { '@template': which })
+      await target.merge(workspace)
+      expect(await templateOf(target, HOME)).toBe(kept)
+      await target.close()
+    }
+  }, 60_000)
+
+  test('a template the change brings the view of is made where it is staged, and the page renders with it', async () => {
+    let offer = ''
+    const made = await madeThere(async (s, w) => {
+      // A row the view in the workspace answers to; the view itself is the workspace's.
+      await new ComponentRepository(s.h.server.db).save({
+        key: templateKeyFor('landing'),
+        name: 'landing',
+        alias: 'landing',
+        content: null,
+      })
+      const view = await s.send(
+        'POST',
+        `${V1}/partial-view`,
+        {
+          name: 'landing.tsx',
+          parent: null,
+          content: 'export default () => <main>Landing view</main>\n',
+        },
+        { 'crombolo-workspace': w },
+      )
+      expect(view.status, await view.clone().text()).toBe(201)
+      offer = await s.page('Offer', {}, { workspace: w })
+      await retemplate(s, offer, 'landing', w)
+    })
+    const target = await site()
+    // A view is the site's own code (story 336).
+    await giveAdminsInstallCode(target.h)
+    const checked = await target.put(made.bundle, '?check=true')
+    expect(checked.status, await checked.clone().text()).toBe(200)
+    // Only checking, nothing is made.
+    expect(await new ComponentRepository(target.h.server.db).byAlias('landing')).toBeUndefined()
+    expect((await target.put(made.bundle)).status).toBe(200)
+    expect((await new ComponentRepository(target.h.server.db).byAlias('landing'))?.key).toBe(
+      templateKeyFor('landing'),
+    )
+    expect(await templateOf(target, offer)).toBe('landing')
+    // The views a merge brings are this node's once it takes their snapshot.
+    for (let tries = 0; tries < 40 && !target.h.server.renderer.componentPath('landing'); tries++) {
+      await target.h.server.snapshots.refresh()
+      if (!target.h.server.renderer.componentPath('landing')) await Bun.sleep(50)
+    }
+    target.h.server.cache.invalidate()
+    const page = await target.h.server.fetch(new Request(`${ORIGIN}/offer`))
+    expect(await page.text()).toContain('Landing view')
+  }, 30_000)
+
+  test('a template neither here nor brought: none for a page left unpublished, said; refused for one published', async () => {
+    let offer = ''
+    const unpublished = await madeThere(async (s, w) => {
+      await withTemplate(s, 'landing')
+      offer = await draft(s, 'Offer', 'landing', w)
+    })
+    const target = await site()
+    const checked = await target.put(unpublished.bundle, '?check=true')
+    const { notes } = (await checked.json()) as { notes?: Array<{ says: string }> }
+    expect(notes?.map((n) => n.says).join(' ')).toContain(
+      '"Offer" uses the template "landing", which this site does not have, so it is staged with none.',
+    )
+    expect((await target.put(unpublished.bundle)).status).toBe(200)
+    expect(await templateOf(target, offer)).toBeNull()
+    await target.close()
+
+    const published = await madeThere(async (s, w) => {
+      await withTemplate(s, 'landing')
+      await retemplate(s, HOME, 'landing', w)
+    })
+    const there = await site()
+    const refused = await there.put(published.bundle, '?stage=true')
+    expect(refused.status).toBe(409)
+    const said = (await refused.json()) as { refused: boolean; conflicts: Array<{ says: string }> }
+    expect(said.refused).toBe(true)
+    expect(said.conflicts.map((c) => c.says).join(' ')).toContain(
+      '"Home" is published with the template "landing", which this site does not have: stage the change that brings its view first.',
+    )
+    expect(await templateOf(there, HOME)).toBe('page')
+  }, 60_000)
 })

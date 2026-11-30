@@ -223,6 +223,43 @@ describe(`a workspace's life, raised (${dialectUnderTest})`, () => {
     expect(await s.of('Crombolo.WorkspaceConflicted')).toHaveLength(2)
   }, 30_000)
 
+  test("Shared's rule against a workspace's raises it once, naming the page, until it is answered (story 464)", async () => {
+    const s = await site()
+    for (const name of ['Gold', 'Staff'])
+      expect((await s.send('POST', `${V1}/member-group`, { name })).status).toBe(201)
+    const home = await s.page('Home', 'Welcome')
+    const login = await s.page('Login', 'Sign in')
+    const rule = (groups: string[]) => ({
+      memberUserNames: [],
+      memberGroupNames: groups,
+      loginDocument: { id: login },
+      errorDocument: { id: login },
+    })
+    const access = `${V1}/document/${home}/public-access`
+    // The workspace sets only the page's rule: nothing else of the page is its own.
+    const gold = await s.opened('Gold only')
+    expect((await s.send('POST', access, rule(['Gold']), s.inside(gold.key))).status).toBe(201)
+    expect(await s.of('Crombolo.WorkspaceConflicted')).toEqual([])
+
+    expect((await s.send('POST', access, rule(['Staff']))).status).toBe(201)
+    expect(await s.of('Crombolo.WorkspaceConflicted')).toEqual([
+      expect.objectContaining({
+        key: gold.key,
+        items: [{ kind: 'document', key: home, name: 'Home' }],
+      }),
+    ])
+    expect((await s.send('PUT', access, rule(['Staff', 'Gold']))).status).toBe(200)
+    expect(await s.of('Crombolo.WorkspaceConflicted')).toHaveLength(1)
+
+    const answered = await s.send('POST', `${WORKSPACES}/${gold.key}/conflicts`, {
+      page: home,
+      answers: { '@access': 'mine' },
+    })
+    expect(answered.status, await answered.clone().text()).toBe(200)
+    expect((await s.send('DELETE', access)).status).toBe(200)
+    expect(await s.of('Crombolo.WorkspaceConflicted')).toHaveLength(2)
+  }, 30_000)
+
   test('the list says which workspaces are in conflict and over how many items (story 407)', async () => {
     const s = await site()
     const home = await s.page('Home', 'Welcome')

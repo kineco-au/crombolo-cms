@@ -12,7 +12,13 @@
 import type { Principal } from '@crombolo/api-management/domain'
 import { REMOVED_PAGE_PREFIX } from '@crombolo/content'
 import type { DocumentAggregate } from '@crombolo/core'
-import { isFileObjectKey, normaliseUuid, ObjectTypes, validationPath } from '@crombolo/core'
+import {
+  isFileObjectKey,
+  normaliseUuid,
+  ObjectTypes,
+  templateKeyFor,
+  validationPath,
+} from '@crombolo/core'
 import {
   ACCESS_PREFIX,
   appliedWith,
@@ -350,15 +356,30 @@ function fieldsOf(state: ChangePageState | null): Map<string, unknown> {
   // Story 460: who may see it, where the change touched it.
   if (state.access !== undefined)
     out.set(ACCESS_FIELD, state.access === null ? null : pageAccess(state.access))
+  // Story 464: its template, by alias, where the change carries it.
+  if (state.template !== undefined) out.set(TEMPLATE_FIELD, state.template)
   return out
 }
 
 /** Story 460: who may see a page, as a field of its state. */
 const ACCESS_FIELD = '@access'
 
+/** Story 464: a page's template, as a field of its state: its alias, or `null` for none. */
+const TEMPLATE_FIELD = '@template'
+
+/** The kinds of page a template renders. */
+const TEMPLATED: ReadonlySet<PageKind> = new Set(['document', 'blueprint'])
+
+/** A view's path, as a change or a workspace carries it, for a template's alias. */
+const viewPaths = (alias: string) => [`components/${alias}.tsx`, `components/${alias}.ts`]
+
 /** A field as a conflict names it to a person. */
 const fieldSaid = (field: string) =>
-  field === ACCESS_FIELD ? 'who may see it' : (field.split('|')[0] as string)
+  field === ACCESS_FIELD
+    ? 'who may see it'
+    : field === TEMPLATE_FIELD
+      ? 'its template'
+      : (field.split('|')[0] as string)
 
 /** A File's upload (story 450), carried beside the media files under its own key. */
 const FILE_OBJECT = /files\/[0-9a-f-]{36}\/\d+\/[^"'\s?#\\]+/g
@@ -386,7 +407,18 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
   async function stateAt(kind: PageKind, eventId: number | null) {
     if (eventId === null) return null
     const found = await repo(kind).atVersion(String(eventId))
-    return found ? found.document : null
+    if (!found) return null
+    if (!TEMPLATED.has(kind)) return found.document
+    // Story 464: the template the page had at that version, which `atVersion` reads as now.
+    const version = await db.q
+      .selectFrom('document_version as dv')
+      .leftJoin('node as tn', 'tn.id', 'dv.template_id')
+      .select('tn.unique_id as template_key')
+      .where('dv.id', '=', eventId)
+      .executeTakeFirst()
+    if (!version) return found.document
+    const componentKey = version.template_key ? normaliseUuid(String(version.template_key)) : null
+    return { ...found.document, componentKey }
   }
 
   /** The change that left a page as this one found it: the one whose event it started from. */
@@ -475,6 +507,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     }
   }
 
+  /** Story 464: the site's templates' aliases, by key. */
+  const templateAliases = async (): Promise<ReadonlyMap<string, string>> =>
+    new Map((await new ComponentRepository(db).all()).map((t) => [normaliseUuid(t.key), t.alias]))
+
   const pageOf = (
     key: string,
     kind: PageKind,
@@ -483,21 +519,35 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     before: DocumentAggregate | null,
     after: DocumentAggregate | null,
     lastChange: string | null,
-  ): ChangeBundlePage => ({
-    key: normaliseUuid(key),
-    kind,
-    action,
-    parentKey: shape.parentKey,
-    ...(before && after && before.parentKey !== after.parentKey
-      ? { beforeParentKey: before.parentKey }
-      : {}),
-    contentTypeKey: shape.contentTypeKey,
-    contentTypeAlias: shape.contentTypeAlias,
-    componentKey: shape.componentKey,
-    before: before ? stateOf(before) : null,
-    after: after ? stateOf(after) : null,
-    lastChange,
-  })
+    aliases: ReadonlyMap<string, string>,
+  ): ChangeBundlePage => {
+    // Story 464: each state names its template by alias, the same on every site.
+    const templated = (doc: DocumentAggregate): ChangePageState => ({
+      ...stateOf(doc),
+      ...(TEMPLATED.has(kind)
+        ? {
+            template: doc.componentKey
+              ? (aliases.get(normaliseUuid(doc.componentKey)) ?? null)
+              : null,
+          }
+        : {}),
+    })
+    return {
+      key: normaliseUuid(key),
+      kind,
+      action,
+      parentKey: shape.parentKey,
+      ...(before && after && before.parentKey !== after.parentKey
+        ? { beforeParentKey: before.parentKey }
+        : {}),
+      contentTypeKey: shape.contentTypeKey,
+      contentTypeAlias: shape.contentTypeAlias,
+      componentKey: shape.componentKey,
+      before: before ? templated(before) : null,
+      after: after ? templated(after) : null,
+      lastChange,
+    }
+  }
 
   /** A change made here, as a bundle with the media it carries. */
   async function exportChange(id: string) {
@@ -591,6 +641,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     }
     const pages: ChangeBundlePage[] = []
     const depends: string[] = []
+    const aliases = await templateAliases()
     for (const row of await new TransferRunRepository(db).changes(change.id)) {
       if (!isPageKind(row.kind)) continue
       const before =
@@ -611,6 +662,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         before,
         after,
         await lastChangeOfNode(row.nodeKey, row.beforeEventId, change.key),
+        aliases,
       )
       if (page.after && schedule) page.after.schedule = schedule
       const rule = rules.get(normaliseUuid(row.nodeKey))
@@ -659,6 +711,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       lastChange: null,
     }))
     const pages: ChangeBundlePage[] = []
+    const aliases = await templateAliases()
     const made = (
       await Promise.all(PAGE_KINDS.map((kind) => repo(kind, workspace.id).workspaceMergePages()))
     ).flat()
@@ -676,6 +729,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         before,
         after ?? null,
         null,
+        aliases,
       )
       // Story 460: who may see it, where the workspace changed it.
       const rule = page.fields.find((f) => f.field === ACCESS_FIELD)
@@ -691,7 +745,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       const kind = (pending.objectKind ?? 'document') as PageKind
       if (!isPageKind(kind)) continue
       const before = (await repo(kind).byKey(pending.key)) ?? null
-      if (before) pages.push(pageOf(pending.key, kind, 'delete', before, before, null, null))
+      if (before)
+        pages.push(pageOf(pending.key, kind, 'delete', before, before, null, null, aliases))
     }
     const bundle = bundleOf({
       key: workspace.key,
@@ -719,6 +774,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       .groupBy(['n.unique_id', 'n.node_object_type'])
       .execute()
     const pages: ChangeBundlePage[] = []
+    const aliases = await templateAliases()
     for (const row of rows) {
       const key = normaliseUuid(String(row.key))
       for (const kind of PAGE_KINDS) {
@@ -730,7 +786,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           .filter((v) => new Date(v.versionDate) <= at)
           .sort((a, b) => new Date(b.versionDate).getTime() - new Date(a.versionDate).getTime())[0]
         const before = then ? await stateAt(kind, Number(then.id)) : null
-        pages.push(pageOf(key, kind, before ? 'update' : 'create', now, before, now, null))
+        pages.push(pageOf(key, kind, before ? 'update' : 'create', now, before, now, null, aliases))
         break
       }
     }
@@ -806,6 +862,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
     // Story 403: what a page needs that neither this site, the workspace nor the change has.
     const lacking = await lackingIn(todo, into)
+    // Story 464: a template a page takes that this site lacks.
+    const templates = await templatesLacking(todo, into)
+    lacking.push(...templates.refused)
     // Story 462: an extension it names newer here or missing, or an item only this site's owns.
     const waiting: ChangeConflict[] = []
     for (const { change } of todo) {
@@ -939,8 +998,15 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       for (const page of ordered) {
         const step: { at: StagingStep } = { at: 'read' }
         try {
-          await stagePage(workspace, page, conflict, moved, step, held, () =>
-            excused({ page: page.key }),
+          await stagePage(
+            workspace,
+            page,
+            conflict,
+            moved,
+            step,
+            held,
+            () => excused({ page: page.key }),
+            (alias) => templateHere(alias, templates.brought, quiet),
           )
         } catch (error) {
           // Story 421: a page that cannot be staged is a conflict naming it, never a 500.
@@ -1009,7 +1075,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     }
     // Story 458: sent back to where a change staged here was made, it is worked in here.
     await workspaces.setStaged(workspace.id, staged, !todo.some((b) => b.change.kind === SENT_BACK))
-    const notes = await groupsLacking(todo)
+    const notes = [...(await groupsLacking(todo)), ...templates.notes]
     return {
       workspace: (await workspaces.byKey(workspace.key)) ?? workspace,
       skipped,
@@ -1093,6 +1159,73 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
     }
     return out
+  }
+
+  /**
+   * Story 464: each template a page takes, as the change makes it or sets it, that this site
+   * has not got. One the changes or the workspace bring the view of is made at staging; else
+   * a page left published refuses the change, and one left unpublished is staged with none.
+   */
+  async function templatesLacking(
+    todo: ReadonlyArray<{ change: ChangeBundle }>,
+    into: Workspace | undefined,
+  ): Promise<{ refused: ChangeConflict[]; notes: ChangeConflict[]; brought: Set<string> }> {
+    const refused: ChangeConflict[] = []
+    const notes: ChangeConflict[] = []
+    const brought = new Set<string>()
+    const components = new ComponentRepository(db)
+    const views = new Set(
+      todo.flatMap(({ change }) => change.files.filter((f) => f.after !== null).map((f) => f.path)),
+    )
+    if (into)
+      for (const file of await new WorkspaceFileRepository(db).changes(into.id))
+        if (file.now !== null) views.add(file.path)
+    for (const { change } of todo) {
+      const named = change.name ?? change.key
+      for (const page of change.pages) {
+        const alias = page.action === 'delete' ? undefined : page.after?.template
+        if (typeof alias !== 'string' || !TEMPLATED.has(page.kind)) continue
+        if (page.before && page.before.template === alias) continue
+        if (brought.has(alias) || (await components.byAlias(alias))) continue
+        if (viewPaths(alias).some((path) => views.has(path))) {
+          brought.add(alias)
+          continue
+        }
+        const label = `"${named}": "${page.after?.name ?? page.key}"`
+        if (page.after?.published)
+          refused.push({
+            change: change.key,
+            item: page.key,
+            says: `${label} is published with the template "${alias}", which this site does not have: stage the change that brings its view first.`,
+          })
+        else
+          notes.push({
+            change: change.key,
+            item: page.key,
+            says: `${label} uses the template "${alias}", which this site does not have, so it is staged with none.`,
+          })
+      }
+    }
+    return { refused, notes, brought }
+  }
+
+  /**
+   * Story 464: this site's key for a template a change names by alias. One the change brings
+   * is made at staging, a row with no view until its merge, unless only checking.
+   */
+  async function templateHere(
+    alias: string | null,
+    brought: ReadonlySet<string>,
+    checking: boolean,
+  ): Promise<string | null> {
+    if (alias === null) return null
+    const components = new ComponentRepository(db)
+    const found = await components.byAlias(alias)
+    if (found) return found.key
+    if (!brought.has(alias) || checking) return null
+    return (
+      await components.save({ key: templateKeyFor(alias), name: alias, alias, content: null })
+    ).key
   }
 
   /** Story 460: whether a page a rule names is here, in the workspace, or made by a change coming. */
@@ -1196,7 +1329,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     held: (pageKey: string, field: string, base: unknown) => void = () => {},
     /** Story 458: whether this site last changed the page by a change one staged here includes. */
     excused: () => Promise<boolean> = async () => false,
+    /** Story 464: this site's key for a template the change names by alias. */
+    template: (alias: string | null) => Promise<string | null> = async (alias) =>
+      alias === null ? null : ((await new ComponentRepository(db).byAlias(alias))?.key ?? null),
   ) {
+    /** Story 464: a template this site has by key, as the change names it: by alias. */
+    const aliasHere = async (key: string | null) =>
+      key ? ((await new ComponentRepository(db).byKey(key))?.alias ?? null) : null
     const doing = <T>(at: StagingStep, run: () => Promise<T>): Promise<T> => {
       step.at = at
       return run()
@@ -1214,6 +1353,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       const nowFields = fieldsOf(stateOf(target))
       if (page.before?.access !== undefined)
         nowFields.set(ACCESS_FIELD, await accessHere(here, page.key))
+      if (page.before?.template !== undefined)
+        nowFields.set(TEMPLATE_FIELD, await aliasHere(target.componentKey))
       if (!same([...nowFields].sort(), [...fieldsOf(page.before)].sort()) && !(await excused())) {
         moved(label)
         conflict(label, `${label} was changed here since, so it is not deleted.`)
@@ -1248,11 +1389,14 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         )
         return
       }
+      // Story 464: its template, as this site keys the alias; a bundle without one, as it was.
+      const componentKey =
+        after.template !== undefined ? await template(after.template) : page.componentKey
       step.at = 'make'
       await here.create({
         key: page.key,
         contentTypeKey,
-        componentKey: page.componentKey,
+        componentKey,
         parentKey: page.parentKey,
         values: after.values,
         variants: variantsOf(after),
@@ -1286,6 +1430,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     // Story 460: who may see it here: as staged before this, else as this site has it.
     if (after.access !== undefined || page.before?.access !== undefined)
       nowFields.set(ACCESS_FIELD, await accessHere(here, page.key))
+    // Story 464: its template here, by alias, as the change carries it.
+    if (after.template !== undefined || page.before?.template !== undefined)
+      nowFields.set(TEMPLATE_FIELD, await aliasHere(now.componentKey))
     const beforeFields = fieldsOf(page.before)
     const afterFields = fieldsOf(after)
     const taken = new Map<string, unknown>()
@@ -1301,7 +1448,12 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         // A change this site lacks is named too, as the likely reason it differs.
         moved(label)
         taken.set(field, a)
-        held(page.key, mergeFieldOf(field), b)
+        // Story 464: the merge compares templates by key, derived from the alias (story 465).
+        held(
+          page.key,
+          mergeFieldOf(field),
+          field === TEMPLATE_FIELD && typeof b === 'string' ? templateKeyFor(b) : b,
+        )
         conflict(
           label,
           `${label}: ${fieldSaid(field)} was changed here since. Choose which to keep in the workspace's conflicts.`,
@@ -1327,11 +1479,14 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             v.name,
         ),
       }))
+      const componentKey = taken.has(TEMPLATE_FIELD)
+        ? await template((taken.get(TEMPLATE_FIELD) as string | null | undefined) ?? null)
+        : now.componentKey
       step.at = 'change'
       await here.update({
         key: page.key,
         contentTypeKey: now.contentTypeKey,
-        componentKey: now.componentKey,
+        componentKey,
         parentKey: now.parentKey,
         values: values as never,
         variants,
@@ -1657,16 +1812,19 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     for (const [key, page] of pages)
       await walk({ page: key }, async (c) => {
         if (c.beforeEventId === null || page.found.size === 0) return true
-        let state: ChangePageState | null = null
+        let doc: DocumentAggregate | null = null
         for (const kind of PAGE_KINDS) {
-          const doc = await stateAt(kind, c.beforeEventId)
-          if (doc && normaliseUuid(doc.key) === key) {
-            state = stateOf(doc)
+          const at = await stateAt(kind, c.beforeEventId)
+          if (at && normaliseUuid(at.key) === key) {
+            doc = at
             break
           }
         }
-        if (!state) return true
-        const then = new Map([...fieldsOf(state)].map(([f, v]) => [mergeFieldOf(f), v]))
+        if (!doc) return true
+        const then = new Map([...fieldsOf(stateOf(doc))].map(([f, v]) => [mergeFieldOf(f), v]))
+        // Story 464: its template, by key, as the merge's conflicts name it.
+        if (page.found.has(TEMPLATE_FIELD))
+          then.set(TEMPLATE_FIELD, doc.componentKey ? normaliseUuid(doc.componentKey) : null)
         // Story 460: who may see it, as the change found it where it changed it; else as found.
         if (page.found.has(ACCESS_FIELD)) {
           const item = (await changes.itemsOf(c.id, { pages: true })).find(
