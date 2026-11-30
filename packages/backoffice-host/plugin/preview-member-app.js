@@ -117,7 +117,7 @@ export default class CromboloPreviewMemberElement extends UmbLitElement {
     }
     .menu {
       position: absolute;
-      bottom: 100%;
+      top: 100%;
       right: 0;
       min-width: 260px;
       background: var(--uui-color-surface);

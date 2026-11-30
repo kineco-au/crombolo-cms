@@ -24,6 +24,16 @@ visitor switch's (`bottom: 100%` in `preview-member-app.js`).
   the plugin restyling Umbraco's markup from outside or through a new seam. It is carried
   across an Umbraco upgrade like the fork's other changes.
 
+## Built
+
+- **Fork commit `2ef7c5fe`** on `umbraco/crombolo`: `apps/preview/preview.element.ts` puts the bar at
+  `top: 0`, keeps the page's 40px free at the top and slides it down; the culture, device,
+  environments and segment apps open `bottom-end`. Pinned in `UMBRACO_CLIENT`.
+- **The visitor switch** (`preview-member-app.js`) opens its menu at `top: 100%`.
+- **Covered by** the visitor switch's browser test (`personalised-parts.browser.ts`): the
+  bar at the top once it has slid in, the page below it, the menu below the bar.
+- **The demo's `preview-mode.jpg`** retaken with the bar at the top.
+
 ## The design
 
 - **The bar** is fixed to the top of the window, the page's 40px kept free at the top
@@ -33,9 +43,9 @@ visitor switch's (`bottom: 100%` in `preview-member-app.js`).
 
 ## Acceptance criteria
 
-- [ ] The preview's bar is at the top of the window, and the previewed page starts
+- [x] The preview's bar is at the top of the window, and the previewed page starts
       below it, uncovered.
-- [ ] Each control's menu opens below the bar, inside the window.
-- [ ] The fork commit is on `umbraco/crombolo` and pinned in `UMBRACO_CLIENT`; the
+- [x] Each control's menu opens below the bar, inside the window.
+- [x] The fork commit is on `umbraco/crombolo` and pinned in `UMBRACO_CLIENT`; the
       back office is vendored from it.
-- [ ] A browser test covers the bar's place and a menu opening below it.
+- [x] A browser test covers the bar's place and a menu opening below it.

@@ -6,6 +6,12 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### Features
+
+- **The preview's controls are a bar at the top** (story 466): language, device, visitor,
+  opening the website and leaving preview sit above the page instead of over its footer,
+  and each menu opens downwards.
+
 ## v0.87.0 — 2026-11-30
 
 ### Features

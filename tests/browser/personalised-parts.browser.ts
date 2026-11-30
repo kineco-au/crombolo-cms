@@ -2,6 +2,7 @@
  * Story 264: a page's Info tab says whether its copies are shared, and a
  * view's Insert menu makes a personalised part and writes its tag and import.
  * Story 443: the preview's visitor switch shows the page to a member of a group.
+ * Story 466: the preview's controls are a bar at the top, their menus opening below it.
  */
 import { expect, signIn, test } from './fixtures.ts'
 
@@ -75,7 +76,18 @@ test("the preview's visitor switch shows the page to a member of chosen groups",
   await expect(page.frameLocator('iframe').locator('h1')).toContainText(name, { timeout: 20_000 })
   const visitor = page.locator('crombolo-preview-member')
   await expect(visitor).toContainText('Signed out', { timeout: 20_000 })
+  // Story 466: the controls are a bar across the top, the page below it, uncovered.
+  // It slides down into place, so its place is read once the slide has ended.
+  const menuBar = page.locator('umb-preview #menu')
+  await expect.poll(async () => (await menuBar.boundingBox())?.y).toBe(0)
+  const bar = await menuBar.boundingBox()
+  const frame = await page.locator('umb-preview iframe').boundingBox()
+  expect(frame?.y ?? 0).toBeGreaterThanOrEqual((bar?.y ?? 0) + (bar?.height ?? 0))
   await visitor.getByRole('button', { name: 'Visitor' }).click()
+  // Its menu opens downwards, below the bar and inside the window.
+  const menu = await visitor.locator('div.menu').boundingBox()
+  expect(menu?.y ?? 0).toBeGreaterThanOrEqual((bar?.y ?? 0) + (bar?.height ?? 0))
+  expect((menu?.y ?? 0) + (menu?.height ?? 0)).toBeLessThanOrEqual(page.viewportSize()?.height ?? 0)
   await visitor.getByText('A member of…', { exact: true }).click()
   await expect(visitor).toContainText('look the member up')
   await visitor.locator('uui-checkbox', { hasText: group }).click()
