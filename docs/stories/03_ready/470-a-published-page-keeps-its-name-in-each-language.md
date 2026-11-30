@@ -60,6 +60,9 @@ is kept on the version itself (`content_version.text`), so none of them sees it.
 - [ ] **Tests** on both dialects for each of the above, and the migration on a database with
       publish versions lacking names. The new migration is undone in every test rewind
       (`grep -rn "migration_history WHERE name" tests`), including the integration suite's.
+- [ ] **Browser tests on a bilingual site:** the browser test site has a second language
+      from boot, and a new spec walks the merge, a one-language conflict, a translation
+      published in a workspace, rollback and search through the back office (Plan, step 5).
 - [ ] **Release notes:** the fix, the migration, and that conflicts a workspace showed for a
       page's names before the upgrade go away without anything to do.
 
@@ -73,3 +76,66 @@ is kept on the version itself (`content_version.text`), so none of them sees it.
   version.
 - The demo's "Nothing goes live by accident" screenshot, the merge view with no conflicts,
   waits on this.
+
+## Decisions
+
+- **2026-11-30:** the browser tests cover 470's own flows and the core of a bilingual site's
+  work in a workspace (Plan, step 5), not a broad bilingual suite (preview, approvals and the
+  save dialog for each language are left for later).
+- **2026-11-30:** the browser test site gets Danish at boot (`tests/browser/serve.ts`), so
+  every spec sees the same two-language site whatever order the specs run in.
+
+## Plan
+
+1. **The publish** (`DocumentRepository.publish`, `packages/data/src/repositories/documents.ts`).
+   After `#insertEvent(…, 'publish', …)`, `#copyCultureVariations(head.id, eventId)` when there
+   is a head, as `#rollback` does. Nothing else writes a Shared version without names: `create`
+   and `#update` write them, `#rollback` copies them, `unpublish` writes no version.
+2. **The migration**, 115 (`packages/data/src/schema/publish-version-names.ts`), an expand
+   after `AddPushDecisionComments` in `schema/plan.ts`, exported from `index.ts`. For each Shared
+   version (`workspace_id IS NULL`) of kind `publish` with no `content_version_culture_variation`
+   rows, copy the rows of the latest version of the same node before it that has some. It uses
+   the query builder (`check:sql` refuses hand-written SQL), a node at a time, so a large site
+   does not hold one long statement. Its `release` is the version it ships in: the next
+   release after 0.87.0.
+3. **The rewinds.** `grep -rn "migration_history WHERE name" tests` and undo 115 in each,
+   including `tests/integration` and `tests/upgrade-from-release.test.ts`'s `lastUpgrade`.
+4. **Unit tests**, both dialects. `tests/workspace-merge.test.ts` merges against a database,
+   but only pages with no languages so far: a two-language page is new to it. The pure plan's
+   tests (`workspace-merge-plan.test.ts`) take names as given, so they cannot see this.
+   - a page in two languages, published, renamed in en-US in a workspace: the merge plan has
+     no conflict, and after the merge Shared's en-US name is the new one and da-DK unchanged;
+   - renamed in en-US in Shared too: one conflict, `@name:en-US`;
+   - a publish version has the names of the version before it;
+   - search: the page, published and not saved again, is found by its da-DK name;
+   - rollback to the publish version restores both names;
+   - the migration: versions written without names (rows deleted to stand for an older
+     release's), then the migration, then each publish version has the names before it, and
+     a workspace begun on one merges a rename with no conflict.
+5. **Browser tests.** `tests/browser/serve.ts` adds Danish (`da-DK`, falling back to
+   `en-US`) as it boots; `variants.browser.ts` keeps accepting it as there already. A new
+   `tests/browser/workspaces-languages.browser.ts`, each test on its own page of the "Variant
+   page" type, made and published in both languages through the API:
+   1. **A rename merges clean:** in a workspace, rename the page in English in the editor and
+      save; the merge view says there is nothing to settle; merge; Shared's English name is
+      the new one, Danish unchanged.
+   2. **One language conflicts:** renamed in English in a workspace, and in English in Shared
+      through the API; the merge view lists one conflict, its name in en-US, and not Danish;
+      keep the workspace's; merged, Shared has it.
+   3. **A translation published in a workspace:** a page published in English only; in a
+      workspace, name it in Danish and publish Danish through the publish dialog; merge; the
+      Danish page is live at its hostname, as `variants.browser.ts` checks.
+   4. **Rollback:** rename the page in English in Shared and publish; in the page history,
+      roll back to the version published before; both names are as they were.
+   5. **Search:** the back office's search finds the page by its Danish name, with no save
+      after its publish.
+   The helpers `variants.browser.ts` and `workspaces.browser.ts` define (the publish dialog,
+   the switch, the merge view) move to `fixtures.ts` where two specs now need them.
+6. **Docs.** `docs/workspaces.md`, how names are compared in a merge: each language's name as
+   begun, read from the version the workspace began at, which a publish now carries. Release
+   notes as in the criteria.
+
+**Testing:** `check`, the SQLite suite and the integration suite locally (a migration is
+added); the two browser specs alone, then the whole browser suite once, since every spec now
+runs on a two-language site; the commit carries `--browser-tests` so CI runs the suite and
+Postgres.
