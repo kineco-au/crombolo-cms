@@ -172,7 +172,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `265` | Deferred parts put together by the CDN | could | S | on hold | 263 |
 | `371` | Pages served as Markdown | could | M | abandoned | superseded by 450 |
 | `449` | A site's public files edited in the back office | could | M | abandoned | superseded by 450 |
-| `455` | Code that reads as it does in a developer's editor | could | M | ready | 452 |
+| `455` | Code that reads as it does in a developer's editor | could | M | in progress | 452 |
 
 ### Epic P — The command line
 
