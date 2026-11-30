@@ -4,6 +4,7 @@
 - For new features there must be covering unit tests
 - Changes to the repo structure, architecture, or core tool chain should be documented in the README
 - Story docs and the index table in `docs/stories/README.md` updated with the implementation details and the latest state - completed stories moved to `05_completed`, unblocked stories moved to `03_ready`
+- A completed story's row moves from `docs/stories/README.md` to `docs/stories/completed.md`, under the same epic, with its state `done`
 
 ## Workflow
 

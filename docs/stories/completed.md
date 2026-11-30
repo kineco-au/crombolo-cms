@@ -1,0 +1,451 @@
+# Crombolo — completed stories
+
+The index of every story that is done, by epic, as [`README.md`](README.md) lists the
+rest. A story's row moves here when the story moves to `05_completed/`. A completed story
+is frozen: new scope is a new story, listed in `README.md`.
+
+### Epic A — Foundations
+
+| # | Story | Priority | Size | State | Depends on |
+|---|---|---|---|---|---|
+| `001` | Skeleton and contract | must | L | done | — |
+| `002` | The backoffice boots | must | M | done | 001 |
+| `003` | Auth | must | L | done | 002 |
+| `004` | Schema and content types | must | L | done | 003 |
+| `005` | The vertical slice | must | L | done | 004 |
+
+### Epic B — Packaging and upgrades
+
+| # | Story | Priority | Size | State | Depends on |
+|---|---|---|---|---|---|
+| `010` | Packaging | must | M | done | 005 |
+| `011` | Schema as code and the value layer | must | L | done | 010 |
+| `012` | Framework migrations, hardened | must | M | done | 011 |
+| `013` | Pending elements at runtime | must | M | done | 012 |
+| `014` | Check, fix, upgrade | must | L | done | 013 |
+| `015` | The upgrade dashboard and the static check | must | M | done | 014 |
+| `192` | A site's bundle carries its code | should | M | done | 063, 181 |
+| `193` | One manifest for the whole bundle | should | M | done | 192 |
+| `195` | A bundle's media directory, with its own manifest | should | M | done | 193 |
+
+### Epic C — The backoffice, end to end
+
+| # | Story | Priority | Size | State | Depends on |
+|---|---|---|---|---|---|
+| `020` | The document workspace | must | M | done | 005, 015 |
+| `021` | The Settings section | must | L | done | 020 |
+| `022` | Property editors that need the server | must | L | done | 021 |
+| `023` | Media | must | L | done | 022 |
+| `024` | Content editing completion | must | L | done | 020 |
+| `025` | Variants and localisation | must | M | done | 024 |
+| `026` | Users and user groups | must | L | done | 020 |
+| `027` | The Library section (elements) | should | M | done | 024 |
+| `028` | Approval before publishing | should | L | done | — |
+| `029` | Scheduled publishing through approval | could | M | done | 028 |
+| `182` | Extensions can dock a panel beside the back office | should | M | done | — |
+| `228` | User groups a site declares in files | should | M | done | 028 |
+| `229` | A workflow nobody can approve says so | should | S | done | 028 |
+| `234` | A Settings landing page of cards | should | L | done | 021, 235 |
+| `235` | A fork of Umbraco's back-office client | should | L | done | — |
+| `236` | An overview to sign in to, and a guide in the empty site | should | M | done | — |
+| `237` | The back office in the mock-up's colours | should | M | done | 236 |
+| `238` | Bundles in Settings | should | L | done | 234 |
+| `266` | Library elements publish the cultures chosen, and when scheduled | must | S | done | 027 |
+| `267` | The Public access dialog shows a page's rules | must | S | done | 024 |
+| `268` | Scheduled pages and elements are marked in the tree | should | S | done | 029, 266 |
+| `269` | The pages list view searches, sorts and names who edited | should | M | done | 024 |
+| `270` | Pickers that ignore a user's start nodes | should | M | done | 022, 026 |
+| `271` | The copy dialog does not offer to relate a copy | could | S | done | 046 |
+| `276` | The pages list view sorts by its property columns | could | M | done | 269 |
+| `345` | The Single Block | should | L | done | — |
+| `456` | The block editors behave as Umbraco's | must | L | done | 184, 345 |
+| `429` | Users are in Settings | should | M | done | 234, 385 |
+| `433` | Service accounts in Settings | should | M | done | 026, 207, 298, 389, 405, 429 |
+| `288` | The overview is the home of the back office | should | M | done | — |
+| `289` | A second-level menu under Content | should | L | done | 288 |
+| `291` | A session ending asks you to sign in, on every screen | should | S | done | — |
+| `292` | Plain `.ts` files beside the views | should | M | done | — |
+| `293` | One form in every language | should | M | done | — |
+| `294` | Dictionary suggestions in the form editor | could | S | done | 293 |
+| `295` | Every form word has a box in the form editor | should | S | done | 294 |
+| `296` | Admins choose what a group sees under Content | should | L | done | — |
+| `297` | Dictionary words as chips, in forms and on pages | should | L | done | 293, 294 |
+| `322` | Settings is one grant again | should | M | done | 296 |
+| `338` | A user group is set up in levels, not checkboxes | should | XL | done | 302 |
+| `385` | Every place under Content has its own permission and address | should | XL | done | 289, 322 |
+| `419` | Content is what a workspace holds | should | L | done | 385, 392 |
+| `339` | Where a user may work comes only from their groups | could | M | done | 338 |
+| `342` | The schema is exported and imported from Settings | should | L | done | — |
+| `343` | The content mode is development or production | should | S | done | 337 |
+
+### Epic D — Members and identity
+
+| # | Story | Priority | Size | State | Depends on |
+|---|---|---|---|---|---|
+| `030` | Members and member types | must | L | done | 023, 026 |
+| `031` | External identity providers | should | L | done | 030 |
+| `032` | Two-factor sign-in | should | M | done | — |
+| `033` | Entra settings bundle | could | M | done | 031 |
+| `034` | An unattended install seeds an API client | should | S | done | 031 |
+| `035` | A member created without a password | should | S | done | 031 |
+| `196` | Media only the right people can read | should | L | done | 030, 031 |
+| `203` | Media member permission defaults | must | M | done | 196 |
+| `204` | Public, Private and Custom media access | should | M | done | 203 |
+| `205` | Media Public Access with inherited permissions | should | M | done | 204 |
+| `191` | Azure AD B2C user flows for members | should | M | done | 031 |
+| `432` | Imported members keep their provider sign-in | must | M | done | 031 |
+| `282` | A member resets their password | should | M | done | — |
+| `305` | An identity provider the config declares can be locked | should | S | done | — |
+| `314` | An administrator sees the back office as a group does | should | M | done | — |
+| `389` | Users managed from outside the site | should | S | done | 031, 034 |
+| `391` | The code setting says what it locks | should | S | done | 343, 385 |
+| `444` | A site's members held by another site | should | L | done | 030, 034, 388, 443, 445 |
+| `445` | A provisioned member is changed only by what provisioned it | should | S | done | 030, 034, 035 |
+| `446` | A site open only to its back-office users | should | M | done | 031, 305 |
+| `448` | The command line manages members held by another site | must | M | done | 444 |
+| `461` | Members held by another site say when that site can't be reached | should | S | done | 444 |
+
+### Epic E — Cross-cutting
+
+| # | Story | Priority | Size | State | Depends on |
+|---|---|---|---|---|---|
+| `040` | The log viewer | should | M | done | — |
+| `041` | References and content-type transfer | should | M | done | — |
+| `042` | Redirects and the URL tracker | must | M | done | — |
+| `043` | Search over content | must | L | done | — |
+| `044` | Webhooks | should | M | done | — |
+| `045` | E-mail delivery | must | M | done | — |
+| `046` | Relations and relation types | could | S | done | 041 |
+| `047` | Diagnostics: health checks, telemetry, profiling and troubleshooting | could | M | done | — |
+| `048` | The rest of the contract | could | M | done | — |
+| `049` | Light and dark in the back office | should | M | done | — |
+| `183` | Find content by its properties | should | M | done | 043 |
+| `262` | Telemetry that reaches the tools you already watch | should | L | done | 047 |
+| `273` | Search through providers a site can replace | could | L | done | 043, 140 |
+| `334` | A Windows developer works through Docker | could | M | done | — |
+| `335` | A key vouches for an extension only when the site trusts it | must | M | done | 316, 324 |
+| `340` | E-mail is set up in Settings, and takes effect at once | should | M | done | 045 |
+
+### Epic F — Headless
+
+| # | Story | Priority | Size | State | Depends on |
+|---|---|---|---|---|---|
+| `050` | The Delivery API | should | L | done | — |
+| `051` | An app on another site reads the API | must | S | done | — |
+| `052` | Types for every content type | should | M | done | — |
+| `053` | An app previews drafts | should | L | done | 051 |
+| `054` | One lookup answers a route | should | M | done | — |
+| `055` | Search and sharing details reach the app | should | S | done | — |
+| `056` | An app renders a form itself | could | M | done | 051 |
+| `057` | A CDN can cache the site and the API | should | L | done | — |
+| `058` | Translations, menus and site settings reach the app | could | L | done | 141 |
+| `216` | Rich text as JSON | should | M | done | — |
+| `258` | A page says whether it changed without being rendered | should | M | done | 057, 174 |
+| `259` | Lifetimes that suit a shared cache | should | S | done | 057, 258 |
+| `260` | Stylesheets and scripts at addresses that change with their content | should | M | done | 057 |
+| `347` | Harbourstone as a single-page app | could | L | done | 051, 053, 054, 208, 348 |
+| `348` | The Delivery API serves what the site publishes, with no setup | should | S | done | 050, 051 |
+
+### Epic G — Trusting and extending bundles
+
+| # | Story | Priority | Size | State | Depends on |
+|---|---|---|---|---|---|
+| `060` | Provenance: where a bundle's code came from | should | L | done | 010 |
+| `062` | Tables a bundle owns | should | L | done | 063 |
+| `063` | A bundle is an npm package | should | L | done | — |
+| `178` | The back office vouches for its user to a host | should | S | done | 063, 177 |
+| `181` | A host installs a site's bundles | should | S | done | 063 |
+| `186` | Member and public routes for server bundles | should | M | done | 030, 063 |
+| `187` | Background and scheduled work for the site and its bundles | should | M | done | 063, 171, 222 |
+| `198` | Server bundles create media as the member | should | M | done | 186, 196 |
+| `189` | A schema of the site's own | should | L | done | 062, 173, 221 |
+| `194` | Installing server code takes an explicit yes | must | S | done | 063, 181 |
+| `222` | Bundles ask for permissions | should | L | done | 063, 194 |
+| `244` | The provenance check from the host entry | should | S | done | 060 |
+| `346` | A granted extension starts without a restart | should | M | done | 311 |
+| `372` | The host token names the host's own sign-in | should | S | done | 178, 305, 364 |
+
+### Epic H — Importing a site
+
+| # | Story | Priority | Size | State | Depends on |
+|---|---|---|---|---|---|
+| `070` | Import schema, content and views | should | L | done | — |
+| `071` | Import members, users, redirects, protected pages and schedules | should | L | done | 070 |
+| `278` | A site can be written from the public package | should | S | done | — |
+| `279` | The Umbraco importer leaves the CMS | should | M | done | 278 |
+| `393` | A bundle's user groups arrive as they were | should | M | done | 071, 385 |
+
+### Epic I — Hardening
+
+| # | Story | Priority | Size | State | Depends on |
+|---|---|---|---|---|---|
+| `080` | Install and upgrade flows | should | M | done | 015 |
+| `081` | Concurrency and locking under load | should | M | done | — |
+| `083` | Audit log | should | M | done | — |
+| `085` | A full Postgres parity run | must | M | done | — |
+| `086` | Performance of the tree and the published cache | should | M | done | — |
+| `087` | A ready-to-run container image | should | M | done | — |
+| `088` | A read-only group changes nothing | must | M | done | 023, 026, 027, 028 |
+| `200` | Bundle import fixtures close before reset | must | S | done | — |
+| `201` | Postgres load and benchmark shards | should | S | done | — |
+| `300` | Checking a bundle runs none of its code | must | S | done | — |
+| `301` | A webhook reaches only what it should | must | M | done | — |
+| `302` | A group's owners decide who is in it | should | M | done | — |
+| `304` | Every request a user sets up goes only outside | should | M | done | 301 |
+| `306` | A site package says what it is | must | L | done | — |
+| `308` | Each permission an extension asks for says why | must | XL | done | — |
+| `309` | A grant is what lets an extension run | must | M | done | 308 |
+| `310` | A granted extension runs without wiring | must | M | done | 309 |
+| `311` | A Deno process per extension | must | XL | done | 310 |
+| `312` | An extension's templates render in its own process | must | L | done | 311 |
+| `313` | The back office reaches only the origins extensions declared | should | S | done | 308 |
+| `318` | The host's origin is in the back office's content security policy | must | S | done | 313 |
+| `319` | A host vouches for the site bundles it applies | should | S | done | 316 |
+| `316` | A site bundle is applied only from a key you trust | must | M | done | 306 |
+| `317` | An administrator sets where a page's search and sharing values come from | should | M | done | — |
+| `320` | An extension's back-office code is asked for, built and kept apart | must | L | done | 311, 308 |
+| `321` | A host provisions custom-table owners itself | should | M | done | 189, 311 |
+| `323` | An extension's screens are described, not shipped | must | XL | done | 311 |
+| `324` | The install panel says what you accept at a glance | must | L | done | 308, 320, 325 |
+| `325` | An extension acts for the person using it | should | L | done | 309 |
+| `326` | An extension installs into a root of its own | should | L | done | 311 |
+| `327` | What each extension did | should | L | done | 309, 311, 325 |
+| `328` | Removing an extension leaves nothing | should | L | done | 326, 321 |
+| `329` | Redirects and Entra describe their screens | must | L | done | 323, 324 |
+| `330` | An extension's templates carry no script | must | S | done | 312 |
+| `332` | A host installs extensions into their roots | should | M | done | 326 |
+| `336` | A bundle's components are installed as code | must | M | done | — |
+| `337` | The back office writes templates only where the site allows | should | S | done | — |
+| `435` | An extension runs only what was installed, and writes no script into the site | must | L | done | 311, 312, 330 |
+| `459` | An extension owns a root of the site, and runs on every node | should | XL | done | 311, 312, 321, 326, 328, 380 |
+
+### Epic J — Forms
+
+| # | Story | Priority | Size | State | Depends on |
+|---|---|---|---|---|---|
+| `090` | Choices from a prevalue source | should | M | done | — |
+| `091` | An e-mail template for the send-e-mail workflow | should | M | done | — |
+| `093` | A multi-page form steps a page at a time | could | M | done | — |
+| `094` | The form designer edits layout | should | M | done | — |
+| `095` | Field and workflow types from a bundle | could | L | done | — |
+| `202` | A page's form picker shows its fields | must | S | done | — |
+| `239` | Forms in the Library | should | L | done | 027, 202 |
+
+### Epic K — Moving content
+
+| # | Story | Priority | Size | State | Depends on |
+|---|---|---|---|---|---|
+| `101` | The dry run predicts publish refusals | could | S | done | — |
+| `102` | Per-property conflict resolutions | could | M | done | — |
+| `103` | Resolve transfer conflicts in the backoffice | should | M | done | — |
+| `104` | A whole site in one file | should | M | done | 106 |
+| `105` | Start a site from a file | should | L | done | 104, 106 |
+| `106` | An imported schema reaches the schema store | must | S | done | — |
+| `107` | The remote protocol | should | L | done | 104, 105, 106 |
+| `108` | crombolo pull and push | should | M | done | 107 |
+| `177` | A host's own bundles stay with the host | should | S | done | 063, 104 |
+| `226` | Picked packages carry forms and approval workflows | should | M | done | 233 |
+| `233` | A Bundle Editor of Crombolo's own | should | L | done | — |
+| `283` | Library folders travel with their elements | should | M | done | — |
+| `424` | A replace takes the file's schema whatever its version | should | M | done | 105 |
+| `427` | A site file carries the schema the site has | should | M | done | 104, 424 |
+| `453` | An import says whether it moved the schema | should | S | done | — |
+
+### Epic L — Routing
+
+| # | Story | Priority | Size | State | Depends on |
+|---|---|---|---|---|---|
+| `110` | URL options Umbraco sites rely on | could | S | done | — |
+
+### Epic M — Running at scale
+
+| # | Story | Priority | Size | State | Depends on |
+|---|---|---|---|---|---|
+| `120` | Cache instructions arrive without polling | could | S | done | — |
+| `197` | Media cached apart from pages | should | L | done | 171, 174, 196 |
+| `246` | The Media section at a million items | should | L | done | 197 |
+| `223` | A worker role that runs only the jobs | could | L | done | 187 |
+
+### Epic N — The assistant (closed with 179)
+
+| # | Story | Priority | Size | State | Depends on |
+|---|---|---|---|---|---|
+| `179` | The assistant leaves the CMS | should | M | done | 178 |
+
+### Epic O — Building a site
+
+| # | Story | Priority | Size | State | Depends on |
+|---|---|---|---|---|---|
+| `140` | Site search for visitors | should | M | done | — |
+| `141` | Navigation menus | should | M | done | — |
+| `184` | Blocks render their own components | should | M | done | — |
+| `199` | Crop URLs with Umbraco's options | should | S | done | 197 |
+| `206` | Pages with the site's own logic | should | L | done | — |
+| `207` | Members from the site's own code | should | M | done | 206 |
+| `431` | Staff screens reach the site's own tables | must | L | done | 189, 211, 289, 320, 323, 324 |
+| `437` | The site's own side panels, and modules from its packages | must | M | done | 182, 431 |
+| `438` | The site's own code as the back office starts, and panels for everyone | must | S | done | 431, 437 |
+| `439` | Conflicts resolved end to end | should | M | done | 085 |
+| `440` | Webhooks for media, Library items and emptied bins | should | M | done | — |
+| `441` | Webhooks for approvals | should | M | done | 028, 229, 440 |
+| `208` | A Next.js front end | should | L | done | — |
+| `209` | Interactive islands | should | M | done | — |
+| `210` | Middleware | should | M | done | — |
+| `211` | Route handlers | should | L | done | — |
+| `214` | Live reload and an error overlay | should | L | done | — |
+| `219` | Server actions | should | L | done | 211 |
+| `220` | `/crombolo/bundle.js` is served on every node | should | S | done | 211 |
+| `224` | A route handler's signal is let go once it has answered | should | S | done | 211 |
+| `225` | Bundles in the site's code are approved, and an administrator can disable one | should | M | done | 222 |
+| `232` | Plain Signal, a magazine demo | could | L | done | 058, 209, 228 |
+| `263` | Personalised parts of a shared page | should | L | done | — |
+| `264` | Personalised parts in the back office | could | M | done | 263 |
+| `443` | Preview as a member of a group | should | M | done | 264 |
+| `281` | A marked gap in a template | should | S | done | — |
+| `284` | A site's public folder | should | M | done | — |
+| `285` | An import tells the other nodes what it changed | should | S | done | — |
+| `286` | A date is the same on any server | should | S | done | — |
+| `287` | A template's element has its name | should | S | done | — |
+| `290` | A starter site that shows what the CMS does | should | L | done | — |
+| `298` | Site code writes content and handles its events | should | L | done | 187, 206 |
+| `450` | A content item served as a file | should | L | done | 284, 377, 381 |
+| `452` | Tailwind on every site | should | L | done | 260, 337 |
+
+### Epic P — The command line
+
+| # | Story | Priority | Size | State | Depends on |
+|---|---|---|---|---|---|
+| `150` | A scriptable CLI | should | L | done | — |
+| `151` | People from the command line | should | M | done | — |
+| `152` | Operating a running site | should | M | done | — |
+| `153` | Media in bulk | should | M | done | — |
+| `156` | The audit log from the command line | could | M | done | — |
+| `157` | A docs section on the product site | should | L | done | 150 |
+| `158` | A hosting plugin for the CLI | should | S | done | 150 |
+| `159` | A site file without its hostnames | should | S | done | 104, 105 |
+| `349` | The command line does what the back office does | should | XL | done | — |
+| `350` | The command line signs in to the site it changes | should | L | done | — |
+| `351` | Personal access tokens for the command line | should | M | done | 350 |
+| `352` | Profiles in place of remotes | should | L | done | — |
+| `353` | Undoing a change from the command line | should | M | done | 349, 352 |
+| `354` | Members from the command line | should | M | done | 349, 350, 352 |
+| `355` | Media already in the library | should | M | done | 349, 352, 353 |
+| `356` | Users and groups filled in | should | S | done | 349, 350, 352 |
+| `357` | Every data type editor from the command line | should | M | done | 349 |
+| `358` | Blueprints from the command line | could | S | done | 349 |
+| `359` | Background jobs from the command line | could | S | done | 349, 352 |
+| `360` | Search and sharing settings from the command line | could | S | done | 349 |
+| `361` | Library elements and menus from the command line | could | L | done | 349 |
+| `362` | What an extension did, from the command line | could | S | done | 349, 352 |
+| `409` | Editing paused over HTTP, for a set time | should | M | done | 152, 351 |
+
+### Epic Q — A site from the command line
+
+| # | Story | Priority | Size | State | Depends on |
+|---|---|---|---|---|---|
+| `160` | Signing in to a remote from CI | should | M | done | — |
+| `161` | Schema files without the raw keys | should | L | done | — |
+| `163` | Content as code: seed files | should | XL | done | — |
+| `164` | The demo sites from seed files | should | L | done | 163 |
+| `165` | Moving, sorting and deleting content | could | M | done | — |
+| `167` | Changing a remote site piece by piece | should | M | done | 160 |
+| `168` | The dictionary and single media files | could | S | done | — |
+| `180` | A working site from an empty directory, from the command line | should | S | done | 163 |
+| `241` | Bundles managed from the command line | should | L | done | 160, 167 |
+| `242` | The Library in content files | could | S | done | — |
+| `245` | A bundle installed from a file is kept in the site | should | S | done | 241 |
+| `247` | The schema read from the command line | should | M | done | — |
+| `248` | Content, media and member types edited from the command line | should | L | done | 247 |
+| `249` | Data types edited from the command line | should | M | done | 247 |
+| `250` | Renames that keep their content | should | M | done | 248, 249 |
+| `251` | Every site definition from the command line | should | L | done | 247 |
+| `252` | The files out of sight | should | L | done | 248, 249, 250, 251, 253 |
+| `253` | Pages written from the command line | should | XL | done | — |
+| `254` | Permissions, sections and events listed | should | M | done | — |
+| `255` | Compositions shown and checked | should | M | done | — |
+| `256` | Getting started from the command line, and the CLI spec | should | M | done | 252, 253 |
+| `257` | The guides written command line first | should | M | done | — |
+| `341` | A new site opens on a welcome page | should | S | done | 163, 180 |
+| `344` | A save the schema files can't take is refused | must | S | done | 021 |
+| `364` | A person signed in through a provider reaches the remote | should | M | done | 160 |
+| `365` | The remote at `/crombolo`, and a person's exchange with it off | should | S | done | 364 |
+| `366` | The actor an exchanged token names is in the history | should | S | done | 364 |
+| `367` | An exchanged sign-in never skips a workflow | should | S | done | 364 |
+| `368` | A preview link for a rendered page | should | S | done | 364 |
+| `370` | `init` writes a guide for agents | should | S | done | 352 |
+| `374` | A hosted site's schema changes land in its code | should | M | done | — |
+
+### Epic R — Architecture and reliability
+
+| # | Story | Priority | Size | State | Depends on |
+|---|---|---|---|---|---|
+| `170` | The same content rules from every entry point | should | L | done | 028, 081, 083 |
+| `171` | Published changes reliably reach subscribers | should | XL | done | 170, 044, 045 |
+| `172` | An older edit cannot overwrite a newer one | should | M | done | 170, 081 |
+| `173` | A supported API for extensions | should | M | done | 062, 063 |
+| `174` | Renderers know which published changes they serve | should | L | done | 011, 120 |
+| `175` | Published cache growth stays within measured limits | could | L | done | 086, 174 |
+| `221` | Kysely as the query layer | should | XL | done | — |
+| `230` | No render waits seconds through a burst of publishes | could | M | done | 175 |
+| `231` | The local Postgres suite fits the database's connections | could | S | done | — |
+| `426` | An update says how many rows it changed | should | S | done | 221 |
+
+### Epic S — Workspaces and changes
+
+| # | Story | Priority | Size | State | Depends on |
+|---|---|---|---|---|---|
+| `375` | A workspace: pages changed apart from Shared | should | XL | done | — |
+| `376` | A workspace holds schema changes | should | XL | done | 375 |
+| `377` | A workspace holds components, stylesheets and scripts | should | L | done | 375, 376 |
+| `378` | A workspace with code renders in a process of its own | should | L | done | 377 |
+| `379` | A workspace is looked at before it is merged | should | M | done | 375 |
+| `380` | Merging a workspace into Shared | should | L | done | 375 |
+| `381` | Every change is recorded, and every item has its history | should | L | done | 376, 380 |
+| `382` | A change that loses data says so, and takes two steps | should | M | done | 376, 380 |
+| `383` | A change moves from one site to another | should | L | done | 380, 381 |
+| `384` | Workspaces in the back office | should | L | done | 375, 376, 377, 379, 380, 381, 382 |
+| `386` | Workspaces and changes from the command line | should | L | done | 378, 379, 380, 381, 383 |
+| `387` | A property with a value per environment | should | M | done | 383 |
+| `388` | Content and schema that arrive only by a change | should | M | done | 383, 391 |
+| `392` | Changes carry languages, the dictionary, blueprints, forms and workflow set-up | could | L | done | 376, 377, 381, 383, 388, 390 |
+| `394` | Moving a change through the Management API | should | M | done | 383, 388 |
+| `395` | What is live, for an editor where a site is made | should | M | done | 380, 388, 394 |
+| `396` | A workspace process that keeps failing is reported | should | M | done | 378 |
+| `397` | A publish in a person's own workspace is passed on | should | S | done | 380, 388, 395 |
+| `398` | A workspace says whether it is someone's own | should | S | done | 380, 384 |
+| `399` | A site bundle staged as a change | should | L | done | 382, 383, 392, 394 |
+| `400` | A workspace's life raised as events | could | M | done | 380, 384, 388, 398 |
+| `401` | An administrator reads any workspace, when they ask to | should | S | done | 384, 386 |
+| `402` | A staged dictionary keeps what the bundle leaves out | must | S | done | 399 |
+| `403` | A staged change needing what the site lacks is refused | must | S | done | 383, 399 |
+| `404` | A managed user's external login, linked by its directory, and nothing else writes users | must | S | done | 031, 389 |
+| `405` | User groups defined from outside the site | should | L | done | 338, 389 |
+| `406` | Shared checked as a whole since a change | should | M | done | 381, 383, 386 |
+| `407` | A workspace's conflicts in its listing | should | S | done | 384, 400 |
+| `408` | A workspace's errors answered for the whole site | should | M | done | 386, 396 |
+| `410` | A workspace's address is only ever on its own site | must | S | done | 379 |
+| `411` | An unpublish, a move, a reorder and a delete are passed on | should | M | done | 388, 395, 397 |
+| `412` | A locked site's refusal says where content is edited | should | S | done | 388 |
+| `413` | An approved publish is passed on | should | M | done | 028, 388, 395, 411 |
+| `414` | A schedule set in a workspace goes with its change | should | M | done | 395, 397 |
+| `415` | A workspace's link is on the site's own address | must | S | done | 379, 410 |
+| `416` | A staged change read by the site's editors | should | M | done | 383, 384, 386, 401 |
+| `417` | A change that only schedules says so | could | S | done | 411, 414 |
+| `418` | A check passes a page that has nothing to render | must | S | done | 386, 406 |
+| `420` | Workspaces are on unless turned off | should | M | done | 375, 380 |
+| `421` | A change staged after another builds on it | must | S | done | 383, 399, 403 |
+| `422` | A large change is taken wherever workspaces are on | should | S | done | 383, 399, 420 |
+| `423` | A staged change's schedule is set however it is merged | must | S | done | 395, 414 |
+| `425` | A page that arrives by a change takes its place in the order | must | M | done | 411 |
+| `428` | Workspace controls beside the Content menu | should | S | done | 384, 419 |
+| `430` | A promoted delete goes to the recycle bin | must | M | done | 383, 411 |
+| `434` | A change staged after another that made the same page builds on it | should | S | done | 383, 394, 421 |
+| `436` | Each workspace makes its own new pages | must | L | done | 375, 376, 383, 434 |
+| `390` | A workspace holds media and its files | should | L | done | 375, 385 |
+| `447` | Shared answers the workspace routes | should | M | done | 379, 401, 408, 446 |
+| `451` | A workspace shared with user groups | should | M | done | 384, 386 |
+| `457` | A staged workspace is taken whole: a file two changes edit keeps its base | must | M | done | 383, 421, 439 |
+| `458` | A staged change that conflicts goes back to where it was made | should | L | done | 457 |
+| `460` | Who may see a page moves with its changes | should | M | done | 375, 383, 388, 414, 423 |
+| `462` | A change to an extension's items waits for the version it was made with | should | M | done | 459 |
+| `463` | Answering a page's conflicts keeps what Shared changed without one | must | S | done | 439 |
