@@ -28,6 +28,7 @@ import {
 import {
   type BundleActor,
   extensionRootKey,
+  installExtension,
   localBundleAdmin,
   type PackageInstaller,
   pageWarning,
@@ -110,9 +111,10 @@ afterEach(async () => {
       ?.db.close()
       .catch(() => {})
 })
+// Sites installed with `installExtension` carry a node_modules each: removing them is slow.
 afterAll(() => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
-})
+}, 60_000)
 
 const temp = (prefix: string) => {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
@@ -753,6 +755,111 @@ describe(`an extension with a root and no content (${dialectUnderTest})`, () => 
     expect(outcome.ok).toBe(false)
     expect(outcome.message).toContain('no page answers /, which its root page goes under')
     expect(await nodeOf(db, extensionRootKey('@acme/routes'))).toBeUndefined()
+  }, 120_000)
+})
+
+describe(`an extension installed elsewhere, its root placed after (${dialectUnderTest})`, () => {
+  const ROUTES: Fixture = {
+    name: '@acme/routes',
+    id: 'acme-routes',
+    label: 'Routes',
+    root: { path: '/routes', type: 'page' },
+    serverOnly: true,
+  }
+  /** Installed as a host installs it, into its root with nothing placed, then read again. */
+  const installedElsewhere = async (where: Awaited<ReturnType<typeof site>>, fixture: Fixture) => {
+    const { file } = packageFor(fixture)
+    const installed = await installExtension(where.root, { name: fixture.name, file })
+    expect(installed.ok, JSON.stringify(installed)).toBe(true)
+    return localBundleAdmin(where.db, where.h.server.config)
+  }
+
+  test('is checked without anything placed, then placed once, under the page at its parent', async () => {
+    const where = await site({ pages: home })
+    const admin = await installedElsewhere(where, ROUTES)
+    const key = extensionRootKey('@acme/routes')
+    expect(await nodeOf(where.db, key)).toBeUndefined()
+    const checked = await admin.placeRoot(ACTOR, '@acme/routes', { check: true })
+    expect([checked.ok, checked.message]).toEqual([true, 'Routes can have /routes.'])
+    expect(await nodeOf(where.db, key)).toBeUndefined()
+    expect(checked.placed).toBeUndefined()
+    const placed = await admin.placeRoot(ACTOR, '@acme/routes')
+    expect([placed.ok, placed.placed, placed.message]).toEqual([
+      true,
+      true,
+      "Routes's root page is at /routes.",
+    ])
+    const root = await nodeOf(where.db, key)
+    expect(root?.text).toBe('routes')
+    expect(root?.parentId).toBe(
+      (await nodeOf(where.db, '5a0b6f3e-4c1d-4e2a-9b7c-0d1e2f3a4c01'))?.id as number,
+    )
+    // Again, it keeps the page it made.
+    expect((await admin.placeRoot(ACTOR, '@acme/routes')).ok).toBe(true)
+    expect((await nodeOf(where.db, key))?.id).toBe(root?.id as number)
+  }, 120_000)
+
+  test('is refused, saying why, with no page at its parent or no type of that name', async () => {
+    const bare = await site()
+    const unparented = await (await installedElsewhere(bare, ROUTES)).placeRoot(
+      ACTOR,
+      '@acme/routes',
+      { check: true },
+    )
+    expect(unparented.ok).toBe(false)
+    expect(unparented.message).toContain('no page answers /, which its root page goes under')
+    const where = await site({ pages: home })
+    const untyped = await (
+      await installedElsewhere(where, { ...ROUTES, root: { path: '/routes', type: 'nothing' } })
+    ).placeRoot(ACTOR, '@acme/routes')
+    expect(untyped).toMatchObject({
+      ok: false,
+      status: 409,
+      message: `Routes's root page is of the type "nothing", which neither the site nor the extension has.`,
+    })
+    expect(await nodeOf(where.db, extensionRootKey('@acme/routes'))).toBeUndefined()
+  }, 120_000)
+
+  test('one that owns no part of the site, or none installed, says so', async () => {
+    const where = await site({ pages: home })
+    const admin = await installedElsewhere(where, { ...ROUTES, root: undefined })
+    const none = await admin.placeRoot(ACTOR, '@acme/routes')
+    expect([none.ok, none.placed, none.message]).toEqual([
+      true,
+      undefined,
+      'Routes owns no part of the site.',
+    ])
+    expect((await admin.placeRoot(ACTOR, '@acme/other')).status).toBe(404)
+  }, 120_000)
+
+  test('removed elsewhere, its root goes to the recycle bin by its id, once', async () => {
+    const where = await site({ pages: home })
+    const admin = await installedElsewhere(where, ROUTES)
+    expect((await admin.placeRoot(ACTOR, '@acme/routes')).ok).toBe(true)
+    const key = extensionRootKey('@acme/routes')
+    // Still installed: its root stays until it is removed.
+    expect(await admin.removeRoot(ACTOR, 'acme-routes')).toMatchObject({ ok: false, status: 409 })
+    expect((await nodeOf(where.db, key))?.trashed).toBeFalsy()
+
+    // Removed as a host removes it: its line out of the record, its folder gone.
+    const record = join(where.root, 'crombolo.extensions.json')
+    const lines = JSON.parse(readFileSync(record, 'utf8')) as Record<string, unknown>
+    delete lines['acme-routes']
+    writeFileSync(record, JSON.stringify(lines))
+    rmSync(join(where.root, 'extensions', 'acme-routes'), { recursive: true, force: true })
+    const after = await localBundleAdmin(where.db, where.h.server.config)
+
+    const removed = await after.removeRoot(ACTOR, 'acme-routes')
+    expect([removed.ok, removed.removed, removed.message]).toEqual([
+      true,
+      true,
+      'Its root, routes (/routes), is in the recycle bin.',
+    ])
+    expect((await nodeOf(where.db, key))?.trashed).toBe(true)
+    expect(await after.removeRoot(ACTOR, 'acme-routes')).toMatchObject({
+      ok: true,
+      message: '"acme-routes" owns no root here.',
+    })
   }, 120_000)
 })
 

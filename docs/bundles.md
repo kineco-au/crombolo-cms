@@ -741,6 +741,7 @@ implementation serves Settings → Extensions, the remote protocol and the CLI
 | `crombolo extension list [--profile <name>]` | the installed bundles: version, whether their server features are on, what was granted and by whom, and whether installed changes wait for a restart |
 | `crombolo extension install <name[@version] \| file.tgz> [--grant <p>…] [--delegate-to <user key>] [--apply-content] [--profile <name>] [--dry-run]` | `bun add`, as Install does, granting what it asks for; the content too with `--apply-content` |
 | `crombolo extension uninstall <name> [--profile <name>]` | `bun remove` |
+| `crombolo extension root <name> [--check \| --remove]` | the root page of an extension installed some other way, which carries no content, as Install makes it (story 467); `--check` only says why it could not be placed; `--remove`, given a removed extension's bundle id, sends its root to the recycle bin |
 | `crombolo extension disable\|enable <id> [--profile <name>]` | a bundle's server features off or on, at once ([story 225](#permissions)) |
 
 - **A grant names exactly what is asked.** A bundle with server code is
@@ -2282,7 +2283,11 @@ root).
   `Crombolo-Owned-By` and `Crombolo-Owner-Warning` headers on the Management API's answer
   for a document, document type, media type or data type.
 - **An extension with only code** (no payload) gets its root page at install too
-  (`placeRootAlone`), with the same checks.
+  (`placeRootAlone`), with the same checks. **One installed some other way** (a host's own
+  install, `installExtension`, which places nothing) gets it from `crombolo extension root
+  <name>`, the bundle admin's `placeRoot`: refused, saying why, where its path is taken, no
+  page answers its parent path, or no type has its root's alias. `--check` only says why;
+  for one that carries content it only checks, since its content run makes the root.
 - **An upgrade names what it replaces, before it runs:** each page it ships changed here
   since install (its values and names against what the install applied, `content_applied`;
   the root is never replaced), each content, media or data type it ships whose file differs

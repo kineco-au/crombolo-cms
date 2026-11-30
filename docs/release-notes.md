@@ -19,6 +19,12 @@ point at `docs/stories/`.
 - **An error's causes are logged** (story 469): the exception in the log files and the log
   viewer now carries each `cause` and the errors an `AggregateError` gathers, not only its
   own stack.
+- **An extension's root page from the command line** (story 467): for a site that installs
+  its extensions itself rather than in Settings, `crombolo extension root <name>` gives an
+  installed extension with only code its root page, protected and owned as an install from
+  Settings makes it. `--check` changes nothing and says why it could not be placed: the
+  path is taken, no page is at its parent path, or no type has its name.
+  `--remove <bundle id>` sends the root of an extension removed that way to the recycle bin.
 
 ### Upgrade notes
 

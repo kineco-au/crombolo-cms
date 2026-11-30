@@ -4998,6 +4998,28 @@ crombolo extension purge <id> [--yes] [--dry-run] [--backup-taken]
 
 **Fails with:** `usage`, `internal`, `confirmation_required`, `refused`.
 
+### `crombolo extension root`
+
+Place an installed extension's root page, check it can be, or remove a removed one's. Safe to run again: a second run changes nothing more.
+
+```
+crombolo extension root <name> [--check] [--remove]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `name` | string | The package name, or its bundle id. Required. |
+| `--check` | boolean | Only say why it could not be placed. |
+| `--remove` | boolean | Send the root of an extension no longer installed to the recycle bin. |
+
+**Output** (single, with `-o json`):
+
+- `name` (string)
+- `placed` (boolean)
+- `removed` (boolean)
+
+**Fails with:** `usage`, `internal`, `refused`, `not_found`.
+
 ### `crombolo extension settings`
 
 Read an installed extension's settings, or set them. Safe to run again: a second run changes nothing more.

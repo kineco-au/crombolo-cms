@@ -19,6 +19,7 @@ import {
 } from '@crombolo/backoffice-host/registry'
 import {
   appendCacheInstruction,
+  ContentTypeRepository,
   type Db,
   ExtensionSettingRepository,
   ownerTablesIn,
@@ -131,6 +132,10 @@ export interface SwitchOutcome {
   message: string
   /** It is granted and on, and its server half could not start, saying why (story 346). */
   couldNotStart?: string
+  /** Its root page is in place now, made or kept (story 467). */
+  placed?: boolean
+  /** Its root page went to the recycle bin (story 467). */
+  removed?: boolean
 }
 
 export interface BundleAdmin {
@@ -185,6 +190,21 @@ export interface BundleAdmin {
     id: string,
     request: { grant: readonly string[]; delegateTo?: string | null },
   ): Promise<SwitchOutcome>
+  /**
+   * Places an installed extension's root page (story 459) where it carries no content, as an
+   * install from the back office does, for a site whose installs happen elsewhere; with
+   * `check`, only says why it could not be. One that carries content has its root made by its
+   * content run, so it is only checked. Refused, saying why: a path taken, no page at its
+   * parent path, no type of that name.
+   */
+  placeRoot(actor: BundleActor, id: string, request?: { check?: boolean }): Promise<SwitchOutcome>
+  /**
+   * Sends the root page an extension no longer installed owned, and what is under it, to the
+   * recycle bin, as removing it in Settings does (story 459), for a site whose extensions are
+   * removed elsewhere. Found by the extension's id in what the CMS recorded, since its package
+   * is gone. Refused while it is still installed; nothing to do when it owns none here.
+   */
+  removeRoot(actor: BundleActor, id: string): Promise<SwitchOutcome>
 }
 
 /** What a remove says of the root it sent to the recycle bin (story 459). Pure. */
@@ -616,6 +636,54 @@ export function createBundleAdmin(options: {
         on: state.on,
         message: `${pkg.name} is granted what it asks for.`,
       })
+    },
+
+    async placeRoot(actor, id, request = {}) {
+      const pkg = find(id)
+      if (!pkg)
+        return { status: 404, ok: false, message: `No installed extension is called "${id}".` }
+      const root = pkg.field.root
+      if (pkg.bundleType !== 'extension' || !root)
+        return { status: 200, ok: true, message: `${pkg.name} owns no part of the site.` }
+      const problem = await extensionInstallProblem(db, config, pkg, shippedPagesIn(pkg.contentDir))
+      if (problem) return { status: 409, ok: false, message: problem }
+      if (pkg.carries.content)
+        return {
+          status: 200,
+          ok: true,
+          message: `${pkg.name} can have ${root.path}: its root page comes with its content.`,
+        }
+      if (!(await new ContentTypeRepository(db).byAlias(root.type)))
+        return {
+          status: 409,
+          ok: false,
+          message: `${pkg.name}'s root page is of the type "${root.type}", which neither the site nor the extension has.`,
+        }
+      if (request.check)
+        return { status: 200, ok: true, message: `${pkg.name} can have ${root.path}.` }
+      const unplaced = await placeRootAlone(db, config, pkg)
+      if (unplaced) return { status: 409, ok: false, message: unplaced }
+      await audit(actor, 'Place root', `${pkg.packageName}@${pkg.version}`, root.path)
+      return {
+        status: 200,
+        ok: true,
+        placed: true,
+        message: `${pkg.name}'s root page is at ${root.path}.`,
+      }
+    },
+
+    async removeRoot(actor, id) {
+      const pkg = find(id)
+      if (pkg)
+        return {
+          status: 409,
+          ok: false,
+          message: `${pkg.name} is still installed: its root goes when it is removed.`,
+        }
+      const binned = await removeExtensionItems(db, config, id)
+      if (!binned) return { status: 200, ok: true, message: `"${id}" owns no root here.` }
+      await audit(actor, 'Remove root', id, binned.path)
+      return { status: 200, ok: true, removed: true, message: binnedLine(binned) }
     },
 
     async setEnabled(actor, id, enabled) {

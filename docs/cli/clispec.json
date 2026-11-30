@@ -4623,6 +4623,45 @@
       "errors": ["usage", "internal", "confirmation_required", "refused"]
     },
     {
+      "name": "extension root",
+      "description": "place an installed extension's root page, check it can be, or remove a removed one's",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "placed",
+          "type": "boolean"
+        },
+        {
+          "name": "removed",
+          "type": "boolean"
+        }
+      ],
+      "args": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "the package name, or its bundle id"
+        },
+        {
+          "name": "--check",
+          "type": "boolean",
+          "description": "only say why it could not be placed"
+        },
+        {
+          "name": "--remove",
+          "type": "boolean",
+          "description": "send the root of an extension no longer installed to the recycle bin"
+        }
+      ],
+      "errors": ["usage", "internal", "refused", "not_found"]
+    },
+    {
       "name": "extension settings",
       "description": "read an installed extension's settings, or set them",
       "effects": "idempotent",
