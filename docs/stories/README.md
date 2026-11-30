@@ -172,7 +172,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `265` | Deferred parts put together by the CDN | could | S | on hold | 263 |
 | `371` | Pages served as Markdown | could | M | abandoned | superseded by 450 |
 | `449` | A site's public files edited in the back office | could | M | abandoned | superseded by 450 |
-| `455` | Code that reads as it does in a developer's editor | could | M | in progress | 452 |
 
 ### Epic P — The command line
 
@@ -204,8 +203,6 @@ files kept as the committed record nobody has to open.
 |---|---|---|---|---|---|
 | `162` | User and member groups as files | should | M | ready | — |
 | `166` | People and access per environment | should | M | backlog | 162 |
-| `240` | Approvals from the command line | should | L | in progress | 350, 352 |
-| `243` | Form entries from the command line | could | M | in progress | — |
 | `261` | Crombolo on Windows | could | L | on hold | — |
 | `369` | A person lets a tool skip a workflow, through their provider | could | S | on hold | 367 |
 

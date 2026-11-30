@@ -310,6 +310,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `298` | Site code writes content and handles its events | should | L | done | 187, 206 |
 | `450` | A content item served as a file | should | L | done | 284, 377, 381 |
 | `452` | Tailwind on every site | should | L | done | 260, 337 |
+| `455` | Code that reads as it does in a developer's editor | could | M | done | 452 |
 
 ### Epic P — The command line
 
@@ -374,6 +375,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `368` | A preview link for a rendered page | should | S | done | 364 |
 | `370` | `init` writes a guide for agents | should | S | done | 352 |
 | `374` | A hosted site's schema changes land in its code | should | M | done | — |
+| `240` | Approvals from the command line | should | L | done | 350, 352 |
+| `243` | Form entries from the command line | could | M | done | — |
 
 ### Epic R — Architecture and reliability
 
