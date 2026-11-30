@@ -1834,11 +1834,9 @@ describe(`who may see a page moves with its changes (${dialectUnderTest}, story 
     await target.merge(workspace)
     expect(await homeGroups(target)).toEqual(['Gold'])
     const page = await target.h.server.fetch(new Request(`${ORIGIN}/`))
-    // The sign-in page answers in Home's place; staged here with the source's template key,
-    // which this site does not have, it renders as a page with none (story 403).
-    const body = await page.text()
-    expect(body).toContain("'Login'")
-    expect(body).not.toContain('Home')
+    // The sign-in page answers in Home's place, with its template: every site keys it the
+    // same (story 465).
+    expect(await page.text()).toBe('<main></main>')
   }, 60_000)
 
   test('a rule naming a sign-in page the target lacks is refused, naming it', async () => {

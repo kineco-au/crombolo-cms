@@ -706,7 +706,8 @@ No file holds a template's key, so a key that differed from the derived one coul
 travel. A renamed template takes its new alias's key. The key it had, and a key asked for
 when it was made, are kept in `template_key` (migration 113), so whatever still names it
 by one finds it: a page or a type saved with it, a bundle or a change made before, a
-Management API call. Migration 113 moved each existing template to its derived key.
+Management API call. Each start moves a template not yet on its derived key to it
+(`deriveTemplateKeys`), so a site from before 0.87.0 takes them at its first start.
 
 A database from before story 161 keeps its random keys, found by alias. A
 development sync writes those back into the files (they differ from the derived

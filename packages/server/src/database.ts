@@ -11,6 +11,7 @@ import {
   cromboloPlan,
   type Db,
   DEFAULT_MATCH_LIMIT,
+  deriveTemplateKeys,
   ensureBuiltInDataTypes,
   ensureSystemContentTypes,
   ensureSystemMemberTypes,
@@ -204,6 +205,8 @@ export async function installDatabase(
   await linkMediaFolders(db, config.schemaDir)
   await ensureSystemMemberTypes(db)
   await ensureSystemContentTypes(db)
+  // Story 465: each template on the key its alias gives it.
+  await deriveTemplateKeys(db)
 
   return seeded && !settingUp && !machineOnly && !config.adminPassword ? password : undefined
 }

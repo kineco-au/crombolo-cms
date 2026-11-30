@@ -71,6 +71,10 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
     why: 'a released migration, data types',
   },
   'packages/data/src/schema/media-tree-order.ts': { count: 1, why: 'a released migration' },
+  'packages/data/src/schema/template-keys.ts': {
+    count: 1,
+    why: "a template's derived key, which only a Shared template takes: a workspace makes none",
+  },
   'packages/data/src/schema/pruned-permissions.ts': { count: 2, why: 'permission keys, not nodes' },
   'packages/data/src/search.ts': { count: 1, why: 'checks a hit still exists; either row will do' },
   'packages/schema/src/check.ts': { count: 2, why: 'types' },

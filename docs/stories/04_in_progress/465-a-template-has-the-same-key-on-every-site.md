@@ -75,6 +75,12 @@ groups are each site's own people. Their keys are matched on purpose and stay as
 
 ## Implementation
 
+### Changed from the plan
+
+- **The keys move at start, not in the migration.** A migration is planned as the
+  statements it would run, without reading rows (`planUpgrade`). Which key a template
+  takes needs its alias, so the move can't be planned; the migration only makes the table.
+
 - **The key:** `templateKeyFor` (`packages/core/src/keys.ts`).
 - **The repository** (`ComponentRepository`, `packages/data/src/repositories/templates.ts`):
   - `save` makes a new template under its derived key. A key it was asked for that differs
@@ -92,11 +98,13 @@ groups are each site's own people. Their keys are matched on purpose and stay as
   - A type allowing a template it hasn't got (`adapters/content.ts`), a schema sync
     (`schema/src/sync.ts`) and the components API (`component-templates-api.ts`) all ask
     for the derived key.
-- **Migration 113** `DeriveTemplateKeys` (`schema/template-keys.ts`, `0.87.0`, expand):
-  - It makes `template_key`, then moves each template whose key isn't its alias's to that
-    key, keeping the old one.
+- **Migration 113** `DeriveTemplateKeys` (`schema/template-keys.ts`, `0.87.0`, expand) makes
+  `template_key`. Each test rewind drops it.
+- **The keys move at start** (`deriveTemplateKeys`, after the built-ins in `database.ts`):
+  - Each template whose key isn't its alias's moves to it, the old key kept.
   - A derived key some other node already holds is left alone.
-  - Run again, it changes nothing. Each test rewind drops the table, and the keys stay.
+  - A template already on its key is left as it is, so every start after the first
+    changes nothing.
 - **Version 0.87.0,** as the migration ships in it.
 - **Tests,** both dialects (`tests/template-keys.test.ts`):
   - the back office's make, answered with the derived key, and found by the id it sent;
@@ -104,6 +112,7 @@ groups are each site's own people. Their keys are matched on purpose and stay as
   - a rename, followed by the page using it, by a save naming the old key, and by a rename
     back;
   - a delete, after which none of its keys find it;
-  - the migration from a random key, and run again.
+  - a template on a random key moved at start, and moved nothing the second time.
+  - `tests/keys-per-workspace.test.ts` lists the new query by key.
 - **Docs:** `schema-as-code.md` (the derived keys' table, and a paragraph on templates),
   `content-transfer.md` (identity), the release notes.

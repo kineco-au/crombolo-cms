@@ -11,6 +11,7 @@ import {
   ContentTypeRepository,
   type Db,
   DocumentRepository,
+  deriveTemplateKeys,
   NodeRepository,
   templateKeysMigration,
 } from '@crombolo/data'
@@ -121,11 +122,10 @@ describe(`a template's key (${dialectUnderTest}, story 465)`, () => {
   })
 })
 
-describe(`migration 113 (${dialectUnderTest}, story 465)`, () => {
+describe(`migration 113 and the keys at start (${dialectUnderTest}, story 465)`, () => {
   test("each template's key becomes its alias's, and the key it had still finds it", async () => {
     const db = await migratedDb()
     dbs.push(db)
-    await db.exec('DROP TABLE template_key')
     const was = crypto.randomUUID()
     const node = await new NodeRepository(db).create({
       key: was,
@@ -134,14 +134,13 @@ describe(`migration 113 (${dialectUnderTest}, story 465)`, () => {
       text: 'Home',
     })
     await db.q.insertInto('template').values({ node_id: node.id, alias: 'home' }).execute()
-    await templateKeysMigration.up(db)
+    expect(await deriveTemplateKeys(db)).toBe(1)
     const components = new ComponentRepository(db)
     expect((await components.byAlias('home'))?.key).toBe(templateKeyFor('home'))
     expect((await components.byKey(was))?.key).toBe(templateKeyFor('home'))
     expect(templateKeysMigration).toMatchObject({ kind: 'expand', release: '0.87.0' })
     // Run again, it changes nothing.
-    await db.exec('DROP TABLE template_key')
-    await templateKeysMigration.up(db)
-    expect(await db.q.selectFrom('template_key').selectAll().execute()).toEqual([])
+    expect(await deriveTemplateKeys(db)).toBe(0)
+    expect(await db.q.selectFrom('template_key').select('key').execute()).toEqual([{ key: was }])
   })
 })
