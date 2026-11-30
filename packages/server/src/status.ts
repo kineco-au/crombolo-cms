@@ -16,11 +16,9 @@ import { join } from 'node:path'
 import { ObjectTypes } from '@crombolo/core'
 import {
   connect,
-  cromboloPlan,
   currentSchemaState,
   type Db,
   INITIAL_STATE,
-  pendingMigrations,
   readLedger,
   readReport,
   readState,
@@ -30,6 +28,7 @@ import {
 import { loadSchemaDirectory } from '@crombolo/schema'
 import { type CromboloConfig, describeDatabase, VERSION, workspacesOn } from './config.ts'
 import { BundleConfigurationError, pendingTablesSteps, tablesChainsFor } from './custom-tables.ts'
+import { frameworkStanding } from './database.ts'
 import { type EmailAvailability, emailAvailability, resolveEmailPort } from './email.ts'
 import { siteEmail } from './email-settings.ts'
 import { formTypesFor } from './form-types.ts'
@@ -65,7 +64,11 @@ export interface SiteStatus {
     /** The files are ahead: a sync or an upgrade is pending. */
     pending: boolean
   }
-  framework: { pending: string[] }
+  /**
+   * The framework's steps still to run; or, on a database a newer release moved on by expands
+   * alone, those steps, which this release runs on as they are (story 468).
+   */
+  framework: { pending: string[]; ahead: string[] }
   /**
    * Each wired bundle that owns tables, by id: its chain's state and the steps
    * still to run. Only a node that mounts bundles applies them, so this is what
@@ -158,7 +161,7 @@ export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
       compatibilityMode: false,
       pending: false,
     },
-    framework: { pending: [] },
+    framework: { pending: [], ahead: [] },
     bundles: {},
     content: { documents: 0, media: 0, elements: 0 },
     findings: { blocking: 0, person: 0, auto: 0, resolved: 0 },
@@ -199,7 +202,7 @@ export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
       status.database.installed = false
     }
 
-    status.framework.pending = (await pendingMigrations(db, cromboloPlan)).map((m) => m.name)
+    status.framework = await frameworkStanding(db)
     if (!status.database.installed) {
       status.problems.push('the database is not installed yet; `crombolo start` will install it')
       return status

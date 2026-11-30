@@ -15,6 +15,7 @@ import {
   ensureBuiltInDataTypes,
   ensureSystemContentTypes,
   ensureSystemMemberTypes,
+  expandsAhead,
   INITIAL_STATE,
   markSetupPending,
   migrate,
@@ -22,6 +23,7 @@ import {
   readState,
   seedContent,
   seedIdentity,
+  UpgradeStateError,
   useSearchProviders,
 } from '@crombolo/data'
 import { ensureApiClient } from './api-client.ts'
@@ -71,6 +73,38 @@ export class DatabaseNotReadyError extends Error {
 }
 
 /**
+ * Where the database stands against this release's own steps: what is still to run, or, for a
+ * database a newer release moved on by expands alone (story 468), those steps. Throws
+ * `UpgradeStateError` as `pendingMigrations` does for one moved on by a contract, or by steps
+ * the ledger cannot account for.
+ */
+export async function frameworkStanding(db: Db): Promise<{ pending: string[]; ahead: string[] }> {
+  try {
+    return { pending: (await pendingMigrations(db, cromboloPlan)).map((m) => m.name), ahead: [] }
+  } catch (error) {
+    if (!(error instanceof UpgradeStateError)) throw error
+    const steps = await expandsAhead(db, cromboloPlan)
+    if (!steps) throw error
+    return { pending: [], ahead: steps }
+  }
+}
+
+/**
+ * The framework's steps pending at boot. A database a newer release has moved on by expands
+ * alone is run on as it is, which rolling that release back relies on; one moved on by a
+ * contract, or by steps the ledger cannot account for, still refuses the boot.
+ */
+async function pendingAtBoot(db: Db): Promise<{ pending: string[]; ahead: boolean }> {
+  const { pending, ahead } = await frameworkStanding(db)
+  if (ahead.length > 0)
+    logger('database').warning(
+      'The database is ahead of this release by {steps}, which only add: running on it as it is',
+      { steps: ahead.join(', ') },
+    )
+  return { pending, ahead: ahead.length > 0 }
+}
+
+/**
  * Connects without migrating or seeding, for a node whose role is to read.
  *
  * The refusal matters more than the connection: a read-only node that quietly
@@ -83,7 +117,7 @@ export async function attachDatabase(
 ): Promise<Bootstrap> {
   const db = await connect({ dialect: config.dialect, file: config.sqliteFile })
   try {
-    const pending = (await pendingMigrations(db, cromboloPlan)).map((m) => m.name)
+    const { pending } = await pendingAtBoot(db)
     // The site's own tables too: its named queries run on this node.
     for (const chain of await pendingTablesSteps(db, chains))
       pending.push(...chain.pending.map((m) => `${chain.id}: ${m.name}`))
@@ -131,15 +165,18 @@ export async function bootstrapDatabase(
   chains: readonly TablesChain[] = [],
 ): Promise<Bootstrap> {
   const db = await connect({ dialect: config.dialect, file: config.sqliteFile })
+  let ahead = false
   try {
-    // pendingMigrations throws when the database is newer than this code.
-    const pending = await pendingMigrations(db, cromboloPlan)
+    // Refuses a database newer than this code, unless it is newer by expands alone.
+    const boot = await pendingAtBoot(db)
+    ahead = boot.ahead
+    const pending = boot.pending
     const fresh = (await readState(db)) === INITIAL_STATE
     const bundles = fresh ? [] : await pendingTablesSteps(db, chains)
     const bundlesPending = bundles.filter((bundle) => bundle.pending.length > 0)
     if ((pending.length > 0 || bundlesPending.length > 0) && !fresh && !config.development)
       throw new UpgradePendingError(
-        pending.map((m) => m.name),
+        pending,
         bundlesPending.map((bundle) => ({
           id: bundle.id,
           steps: bundle.pending.map((m) => m.name),
@@ -150,6 +187,8 @@ export async function bootstrapDatabase(
     throw error
   }
   useSiteSearchProviders(db, config)
+  // The newer release installed it: this one neither migrates nor seeds what it may not know.
+  if (ahead) return { db, seededAdminPassword: undefined }
   return { db, seededAdminPassword: await installDatabase(db, config, chains) }
 }
 

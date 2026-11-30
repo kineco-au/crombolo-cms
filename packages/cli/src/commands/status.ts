@@ -74,16 +74,19 @@ export default class Status extends BaseCommand {
               : 'up to date'
       }`,
     )
-    const pending = report.framework.pending
+    const { pending, ahead = [] } = report.framework
     line(
       'framework',
-      pending.length === 0
-        ? 'no migration pending'
-        : // The whole list is a wall of names on a fresh database; `upgrade --plan`
-          // is where somebody goes when they want them.
-          pending.length > 3
-          ? `${pending.length} pending (\`crombolo upgrade --plan\` lists them)`
-          : `${pending.length} pending: ${pending.join(', ')}`,
+      ahead.length > 0
+        ? // Story 468: a newer release's additions, which this one runs on; rolled back, most likely.
+          `ahead by ${ahead.join(', ')}, which only add: this release runs on it as it is`
+        : pending.length === 0
+          ? 'no migration pending'
+          : // The whole list is a wall of names on a fresh database; `upgrade --plan`
+            // is where somebody goes when they want them.
+            pending.length > 3
+            ? `${pending.length} pending (\`crombolo upgrade --plan\` lists them)`
+            : `${pending.length} pending: ${pending.join(', ')}`,
     )
     line(
       'content',

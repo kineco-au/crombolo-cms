@@ -152,8 +152,17 @@ than sequence numbers) and hardened:
   breaking changes are allowed and any release may carry one. The plan is linted at build time, so the rule cannot be broken by
   accident. Consequence: the previous version always boots against the upgraded
   database, which is what makes rolling back a release possible.
-- **Boot refuses a database newer than the code.** Today that surfaces as
-  "migration stalled"; it becomes an explicit message naming both versions.
+- **Boot refuses a database newer than the code, unless it is newer by expands
+  alone.** `expandsAhead` follows the ledger from the code's final state to the
+  database's: where every step on the way is an expand, the release before runs
+  on it as it is, with a warning naming them, and neither migrates nor seeds it.
+  A contract among them, or a state the ledger does not link back, is refused
+  with a message naming both states. `crombolo upgrade` on the older release
+  still refuses it. The back office's database health check says so as a
+  Warning naming the steps, and `crombolo status` as a note (`framework.ahead`
+  in its JSON), not a problem: a rollback is a state the site is meant to run
+  in (story 468). The site's own tables and a bundle's are not covered: one
+  ahead of the code is still refused, naming its owner.
 - **Schema operations on the dialect seam.** `addColumn`, `addIndex`,
   `renameTable`, `dropColumn` — with SQLite's copy-table dance for the ones it
   cannot `ALTER` — so migration authors stop writing raw DDL twice.

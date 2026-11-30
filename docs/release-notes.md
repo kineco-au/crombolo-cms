@@ -25,12 +25,20 @@ point at `docs/stories/`.
   Settings makes it. `--check` changes nothing and says why it could not be placed: the
   path is taken, no page is at its parent path, or no type has its name.
   `--remove <bundle id>` sends the root of an extension removed that way to the recycle bin.
+- **Rolling back a release keeps the database** (story 468): the release before starts on a
+  database its successor's upgrade only added to, with a warning naming those steps, rather
+  than refusing it. A step that removed something still refuses it, as does a state the
+  upgrade history does not account for. The back office's database health check shows a
+  Warning, and `crombolo status` a note.
 
 ### Upgrade notes
 
 - **The container image's console is JSON** (story 469). Anything that reads the image's
   `docker logs` as text, a script or a person, sets `CROMBOLO_LOG_CONSOLE_FORMAT=text` to keep
   it.
+- **Rolling back within a major** (story 468) no longer needs a database restore when the
+  newer release's upgrade only added: start the release before on the upgraded database.
+  `crombolo upgrade` on the older release still refuses it; upgrade forward again when ready.
 
 ## v0.87.0 — 2026-11-30
 

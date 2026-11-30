@@ -7,7 +7,14 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { type Db, touchServer } from '@crombolo/data'
+import {
+  cromboloPlan,
+  type Db,
+  type Migration,
+  MigrationPlan,
+  migrate,
+  touchServer,
+} from '@crombolo/data'
 import {
   createDiagnosticsPort,
   fileSystemMediaStore,
@@ -174,6 +181,56 @@ describe(`health checks (${dialectUnderTest})`, () => {
     expect(media?.results).toEqual([
       { resultType: 'Error', message: 's3://nowhere could not be used: access denied' },
     ])
+  })
+})
+
+describe(`a database a newer release moved on (${dialectUnderTest}, story 468)`, () => {
+  const ADDED: Migration = {
+    from: cromboloPlan.finalState,
+    to: '{46800000-0000-4000-8000-000000000001}',
+    name: 'AddGadgets',
+    kind: 'expand',
+    release: '99.0.0',
+    up: async () => {},
+  }
+  const upgrades = async (db: Db) => {
+    const port = createDiagnosticsPort({ config: loadConfig(), db, media: mediaDir() })
+    const [, check] = (await port.run('Database')) ?? []
+    return check?.results?.[0]
+  }
+
+  test('by expands alone is a warning naming them, since this release runs on it', async () => {
+    const db = await migratedDb()
+    dbs.push(db)
+    await migrate(db, new MigrationPlan([...cromboloPlan.migrations, ADDED]))
+    expect(await upgrades(db)).toEqual({
+      resultType: 'Warning',
+      message: `The database is ahead of Crombolo ${VERSION} by AddGadgets, which only add: this release runs on it as it is. Upgrade to the release that added them.`,
+    })
+  })
+
+  test('by a contract is an error, as before', async () => {
+    const db = await migratedDb()
+    dbs.push(db)
+    await migrate(
+      db,
+      new MigrationPlan([
+        ...cromboloPlan.migrations,
+        ADDED,
+        {
+          from: ADDED.to,
+          to: '{46800000-0000-4000-8000-000000000002}',
+          name: 'DropGadgets',
+          kind: 'contract',
+          release: '100.0.0',
+          contracts: 'AddGadgets',
+          up: async () => {},
+        },
+      ]),
+    )
+    const result = await upgrades(db)
+    expect(result?.resultType).toBe('Error')
+    expect(result?.message).toContain('The upgrade state could not be read')
   })
 })
 

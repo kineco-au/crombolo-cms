@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import {
   cromboloPlan,
   type Db,
+  expandsAhead,
   INITIAL_STATE,
   isMajorRelease,
   type Migration,
@@ -277,6 +278,50 @@ describe(`migrations (${dialectUnderTest})`, () => {
     expect(await pendingMigrations(d2, older)).toEqual([])
   })
 
+  test('a database newer by expands alone is one the release before can run on; a contract is not', async () => {
+    const older = new MigrationPlan([expand()])
+    const later = (over: Partial<Migration> = {}) =>
+      expand({
+        from: S1,
+        to: S2,
+        name: 'AddGadgets',
+        release: '1.1.0',
+        up: async () => {},
+        ...over,
+      })
+    const newest = new MigrationPlan([
+      expand(),
+      later(),
+      later({ from: S2, to: S3, name: 'AddSprockets' }),
+    ])
+
+    const added = await db()
+    await migrate(added, newest)
+    expect(await expandsAhead(added, older)).toEqual(['AddGadgets', 'AddSprockets'])
+    expect(await expandsAhead(added, newest)).toBeUndefined()
+
+    const contracted = await db()
+    await migrate(
+      contracted,
+      new MigrationPlan([
+        expand(),
+        later({
+          name: 'DropWidgets',
+          kind: 'contract',
+          release: '2.0.0',
+          contracts: 'AddWidgets',
+          up: async (d) => schemaOps(d).dropTable('widget'),
+        }),
+      ]),
+    )
+    expect(await expandsAhead(contracted, older)).toBeUndefined()
+
+    // A state the ledger does not link back to the code's is not vouched for.
+    const stamped = await db()
+    await stampFinalState(stamped, new MigrationPlan([expand(), later()]))
+    expect(await expandsAhead(stamped, older)).toBeUndefined()
+  })
+
   test('schema operations run on both dialects', async () => {
     const d = await db()
     await migrate(d, new MigrationPlan([expand()]))
@@ -371,6 +416,66 @@ describe('boot and backup rules', () => {
     await d2.close()
     const dev = await bootstrapDatabase({ ...prod, development: true })
     await dev.db.close()
+
+    // A later release moved it on by an expand: this one boots on it, as rolling back needs.
+    const added: Migration = {
+      from: cromboloPlan.finalState,
+      to: S1,
+      name: 'AddGadgets',
+      kind: 'expand',
+      release: '99.0.0',
+      up: async () => {},
+    }
+    const d3 = await at()
+    await migrate(d3, new MigrationPlan([...cromboloPlan.migrations, added]))
+    await d3.close()
+    const { attachDatabase, siteStatus } = await import('@crombolo/server')
+    await (await bootstrapDatabase(prod)).db.close()
+    await (await attachDatabase(prod)).db.close()
+    // The older release's `crombolo upgrade` still says the database is newer, rather than run.
+    const d3again = await at()
+    await expect(pendingMigrations(d3again, cromboloPlan)).rejects.toBeInstanceOf(UpgradeStateError)
+    await d3again.close()
+    if (dialectUnderTest === 'sqlite') {
+      const report = await siteStatus(prod)
+      expect(report.framework).toEqual({ pending: [], ahead: ['AddGadgets'] })
+      expect(report.problems.join(' ')).not.toContain('migration')
+    }
+
+    // Then by a contract: refused, by name.
+    const d4 = await at()
+    await migrate(
+      d4,
+      new MigrationPlan([
+        ...cromboloPlan.migrations,
+        added,
+        {
+          from: S1,
+          to: S2,
+          name: 'DropGadgets',
+          kind: 'contract',
+          release: '100.0.0',
+          contracts: 'AddGadgets',
+          up: async () => {},
+        },
+      ]),
+    )
+    await d4.close()
+    await expect(bootstrapDatabase(prod)).rejects.toBeInstanceOf(UpgradeStateError)
+    await expect(attachDatabase(prod)).rejects.toBeInstanceOf(UpgradeStateError)
+
+    // Stamped at a state no step in the ledger leads to: refused, by name.
+    const stamped = await at()
+    await stampFinalState(
+      stamped,
+      new MigrationPlan([
+        ...cromboloPlan.migrations,
+        { ...added, to: '{46800000-0000-4000-8000-000000000009}', name: 'AddUnledgered' },
+      ]),
+    )
+    await stamped.close()
+    await expect(bootstrapDatabase(prod)).rejects.toBeInstanceOf(UpgradeStateError)
+    await expect(attachDatabase(prod)).rejects.toBeInstanceOf(UpgradeStateError)
   })
 
   test('a SQLite backup is a timestamped copy beside the file; Postgres needs a dump command or a promise', async () => {

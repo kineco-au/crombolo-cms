@@ -448,6 +448,37 @@ export class BundleStepEditedError extends Error {
   }
 }
 
+/**
+ * The steps a database is ahead of this plan by, when each is an expand: ledgered one after
+ * another from the plan's final state to the database's. Undefined when it is not ahead, when
+ * the ledger does not link the two states, or when any step between them is a contract. An
+ * expand leaves everything the release before it reads in place, so that release runs on it.
+ */
+export async function expandsAhead(db: Db, plan: MigrationPlan): Promise<string[] | undefined> {
+  const state = await readState(db, plan)
+  if (plan.pendingFrom(state)) return undefined
+  await ensureTables(db)
+  const chain = db.q
+    .selectFrom('migration_history')
+    .select(['name', 'kind', 'from_state', 'to_state'])
+  const rows = await (plan.bundle
+    ? chain.where('bundle', '=', plan.bundle)
+    : chain.where('bundle', 'is', null)
+  )
+    .orderBy('id')
+    .execute()
+  const after = new Map(rows.map((row) => [row.from_state, row]))
+  const steps: string[] = []
+  let at = plan.finalState
+  while (at !== state) {
+    const row = after.get(at)
+    if (!row || row.kind !== 'expand' || steps.length >= rows.length) return undefined
+    steps.push(row.name)
+    at = row.to_state as string
+  }
+  return steps
+}
+
 /** Steps pending on this database, in order. Throws when the database is ahead of the code. */
 export async function pendingMigrations(db: Db, plan: MigrationPlan): Promise<Migration[]> {
   const state = await readState(db, plan)

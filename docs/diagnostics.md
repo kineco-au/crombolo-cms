@@ -18,7 +18,7 @@ the Settings section.
 | Group | Check | Says |
 | --- | --- | --- |
 | Database | Database connection | whether the database answers, which dialect, and where (credentials left out) |
-| Database | Database upgrades | framework migrations and bundle steps still to run, and a schema state ahead of or behind this node |
+| Database | Database upgrades | framework migrations and bundle steps still to run, and a schema state ahead of or behind this node; a Warning, naming them, for a database a newer release moved on by steps that only add, which this release runs on (story 468) |
 | Media | Media storage | a small file written, read back and removed — on disk, S3 or Azure alike |
 | E-mail | E-mail delivery | whether a provider is configured, and which features are off until one is |
 | Servers | Servers | every node seen in the last minute, its role, release and schema, and a warning when releases or schema files disagree |

@@ -12,14 +12,12 @@ import {
   ApprovalRepository,
   changedSince,
   compareStates,
-  cromboloPlan,
   currentSchemaState,
   type Db,
   type LiveNode,
   latestCheckpoint,
   liveNodes,
   type NodeSchemaState,
-  pendingMigrations,
   type QueueCounts,
   queueCounts,
   RemoteTrustRepository,
@@ -34,6 +32,7 @@ import {
 import { nobodyWords, stagesNobodyCanApprove } from '../approvals.ts'
 import { type CromboloConfig, describeDatabase, VERSION } from '../config.ts'
 import { BundleConfigurationError, pendingTablesSteps, tablesChainsFor } from '../custom-tables.ts'
+import { frameworkStanding } from '../database.ts'
 import { type EmailPort, emailAvailability } from '../email.ts'
 import type { MediaStore } from '../media-store.ts'
 import { restartPending } from '../restart-pending.ts'
@@ -275,14 +274,19 @@ export function createDiagnosticsPort(options: HealthCheckOptions): DiagnosticsP
   async function migrations(): Promise<HealthCheckResult[]> {
     const results: HealthCheckResult[] = []
     try {
-      const pending = await pendingMigrations(db, cromboloPlan)
+      const { pending, ahead } = await frameworkStanding(db)
       results.push(
-        pending.length === 0
-          ? result('Success', `The database is up to date with Crombolo ${VERSION}.`)
-          : result(
-              'Error',
-              `${pending.length} database upgrade(s) for Crombolo ${VERSION} have not run yet: ${pending.map((m) => m.name).join(', ')}. Run \`crombolo upgrade\`.`,
-            ),
+        ahead.length > 0
+          ? result(
+              'Warning',
+              `The database is ahead of Crombolo ${VERSION} by ${ahead.join(', ')}, which only add: this release runs on it as it is. Upgrade to the release that added them.`,
+            )
+          : pending.length === 0
+            ? result('Success', `The database is up to date with Crombolo ${VERSION}.`)
+            : result(
+                'Error',
+                `${pending.length} database upgrade(s) for Crombolo ${VERSION} have not run yet: ${pending.join(', ')}. Run \`crombolo upgrade\`.`,
+              ),
       )
       for (const bundle of await pendingTablesSteps(db, tablesChainsFor(config)))
         if (bundle.pending.length > 0)

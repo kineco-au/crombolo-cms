@@ -221,6 +221,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `435` | An extension runs only what was installed, and writes no script into the site | must | L | done | 311, 312, 330 |
 | `459` | An extension owns a root of the site, and runs on every node | should | XL | done | 311, 312, 321, 326, 328, 380 |
 | `467` | An installed extension's root placed from the command line | should | S | done | 459 |
+| `468` | The release before runs on a database an upgrade only added to | should | S | done | — |
 
 ### Epic J — Forms
 
