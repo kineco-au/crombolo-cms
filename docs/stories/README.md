@@ -258,4 +258,4 @@ it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
-| `470` | A published page keeps its name in each language | must | M | ready | — |
+| `470` | A published page keeps its name in each language | must | M | in progress | — |
