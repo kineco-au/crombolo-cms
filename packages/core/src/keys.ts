@@ -39,3 +39,10 @@ export function uuidV5(name: string, namespace: string): string {
  */
 export const derivedKey = (...parts: readonly string[]): string =>
   uuidV5(parts.map((part) => part.toLowerCase()).join('\0'), SCHEMA_NAMESPACE)
+
+/**
+ * A template's key (story 465), from its alias: the same on every site, as its view's file
+ * name is. Case is kept, since two aliases may differ by it alone. Pure.
+ */
+export const templateKeyFor = (alias: string): string =>
+  uuidV5(`template\0${alias}`, SCHEMA_NAMESPACE)

@@ -23,6 +23,7 @@ import {
   type Page,
   SystemNodes,
   type TreeItem,
+  templateKeyFor,
 } from '@crombolo/core'
 import {
   CONTENT_TYPE_OBJECT_TYPES,
@@ -459,7 +460,7 @@ export function createContentTypePort(
         const saved =
           existing ??
           (await templates.save({
-            key: crypto.randomUUID(),
+            key: templateKeyFor(alias),
             name,
             alias,
             content: scaffoldTemplate(name, alias),
@@ -919,7 +920,7 @@ export function createTemplatePort(db: Db, files: ComponentFileStore): TemplateP
       return { ...model, masterKey: master?.key ?? null }
     },
     async save(model: ComponentModel) {
-      await repo.save({
+      return repo.save({
         ...model,
         content:
           model.content === null

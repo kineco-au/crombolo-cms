@@ -6,6 +6,25 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### Features
+
+- **A template has the same key on every site** (story 465): its key is derived from its
+  alias, whatever made it (the back office, a type allowing it, a schema sync), and a
+  renamed template takes its new alias's key. A key it had before still finds it, so pages,
+  types, older bundles and tools naming it by that key keep working.
+
+### Upgrade notes
+
+- **Every template's key changes** (story 465, migration 113) to the one derived from its
+  alias. Pages and types keep their templates. A tool that stored a template's key finds it
+  by that key still, but is answered with the new one; a template made by the back office
+  is answered with the derived key, not the id it sent.
+
+### Migrations
+
+- 113 `DeriveTemplateKeys` (story 465): `template_key`, the keys templates had; each
+  template's node takes its derived key.
+
 ## v0.86.0 — 2026-11-29
 
 ### Features

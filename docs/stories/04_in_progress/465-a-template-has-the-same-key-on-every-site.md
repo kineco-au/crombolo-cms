@@ -44,35 +44,66 @@ groups are each site's own people. Their keys are matched on purpose and stay as
 
 ## Decisions (2026-11-30)
 
-- **A template's key is derived from its alias:** `derivedKey('template', alias)` (story 161),
-  wherever a row is made. The foreign keys (`document_version.template_id`,
-  `content_type_template`, a type's default) keep pointing at the node, and the Management
-  API keeps addressing templates by key. Nothing changes shape.
+- **A template's key is derived from its alias** wherever a row is made:
+  `templateKeyFor(alias)`, a version 5 uuid of `template` and the alias under the schema
+  namespace (story 161). It is not `derivedKey`, which lowercases, because two aliases may
+  differ only by case. The foreign keys (`document_version.template_id`,
+  `content_type_template`, a type's default) keep pointing at the node, and the
+  Management API keeps addressing templates by key. Nothing changes shape.
 - **Existing rows are rewritten by a migration** to the derived key. Pages and types point at
   the node by its id, so they follow without being touched.
-- **Old keys still resolve** where a bundle, a change's history or a stored page state
-  carries one. A key that isn't a template here is looked up by what it was.
-
-## Open (to settle when planned)
-
-- **A template's alias renamed** (`PutTemplateById` takes a new alias). Either the key stays
-  as it was made, so two sites that renamed differently drift apart again, or a rename moves
-  the key with the alias, or an alias can't be changed once made, as its view's file name is
-  its identity.
-- **The back office's own `id` on `PostTemplate`.** It sends one. Either it is ignored, and
-  what the back office does with the key it gets back has to be checked, or it is refused
-  when it isn't the derived one.
-- **Where old keys are remembered:** a table the migration fills (old key, alias), or
-  rewriting the stored page states and change items that carry template keys.
+- **A rename moves the key with the alias** (the user's call). The key it had is kept as
+  another name for it, so a rename carried to another site lands on the same key there.
+- **Old keys are kept in a table,** `template_key` (old key → template node), filled by the
+  migration, by a rename, and by a make that asked for another key.
+- **The back office's `id` on `PostTemplate` is ignored, but remembered.** The template takes
+  its derived key, the answer names it (`Umb-Generated-Resource`, which the vendored client
+  reads the template back by), and the id the back office sent is kept, so it still finds
+  the template.
 
 ## Acceptance criteria
 
-- [ ] A template made any way (the back office, a type allowing it, a schema sync, the
-      components API) has `derivedKey('template', alias)` as its key, the same on every site.
-- [ ] Upgrading rewrites each existing template's key to the derived one; pages, types and
+- [x] A template made any way (the back office, a type allowing it, a schema sync, the
+      components API) has `templateKeyFor(alias)` as its key, the same on every site.
+- [x] Upgrading rewrites each existing template's key to the derived one; pages, types and
       their allowed and default templates still name the same template.
-- [ ] A bundle or stored state naming a template by its old key still finds it.
-- [ ] A renamed alias behaves as the plan decides, and is tested.
-- [ ] The back office still makes, opens and saves a template.
-- [ ] Tests on both dialects; `content-transfer.md`'s identity table, the migration, the release
+- [x] A bundle or stored state naming a template by its old key still finds it.
+- [x] A renamed template takes its new alias's key; its pages and its old key follow.
+- [x] The back office still makes, opens and saves a template.
+- [x] Tests on both dialects; `content-transfer.md`'s identity table, the migration, the release
       notes' upgrade notes.
+
+## Implementation
+
+- **The key:** `templateKeyFor` (`packages/core/src/keys.ts`).
+- **The repository** (`ComponentRepository`, `packages/data/src/repositories/templates.ts`):
+  - `save` makes a new template under its derived key. A key it was asked for that differs
+    is kept in `template_key`.
+  - A save naming an existing template, by any of its keys, renames it. A changed alias
+    moves its node's key to the new alias's derived key, keeping the old one. A key that
+    becomes its own again is no longer kept as an old one.
+  - `byKey` and `delete` take any of a template's keys; `delete` removes its kept keys too.
+  - `templateNodeId(db, key)` resolves a key, its own or kept, to the template's node. A
+    page's save (`DocumentRepository` create and update) and a type's allowed templates
+    (`ContentTypeRepository`) use it, so a page or type saved naming an old key gets the
+    template it names.
+- **Who makes rows:**
+  - `PostTemplate` answers with the key saved; `TemplatePort.save` now returns the template.
+  - A type allowing a template it hasn't got (`adapters/content.ts`), a schema sync
+    (`schema/src/sync.ts`) and the components API (`component-templates-api.ts`) all ask
+    for the derived key.
+- **Migration 113** `DeriveTemplateKeys` (`schema/template-keys.ts`, `0.87.0`, expand):
+  - It makes `template_key`, then moves each template whose key isn't its alias's to that
+    key, keeping the old one.
+  - A derived key some other node already holds is left alone.
+  - Run again, it changes nothing. Each test rewind drops the table, and the keys stay.
+- **Version 0.87.0,** as the migration ships in it.
+- **Tests,** both dialects (`tests/template-keys.test.ts`):
+  - the back office's make, answered with the derived key, and found by the id it sent;
+  - a schema sync's template and a type allowing one;
+  - a rename, followed by the page using it, by a save naming the old key, and by a rename
+    back;
+  - a delete, after which none of its keys find it;
+  - the migration from a random key, and run again.
+- **Docs:** `schema-as-code.md` (the derived keys' table, and a paragraph on templates),
+  `content-transfer.md` (identity), the release notes.

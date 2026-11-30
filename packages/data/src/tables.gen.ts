@@ -881,6 +881,10 @@ export interface CoreTables {
     alias: string
     node_id: Generated<number>
   }
+  template_key: {
+    key: string
+    template_node_id: number
+  }
   transfer_answer: {
     answered_at: Timestamp
     answered_by: string | null

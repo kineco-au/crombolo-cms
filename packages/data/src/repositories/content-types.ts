@@ -37,6 +37,7 @@ import type { NodeSchemaState } from '../schema-state.ts'
 import { queueContentTypesForSearch, queueEverythingForSearch } from '../search.ts'
 import { type WorkspaceScope, workspaceRowKey } from '../workspace-keys.ts'
 import { NodeRepository } from './nodes.ts'
+import { templateNodeId } from './templates.ts'
 
 const GROUP_TYPE_NAMES = ['Group', 'Tab'] as const
 
@@ -1047,13 +1048,13 @@ export class ContentTypeRepository {
         .where('content_type_node_id', '=', nodeId)
         .execute()
       for (const componentKey of aggregate.allowedComponentKeys) {
-        const template = await repo.nodes.byKey(componentKey)
-        if (template)
+        const template = await templateNodeId(tx, componentKey)
+        if (template !== undefined)
           await tx.q
             .insertInto('content_type_template')
             .values({
               content_type_node_id: nodeId,
-              template_node_id: template.id,
+              template_node_id: template,
               is_default: bool(componentKey === aggregate.defaultComponentKey),
             })
             .execute()

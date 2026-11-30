@@ -691,6 +691,7 @@ nobody wrote is a version 5 uuid of fixed parts under one namespace
 | webhook | `webhook`, alias |
 | block group | the data type's key, `group`, name |
 | grid area | the data type's key, element alias, area alias |
+| template | `template`, alias, its case kept (`templateKeyFor`, story 465) |
 
 A key is chosen in this order: a `key` in the file; the existing row of that
 alias; a built-in's shipped key; the derived key. Two production nodes syncing
@@ -698,6 +699,14 @@ the same new files therefore assign the same keys, with nothing written back,
 and a file carries a `key` line only where it differs from the derived one.
 Forms and approval workflows are found by `key`, else by alias, so they need no
 derived key.
+
+**A template's key is always derived** (story 465), whatever made it: the back office
+(the id it sends is ignored), a type allowing it, a schema sync or the components API.
+No file holds a template's key, so a key that differed from the derived one could not
+travel. A renamed template takes its new alias's key. The key it had, and a key asked for
+when it was made, are kept in `template_key` (migration 113), so whatever still names it
+by one finds it: a page or a type saved with it, a bundle or a change made before, a
+Management API call. Migration 113 moved each existing template to its derived key.
 
 A database from before story 161 keeps its random keys, found by alias. A
 development sync writes those back into the files (they differ from the derived

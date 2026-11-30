@@ -9,6 +9,7 @@ import {
   derivedKey,
   ObjectTypes,
   type PropertyTypeModel,
+  templateKeyFor,
 } from '@crombolo/core'
 import {
   appendCacheInstruction,
@@ -425,7 +426,7 @@ export async function syncSchema(
           const existing = await templates.byAlias(alias)
           // A workspace makes no template row: its components are its own (story 377).
           if (!existing && workspace) continue
-          const key = existing?.key ?? crypto.randomUUID()
+          const key = existing?.key ?? templateKeyFor(alias)
           if (!existing) await templates.save({ key, name: alias, alias, content: null })
           componentKeyByAlias.set(alias, key)
         }

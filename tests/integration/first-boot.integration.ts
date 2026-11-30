@@ -153,6 +153,9 @@ describe('the first boot of a self-hosted site', () => {
       const file = readdirSync(site()).find((name) => name.endsWith('.sqlite')) as string
       const sqlite = new Database(join(site(), file))
       // 098 (story 419), 097 (story 414), 096 (story 408), 095 (story 405), 094 (story 399), 093 (story 400), 092 (story 396), 091 (story 395), 090 (story 384), 089 (story 387), 088 (story 383), 087 (story 379), 086 (story 381), 085 (story 376), then 084.
+      // 113 (story 465): a table of its own; the keys it derived stay.
+      sqlite.exec('DROP TABLE IF EXISTS template_key')
+      sqlite.exec("DELETE FROM migration_history WHERE name = 'DeriveTemplateKeys'")
       // 112 (story 460): columns on a table that stays.
       sqlite.exec('ALTER TABLE workspace_document DROP COLUMN access')
       sqlite.exec('ALTER TABLE workspace_document DROP COLUMN base_access')

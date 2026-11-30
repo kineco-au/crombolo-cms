@@ -6,6 +6,7 @@
  * names it, and leaves the file alone.
  */
 import { hasSection, type Principal } from '@crombolo/api-management'
+import { templateKeyFor } from '@crombolo/core'
 import { ComponentRepository, type Db } from '@crombolo/data'
 import { listComponents } from './components.ts'
 
@@ -70,7 +71,7 @@ export async function handleComponentTemplates(
       return Response.json({ message: 'There is no component with that name.' }, { status: 404 })
     const existing = await repo.byAlias(alias)
     if (existing) return Response.json({ id: existing.key })
-    const saved = await repo.save({ key: crypto.randomUUID(), name: alias, alias, content: null })
+    const saved = await repo.save({ key: templateKeyFor(alias), name: alias, alias, content: null })
     return Response.json({ id: saved.key }, { status: 201 })
   }
   return new Response('Method Not Allowed', { status: 405 })

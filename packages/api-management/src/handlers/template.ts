@@ -48,7 +48,8 @@ export function registerTemplateHandlers(router: ManagementApiRouter, port: Temp
     const key = typeof body.id === 'string' && body.id ? body.id : crypto.randomUUID()
     const name = String(body.name ?? '')
     const alias = String(body.alias ?? name)
-    await port.save(
+    // Story 465: its key is derived from its alias; the one asked for still finds it.
+    const saved = await port.save(
       {
         key,
         name,
@@ -58,7 +59,7 @@ export function registerTemplateHandlers(router: ManagementApiRouter, port: Temp
       ctx.principal as NonNullable<typeof ctx.principal>,
     )
     ctx.notifications.push({ message: 'Template created', category: 'Template', type: 'Success' })
-    return created(`${ctx.url.origin}/umbraco/management/api/v1/template/${key}`, key)
+    return created(`${ctx.url.origin}/umbraco/management/api/v1/template/${saved.key}`, saved.key)
   })
 
   router.handle('PutTemplateById', async (ctx) => {

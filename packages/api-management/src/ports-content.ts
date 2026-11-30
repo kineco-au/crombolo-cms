@@ -285,7 +285,8 @@ export interface TemplatePort extends TreePort {
   /** Crombolo: the site keeps template files read-only in the back office (story 337). */
   readOnly?: boolean
   byKey(key: string): Promise<ComponentModel | undefined>
-  save(model: ComponentModel, principal: Principal): Promise<void>
+  /** Saves it, answering it as saved: its key is the one derived from its alias (story 465). */
+  save(model: ComponentModel, principal: Principal): Promise<ComponentModel>
   remove(key: string): Promise<boolean>
   /** A starter view for a new template, as Umbraco scaffolds one. */
   scaffold(name: string, alias: string): string

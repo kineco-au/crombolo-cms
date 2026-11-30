@@ -96,6 +96,7 @@ import { sinceVersionMigration } from './since-version.ts'
 import { singleUseTokenMigration } from './single-use-token.ts'
 import { siteSearchMigration } from './site-search.ts'
 import { siteSettingsTypesMigration } from './site-settings-types.ts'
+import { templateKeysMigration } from './template-keys.ts'
 import { transferAnswersMigration } from './transfer-answers.ts'
 import { transferRunBundleTypeMigration } from './transfer-run-bundle-type.ts'
 import { transferRunPackageMigration } from './transfer-run-package.ts'
@@ -239,4 +240,5 @@ export const cromboloPlan = new MigrationPlan([
   sentBackChangesMigration,
   extensionItemsMigration,
   workspaceAccessMigration,
+  templateKeysMigration,
 ])

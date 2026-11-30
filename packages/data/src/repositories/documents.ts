@@ -56,6 +56,7 @@ import type { CoreTables } from '../tables.gen.ts'
 import { recordFiles } from './media-access.ts'
 import { NodeRepository, type NodeRow } from './nodes.ts'
 import { type PageAccess, PublicAccessRepository, storedAccess } from './public-access.ts'
+import { templateNodeId } from './templates.ts'
 import { WorkspaceRepository } from './workspaces.ts'
 
 export type EventKind = 'save' | 'publish' | 'rollback' | 'migrate'
@@ -2259,7 +2260,7 @@ export class DocumentRepository {
           .execute()
 
         const templateId = input.componentKey
-          ? ((await repo.nodes.byKey(input.componentKey))?.id ?? null)
+          ? ((await templateNodeId(tx, input.componentKey)) ?? null)
           : null
         if (workspace !== undefined) {
           const f = tx.dialect.boolValue(false) as boolean
@@ -2500,7 +2501,7 @@ export class DocumentRepository {
 
       const name = input.variants[0]?.name ?? node.text ?? ''
       const templateId = input.componentKey
-        ? ((await repo.nodes.byKey(input.componentKey))?.id ?? null)
+        ? ((await templateNodeId(tx, input.componentKey)) ?? null)
         : null
       if (repo.#workspace !== undefined) {
         // Shared's node, its tree name and its files are untouched until a merge.
