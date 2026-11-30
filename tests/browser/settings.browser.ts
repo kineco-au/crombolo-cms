@@ -191,6 +191,69 @@ export default function Template({ model }: PageProps) {
   ).toPass({ timeout: 20_000 })
 })
 
+test('the view editor colours a type, a component, a function and a Tailwind class each its own (story 455)', async ({
+  page,
+}) => {
+  await signIn(page)
+  await page.goto(
+    '/crombolo/section/content/code/workspace/template/create/parent/template-root/null',
+  )
+  const editor = page.locator('umb-code-editor')
+  await expect(editor).toContainText('export default function Template({ model }: PageProps)')
+  await expect(async () => expect((await openView(page)).language).toBe('typescript')).toPass({
+    timeout: 15_000,
+  })
+
+  // The grammar tells them apart.
+  const tokens = await editor.evaluate(async () => {
+    const specifier = '@umbraco-cms/backoffice/external/monaco-editor'
+    const { monaco } = (await import(specifier)) as {
+      monaco: { editor: { tokenize(text: string, language: string): { type: string }[][] } }
+    }
+    return monaco.editor
+      .tokenize('const LIMIT = load(<Layout><div /></Layout>)', 'typescript')
+      .flat()
+      .map((token) => token.type)
+  })
+  for (const kind of ['identifier.constant', 'identifier.function', 'tag.component', 'tag.ts'])
+    expect(tokens.some((type) => type === kind || type.startsWith(`${kind}.`))).toBe(true)
+
+  await editor.evaluate((host) => {
+    ;(host as unknown as { code: string }).code =
+      `import type { PageProps } from '@crombolo/crombolo'
+
+export default function Template({ model }: PageProps) {
+  return <main className="flex bg-red-500 hover:text-lg">{model.name}</main>
+}
+`
+  })
+  // Each in its own colour, and the colour class with a swatch.
+  await expect(async () => {
+    const seen = await editor.evaluate((host) => {
+      const root = (host as HTMLElement).shadowRoot as ShadowRoot
+      const colourOf = (text: string) => {
+        const span = [...root.querySelectorAll('.view-line span span')].find(
+          (s) => s.textContent === text,
+        )
+        return span ? getComputedStyle(span).color : undefined
+      }
+      return {
+        type: colourOf('PageProps'),
+        variable: colourOf('model'),
+        layout: getComputedStyle(root.querySelector('.crombolo-tw-layout') as Element).color,
+        colour: getComputedStyle(root.querySelector('.crombolo-tw-color') as Element).color,
+        swatch: root.querySelector('.crombolo-tw-swatch') !== null,
+        variant: root.querySelector('.crombolo-tw-variant') !== null,
+      }
+    })
+    expect(seen.type).toBeDefined()
+    expect(seen.type).not.toBe(seen.variable)
+    expect(seen.layout).not.toBe(seen.colour)
+    expect(seen.swatch).toBe(true)
+    expect(seen.variant).toBe(true)
+  }).toPass({ timeout: 20_000 })
+})
+
 test('a new partial view starts from a TSX skeleton; a stylesheet and a script save as files', async ({
   page,
 }) => {

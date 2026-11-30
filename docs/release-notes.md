@@ -26,6 +26,11 @@ point at `docs/stories/`.
     with it for `remote job` to show.
   - Each works on a hosted site with `--profile`, through the new `approval-requests`
     remote routes. A command-line token may send and withdraw its own, and never decides.
+- **Code that reads as it does in a developer's editor** (story 455). The back office's code
+  editors colour types, functions, constants, components apart from HTML tags, attributes,
+  the braces around an expression in markup, template strings and punctuation, in light and
+  dark, as VS Code does. In a view, Tailwind's classes are coloured by kind (layout, colour,
+  type, effect, the site's own), variants apart, with a swatch before each colour class.
 - **Form entries from the command line** (story 243):
   - `crombolo forms entries <form>` lists a form's entries, and `--csv <file>` writes them
     all as the back office's CSV.

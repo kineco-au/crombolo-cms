@@ -11,6 +11,8 @@
  * (an import as well as a tag) and Razor's sections, are hidden.
  */
 import { PartialViewService, TemplateService } from '@umbraco-cms/backoffice/external/backend-api'
+import { CODE_EDITOR_THEMES, TAILWIND_KINDS } from './code-editor-themes.js'
+import { classesIn } from './tailwind-classes-highlight.js'
 import {
   classAt,
   classContextAt,
@@ -211,6 +213,89 @@ function registerTailwind(monaco) {
   })
 }
 
+/** The styles Tailwind's classes are coloured with, in the editor's own shadow root. */
+const TAILWIND_STYLE = 'crombolo-tailwind-classes'
+function tailwindStyles(editor) {
+  const root = editor.getDomNode?.()?.getRootNode?.()
+  if (!root) return undefined
+  const existing =
+    root.querySelector?.(`#${TAILWIND_STYLE}`) ?? root.getElementById?.(TAILWIND_STYLE)
+  if (existing) return existing
+  const style = document.createElement('style')
+  style.id = TAILWIND_STYLE
+  style.textContent = [
+    ...Object.entries(TAILWIND_KINDS).flatMap(([kind, { light, dark }]) => [
+      `.monaco-editor .crombolo-tw-${kind} { color: #${light}; }`,
+      `.monaco-editor.vs-dark .crombolo-tw-${kind} { color: #${dark}; }`,
+    ]),
+    '.monaco-editor .crombolo-tw-swatch { display: inline-block; width: 0.8em; height: 0.8em; margin: 0 2px 0 1px; border: 1px solid rgb(128 128 128 / 50%); border-radius: 2px; vertical-align: middle; }',
+  ].join('\n')
+  ;(root === document ? document.head : root).appendChild(style)
+  return style
+}
+
+/** A swatch's class for a colour, its rule added the first time it is needed. */
+function swatchClass(style, color) {
+  const hex = color.replace(/[^0-9a-f]/gi, '').toLowerCase()
+  const name = `crombolo-tw-swatch-${hex}`
+  if (!style.textContent.includes(name))
+    style.textContent += `\n.monaco-editor .${name} { background: #${hex}; }`
+  return `crombolo-tw-swatch ${name}`
+}
+
+/**
+ * Story 455: Tailwind's classes in the view coloured by kind, variants apart, a swatch
+ * before each colour class: for what is in view and fifty lines either side, again 150 ms
+ * after the text changes or the view scrolls.
+ */
+function colourClasses(monaco, editor, model, index) {
+  const style = tailwindStyles(editor)
+  if (!style || !editor.createDecorationsCollection) return
+  const collection = editor.createDecorationsCollection()
+  const range = (from, to) => {
+    const a = model.getPositionAt(from)
+    const b = model.getPositionAt(to)
+    return new monaco.Range(a.lineNumber, a.column, b.lineNumber, b.column)
+  }
+  const refresh = () => {
+    if (model.isDisposed?.()) return
+    const text = model.getValue()
+    const decorations = []
+    for (const shown of editor.getVisibleRanges?.() ?? []) {
+      const first = Math.max(1, shown.startLineNumber - 50)
+      const last = Math.min(model.getLineCount(), shown.endLineNumber + 50)
+      const from = model.getOffsetAt({ lineNumber: first, column: 1 })
+      const to = model.getOffsetAt({ lineNumber: last, column: model.getLineMaxColumn(last) })
+      for (const found of classesIn(index, text, from, to)) {
+        if (found.variantsEnd > found.start)
+          decorations.push({
+            range: range(found.start, found.variantsEnd),
+            options: { inlineClassName: 'crombolo-tw-variant' },
+          })
+        decorations.push({
+          range: range(found.variantsEnd, found.end),
+          options: {
+            inlineClassName: `crombolo-tw-${found.kind}`,
+            ...(found.color
+              ? { before: { content: '\u00a0', inlineClassName: swatchClass(style, found.color) } }
+              : {}),
+          },
+        })
+      }
+    }
+    collection.set(decorations)
+  }
+  let pending
+  const later = () => {
+    clearTimeout(pending)
+    pending = setTimeout(refresh, 150)
+  }
+  model.onDidChangeContent(later)
+  editor.onDidScrollChange?.(later)
+  editor.onDidDispose?.(() => clearTimeout(pending))
+  refresh()
+}
+
 let loaded
 let highlighted
 
@@ -322,6 +407,7 @@ function viewEditor() {
         editor.updateOptions?.({
           quickSuggestions: { other: true, comments: false, strings: true },
         })
+        colourClasses(monaco, editor, model, classes)
       }
       // Story 264: a file that shows the signed-in member says what that does to sharing.
       const note = () =>
@@ -412,6 +498,8 @@ async function openFile() {
 
 /** The fork's seams, answered for TSX views. */
 export const TSX_HOOKS = {
+  // Story 455: the fuller colours, in every code editor.
+  codeEditorThemes: () => CODE_EDITOR_THEMES,
   viewEditor: (language) => (language === TSX || language === 'razor' ? viewEditor() : undefined),
   templateScaffold: () => SCAFFOLD,
   async partialViewScaffold() {

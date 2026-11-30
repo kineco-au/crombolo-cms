@@ -251,6 +251,26 @@ describe('the site’s own css/tailwind.css', () => {
     expect(css).toContain('.prose-lg {')
   })
 
+  test("the editor's classes mark the site's own: its @theme names and @utility classes (story 455)", async () => {
+    const { root, config } = siteFiles({
+      classes: 'bg-brand',
+      input: `${INPUT}@utility card {\n  border-radius: 1rem;\n}\n`,
+    })
+    const tailwind = new SiteTailwind({
+      siteDir: root,
+      componentsDir: config.componentsDir as string,
+      stylesheetsDir: config.stylesheetsDir as string,
+    })
+    const list = await tailwind.classList()
+    const own = new Set(list.classes.filter((c) => c[3] === true).map((c) => c[0]))
+    expect(own.has('bg-brand')).toBe(true)
+    expect(own.has('card')).toBe(true)
+    expect(own.has('flex')).toBe(false)
+    expect(own.has('bg-red-500')).toBe(false)
+    // A colour of the site's own still has its swatch.
+    expect(list.classes.find((c) => c[0] === 'bg-brand')?.[2]).toBe('#ff6600')
+  })
+
   test('that does not compile is said with its line, and the last good stylesheet stays', async () => {
     const { root, config } = siteFiles({ classes: 'bg-brand', input: INPUT })
     const problems: unknown[] = []

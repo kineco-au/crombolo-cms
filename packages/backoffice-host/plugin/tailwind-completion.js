@@ -128,7 +128,9 @@ export function splitVariants(token) {
 export function indexClassList(list) {
   const classes = Array.isArray(list?.classes) ? list.classes : []
   const byName = new Map()
-  for (const [name, css, color] of classes) byName.set(name, { css, color })
+  // Story 455: a fourth entry marks a class of the site's own; '' is no colour.
+  for (const [name, css, color, own] of classes)
+    byName.set(name, { css, color: color || undefined, own: own === true })
   return {
     classes: classes.map(([name]) => name),
     byName,

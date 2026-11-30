@@ -121,6 +121,8 @@ bun run vendor:backoffice
   optional, and unset leaves Umbraco's behaviour.
   - **The views' dialect:** the code editor, the scaffolds, the template's
     layout, translated snippets, hidden Razor inserts (`tsx-editors.js`).
+  - **The code editor's colours** (story 455): `codeEditorThemes` adds rules to
+    `umb-light` and `umb-dark` as the code editor defines them (`code-editor-themes.js`).
   - **The Insert menu's own entries** (story 264): `showPartialViewInsert`
     brings back the partial view insert, whose tag and import the plugin
     writes, and `extraInserts` adds "A personalised part" (`view-parts.js`).
@@ -596,6 +598,17 @@ editor asks as it opens. In three parts:
   `tsx-highlighting.js` adds states for tags, attributes and `{…}` to it, once, after monaco has
   set its own. A name with `<` straight after it is read as a type argument first, since the
   grammar cannot look back to tell `useState<string>` from a tag.
+- **Its colours are fuller** (story 455):
+  - The grammar also gives functions, constants, components, the braces around a JSX
+    expression and a template string's `${…}` tokens of their own.
+  - The fork's `codeEditorThemes` seam adds `code-editor-themes.js`'s rules to Umbraco's
+    `umb-light` and `umb-dark`. The code editor defines its themes each time one opens, so
+    the seam merges them in there, after Umbraco's own rules.
+  - Tailwind's classes are coloured by decorations, from the class list: the server marks
+    the site's own, those Tailwind's own stylesheet alone doesn't make. Their styles go in
+    the editor's own shadow root.
+  - Highlighting by TypeScript's own classification is not done: monaco's worker, as
+    vendored, doesn't expose `getEncodedSemanticClassifications`.
 - **The model is named for what it is.** TypeScript decides whether a file may
   contain JSX from its *file name*, and the model monaco creates for itself is
   `inmemory://model/1` — under which every tag in a view is a syntax error. The

@@ -756,6 +756,24 @@ code it imports, changes. Open pages keep up by themselves (story 214):
   the last good stylesheet keeps being served until it compiles
   ([`rendering.md`](rendering.md#styling-with-tailwind)).
 
+### Editing in the back office
+
+The template editor reads a view as a developer's editor would (story 455):
+- **Colours like VS Code's,** in light and dark, following the back office's theme: types,
+  functions, constants, variables, components (`<Layout>`) apart from HTML tags (`<div>`),
+  attribute names and values, the braces around an expression in markup, numbers, regular
+  expressions, template strings and their `${…}`, and punctuation. Every code editor in the
+  back office has them; the high-contrast themes are Umbraco's own.
+- **Tailwind's classes by kind,** in `class` and `className` values and `clsx`/`cn` calls:
+  layout, colour, type, effect, and the site's own `@utility` and `@theme` classes. Variants
+  (`md:`, `hover:`) are coloured apart, a colour class has a swatch before it, and a class
+  Tailwind doesn't know keeps the string's colour.
+- **Completion and hover** for Tailwind's classes, from story 452.
+
+Names are coloured by the grammar, not by TypeScript's own reading of them: a capitalised
+name is a type, a name called or given an arrow function is a function, and an
+`UPPER_CASE` one is a constant.
+
 Pages carry a small script, `/crombolo/dev/live.js`, served as a file so a
 strict `script-src 'self'` still holds. It listens on `/crombolo/dev/events`.
 `CROMBOLO_LIVE_RELOAD` turns this on or off. It is on in development, and off

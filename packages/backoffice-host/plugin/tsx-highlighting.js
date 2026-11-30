@@ -13,6 +13,36 @@ export const TYPE_ARGUMENTS = /([A-Za-z_$][\w$]*)(<)/
 export const TAG_START = /(<)([A-Za-z_$][\w$.:-]*)(?=[\s/>])/
 const FRAGMENT_START = /(<)(>)/
 
+/** An `UPPER_CASE` name, two characters or more: a constant (story 455). */
+export const CONSTANT = /[A-Z][A-Z0-9_]*[A-Z0-9](?![\w$])/
+/** `function name`: the name a declaration gives a function. */
+export const FUNCTION_DECLARED = /(function\*?)(\s+)([A-Za-z_$][\w$]*)/
+/** A name called, or declared as a method: lower-case first, as a type is not. */
+export const FUNCTION_CALLED = /[a-z_$][\w$]*(?=\s*\()/
+/** A name an arrow function is given: `const go = (…) =>`, `go = async (…) =>`. */
+export const FUNCTION_ASSIGNED =
+  /([a-z_$][\w$]*)(\s*=\s*)(?=(?:async\s*)?(?:\([^()]*\)|[A-Za-z_$][\w$]*)\s*(?::[^=]*)?=>)/
+
+/** A tag's token: a component, capitalised or dotted, apart from HTML's own (story 455). */
+const tagToken = (next) => ({
+  cases: {
+    '[A-Z][\\w$.:-]*': { token: 'tag.component', ...next },
+    '[\\w$:-]*\\.[\\w$.:-]*': { token: 'tag.component', ...next },
+    '@default': { token: 'tag', ...next },
+  },
+})
+
+/**
+ * Story 455: what the grammar can tell apart beyond TypeScript's own rules, which already
+ * read a capitalised name as a type: constants, functions declared, called and assigned.
+ */
+const NAMES = [
+  [CONSTANT, 'identifier.constant'],
+  [FUNCTION_DECLARED, ['keyword', '', 'identifier.function']],
+  [FUNCTION_ASSIGNED, ['identifier.function', 'delimiter']],
+  [FUNCTION_CALLED, { cases: { '@keywords': 'keyword', '@default': 'identifier.function' } }],
+]
+
 /**
  * monaco's TypeScript grammar, as its loader gives it, with JSX states added.
  *
@@ -29,8 +59,9 @@ export function withJsx(language) {
           TYPE_ARGUMENTS,
           [{ cases: { '@keywords': 'keyword', '@default': 'identifier' } }, 'delimiter.bracket'],
         ],
-        [TAG_START, ['delimiter.html', { token: 'tag', next: '@jsxTag' }]],
+        [TAG_START, ['delimiter.html', tagToken({ next: '@jsxTag' })]],
         [FRAGMENT_START, ['delimiter.html', { token: 'delimiter.html', next: '@jsxChildren' }]],
+        ...NAMES,
         ...root,
       ],
       // Inside an opening tag: attributes until `>` (children follow) or `/>`.
@@ -42,25 +73,47 @@ export function withJsx(language) {
         [/=/, 'delimiter'],
         [/"[^"]*"/, 'attribute.value'],
         [/'[^']*'/, 'attribute.value'],
-        [/\{/, { token: 'delimiter.bracket', next: '@jsxExpression' }],
+        [/\{/, { token: 'delimiter.bracket.jsx', next: '@jsxExpression' }],
       ],
       // Between an opening tag and its closing one: text, nested tags, `{…}`.
       jsxChildren: [
         [
           /(<\/)([A-Za-z_$][\w$.:-]*)?(>)/,
-          ['delimiter.html', 'tag', { token: 'delimiter.html', next: '@pop' }],
+          ['delimiter.html', tagToken({}), { token: 'delimiter.html', next: '@pop' }],
         ],
-        [/(<)([A-Za-z_$][\w$.:-]*)/, ['delimiter.html', { token: 'tag', next: '@jsxTag' }]],
+        [/(<)([A-Za-z_$][\w$.:-]*)/, ['delimiter.html', tagToken({ next: '@jsxTag' })]],
         [/(<)(>)/, ['delimiter.html', { token: 'delimiter.html', next: '@jsxChildren' }]],
-        [/\{/, { token: 'delimiter.bracket', next: '@jsxExpression' }],
+        [/\{/, { token: 'delimiter.bracket.jsx', next: '@jsxExpression' }],
         [/[^<{]+/, ''],
       ],
       // TypeScript inside `{…}`, which may hold markup of its own.
       jsxExpression: [
-        [/\{/, { token: 'delimiter.bracket', next: '@jsxExpression' }],
+        [/\{/, { token: 'delimiter.bracket', next: '@jsxNested' }],
+        [/\}/, { token: 'delimiter.bracket.jsx', next: '@pop' }],
+        { include: '@root' },
+      ],
+      // Braces inside an expression in markup: an object, a block. Plain brackets.
+      jsxNested: [
+        [/\{/, { token: 'delimiter.bracket', next: '@jsxNested' }],
         [/\}/, { token: 'delimiter.bracket', next: '@pop' }],
         { include: '@root' },
       ],
+      // Story 455: a template string's `${…}`, its braces apart from the string's text.
+      ...(language.tokenizer.string_backtick
+        ? {
+            string_backtick: [
+              [/\$\{/, { token: 'delimiter.bracket.template', next: '@templateExpression' }],
+              ...language.tokenizer.string_backtick.filter(
+                (rule) => !(Array.isArray(rule) && String(rule[0]) === String(/\$\{/)),
+              ),
+            ],
+            templateExpression: [
+              [/\{/, { token: 'delimiter.bracket', next: '@jsxNested' }],
+              [/\}/, { token: 'delimiter.bracket.template', next: '@pop' }],
+              { include: '@root' },
+            ],
+          }
+        : {}),
     },
   }
 }

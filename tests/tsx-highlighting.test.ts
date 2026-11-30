@@ -5,6 +5,10 @@
  */
 import { describe, expect, test } from 'bun:test'
 import {
+  CONSTANT,
+  FUNCTION_ASSIGNED,
+  FUNCTION_CALLED,
+  FUNCTION_DECLARED,
   TAG_START,
   TYPE_ARGUMENTS,
   withJsx,
@@ -36,5 +40,55 @@ describe('the grammar with JSX', () => {
     expect(TYPE_ARGUMENTS.exec('useState<string>(')?.[0]).toBe('useState<')
     expect(TAG_START.exec('<div className="x">')?.[2]).toBe('div')
     expect(TAG_START.exec('< b')).toBeNull()
+  })
+})
+
+describe('what the grammar tells apart (story 455)', () => {
+  const TS_WITH_TEMPLATE = {
+    tokenizer: {
+      root: [[/[{}]/, 'delimiter.bracket']] as unknown[],
+      string_backtick: [
+        [/\$\{/, { token: 'delimiter.bracket', next: '@bracketCounting' }],
+        [/[^\\`$]+/, 'string'],
+      ] as unknown[],
+    },
+  }
+
+  test('constants, and functions declared, called and assigned', () => {
+    expect(CONSTANT.exec('const MAX_ITEMS = 3')?.[0]).toBe('MAX_ITEMS')
+    expect(CONSTANT.exec('PageProps')).toBeNull()
+    expect(CONSTANT.exec('T')).toBeNull()
+    expect(FUNCTION_DECLARED.exec('export default function Template(')?.[3]).toBe('Template')
+    expect(FUNCTION_CALLED.exec('items.map((x) => x)')?.[0]).toBe('map')
+    expect(FUNCTION_CALLED.exec('PageProps')).toBeNull()
+    expect(FUNCTION_ASSIGNED.exec('const go = (a: number) => a')?.[1]).toBe('go')
+    expect(FUNCTION_ASSIGNED.exec('const load = async () => {}')?.[1]).toBe('load')
+    expect(FUNCTION_ASSIGNED.exec('const total = (a + b) * 2')).toBeNull()
+  })
+
+  test('components apart from HTML tags, and the braces around an expression in markup', () => {
+    const jsx = withJsx(TS_WITH_TEMPLATE) as unknown as { tokenizer: Record<string, unknown[]> }
+    const tag = ((jsx.tokenizer.root as unknown[])[1] as [RegExp, unknown[]])[1][1] as {
+      cases: Record<string, { token: string }>
+    }
+    expect(Object.values(tag.cases).map((c) => c.token)).toEqual([
+      'tag.component',
+      'tag.component',
+      'tag',
+    ])
+    const brace = (jsx.tokenizer.jsxTag as Array<[RegExp, { token: string }]>).find(
+      ([rule]) => String(rule) === String(/\{/),
+    )
+    expect(brace?.[1].token).toBe('delimiter.bracket.jsx')
+  })
+
+  test("a template string's expression braces apart from its text, the rest of its rules kept", () => {
+    const jsx = withJsx(TS_WITH_TEMPLATE) as unknown as { tokenizer: Record<string, unknown[]> }
+    const backtick = jsx.tokenizer.string_backtick as Array<[RegExp, unknown]>
+    expect(((backtick[0] as [RegExp, unknown])[1] as { token: string }).token).toBe(
+      'delimiter.bracket.template',
+    )
+    expect(backtick).toHaveLength(2)
+    expect(jsx.tokenizer.templateExpression).toBeDefined()
   })
 })

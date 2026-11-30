@@ -169,20 +169,72 @@ All three in one story:
 
 ## Acceptance criteria
 
-- [ ] **The theme:** in a view, types, functions, constants, components, HTML tags,
+- [x] **The theme:** in a view, types, functions, constants, components, HTML tags,
       attribute names and values, the braces around an expression, numbers, regular
       expressions, template strings and punctuation each have their own colour, in light
       and dark, in every code editor. Switching the back office's theme switches the
       editor's; the high-contrast themes are Umbraco's.
-- [ ] **Tailwind classes:** in `className` values and `clsx`/`cn` calls, layout, colour,
+- [x] **Tailwind classes:** in `className` values and `clsx`/`cn` calls, layout, colour,
       type, effect and the site's own utilities are coloured by kind, variants apart, colour
       classes with a swatch; an unknown class keeps the string's colour; none of it with
       Tailwind off.
-- [ ] **Speed:** typing in a 1,000-line view stays smooth (decorations debounced, visible
+- [x] **Speed:** typing in a 1,000-line view stays smooth (decorations debounced, visible
       range only).
-- [ ] **Tests:** the grammar's tokens and the classing of a Tailwind class by kind, as pure
+- [x] **Tests:** the grammar's tokens and the classing of a Tailwind class by kind, as pure
       functions; the site's own classes marked by the server; a browser journey: a view
       opened in the template editor shows a type, a component and a colour class each with
       its colour, and the swatch.
-- [ ] **Docs:** `docs/writing-components.md` (editing in the back office), the seam in
+- [x] **Docs:** `docs/writing-components.md` (editing in the back office), the seam in
       `docs/backoffice-hosting.md`, and the release notes.
+
+## Implementation
+
+- **The seam** (fork commit `234a7cac`, branch `umbraco/crombolo`):
+  - `UmbCromboloHooks.codeEditorThemes()` answers a theme's additions by name, rules and
+    colours.
+  - `UmbCodeEditorController.#registerThemes` merges them over Umbraco's own each time it
+    defines its themes.
+  - `UMBRACO_CLIENT` pins the commit, and `vendor:backoffice` rebuilt `dist`.
+- **The palette** (`plugin/code-editor-themes.js`): `rulesFor` gives the tokens colours in
+  the style of Light+ and Dark+. `CODE_EDITOR_THEMES` is the seam's answer, given in
+  `tsx-editors.js`'s hooks. `TAILWIND_KINDS` holds the class colours, light and dark.
+- **The grammar** (`tsx-highlighting.js`):
+  - `NAMES`, after the type-argument and tag rules: `identifier.constant` (`CONSTANT`),
+    and `identifier.function` for a name declared, assigned an arrow function, or called
+    (keywords excepted).
+  - `tag.component` for a capitalised or dotted tag, in opening and closing tags.
+  - `delimiter.bracket.jsx` for the braces around an expression in markup; braces inside
+    one are plain (`jsxNested`).
+  - `delimiter.bracket.template` for a template string's `${` and its `}`
+    (`templateExpression`), replacing monaco's own `${` rule.
+  - A capitalised name was already `type.identifier` in monaco's grammar.
+- **Tailwind's classes:**
+  - **Kinds** (`plugin/tailwind-classes-highlight.js`): `classKind` from the properties a
+    class's CSS sets: own, then colour, type, layout, else effect.
+  - **Where they are:** `classStringsIn` finds class strings in a stretch of text, and
+    `classesIn` gives each known class's offsets, its variants' end, its kind and its
+    colour.
+  - **Decorations** (`tsx-editors.js`'s `colourClasses`): the visible ranges plus 50 lines
+    either side, again 150 ms after a change or a scroll. The styles go in the editor's
+    shadow root, with a swatch class made once per colour.
+  - **The site's own** (`tailwind.ts`): the class list's fourth entry is `true` for a
+    class Tailwind's own stylesheet alone doesn't make. That is read once per process.
+    `indexClassList` keeps it as `own`.
+- **Tests:**
+  - `tests/tsx-highlighting.test.ts`: constants, functions declared, called and assigned;
+    components apart from tags; JSX braces; a template string's `${`.
+  - `tests/tailwind-highlight.test.ts`: kinds, the class strings found, variants apart, an
+    unknown class left out, a stretch.
+  - `tests/tailwind.test.ts`: the site's `@theme` and `@utility` classes marked own, a
+    colour of its own keeping its swatch.
+  - Browser (`settings.browser.ts`): the grammar's tokens; a type and a variable in
+    different colours; a layout class and a colour class in different colours; the swatch
+    and a variant.
+- **Docs:** `docs/writing-components.md` ("Editing in the back office"),
+  `docs/backoffice-hosting.md` (the seam, and the colours), the release notes.
+
+### Changed from the plan
+
+- **No `identifier.constant` from `const` alone, and no parameters,** as planned: the
+  grammar reads names, not declarations.
+- **The fork commit lands on `umbraco/crombolo`** with this story, pushed beside `main`.

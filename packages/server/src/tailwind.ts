@@ -161,7 +161,11 @@ async function loadModule(id: string, base: string) {
 }
 
 /** One class the editor offers: its name, the CSS it makes, and its colour as `#rrggbb` when it is one. */
-export type TailwindClass = [name: string, css: string, color?: string]
+/**
+ * A class the editor offers: its name, its CSS, its colour as `#rrggbb` (or '' for none),
+ * and `true` where it is the site's own (story 455), a `@utility` or a `@theme` name.
+ */
+export type TailwindClass = [name: string, css: string, color?: string, own?: true]
 
 export interface TailwindClassList {
   enabled: boolean
@@ -392,6 +396,17 @@ function matching(base: string, pattern: string): string[] {
   }
 }
 
+/** Tailwind's own classes, with none of a site's: once per process, for this version. */
+let tailwindsOwn: Promise<Set<string>> | undefined
+function tailwindClassNames(siteDir: string, base: string): Promise<Set<string>> {
+  tailwindsOwn ??= __unstable__loadDesignSystem(TAILWIND_DEFAULT_INPUT, {
+    base,
+    loadStylesheet: stylesheetLoader(siteDir),
+    loadModule,
+  }).then((design) => new Set(design.getClassList().map(([name]) => name)))
+  return tailwindsOwn
+}
+
 /** What the editor offers, from Tailwind's design system for the input. */
 async function designSystemList(
   css: string,
@@ -406,6 +421,8 @@ async function designSystemList(
   })
   const names = design.getClassList().map(([name]) => name)
   const made = design.candidatesToCss(names)
+  // Story 455: a class Tailwind alone would not make is the site's own.
+  const tailwinds = await tailwindClassNames(options.siteDir, options.stylesheetsDir)
   const classes: TailwindClass[] = []
   names.forEach((name, index) => {
     const text = made[index]
@@ -414,7 +431,10 @@ async function designSystemList(
     const used = new Set([...shown.matchAll(/var\((--color-[\w-]+)/g)].map((m) => m[1] as string))
     const value = used.size === 1 ? design.resolveThemeValue([...used][0] as string) : undefined
     const color = value ? cssColorToHex(value) : undefined
-    classes.push(color ? [name, shown, color] : [name, shown])
+    const own = !tailwinds.has(name)
+    classes.push(
+      own ? [name, shown, color ?? '', true] : color ? [name, shown, color] : [name, shown],
+    )
   })
   const variants = new Set<string>()
   for (const variant of design.getVariants()) {
