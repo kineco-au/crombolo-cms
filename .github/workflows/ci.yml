@@ -109,8 +109,10 @@ jobs:
                   printf '#!/bin/sh\nexec bun "%s/packages/cli/bin/crombolo.ts" "$@"\n' "$GITHUB_WORKSPACE" > "$RUNNER_TEMP/crombolo"
                   chmod +x "$RUNNER_TEMP/crombolo"
                   mkdir -p "$RUNNER_TEMP/empty" && cd "$RUNNER_TEMP/empty"
-                  "$RUNNER_TEMP/clispec/clispec" score "$RUNNER_TEMP/crombolo" -o text
-                  "$RUNNER_TEMP/clispec/clispec" score "$RUNNER_TEMP/crombolo" -o json > score.json
+                  # Probed with a command that answers in an empty folder: left to choose, the
+                  # checker takes the first read-only one, which moves as commands are added.
+                  "$RUNNER_TEMP/clispec/clispec" score "$RUNNER_TEMP/crombolo" assets list -o text
+                  "$RUNNER_TEMP/clispec/clispec" score "$RUNNER_TEMP/crombolo" assets list -o json > score.json
                   bun -e 'const s = await Bun.file("score.json").json(); if (s.score !== s.max) { console.error(`clispec: ${s.score}/${s.max}`); process.exit(1) }'
 
     test:
