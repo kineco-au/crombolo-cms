@@ -43,27 +43,27 @@ is kept on the version itself (`content_version.text`), so none of them sees it.
 
 ## Acceptance criteria
 
-- [ ] **A publish keeps the names:** the version a publish writes carries the page's name in
+- [x] **A publish keeps the names:** the version a publish writes carries the page's name in
       each language, copied from the version before it, as a rollback copies from its target.
-- [ ] **What is already stored is mended:** a migration gives every publish version that has no
+- [x] **What is already stored is mended:** a migration gives every publish version that has no
       names those of the latest version before it of the same page that has them. It only adds
       rows, so it is an expand and the release before runs on the database (story 468). Its
       `release` is the release it ships in.
-- [ ] **A rename merges cleanly:** on a page in two languages, published in Shared, renamed in
+- [x] **A rename merges cleanly:** on a page in two languages, published in Shared, renamed in
       one language in a workspace, the merge has no conflict and Shared takes the new name;
       renamed in Shared too, it is the one conflict, for that language only. The same for a
       workspace begun before the fix, once the migration has run.
-- [ ] **Search** finds a published page by its name in each language, with no save after the
+- [x] **Search** finds a published page by its name in each language, with no save after the
       publish.
-- [ ] **Rollback** to a publish version brings back the page's names in each language as they
+- [x] **Rollback** to a publish version brings back the page's names in each language as they
       were then.
-- [ ] **Tests** on both dialects for each of the above, and the migration on a database with
+- [x] **Tests** on both dialects for each of the above, and the migration on a database with
       publish versions lacking names. The new migration is undone in every test rewind
       (`grep -rn "migration_history WHERE name" tests`), including the integration suite's.
-- [ ] **Browser tests on a bilingual site:** the browser test site has a second language
+- [x] **Browser tests on a bilingual site:** the browser test site has a second language
       from boot, and a new spec walks the merge, a one-language conflict, a translation
       published in a workspace, rollback and search through the back office (Plan, step 5).
-- [ ] **Release notes:** the fix, the migration, and that conflicts a workspace showed for a
+- [x] **Release notes:** the fix, the migration, and that conflicts a workspace showed for a
       page's names before the upgrade go away without anything to do.
 
 ## Notes
@@ -139,3 +139,37 @@ is kept on the version itself (`content_version.text`), so none of them sees it.
 added); the two browser specs alone, then the whole browser suite once, since every spec now
 runs on a two-language site; the commit carries `--browser-tests` so CI runs the suite and
 Postgres.
+
+## Built
+
+- **The publish** (`DocumentRepository.publish`) copies the per-language names of the version
+  it publishes onto its own (`#copyCultureVariations`), as a rollback already did.
+- **Rollback** also puts the names back on the page (`#restoreCultureNames`, into
+  `document_culture_variation`), which is where the editor reads them: it had copied them to
+  its version only, so a rolled-back page kept the names it had.
+- **One conflict for one rename.** On a page in languages, the page's own name (`@name`, only
+  the default language's) is no longer a merge field beside `@name:<iso>`: the test of a
+  rename both sides made found it listed twice, and the two could be answered apart.
+- **Migration 115** (`schema/publish-version-names.ts`, `AddPublishVersionNames`, release
+  0.88.0): one `INSERT … SELECT`, so `upgrade --plan` can show it, giving each Shared publish
+  version without names those of the latest earlier version of its page that has them. It
+  only adds rows; run again it adds none. Undone in the rewinds of `media-access`,
+  `permissions`, `upgrade-from-release` (now `{ release: '0.88.0', steps: 66 }`) and the
+  integration suite's `first-boot`.
+- **Unit tests** (`tests/workspace-merge.test.ts`, "a page in two languages"), on SQLite and
+  Postgres: a publish version carries the names; a rename in one language merges with no
+  conflict; renamed in Shared too, it is the one conflict, `@name:en-US`; `entriesFor` indexes
+  each language's name straight after a publish; rollback to the publish version restores
+  both names; and the migration on publish versions stripped of names, run twice, mends them,
+  after which a workspace begun on one merges a rename cleanly.
+- **Browser tests.** `tests/browser/serve.ts` adds Danish at boot, so every spec runs on a
+  two-language site. `tests/browser/workspaces-languages.browser.ts`: a rename merges with
+  nothing to settle; a rename on both sides is one conflict, in en-US, kept from the
+  workspace in the merge view; Danish published in a workspace is published by the merge;
+  rollback brings back both names, as the editor shows; and the back office's document search
+  finds the page by its Danish name. Without the publish fix the first, the rollback and the
+  search tests fail. The rollback and search steps call the Management API the back office
+  calls, then check the editor. The publish dialog and the workspace switch and buttons moved
+  to `fixtures.ts` (`saveAndPublish`, `workspaceSwitch`, `workspaceControl`).
+- **Docs.** `docs/workspaces.md` says how a page's names are compared in a merge; the release
+  notes carry the fix, the upgrade note and the migration.

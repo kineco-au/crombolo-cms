@@ -458,3 +458,4 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `463` | Answering a page's conflicts keeps what Shared changed without one | must | S | done | 439 |
 | `464` | Who may see a page holds up past its merge | should | M | done | 400, 403, 418, 460, 465 |
 | `465` | A template has the same key on every site | should | M | done | 161 |
+| `470` | A published page keeps its name in each language | must | M | done | — |

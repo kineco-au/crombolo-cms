@@ -1340,6 +1340,12 @@ export class DocumentRepository {
         theirs: fromDbBool(theirsCulture?.published),
       })
     }
+    // Story 470: a page in languages has a name in each, and its own name is only the default
+    // language's; compared too, one rename was two conflicts, which could be answered apart.
+    if (cultures.length > 0) {
+      const own = fields.findIndex((f) => f.field === '@name')
+      if (own >= 0) fields.splice(own, 1)
+    }
     // Story 439: a field a staged change brought, which this site had changed since, is
     // read from what the change found, so the merge asks rather than overwrites.
     if (!fresh) {
@@ -2623,6 +2629,8 @@ export class DocumentRepository {
           head?.templateId ?? null,
           true,
         )
+        // Story 470: its names in each language, as the version it publishes has them.
+        if (head) await repo.#copyCultureVariations(head.id, eventId)
         await tx.q
           .updateTable('document')
           .set({ published: t })
@@ -2866,6 +2874,7 @@ export class DocumentRepository {
       const current = await repo.#currentValueRows(node.id)
       await repo.#appendRows(node.id, eventId, state, snapshot, current)
       await repo.#copyCultureVariations(targetId, eventId)
+      await repo.#restoreCultureNames(node.id, targetId)
       await repo.nodes.rename(node.id, name)
       await repo.#recomputeEdited(node.id)
       const restored = await repo.#load({ ...node, text: name })
@@ -5051,6 +5060,23 @@ export class DocumentRepository {
           .execute()
       }
     }
+  }
+
+  /** Story 470: each language's name as a version had it, back on the page. */
+  async #restoreCultureNames(nodeId: number, fromEventId: number): Promise<void> {
+    const names = await this.#db.q
+      .selectFrom('content_version_culture_variation')
+      .select(['language_id', 'name'])
+      .where('version_id', '=', fromEventId)
+      .execute()
+    const t = this.#db.dialect.boolValue(true) as boolean
+    for (const row of names)
+      await this.#db.q
+        .updateTable('document_culture_variation')
+        .set({ name: row.name, edited: t })
+        .where('node_id', '=', nodeId)
+        .where('language_id', '=', row.language_id)
+        .execute()
   }
 
   async #copyCultureVariations(fromEventId: number, toEventId: number): Promise<void> {

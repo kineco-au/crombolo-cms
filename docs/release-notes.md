@@ -6,11 +6,23 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.88.0 — 2026-11-30
+
 ### Features
+
+**The back office**
 
 - **The preview's controls are a bar at the top** (story 466): language, device, visitor,
   opening the website and leaving preview sit above the page instead of over its footer,
   and each menu opens downwards.
+
+**Running a site**
+
+- **Rolling back a release keeps the database** (story 468): the release before starts on a
+  database its successor's upgrade only added to, with a warning naming those steps, rather
+  than refusing it. A step that removed something still refuses it, as does a state the
+  upgrade history does not account for. The back office's database health check shows a
+  Warning, and `crombolo status` a note.
 - **Log lines a log collector can read** (story 469): `CROMBOLO_LOG_CONSOLE_FORMAT=json`
   prints each event on the console as one JSON line, the line the log file holds, with its
   level, source, properties and the whole exception. The container image sets it, so an
@@ -19,17 +31,25 @@ point at `docs/stories/`.
 - **An error's causes are logged** (story 469): the exception in the log files and the log
   viewer now carries each `cause` and the errors an `AggregateError` gathers, not only its
   own stack.
+
+**Extensions**
+
 - **An extension's root page from the command line** (story 467): for a site that installs
   its extensions itself rather than in Settings, `crombolo extension root <name>` gives an
   installed extension with only code its root page, protected and owned as an install from
   Settings makes it. `--check` changes nothing and says why it could not be placed: the
   path is taken, no page is at its parent path, or no type has its name.
   `--remove <bundle id>` sends the root of an extension removed that way to the recycle bin.
-- **Rolling back a release keeps the database** (story 468): the release before starts on a
-  database its successor's upgrade only added to, with a warning naming those steps, rather
-  than refusing it. A step that removed something still refuses it, as does a state the
-  upgrade history does not account for. The back office's database health check shows a
-  Warning, and `crombolo status` a note.
+
+### Fixes
+
+- **A page in two languages merges without false conflicts** (story 470): publishing a page
+  left its version without its name in each language, so a workspace that renamed a
+  published page in one language was told the name conflicted with Shared's, which had not
+  changed. A publish now keeps the names, and a rename that only one side made merges. On a
+  page in languages, a rename both sides made is one conflict, in its language, where it was
+  two. A page is found by its name in another language straight after it is published, and
+  rolling back to a published version brings back each language's name.
 
 ### Upgrade notes
 
@@ -39,6 +59,13 @@ point at `docs/stories/`.
 - **Rolling back within a major** (story 468) no longer needs a database restore when the
   newer release's upgrade only added: start the release before on the upgraded database.
   `crombolo upgrade` on the older release still refuses it; upgrade forward again when ready.
+- **Workspaces open before the upgrade** that showed name conflicts on a page in languages
+  (story 470) show only the real ones after it: nothing to do.
+
+### Migrations
+
+- 115 `AddPublishVersionNames` (story 470): rows in `content_version_culture_variation`,
+  each stored publish version's names in each language, from the version it published.
 
 ## v0.87.0 — 2026-11-30
 

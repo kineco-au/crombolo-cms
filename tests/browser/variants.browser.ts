@@ -4,30 +4,11 @@
  * through the publish dialog, and each culture renders under its own
  * hostname — Danish falling back to English for the title it leaves empty.
  */
-import type { Page } from '@playwright/test'
-import { expect, settle, signIn, test } from './fixtures.ts'
+import { expect, saveAndPublish, settle, signIn, test } from './fixtures.ts'
 import { BASE_URL } from './playwright.config.ts'
 
 const API = '/umbraco/management/api/v1'
 const unique = (name: string) => `${name} ${Math.random().toString(36).slice(2, 7)}`
-
-/**
- * Save and publish through the workspace's dialog, choosing exactly one culture.
- * The dialog's container reads as hidden to Playwright, so its parts are found
- * on the page: its heading, its menu of cultures and its confirm button.
- */
-async function saveAndPublish(page: Page, culture: string) {
-  await page.getByTestId('workspace-action:Umb.WorkspaceAction.Document.SaveAndPublish').click()
-  await expect(page.getByRole('heading', { name: 'Save and publish' })).toBeVisible()
-  for (const item of await page.getByRole('menu').last().getByRole('menuitem').all()) {
-    const wanted = (await item.textContent())?.includes(culture) ?? false
-    const selected = await item.evaluate((el) => el.hasAttribute('selected'))
-    const disabled = await item.evaluate((el) => el.hasAttribute('disabled'))
-    if (wanted !== selected && !disabled) await item.getByRole('button').first().click()
-  }
-  await page.getByRole('button', { name: 'Save and publish', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Save and publish' })).toHaveCount(0)
-}
 
 test('a page that varies by culture publishes English, then Danish, and renders each under its hostname', async ({
   page,

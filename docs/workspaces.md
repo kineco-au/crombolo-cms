@@ -488,6 +488,12 @@ tree's lock:
   has it now, by the rule a content import uses (`threeWay` in `@crombolo/core`). A field
   only one side changed comes from that side; one both changed differently is a conflict,
   and the merge is refused naming it ("who may see it").
+- **A page in languages is named per language** (story `470`): each language's name is a
+  field of its own (`@name:<iso>`), read as begun from the names `base_event_id` carries.
+  Every Shared version carries them, a publish's too, copying the version it publishes;
+  before 0.88.0 a publish left them out, and migration 115 gave those versions theirs. The
+  page's own name, which is only its default language's, is not compared as well, so a
+  rename is one conflict, in its language.
 - **A rule taken is written to Shared** (story `460`) once every page is in, so a sign-in
   page made in the workspace can be named; one naming a sign-in or error page Shared will
   not have refuses the merge, saying which. A page whose rule alone changed is not saved

@@ -5,13 +5,17 @@
  * editor waits for the back office to know the workspace and the page's revision.
  */
 import type { Page, Route } from '@playwright/test'
-import { expect, goToSection, settle, signIn, test } from './fixtures.ts'
+import {
+  workspaceControl as controlButton,
+  expect,
+  goToSection,
+  settle,
+  signIn,
+  workspaceSwitch as switchButton,
+  test,
+} from './fixtures.ts'
 
 const API = '/umbraco/management/api/v1'
-const switchButton = (page: Page) =>
-  page.locator('crombolo-workspace-switch button[aria-haspopup="menu"]')
-const controlButton = (page: Page, name: string) =>
-  page.locator('crombolo-workspace-controls').getByRole('button', { name, exact: true })
 const menuItem = (page: Page, name: RegExp | string) =>
   page.locator('crombolo-workspace-switch').getByRole('menuitem', { name })
 

@@ -260,3 +260,29 @@ export async function expectEveryPropertyEditorRenders(page: Page): Promise<void
     .toBe(true)
   expect((await scan()).editors.filter((tag) => tag.endsWith('-missing-ui'))).toEqual([])
 }
+
+/**
+ * Save and publish through the editor's dialog, choosing exactly one language.
+ * The dialog's container reads as hidden to Playwright, so its parts are found
+ * on the page: its heading, its menu of languages and its confirm button.
+ */
+export async function saveAndPublish(page: Page, culture: string): Promise<void> {
+  await page.getByTestId('workspace-action:Umb.WorkspaceAction.Document.SaveAndPublish').click()
+  await expect(page.getByRole('heading', { name: 'Save and publish' })).toBeVisible()
+  for (const item of await page.getByRole('menu').last().getByRole('menuitem').all()) {
+    const wanted = (await item.textContent())?.includes(culture) ?? false
+    const selected = await item.evaluate((el) => el.hasAttribute('selected'))
+    const disabled = await item.evaluate((el) => el.hasAttribute('disabled'))
+    if (wanted !== selected && !disabled) await item.getByRole('button').first().click()
+  }
+  await page.getByRole('button', { name: 'Save and publish', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Save and publish' })).toHaveCount(0)
+}
+
+/** The switch at the head of Content, which names the workspace the tab is in. */
+export const workspaceSwitch = (page: Page) =>
+  page.locator('crombolo-workspace-switch button[aria-haspopup="menu"]')
+
+/** One of the workspace's buttons beside the switch, by its words. */
+export const workspaceControl = (page: Page, name: string) =>
+  page.locator('crombolo-workspace-controls').getByRole('button', { name, exact: true })

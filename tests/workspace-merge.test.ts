@@ -18,10 +18,12 @@ import {
   ComponentRepository,
   ContentTypeRepository,
   DocumentRepository,
+  entriesFor,
+  publishVersionNamesMigration,
   WorkspaceRepository,
 } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
-import { type Harness, signedInServer } from './support/harness.ts'
+import { type Harness, signedInServer, V1 } from './support/harness.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -290,5 +292,174 @@ describe(`merging a workspace (${dialectUnderTest})`, () => {
     expect(await merge(h, sale, { rehearse: true })).toMatchObject({ ok: true, rehearsed: true })
     expect(await valuesOf(shared, home)).toEqual({ title: 'Welcome' })
     expect(await workspaces.byKey(sale.key)).toMatchObject({ state: 'open' })
+  })
+})
+
+/** Story 470: a page in English and Danish, its names kept per version. */
+async function bilingualSite() {
+  mkdirSync(join(process.cwd(), 'output'), { recursive: true })
+  const root = mkdtempSync(join(process.cwd(), 'output', 'workspace-merge-languages-'))
+  dirs.push(root)
+  for (const dir of ['schema/content-types', 'components'])
+    mkdirSync(join(root, dir), { recursive: true })
+  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+  writeFileSync(
+    join(root, 'schema', 'content-types', 'page.toml'),
+    PAGE_TOML.replace('allow-at-root = true\n', 'allow-at-root = true\nvaries-by-culture = true\n'),
+  )
+  writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
+  const h = await signedInServer({
+    config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
+  })
+  open.push(h)
+  const added = await h.post(`${V1}/language`, {
+    isoCode: 'da-DK',
+    name: 'Danish',
+    isDefault: false,
+    isMandatory: false,
+    fallbackIsoCode: null,
+  })
+  expect(added.status).toBe(201)
+  const db = h.server.db
+  const shared = new DocumentRepository(db, { nodeState: h.server.schema.nodeState })
+  const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
+  const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
+  const input = (key: string, en: string, da: string) => ({
+    key,
+    contentTypeKey: typeKey,
+    componentKey,
+    parentKey: null,
+    values: [{ alias: 'title', culture: null, segment: null, value: 'Welcome' }],
+    variants: [
+      { culture: 'en-US', segment: null, name: en },
+      { culture: 'da-DK', segment: null, name: da },
+    ],
+  })
+  const page = async (en: string, da: string) => {
+    const made = await shared.create(input(crypto.randomUUID(), en, da))
+    await shared.publish(made.key, ['en-US', 'da-DK'])
+    return made.key
+  }
+  const names = async (repo: DocumentRepository, key: string) =>
+    Object.fromEntries(((await repo.byKey(key))?.variants ?? []).map((v) => [v.culture, v.name]))
+  const nodeId = async (key: string) =>
+    Number(
+      (await db.q.selectFrom('node').select('id').where('unique_id', '=', key).execute())[0]?.id,
+    )
+  /** Each Shared version of the page: its kind and its names, oldest first. */
+  const versions = async (key: string) => {
+    const id = await nodeId(key)
+    const rows = await db.q
+      .selectFrom('content_version as cv')
+      .leftJoin('content_version_culture_variation as n', 'n.version_id', 'cv.id')
+      .leftJoin('language as l', 'l.id', 'n.language_id')
+      .select(['cv.id', 'cv.kind', 'l.iso_code', 'n.name'])
+      .where('cv.node_id', '=', id)
+      .where('cv.workspace_id', 'is', null)
+      .orderBy('cv.id')
+      .execute()
+    const out = new Map<number, { id: number; kind: string; names: Record<string, string> }>()
+    for (const row of rows) {
+      const at = out.get(Number(row.id)) ?? {
+        id: Number(row.id),
+        kind: String(row.kind),
+        names: {},
+      }
+      if (row.iso_code) at.names[String(row.iso_code)] = String(row.name)
+      out.set(at.id, at)
+    }
+    return [...out.values()]
+  }
+  const workspace = async () => {
+    const opened = await new WorkspaceRepository(db).open({ name: 'Summer', ownerKey: OWNER })
+    return { ...opened, docs: shared.inWorkspace(opened.id) }
+  }
+  return { h, db, shared, input, page, names, nodeId, versions, workspace }
+}
+
+describe(`a page in two languages (${dialectUnderTest}, story 470)`, () => {
+  test('a publish keeps its name in each language', async () => {
+    const { page, versions } = await bilingualSite()
+    const home = await page('Home', 'Hjem')
+    const [saved, published] = await versions(home)
+    expect(saved?.names).toEqual({ 'en-US': 'Home', 'da-DK': 'Hjem' })
+    expect(published).toMatchObject({ kind: 'publish', names: saved?.names })
+  })
+
+  test('renamed in one language in a workspace, it merges with no conflict', async () => {
+    const { h, shared, input, page, names, workspace } = await bilingualSite()
+    const home = await page('Home', 'Hjem')
+    const summer = await workspace()
+    await summer.docs.update(input(home, 'Summer home', 'Hjem'))
+
+    const plan = await previewWorkspaceMerge(h.server.db, undefined, summer)
+    expect(plan.conflicts).toEqual([])
+    expect((await merge(h, summer)).ok).toBe(true)
+    expect(await names(shared, home)).toEqual({ 'en-US': 'Summer home', 'da-DK': 'Hjem' })
+  })
+
+  test('renamed in the same language in Shared too, that language alone conflicts', async () => {
+    const { h, shared, input, page, workspace } = await bilingualSite()
+    const home = await page('Home', 'Hjem')
+    const summer = await workspace()
+    await summer.docs.update(input(home, 'Summer home', 'Hjem'))
+    await shared.update(input(home, 'Start', 'Hjem'))
+
+    const plan = await previewWorkspaceMerge(h.server.db, undefined, summer)
+    expect(plan.conflicts).toEqual([
+      expect.objectContaining({
+        key: home,
+        field: '@name:en-US',
+        mine: 'Summer home',
+        theirs: 'Start',
+      }),
+    ])
+  })
+
+  test('search finds it by its name in each language, with no save after its publish', async () => {
+    const { db, page, nodeId } = await bilingualSite()
+    const home = await page('Home', 'Hjem')
+    const entries = await entriesFor(db, await nodeId(home))
+    expect(entries.map((e) => [e.culture, e.fields.nodeName])).toEqual([
+      ['da-dk', ['Hjem']],
+      ['en-us', ['Home']],
+    ])
+  })
+
+  test('rolled back to a published version, it has that version’s names again', async () => {
+    const { shared, input, page, names, versions } = await bilingualSite()
+    const home = await page('Home', 'Hjem')
+    const published = (await versions(home)).find((v) => v.kind === 'publish')
+    await shared.update(input(home, 'Start', 'Begynd'))
+    expect(await names(shared, home)).toEqual({ 'en-US': 'Start', 'da-DK': 'Begynd' })
+
+    await shared.rollback(String(published?.id))
+    expect(await names(shared, home)).toEqual({ 'en-US': 'Home', 'da-DK': 'Hjem' })
+  })
+
+  test('migration 115 gives a publish written without names those it published', async () => {
+    const { h, db, shared, input, page, names, versions, workspace } = await bilingualSite()
+    const home = await page('Home', 'Hjem')
+    await shared.publish(home, ['en-US', 'da-DK'])
+    // As a release before 470 left them: its publish versions with no names.
+    const publishes = (await versions(home)).filter((v) => v.kind === 'publish').map((v) => v.id)
+    expect(publishes).toHaveLength(2)
+    await db.q
+      .deleteFrom('content_version_culture_variation')
+      .where('version_id', 'in', publishes)
+      .execute()
+    const summer = await workspace()
+    await summer.docs.update(input(home, 'Summer home', 'Hjem'))
+
+    await publishVersionNamesMigration.up(db)
+    for (const version of await versions(home))
+      expect(version.names).toEqual({ 'en-US': 'Home', 'da-DK': 'Hjem' })
+    // Run again, it adds nothing.
+    await publishVersionNamesMigration.up(db)
+    expect((await versions(home)).every((v) => Object.keys(v.names).length === 2)).toBe(true)
+    // A workspace begun on such a version merges a rename with no conflict.
+    expect((await previewWorkspaceMerge(h.server.db, undefined, summer)).conflicts).toEqual([])
+    expect((await merge(h, summer)).ok).toBe(true)
+    expect(await names(shared, home)).toEqual({ 'en-US': 'Summer home', 'da-DK': 'Hjem' })
   })
 })

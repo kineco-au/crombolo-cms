@@ -484,6 +484,21 @@ const server = await createServer(
     })
 }
 await seedBlockProblem(server.db, server.schema.nodeState)
+// Story 470: a second language from the start, so every spec sees the same two-language site.
+{
+  const admin = await signIn(server, {
+    username: BROWSER_ADMIN.login,
+    password: BROWSER_ADMIN.password,
+  })
+  const danish = await admin.post(`${V1}/language`, {
+    isoCode: 'da-DK',
+    name: 'Danish',
+    isDefault: false,
+    isMandatory: false,
+    fallbackIsoCode: 'en-US',
+  })
+  if (danish.status !== 201) throw new Error(`Danish was not added: ${danish.status}`)
+}
 Bun.serve(server.serveOptions)
 console.log(`browser suite server on http://localhost:${port} (site ${root})`)
 
