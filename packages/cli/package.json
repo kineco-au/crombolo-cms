@@ -66,6 +66,9 @@
       "agents": {
         "description": "AGENTS.md, the guide for coding agents working on this site"
       },
+      "approvals": {
+        "description": "pages waiting for approval: listed, approved, sent back and withdrawn"
+      },
       "assets": {
         "description": "the stylesheets and scripts beside the components"
       },
@@ -154,7 +157,7 @@
         "description": "what has been deleted, before it is gone for good"
       },
       "remote": {
-        "description": "a hosted site's trusted CI jobs, and its pull and push jobs"
+        "description": "a hosted site's trusted CI jobs, its pull and push jobs, and the pushes waiting for approval"
       },
       "remote:trust": {
         "description": "the CI jobs a hosted site trusts: add, list, disable, enable and remove them"

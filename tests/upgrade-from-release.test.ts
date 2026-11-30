@@ -14,7 +14,7 @@ import {
   readLedger,
   readState,
   STATE_CONTENT_APPLIED,
-  STATE_TEMPLATE_KEYS,
+  STATE_PUSH_DECISION_COMMENTS,
   seedIdentity,
 } from '@crombolo/data'
 import { summariseUpgrades, VERSION } from '@crombolo/server'
@@ -181,10 +181,11 @@ describe('upgrading from the previous release', () => {
       'AddExtensionItems',
       'AddWorkspaceAccess',
       'DeriveTemplateKeys',
+      'AddPushDecisionComments',
     ])
-    expect(await readState(db)).toBe(STATE_TEMPLATE_KEYS)
+    expect(await readState(db)).toBe(STATE_PUSH_DECISION_COMMENTS)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.87.0', steps: 64 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.87.0', steps: 65 })
   })
 
   test('the Changes dashboard reports the version, the install and the last upgrade', async () => {

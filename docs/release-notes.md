@@ -18,6 +18,14 @@ point at `docs/stories/`.
   like any field. A template the target lacks is made at staging when the change brings
   its view. Otherwise, a page the change leaves unpublished arrives with none, and the
   check says so; a page left published refuses the change, naming the template.
+- **Approvals from the command line** (story 240):
+  - `crombolo approvals list|approve|send-back|withdraw` do what the Approvals section
+    does, with its rules, as the person signed in.
+  - `content publish|unpublish --for-approval` sends a page through its workflow.
+  - `remote approve|decline <job> --comment` decides a held push, and the comment stays
+    with it for `remote job` to show.
+  - Each works on a hosted site with `--profile`, through the new `approval-requests`
+    remote routes. A command-line token may send and withdraw its own, and never decides.
 
 ### Fixes
 
@@ -33,6 +41,8 @@ point at `docs/stories/`.
 - **A change that publishes a page with a template the target lacks is refused** (story
   464), where it used to arrive with no template. Deploy the template first, or stage the
   change that brings its view.
+- **Withdrawing a request is refused to CI, and to a command-line token for a request its
+  person didn't send** (story 240), as deciding one already was.
 - **Every template's key changes** (story 465) to the one derived from its alias, at the
   first start after migration 113. Pages and types keep their templates. A tool that
   stored a template's key still finds it by that key, but is answered with the new one. A
@@ -40,6 +50,8 @@ point at `docs/stories/`.
 
 ### Migrations
 
+- 114 `AddPushDecisionComments` (story 240): `remote_job.decision_comment`, what the
+  person who approved or declined a held push said.
 - 113 `DeriveTemplateKeys` (story 465): `template_key`, the keys templates had. The first
   start after it moves each template to its derived key.
 

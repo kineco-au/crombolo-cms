@@ -26,6 +26,7 @@ export default class RemoteJob extends BaseCommand {
       { name: 'state', type: 'string' },
       { name: 'environment', type: 'string' },
       { name: 'runId', type: 'string', nullable: true },
+      { name: 'decisionComment', type: 'string', nullable: true },
     ],
     errors: ['usage', 'timeout', 'not_found', 'auth', 'refused', 'unavailable'],
   } as const
@@ -41,17 +42,20 @@ export default class RemoteJob extends BaseCommand {
     if (job.state !== 'done')
       this.fail(
         'refused',
-        job.problem?.title ?? `The ${job.kind} ended ${job.state}.`,
+        // Story 240: a decline says why, where its decider did.
+        `${job.problem?.title ?? `The ${job.kind} ended ${job.state}.`}${job.problem?.detail ? `: ${job.problem.detail}` : ''}`,
         undefined,
         job.problem?.items,
       )
     this.say(`  ${job.kind} ${job.state}${job.runId ? `, run ${job.runId}` : ''}`)
+    if (job.decisionComment) this.say(`  approved: ${job.decisionComment}`)
     return {
       id: job.id,
       kind: job.kind,
       state: job.state,
       environment: job.environment,
       runId: job.runId ?? null,
+      decisionComment: job.decisionComment ?? null,
     }
   }
 }

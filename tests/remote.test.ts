@@ -218,6 +218,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'content-query',
         'content-history',
         'recycle-bin',
+        // Story 240: page approvals, listed and decided.
+        'approval-requests',
         // Story 354: members, and who may see a page.
         'members',
         'public-access',
@@ -468,10 +470,14 @@ describe(`pushing (${dialectUnderTest})`, () => {
     expect((await colleague.call(`/crombolo/remote-approval?job=${waiting.id}`)).status).toBe(200)
     const approved = await colleague.call(`${REMOTE_API_PATH}/jobs/${waiting.id}/approve`, {
       method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ comment: 'Checked the release notes' }),
     })
     expect(approved.status).toBe(200)
-    const job = (await mine.settle(waiting.id)) as Job
+    const job = (await mine.settle(waiting.id)) as Job & { decisionComment?: string }
     expect(job.state).toBe('done')
+    // Story 240: the decision's comment is kept with the push.
+    expect(job.decisionComment).toBe('Checked the release notes')
     const after = await h.json<{ variants: { name: string }[] }>(`${V1}/document/${home}`)
     expect(after.variants[0]?.name).toBe('Home')
     const twice = await colleague.call(`${REMOTE_API_PATH}/jobs/${waiting.id}/decline`, {
@@ -488,8 +494,20 @@ describe(`pushing (${dialectUnderTest})`, () => {
     open.push(colleague)
     const declined = await colleague.call(`${REMOTE_API_PATH}/jobs/${waiting.id}/decline`, {
       method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ comment: 'Not before Monday' }),
     })
-    expect(((await declined.json()) as Job).state).toBe('refused')
+    const job = (await declined.json()) as Job & { decisionComment?: string }
+    expect(job.state).toBe('refused')
+    // Story 240: why, for the person who pushed it, and in the audit.
+    expect(job.decisionComment).toBe('Not before Monday')
+    expect((job.problem as { detail?: string } | undefined)?.detail).toBe('Not before Monday')
+    const audited = await h.server.db.q
+      .selectFrom('audit_entry')
+      .select('detail')
+      .where('action', '=', 'RemotePushDeclined')
+      .execute()
+    expect(audited.map((a) => a.detail).join(' ')).toContain('Not before Monday')
   })
 })
 

@@ -151,6 +151,9 @@ export async function undoMediaMemberUploads(db: Db): Promise<void> {
   // 059, forms in the Library (story 239), 058, bundle schema picks (story
   // 226), and 057, site settings types (story 058): columns on tables that stay.
   // 072, what each extension did (story 327): a table of its own.
+  // 114, a push decision's comment (story 240): a column on a table that stays.
+  await db.exec('ALTER TABLE remote_job DROP COLUMN decision_comment')
+  await db.exec("DELETE FROM migration_history WHERE name = 'AddPushDecisionComments'")
   // 113, templates' keys from their aliases (story 465): a table of its own; the keys stay.
   await db.exec('DROP TABLE IF EXISTS template_key')
   await db.exec("DELETE FROM migration_history WHERE name = 'DeriveTemplateKeys'")

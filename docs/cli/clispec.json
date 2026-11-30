@@ -153,6 +153,319 @@
       "errors": ["usage", "internal", "not_found"]
     },
     {
+      "name": "approvals approve",
+      "description": "approve a page's request, at a stage you can approve",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "key",
+          "type": "string"
+        },
+        {
+          "name": "page",
+          "type": "object"
+        },
+        {
+          "name": "action",
+          "type": "string"
+        },
+        {
+          "name": "state",
+          "type": "string"
+        },
+        {
+          "name": "workflow",
+          "type": "object"
+        },
+        {
+          "name": "waitingOn",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "sentBy",
+          "type": "object"
+        },
+        {
+          "name": "sentAt",
+          "type": "string"
+        }
+      ],
+      "args": [
+        {
+          "name": "page",
+          "type": "string",
+          "required": true,
+          "description": "the page: a path or a uuid"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
+          "name": "--stage",
+          "type": "string",
+          "description": "the stage, where you can decide several"
+        },
+        {
+          "name": "--comment",
+          "type": "string",
+          "description": "what you say with it"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+    },
+    {
+      "name": "approvals list",
+      "description": "the pages waiting for approval",
+      "effects": "read_only",
+      "cardinality": "bounded",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "total",
+          "type": "integer"
+        },
+        {
+          "name": "items",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "page",
+                "type": "object"
+              },
+              {
+                "name": "action",
+                "type": "string"
+              },
+              {
+                "name": "state",
+                "type": "string"
+              },
+              {
+                "name": "workflow",
+                "type": "object"
+              },
+              {
+                "name": "waitingOn",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "sentBy",
+                "type": "object"
+              },
+              {
+                "name": "sentAt",
+                "type": "string"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
+          "name": "--waiting-for-me",
+          "type": "boolean",
+          "description": "only requests on a stage you can approve"
+        },
+        {
+          "name": "--history",
+          "type": "boolean",
+          "description": "the decided requests, newest first"
+        },
+        {
+          "name": "--skip",
+          "type": "integer",
+          "default": 0,
+          "description": "requests to pass over"
+        },
+        {
+          "name": "--take",
+          "type": "integer",
+          "default": 100,
+          "description": "requests to list"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "refused", "unavailable"]
+    },
+    {
+      "name": "approvals send-back",
+      "description": "send a page back from approval, to an earlier stage or its editor",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "key",
+          "type": "string"
+        },
+        {
+          "name": "page",
+          "type": "object"
+        },
+        {
+          "name": "action",
+          "type": "string"
+        },
+        {
+          "name": "state",
+          "type": "string"
+        },
+        {
+          "name": "workflow",
+          "type": "object"
+        },
+        {
+          "name": "waitingOn",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "sentBy",
+          "type": "object"
+        },
+        {
+          "name": "sentAt",
+          "type": "string"
+        }
+      ],
+      "args": [
+        {
+          "name": "page",
+          "type": "string",
+          "required": true,
+          "description": "the page: a path or a uuid"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
+          "name": "--stage",
+          "type": "string",
+          "description": "the stage, where you can decide several"
+        },
+        {
+          "name": "--comment",
+          "type": "string",
+          "description": "what you say with it"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+    },
+    {
+      "name": "approvals withdraw",
+      "description": "withdraw a request for approval",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "key",
+          "type": "string"
+        },
+        {
+          "name": "page",
+          "type": "object"
+        },
+        {
+          "name": "action",
+          "type": "string"
+        },
+        {
+          "name": "state",
+          "type": "string"
+        },
+        {
+          "name": "workflow",
+          "type": "object"
+        },
+        {
+          "name": "waitingOn",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "sentBy",
+          "type": "object"
+        },
+        {
+          "name": "sentAt",
+          "type": "string"
+        }
+      ],
+      "args": [
+        {
+          "name": "page",
+          "type": "string",
+          "required": true,
+          "description": "the page: a path or a uuid"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+    },
+    {
       "name": "assets list",
       "description": "the stylesheets and scripts this site has",
       "effects": "read_only",
@@ -2899,6 +3212,11 @@
           "items": {
             "type": "string"
           }
+        },
+        {
+          "name": "request",
+          "type": "object",
+          "nullable": true
         }
       ],
       "args": [
@@ -2932,6 +3250,26 @@
           "name": "--skip-approval",
           "type": "boolean",
           "description": "go ahead without the approval a page needs; the audit log records it"
+        },
+        {
+          "name": "--for-approval",
+          "type": "boolean",
+          "description": "send it for approval through its workflow instead"
+        },
+        {
+          "name": "--comment",
+          "type": "string",
+          "description": "what its approvers read, with --for-approval"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -3145,6 +3483,11 @@
           "items": {
             "type": "string"
           }
+        },
+        {
+          "name": "request",
+          "type": "object",
+          "nullable": true
         }
       ],
       "args": [
@@ -3178,6 +3521,26 @@
           "name": "--skip-approval",
           "type": "boolean",
           "description": "go ahead without the approval a page needs; the audit log records it"
+        },
+        {
+          "name": "--for-approval",
+          "type": "boolean",
+          "description": "send it for approval through its workflow instead"
+        },
+        {
+          "name": "--comment",
+          "type": "string",
+          "description": "what its approvers read, with --for-approval"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -9937,6 +10300,94 @@
       "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
     },
     {
+      "name": "remote approve",
+      "description": "approve a push that waits for approval",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "name": "state",
+          "type": "string"
+        },
+        {
+          "name": "environment",
+          "type": "string"
+        },
+        {
+          "name": "decisionComment",
+          "type": "string",
+          "nullable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "the job id the push printed"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "the hosted site, by its profile; the default profile when left out"
+        },
+        {
+          "name": "--comment",
+          "type": "string",
+          "description": "what you say with it"
+        }
+      ],
+      "errors": ["usage", "internal", "not_found", "auth", "conflict", "refused", "unavailable"]
+    },
+    {
+      "name": "remote decline",
+      "description": "decline a push that waits for approval",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "name": "state",
+          "type": "string"
+        },
+        {
+          "name": "environment",
+          "type": "string"
+        },
+        {
+          "name": "decisionComment",
+          "type": "string",
+          "nullable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "the job id the push printed"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "the hosted site, by its profile; the default profile when left out"
+        },
+        {
+          "name": "--comment",
+          "type": "string",
+          "description": "what you say with it"
+        }
+      ],
+      "errors": ["usage", "internal", "not_found", "auth", "conflict", "refused", "unavailable"]
+    },
+    {
       "name": "remote job",
       "description": "watch a pull or push job again, after a wait gave up",
       "effects": "read_only",
@@ -9960,6 +10411,11 @@
         },
         {
           "name": "runId",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "decisionComment",
           "type": "string",
           "nullable": true
         }

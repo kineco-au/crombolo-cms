@@ -765,6 +765,7 @@ export interface CoreTables {
     create_date: Timestamp
     decided_at: Timestamp | null
     decided_by: string | null
+    decision_comment: string | null
     environment: string
     expires_at: Timestamp
     file_key: string | null

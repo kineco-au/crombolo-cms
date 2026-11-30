@@ -34,6 +34,8 @@ export interface RemoteJob {
   runId: string | null
   decidedBy: string | null
   decidedAt: Date | undefined
+  /** Story 240: what the person who approved or declined it said. */
+  decisionComment: string | null
   heartbeatAt: Date
   expiresAt: Date
   createdAt: Date
@@ -68,6 +70,7 @@ function mapJob(row: Record<string, unknown>): RemoteJob {
     runId: str(row.run_id),
     decidedBy: str(row.decided_by),
     decidedAt: DbDate.fromDb(row.decided_at),
+    decisionComment: str(row.decision_comment),
     heartbeatAt: DbDate.fromDb(row.heartbeat_at) ?? new Date(0),
     expiresAt: DbDate.fromDb(row.expires_at) ?? new Date(0),
     createdAt: DbDate.fromDb(row.create_date) ?? new Date(0),
@@ -88,6 +91,7 @@ export type RemoteJobUpdate = Partial<
     | 'runId'
     | 'decidedBy'
     | 'decidedAt'
+    | 'decisionComment'
     | 'expiresAt'
   >
 >
@@ -104,6 +108,7 @@ const COLUMNS: Record<keyof RemoteJobUpdate, keyof CoreTables['remote_job']> = {
   runId: 'run_id',
   decidedBy: 'decided_by',
   decidedAt: 'decided_at',
+  decisionComment: 'decision_comment',
   expiresAt: 'expires_at',
 }
 

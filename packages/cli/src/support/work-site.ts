@@ -31,7 +31,17 @@ export interface WorkSite {
   ): Promise<Response>
   /** The answer as JSON, or the site's refusal as an error. */
   json<T>(method: string, path: string, body?: unknown): Promise<T>
+  /** What the site offers; this folder's own site offers everything this CLI knows. */
+  offers(capability: string): boolean
   close(): Promise<void>
+}
+
+export interface WorkSiteOptions {
+  /**
+   * Story 240: here, act only as the person signed in, never as the site's administrator;
+   * the sentence says what needs them.
+   */
+  needsPerson?: string
 }
 
 /** Shared's key, which the workspace routes answer it by and no workspace has. */
@@ -84,7 +94,10 @@ async function localPerson(server: ServerHandle): Promise<Principal> {
 }
 
 /** The site a workspace or change command acts on. */
-export async function workSite(flags: ProfileFlagValues): Promise<WorkSite> {
+export async function workSite(
+  flags: ProfileFlagValues,
+  options: WorkSiteOptions = {},
+): Promise<WorkSite> {
   const chosen = chooseSite(flags, { mayDefault: false })
   if (chosen?.kind === 'hosted') {
     const { site, discovery, client, environment } = await connectSite(chosen)
@@ -117,12 +130,15 @@ export async function workSite(flags: ProfileFlagValues): Promise<WorkSite> {
       where: whereOf(site.name, env),
       call,
       json: async (method, path, body) => readJson(await call(method, path, body)),
+      offers: (capability) => discovery.capabilities?.includes(capability) ?? false,
       close: async () => {},
     }
   }
   if (chosen) process.chdir(siteFolder(chosen))
   if (flags.env !== undefined)
     throw new CliError('usage', '--env is for a hosted site.', { hint: 'Name one with --profile.' })
+  if (options.needsPerson && !signedInPerson())
+    throw new CliError('auth', `${options.needsPerson} Sign in first.`, { hint: 'crombolo login' })
   const config = await siteConfig()
   const server = await createServer({ ...config, role: 'web' }, { watchSiteFiles: false })
   const person = await localPerson(server)
@@ -158,6 +174,7 @@ export async function workSite(flags: ProfileFlagValues): Promise<WorkSite> {
     where: whereOf(config.siteName, env),
     call,
     json: async (method, path, body) => readJson(await call(method, path, body)),
+    offers: () => true,
     close: () => server.close(),
   }
 }

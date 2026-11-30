@@ -239,6 +239,33 @@ Approvers are e-mailed when a stage starts waiting on them, and the sender when
 the request is decided, through the e-mail port when one is configured. Every
 step is in the audit log.
 
+## From the command line (story 240)
+
+The command line does what the Approvals section does, with the same rules, as the person
+signed in (`crombolo login`):
+
+- `crombolo content publish|unpublish <page> --for-approval [--comment] [--culture]
+  [--at] [--until]` sends a page for approval, as *Send for approval* and *Request
+  unpublish* do.
+- `crombolo approvals list` lists the requests still waiting or scheduled.
+  `--waiting-for-me` keeps those on a stage the reader may decide, and `--history` lists
+  the decided ones.
+- `crombolo approvals approve|send-back <page> [--stage] [--comment]` decides a page's
+  request, and `crombolo approvals withdraw <page>` takes one back.
+
+Each acts on this folder's site, or on a hosted one with `--profile`. Both reach the
+same routes (`approval-requests`, [remote protocol](remote-protocol.md)), so they answer
+alike.
+
+Who may do what:
+- **A decision needs a person.** On a site open to the command line, nobody signed in
+  is refused, and no administrator is acted as.
+- **A command-line token** may send a page and withdraw a request its person sent. It
+  never approves or sends back.
+- **CI** decides nothing and reaches no page.
+- **A hosted site** is published from the command line only through its workflow:
+  without `--for-approval`, `content publish --profile` is refused.
+
 ## Where it lives
 
 | | |

@@ -140,24 +140,24 @@ command has none, so this waits on how the CLI identifies people.
 
 ## Acceptance criteria
 
-- [ ] `crombolo approvals list [--waiting-for-me] [--history]` lists requests: the page,
+- [x] `crombolo approvals list [--waiting-for-me] [--history]` lists requests: the page,
       its workflow and stage, who sent it and when (names, not keys)
-- [ ] `crombolo approvals approve|send-back <page> [--stage] [--comment]` and
+- [x] `crombolo approvals approve|send-back <page> [--stage] [--comment]` and
       `approvals withdraw <page>` act on a page's request, as the Approvals section does,
       with the same rules (an approver only for their stage's groups; no approving one's
       own request where the workflow forbids it; a comment where the workflow needs one)
-- [ ] `content publish|unpublish <page> --for-approval [--comment] [--culture] [--at]`
+- [x] `content publish|unpublish <page> --for-approval [--comment] [--culture] [--at]`
       sends a page for approval, refused with `--descendants` or `--skip-approval`; both take
       `--profile`
-- [ ] `crombolo remote approve|decline <job> [--profile] [--comment]` decides a held push,
+- [x] `crombolo remote approve|decline <job> [--profile] [--comment]` decides a held push,
       the comment kept on the job and answered by `remote job`; refused for the person who
       pushed it (`own-push`) and for CI
-- [ ] Each takes `--profile <name>` to act on a hosted site through the remote protocol,
+- [x] Each takes `--profile <name>` to act on a hosted site through the remote protocol,
       and the same routes run in process on a local site
-- [ ] `-o json`; audited as the back office's actions are
-- [ ] A token or CI identity refused on every approve and send-back; a token may send and
+- [x] `-o json`; audited as the back office's actions are
+- [x] A token or CI identity refused on every approve and send-back; a token may send and
       withdraw its own
-- [ ] Tests on SQLite and Postgres; the conformance check for `approval-requests`
+- [x] Tests on SQLite and Postgres; the conformance check for `approval-requests`
 
 ## Plan (2026-11-30)
 
@@ -224,3 +224,62 @@ command has none, so this waits on how the CLI identifies people.
      commands.
 7. **Docs:** `docs/cli/commands.md` (generated), `docs/workflows.md` (approvals on the command line), `docs/remote-protocol.md`, and the
    release notes (migration 114).
+
+## Implementation
+
+- **Routes** (`packages/server/src/remote-approvals.ts`, mounted in `remote.ts` where the
+  engine is passed in, with the capability `approval-requests`):
+  - `GET approvals` answers `requests` (the pending), `waitingFor` (`?mine`) or
+    `finished` (`?history`), each request with the names of the people it names.
+  - `POST approvals/pages/{page}/send|approve|send-back|withdraw` resolve the page by key or
+    path (`resolveNodeRef`) and act on its open request (`forPage`).
+  - An `ApprovalRefused` keeps its status and sentence.
+  - The Content section is needed, and writes are refused below the `content` access level.
+- **The engine:** `withdraw` refuses CI, and a token or a provider's sign-in for a request
+  its person didn't send.
+- **Held pushes** (migration 114 `AddPushDecisionComments`, `0.87.0`):
+  - `decide()` reads `{ comment }` and keeps it in `remote_job.decision_comment`.
+  - `describe` answers `decisionComment`.
+  - A decline's problem has it as `detail`, and the audit detail carries it.
+- **The CLI:**
+  - `approvals list|approve|send-back|withdraw` (`commands/approvals/`) run through
+    `support/approvals.ts`'s `onApprovals`. That opens `workSite` with `needsPerson`,
+    refusing a local run with nobody signed in instead of acting as an administrator,
+    and checks the hosted site offers the capability.
+  - The decisions are audited elsewhere, by the routes.
+  - `content publish|unpublish` gain `--for-approval`, `--comment` and `profileFlags`
+    (`sendForApproval`). A hosted site without `--for-approval` is refused
+    (`refuseHostedPublish`).
+  - `remote approve|decline <job> --comment` are new, and `remote job` prints the
+    comment.
+  - The `approvals` topic is in `package.json` and on the Content page of the reference.
+- **Conformance:** `approval-requests` lists the requests three ways and finds an unknown
+  page with nothing to approve.
+- **Tests:**
+  - `tests/approvals-remote.test.ts`, both dialects: sent, listed with names, approved by
+    path and by key, published; a stage that isn't yours, a reason to send back, sent
+    back and withdrawn; a token sends and withdraws its own and is refused approve and
+    send-back; nobody signed in is refused.
+  - `tests/approvals-cli.test.ts`, a site folder: `--for-approval`, `approvals list`
+    with and without `--waiting-for-me` and `--history`, approve by each stage, a
+    send-back needing a reason, withdraw by its sender only, and nobody signed in refused.
+  - `tests/remote.test.ts`: a push approved and declined with a comment, kept on the job
+    and audited.
+- **Docs:** `docs/workflows.md` ("From the command line"), `docs/remote-protocol.md` ("Page
+  approvals", and a push decision's comment), `docs/cli/commands.md` (generated), the
+  release notes.
+
+### Changed from the plan
+
+- **`approve` and `send-back` are `access: 'site'`, like the rest.** A decision still
+  needs a person: locally `onApprovals` refuses nobody signed in, and the site refuses a
+  token or CI. `access: 'person'` would also have demanded a local sign-in before acting
+  on a hosted site.
+- **Refusal codes by status:** `forbidden`, `invalid`, `not-found`, `not-waiting` and
+  `conflict`. The engine gives a sentence, not a reason code, so `self-approval` and the
+  like are told apart by their words.
+- **The conformance check reads only:** sending a page needs a workflow on the site under
+  test, which conformance doesn't set up.
+- **No hosted CLI test.** The hosted path is the same routes, tested over the protocol
+  with each person's sign-in, plus `workSite`'s hosted call, which the workspace
+  commands' hosted tests cover.

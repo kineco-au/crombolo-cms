@@ -1357,7 +1357,15 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
       if (!request) throw new ApprovalRefused('There is no such request.', 404)
       if (request.state !== 'waiting' && request.state !== 'scheduled')
         throw new ApprovalRefused('This request has already been decided.', 409)
-      if (normaliseUuid(principal.id) !== request.requestedBy && !principal.isAdmin)
+      // Story 240: a script may take back what it sent, never another's; CI sends nothing.
+      if (principal.ci) throw new ApprovalRefused('CI cannot withdraw a request.', 403)
+      const own = normaliseUuid(principal.id) === request.requestedBy
+      if (!own && (principal.viaToken || principal.viaExchange))
+        throw new ApprovalRefused(
+          'A command-line token can withdraw only a request its person sent. Withdraw this one signed in as yourself.',
+          403,
+        )
+      if (!own && !principal.isAdmin)
         throw new ApprovalRefused(
           'Only the person who sent it, or an administrator, can withdraw it.',
           403,

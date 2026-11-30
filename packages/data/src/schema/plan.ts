@@ -78,6 +78,7 @@ import { membersMigration } from './members.ts'
 import { propertySearchableMigration } from './property-searchable.ts'
 import { prunedPermissionsMigration } from './pruned-permissions.ts'
 import { publicAccessMigration } from './public-access.ts'
+import { pushDecisionCommentsMigration } from './push-decision-comments.ts'
 import { recycleBinMigration } from './recycle-bin.ts'
 import { redirectsMigration } from './redirects.ts'
 import { remoteMigration } from './remote.ts'
@@ -241,4 +242,5 @@ export const cromboloPlan = new MigrationPlan([
   extensionItemsMigration,
   workspaceAccessMigration,
   templateKeysMigration,
+  pushDecisionCommentsMigration,
 ])

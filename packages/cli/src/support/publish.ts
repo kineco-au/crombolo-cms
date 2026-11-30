@@ -14,9 +14,12 @@ import { describeRefFailure, resolveNodeRef } from '@crombolo/data'
 import { bootstrapDatabase, siteDocumentOperations } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
+import { chooseSite } from '../profiles/choose.ts'
 import { commandActor } from './acting.ts'
+import { onApprovals, pageRoute, requestLine, type ShownRequest } from './approvals.ts'
 import { many } from './flags.ts'
 import { libraryHint } from './library.ts'
+import { profileFlags } from './remote.ts'
 import { type Io, siteConfig } from './site.ts'
 
 export const publishArgs = {
@@ -31,6 +34,17 @@ export const publishFlags = {
   'skip-approval': Flags.boolean({
     summary: 'go ahead without the approval a page needs; the audit log records it',
   }),
+  // Story 240: through the page's workflow instead, here or on a hosted site.
+  'for-approval': Flags.boolean({
+    summary: 'send it for approval through its workflow instead',
+    exclusive: ['skip-approval', 'descendants'],
+  }),
+  comment: Flags.string({
+    summary: 'what its approvers read, with --for-approval',
+    helpValue: '<text>',
+    dependsOn: ['for-approval'],
+  }),
+  ...profileFlags,
 }
 
 export const publishSpec = {
@@ -51,6 +65,7 @@ export const publishSpec = {
     },
     { name: 'scheduled', type: 'boolean' },
     { name: 'cultures', type: 'array', items: { type: 'string' } },
+    { name: 'request', type: 'object', nullable: true },
   ],
   errors: ['not_found', 'refused', 'usage'],
 } as const
@@ -75,6 +90,58 @@ export function scheduleTimes(
   return publishing
     ? { publishTime: at, unpublishTime: until }
     : { publishTime: until, unpublishTime: at }
+}
+
+/**
+ * Story 240: the page sent for approval through its workflow, as the person signed in or
+ * their token, here or on a hosted site: its publish or unpublish, and when.
+ */
+export async function sendForApproval(
+  io: Io,
+  publishing: boolean,
+  ref: string,
+  flags: {
+    culture: string[]
+    at?: string
+    until?: string
+    comment?: string
+    profile?: string
+    env?: string
+  },
+) {
+  const { publishTime, unpublishTime } = scheduleTimes(publishing, flags)
+  const timed = publishTime || unpublishTime
+  const schedule = timed
+    ? (flags.culture.length > 0 ? flags.culture : [null]).map((culture) => ({
+        culture,
+        publishTime: publishTime?.toISOString() ?? null,
+        unpublishTime: unpublishTime?.toISOString() ?? null,
+      }))
+    : null
+  return onApprovals(io, flags, async (site) => {
+    const request = await site.json<ShownRequest>('POST', pageRoute(ref, 'send'), {
+      action: publishing ? 'publish' : 'unpublish',
+      cultures: flags.culture,
+      ...(flags.comment ? { comment: flags.comment } : {}),
+      ...(schedule ? { schedule } : {}),
+    })
+    io.say(requestLine(request))
+    return {
+      pages: [{ key: request.page.key, name: request.page.name, changed: false }],
+      scheduled: Boolean(timed),
+      cultures: flags.culture,
+      request,
+    }
+  })
+}
+
+/** Story 240: a hosted site is published through its workflow, never directly from here. */
+export function refuseHostedPublish(flags: { profile?: string }) {
+  const site = chooseSite(flags, { mayDefault: false })
+  if (site?.kind === 'hosted')
+    throw new CliError('usage', 'A hosted site is published here only through its workflow.', {
+      hint: 'Add --for-approval, or publish it in its back office.',
+    })
 }
 
 export async function publishPages(

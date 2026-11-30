@@ -49,6 +49,7 @@ import { createNodeLookup } from './access.ts'
 import { readAuditPageQuery, recordAudit } from './adapters/audit.ts'
 import type { MemberPortOptions } from './adapters/members.ts'
 import { createUserPorts } from './adapters/users.ts'
+import type { Approvals } from './approvals.ts'
 import { type BundleAdmin, settingsIn } from './bundle-admin.ts'
 import { userKeyOf } from './bundle-api.ts'
 import { codeChanges, installedCode, planCode } from './bundle-code-install.ts'
@@ -78,6 +79,7 @@ import { type MediaStore, streamOf } from './media-store.ts'
 import { siteMemberPorts } from './member-admin.ts'
 import type { MembersSource } from './members-remote.ts'
 import { describeProvenance, provenanceProblem, verifyProvenance } from './provenance.ts'
+import { createApprovalRoutes } from './remote-approvals.ts'
 import { createBackgroundJobRoutes } from './remote-background-jobs.ts'
 import {
   type ChangeRouteOptions,
@@ -131,8 +133,11 @@ export interface RemoteOptions {
   restart?: () => Promise<RestartOutcome>
   /** Installed bundles (story 241); absent where this node does not manage them. */
   bundles?: BundleAdmin
-  /** The content and media operations, for undoing a change (story 353); absent, those routes are not offered. */
-  operations?: { documents: DocumentOperations; media: MediaOperations }
+  /**
+   * The content and media operations, for undoing a change (story 353), and the approvals
+   * engine, for page approvals (story 240); absent, those routes are not offered.
+   */
+  operations?: { documents: DocumentOperations; media: MediaOperations; approvals?: Approvals }
   /** The server's own schema state, so a node behind the database writes no members. */
   nodeState?: MemberPortOptions['nodeState']
   /** Story 282: the site's e-mail, for a member's reset link. */
@@ -287,6 +292,7 @@ export function createRemote(options: RemoteOptions): Remote {
       'audit',
       'content-query',
       ...(options.operations ? ['content-history', 'recycle-bin'] : []),
+      ...(approvalRoutes?.capabilities ?? []),
       ...memberRoutes.capabilities,
       ...userRoutes.capabilities,
       ...backgroundJobRoutes.capabilities,
@@ -334,6 +340,17 @@ export function createRemote(options: RemoteOptions): Remote {
     ? createUndoRoutes({
         db,
         operations: options.operations,
+        problem,
+        levelRefusal: () =>
+          atLeast('content') ? undefined : notAtLevel('content', 'changes to content'),
+      })
+    : undefined
+
+  // Story 240: page approvals, as the Approvals section does them.
+  const approvalRoutes = options.operations?.approvals
+    ? createApprovalRoutes({
+        db,
+        approvals: options.operations.approvals,
         problem,
         levelRefusal: () =>
           atLeast('content') ? undefined : notAtLevel('content', 'changes to content'),
@@ -597,6 +614,8 @@ export function createRemote(options: RemoteOptions): Remote {
         : {}),
       ...(download ? { download } : {}),
       ...(current.runId ? { runId: current.runId } : {}),
+      // Story 240: what the person who approved or declined it said.
+      ...(current.decisionComment ? { decisionComment: current.decisionComment } : {}),
       ...(current.problem ? { problem: current.problem } : {}),
       ...(live || current.state === 'approval-required' ? { pollAfter: POLL_SECONDS } : {}),
     }
@@ -1408,20 +1427,32 @@ export function createRemote(options: RemoteOptions): Remote {
       await sweep()
       return problem(409, { code: 'approval-expired', title: 'This push waited too long' })
     }
+    // Story 240: a comment, kept on the job and in the audit.
+    const said = (await request.json().catch(() => ({}))) as { comment?: unknown }
+    const comment =
+      typeof said?.comment === 'string' && said.comment.trim() ? said.comment.trim() : null
     const moved = await jobs.transition(id, 'approval-required', {
       state: approve ? 'queued' : 'refused',
       decidedBy: principal.id,
       decidedAt: new Date(),
+      decisionComment: comment,
       ...(approve
         ? { expiresAt: new Date(Date.now() + JOB_FILE_SECONDS * 1000) }
-        : { secret: null, problem: { code: 'declined', title: `${principal.name} declined it` } }),
+        : {
+            secret: null,
+            problem: {
+              code: 'declined',
+              title: `${principal.name} declined it`,
+              ...(comment ? { detail: comment } : {}),
+            },
+          }),
     })
     if (!moved) return problem(409, { code: 'not-waiting', title: 'Someone else decided it first' })
     await audit(
       principal,
       request,
       approve ? 'RemotePushApproved' : 'RemotePushDeclined',
-      job.requestedByName,
+      `${job.requestedByName}${comment ? `: ${comment}` : ''}`,
     )
     if (approve && job.secret && secretKey)
       run(id, pushWork(id, openSecret(job.secret, secretKey), job.requestedByName))
@@ -1690,6 +1721,10 @@ export function createRemote(options: RemoteOptions): Remote {
     }
     if (what.startsWith('user') || what.startsWith('sign-ins')) {
       const answered = await userRoutes.handle(request, url, principal, what)
+      if (answered) return answered
+    }
+    if (approvalRoutes && (what === 'approvals' || what.startsWith('approvals/'))) {
+      const answered = await approvalRoutes.handle(request, url, principal, what)
       if (answered) return answered
     }
     if (

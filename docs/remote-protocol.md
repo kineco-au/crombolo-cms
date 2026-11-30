@@ -441,6 +441,9 @@ environment waits:
   `POST <api>/jobs/{id}/approve` or `…/decline`, or the page at
   `<backoffice>/remote-approval?job=<id>`.
 - **Self-approval:** a person can't approve their own push (403 `own-push`).
+- **A comment** (story 240): either route takes `{ comment }`. It is kept on the job and
+  answered as `decisionComment`. A decline's `problem.detail` says it, and the audit entry
+  carries it. `crombolo remote approve|decline <job> --comment` sends it.
 - **Expiry:** an approval expires after a day (`approval-expired`).
 - **The passphrase:** kept meanwhile, sealed with `CROMBOLO_SECRET_KEY`, so
   approvals need that key.
@@ -520,6 +523,35 @@ read ([`search.md`](search.md), "Finding content by its properties").
 - **Errors:** a query that cannot be run answers 400 with `problems`, each
   named. A person without the Content section answers 403 `forbidden`.
 - **The reference server** does not record the read.
+
+## Page approvals (`approval-requests`, optional)
+
+Story 240. The Approvals section's requests, sent and decided as the signed-in person,
+under the same rules. `{page}` is a page's key, or its path URL-encoded.
+
+| | |
+| --- | --- |
+| `GET <api>/environments/{id}/approvals[?mine=true\|history=true][&skip&take]` | `{ total, items }`: the requests waiting or scheduled, oldest first; `mine`, those on a stage the reader may decide; `history`, the decided ones, newest first |
+| `POST <api>/environments/{id}/approvals/pages/{page}/send` `{ action?, cultures?, comment?, schedule? }` | sends the page through its workflow (`action` `publish` or `unpublish`); 201 with the request |
+| `POST <api>/environments/{id}/approvals/pages/{page}/approve` `{ stage?, comment? }` | approves the page's open request at a stage the reader may approve |
+| `POST <api>/environments/{id}/approvals/pages/{page}/send-back` `{ stage?, comment? }` | sends it back, to the stage the workflow names or its editor |
+| `POST <api>/environments/{id}/approvals/pages/{page}/withdraw` | takes it back: its sender, or an administrator |
+
+Each request comes back with names beside keys:
+- `page { key, name }`, `action`, `cultures` and `state`;
+- `workflow { alias, name }`;
+- `stages` (each with its `name`, `groups`, `state`, `approvals` and `needed`), and
+  `waitingOn`, the aliases of the stages waiting now;
+- `sentBy { key, name }`, `sentAt` and `schedule`;
+- `history`, each step with `kind`, `stage`, `by { key, name }`, `comment` and `at`;
+- `can`, what the reader may do now.
+
+Refusals are problems:
+- 403 `forbidden`: a stage that isn't the reader's, their own request where the
+  workflow refuses that, a command-line token or CI deciding, or no Content section;
+- 400 `invalid`: a comment the workflow needs;
+- 404 `not-found` for an unknown page, and `not-waiting` for a page with nothing open;
+- 409 `conflict`: a page already waiting.
 
 ## Undoing a change (`content-history`, `recycle-bin`, optional)
 

@@ -92,6 +92,8 @@ export interface Job {
   download?: { url: string; expiresAt: string; size: number | null; sha256: string | null }
   problem?: Problem
   runId?: string
+  /** Story 240: what the person who approved or declined a held push said. */
+  decisionComment?: string
 }
 
 /** Reads a remote's discovery document; refuses a site that is not a remote, or one speaking only other versions. */

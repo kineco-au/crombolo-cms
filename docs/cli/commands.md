@@ -2247,7 +2247,7 @@ crombolo assets new <kind> <name>
 
 ## Content and media
 
-Pages, media, the dictionary, domains, search and sharing settings, and the recycle bin.
+Pages and their approvals, media, the dictionary, domains, search and sharing settings, and the recycle bin.
 
 ### `crombolo content access clear`
 
@@ -2933,7 +2933,7 @@ crombolo content new <path> [--type <type>] [--blueprint <blueprint>] [--set <se
 Take a page live; --descendants for the branch below it. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content publish <page> [--descendants] [--culture <culture>] [--at <at>] [--until <until>] [--skip-approval]
+crombolo content publish <page> [--descendants] [--culture <culture>] [--at <at>] [--until <until>] [--skip-approval] [--for-approval] [--comment <comment>] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -2944,6 +2944,10 @@ crombolo content publish <page> [--descendants] [--culture <culture>] [--at <at>
 | `--at` | string | Schedule it for this time instead. |
 | `--until` | string | Schedule the opposite for this time. |
 | `--skip-approval` | boolean | Go ahead without the approval a page needs; the audit log records it. |
+| `--for-approval` | boolean | Send it for approval through its workflow instead. |
+| `--comment` | string | What its approvers read, with --for-approval. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
 
 **Output** (bounded, with `-o json`):
 
@@ -2953,6 +2957,7 @@ crombolo content publish <page> [--descendants] [--culture <culture>] [--at <at>
   - `changed` (boolean)
 - `scheduled` (boolean)
 - `cultures` (array of string)
+- `request` (object)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
@@ -3035,7 +3040,7 @@ crombolo content sort <parent> <child> [--dry-run]
 Take a page down; --descendants for the branch below it. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content unpublish <page> [--descendants] [--culture <culture>] [--at <at>] [--until <until>] [--skip-approval]
+crombolo content unpublish <page> [--descendants] [--culture <culture>] [--at <at>] [--until <until>] [--skip-approval] [--for-approval] [--comment <comment>] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -3046,6 +3051,10 @@ crombolo content unpublish <page> [--descendants] [--culture <culture>] [--at <a
 | `--at` | string | Schedule it for this time instead. |
 | `--until` | string | Schedule the opposite for this time. |
 | `--skip-approval` | boolean | Go ahead without the approval a page needs; the audit log records it. |
+| `--for-approval` | boolean | Send it for approval through its workflow instead. |
+| `--comment` | string | What its approvers read, with --for-approval. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
 
 **Output** (bounded, with `-o json`):
 
@@ -3055,6 +3064,7 @@ crombolo content unpublish <page> [--descendants] [--culture <culture>] [--at <a
   - `changed` (boolean)
 - `scheduled` (boolean)
 - `cultures` (array of string)
+- `request` (object)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
@@ -3087,6 +3097,127 @@ crombolo content update <page> [--set <set>] [--set-file <set-file>] [--culture 
 - `published` (boolean)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
+
+### `crombolo approvals approve`
+
+Approve a page's request, at a stage you can approve. Each run acts again.
+
+```
+crombolo approvals approve <page> [--profile <profile>] [--env <env>] [--stage <stage>] [--comment <comment>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `page` | string | The page: a path or a uuid. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+| `--stage` | string | The stage, where you can decide several. |
+| `--comment` | string | What you say with it. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `key` (string)
+- `page` (object)
+- `action` (string)
+- `state` (string)
+- `workflow` (object)
+- `waitingOn` (array of string)
+- `sentBy` (object)
+- `sentAt` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
+
+### `crombolo approvals list`
+
+The pages waiting for approval. Changes nothing.
+
+```
+crombolo approvals list [--profile <profile>] [--env <env>] [--waiting-for-me] [--history] [--skip <skip>] [--take <take>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+| `--waiting-for-me` | boolean | Only requests on a stage you can approve. |
+| `--history` | boolean | The decided requests, newest first. |
+| `--skip` | integer | Requests to pass over. Default `0`. |
+| `--take` | integer | Requests to list. Default `100`. |
+
+**Output** (bounded, with `-o json`):
+
+- `where` (string)
+- `total` (integer)
+- `items` (array of object)
+  - `key` (string)
+  - `page` (object)
+  - `action` (string)
+  - `state` (string)
+  - `workflow` (object)
+  - `waitingOn` (array of string)
+  - `sentBy` (object)
+  - `sentAt` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `refused`, `unavailable`.
+
+### `crombolo approvals send-back`
+
+Send a page back from approval, to an earlier stage or its editor. Each run acts again.
+
+```
+crombolo approvals send-back <page> [--profile <profile>] [--env <env>] [--stage <stage>] [--comment <comment>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `page` | string | The page: a path or a uuid. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+| `--stage` | string | The stage, where you can decide several. |
+| `--comment` | string | What you say with it. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `key` (string)
+- `page` (object)
+- `action` (string)
+- `state` (string)
+- `workflow` (object)
+- `waitingOn` (array of string)
+- `sentBy` (object)
+- `sentAt` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
+
+### `crombolo approvals withdraw`
+
+Withdraw a request for approval. Each run acts again.
+
+```
+crombolo approvals withdraw <page> [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `page` | string | The page: a path or a uuid. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `key` (string)
+- `page` (object)
+- `action` (string)
+- `state` (string)
+- `workflow` (object)
+- `waitingOn` (array of string)
+- `sentBy` (object)
+- `sentAt` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
 
 ### `crombolo media access set`
 
@@ -4293,6 +4424,52 @@ crombolo whoami [--profile <profile>]
 
 **Fails with:** `usage`, `internal`, `not_found`, `auth`, `unavailable`.
 
+### `crombolo remote approve`
+
+Approve a push that waits for approval. Each run acts again.
+
+```
+crombolo remote approve <id> [--profile <profile>] [--comment <comment>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The job id the push printed. Required. |
+| `--profile` | string | The hosted site, by its profile; the default profile when left out. |
+| `--comment` | string | What you say with it. |
+
+**Output** (single, with `-o json`):
+
+- `id` (string)
+- `state` (string)
+- `environment` (string)
+- `decisionComment` (string)
+
+**Fails with:** `usage`, `internal`, `not_found`, `auth`, `conflict`, `refused`, `unavailable`.
+
+### `crombolo remote decline`
+
+Decline a push that waits for approval. Each run acts again.
+
+```
+crombolo remote decline <id> [--profile <profile>] [--comment <comment>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The job id the push printed. Required. |
+| `--profile` | string | The hosted site, by its profile; the default profile when left out. |
+| `--comment` | string | What you say with it. |
+
+**Output** (single, with `-o json`):
+
+- `id` (string)
+- `state` (string)
+- `environment` (string)
+- `decisionComment` (string)
+
+**Fails with:** `usage`, `internal`, `not_found`, `auth`, `conflict`, `refused`, `unavailable`.
+
 ### `crombolo remote job`
 
 Watch a pull or push job again, after a wait gave up. Changes nothing.
@@ -4314,6 +4491,7 @@ crombolo remote job <id> [--profile <profile>] [--timeout <timeout>]
 - `state` (string)
 - `environment` (string)
 - `runId` (string)
+- `decisionComment` (string)
 
 **Fails with:** `usage`, `internal`, `timeout`, `not_found`, `auth`, `refused`, `unavailable`.
 
