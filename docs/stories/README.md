@@ -262,4 +262,3 @@ it.
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `464` | Who may see a page holds up past its merge | should | M | in progress | 400, 403, 418, 460, 465 |
-| `465` | A template has the same key on every site | should | M | in progress | 161 |

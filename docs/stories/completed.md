@@ -449,3 +449,4 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `460` | Who may see a page moves with its changes | should | M | done | 375, 383, 388, 414, 423 |
 | `462` | A change to an extension's items waits for the version it was made with | should | M | done | 459 |
 | `463` | Answering a page's conflicts keeps what Shared changed without one | must | S | done | 439 |
+| `465` | A template has the same key on every site | should | M | done | 161 |
