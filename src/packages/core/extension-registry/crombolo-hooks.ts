@@ -28,7 +28,15 @@ export interface UmbCromboloNameSuffixes {
 	initial: string;
 }
 
+/** A code editor theme's additions: rules after its own, colours over its own. */
+export interface UmbCromboloThemeOverride {
+	rules?: Array<{ token: string; foreground?: string; background?: string; fontStyle?: string }>;
+	colors?: Record<string, string>;
+}
+
 export interface UmbCromboloHooks {
+	/** Additions to the code editor's themes, by name (`umb-light`, `umb-dark`), merged in when each is defined. */
+	codeEditorThemes?(): Record<string, UmbCromboloThemeOverride> | undefined;
 	/** For an item of this content type: its name typed without an ending, chosen from these. */
 	nameSuffixes?(contentTypeUnique: string): UmbCromboloNameSuffixes | undefined;
 	/** For a code editor in `language`: how a view is edited, or undefined to leave it as it is. */
