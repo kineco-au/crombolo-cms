@@ -6,69 +6,97 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.87.0 — 2026-11-30
+
 ### Features
 
-- **A template has the same key on every site** (story 465): its key is derived from its
-  alias, whatever made it (the back office, a type allowing it, a schema sync), and a
-  renamed template takes its new alias's key. A key it had before still finds it, so pages,
-  types, older bundles and tools naming it by that key keep working.
-- **A page's template moves with its changes** (story 464). A change carries each page's
-  template by alias. A change that sets a page's template now sets it where the change is
-  staged; until now that was left behind. A template changed on both sites is a conflict
-  like any field. A template the target lacks is made at staging when the change brings
-  its view. Otherwise, a page the change leaves unpublished arrives with none, and the
-  check says so; a page left published refuses the change, naming the template.
+**The command line**
+
 - **Approvals from the command line** (story 240):
-  - `crombolo approvals list|approve|send-back|withdraw` do what the Approvals section
-    does, with its rules, as the person signed in.
-  - `content publish|unpublish --for-approval` sends a page through its workflow.
-  - `remote approve|decline <job> --comment` decides a held push, and the comment stays
-    with it for `remote job` to show.
-  - Each works on a hosted site with `--profile`, through the new `approval-requests`
-    remote routes. A command-line token may send and withdraw its own, and never decides.
-- **Code that reads as it does in a developer's editor** (story 455). The back office's code
-  editors colour types, functions, constants, components apart from HTML tags, attributes,
-  the braces around an expression in markup, template strings and punctuation, in light and
-  dark, as VS Code does. In a view, Tailwind's classes are coloured by kind (layout, colour,
-  type, effect, the site's own), variants apart, with a swatch before each colour class.
+  - `crombolo approvals list` lists the requests waiting or scheduled.
+    `--waiting-for-me` keeps those on a stage you may decide; `--history` lists the
+    decided ones.
+  - `crombolo approvals approve|send-back <page>` and `approvals withdraw <page>` act as
+    the Approvals section does, with its rules, as the person signed in.
+  - `content publish|unpublish <page> --for-approval [--comment]` sends a page through its
+    workflow, with `--at` and `--until` for when.
+  - `crombolo remote approve|decline <job> --comment` decides a push held for approval. The
+    comment stays with the push, and `remote job` shows it.
+  - Each works on this folder's site, or on a hosted one with `--profile`, through the
+    remote protocol's new `approval-requests` routes.
+  - A command-line token may send a page and withdraw what its person sent. Only a person
+    signed in approves or sends back.
 - **Form entries from the command line** (story 243):
-  - `crombolo forms entries <form>` lists a form's entries, and `--csv <file>` writes them
-    all as the back office's CSV.
-  - `crombolo forms entries delete` deletes them by id, or by what a field holds, on one
-    form or `--all-forms`, with `--dry-run`.
+  - `crombolo forms entries <form>` lists a form's entries, filtered by Library form, time
+    and state, and `--csv <file>` writes every entry as the back office's CSV.
+  - `crombolo forms entries delete` deletes entries by id, or by what a field holds
+    (`--where email=…`), on one form or `--all-forms`, with `--dry-run` first. That covers
+    a request to delete someone's data.
   - `forms list` counts each form's entries.
-  - They work under the form permissions, as the person signed in, and on a hosted site
-    with `--profile`.
+  - They act as the person signed in, under the form permissions (reading entries,
+    managing them, seeing sensitive values), here or on a hosted site with `--profile`,
+    through the new `form-entries` routes.
+
+**Moving changes between sites**
+
+- **A template has the same key on every site** (story 465):
+  - Its key is derived from its alias, whatever made it: the back office, a type allowing
+    it, or a schema sync.
+  - A renamed template takes its new alias's key.
+  - A key it had before still finds it, so pages, types, older bundles and tools that name
+    it by that key keep working.
+- **A page's template moves with its changes** (story 464):
+  - A change carries each page's template by alias, and a change that sets a page's
+    template now sets it where it is staged. Until now that was left behind.
+  - A template changed on both sites is a conflict, like any field.
+  - A template the target lacks is made at staging when the change brings its view.
+  - Otherwise a page the change leaves unpublished arrives with no template, and the check
+    says so. A page left published refuses the change, naming the template.
+
+**The back office**
+
+- **Code that reads as it does in a developer's editor** (story 455):
+  - Every code editor colours types, functions, constants, components apart from HTML
+    tags, attributes, the braces around an expression in markup, template strings and
+    punctuation, in light and dark, in the style of VS Code. The high-contrast themes stay
+    Umbraco's.
+  - In a view, Tailwind's classes are coloured by kind: layout, colour, type, effect, and
+    the site's own `@utility` and `@theme` classes.
+  - Variants are coloured apart, and each colour class has a swatch.
 
 ### Fixes
 
-- **Deleting a form entry in the back office is audited** (story 243), as every deletion of
-  one now is, and **its CSV holds every entry**, not only the first 10,000.
 - **A workspace's check sees who may see a page as the workspace has it** (story 464). A
   page the workspace protected, regrouped or opened up is rendered for the members the
   workspace's rule allows, not Shared's.
 - **A page a change makes on another site arrives with its template** (story 464). It used
-  to carry the source's template key, which no other site had, so a members-only page's
+  to carry the source site's template key, which no other site had. A members-only page's
   sign-in page, for one, showed a page with nothing on it.
+- **Deleting a form entry in the back office is audited** (story 243), as every deletion of
+  one now is.
+- **A form's CSV holds every entry** (story 243), not only the first 10,000.
 
 ### Upgrade notes
 
-- **A change that publishes a page with a template the target lacks is refused** (story
-  464), where it used to arrive with no template. Deploy the template first, or stage the
-  change that brings its view.
-- **Withdrawing a request is refused to CI, and to a command-line token for a request its
-  person didn't send** (story 240), as deciding one already was.
 - **Every template's key changes** (story 465) to the one derived from its alias, at the
   first start after migration 113. Pages and types keep their templates. A tool that
   stored a template's key still finds it by that key, but is answered with the new one. A
   template made by the back office is answered with the derived key, not the id it sent.
+- **A change that publishes a page with a template the target lacks is refused** (story
+  464), where it used to arrive with no template. Deploy the template first, or stage the
+  change that brings its view.
+- **Withdrawing a request for approval** (story 240) is refused to CI, and to a
+  command-line token for a request its person didn't send, as deciding one already was.
+- **Deleting form entries writes an audit entry** (story 243): `content`, `Deleted form
+  entries`, naming the forms, how many and their ids, never what they held. A log
+  shipped elsewhere sees them as new audit actions.
 
 ### Migrations
 
-- 114 `AddPushDecisionComments` (story 240): `remote_job.decision_comment`, what the
-  person who approved or declined a held push said.
 - 113 `DeriveTemplateKeys` (story 465): `template_key`, the keys templates had. The first
   start after it moves each template to its derived key.
+- 114 `AddPushDecisionComments` (story 240): `remote_job.decision_comment`, what the
+  person who approved or declined a held push said.
 
 ## v0.86.0 — 2026-11-29
 
