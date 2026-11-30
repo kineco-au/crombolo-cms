@@ -16,9 +16,9 @@ point at `docs/stories/`.
 ### Upgrade notes
 
 - **Every template's key changes** (story 465) to the one derived from its alias, at the
-  first start after migration 113. Pages and types keep their templates. A tool that stored a template's key finds it
-  by that key still, but is answered with the new one; a template made by the back office
-  is answered with the derived key, not the id it sent.
+  first start after migration 113. Pages and types keep their templates. A tool that
+  stored a template's key still finds it by that key, but is answered with the new one. A
+  template made by the back office is answered with the derived key, not the id it sent.
 
 ### Migrations
 
