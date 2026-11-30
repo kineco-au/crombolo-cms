@@ -126,6 +126,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `334` | A Windows developer works through Docker | could | M | done | — |
 | `335` | A key vouches for an extension only when the site trusts it | must | M | done | 316, 324 |
 | `340` | E-mail is set up in Settings, and takes effect at once | should | M | done | 045 |
+| `469` | Structured log lines on the console | should | S | done | — |
 
 ### Epic F — Headless
 

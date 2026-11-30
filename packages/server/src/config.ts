@@ -698,6 +698,8 @@ export interface CromboloConfig {
   logLevel: 'trace' | 'debug' | 'info' | 'warning' | 'error' | 'fatal'
   /** Whether log events are also printed to the console. */
   logToConsole: boolean
+  /** How they are printed: `text` for a person, `json` (CLEF lines) for a log collector. */
+  logConsoleFormat: 'text' | 'json'
   /**
    * A per-request trace on the console, and a regular report of the heap and of
    * in-flight requests. For diagnosing a live node; both off by default.
@@ -1345,6 +1347,8 @@ export function loadConfig(
     logsDir: setting('CROMBOLO_LOGS_DIR') ?? DEFAULTS.logsDir,
     logLevel: parseLogLevel(setting('CROMBOLO_LOG_LEVEL')),
     logToConsole: setting('CROMBOLO_LOG_TO_CONSOLE') !== 'false',
+    logConsoleFormat:
+      setting('CROMBOLO_LOG_CONSOLE_FORMAT')?.toLowerCase() === 'json' ? 'json' : 'text',
     diagnostics: {
       traceRequests: setting('CROMBOLO_TRACE_REQUESTS') === 'true',
       heapIntervalSeconds: Math.max(0, Number(setting('CROMBOLO_HEAP_INTERVAL_SECONDS') ?? 0) || 0),

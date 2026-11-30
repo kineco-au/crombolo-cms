@@ -34,23 +34,23 @@ log viewer the causes as well.
 
 ## Acceptance criteria
 
-- [ ] **`CROMBOLO_LOG_CONSOLE_FORMAT=json`** (and `logConsoleFormat: 'json'` in the config)
+- [x] **`CROMBOLO_LOG_CONSOLE_FORMAT=json`** (and `logConsoleFormat: 'json'` in the config)
       writes each event to the console as one CLEF line, exactly as the log file would hold it,
       the exception and its whole stack in `@x`. The default stays the readable one.
-- [ ] **An exception's causes** (`cause`, `AggregateError`'s errors) are in `@x`, in the file
+- [x] **An exception's causes** (`cause`, `AggregateError`'s errors) are in `@x`, in the file
       and on the console alike, so nothing that would print on later lines is lost.
-- [ ] **One line per event**, whatever the message or stack holds: a newline in a message or a
+- [x] **One line per event**, whatever the message or stack holds: a newline in a message or a
       property is escaped, never written raw.
-- [ ] **Every JSON line goes to stdout**, whatever its level: the level is in `@l`, and one
+- [x] **Every JSON line goes to stdout**, whatever its level: the level is in `@l`, and one
       stream keeps an error in order with the lines around it.
-- [ ] **The image** (`docker/image/Dockerfile`) sets `CROMBOLO_LOG_CONSOLE_FORMAT=json`; a host
+- [x] **The image** (`docker/image/Dockerfile`) sets `CROMBOLO_LOG_CONSOLE_FORMAT=json`; a host
       that wants to read `docker logs` by eye sets it to `text`.
-- [ ] **Nothing else writes prose among the JSON lines:** the development "not implemented"
+- [x] **Nothing else writes prose among the JSON lines:** the development "not implemented"
       notice is an event on the console in `json`, rather than its own `console.warn` line.
-- [ ] **The level filter and `CROMBOLO_LOG_TO_CONSOLE=false`** apply as they do today.
-- [ ] **Docs:** a new `docs/logging.md` says what the console carries in each format, and why a
+- [x] **The level filter and `CROMBOLO_LOG_TO_CONSOLE=false`** apply as they do today.
+- [x] **Docs:** a new `docs/logging.md` says what the console carries in each format, and why a
       container wants `json`; the configuration reference lists the setting.
-- [ ] **Tests:** an error with a cause and a multi-line message is one parseable line, with its
+- [x] **Tests:** an error with a cause and a multi-line message is one parseable line, with its
       level, category, message template and stack.
 
 ## Decisions
@@ -98,3 +98,34 @@ log viewer the causes as well.
 
 No migration, no back-office change and no browser test. The unit suite on SQLite is enough;
 the data layer is untouched.
+
+## Built
+
+- **The setting.** `CROMBOLO_LOG_CONSOLE_FORMAT` (`text`, `json`; `text` by default, and for
+  anything it does not know) in `settings.ts`, read into `logConsoleFormat` in `config.ts`;
+  `docs/configuration.md` regenerated, and `docs/examples/crombolo.config.ts` names it.
+- **The exception** (`logging.ts`). `renderException` writes `@x`: the stack, an
+  `AggregateError`'s errors as `[n] …`, indented, and each cause as `Caused by: …`. A cause
+  that is not an `Error` is its text; an error seen before is `(the same error again)`; past
+  ten deep, `(more causes)`. Bun's stacks name no cause, so nothing is written twice. The
+  files take it too, so the log viewer shows the causes.
+- **The console.** `configureLogging` takes `consoleFormat`; in `json` its `console` sink is
+  `getClefConsoleSink`, which writes `JSON.stringify(toClef(record))` and a newline to stdout,
+  the line the file holds. The request trace and LogTape's own warnings use the same sink.
+- **The "not implemented" notice.** In `json` it is no longer printed with `console.warn`
+  (`server.ts`): its category's sinks are the file and the console, so the notice is an
+  event on the console like the rest. In `text` it is as it was.
+- **The image.** `docker/image/Dockerfile` sets `CROMBOLO_LOG_CONSOLE_FORMAT=json`.
+- **Docs.** `docs/logging.md`, new: the files and their fields, the two console formats with a
+  line of each, why a container wants `json`, and the lines that are not the logger's. The
+  README's docs table, `operations.md`'s image section and `diagnostics.md` point at it.
+  The release notes carry the feature, the causes, and an upgrade note for anything reading
+  the image's console as text.
+- **Tests.** `tests/logging.test.ts`: an `AggregateError` with a caused error, logged with a
+  newline in its template and in a property, is one line on stdout that parses, with `@l`,
+  `@mt`, `SourceContext`, the properties and every stack in `@x`, and nothing on stderr; the
+  console's line equals the file's; the level filter and `console: false` hold; the request
+  trace and the notice are JSON lines too; a cycle, a non-error cause and a long chain end;
+  the files keep the causes; `text` prints for a person, errors on stderr, and leaves the
+  notice to its own line. `config-env.test.ts` and `settings-list.test.ts` cover the setting,
+  its default and an unknown value.

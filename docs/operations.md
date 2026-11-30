@@ -17,6 +17,10 @@ keeps everything it writes under the volume `/data`:
 | `/data/media` | uploads |
 | `/data/logs` | the server's logs |
 
+The image prints its log to the console as one JSON line per event
+(`CROMBOLO_LOG_CONSOLE_FORMAT=json`), for the platform's log collector; set it to `text` to
+read `docker logs` by eye. See [`logging.md`](logging.md).
+
 **From a cloud console:** mount a volume at `/data`, publish port `8080`, and set
 `CROMBOLO_SETUP_CODE` (below, "First boot"); the first visit opens **Set up your new site**.
 `CROMBOLO_TEMPLATE` chooses what the first start makes: `empty` by default, or any template

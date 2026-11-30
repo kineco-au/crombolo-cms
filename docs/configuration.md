@@ -277,6 +277,7 @@ rather than the running server. Secret ones are never printed or logged.
 | `CROMBOLO_LOGS_DIR` | string | `logs` | Where log files are written, a file a day, read by the back office log viewer. |
 | `CROMBOLO_LOG_LEVEL` | `trace`, `debug`, `info`, `warning`, `error`, `fatal` | `info` | The least severe level logged. |
 | `CROMBOLO_LOG_TO_CONSOLE` | `true` / `false` | `true` | Log events are also printed to the console. |
+| `CROMBOLO_LOG_CONSOLE_FORMAT` | `text`, `json` | `text` | How events are printed on the console: `text` to be read, or `json`, one line per event as the log files hold it, for a log collector. The container image sets `json`. |
 | `CROMBOLO_TRACE_REQUESTS` | `true` / `false` | `false` | Prints a line on the console as each request arrives and as it is answered. |
 | `CROMBOLO_HEAP_INTERVAL_SECONDS` | number | `0` | Every this many seconds, prints the memory in use and the requests in flight. `0` is off. |
 

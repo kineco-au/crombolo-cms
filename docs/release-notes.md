@@ -11,6 +11,20 @@ point at `docs/stories/`.
 - **The preview's controls are a bar at the top** (story 466): language, device, visitor,
   opening the website and leaving preview sit above the page instead of over its footer,
   and each menu opens downwards.
+- **Log lines a log collector can read** (story 469): `CROMBOLO_LOG_CONSOLE_FORMAT=json`
+  prints each event on the console as one JSON line, the line the log file holds, with its
+  level, source, properties and the whole exception. The container image sets it, so an
+  error and its stack reach CloudWatch, Loki or Datadog as one record. Elsewhere the console
+  stays as it was. See `docs/logging.md`.
+- **An error's causes are logged** (story 469): the exception in the log files and the log
+  viewer now carries each `cause` and the errors an `AggregateError` gathers, not only its
+  own stack.
+
+### Upgrade notes
+
+- **The container image's console is JSON** (story 469). Anything that reads the image's
+  `docker logs` as text, a script or a person, sets `CROMBOLO_LOG_CONSOLE_FORMAT=text` to keep
+  it.
 
 ## v0.87.0 — 2026-11-30
 

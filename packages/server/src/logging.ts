@@ -4,7 +4,8 @@
  * the site's `logs/` — `CromboloTraceLog.<machine>.<yyyyMMdd>.json`, after
  * Umbraco's `UmbracoTraceLog.<machine>.<yyyyMMdd>.json`. A message is a
  * template (`'Published {name}'`) with its properties, as Serilog's are; an
- * `error` property carries the exception.
+ * `error` property carries the exception. The console prints them for a
+ * person, or as the same CLEF lines for a log collector (story 469).
  */
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { hostname } from 'node:os'
@@ -44,6 +45,32 @@ const renderValue = (value: unknown): unknown => {
   return value
 }
 
+const MAX_EXCEPTION_DEPTH = 10
+
+const indent = (text: string): string => text.replaceAll('\n', '\n  ')
+
+/**
+ * An exception as `@x` holds it: its stack, then each error an AggregateError
+ * holds and its cause, nested, since a stack names neither.
+ */
+export function renderException(error: unknown): string {
+  const seen = new Set<unknown>()
+  const render = (value: unknown, depth: number): string => {
+    if (!(value instanceof Error)) return String(value)
+    if (seen.has(value)) return '(the same error again)'
+    if (depth > MAX_EXCEPTION_DEPTH) return '(more causes)'
+    seen.add(value)
+    let text = value.stack ?? `${value.name}: ${value.message}`
+    if (value instanceof AggregateError)
+      value.errors.forEach((inner, i) => {
+        text += `\n[${i}] ${indent(render(inner, depth + 1))}`
+      })
+    if (value.cause !== undefined) text += `\nCaused by: ${render(value.cause, depth + 1)}`
+    return text
+  }
+  return render(error, 0)
+}
+
 /** One CLEF event: `@t`, `@mt`, `@l` (left out for Information, as Serilog does), `@x`, then properties. */
 export function toClef(record: LogRecord): Record<string, unknown> {
   const { error, ...properties } = record.properties
@@ -52,9 +79,7 @@ export function toClef(record: LogRecord): Record<string, unknown> {
     '@mt': typeof record.rawMessage === 'string' ? record.rawMessage : record.rawMessage.join('{}'),
   }
   if (record.level !== 'info') event['@l'] = SERILOG_LEVELS[record.level]
-  if (error !== undefined)
-    event['@x'] =
-      error instanceof Error ? (error.stack ?? `${error.name}: ${error.message}`) : String(error)
+  if (error !== undefined) event['@x'] = renderException(error)
   for (const [name, value] of Object.entries(properties)) event[name] = renderValue(value)
   event.SourceContext = record.category.join('.')
   // Story 262: the trace it was written under, to find it beside its spans.
@@ -79,12 +104,26 @@ export function getClefFileSink(dir: string): Sink {
   }
 }
 
+/**
+ * The console for a log collector: each event one CLEF line on stdout, as the
+ * files hold it. JSON escapes every newline, so a stack never splits a record.
+ */
+export function getClefConsoleSink(
+  write: (line: string) => void = (line) => process.stdout.write(line),
+): Sink {
+  return (record) => write(`${JSON.stringify(toClef(record))}\n`)
+}
+
+export type ConsoleFormat = 'text' | 'json'
+
 export interface LoggingOptions {
   logsDir: string
   /** The least severe level written, for the files and the console alike. */
   level: LogLevel
   /** Whether events are also printed; tests turn it off. */
   console: boolean
+  /** `text` for a person, the default; `json` for a log collector. */
+  consoleFormat?: ConsoleFormat
 }
 
 /**
@@ -93,11 +132,12 @@ export interface LoggingOptions {
  * wins.
  */
 export function configureLogging(options: LoggingOptions): void {
+  const json = options.consoleFormat === 'json'
   configureSync({
     reset: true,
     sinks: {
       file: getClefFileSink(options.logsDir),
-      console: getConsoleSink(),
+      console: json ? getClefConsoleSink() : getConsoleSink(),
       // Story 262: sends nothing until telemetry has started with a collector to send to.
       telemetry: telemetryLogSink(),
     },
@@ -107,10 +147,10 @@ export function configureLogging(options: LoggingOptions): void {
         lowestLevel: options.level,
         sinks: options.console ? ['file', 'console', 'telemetry'] : ['file', 'telemetry'],
       },
-      // The development 501 log prints its own line; its events only go to the file
+      // The development 501 log prints its own line as text; as JSON, its events are that line
       {
         category: ['crombolo', 'not-implemented'],
-        sinks: ['file'],
+        sinks: json && options.console ? ['file', 'console'] : ['file'],
         parentSinks: 'override',
       },
       // The request trace is thousands of lines per backoffice boot: the console

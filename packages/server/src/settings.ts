@@ -1235,6 +1235,15 @@ const DECLARED = [
     description: 'Log events are also printed to the console.',
   },
   {
+    env: 'CROMBOLO_LOG_CONSOLE_FORMAT',
+    kind: 'enum',
+    values: ['text', 'json'],
+    default: 'text',
+    section: 'Logging',
+    description:
+      'How events are printed on the console: `text` to be read, or `json`, one line per event as the log files hold it, for a log collector. The container image sets `json`.',
+  },
+  {
     env: 'CROMBOLO_TRACE_REQUESTS',
     kind: 'boolean',
     default: 'false',

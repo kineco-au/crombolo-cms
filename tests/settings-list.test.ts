@@ -188,6 +188,7 @@ describe('the settings list', () => {
       CROMBOLO_LOGS_DIR: (c) => relative(site, c.logsDir),
       CROMBOLO_LOG_LEVEL: (c) => c.logLevel,
       CROMBOLO_LOG_TO_CONSOLE: (c) => c.logToConsole,
+      CROMBOLO_LOG_CONSOLE_FORMAT: (c) => c.logConsoleFormat,
       CROMBOLO_TRACE_REQUESTS: (c) => c.diagnostics.traceRequests,
       CROMBOLO_HEAP_INTERVAL_SECONDS: (c) => c.diagnostics.heapIntervalSeconds,
     }

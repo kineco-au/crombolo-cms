@@ -59,6 +59,7 @@ describe('loadConfig reads the environment', () => {
       logsDir: resolve(site, 'logs'),
       logLevel: 'info',
       logToConsole: true,
+      logConsoleFormat: 'text',
       diagnostics: { traceRequests: false, heapIntervalSeconds: 0 },
       stylesheetsDir: resolve(site, 'css'),
       scriptsDir: resolve(site, 'scripts'),
@@ -162,6 +163,7 @@ describe('loadConfig reads the environment', () => {
       CROMBOLO_LOGS_DIR: 'var/logs',
       CROMBOLO_LOG_LEVEL: 'WARNING',
       CROMBOLO_LOG_TO_CONSOLE: 'false',
+      CROMBOLO_LOG_CONSOLE_FORMAT: 'JSON',
       CROMBOLO_TRACE_REQUESTS: 'true',
       CROMBOLO_HEAP_INTERVAL_SECONDS: '30',
       CROMBOLO_CSS_DIR: 'styles',
@@ -237,6 +239,7 @@ describe('loadConfig reads the environment', () => {
       logsDir: resolve(site, 'var/logs'),
       logLevel: 'warning',
       logToConsole: false,
+      logConsoleFormat: 'json',
       diagnostics: { traceRequests: true, heapIntervalSeconds: 30 },
       stylesheetsDir: resolve(site, 'styles'),
       scriptsDir: resolve(site, 'js'),
@@ -282,6 +285,7 @@ describe('loadConfig reads the environment', () => {
       CROMBOLO_DELIVERY_API: 'yes',
       CROMBOLO_AUDIT_RETENTION_DAYS: '-1',
       CROMBOLO_LOG_LEVEL: 'loud',
+      CROMBOLO_LOG_CONSOLE_FORMAT: 'yaml',
       CROMBOLO_HEAP_INTERVAL_SECONDS: 'soon',
       CROMBOLO_ROLE: '',
       CROMBOLO_DB: 'mysql',
@@ -297,6 +301,7 @@ describe('loadConfig reads the environment', () => {
     expect(config.deliveryApi.enabled).toBe(true)
     expect(config.auditRetentionDays).toBe(365)
     expect(config.logLevel).toBe('info')
+    expect(config.logConsoleFormat).toBe('text')
     expect(config.diagnostics.heapIntervalSeconds).toBe(0)
     expect(config.role).toBe('all')
     expect(config.dialect).toBe('sqlite')

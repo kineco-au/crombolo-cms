@@ -1,10 +1,11 @@
 # Diagnostics in the backoffice
 
 What the Settings section's health checks and the system information dialog
-tell an administrator, what became of Umbraco's telemetry and profiling screens, tell an administrator — and why each answer is
-the one it is. Built in story `047`. For the request trace and heap report that
-`docker compose up` turns on, see [`operations.md`](operations.md); for the log
-viewer, [`stories/05_completed/040-the-log-viewer.md`](stories/05_completed/040-the-log-viewer.md).
+tell an administrator, and what became of Umbraco's telemetry and profiling screens, and
+why each answer is the one it is. Built in story `047`. For the request trace and heap
+report that `docker compose up` turns on, see [`operations.md`](operations.md); for what
+the log files and the console hold, [`logging.md`](logging.md); for the log viewer,
+[`stories/05_completed/040-the-log-viewer.md`](stories/05_completed/040-the-log-viewer.md).
 
 ## Health checks
 

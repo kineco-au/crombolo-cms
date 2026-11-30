@@ -270,6 +270,7 @@ export default defineConfig({
   // ── Logs and telemetry ──────────────────────────────────────────────────────
   logLevel: 'info', // CROMBOLO_LOG_LEVEL
   logToConsole: true,
+  logConsoleFormat: 'text', // CROMBOLO_LOG_CONSOLE_FORMAT; json for a log collector
   diagnostics: { traceRequests: false, heapIntervalSeconds: 0 },
   telemetry: { endpoint: 'https://otel.riverside-bakery.example', serviceName: 'riverside' },
 })

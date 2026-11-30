@@ -574,6 +574,7 @@ export async function createServer(
     logsDir: config.logsDir,
     level: config.logLevel,
     console: config.logToConsole,
+    consoleFormat: config.logConsoleFormat,
   })
   const log = logger('server')
   const schemaLog = logger('schema')
@@ -1853,8 +1854,9 @@ export async function createServer(
 
   const notImplementedLog = logger('not-implemented')
   const notImplemented = new NotImplementedLog((line, entry) => {
-    // The console line is the development aid; the file keeps it for the log viewer
-    console.warn(line)
+    // The console line is the development aid; the file keeps it for the log viewer.
+    // As JSON the event is the console's line, and prose would split the stream.
+    if (config.logConsoleFormat === 'text') console.warn(line)
     notImplementedLog.warning('Operation {operationId} ({method} {path}) is not implemented', {
       ...entry,
     })

@@ -32,9 +32,11 @@ RUN if [ "$CROMBOLO_FROM" = local ]; then cp local/package.json package.json; \
     && rm -rf local \
     && ./node_modules/.bin/crombolo --version
 
+# The console as one JSON line per event, for the platform's log collector (story 469)
 ENV PATH=/opt/crombolo/node_modules/.bin:$PATH \
     NODE_ENV=production \
-    PORT=8080
+    PORT=8080 \
+    CROMBOLO_LOG_CONSOLE_FORMAT=json
 
 COPY entrypoint.sh /usr/local/bin/crombolo-entrypoint
 RUN chmod +x /usr/local/bin/crombolo-entrypoint
