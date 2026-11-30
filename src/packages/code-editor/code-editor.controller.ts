@@ -10,6 +10,7 @@ import type {
 	UmbCodeEditorSelection,
 } from './models/code-editor.model.js';
 import { themes } from './themes/index.js';
+import { umbCromboloHooks } from '@umbraco-cms/backoffice/extension-registry';
 import { monaco } from '@umbraco-cms/backoffice/external/monaco-editor';
 import { UmbChangeEvent, UmbInputEvent } from '@umbraco-cms/backoffice/event';
 import { UmbControllerBase } from '@umbraco-cms/backoffice/class-api';
@@ -132,8 +133,20 @@ export class UmbCodeEditorController extends UmbControllerBase {
 	}
 
 	#registerThemes() {
+		// Crombolo: a theme's additions from the plugin, merged over Umbraco's own.
+		const overrides = umbCromboloHooks.codeEditorThemes?.() ?? {};
 		Object.entries(themes).forEach(([name, theme]) => {
-			this.#defineTheme(name, theme);
+			const extra = overrides[name];
+			this.#defineTheme(
+				name,
+				extra
+					? {
+							...theme,
+							rules: [...theme.rules, ...(extra.rules ?? [])],
+							colors: { ...theme.colors, ...extra.colors },
+						}
+					: theme,
+			);
 		});
 	}
 
