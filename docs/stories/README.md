@@ -204,7 +204,7 @@ files kept as the committed record nobody has to open.
 |---|---|---|---|---|---|
 | `162` | User and member groups as files | should | M | ready | — |
 | `166` | People and access per environment | should | M | backlog | 162 |
-| `240` | Approvals from the command line | should | M | ready | 350, 352 |
+| `240` | Approvals from the command line | should | L | ready | 350, 352 |
 | `243` | Form entries from the command line | could | S | ready | — |
 | `261` | Crombolo on Windows | could | L | on hold | — |
 | `369` | A person lets a tool skip a workflow, through their provider | could | S | on hold | 367 |
