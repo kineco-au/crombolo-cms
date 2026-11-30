@@ -220,6 +220,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'recycle-bin',
         // Story 240: page approvals, listed and decided.
         'approval-requests',
+        // Story 243: form entries, read and deleted on request.
+        'form-entries',
         // Story 354: members, and who may see a page.
         'members',
         'public-access',

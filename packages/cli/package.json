@@ -111,6 +111,9 @@
       "forms": {
         "description": "the site's forms: make, list, show, change and remove them"
       },
+      "forms:entries": {
+        "description": "what people sent a form: listed, downloaded as CSV, and deleted on request"
+      },
       "forms:field": {
         "description": "a form's fields: add, change, move and remove them"
       },

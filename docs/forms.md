@@ -352,6 +352,32 @@ template" below).
 `ip_hash` is a salted hash, not an address: enough to rate-limit and spot abuse,
 not enough to be a personal-data liability by accident.
 
+**Deleting is audited** (story `243`): every deletion, from Forms → Entries, the command
+line or a hosted site, is one audit entry (`content`, `Deleted form entries`, entity type
+`FormEntry`) naming who, the forms, how many and their ids, never what they held.
+
+### From the command line (story 243)
+
+- `crombolo forms list` counts each form's entries where the site has a database.
+- `crombolo forms entries <form> [--library <name>] [--since] [--until] [--state]` lists a
+  form's entries, newest first, as Forms → Entries does, spam left out and sensitive
+  values hidden without the permission to see them.
+- `--csv <file>` writes every matching entry as the back office's CSV, with no limit on
+  how many.
+- `crombolo forms entries delete (<form> | --all-forms) (--id <id>… | --where
+  <field>=<value>…) [--dry-run] [--yes]` deletes entries:
+  - `--where` matches a field of that alias holding that value, ignoring case and the
+    spaces around it, so an e-mail address matches however it was typed;
+  - every `--where` must hold;
+  - `--all-forms` looks in every form with those fields, for a request to delete someone's
+    data;
+  - it lists what it takes first, and without a terminal it needs `--yes`.
+
+They act as the person signed in, with the form permissions: reading entries, managing
+them, and seeing sensitive values. A site's command line never reads entries with
+nobody signed in, and CI is refused. With `--profile` they act on a hosted site, through
+the same routes (`form-entries`, [remote protocol](remote-protocol.md)).
+
 ## What validation refuses
 
 Beyond the per-file strictness every schema file gets, a form is checked against
@@ -799,6 +825,7 @@ details worth stating:
   sensitive-data access, rather than exporting blanks. A file that looks
   complete and quietly is not is worse than an error, because somebody will act
   on it.
+- **Every entry**, read in pages, not only the first 10,000 (story 243).
 
 ## Permissions
 

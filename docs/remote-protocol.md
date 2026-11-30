@@ -553,6 +553,19 @@ Refusals are problems:
 - 404 `not-found` for an unknown page, and `not-waiting` for a page with nothing open;
 - 409 `conflict`: a page already waiting.
 
+## Form entries (`form-entries`, optional)
+
+Story 243. Forms → Entries, read and deleted as the signed-in person, under the form
+permissions: reading entries, managing them, and seeing their sensitive values. CI is
+refused (403 `needs-person`). `{form}` is a form's alias or key.
+
+| | |
+| --- | --- |
+| `GET <api>/environments/{id}/form-entries/forms` | `{ items }`: each form's `alias`, `name`, `key`, `entries` (spam left out) and `libraryForms` |
+| `GET <api>/environments/{id}/form-entries/{form}[?library&since&until&state&skip&take]` | `{ form, total, items }`, newest first, sensitive values `redacted` without the permission; `library` a Library form's key or name, or `none` |
+| `GET <api>/environments/{id}/form-entries/{form}/csv[?library&since&until]` | every matching entry as the back office's CSV; 403 `needs-sensitive` where a sensitive column would be blank |
+| `POST <api>/environments/{id}/form-entries/delete` `{ ids } \| { form \| allForms, where: [{ field, value }] }, dryRun?` | `{ dryRun, deleted: [{ id, form, at }] }`; one audit entry per deletion |
+
 ## Undoing a change (`content-history`, `recycle-bin`, optional)
 
 Story 353. A page's history and the recycle bin, as the back office's Info view

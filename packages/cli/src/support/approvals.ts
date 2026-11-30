@@ -92,7 +92,7 @@ export async function onApprovals<T extends object>(
  * The site's answers as JSON, its refusals as errors: a 403 here is a rule of the workflow
  * or a permission, which is a refusal, not a sign-in to renew.
  */
-function withRefusals(site: WorkSite): WorkSite {
+export function withRefusals(site: WorkSite): WorkSite {
   return {
     ...site,
     async json<T>(method: string, path: string, body?: unknown): Promise<T> {

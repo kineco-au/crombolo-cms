@@ -26,9 +26,19 @@ point at `docs/stories/`.
     with it for `remote job` to show.
   - Each works on a hosted site with `--profile`, through the new `approval-requests`
     remote routes. A command-line token may send and withdraw its own, and never decides.
+- **Form entries from the command line** (story 243):
+  - `crombolo forms entries <form>` lists a form's entries, and `--csv <file>` writes them
+    all as the back office's CSV.
+  - `crombolo forms entries delete` deletes them by id, or by what a field holds, on one
+    form or `--all-forms`, with `--dry-run`.
+  - `forms list` counts each form's entries.
+  - They work under the form permissions, as the person signed in, and on a hosted site
+    with `--profile`.
 
 ### Fixes
 
+- **Deleting a form entry in the back office is audited** (story 243), as every deletion of
+  one now is, and **its CSV holds every entry**, not only the first 10,000.
 - **A workspace's check sees who may see a page as the workspace has it** (story 464). A
   page the workspace protected, regrouped or opened up is rendered for the members the
   workspace's rule allows, not Shared's.

@@ -254,6 +254,7 @@ import {
   pathOf,
   unansweredFiles,
 } from './file-items.ts'
+import { deleteFormEntries, formEntriesCsv } from './form-entries-api.ts'
 import { coerceForm, deleteForm, saveForm } from './form-files.ts'
 import {
   FORM_FLASH_COOKIE,
@@ -265,14 +266,7 @@ import {
 } from './form-submit.ts'
 import { describeFormTypes, formTypesFor } from './form-types.ts'
 import { isSecretHeader, refusedSendAddresses } from './form-workflows.ts'
-import {
-  entriesCsv,
-  formDetail,
-  formSummary,
-  formsByKey,
-  parseEntryState,
-  redactSensitive,
-} from './forms.ts'
+import { formDetail, formSummary, formsByKey, parseEntryState, redactSensitive } from './forms.ts'
 import { mayGrant } from './grant-policy.ts'
 import { HOST_TOKEN_SECONDS, issueHostToken } from './host-token.ts'
 import { canEncodeAvif, ImageProcessor, parseImagingQuery } from './imaging.ts'
@@ -1296,6 +1290,12 @@ export async function createServer(
     people,
     bundles: bundleAdmin,
     operations: core.operations,
+    // Story 243: form entries over the remote protocol.
+    formEntries: {
+      forms: () => forms.all(),
+      resolve: (form) => cache.resolveForm(form),
+      types: () => formTypes.types,
+    },
     nodeState: schema.nodeState,
     // Read when a request comes, by which time the Management API's ports are made.
     userPorts: () => {
@@ -4910,7 +4910,14 @@ export async function createServer(
           }
           if (request.method === 'DELETE') {
             if (!mayManageEntries) return new Response('Forbidden', { status: 403 })
-            if (!(await entries.remove(id))) return new Response('Not Found', { status: 404 })
+            // Story 243: audited, as every deletion of an entry is.
+            if (!(await entries.byId(id))) return new Response('Not Found', { status: 404 })
+            await deleteFormEntries(
+              db,
+              principal,
+              { ids: [id] },
+              { source: 'request', forwardedFor: request.headers.get('x-forwarded-for') },
+            )
             log.info('{user} deleted form entry {id}', { user: principal.email, id })
             return new Response(null, { status: 200 })
           }
@@ -4931,11 +4938,13 @@ export async function createServer(
           const key = decodeURIComponent(csvMatch[1] as string)
           const form = byKey.get(key)
           if (!form) return new Response('Not Found', { status: 404 })
-          const page = await entries.list({ formKey: key, take: 10_000 })
-          const result = entriesCsv(await cache.resolveForm(form), page.items, {
-            includeSensitive: maySeeSensitive,
-            types: formTypes.types,
-          })
+          // Story 243: every entry, in pages, not only the first 10,000.
+          const result = await formEntriesCsv(
+            db,
+            await cache.resolveForm(form),
+            { formKey: key },
+            { includeSensitive: maySeeSensitive, types: formTypes.types },
+          )
           if (!result.ok)
             return new Response(result.reason, {
               status: 403,

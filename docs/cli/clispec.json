@@ -4783,6 +4783,170 @@
       ]
     },
     {
+      "name": "forms entries",
+      "description": "a form's entries, or all of them as CSV",
+      "effects": "read_only",
+      "cardinality": "bounded",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "form",
+          "type": "object"
+        },
+        {
+          "name": "total",
+          "type": "integer"
+        },
+        {
+          "name": "items",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "csv",
+          "type": "string",
+          "nullable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "form",
+          "type": "string",
+          "required": true,
+          "description": "the form, by its alias"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
+          "name": "--library",
+          "type": "string",
+          "description": "only the entries that came through this Library form, or none"
+        },
+        {
+          "name": "--since",
+          "type": "string",
+          "description": "only entries from this time on"
+        },
+        {
+          "name": "--until",
+          "type": "string",
+          "description": "only entries up to this time"
+        },
+        {
+          "name": "--state",
+          "type": "string",
+          "enum": ["submitted", "approved", "rejected"],
+          "description": "only entries in this state"
+        },
+        {
+          "name": "--csv",
+          "type": "string",
+          "description": "write them as CSV to this file instead"
+        },
+        {
+          "name": "--skip",
+          "type": "integer",
+          "default": 0,
+          "description": "entries to pass over"
+        },
+        {
+          "name": "--take",
+          "type": "integer",
+          "default": 100,
+          "description": "entries to list"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "io", "unavailable"]
+    },
+    {
+      "name": "forms entries delete",
+      "description": "delete form entries: by id, or by what a field holds",
+      "effects": "non_idempotent",
+      "cardinality": "bounded",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "dryRun",
+          "type": "boolean"
+        },
+        {
+          "name": "deleted",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      ],
+      "confirmation_bypass_arg": "--yes",
+      "args": [
+        {
+          "name": "form",
+          "type": "string",
+          "description": "the form, by its alias; or --all-forms"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
+          "name": "--id",
+          "type": "string[]",
+          "description": "an entry's id; repeatable"
+        },
+        {
+          "name": "--where",
+          "type": "string[]",
+          "description": "field=value an entry holds; repeatable, all must hold"
+        },
+        {
+          "name": "--all-forms",
+          "type": "boolean",
+          "description": "every form with the fields --where names"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "list what would be deleted, and delete nothing"
+        },
+        {
+          "name": "--yes",
+          "type": "boolean",
+          "description": "don't ask first"
+        }
+      ],
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "confirmation_required",
+        "unavailable"
+      ]
+    },
+    {
       "name": "forms field add",
       "description": "add a field to a form",
       "effects": "idempotent",
@@ -5556,6 +5720,11 @@
               },
               {
                 "name": "libraryForms",
+                "type": "integer",
+                "nullable": true
+              },
+              {
+                "name": "entries",
                 "type": "integer",
                 "nullable": true
               }

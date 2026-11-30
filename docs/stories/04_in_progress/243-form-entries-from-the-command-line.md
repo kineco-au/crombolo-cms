@@ -46,16 +46,16 @@ schedule is story 092; this is deleting them on request.
 
 ## Acceptance criteria
 
-- [ ] `crombolo forms list` also counts each form's entries, when the site has a database
-- [ ] `crombolo forms entries <form> [--library <path>] [--since <date>] [--until <date>]
+- [x] `crombolo forms list` also counts each form's entries, when the site has a database
+- [x] `crombolo forms entries <form> [--library <path>] [--since <date>] [--until <date>]
       [--state <state>]` lists entries, paged; `--csv <file>` writes the same CSV as the back
       office, every entry, not only the first 10,000
-- [ ] `crombolo forms entries delete (<form> | --all-forms) (--id <id>… | --where
+- [x] `crombolo forms entries delete (<form> | --all-forms) (--id <id>… | --where
       <field>=<value>…)` deletes entries, `--dry-run` listing which, without deleting
-- [ ] `--profile <name>` on a hosted site, through the same routes a local site runs in
+- [x] `--profile <name>` on a hosted site, through the same routes a local site runs in
       process; listing and CSV need the form permission to read entries, deleting the one
       to manage them, sensitive values only with the one to see them; CI is refused
-- [ ] Every deletion audited, the back office's included; `-o json`; tests on SQLite and
+- [x] Every deletion audited, the back office's included; `-o json`; tests on SQLite and
       Postgres; the conformance check for `form-entries`
 
 ## Plan (2026-11-30)
@@ -117,3 +117,54 @@ schedule is story 092; this is deleting them on request.
 6. **Docs:** `docs/forms.md` (entries from the command line, and the audit entry),
    `docs/remote-protocol.md` (the routes), `docs/cli/commands.md` (generated), and the
    release notes.
+
+## Implementation
+
+- **One place for entries** (`packages/server/src/form-entries-api.ts`):
+  - `entryAccess` gives the three permissions.
+  - `formEntriesCsv` is the back office's CSV over every matching entry, read in pages
+    of 1,000.
+  - `deleteFormEntries` takes ids, or forms and `where` (`entryMatches`, trim and case
+    aside, spam included). With `dryRun` it only lists; otherwise it removes in one
+    transaction and writes one audit entry: `content`, `Deleted form entries`, `FormEntry`,
+    the forms, how many and the ids.
+  - The back office's `DELETE …/forms/entries/{id}` and `…/{form}/entries.csv` call them.
+- **Routes** (`packages/server/src/remote-form-entries.ts`, mounted in `remote.ts` with
+  `server.ts`'s forms, resolver and types, capability `form-entries`):
+  - `form-entries/forms`, `form-entries/{form}`, `form-entries/{form}/csv` and
+    `POST form-entries/delete`.
+  - CI is refused; the form permissions are checked as in the back office; a delete is
+    refused below the `content` access level.
+  - `{form}` is an alias or key, and `library` a Library form's key or name, or `none`.
+- **The CLI:**
+  - `forms entries` and `forms entries delete` (`commands/forms/entries/`) run through
+    `support/form-entries.ts`'s `onFormEntries`. That opens `workSite` with `needsPerson`
+    and checks the capability on a hosted site.
+  - `delete` checks with a dry run first, then asks (`confirm`, `--yes`).
+  - `forms list` counts entries from the site's own database, beside its pages and
+    Library forms (`formUsage`).
+  - The `forms:entries` topic is in `package.json`.
+- **Conformance:** `form-entries` lists the forms, finds an unknown form not found, and
+  refuses a delete naming nothing.
+- **Tests:**
+  - `tests/form-entries-remote.test.ts`, both dialects: counts; the list; the CSV equal to
+    the back office's; an editor sees sensitive values hidden and is refused their CSV;
+    deleting by id, by a field on one form and across forms, with a dry run first; the
+    back office's delete audited; deleting refused without the permission.
+  - `tests/form-entries-cli.test.ts`, a site folder: `forms list` counts, nobody signed in
+    refused, listed, `--csv`, `delete --all-forms --where --dry-run`, refused without
+    `--yes` and no terminal, deleted with `--yes`.
+- **Docs:** `docs/forms.md` (the audit entry, the command line, the CSV),
+  `docs/remote-protocol.md` ("Form entries"), `docs/cli/commands.md` (generated), the
+  release notes.
+
+### Changed from the plan
+
+- **`forms list` counts from the site's database, not through the routes.** It reads the
+  site's own files and database, as it did. A count is not the entries themselves, and it
+  needs no sign-in.
+- **The CSV route is `{form}/csv`, not `{form}.csv`,** so one route shape matches both.
+- **With `-o json` and no terminal, a delete needs `--yes`,** as every command that asks
+  does.
+- **No hosted CLI test.** The hosted path is the same routes, tested over the protocol,
+  and `workSite`'s hosted call, which other hosted tests cover.

@@ -6,7 +6,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { FormCondition, FormSettingValue, SchemaForm } from '@crombolo/core'
-import { connect, type Db } from '@crombolo/data'
+import { connect, type Db, FormEntryRepository } from '@crombolo/data'
 import {
   type FormEditResult,
   type FormFieldChanges,
@@ -80,6 +80,8 @@ export function commitFormEdit(
 export interface FormUsage {
   libraryForms: number
   pages: number
+  /** Story 243: the entries it holds, spam left out, as Forms → Entries counts them. */
+  entries: number
 }
 
 /** The id a form picker and a Library form store for a form. */
@@ -117,7 +119,8 @@ async function usageIn(db: Db, form: SchemaForm): Promise<FormUsage> {
       )
     })
     .execute()
-  return { libraryForms: libraryRows.length, pages: Number(picked[0]?.n ?? 0) }
+  const entries = await new FormEntryRepository(db).count(form.key ?? form.alias)
+  return { libraryForms: libraryRows.length, pages: Number(picked[0]?.n ?? 0), entries }
 }
 
 /** What uses the form, or undefined when the site has no database to say. Never creates one. */

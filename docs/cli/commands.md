@@ -1215,6 +1215,64 @@ crombolo languages update <iso> [--name <name>] [--fallback <fallback>] [--manda
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `conflict`, `confirmation_required`, `unavailable`.
 
+### `crombolo forms entries`
+
+A form's entries, or all of them as CSV. Changes nothing.
+
+```
+crombolo forms entries <form> [--profile <profile>] [--env <env>] [--library <library>] [--since <since>] [--until <until>] [--state <state>] [--csv <csv>] [--skip <skip>] [--take <take>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `form` | string | The form, by its alias. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+| `--library` | string | Only the entries that came through this Library form, or none. |
+| `--since` | string | Only entries from this time on. |
+| `--until` | string | Only entries up to this time. |
+| `--state` | string | Only entries in this state. One of `submitted`, `approved`, `rejected`. |
+| `--csv` | string | Write them as CSV to this file instead. |
+| `--skip` | integer | Entries to pass over. Default `0`. |
+| `--take` | integer | Entries to list. Default `100`. |
+
+**Output** (bounded, with `-o json`):
+
+- `where` (string)
+- `form` (object)
+- `total` (integer)
+- `items` (array of object)
+- `csv` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `io`, `unavailable`.
+
+### `crombolo forms entries delete`
+
+Delete form entries: by id, or by what a field holds. Each run acts again.
+
+```
+crombolo forms entries delete [<form>] [--profile <profile>] [--env <env>] [--id <id>] [--where <where>] [--all-forms] [--dry-run] [--yes]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `form` | string | The form, by its alias; or --all-forms. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+| `--id` | string[] | An entry's id; repeatable. |
+| `--where` | string[] | Field=value an entry holds; repeatable, all must hold. |
+| `--all-forms` | boolean | Every form with the fields --where names. |
+| `--dry-run` | boolean | List what would be deleted, and delete nothing. |
+| `--yes` | boolean | Don't ask first. |
+
+**Output** (bounded, with `-o json`):
+
+- `where` (string)
+- `dryRun` (boolean)
+- `deleted` (array of object)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `confirmation_required`, `unavailable`.
+
 ### `crombolo forms field add`
 
 Add a field to a form. Safe to run again: a second run changes nothing more.
@@ -1488,6 +1546,7 @@ crombolo forms list
   - `workflows` (integer)
   - `pages` (integer)
   - `libraryForms` (integer)
+  - `entries` (integer)
 
 **Fails with:** `usage`, `internal`, `not_found`.
 

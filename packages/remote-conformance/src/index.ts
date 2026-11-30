@@ -370,6 +370,30 @@ export async function runConformance(options: ConformanceOptions): Promise<Confo
     )
   })
 
+  await check('form-entries: lists the forms, and refuses an unknown form', async () => {
+    const capabilities = (state.discovery?.capabilities as string[] | undefined) ?? []
+    if (!capabilities.includes('form-entries')) return 'skip'
+    const env = `environments/${state.environment}`
+    const forms = await api(`${env}/form-entries/forms`)
+    assert(forms.status === 200, `the forms answered ${forms.status}`)
+    const body = (await forms.json()) as { items?: Json[] }
+    assert(Array.isArray(body.items), 'items is missing')
+    for (const item of body.items ?? [])
+      assert(
+        typeof item.alias === 'string' && typeof item.entries === 'number',
+        'a form has no alias or count',
+      )
+    const unknown = await api(`${env}/form-entries/no-such-form-${crypto.randomUUID().slice(0, 8)}`)
+    assert(unknown.status === 404, `an unknown form answered ${unknown.status}`)
+    assert(isProblem(unknown), 'not application/problem+json')
+    const neither = await api(`${env}/form-entries/delete`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ dryRun: true }),
+    })
+    assert(neither.status === 400, `a delete naming nothing answered ${neither.status}`)
+  })
+
   await check(
     'approval-requests: lists requests, and an unknown page has none to approve',
     async () => {

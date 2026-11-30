@@ -89,6 +89,7 @@ import {
 } from './remote-changes.ts'
 import { createCiSignIn, readRuleInput, trustedIssuers, unverifiedIssuer } from './remote-ci.ts'
 import { createExtensionActivityRoutes } from './remote-extension-activity.ts'
+import { createFormEntryRoutes, type FormEntryRouteOptions } from './remote-form-entries.ts'
 import { createMediaLibraryRoutes } from './remote-media-library.ts'
 import { createMemberRoutes } from './remote-members.ts'
 import type { PeopleExchange } from './remote-people.ts'
@@ -138,6 +139,8 @@ export interface RemoteOptions {
    * engine, for page approvals (story 240); absent, those routes are not offered.
    */
   operations?: { documents: DocumentOperations; media: MediaOperations; approvals?: Approvals }
+  /** Story 243: the site's forms, for form entries; absent, those routes are not offered. */
+  formEntries?: Pick<FormEntryRouteOptions, 'forms' | 'resolve' | 'types'>
   /** The server's own schema state, so a node behind the database writes no members. */
   nodeState?: MemberPortOptions['nodeState']
   /** Story 282: the site's e-mail, for a member's reset link. */
@@ -293,6 +296,7 @@ export function createRemote(options: RemoteOptions): Remote {
       'content-query',
       ...(options.operations ? ['content-history', 'recycle-bin'] : []),
       ...(approvalRoutes?.capabilities ?? []),
+      ...(formEntryRoutes?.capabilities ?? []),
       ...memberRoutes.capabilities,
       ...userRoutes.capabilities,
       ...backgroundJobRoutes.capabilities,
@@ -351,6 +355,17 @@ export function createRemote(options: RemoteOptions): Remote {
     ? createApprovalRoutes({
         db,
         approvals: options.operations.approvals,
+        problem,
+        levelRefusal: () =>
+          atLeast('content') ? undefined : notAtLevel('content', 'changes to content'),
+      })
+    : undefined
+
+  // Story 243: form entries, as Forms → Entries reads and deletes them.
+  const formEntryRoutes = options.formEntries
+    ? createFormEntryRoutes({
+        db,
+        ...options.formEntries,
         problem,
         levelRefusal: () =>
           atLeast('content') ? undefined : notAtLevel('content', 'changes to content'),
@@ -1721,6 +1736,10 @@ export function createRemote(options: RemoteOptions): Remote {
     }
     if (what.startsWith('user') || what.startsWith('sign-ins')) {
       const answered = await userRoutes.handle(request, url, principal, what)
+      if (answered) return answered
+    }
+    if (formEntryRoutes && (what === 'form-entries' || what.startsWith('form-entries/'))) {
+      const answered = await formEntryRoutes.handle(request, url, principal, what)
       if (answered) return answered
     }
     if (approvalRoutes && (what === 'approvals' || what.startsWith('approvals/'))) {
