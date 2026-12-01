@@ -1,7 +1,7 @@
-# 477 — Members and users move in files of their own
+# 477 — Members move in a file of their own
 
-**Epic:** P — The command line · **Priority:** should · **Size:** XL
-**Depends on:** 104, 388, 393, 404, 405, 432, 444
+**Epic:** P — The command line · **Priority:** should · **Size:** L
+**Depends on:** 104, 388, 432, 444
 
 ## Story
 
@@ -21,7 +21,8 @@ ties two things together that have different owners and different risks:
 - **People are personal data and credentials.** A file that can create people is a way into
   a site for whoever gets one applied.
 
-This story gives members their own route. Story 478 then takes people out of the site file.
+This story gives members their own route, and story 479 gives users theirs. Story 478 then
+takes people out of the site file.
 It replaces 155, which proposed a CSV without passwords or groups.
 
 ## The design
@@ -67,23 +68,11 @@ It replaces 155, which proposed a CSV without passwords or groups.
   have no history, and a snapshot would keep credentials in the run.
 - **For a host program:** export and import are functions of the host entry, as the site
   commands are.
-- **Users in a file of their own.** `crombolo users export` and `users import` do for
-  back-office users and user groups what the members commands do for members: the same
-  sealed format marked as a users file, holding users and user groups alone (a users file
-  with anything else, members included, is invalid), the same check, `--with-passwords`,
-  `--group`, `--anonymise`, and `users runs` / `users revert`. They carry what
-  `site export --with-users` carries today, and apply it by the rules in
-  `content-transfer.md`, "People": a group matched by key, then alias, one that exists here
-  keeping its permissions, one that does not arriving with its sections, languages and
-  granular permissions (story 393). Where users or user groups are managed outside the site
-  (stories 404, 405) the users commands refuse, as a site import does today.
 - **On a hosted site, over the remote protocol.** Each command takes `--profile <site>`:
   - **Export** needs the full-pull permission, which already guards people leaving a site.
-  - **Import** needs a permission of its own: *Import members*, and for users, an
-    administrator, since a users file can create administrators. Remote access must be
-    `all`.
-  - **Only a person signed in** may import over HTTP: a CI or API-client token is refused
-    for either import, so a pipeline's token cannot plant people.
+  - **Import** needs a permission of its own, *Import members*, and remote access `all`.
+  - **Only a person signed in** may import over HTTP: a CI or API-client token is refused,
+    so a pipeline's token cannot plant people.
   - The remote's discovery says which of these it offers; `pull --full` keeps working
     until story 478 removes people from the site file.
 - **A documented format,** so a tool that migrates members from another system can write the
@@ -104,12 +93,40 @@ It replaces 155, which proposed a CSV without passwords or groups.
 
 ## Decided (open points, 2026-12-02)
 
-- **Users travel too,** in a users file of their own, built in this story (size XL).
+- **Users travel too,** in a users file of their own: story 479, split from this one.
 - **Hosted sites over the remote protocol,** with plain permissions: export under
-  full-pull, members import under *Import members*, users import for administrators only,
-  and no import by a CI or API-client token. No time-limited grant or second approval: an
+  full-pull, import under *Import members*, and no import by a CI or API-client token. No time-limited grant or second approval: an
   administrator can already create administrators, and the risk an import adds is a token
   used to plant people in bulk, which refusing tokens closes.
+
+## Plan (2026-12-02)
+
+- **The file** is a package written by the site export's own writer with `bundleType:
+  'members'` (`BundleType` in `packages/transfer/src/model.ts`), a manifest whose `people`
+  block counts it, and `people/` sealed by `sealPeople`. An older CMS refuses the type when it
+  reads the manifest (`isBundleType` in `load.ts`), so the format version does not move. A
+  site import refuses it by type, as it refuses an extension, naming `members import`; the
+  members import refuses any other type and any `carries` beyond people.
+- **Export** is `exportPeople({ members: true, users: false })` with two new options: the
+  groups to carry, which filters members and their `groupKeys`, and anonymising, which
+  rewrites e-mail, username and name stably from the key, drops `externalLogins` and
+  `passwordHash`, and clears values whose member-type property is `sensitive`. Without
+  `--with-passwords`, `passwordHash` and `passwordConfig` are written as null.
+- **Import** is `planPeople` then `applyPeople` (`people-apply.ts`) in one transaction, as a
+  site import applies them, with `--resolve` for `person-conflict`.
+- **Runs** reuse `content_transfer_run` with `change_kind` `members`, which `recent()` already
+  leaves out of `site runs`, so no migration. `members revert` is `revertRun` over a members
+  run; `site revert` refuses one, and `members revert` anything else.
+- **Remote:** export is a job of kind `members-export`, served as a pull's file is;
+  import uploads the file as a push does and runs as a job of kind `members-import`. Export
+  needs `RemotePermissions.PullFull`; import a new `RemotePermissions.ImportMembers`
+  (`packages/core/src/permissions.ts`, named in `permission-names.ts`) and refuses a
+  principal of kind `ci`. Discovery adds `members-file`.
+- **Host entry:** `membersExport`, `membersImport`, `membersRuns`, `membersRevert` beside the
+  site functions in `packages/cli/src/operations/commands.ts`.
+- **Tests:** a new `tests/members-file.test.ts` for export, import, the check, conflicts,
+  narrowing, anonymising, runs and revert on both dialects, and the remote routes in the
+  remote protocol's suite.
 
 ## Acceptance criteria
 
@@ -130,12 +147,8 @@ It replaces 155, which proposed a CSV without passwords or groups.
 - [ ] `members runs` lists members imports and `site runs` does not; `members revert`
       removes what the import created and reports what it kept.
 - [ ] Each command writes an audit entry that counts people and names nobody.
-- [ ] `users export` / `users import` / `users runs` / `users revert` behave as the members
-      commands, for users and user groups; refused where users or groups are managed
-      outside the site.
-- [ ] Over `--profile`: export needs full-pull; members import needs *Import members*,
-      users import an administrator, remote access `all`; a CI or API-client token is
-      refused for either import.
+- [ ] Over `--profile`: export needs full-pull; import needs *Import members* and remote
+      access `all`; a CI or API-client token is refused.
 - [ ] The format is documented; `content-transfer.md`, `remote-protocol.md`, the CLI
       reference and the release notes are updated.
 - [ ] Tests on both dialects.

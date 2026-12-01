@@ -1,7 +1,7 @@
 # 478 — A site file carries no members or users
 
 **Epic:** K — Moving content · **Priority:** should · **Size:** L
-**Depends on:** 104, 105, 477
+**Depends on:** 104, 105, 477, 479
 
 ## Story
 
@@ -23,7 +23,7 @@ It has also needed a growing set of exceptions for sites whose people come from 
 else: `--exclude-people`, and the refusals `users-managed`, `groups-managed` and
 `members-elsewhere`. Each is a site saying "not from a file".
 
-With members and users moving in files of their own (story 477), the site file no longer
+With members and users moving in files of their own (stories 477 and 479), the site file no longer
 needs to carry anyone.
 
 ## The design
@@ -47,7 +47,7 @@ needs to carry anyone.
 - **A pull carries no people.** `crombolo pull` loses `--full`, and the remote protocol's
   pull loses `full` and the anonymised placeholders a pull wrote for members; discovery no
   longer offers `pullFull`. The full-pull permission stays: it guards `members export` and
-  `users export` over the remote protocol (story 477). A pulled site's member references
+  `users export` over the remote protocol (stories 477 and 479). A pulled site's member references
   (member pickers, a media item's creator, a protected page's usernames) point at nobody
   until its members are fetched with `members export --profile`, and the docs say so.
 - **Who may see a page still travels** (story 460): a rule names its groups by name, and a
@@ -58,7 +58,7 @@ needs to carry anyone.
 
 ## Decided (planning, 2026-12-02)
 
-- **User groups** leave the site file with users, and travel in story 477's users file.
+- **User groups** leave the site file with users, and travel in story 479's users file.
 - **Pull carries no people,** and `--full` goes. Fetching them is a separate, deliberate
   step with 477's commands; a pulled copy has dangling member references until then.
 - **An older file with people is refused outright** from this story on, not tolerated with
@@ -85,7 +85,7 @@ needs to carry anyone.
 - [ ] The flags, findings and refusals listed above are gone from the commands, the host
       functions and the docs.
 - [ ] A page's visibility rule still arrives, and a group this site lacks is still said.
-- [ ] The release notes call it a breaking change and say how members and users move now (story 477).
+- [ ] The release notes call it a breaking change and say how members and users move now (stories 477 and 479).
 - [ ] `content-transfer.md`, `bundles.md`, `remote-protocol.md` and the CLI reference are
       updated.
 - [ ] Tests on both dialects.
