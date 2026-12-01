@@ -24,6 +24,8 @@ point at `docs/stories/`.
 
 ### Fixes
 
+- **The merge view names each page on a site in languages** (story 475): since 0.88.0 it
+  listed them by their keys.
 - **A change reverted where it was applied can be applied again** (story 472): staging it
   again applied nothing, as it still counted as held. Reverting a revert holds it again.
 - **Deleting a type or template something uses is refused with a reason** (story 474), 409

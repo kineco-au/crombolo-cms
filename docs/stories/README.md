@@ -259,4 +259,3 @@ it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
-| `475` | The merge view names a page in languages | must | S | in progress | 470 |

@@ -1320,6 +1320,7 @@ export class DocumentRepository {
       .select(['l.iso_code', 'wdc.name', 'wdc.published', 'wdc.base_published'])
       .where('wdc.workspace_id', '=', workspace)
       .where('wdc.node_id', '=', node.id)
+      .orderBy('l.id')
       .execute()
     const theirsCultures = new Map(
       (

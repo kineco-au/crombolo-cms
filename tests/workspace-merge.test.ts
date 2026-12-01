@@ -511,6 +511,8 @@ describe(`a page in two languages (${dialectUnderTest}, story 470)`, () => {
 
     const plan = await previewWorkspaceMerge(h.server.db, undefined, summer)
     expect(plan.conflicts).toEqual([])
+    // Story 475: named by its name, not its key.
+    expect(plan.pages.map((p) => p.name)).toEqual(['Summer home'])
     expect((await merge(h, summer)).ok).toBe(true)
     expect(await names(shared, home)).toEqual({ 'en-US': 'Summer home', 'da-DK': 'Hjem' })
   })

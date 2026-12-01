@@ -52,9 +52,12 @@ export interface MergePlan {
   findings: MergeFinding[]
 }
 
+/** A page's name: its own, or for a page in languages its name in the first (story 475). */
 const nameOf = (page: WorkspacePageMerge): string => {
-  const name = page.fields.find((f) => f.field === '@name')
-  return String(name?.mine ?? name?.theirs ?? page.key)
+  const name =
+    page.fields.find((f) => f.field === '@name') ??
+    page.fields.find((f) => f.field.startsWith('@name:') && (f.mine || f.theirs))
+  return String(name?.mine || name?.theirs || page.key)
 }
 
 /** A page made in the workspace takes every field; a changed one, field by field, three ways. */
