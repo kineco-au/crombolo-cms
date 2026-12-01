@@ -39,36 +39,53 @@ needs to carry anyone.
 - **`--exclude-people` goes,** with `peopleExcluded`, the `person-conflict` finding in a site
   import, and the refusals `users-managed`, `groups-managed` and `members-elsewhere`.
   Nothing is left for them to refuse.
-- **A file written before this change is still read.** If it carries people they are left
-  out, and the check and the import say so by count. It needs its passphrase only where its
-  content is sealed.
+- **A file written before this change that carries people is refused,** by every import,
+  apply and replace, before anything is written: it says the file carries people, which a
+  site file no longer may, and to export the site again and move its people with story 477's
+  files. A file written before that carries no people is read as before. There is no tool
+  that splits an old file's people out.
+- **A pull carries no people.** `crombolo pull` loses `--full`, and the remote protocol's
+  pull loses `full` and the anonymised placeholders a pull wrote for members; discovery no
+  longer offers `pullFull`. The full-pull permission stays: it guards `members export` and
+  `users export` over the remote protocol (story 477). A pulled site's member references
+  (member pickers, a media item's creator, a protected page's usernames) point at nobody
+  until its members are fetched with `members export --profile`, and the docs say so.
 - **Who may see a page still travels** (story 460): a rule names its groups by name, and a
   group this site lacks is said, as now.
 - **A site's own data** (`--with-site-data`) is unchanged, and still sealed.
 - **For a host program:** `withMembers`, `withUsers` and `excludePeople` leave the options
   of the export and import functions.
 
-## Open points for review
+## Decided (planning, 2026-12-02)
 
-- **User groups.** They leave with users, though a group's permissions are closer to
-  configuration than to a person. A site that wants them the same everywhere has a group's
-  definition managed from outside the site; say if a file should still carry them.
-- **Cloning a site with its people** becomes three files and three commands: the site file,
-  then the members and users files (story 477), each with its own import.
-- **How long an older file's people are tolerated** before such a file is refused outright.
+- **User groups** leave the site file with users, and travel in story 477's users file.
+- **Pull carries no people,** and `--full` goes. Fetching them is a separate, deliberate
+  step with 477's commands; a pulled copy has dangling member references until then.
+- **An older file with people is refused outright** from this story on, not tolerated with
+  a count, and there is no way to split its people out: they are exported again from their
+  source site. The release notes say so plainly.
+- **Cloning a site with its people** is three files and three commands: the site file, then
+  the members and users files (story 477), each with its own import.
+- **Story 100's anonymised clone** is then a pull plus 477's `--anonymise` exports, since a
+  pull no longer anonymises people itself.
 
 ## Acceptance criteria
 
 - [ ] `site export` has no flag that writes people, and no file it writes holds any.
 - [ ] No import, apply or replace, in any mode, adds, changes or removes a member, a user or
       a group of either, from a file written now or before.
-- [ ] A file written before this change that carries people is applied without them, and
-      the check and the result say how many were left out.
+- [ ] A file written before this change that carries people is refused by every import,
+      apply and replace, before anything is written, saying how to move people now; one
+      that carries none is applied as before.
+- [ ] `pull` has no `--full`, carries no people from a hosted or a local site, and the
+      remote protocol's pull has no `full`; the full-pull permission still guards 477's
+      exports.
 - [ ] `--replace-all` works from a file with no administrator and leaves this site's people
       as they were.
 - [ ] The flags, findings and refusals listed above are gone from the commands, the host
       functions and the docs.
 - [ ] A page's visibility rule still arrives, and a group this site lacks is still said.
 - [ ] The release notes call it a breaking change and say how members and users move now (story 477).
-- [ ] `content-transfer.md`, `bundles.md` and the CLI reference are updated.
+- [ ] `content-transfer.md`, `bundles.md`, `remote-protocol.md` and the CLI reference are
+      updated.
 - [ ] Tests on both dialects.
