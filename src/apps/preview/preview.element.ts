@@ -160,6 +160,7 @@ export class UmbPreviewElement extends UmbLitElement {
 				--uui-button-border-radius: 0;
 				/* Crombolo: the menus the bar opens are black too, with white words. */
 				--uui-color-header-surface: #000;
+				--uui-color-header-contrast: #fff;
 				--uui-color-interactive: #fff;
 				--uui-color-interactive-emphasis: #fff;
 				--uui-color-text: #fff;
