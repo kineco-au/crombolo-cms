@@ -69,6 +69,6 @@ needs to carry anyone.
 - [ ] The flags, findings and refusals listed above are gone from the commands, the host
       functions and the docs.
 - [ ] A page's visibility rule still arrives, and a group this site lacks is still said.
-- [ ] The release notes call it a breaking change and say how members move now (story 477).
+- [ ] The release notes call it a breaking change and say how members and users move now (story 477).
 - [ ] `content-transfer.md`, `bundles.md` and the CLI reference are updated.
 - [ ] Tests on both dialects.
