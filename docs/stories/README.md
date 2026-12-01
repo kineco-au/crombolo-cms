@@ -82,6 +82,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `275` | Crombolo's own back-office screens are accessible | should | M | ready | 235 |
 | `277` | The back office on Umbraco 19 | should | L | ready | 235 |
+| `471` | The preview bar in black, with green buttons | could | S | in progress | 466 |
 
 ### Epic D — Members and identity
 
