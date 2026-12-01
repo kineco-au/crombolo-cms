@@ -31,6 +31,12 @@ export class UmbAppLogoElement extends UmbLitElement {
 	@property({ attribute: 'override-theme' })
 	overrideTheme?: string;
 
+	/**
+	 * Crombolo: the logo sits on black, so its lettering is the cream variant whatever the theme.
+	 */
+	@property({ type: Boolean, attribute: 'on-dark' })
+	onDark = false;
+
 	@state()
 	private _serverUrl?: string;
 
@@ -88,7 +94,7 @@ export class UmbAppLogoElement extends UmbLitElement {
 			logoFile = `login-${logoFile}`;
 		}
 		// On a dark theme, the variant drawn with cream lettering.
-		if (cromboloIsDarkTheme(this._theme)) logoFile = `${logoFile}-dark`;
+		if (this.onDark || cromboloIsDarkTheme(this._theme)) logoFile = `${logoFile}-dark`;
 
 		const logoUrl = `${this._serverUrl}/umbraco/management/api/v1/security/back-office/graphics/${logoFile}`;
 
