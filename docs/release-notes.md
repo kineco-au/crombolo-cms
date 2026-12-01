@@ -6,6 +6,14 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.90.0 — 2026-12-02
+
+### Features
+
+- **The preview bar in black** (story 471): Crombolo's logo and the "Preview Mode" title
+  in white on a black bar, its controls square green buttons evenly spaced, and the menus
+  they open black with white words.
+
 ### Fixes
 
 - **A replace takes its pages back out of the recycle bin** (story 476): a site replaced
@@ -14,6 +22,14 @@ point at `docs/stories/`.
   carries of the same type, and the check beforehand counts them (`restores … from the
   recycle bin`). Reverting the run puts them back in the bin. Any other import still
   refuses to bring a page back unasked.
+
+### Upgrade notes
+
+- None.
+
+### Migrations
+
+- None.
 
 ## v0.89.0 — 2026-12-01
 

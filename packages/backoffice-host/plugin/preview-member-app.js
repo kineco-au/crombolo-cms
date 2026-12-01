@@ -117,10 +117,12 @@ export default class CromboloPreviewMemberElement extends UmbLitElement {
     }
     .menu {
       position: absolute;
-      top: 100%;
+      /* Below the bar, which insets its buttons by this much (story 471). */
+      top: calc(100% + var(--uui-size-space-1, 3px));
       right: 0;
       min-width: 260px;
-      background: var(--uui-color-surface);
+      background: var(--uui-color-header-surface, #000);
+      color: #fff;
       box-shadow: var(--uui-shadow-depth-3);
       border-radius: var(--uui-border-radius);
       z-index: 1;
@@ -130,6 +132,14 @@ export default class CromboloPreviewMemberElement extends UmbLitElement {
       flex-direction: column;
       gap: var(--uui-size-space-2, 6px);
       padding: var(--uui-size-space-4, 12px);
+    }
+    .groups uui-button {
+      --uui-button-background-color-disabled: var(--uui-color-positive);
+      --uui-button-contrast-disabled: #fff;
+      --uui-button-border-color-disabled: transparent;
+    }
+    .groups uui-button[disabled] {
+      opacity: 0.6;
     }
     .note {
       margin: 0;

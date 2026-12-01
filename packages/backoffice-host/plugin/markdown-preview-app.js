@@ -43,6 +43,11 @@ export default class CromboloMarkdownPreviewElement extends UmbLitElement {
     if (frame) frame.setAttribute('src', frame.getAttribute('src') ?? frame.src)
   }
 
+  willUpdate() {
+    // Out of the bar's row when it has nothing to show, so the gaps between the buttons stay even.
+    this.hidden = !this._view
+  }
+
   render() {
     if (!this._view) return nothing
     return html`<uui-button-group role="radiogroup" aria-label="Show the Markdown as">
@@ -62,6 +67,9 @@ export default class CromboloMarkdownPreviewElement extends UmbLitElement {
     :host {
       display: flex;
       align-items: center;
+    }
+    :host([hidden]) {
+      display: none;
     }
   `
 }

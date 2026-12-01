@@ -78,6 +78,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `342` | The schema is exported and imported from Settings | should | L | done | — |
 | `343` | The content mode is development or production | should | S | done | 337 |
 | `466` | Preview controls in a bar at the top | could | S | done | — |
+| `471` | The preview bar in black, with green buttons | could | S | done | 466 |
 
 ### Epic D — Members and identity
 
