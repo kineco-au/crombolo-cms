@@ -129,6 +129,7 @@ requests, only server-side and build-time front ends can call it.
 | `307` | An extension writes none of the site's code | must | S | abandoned | merged into 306, 312 |
 | `315` | A typed SDK for extensions | could | L | ready | 308 |
 | `331` | An extension intercepts the paths it names | could | L | ready | 311, 327 |
+| `474` | Deletes and retirements refused with a reason | must | M | in progress | 434, 439 |
 
 ### Epic J — Forms
 
@@ -259,3 +260,5 @@ it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
+| `472` | A change reverted where it was applied can be applied again | must | S | in progress | 439, 457 |
+| `473` | A merge names what Shared's definitions no longer fit | must | M | in progress | 439, 456, 457 |
