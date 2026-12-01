@@ -23,8 +23,8 @@ It has also needed a growing set of exceptions for sites whose people come from 
 else: `--exclude-people`, and the refusals `users-managed`, `groups-managed` and
 `members-elsewhere`. Each is a site saying "not from a file".
 
-With members moving in a file of their own (story 477), the site file no longer needs to
-carry anyone.
+With members and users moving in files of their own (story 477), the site file no longer
+needs to carry anyone.
 
 ## The design
 
@@ -53,8 +53,8 @@ carry anyone.
 - **User groups.** They leave with users, though a group's permissions are closer to
   configuration than to a person. A site that wants them the same everywhere has a group's
   definition managed from outside the site; say if a file should still carry them.
-- **Cloning a site with its people** becomes two files and two commands: the site file, then
-  `members export` and `members import` (story 477). Users are made at the destination.
+- **Cloning a site with its people** becomes three files and three commands: the site file,
+  then the members and users files (story 477), each with its own import.
 - **How long an older file's people are tolerated** before such a file is refused outright.
 
 ## Acceptance criteria

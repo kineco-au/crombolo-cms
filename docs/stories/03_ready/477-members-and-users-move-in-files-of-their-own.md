@@ -1,7 +1,7 @@
-# 477 — Members move in a file of their own
+# 477 — Members and users move in files of their own
 
-**Epic:** P — The command line · **Priority:** should · **Size:** L
-**Depends on:** 104, 388, 432, 444
+**Epic:** P — The command line · **Priority:** should · **Size:** XL
+**Depends on:** 104, 388, 393, 404, 405, 432, 444
 
 ## Story
 
@@ -67,6 +67,25 @@ It replaces 155, which proposed a CSV without passwords or groups.
   have no history, and a snapshot would keep credentials in the run.
 - **For a host program:** export and import are functions of the host entry, as the site
   commands are.
+- **Users in a file of their own.** `crombolo users export` and `users import` do for
+  back-office users and user groups what the members commands do for members: the same
+  sealed format marked as a users file, holding users and user groups alone (a users file
+  with anything else, members included, is invalid), the same check, `--with-passwords`,
+  `--group`, `--anonymise`, and `users runs` / `users revert`. They carry what
+  `site export --with-users` carries today, and apply it by the rules in
+  `content-transfer.md`, "People": a group matched by key, then alias, one that exists here
+  keeping its permissions, one that does not arriving with its sections, languages and
+  granular permissions (story 393). Where users or user groups are managed outside the site
+  (stories 404, 405) the users commands refuse, as a site import does today.
+- **On a hosted site, over the remote protocol.** Each command takes `--profile <site>`:
+  - **Export** needs the full-pull permission, which already guards people leaving a site.
+  - **Import** needs a permission of its own: *Import members*, and for users, an
+    administrator, since a users file can create administrators. Remote access must be
+    `all`.
+  - **Only a person signed in** may import over HTTP: a CI or API-client token is refused
+    for either import, so a pipeline's token cannot plant people.
+  - The remote's discovery says which of these it offers; `pull --full` keeps working
+    until story 478 removes people from the site file.
 - **A documented format,** so a tool that migrates members from another system can write the
   file. Password hashes are accepted in the forms an import accepts today.
 
@@ -83,12 +102,14 @@ It replaces 155, which proposed a CSV without passwords or groups.
 - **`--anonymise`** replaces e-mail, username and name, drops sign-in links and passwords,
   and clears `sensitive` values.
 
-## Open points
+## Decided (open points, 2026-12-02)
 
-- **Users have no file.** Left to story 478, which takes `--with-users` away and must decide
-  it before it is built.
-- **Who may run it over HTTP.** If a route is added later, it needs a permission of its own,
-  beyond Members: it can set credentials.
+- **Users travel too,** in a users file of their own, built in this story (size XL).
+- **Hosted sites over the remote protocol,** with plain permissions: export under
+  full-pull, members import under *Import members*, users import for administrators only,
+  and no import by a CI or API-client token. No time-limited grant or second approval: an
+  administrator can already create administrators, and the risk an import adds is a token
+  used to plant people in bulk, which refusing tokens closes.
 
 ## Acceptance criteria
 
@@ -109,6 +130,12 @@ It replaces 155, which proposed a CSV without passwords or groups.
 - [ ] `members runs` lists members imports and `site runs` does not; `members revert`
       removes what the import created and reports what it kept.
 - [ ] Each command writes an audit entry that counts people and names nobody.
-- [ ] The format is documented; `content-transfer.md`, the CLI reference and the release
-      notes are updated.
+- [ ] `users export` / `users import` / `users runs` / `users revert` behave as the members
+      commands, for users and user groups; refused where users or groups are managed
+      outside the site.
+- [ ] Over `--profile`: export needs full-pull; members import needs *Import members*,
+      users import an administrator, remote access `all`; a CI or API-client token is
+      refused for either import.
+- [ ] The format is documented; `content-transfer.md`, `remote-protocol.md`, the CLI
+      reference and the release notes are updated.
 - [ ] Tests on both dialects.
