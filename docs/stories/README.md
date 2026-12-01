@@ -141,6 +141,7 @@ requests, only server-side and build-time front ends can call it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `100` | Clone an environment, anonymised | should | L | ready | 108 |
+| `476` | [A replace takes its pages back out of the recycle bin](04_in_progress/476-a-replace-takes-its-pages-back-out-of-the-recycle-bin.md) | should | S | in progress | 105 |
 
 ### Epic L — Routing
 
