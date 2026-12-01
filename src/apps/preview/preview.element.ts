@@ -147,15 +147,21 @@ export class UmbPreviewElement extends UmbLitElement {
 
 				z-index: 1;
 
-				background-color: var(--uui-color-header-surface);
+				background-color: #000;
 				height: 40px;
+
+				--uui-button-background-color: var(--uui-color-positive);
+				--uui-button-background-color-hover: var(--uui-color-positive-emphasis);
+				--uui-button-contrast: #fff;
+				--uui-button-contrast-hover: #fff;
+				--uui-button-border-radius: 0;
 
 				animation: menu-bar-animation 1.2s;
 				animation-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
 			}
 
 			#menu > h4 {
-				color: var(--uui-color-header-contrast-emphasis);
+				color: #fff;
 				margin: 0;
 				padding: 0 15px;
 			}
@@ -163,7 +169,10 @@ export class UmbPreviewElement extends UmbLitElement {
 			#apps {
 				display: inline-flex;
 				align-items: stretch;
+				gap: var(--uui-size-space-2, 6px);
+				box-sizing: border-box;
 				height: 100%;
+				padding: var(--uui-size-space-1, 3px) var(--uui-size-space-2, 6px);
 			}
 
 			uui-icon.flip {
