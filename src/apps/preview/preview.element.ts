@@ -70,7 +70,7 @@ export class UmbPreviewElement extends UmbLitElement {
 			</div>
 			<div id="menu">
 				<div id="title">
-					<umb-app-logo id="logo" loading="eager" override-theme="umb-dark-theme"></umb-app-logo>
+					<umb-app-logo id="logo" loading="eager" override-theme="umb-dark-theme" on-dark></umb-app-logo>
 					<h4>Preview Mode</h4>
 				</div>
 				<div id="apps">
@@ -158,8 +158,12 @@ export class UmbPreviewElement extends UmbLitElement {
 				--uui-button-contrast: #fff;
 				--uui-button-contrast-hover: #fff;
 				--uui-button-border-radius: 0;
-				/* Crombolo: the menus the bar opens are black too. */
+				/* Crombolo: the menus the bar opens are black too, with white words. */
 				--uui-color-header-surface: #000;
+				--uui-color-interactive: #fff;
+				--uui-color-interactive-emphasis: #fff;
+				--uui-color-text: #fff;
+				--uui-color-text-alt: rgba(255, 255, 255, 0.7);
 
 				animation: menu-bar-animation 1.2s;
 				animation-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
