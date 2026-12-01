@@ -41,7 +41,7 @@ needs to carry anyone.
   Nothing is left for them to refuse.
 - **A file written before this change that carries people is refused,** by every import,
   apply and replace, before anything is written: it says the file carries people, which a
-  site file no longer may, and to export the site again and move its people with story 477's
+  site file no longer may, and to export the site again and move its people with stories 477 and 479's
   files. A file written before that carries no people is read as before. There is no tool
   that splits an old file's people out.
 - **A pull carries no people.** `crombolo pull` loses `--full`, and the remote protocol's
@@ -60,12 +60,12 @@ needs to carry anyone.
 
 - **User groups** leave the site file with users, and travel in story 479's users file.
 - **Pull carries no people,** and `--full` goes. Fetching them is a separate, deliberate
-  step with 477's commands; a pulled copy has dangling member references until then.
+  step with 477's and 479's commands; a pulled copy has dangling member references until then.
 - **An older file with people is refused outright** from this story on, not tolerated with
   a count, and there is no way to split its people out: they are exported again from their
   source site. The release notes say so plainly.
 - **Cloning a site with its people** is three files and three commands: the site file, then
-  the members and users files (story 477), each with its own import.
+  the members and users files (stories 477 and 479), each with its own import.
 - **Story 100's anonymised clone** is then a pull plus 477's `--anonymise` exports, since a
   pull no longer anonymises people itself.
 
@@ -78,7 +78,7 @@ needs to carry anyone.
       apply and replace, before anything is written, saying how to move people now; one
       that carries none is applied as before.
 - [ ] `pull` has no `--full`, carries no people from a hosted or a local site, and the
-      remote protocol's pull has no `full`; the full-pull permission still guards 477's
+      remote protocol's pull has no `full`; the full-pull permission still guards 477's and 479's
       exports.
 - [ ] `--replace-all` works from a file with no administrator and leaves this site's people
       as they were.
