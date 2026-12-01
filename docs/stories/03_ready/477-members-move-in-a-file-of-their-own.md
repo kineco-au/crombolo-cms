@@ -1,0 +1,114 @@
+# 477 — Members move in a file of their own
+
+**Epic:** P — The command line · **Priority:** should · **Size:** L
+**Depends on:** 104, 388, 432, 444
+
+## Story
+
+As someone moving a site's members to another site, I want them in a file of their own,
+written and applied by commands that do nothing else, so that moving people is always a
+deliberate act, separate from moving the site.
+
+## Context
+
+Members travel today inside the site file (story 104): `site export --with-members` seals
+member groups and members into `people/`, and any import of that file applies them. That
+ties two things together that have different owners and different risks:
+
+- **A site file is content and metadata.** It is applied often, by pipelines, and to sites
+  that keep no members of their own (story 444) or take no people from a file at all. Each of
+  those cases has needed a flag or a refusal (`--exclude-people`, `members-elsewhere`).
+- **People are personal data and credentials.** A file that can create people is a way into
+  a site for whoever gets one applied.
+
+This story gives members their own route. Story 478 then takes people out of the site file.
+It replaces 155, which proposed a CSV without passwords or groups.
+
+## The design
+
+- **One sealed file, in the site file's format.** `crombolo members export --out <file>`
+  writes a package as a site file is written (story 104): a readable manifest and a sealed
+  `people/` section, marked as a members file. It holds member groups and members: key,
+  e-mail, username, name, member type by alias, property values, approved and locked-out,
+  the groups each is in, and the provider sign-in links story 432 carries. It is always
+  sealed, and the export refuses without a passphrase. The manifest counts what it holds and
+  names nobody. The sealing, the people import, its findings, `--resolve` and runs are the
+  site file's own, reused.
+- **Members and their groups only.** A members file that carries anything else (content,
+  media, schema, code, site data, users or user groups) is invalid, and `members import`
+  refuses it before anything is written. A site import refuses a members file.
+- **Passwords only when asked.** Password hashes are written only with `--with-passwords`.
+  Without it a member arrives with no password and signs in through a provider or resets
+  it; a member here who already has one keeps it. This differs from `site export
+  --with-members`, which always carries them.
+- **Applied by one command.** `crombolo members import <file>` is the only thing that reads
+  it. No site import, site apply, extension install or change ever does.
+- **The rules people already follow** (`content-transfer.md`, "People") are kept: the same
+  key is the same person; a different key whose e-mail or username is taken here is a
+  conflict to answer; a group is matched by key, then by name; a password set here is kept.
+  Keys are kept, so a page's member picker still points at its member.
+- **A check before anything is written.** With no mode the command says what it would add,
+  change and leave, and changes nothing. A member whose type this site lacks is refused.
+- **Narrowing.** `--group <name>` (repeatable) carries those groups, their members, and
+  each member's memberships of those groups only. At the destination a member already
+  there keeps the other groups they are in.
+- **Anonymised.** `--anonymise` replaces each member's e-mail, username and name with
+  made-up ones, stable per member; carries no provider sign-in links; clears the values of
+  properties the member type marks `sensitive`; and is refused with `--with-passwords`.
+  Keys, groups and memberships are kept, so member pickers and page access still work.
+- **Where members are held elsewhere** (story 444) both commands refuse and name the site
+  that holds them: the file is written and applied there.
+- **On a site locked for content** (story 388) both commands work: members are not content.
+- **Its own runs.** `crombolo members runs` lists members imports (id, when, file, how
+  many people, who ran it, status), and `crombolo members revert <run>` undoes one. They are
+  not listed by `site runs`, and `site revert` refuses one.
+- **Undone as people are today:** the members and groups the import created are removed,
+  members first. Those it changed keep the file's details, reported as `person-kept`: people
+  have no history, and a snapshot would keep credentials in the run.
+- **For a host program:** export and import are functions of the host entry, as the site
+  commands are.
+- **A documented format,** so a tool that migrates members from another system can write the
+  file. Password hashes are accepted in the forms an import accepts today.
+
+## Decided (review, 2026-12-02)
+
+- **Revert** keeps today's rule: what the run created is removed, what it changed is kept
+  and reported. No snapshot of people, so no credentials in the run history.
+- **`--with-passwords`**, opt-in, rather than `--with-sign-ins`, which reads as the provider
+  sign-in links the file always carries. The file is sealed with or without it.
+- **The site file's format**, and a members file holding anything but members and their
+  groups is invalid.
+- **`members runs` and `members revert`**, apart from the site's runs.
+- **`--group`** carries only the chosen groups' memberships.
+- **`--anonymise`** replaces e-mail, username and name, drops sign-in links and passwords,
+  and clears `sensitive` values.
+
+## Open points
+
+- **Users have no file.** Left to story 478, which takes `--with-users` away and must decide
+  it before it is built.
+- **Who may run it over HTTP.** If a route is added later, it needs a permission of its own,
+  beyond Members: it can set credentials.
+
+## Acceptance criteria
+
+- [ ] `members export` writes a sealed file of member groups and members, with password
+      hashes only under `--with-passwords`, and refuses without a passphrase.
+- [ ] A members file carrying anything else is refused by `members import`, and a site
+      import refuses a members file.
+- [ ] `--group` carries only those groups' memberships; `--anonymise` replaces e-mail,
+      username and name, drops sign-in links, clears `sensitive` values, and is refused
+      with `--with-passwords`.
+- [ ] `members import` with no mode reports and changes nothing; applied, the members, their
+      groups, their memberships and their provider sign-ins are on the site under the same
+      keys, and a member with a carried sign-in can sign in.
+- [ ] Applying the same file twice changes nothing the second time.
+- [ ] A conflict by e-mail or username is reported by key and answered as today.
+- [ ] A site whose members are held by another refuses both commands, naming that site.
+- [ ] A site locked for content accepts both.
+- [ ] `members runs` lists members imports and `site runs` does not; `members revert`
+      removes what the import created and reports what it kept.
+- [ ] Each command writes an audit entry that counts people and names nobody.
+- [ ] The format is documented; `content-transfer.md`, the CLI reference and the release
+      notes are updated.
+- [ ] Tests on both dialects.

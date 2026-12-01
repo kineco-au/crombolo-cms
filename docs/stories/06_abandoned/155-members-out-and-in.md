@@ -1,5 +1,11 @@
 # 155 — Members out and in
 
+**Abandoned (2026-12-02):** superseded by 477, *Members move in a file of their own*, which
+moves members between sites with their groups and, when asked, their sign-ins, and by 478,
+which takes members and users out of the site file. Not carried over: the CSV for other
+systems, and the two privacy commands (`members show --out` for a subject access request,
+`members erase`). Each is a story of its own if still wanted.
+
 **Epic:** P — The command line · **Priority:** could · **Size:** M
 **Depends on:** —
 

@@ -140,6 +140,7 @@ requests, only server-side and build-time front ends can call it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `100` | Clone an environment, anonymised | should | L | ready | 108 |
+| `478` | A site file carries no members or users | should | L | backlog | 104, 105, 477 |
 
 ### Epic L — Routing
 
@@ -184,7 +185,8 @@ cannot, what is left out and why, and how the rest splits into stories.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `154` | Redirects as data | could | S | ready | — |
-| `155` | Members out and in | could | M | ready | — |
+| `155` | Members out and in | could | M | abandoned | superseded by 477, 478 |
+| `477` | Members move in a file of their own | should | L | ready | 104, 388, 432, 444 |
 
 ### Epic Q — A site from the command line
 
