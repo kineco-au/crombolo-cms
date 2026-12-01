@@ -217,6 +217,11 @@ Effective variance is the **intersection** — a property varies by culture only
 its type does. This gates whether `property_data.language_id`/`segment` are
 populated and whether the culture-variation rows exist.
 
+**A type items are made of is not deleted.** A page, media item or member of it,
+in Shared, a workspace or the recycle bin, keeps it: the delete answers 409 `InUse`.
+A sync can retire it deliberately instead, keeping them
+([schema-as-code](schema-as-code.md), "Removal is retirement").
+
 ## Users, permissions, members
 
 Permissions come in three layers:

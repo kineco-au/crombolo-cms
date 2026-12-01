@@ -111,14 +111,15 @@ describe(`a template's key (${dialectUnderTest}, story 465)`, () => {
     expect(kept.map((r) => r.key)).not.toContain(was)
   })
 
-  test('deleted, none of its keys find it', async () => {
+  test('deleted, none of its keys find it, though it keeps them for its history (story 474)', async () => {
     const h = await site()
     const asked = crypto.randomUUID()
     await h.post(`${V1}/template`, { id: asked, name: 'Home', alias: 'home' })
     expect((await h.del(`${V1}/template/${templateKeyFor('home')}`)).status).toBe(200)
     expect((await h.call(`${V1}/template/${asked}`)).status).toBe(404)
+    expect((await h.call(`${V1}/template/${templateKeyFor('home')}`)).status).toBe(404)
     const kept = await h.server.db.q.selectFrom('template_key').select('key').execute()
-    expect(kept.map((r) => r.key)).not.toContain(asked)
+    expect(kept.map((r) => r.key)).toContain(asked)
   })
 })
 

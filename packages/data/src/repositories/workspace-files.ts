@@ -156,15 +156,16 @@ export class WorkspaceFileRepository {
         .execute()
   }
 
-  /** Whether an open workspace has changed the file at `path` (story 376). */
-  async changedInOpenWorkspace(path: string): Promise<boolean> {
-    const rows = await this.#db.q
+  /** Whether an open workspace, other than `except`, has changed the file at `path` (story 376). */
+  async changedInOpenWorkspace(path: string, except?: number): Promise<boolean> {
+    let query = this.#db.q
       .selectFrom('workspace_file as f')
       .innerJoin('workspace as w', 'w.id', 'f.workspace_id')
       .select(['f.base_hash', 'f.hash'])
       .where('f.path', '=', path)
       .where('w.state', '=', 'open')
-      .execute()
+    if (except !== undefined) query = query.where('w.id', '!=', except)
+    const rows = await query.execute()
     return rows.some((row) => (row.base_hash ?? null) !== (row.hash ?? null))
   }
 

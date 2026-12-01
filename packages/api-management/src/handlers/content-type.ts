@@ -550,6 +550,16 @@ export function registerContentTypeHandlers(
     const force = ctx.url.searchParams.get('force') === 'true' && ctx.principal?.isAdmin === true
     const removed = await port.remove(ctx.params.id as string, { force, by: ctx.principal?.id })
     if (removed === 'in-workspace') return inWorkspace(noun)
+    if (removed === 'in-use')
+      return problemResponse(
+        problemDetails({
+          title: `This ${noun} is in use`,
+          status: 409,
+          detail:
+            'Items are made of it, here, in a workspace or in the recycle bin. Delete them, or give them another type, first.',
+          operationStatus: 'InUse',
+        }),
+      )
     if (!removed) return problemResponse(notFound(`The ${noun} could not be found`))
     ctx.notifications.push({
       message: `${title} deleted`,

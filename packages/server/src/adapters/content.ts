@@ -395,6 +395,8 @@ export function createContentTypePort(
           ))
         )
           return 'in-workspace' as const
+        // Items made of it, anywhere, keep it: a delete never takes them with it.
+        if (!workspace && before && (await repo.contentCount(key)) > 0) return 'in-use' as const
         const fileBefore = workspace ? undefined : await typeFile(db, kind, key)
         const removed = await repo.delete(key)
         if (removed && before) await files?.remove(before.alias)
@@ -928,7 +930,10 @@ export function createTemplatePort(db: Db, files: ComponentFileStore): TemplateP
             : fromBackofficeTemplate(model.content, model.name, model.alias),
       })
     },
-    remove: (key) => repo.delete(key),
+    async remove(key) {
+      const usedBy = await repo.usedBy(key)
+      return usedBy.length > 0 ? { usedBy } : repo.delete(key)
+    },
     scaffold: scaffoldTemplate,
 
     async root(paging) {

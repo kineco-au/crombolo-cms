@@ -196,6 +196,8 @@ describe('the commands, on a site with page types and a block list', () => {
     const placed = cli('content', 'new', '/Home/Aside', '--type', 'note')
     expect(placed.code).toBe(refused)
     expect(placed.out).toContain('--allow-child note')
+    // The rule every page made or moved meets, said as the API says it.
+    expect(placed.out).toContain(`isn't allowed under "Home"`)
     const bad = cli('content', 'new', '/Home/Gone', '--type', 'page', '--set', 'related=/Nowhere')
     expect(bad.code).toBe(refused)
     expect(bad.out).toContain('"/Nowhere" is not a page')

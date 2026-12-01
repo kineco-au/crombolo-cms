@@ -35,7 +35,8 @@ afterEach(async () => {
       ?.db.close()
       .catch(() => {})
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
-})
+  // Closing each test's sites outlasts the default under a full run's load.
+}, 30_000)
 
 const PAGE_TOML = `[content-type]
 alias = "page"
@@ -224,7 +225,13 @@ async function site(options: { styles?: string } = {}) {
   const changes = async () =>
     (
       (await (await remote('changes')).json()) as {
-        items: Array<{ id: string; key: string; kind: string; name: string | null }>
+        items: Array<{
+          id: string
+          key: string
+          kind: string
+          name: string | null
+          status?: string
+        }>
       }
     ).items
   /** A change taken from this site as its bundle's bytes. */
@@ -361,6 +368,109 @@ describe(`a change moved between sites (${dialectUnderTest})`, () => {
 
     const again = await target.put(made.bundle)
     expect(((await again.json()) as { skipped: string[] }).skipped).toEqual([made.key])
+  }, 20_000)
+
+  test('a change reverted where it was applied is not held, and staged again applies again', async () => {
+    const made = await madeThere((s, w) => s.edit(HOME, { title: 'Spring sale' }, w))
+    const target = await site()
+    expect((await target.put(made.bundle)).status).toBe(200)
+    const applied = (await target.changes()).find((c) => c.key === made.key)
+    expect(applied).toBeDefined()
+    const reverted = await target.send(
+      'POST',
+      `${BACKOFFICE}/crombolo/api/changes/${applied?.id}/revert`,
+      {},
+    )
+    expect(reverted.status, await reverted.clone().text()).toBe(200)
+    expect(await target.fieldValue(HOME, 'title')).toBe('Welcome')
+    expect(await target.held([made.key])).toEqual([])
+
+    const staged = await target.put(made.bundle, '?stage=true')
+    expect(staged.status, await staged.clone().text()).toBe(200)
+    const body = (await staged.json()) as { workspace?: string; skipped: string[] }
+    expect(body.skipped).toEqual([])
+    await target.merge(body.workspace as string)
+    expect(await target.fieldValue(HOME, 'title')).toBe('Spring sale')
+  }, 20_000)
+
+  test('a change applied, reverted and applied again three times is held as the latest left it', async () => {
+    const made = await madeThere((s, w) => s.edit(HOME, { title: 'Spring sale' }, w))
+    const target = await site()
+    const revert = async () => {
+      const applied = (await target.changes()).find(
+        (c) => c.key === made.key && c.status === 'applied',
+      )
+      const reverted = await target.send(
+        'POST',
+        `${BACKOFFICE}/crombolo/api/changes/${applied?.id}/revert`,
+        {},
+      )
+      expect(reverted.status, await reverted.clone().text()).toBe(200)
+      expect(await target.held([made.key])).toEqual([])
+    }
+    const apply = async () => {
+      const staged = await target.put(made.bundle, '?stage=true')
+      const body = (await staged.json()) as { workspace?: string; skipped: string[] }
+      expect(body.skipped).toEqual([])
+      await target.merge(body.workspace as string)
+      expect(await target.fieldValue(HOME, 'title')).toBe('Spring sale')
+      expect(await target.held([made.key])).toEqual([made.key])
+    }
+    await apply()
+    await revert()
+    await apply()
+    await revert()
+    await apply()
+    const again = await target.put(made.bundle)
+    expect(((await again.json()) as { skipped: string[] }).skipped).toEqual([made.key])
+  }, 30_000)
+
+  test('a change whose revert is reverted is held again, so staged again it is skipped', async () => {
+    const made = await madeThere((s, w) => s.edit(HOME, { title: 'Spring sale' }, w))
+    const target = await site()
+    expect((await target.put(made.bundle)).status).toBe(200)
+    const applied = (await target.changes()).find((c) => c.key === made.key)
+    const reverted = await target.send(
+      'POST',
+      `${BACKOFFICE}/crombolo/api/changes/${applied?.id}/revert`,
+      {},
+    )
+    expect(reverted.status, await reverted.clone().text()).toBe(200)
+    const { revertId } = (await reverted.json()) as { revertId: string }
+    expect(await target.held([made.key])).toEqual([])
+
+    const undone = await target.send(
+      'POST',
+      `${BACKOFFICE}/crombolo/api/changes/${revertId}/revert`,
+      {},
+    )
+    expect(undone.status, await undone.clone().text()).toBe(200)
+    expect(await target.fieldValue(HOME, 'title')).toBe('Spring sale')
+    expect(await target.held([made.key])).toEqual([made.key])
+    expect((await target.changes()).find((c) => c.id === applied?.id)?.status).toBe('applied')
+
+    const again = await target.put(made.bundle, '?stage=true')
+    expect(((await again.json()) as { skipped: string[] }).skipped).toEqual([made.key])
+  }, 30_000)
+
+  test('a change made here and reverted is still held, so it does not come back', async () => {
+    const source = await site()
+    const workspace = await source.opened('Spring sale')
+    await source.edit(HOME, { title: 'Spring sale' }, workspace.key)
+    await source.merge(workspace.key)
+    const made = (await source.changes())[0] as { id: string; key: string }
+    const bundle = await source.take(`changes/${made.id}/bundle`)
+    const reverted = await source.send(
+      'POST',
+      `${BACKOFFICE}/crombolo/api/changes/${made.id}/revert`,
+      {},
+    )
+    expect(reverted.status, await reverted.clone().text()).toBe(200)
+    expect(await source.held([made.key])).toEqual([made.key])
+    const again = await source.put(bundle, '?stage=true')
+    expect(((await again.json()) as { skipped: string[] }).skipped).toEqual([made.key])
+    expect(await source.fieldValue(HOME, 'title')).toBe('Welcome')
+    await source.close()
   }, 20_000)
 
   test('a language, a dictionary item and a blueprint made in a workspace travel with its change', async () => {

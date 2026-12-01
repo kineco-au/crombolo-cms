@@ -109,7 +109,10 @@ export class ChangeRepository {
     return hash
   }
 
-  /** Starts a change; its id is its key, which travels with it. */
+  /**
+   * Starts a change; its id is its key, which travels with it. A key an earlier run
+   * has already, as a change applied again since reverted, gets a run of its own.
+   */
   async begin(change: {
     kind: Exclude<ChangeSource, 'bundle' | 'replace'>
     name: string | null
@@ -119,7 +122,13 @@ export class ChangeRepository {
     revertsId?: string | null
     key?: string
   }): Promise<string> {
-    const id = normaliseUuid(change.key ?? crypto.randomUUID())
+    const key = normaliseUuid(change.key ?? crypto.randomUUID())
+    const taken = await this.#db.q
+      .selectFrom('content_transfer_run')
+      .select('id')
+      .where('id', '=', key)
+      .execute()
+    const id = taken.length > 0 ? normaliseUuid(crypto.randomUUID()) : key
     const state = await currentSchemaState(this.#db)
     const now = DbDate.toDb(new Date())
     await this.#db.q
@@ -138,7 +147,7 @@ export class ChangeRepository {
         status: 'applied',
         change_kind: change.kind,
         name: change.name,
-        change_key: id,
+        change_key: key,
         made_by: change.madeBy,
         workspace_key: change.workspaceKey ?? null,
       })
@@ -148,6 +157,11 @@ export class ChangeRepository {
 
   /** Records a change brought from another site as applied here, in run `runId` (story 383). */
   async applied(change: { key: string; name: string | null }, runId: string): Promise<void> {
+    // Applied again since reverted: the latest run is the one it stands on.
+    await this.#db.q
+      .deleteFrom('applied_change')
+      .where('change_key', '=', normaliseUuid(change.key))
+      .execute()
     await this.#db.q
       .insertInto('applied_change')
       .values({
@@ -159,15 +173,20 @@ export class ChangeRepository {
       .execute()
   }
 
-  /** Which of these changes this site holds: applied from elsewhere, or made here. */
+  /**
+   * Which of these changes this site holds: applied from elsewhere and not since
+   * reverted, or made here.
+   */
   async held(keys: readonly string[]): Promise<Set<string>> {
     const wanted = keys.map(normaliseUuid)
     if (wanted.length === 0) return new Set()
     const applied = await this.#db.q
-      .selectFrom('applied_change')
-      .select('change_key')
-      .where('change_key', 'in', wanted)
+      .selectFrom('applied_change as a')
+      .leftJoin('content_transfer_run as r', 'r.id', 'a.run_id')
+      .select(['a.change_key', 'r.status'])
+      .where('a.change_key', 'in', wanted)
       .execute()
+    const fromElsewhere = new Set(applied.map((r) => String(r.change_key)))
     // Made here, even since reverted: a change that was reverted does not come back by another route.
     const made = await this.#db.q
       .selectFrom('content_transfer_run')
@@ -175,8 +194,8 @@ export class ChangeRepository {
       .where('change_key', 'in', wanted)
       .execute()
     return new Set([
-      ...applied.map((r) => String(r.change_key)),
-      ...made.map((r) => String(r.change_key)),
+      ...applied.filter((r) => r.status !== 'reverted').map((r) => String(r.change_key)),
+      ...made.map((r) => String(r.change_key)).filter((k) => !fromElsewhere.has(k)),
     ])
   }
 

@@ -22,17 +22,29 @@ came from, and sending it back must not apply it there.
 
 ## Acceptance criteria
 
-- [ ] **`held()`** holds a change applied from elsewhere only while the run that applied it
+- [x] **`held()`** holds a change applied from elsewhere only while the run that applied it
       is not reverted; a change made here is held even once reverted.
-- [ ] **Applying again** records the change against its latest run, and a run whose key is
+- [x] **Applying again** records the change against its latest run, and a run whose key is
       taken gets an id of its own, keeping the change's key: applied, reverted and applied
       again any number of times, the latest wins.
-- [ ] **Tests:** reverted then staged again applies again; three rounds of apply and revert;
+- [x] **Tests:** reverted then staged again applies again; three rounds of apply and revert;
       a change made here, reverted and staged back, is still skipped.
-- [ ] `docs/changes.md` says when a reverted change is held.
+- [x] `docs/changes.md` says when a reverted change is held.
 
-## Open
+## Decided (2026-12-01)
 
-- A revert that is itself reverted leaves the first run marked `reverted`, so the change
-  reads as not held though its content is back. Staging it again would conflict with itself
-  rather than skip.
+- **A revert that is itself reverted** puts the run it reverted back to `applied`, so the
+  change is held again and staged again it is skipped, rather than conflicting with itself.
+
+## Built
+
+- **`ChangeRepository.held()`** holds a change applied from elsewhere only while its run is
+  not reverted; one made here stays held once reverted.
+- **`begin()`** gives a run whose change key is taken an id of its own, keeping the key;
+  **`applied()`** points `applied_change` at the latest run.
+- **Reverting a revert** (`changes-api.ts`) sets the reverted run back to `applied`.
+- **Tests** (`change-transfer.test.ts`): reverted then staged again applies again; three
+  rounds of apply and revert; a change made here, reverted and staged back, is skipped; a
+  revert reverted is held again and skipped. The file's `afterEach` takes 30s, as closing
+  its sites outlasted 10s under a full Postgres run.
+- **Docs:** `docs/changes.md`.

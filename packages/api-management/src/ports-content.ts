@@ -195,9 +195,13 @@ export interface ContentTypePort extends TreePort {
   ): Promise<{ ok: true } | PortFailure>
   /**
    * 'in-workspace' when an open workspace has changed it (story 376): refused,
-   * unless `force`, which only an administrator may ask.
+   * unless `force`, which only an administrator may ask. 'in-use' while items
+   * are made of it, in Shared, a workspace or the recycle bin: refused always.
    */
-  remove(key: string, options?: { force?: boolean; by?: string }): Promise<boolean | 'in-workspace'>
+  remove(
+    key: string,
+    options?: { force?: boolean; by?: string },
+  ): Promise<boolean | 'in-workspace' | 'in-use'>
   /** The type as Umbraco's `.udt` XML, or undefined when it is not there. */
   exportUdt(key: string): Promise<string | undefined>
   /**
@@ -287,7 +291,8 @@ export interface TemplatePort extends TreePort {
   byKey(key: string): Promise<ComponentModel | undefined>
   /** Saves it, answering it as saved: its key is the one derived from its alias (story 465). */
   save(model: ComponentModel, principal: Principal): Promise<ComponentModel>
-  remove(key: string): Promise<boolean>
+  /** `usedBy`, refused: the pages that use it, as their draft, as published or in a workspace. */
+  remove(key: string): Promise<boolean | { usedBy: string[] }>
   /** A starter view for a new template, as Umbraco scaffolds one. */
   scaffold(name: string, alias: string): string
   search(query: string, paging: SkipTake): Promise<Page<ComponentModel>>

@@ -306,12 +306,16 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       const planned = await workspaceSchema.plan(workspaceId, tx)
       return {
         conflicts: [
-          ...planned.conflicts.map(
-            (c) =>
-              `The ${c.definition ? 'definition' : 'file'} ${c.path} was changed in both the workspace and Shared.`,
+          ...planned.conflicts.map((c) =>
+            c.otherType
+              ? `The definition ${c.path} is a type Shared also made, under the same alias. Update the workspace from Shared to join them, then merge.`
+              : `The ${c.definition ? 'definition' : 'file'} ${c.path} was changed in both the workspace and Shared.`,
           ),
           // Story 377: a component that would not work with Shared's, saying where.
           ...planned.problems.map((p) => `A component would break: ${p}`),
+          ...planned.refusals.map(
+            (r) => `Shared's definitions would not take the workspace's: ${r}`,
+          ),
         ],
         // Story 382: what loses data, removes or renames, each accepted by name or kind.
         findings: planned.items

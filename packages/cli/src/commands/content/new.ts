@@ -1,5 +1,5 @@
 import { normaliseUuid, ObjectTypes } from '@crombolo/core'
-import { NodeRepository } from '@crombolo/data'
+import { ContentTypeRepository, NodeRepository } from '@crombolo/data'
 import { seedKey, segmentOf } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
@@ -109,21 +109,15 @@ export default class ContentNew extends BaseCommand {
       }
       const start = blueprint ? await port.byKey(blueprint.key) : undefined
       const parent = parts.length > 0 ? await findPage(site, `/${parts.join('/')}`) : null
-      const allowed = parent
-        ? parent.type.allowedContentTypes.some(
-            (a) => normaliseUuid(a.contentTypeKey) === normaliseUuid(type.key),
-          )
-        : type.allowedAsRoot
-      if (!allowed)
-        throw new CliError(
-          'refused',
-          parent
-            ? `Nothing was made: "${type.name}" is not allowed under "${parent.type.name}".`
-            : `Nothing was made: "${type.name}" is not allowed at the top level.`,
-          {
-            hint: `\`crombolo types update ${parent ? parent.type.alias : type.alias} ${parent ? `--allow-child ${type.alias}` : '--at-root'}\` allows it.`,
-          },
-        )
+      // The rule every page made or moved meets, wherever from.
+      const misplaced = await new ContentTypeRepository(site.db).placementRefusal(
+        type.key,
+        parent ? parent.doc.key : null,
+      )
+      if (misplaced)
+        throw new CliError('refused', `Nothing was made: ${misplaced}`, {
+          hint: `\`crombolo types update ${parent ? parent.type.alias : type.alias} ${parent ? `--allow-child ${type.alias}` : '--at-root'}\` allows it.`,
+        })
       const nodes = new NodeRepository(site.db)
       const parentId = parent ? (await nodes.byKey(parent.doc.key))?.id : -1
       const taken =

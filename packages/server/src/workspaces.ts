@@ -58,7 +58,7 @@ import {
 } from './workspace-checks.ts'
 import { OWN_WORKSPACE, WORKSPACE_HEADER, workspaceHeaderOf } from './workspace-header.ts'
 import { workspaceMarks } from './workspace-marks.ts'
-import type { WorkspaceSchema } from './workspace-schema.ts'
+import { FileMergeRefused, type WorkspaceSchema } from './workspace-schema.ts'
 
 export { WORKSPACE_HEADER, workspaceHeaderOf }
 
@@ -953,16 +953,23 @@ export function createWorkspacesApi(
     // Story 383: the changes from other sites it holds are applied by it, each recorded once.
     const staged = chosen.flatMap((one) => one.stagedChanges ?? [])
     const appliedChanges = appliedWith(staged)
-    const outcome = await merging.run(chosen, principal, {
-      accepted,
-      rehearse: asked.rehearse === true,
-      ...(await userIdOf(db, principal)),
-      ...(appliedChanges.length > 0 ? { appliedChanges } : {}),
-      // Story 458: a staged workspace opened to work in merges as a change of its own.
-      ...(staged.length === 1 && chosen.length === 1 && chosen[0]?.stagedReadOnly
-        ? { changeKey: staged[0]?.key }
-        : {}),
-    })
+    const outcome = await merging
+      .run(chosen, principal, {
+        accepted,
+        rehearse: asked.rehearse === true,
+        ...(await userIdOf(db, principal)),
+        ...(appliedChanges.length > 0 ? { appliedChanges } : {}),
+        // Story 458: a staged workspace opened to work in merges as a change of its own.
+        ...(staged.length === 1 && chosen.length === 1 && chosen[0]?.stagedReadOnly
+          ? { changeKey: staged[0]?.key }
+          : {}),
+      })
+      .catch(async (error: unknown) => {
+        // Shared's definitions refused the merged ones as it ran: nothing was written.
+        if (!(error instanceof FileMergeRefused)) throw error
+        const plan = await merging.preview(chosen[0] as Workspace)
+        return { ok: false as const, blockers: [error.message], plan }
+      })
     if (!outcome.ok)
       return json(
         {
@@ -1472,7 +1479,7 @@ export function createWorkspacesApi(
               ...(c.path.startsWith('site/') ? { takesEffect: 'at merge' } : {}),
             })),
           conflicts: planned.conflicts,
-          problems: planned.problems,
+          problems: [...planned.problems, ...planned.refusals],
         })
       }
       // Story 377: a file the site reads only as it starts, carried to the merge.
@@ -1668,7 +1675,7 @@ export function createWorkspacesApi(
                         lastChange: last.files.get(c.path) ?? null,
                       }))
                     : files.conflicts,
-                  problems: files.problems,
+                  problems: [...files.problems, ...files.refusals],
                   class: files.change,
                   // Story 382: each item, its class, and whether it must be accepted.
                   items: files.items,

@@ -135,6 +135,7 @@ export function createChangesApi(
           befores,
           conflicts: [],
           problems: [],
+          refusals: [],
           change: 'breaking',
           items: [],
         }),
@@ -150,6 +151,9 @@ export function createChangesApi(
           after: item.before,
         })
     }
+
+    // A revert put back: the change it reverted stands again (story 472).
+    if (change.revertsId) await changes.setStatus(change.revertsId, 'applied')
 
     let reopened: string | undefined
     if (toWorkspace) reopened = await reopen(change.name ?? 'A change', items, pages, principal)

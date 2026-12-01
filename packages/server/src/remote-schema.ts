@@ -51,6 +51,7 @@ export function schemaEditOf(asked: unknown): SchemaEdit | undefined {
     edits,
     ...(base ? { base } : {}),
     retire: asked.retire === true,
+    force: asked.force === true,
     dryRun: asked.dryRun === true,
   }
 }
@@ -107,11 +108,13 @@ export function createSchemaRoutes(options: SchemaRouteOptions) {
         return problem(400, {
           code: 'bad-request',
           title: 'That is not a schema edit',
-          detail: 'Send { edits: { <path>: <text> | null }, base?, retire?, dryRun? }.',
+          detail: 'Send { edits: { <path>: <text> | null }, base?, retire?, force?, dryRun? }.',
         })
-      const outcome = await options
-        .transfer()
-        .edit({ id: principal.id, name: principal.name, ipAddress: null }, asked)
+      const outcome = await options.transfer().edit(
+        { id: principal.id, name: principal.name, ipAddress: null },
+        // Only an administrator removes what an open workspace changed (story 376).
+        { ...asked, force: asked.force === true && principal.isAdmin === true },
+      )
       if (outcome.ok) {
         const { ok: _, ...result } = outcome
         return Response.json(result)

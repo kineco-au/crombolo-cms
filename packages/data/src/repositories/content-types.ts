@@ -401,10 +401,26 @@ export class ContentTypeRepository {
     options: SaveContentTypeOptions,
   ): Promise<ContentTypeAggregate> {
     return this.#db.transaction(async (tx) => {
+      const held = await this.#yieldAlias(tx, aggregate)
       const stored = await this.#asStored(tx, aggregate)
       await this.#copies(tx).save(stored, options)
       const node = await new NodeRepository(tx).byKey(stored.key)
       if (!node) throw new Error(`The copy of "${aggregate.alias}" was not saved.`)
+      // Values the yielded type held on properties Shared's has not: on the copy's, which has them.
+      for (const [alias, rows] of held) {
+        const property = await tx.q
+          .selectFrom('property_type')
+          .select('id')
+          .where('content_type_id', '=', node.id)
+          .where('alias', '=', alias)
+          .executeTakeFirst()
+        if (!property) continue
+        for (const { id: _id, ...row } of rows)
+          await tx.q
+            .insertInto('property_value')
+            .values({ ...row, property_type_id: Number(property.id) } as never)
+            .execute()
+      }
       await tx.q
         .updateTable('content_type')
         .set({ origin_key: normaliseUuid(aggregate.key) })
@@ -426,6 +442,70 @@ export class ContentTypeRepository {
         .#within(tx)
         .byKey(aggregate.key)) as ContentTypeAggregate
     })
+  }
+
+  /**
+   * A type the workspace made, whose alias its definitions now give Shared's type of
+   * another key (the same type made in two workspaces, the other merged first): its
+   * pages take Shared's, with the values of each property Shared's has too, and it goes.
+   * The values of the rest are handed back by alias, for the copy being saved to take.
+   */
+  async #yieldAlias(
+    tx: Db,
+    aggregate: ContentTypeAggregate,
+  ): Promise<Map<string, Array<Record<string, unknown>>>> {
+    const held = new Map<string, Array<Record<string, unknown>>>()
+    const workspace = this.#workspace as WorkspaceScope
+    const shared = await new NodeRepository(tx).byKey(aggregate.key)
+    if (!shared || shared.objectType !== CONTENT_TYPE_OBJECT_TYPES[this.#kind].item) return held
+    const own = await tx.q
+      .selectFrom('content_type as ct')
+      .innerJoin('node as n', 'n.id', 'ct.node_id')
+      .select(['ct.node_id', 'n.unique_id', 'ct.origin_key'])
+      .where('ct.workspace_id', '=', workspace.id)
+      .where('ct.alias', '=', aggregate.alias)
+      .where('ct.origin_key', '!=', normaliseUuid(aggregate.key))
+      .execute()
+    for (const row of own) {
+      const nodeId = Number(row.node_id)
+      // Only a type of its own: a copy of one of Shared's stands for that type.
+      if (row.origin_key && (await this.#shared(tx).byKey(String(row.origin_key)))) continue
+      const theirs = await tx.q
+        .selectFrom('property_type')
+        .select(['id', 'alias'])
+        .where('content_type_id', '=', shared.id)
+        .where('retired_at', 'is', null)
+        .execute()
+      for (const p of await tx.q
+        .selectFrom('property_type')
+        .select(['id', 'alias'])
+        .where('content_type_id', '=', nodeId)
+        .execute()) {
+        const same = theirs.find((t) => t.alias === p.alias)
+        if (same)
+          await tx.q
+            .updateTable('property_value')
+            .set({ property_type_id: Number(same.id) })
+            .where('property_type_id', '=', Number(p.id))
+            .execute()
+        else if (aggregate.properties.some((q) => q.alias === p.alias))
+          held.set(
+            String(p.alias),
+            (await tx.q
+              .selectFrom('property_value')
+              .selectAll()
+              .where('property_type_id', '=', Number(p.id))
+              .execute()) as Array<Record<string, unknown>>,
+          )
+      }
+      await tx.q
+        .updateTable('content')
+        .set({ content_type_id: shared.id })
+        .where('content_type_id', '=', nodeId)
+        .execute()
+      await this.#copies(tx).delete(String(row.unique_id))
+    }
+    return held
   }
 
   #within(db: Db): ContentTypeRepository {

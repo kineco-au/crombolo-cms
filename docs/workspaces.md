@@ -140,13 +140,31 @@ wrote it.
   the site's (`WORKSPACE_SHARED_SCHEMA_READS`). A guard test holds every type and
   data-type operation to one of the three.
 - **Merging** merges each changed file three ways (its text at open, the workspace's,
-  Shared's now) by line (`node-diff3`). Changes that don't overlap merge; a file with an
-  overlap is a conflict that refuses the merge, naming the file. The merged files are
-  synced into Shared on the merge's own transaction, under the schema lock, the version
-  moved by the greatest class, before the workspace's pages are written; then written
-  into `schema/`, and put back if the merge is undone. A page made of a type made in the
-  workspace moves onto Shared's type of that key.
-- **Update from Shared** (`POST /{key}/update`) is the same merge the other way: each file
+  Shared's now) by line (`node-diff3`). Changes that don't overlap merge. A type's file
+  whose lines overlap is then merged as a type (`type-file-merge.ts`, story 474): Shared's
+  is the base, and what the workspace has that Shared lacks is laid over it, so two
+  workspaces that each added a property both keep theirs. A property only one side
+  changed takes the change, and one only one side removed goes; allowed children,
+  compositions and templates are joined; a setting both changed (a name, an icon, the
+  default template) is Shared's. What is left is a conflict that refuses the merge,
+  naming the file: a property both changed differently, or removed on one side and
+  changed on the other. The merged files are synced into Shared on the merge's own
+  transaction, under the schema lock, the version moved by the greatest class, before the
+  workspace's pages are written; then written into `schema/`, and put back if the merge is
+  undone. A page made of a type made in the workspace moves onto Shared's type of that key.
+- **The merged definitions are checked before anything is written,** as a sync checks
+  them, so a rehearsal names the same: each problem Shared's definitions would refuse
+  (a type allowing one Shared removed, say) refuses the merge, 409, naming the file and
+  what is wrong. So does a type the workspace removes while pages, media or members are
+  made of it, naming them, and a definition it removes that another open workspace
+  changed, naming no workspace: as a Shared delete of it is refused.
+- **The same type made in two workspaces** (one alias, two keys) refuses the second
+  merge, naming the file and asking for an update from Shared. Updating joins the two
+  as a type merge does, on Shared's key: the workspace's own type gives way, its pages
+  move onto Shared's with every value they had, its properties Shared's lacks added to
+  it, so the merge after it carries them to Shared as an addition.
+- **Update from Shared** (`POST /{key}/update`) is the same merge the other way, a type's
+  file merged as a type likewise: each file
   Shared changed since the workspace's base is merged into the workspace's, which takes
   Shared's as its new base; where the two overlap, the workspace keeps its own and the
   file stays a conflict. A conflict is answered with `POST /{key}/files/resolve { path,
@@ -155,7 +173,12 @@ wrote it.
 - **A Shared delete of a type or data type an open workspace changed** is refused, 409,
   naming no workspace; an administrator may force it (`?force=true`), and the
   workspace's merge then finds the file changed on its side and removed on Shared's: a
-  conflict to answer.
+  conflict to answer. Removing its file from the command line (`schema/edits`) is
+  refused the same way (`in-workspace`), and forced the same way (`force`, an
+  administrator's); another workspace's merge removing it is refused until the work
+  changing it is merged or discarded.
+- **A type that pages, media or members are made of is never deleted,** wherever they
+  are: in Shared, in a workspace or in the recycle bin. The delete answers 409 `InUse`.
 - **Discarding or merging** removes the workspace's copies, its file list, and every
   kept text no list names.
 
@@ -514,9 +537,21 @@ tree's lock:
   deleted, and (story 382) each page the workspace deletes (`page-deleted`) and each
   change to its files that loses data, removes or renames, listed in the preview's
   `files.items` with its class and the pages a lossy one touches
-  ([schema-as-code](schema-as-code.md)). A pending change Shared moved past (a move of a page moved since, a delete
+  ([schema-as-code](schema-as-code.md)). A value the workspace gave a property Shared has
+  removed since is a finding too (`value-on-removed-property`): accepted, the value is
+  kept on the retired property, and comes back if the property is restored. A workspace
+  that changed that property's own definition meets a conflict on the type's file
+  instead. A pending change Shared moved past (a move of a page moved since, a delete
   of one changed since, a page left `orphaned`) cannot go as it is; move it again in
   the workspace or drop it.
+- **What Shared's definitions no longer allow is named, and nothing merges.** A page
+  made under one Shared moved to the recycle bin is a finding that cannot be accepted
+  (`parent-in-bin`, `blocking`): move it in the workspace first. As each page is written,
+  against Shared's definitions as the merge's files leave them, a page made or moved
+  where its parent's type does not allow it (or at the top level, where its type is not
+  allowed there) and a block whose element type its property no longer offers (story
+  456's rules, for the values the workspace changed) are named, and the merge is undone,
+  rehearsed or not.
 - **It needs `Crombolo.Workspace.Merge`,** which an administrator holds, and each
   change's own verbs at its place: Update or Create, Publish, Unpublish, Move (and
   Create where it goes), Sort or Delete, with the person's start nodes and languages,

@@ -222,6 +222,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `459` | An extension owns a root of the site, and runs on every node | should | XL | done | 311, 312, 321, 326, 328, 380 |
 | `467` | An installed extension's root placed from the command line | should | S | done | 459 |
 | `468` | The release before runs on a database an upgrade only added to | should | S | done | — |
+| `474` | Deletes and retirements refused with a reason | must | M | done | 434, 439 |
 
 ### Epic J — Forms
 
@@ -459,3 +460,5 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `464` | Who may see a page holds up past its merge | should | M | done | 400, 403, 418, 460, 465 |
 | `465` | A template has the same key on every site | should | M | done | 161 |
 | `470` | A published page keeps its name in each language | must | M | done | — |
+| `472` | A change reverted where it was applied can be applied again | must | S | done | 439, 457 |
+| `473` | A merge names what Shared's definitions no longer fit | must | M | done | 439, 456, 457 |

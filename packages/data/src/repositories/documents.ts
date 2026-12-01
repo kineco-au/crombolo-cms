@@ -137,6 +137,8 @@ export interface SaveDocumentInput {
   userId?: number
   /** The revision the values were based on; a different one refuses the save (story 172). */
   expectedRevision?: string
+  /** A value for a property its type retired is kept on it, as a merge accepted; ignored otherwise. */
+  keepRetired?: boolean
 }
 
 /** A published document plus the values of its published version. */
@@ -1174,7 +1176,9 @@ export class DocumentRepository {
     const fresh = wd.created && twinId === undefined
     const theirsId = twinId ?? node.id
     const contentTypeNodeId = (await this.#contentTypeNodeId(node.id)) as number
-    const propertyTypes = await this.#propertyTypes(contentTypeNodeId)
+    // A value on a property its type has since retired is read too: the merge names it.
+    const propertyTypes = await this.#propertyTypes(contentTypeNodeId, { retired: true })
+    const live = new Set((await this.#propertyTypes(contentTypeNodeId)).map((p) => p.alias))
     const languages = await this.#languages()
     const isoById = new Map(languages.map((l) => [l.id, l.isoCode]))
     type Held = {
@@ -1211,6 +1215,14 @@ export class DocumentRepository {
     const fields: MergeField[] = []
     for (const field of new Set([...base.keys(), ...mine.keys(), ...theirs.keys()])) {
       const known = mine.get(field) ?? theirs.get(field) ?? base.get(field)
+      // A retired property's value only where the workspace changed it.
+      if (
+        known &&
+        !live.has(known.alias) &&
+        JSON.stringify(mine.get(field)?.value ?? null) ===
+          JSON.stringify(base.get(field)?.value ?? null)
+      )
+        continue
       fields.push({
         field,
         base: fresh ? undefined : twinId !== undefined ? null : (base.get(field)?.value ?? null),
@@ -2534,7 +2546,15 @@ export class DocumentRepository {
         false,
       )
 
-      await repo.#appendValues(node.id, eventId, state, contentTypeNodeId, input.values, node.key)
+      await repo.#appendValues(
+        node.id,
+        eventId,
+        state,
+        contentTypeNodeId,
+        input.values,
+        node.key,
+        input.keepRetired,
+      )
       await repo.#writeCultureVariations(node.id, eventId, input.variants)
       await repo.#recomputeEdited(node.id)
       const saved = await repo.#load({ ...node, text: name })
@@ -2834,6 +2854,31 @@ export class DocumentRepository {
     if (actual !== expected) throw new StaleRevisionError(expected, actual)
   }
 
+  /**
+   * The template a rollback to a version gives its page: that version's, unless it has been
+   * retired since (story 474), when the page keeps the one it has.
+   */
+  async #rollbackTemplate(nodeId: number, versionId: number): Promise<number | null> {
+    const then = await this.#db.q
+      .selectFrom('document_version as dv')
+      .leftJoin('node as t', 't.id', 'dv.template_id')
+      .select(['dv.template_id', 't.trashed'])
+      .where('dv.id', '=', versionId)
+      .executeTakeFirst()
+    if (!then?.template_id) return null
+    if (!fromDbBool(then.trashed)) return Number(then.template_id)
+    const now = await this.#db.q
+      .selectFrom('document_version as dv')
+      .innerJoin('content_version as cv', 'cv.id', 'dv.id')
+      .select('dv.template_id')
+      .where('cv.node_id', '=', nodeId)
+      .where('cv.workspace_id', 'is', null)
+      .orderBy('cv.id', 'desc')
+      .limit(1)
+      .executeTakeFirst()
+    return now?.template_id ? Number(now.template_id) : null
+  }
+
   async #rollback(
     versionId: string,
     expectedRevision?: string,
@@ -2855,18 +2900,13 @@ export class DocumentRepository {
       const contentTypeNodeId = await repo.#contentTypeNodeId(node.id)
       if (!contentTypeNodeId) return undefined
 
-      const templateRows = await tx.q
-        .selectFrom('document_version')
-        .select('template_id')
-        .where('id', '=', targetId)
-        .execute()
       const name = String(target.text ?? node.text ?? '')
       const eventId = await repo.#insertEvent(
         node.id,
         'rollback',
         name,
         undefined,
-        templateRows[0]?.template_id ?? null,
+        await repo.#rollbackTemplate(node.id, targetId),
         false,
       )
 
@@ -3893,8 +3933,12 @@ export class DocumentRepository {
     return rows[0] ? Number(rows[0].node_id) : contentTypeNodeId
   }
 
-  async #propertyTypes(contentTypeNodeId: number): Promise<PropertyTypeRow[]> {
-    const rows = await this.#withAncestry(await this.#readTypeNodeId(contentTypeNodeId))
+  /** `retired`: with each retired property no live one shares the alias of, as a merge keeps their values. */
+  async #propertyTypes(
+    contentTypeNodeId: number,
+    options: { retired?: boolean } = {},
+  ): Promise<PropertyTypeRow[]> {
+    const query = this.#withAncestry(await this.#readTypeNodeId(contentTypeNodeId))
       .selectFrom('property_type as p')
       .innerJoin('data_type as d', 'd.node_id', 'p.data_type_id')
       .leftJoin('schema_state as ss', 'ss.id', 'p.since_state_id')
@@ -3920,12 +3964,14 @@ export class DocumentRepository {
         'p.since_version',
         'ss.version as since_v',
         'ss.revision as since_r',
+        'p.retired_at',
       ])
       .where('p.content_type_id', 'in', (eb) => eb.selectFrom('ancestry').select('id'))
-      .where('p.retired_at', 'is', null)
       .orderBy('p.sort_order')
       .orderBy('p.id')
-      .execute()
+    const all = await (options.retired ? query : query.where('p.retired_at', 'is', null)).execute()
+    const live = new Set(all.filter((row) => row.retired_at === null).map((row) => row.alias))
+    const rows = all.filter((row) => row.retired_at === null || !live.has(row.alias))
     return rows.map((row) => ({
       id:
         row.shared_id !== null &&
@@ -4144,16 +4190,21 @@ export class DocumentRepository {
     contentTypeNodeId: number,
     incoming: readonly DocumentValue[],
     nodeKey?: string,
+    keepRetired = false,
   ): Promise<void> {
     const propertyTypes = await this.#propertyTypes(contentTypeNodeId)
+    // Written to, retired ones too when kept; a value not sent is cleared only on a live one.
+    const writable = keepRetired
+      ? await this.#propertyTypes(contentTypeNodeId, { retired: true })
+      : propertyTypes
     const values = this.#intake
       ? await this.#intake(
           incoming,
-          propertyTypes,
+          writable,
           nodeKey ? { key: nodeKey, version: eventId } : undefined,
         )
       : incoming
-    const byAlias = new Map(propertyTypes.map((p) => [p.alias, p]))
+    const byAlias = new Map(writable.map((p) => [p.alias, p]))
     const byId = new Map(propertyTypes.map((p) => [p.id, p]))
     const languages = await this.#languages()
     const idByIso = new Map(languages.map((l) => [l.isoCode.toLowerCase(), l.id]))

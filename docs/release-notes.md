@@ -6,6 +6,44 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### Features
+
+- **Two workspaces that change the same type both keep their work** (story 474): where
+  the lines of a type's file overlap it is merged as a type, Shared's as the base with the
+  workspace's laid over it, so a property each added is in both. Only a contradiction is a
+  conflict: a property or setting both changed differently, or a property removed on one
+  side and changed on the other.
+- **A merge names what Shared's definitions no longer fit** (story 473), before anything is
+  written: a definition Shared's sync would refuse, a type removed while pages are made of
+  it, a page made under a parent Shared sent to the recycle bin, a page where its parent's
+  type does not allow it, and a block Shared's data type no longer offers. A value on a
+  property Shared removed is a finding, accepted by name and kept on the removed property.
+- **Allowed children are one rule** (story 473): creating, moving, copying, restoring,
+  `crombolo content new` and a merge all refuse a page where its parent's type does not
+  allow it.
+
+### Fixes
+
+- **A change reverted where it was applied can be applied again** (story 472): staging it
+  again applied nothing, as it still counted as held. Reverting a revert holds it again.
+- **Deleting a type or template something uses is refused with a reason** (story 474), 409
+  `InUse` naming what uses it, where it answered 500 with a database error. Removing a
+  definition an open workspace changed is refused from the command line's schema edits
+  too, and stands in the way of another workspace's merge.
+- **A merge Shared's definitions refuse answers 409 naming each problem** (story 473), where
+  it answered 500.
+- **The same type made in two workspaces** (story 474): the second merge asks for an update
+  from Shared, which joins the two with every page's values kept, where answering with
+  Shared's definition failed.
+- **A deleted template is retired** (story 474): a page's history keeps the template each
+  version had, and a rollback to a version whose template has gone keeps the page's
+  current one.
+
+### Upgrade notes
+
+- **A workspace whose merge showed a conflict on a type's file** may now merge without one:
+  merge it again to see.
+
 ## v0.88.0 — 2026-11-30
 
 ### Features

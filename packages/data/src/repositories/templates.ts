@@ -11,6 +11,7 @@ import {
   templateKeyFor,
 } from '@crombolo/core'
 import type { Db } from '../database.ts'
+import { fromDbBool } from '../dialect.ts'
 import { NodeRepository } from './nodes.ts'
 
 export interface ComponentFileStore {
@@ -56,7 +57,7 @@ export class ComponentRepository {
     return this.#nodes
   }
 
-  /** A template by its key, or by a key it had (story 465). */
+  /** A template by its key, or by a key it had (story 465); a retired one is not (story 474). */
   async byKey(key: string): Promise<ComponentModel | undefined> {
     const id = await templateNodeId(this.#db, key)
     if (id === undefined) return undefined
@@ -65,6 +66,7 @@ export class ComponentRepository {
       .innerJoin('node as n', 'n.id', 't.node_id')
       .select(['n.unique_id', 'n.text', 't.alias'])
       .where('n.id', '=', id)
+      .where('n.trashed', '=', this.#db.dialect.boolValue(false) as boolean)
       .execute()
     const row = rows[0]
     if (!row) return undefined
@@ -110,8 +112,14 @@ export class ComponentRepository {
     const key = templateKeyFor(model.alias)
     await this.#db.transaction(async (tx) => {
       const repo = new ComponentRepository(tx, this.#files)
-      const id = await templateNodeId(tx, model.key)
+      const id = (await templateNodeId(tx, model.key)) ?? (await templateNodeId(tx, key))
       if (id !== undefined) {
+        // A retired template made again under its alias comes back with its key (story 474).
+        await tx.q
+          .updateTable('node')
+          .set({ trashed: tx.dialect.boolValue(false) as boolean })
+          .where('id', '=', id)
+          .execute()
         await repo.nodes.rename(id, model.name)
         await tx.q
           .updateTable('template')
@@ -144,15 +152,68 @@ export class ComponentRepository {
     return result
   }
 
+  /**
+   * The names of the pages that use a template: as their draft, as published, or in a
+   * workspace. A version only in their history does not count.
+   */
+  async usedBy(key: string): Promise<string[]> {
+    const id = await templateNodeId(this.#db, key)
+    if (id === undefined) return []
+    const t = this.#db.dialect.boolValue(true) as boolean
+    const rows = await this.#db.q
+      .selectFrom('document_version as dv')
+      .innerJoin('content_version as cv', 'cv.id', 'dv.id')
+      .innerJoin('node as n', 'n.id', 'cv.node_id')
+      .innerJoin('document as d', 'd.node_id', 'n.id')
+      .select([
+        'n.id',
+        'n.text',
+        'cv.id as version',
+        'cv.current',
+        'cv.workspace_id',
+        'd.published',
+      ])
+      .where('dv.template_id', '=', id)
+      .execute()
+    const used = new Map<number, string>()
+    for (const row of rows)
+      if (fromDbBool(row.current) || row.workspace_id !== null)
+        used.set(Number(row.id), String(row.text ?? ''))
+    // A published page's latest published version.
+    for (const row of rows) {
+      if (used.has(Number(row.id)) || !fromDbBool(row.published)) continue
+      const latest = await this.#db.q
+        .selectFrom('content_version as cv')
+        .innerJoin('document_version as dv', 'dv.id', 'cv.id')
+        .select('cv.id')
+        .where('cv.node_id', '=', Number(row.id))
+        .where('cv.workspace_id', 'is', null)
+        .where('dv.published', '=', t)
+        .orderBy('cv.id', 'desc')
+        .limit(1)
+        .executeTakeFirst()
+      if (latest && Number(latest.id) === Number(row.version))
+        used.set(Number(row.id), String(row.text ?? ''))
+    }
+    return [...used.values()]
+  }
+
+  /**
+   * Retires it (story 474): no type offers it and nothing lists it, and its file goes, but
+   * its row stays, so a page's history still names the template each version had. A
+   * template made again under its alias brings it back.
+   */
   async delete(key: string): Promise<boolean> {
     const template = await this.byKey(key)
     if (!template) return false
     const id = (await templateNodeId(this.#db, template.key)) as number
     await this.#db.transaction(async (tx) => {
       await tx.q.deleteFrom('content_type_template').where('template_node_id', '=', id).execute()
-      await tx.q.deleteFrom('template_key').where('template_node_id', '=', id).execute()
-      await tx.q.deleteFrom('template').where('node_id', '=', id).execute()
-      await tx.q.deleteFrom('node').where('id', '=', id).execute()
+      await tx.q
+        .updateTable('node')
+        .set({ trashed: tx.dialect.boolValue(true) as boolean })
+        .where('id', '=', id)
+        .execute()
     })
     await this.#files?.remove(template.alias)
     return true

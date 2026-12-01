@@ -17,6 +17,7 @@ import {
 import {
   ComponentRepository,
   ContentTypeRepository,
+  DataTypeRepository,
   DocumentRepository,
   entriesFor,
   publishVersionNamesMigration,
@@ -57,14 +58,16 @@ type = "textstring"
 
 const OWNER = crypto.randomUUID()
 
-async function site() {
+/** A site holding Page; `schema` adds or replaces definitions, by path under the schema folder. */
+async function site(schema: Record<string, string> = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'workspace-merge-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components'])
+  for (const dir of ['schema/content-types', 'schema/data-types', 'components'])
     mkdirSync(join(root, dir), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
+  for (const [path, text] of Object.entries(schema)) writeFileSync(join(root, 'schema', path), text)
   writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
@@ -115,7 +118,7 @@ async function site() {
     const opened = await workspaces.open({ name, ownerKey: OWNER })
     return { ...opened, docs: shared.inWorkspace(opened.id) }
   }
-  return { h, db, shared, workspaces, input, page, valuesOf, count, workspace }
+  return { h, db, shared, workspaces, input, page, valuesOf, count, workspace, typeKey }
 }
 
 const MERGER = crypto.randomUUID()
@@ -292,6 +295,120 @@ describe(`merging a workspace (${dialectUnderTest})`, () => {
     expect(await merge(h, sale, { rehearse: true })).toMatchObject({ ok: true, rehearsed: true })
     expect(await valuesOf(shared, home)).toEqual({ title: 'Welcome' })
     expect(await workspaces.byKey(sale.key)).toMatchObject({ state: 'open' })
+  })
+})
+
+const TAG = '6b2f1f0e-3c1d-4a8e-9f00-000000000380'
+const BADGE = '6b2f1f0e-3c1d-4a8e-9f00-000000000381'
+const TAG_TOML = `[content-type]
+key = "${TAG}"
+alias = "tag"
+name = "Tag"
+is-element = true
+
+[[property]]
+alias = "label"
+name = "Label"
+type = "textstring"
+`
+const TAGS_TOML = `[data-type]
+alias = "tags"
+name = "Tags"
+editor = "Umbraco.BlockList"
+editor-ui = "Umb.PropertyEditorUi.BlockList"
+
+[[data-type.config.blocks]]
+contentElementTypeKey = "${TAG}"
+`
+
+/** A block list value holding one Tag block per label. */
+const tags = (...labels: string[]) => {
+  const data = labels.map((label) => ({
+    key: crypto.randomUUID(),
+    contentTypeKey: TAG,
+    values: [
+      {
+        alias: 'label',
+        editorAlias: 'Umbraco.TextBox',
+        culture: null,
+        segment: null,
+        value: label,
+      },
+    ],
+  }))
+  return JSON.stringify({
+    layout: { 'Umbraco.BlockList': data.map((d) => ({ contentKey: d.key })) },
+    contentData: data,
+    settingsData: [],
+  })
+}
+
+describe(`a workspace page Shared's definitions no longer fit (${dialectUnderTest})`, () => {
+  test('a page made under a parent whose type no longer allows it there is named, and nothing merges', async () => {
+    const { h, db, shared, input, page, workspace, typeKey } = await site()
+    const sale = await page('Sale', { title: 'Sale' })
+    const ws = await workspace()
+    const shoes = await ws.docs.create(
+      input(crypto.randomUUID(), 'Shoes', { title: 'Shoes' }, sale),
+    )
+    const types = new ContentTypeRepository(db)
+    const pageType = await types.byKey(typeKey)
+    if (!pageType) throw new Error('no page type')
+    await types.save({ ...pageType, allowedContentTypes: [] })
+
+    const outcome = await merge(h, ws).catch((error: unknown) => ({ thrown: String(error) }))
+    expect(outcome).toMatchObject({ ok: false, blockers: [expect.stringContaining('"Shoes"')] })
+    expect(await shared.byKey(shoes.key)).toBeUndefined()
+  })
+
+  test('a page made under a parent Shared sent to the recycle bin is named, and nothing merges', async () => {
+    const { h, shared, input, page, workspace } = await site()
+    const sale = await page('Sale', { title: 'Sale' })
+    const ws = await workspace()
+    const shoes = await ws.docs.create(
+      input(crypto.randomUUID(), 'Shoes', { title: 'Shoes' }, sale),
+    )
+    await shared.moveToRecycleBin(sale)
+
+    const plan = await previewWorkspaceMerge(h.server.db, undefined, ws)
+    const outcome = await merge(h, ws).catch((error: unknown) => ({ thrown: String(error) }))
+    expect({ findings: plan.findings.map((f) => f.name), outcome }).toMatchObject({
+      findings: ['Shoes'],
+      outcome: { ok: false, blockers: [expect.stringContaining('"Shoes"')] },
+    })
+    expect(await shared.byKey(shoes.key)).toBeUndefined()
+  })
+
+  test('a block whose element type Shared took out of the allowed blocks is named at merge, not taken in silently', async () => {
+    const { h, db, shared, input, page, valuesOf, workspace } = await site({
+      'content-types/page.toml': `${PAGE_TOML}
+[[property]]
+alias = "tags"
+name = "Tags"
+type = "tags"
+`,
+      'content-types/tag.toml': TAG_TOML,
+      'content-types/badge.toml': TAG_TOML.replace(TAG, BADGE).replace(/"tag"|"Tag"/g, (m) =>
+        m === '"tag"' ? '"badge"' : '"Badge"',
+      ),
+      'data-types/tags.toml': TAGS_TOML,
+    })
+    const home = await page('Home', { title: 'Welcome' })
+    const ws = await workspace()
+    await ws.docs.update(input(home, 'Home', { title: 'Welcome', tags: tags('Spring') }))
+    const dataTypes = new DataTypeRepository(db)
+    const tagsType = await dataTypes.byAlias('tags')
+    if (!tagsType) throw new Error('no tags data type')
+    await dataTypes.save({
+      ...tagsType,
+      values: tagsType.values.map((v) =>
+        v.alias === 'blocks' ? { ...v, value: [{ contentElementTypeKey: BADGE }] } : v,
+      ),
+    })
+
+    const outcome = await merge(h, ws).catch((error: unknown) => ({ thrown: String(error) }))
+    expect(outcome).toMatchObject({ ok: false, blockers: [expect.stringContaining('"Home"')] })
+    expect((await valuesOf(shared, home)).tags).toBeUndefined()
   })
 })
 

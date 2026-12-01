@@ -84,6 +84,18 @@ export function registerTemplateHandlers(router: ManagementApiRouter, port: Temp
   router.handle('DeleteTemplateById', async (ctx) => {
     if (port.readOnly) return readOnly()
     const removed = await port.remove(ctx.params.id as string)
+    if (typeof removed === 'object') {
+      const names = removed.usedBy.slice(0, 5).map((name) => `"${name}"`)
+      const more = removed.usedBy.length - names.length
+      return problemResponse(
+        problemDetails({
+          title: 'This template is in use',
+          status: 409,
+          detail: `Pages use it: ${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}. Give them another template first.`,
+          operationStatus: 'InUse',
+        }),
+      )
+    }
     if (!removed) return problemResponse(notFound('The template could not be found'))
     return new Response(null, { status: 200 })
   })

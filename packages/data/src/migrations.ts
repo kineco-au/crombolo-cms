@@ -472,7 +472,7 @@ export async function expandsAhead(db: Db, plan: MigrationPlan): Promise<string[
   let at = plan.finalState
   while (at !== state) {
     const row = after.get(at)
-    if (!row || row.kind !== 'expand' || steps.length >= rows.length) return undefined
+    if (row?.kind !== 'expand' || steps.length >= rows.length) return undefined
     steps.push(row.name)
     at = row.to_state as string
   }

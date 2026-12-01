@@ -41,8 +41,10 @@ import {
   type LoadedSchema,
   loadSchemaDirectory,
   nextSchemaVersion,
+  type SyncReport,
   schemaSetFiles,
   syncSchema,
+  validateSchemaSet,
   writeSchemaVersion,
 } from '@crombolo/schema'
 import { merge as mergeLines } from 'node-diff3'
@@ -60,6 +62,7 @@ import { formTypesFor } from './form-types.ts'
 import { componentAliasesIn, syncOptionsFor } from './schema.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { schemaFilesIn } from './schema-transfer.ts'
+import { mergeTypeFile } from './type-file-merge.ts'
 import { withLosses } from './workspace-losses.ts'
 
 /** A file both the workspace and Shared changed, where the lines overlap. */
@@ -70,6 +73,8 @@ export interface FileConflict {
   base: string | null
   mine: string | null
   theirs: string | null
+  /** A type made under an alias Shared has for another: joined by updating from Shared (story 474). */
+  otherType?: true
 }
 
 /** What merging a workspace's files into Shared would write, and what it cannot. */
@@ -79,6 +84,8 @@ export interface FileMergePlan {
   conflicts: FileConflict[]
   /** What the merged components would break (story 377), each saying where. */
   problems: string[]
+  /** Why Shared's definitions would refuse the merged ones, each problem named. */
+  refusals: string[]
   /** The greatest class of the workspace's changes to definitions, which the version moves by. */
   change: ChangeClass
   /** Each item of the change against Shared now, with how many pages a lossy one touches (story 382). */
@@ -190,10 +197,40 @@ export function createWorkspaceSchema(
   }
 
   /** The dictionary merges by item (story 392); every other file by line. */
-  const mergeOf = (key: string, base: string | null, mine: string | null, now: string | null) =>
-    key === WORKSPACE_DICTIONARY
-      ? mergeDictionaryLines(base, mine, now)
-      : mergeFile(base, mine, now)
+  /**
+   * Three ways for one file. A type's file the lines cannot merge is merged as a type
+   * (story 474); `update` joins two types made under one alias, as a merge does not.
+   */
+  const mergeOf = (
+    key: string,
+    base: string | null,
+    mine: string | null,
+    now: string | null,
+    direction: 'merge' | 'update' = 'merge',
+  ): { text: string | null } | undefined => {
+    if (key === WORKSPACE_DICTIONARY) return mergeDictionaryLines(base, mine, now) ?? undefined
+    const lines = mergeFile(base, mine, now)
+    if (lines || mine === null || now === null || !key.startsWith(WORKSPACE_SCHEMA_PREFIX))
+      return lines
+    const typed = mergeTypeFile(key.slice(WORKSPACE_SCHEMA_PREFIX.length), base, mine, now, {
+      otherType: direction === 'update',
+    })
+    return typed && 'text' in typed ? { text: typed.text } : undefined
+  }
+
+  /** Two types made under one alias, which only updating from Shared joins. */
+  const otherTypeOf = (
+    key: string,
+    base: string | null,
+    mine: string | null,
+    now: string | null,
+  ) => {
+    if (mine === null || now === null || !key.startsWith(WORKSPACE_SCHEMA_PREFIX)) return false
+    const typed = mergeTypeFile(key.slice(WORKSPACE_SCHEMA_PREFIX.length), base, mine, now, {
+      otherType: false,
+    })
+    return typed !== undefined && 'conflict' in typed && typed.conflict === 'other-type'
+  }
 
   /** Every file a workspace copies, as Shared has it now, by its key. */
   async function sharedCopied(handle: Db = db): Promise<Map<string, string>> {
@@ -275,6 +312,20 @@ export function createWorkspaceSchema(
     return Number(rows[0]?.n ?? 0)
   }
 
+  /** The names of the pages, media or members of a Shared type, wherever they are. */
+  async function itemsOfType(handle: Db, alias: string): Promise<string[]> {
+    const rows = await handle.q
+      .selectFrom('content as c')
+      .innerJoin('node as n', 'n.id', 'c.node_id')
+      .innerJoin('content_type as ct', 'ct.node_id', 'c.content_type_id')
+      .select('n.text')
+      .where('ct.alias', '=', alias)
+      .where('ct.workspace_id', 'is', null)
+      .orderBy('n.id')
+      .execute()
+    return rows.map((r) => String(r.text ?? ''))
+  }
+
   /** Writes the workspace's rows from its files, as a sync of its own. */
   async function build(workspace: WorkspaceScope, handle: Db = db): Promise<void> {
     const files = unprefixed(
@@ -293,6 +344,27 @@ export function createWorkspaceSchema(
     if (report.action === 'refused')
       throw new Error(`The workspace's definitions cannot be used: ${report.reason ?? ''}`)
     await new WorkspaceRepository(handle).setSchemaBuilt(workspace.id, true)
+  }
+
+  /** Shared's definitions with the merge's laid over them, at the version it moves them to. */
+  async function mergedDefinitions(
+    handle: Db,
+    definitions: ReadonlyArray<[string, string | null]>,
+    change: ChangeClass,
+  ): Promise<{ files: Map<string, string>; next: string }> {
+    const files = await sharedFiles(handle)
+    for (const [key, text] of definitions) {
+      const path = key.slice(WORKSPACE_SCHEMA_PREFIX.length)
+      if (text === null) files.delete(path)
+      else files.set(path, text)
+    }
+    const next = nextSchemaVersion(
+      loaded(files).set.version,
+      change === 'none' ? 'additive' : change,
+    )
+    const set = loaded(files).set
+    files.set('schema.toml', writeSchemaVersion(next, set.urls, set.environments))
+    return { files, next }
   }
 
   /** Writes files where they live, returning how to put them back. */
@@ -375,6 +447,7 @@ export function createWorkspaceSchema(
             base: c.base,
             mine: c.now,
             theirs: now,
+            ...(otherTypeOf(c.path, c.base, c.now, now) ? { otherType: true } : {}),
           })
           continue
         }
@@ -399,10 +472,43 @@ export function createWorkspaceSchema(
       const costed = await withLosses(handle, items)
       for (const found of costed)
         if (RANK[found.class as ChangeClass] > RANK[change]) change = found.class as ChangeClass
+      // What Shared's definitions would refuse of the merged ones, found before anything is written.
+      const definitions = definitionWrites(writes)
+      const refusals: string[] = []
+      // A definition removed that another open workspace changed, as a Shared delete is refused.
+      const files = new WorkspaceFileRepository(handle)
+      for (const [key, text] of definitions)
+        if (text === null && (await files.changedInOpenWorkspace(key, workspaceId)))
+          refusals.push(
+            `The definition ${shown(key)} is being changed in another workspace, so it cannot be removed until that work is merged or discarded.`,
+          )
+      for (const found of costed)
+        if (found.kind === 'type-retired' && found.type) {
+          const names = await itemsOfType(handle, found.type)
+          if (names.length > 0)
+            refusals.push(
+              `The type "${found.type}" is removed, but ${names.length} item(s) are made of it: ${shownNames(names)}. Change or delete them first, or keep the type.`,
+            )
+        }
+      if (definitions.length > 0 && conflicts.length === 0) {
+        const merged = loaded((await mergedDefinitions(handle, definitions, change)).files)
+        refusals.push(
+          ...refusalWords({
+            problems: [
+              ...merged.problems,
+              ...validateSchemaSet(merged.set, {
+                componentAliases: componentAliasesIn(config.componentsDir),
+                types: formTypes,
+              }),
+            ],
+          }),
+        )
+      }
       return {
         writes,
         conflicts,
         problems: await componentProblems(writes),
+        refusals,
         change,
         items: costed,
         befores,
@@ -433,23 +539,10 @@ export function createWorkspaceSchema(
           after: text,
         }
       })
-      const definitions = Object.entries(plan.writes).filter(([key]) =>
-        key.startsWith(WORKSPACE_SCHEMA_PREFIX),
-      )
+      const definitions = definitionWrites(plan.writes)
       let publish = false
       if (definitions.length > 0) {
-        const files = await sharedFiles(tx)
-        for (const [key, text] of definitions) {
-          const path = key.slice(WORKSPACE_SCHEMA_PREFIX.length)
-          if (text === null) files.delete(path)
-          else files.set(path, text)
-        }
-        const version = loaded(files).set.version
-        const next = nextSchemaVersion(version, plan.change === 'none' ? 'additive' : plan.change)
-        files.set(
-          'schema.toml',
-          writeSchemaVersion(next, loaded(files).set.urls, loaded(files).set.environments),
-        )
+        const { files, next } = await mergedDefinitions(tx, definitions, plan.change)
         // Story 392: the Library's types made from forms follow them, as a sync's do.
         if (definitions.some(([key]) => key.startsWith(`${WORKSPACE_SCHEMA_PREFIX}forms/`)))
           await ensureFormLibraryTypes(tx, loaded(files).set.forms ?? [])
@@ -461,7 +554,7 @@ export function createWorkspaceSchema(
         )
         if (report.action !== 'applied')
           throw new FileMergeRefused(
-            `Shared's definitions would not take the workspace's: ${report.reason ?? report.action}`,
+            `Shared's definitions would not take the workspace's: ${refusalWords(report).join(' ')}`,
           )
         // This node runs the new state from here, or its own page writes are refused;
         // an undone merge puts it back.
@@ -549,7 +642,7 @@ export function createWorkspaceSchema(
         const base = bases.has(key) ? (bases.get(key) ?? null) : mine
         const now = theirs.get(key) ?? null
         if (now === base) continue
-        const merged = mergeOf(key, base, mine, now)
+        const merged = mergeOf(key, base, mine, now, 'update')
         if (!merged) {
           conflicts.push({
             path: shown(key),
@@ -601,3 +694,21 @@ export type WorkspaceSchema = ReturnType<typeof createWorkspaceSchema>
 
 /** Shared's definitions refused the workspace's: the merge is undone. */
 export class FileMergeRefused extends Error {}
+
+/** The definitions among a merge's writes. */
+const definitionWrites = (writes: Record<string, string | null>) =>
+  Object.entries(writes).filter(([key]) => key.startsWith(WORKSPACE_SCHEMA_PREFIX))
+
+/** Names quoted, the first few, and how many more. */
+const shownNames = (names: readonly string[], most = 5) =>
+  `${names
+    .slice(0, most)
+    .map((n) => `"${n}"`)
+    .join(', ')}${names.length > most ? ` and ${names.length - most} more` : ''}`
+
+/** Each reason a sync refused, a problem a line: where it is and what it is. */
+function refusalWords(report: Pick<SyncReport, 'problems'> & Partial<SyncReport>): string[] {
+  if (report.problems.length > 0)
+    return report.problems.map((p) => `${p.file}: ${p.path ? `${p.path}: ` : ''}${p.message}`)
+  return report.action ? [report.reason ?? report.action] : []
+}

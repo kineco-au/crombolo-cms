@@ -34,6 +34,7 @@ import {
   type NodeSchemaState,
   now,
   readReport,
+  WorkspaceFileRepository,
   writeReport,
 } from '@crombolo/data'
 import {
@@ -191,6 +192,8 @@ export interface SchemaEdit {
   base?: Record<string, string | null>
   /** Retire a type the edit removes though items of it exist. */
   retire?: boolean
+  /** Remove a definition though an open workspace changed it: an administrator's, as a delete's. */
+  force?: boolean
   dryRun?: boolean
 }
 
@@ -598,6 +601,21 @@ export function createSchemaTransfer(
       if (Object.keys(edits).length === 0)
         return { ok: true, changed: false, version, findings: [] }
 
+      // A definition an open workspace changed is not removed, as a delete of it is not (story 376).
+      if (!asked.force) {
+        const files = new WorkspaceFileRepository(db)
+        const held: string[] = []
+        for (const [path, text] of Object.entries(edits))
+          if (text === null && (await files.changedInOpenWorkspace(`schema/${path}`)))
+            held.push(path)
+        if (held.length > 0)
+          return refused(
+            409,
+            'It is being changed in a workspace, so it cannot be removed while that work is open. An administrator can remove it anyway, and the workspace must then settle it when it is merged.',
+            held,
+            'in-workspace',
+          )
+      }
       const { problems, findings, schemaToml } = await check(edits)
       if (problems.length > 0)
         return refused(400, 'The site would not accept it.', problems.slice(0, 50), 'problems')

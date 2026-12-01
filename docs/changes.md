@@ -175,7 +175,11 @@ Management API's (above, "Moving a change without the remote").
   separately at the same address, a delete of a page edited or still used there, or a
   move of a page moved there since, is a conflict. Its address serves it (`379`), and its
   merge applies it, recording the change under its own key with every change it holds
-  in `applied_change` (migration 088), so a change is applied once. Several can be
+  in `applied_change` (migration 088), so a change is applied once. One reverted where it
+  was applied is held no longer, so staged again it applies again, under a run of its own
+  that `applied_change` then names: whether it is held is what its latest run left, and
+  reverting a revert puts the run it reverted back to `applied`. One
+  made here stays held once reverted, so it never comes back by another route. Several can be
   staged into one (`&into=`) and applied together. Each is staged over what the ones
   before it left (story `421`): a change staged there counts as held for a later one's
   `depends`, a page is looked for in the workspace before Shared, so one an earlier change

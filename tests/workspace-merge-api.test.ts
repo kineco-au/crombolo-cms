@@ -514,3 +514,76 @@ describe(`answering a page's conflicts keeps what Shared changed without one (${
     expect(shared.values).toEqual({ title: 'Theirs', summary: 'Longer', intro: 'Mine too' })
   }, 30_000)
 })
+
+describe(`a template a workspace page uses (${dialectUnderTest})`, () => {
+  test('deleted in Shared, is refused naming the pages that use it, never a database error', async () => {
+    const { h, send, page, opened, read, inside } = await site()
+    const made = await h.post(`${V1}/template`, { name: 'Sale', alias: 'sale' })
+    expect(made.status).toBe(201)
+    const sale = made.headers.get('umb-generated-resource') as string
+    const home = await page('Home', 'Welcome')
+    const work = await opened(h, 'Spring sale')
+    const copy = await read(h, home, work.key)
+    const document = (await copy.json()) as Record<string, unknown>
+    const saved = await send(
+      h,
+      'PUT',
+      `${V1}/document/${home}`,
+      { ...document, template: { id: sale } },
+      { 'if-match': copy.headers.get('etag') as string, ...inside(work.key) },
+    )
+    expect(saved.status, await saved.clone().text()).toBe(200)
+
+    const answered = (response: Promise<Response>) =>
+      response.catch((error: unknown) => new Response(String(error), { status: 500 }))
+    const deleted = await answered(send(h, 'DELETE', `${V1}/template/${sale}`))
+    expect(deleted.status, await deleted.clone().text()).toBe(409)
+    expect(((await deleted.json()) as { detail: string }).detail).toContain('"Home"')
+    expect((await send(h, 'GET', `${V1}/template/${sale}`)).status).toBe(200)
+  })
+})
+
+describe(`a template retired (${dialectUnderTest})`, () => {
+  test('leaves history as it was: a rollback keeps the page’s template until it is made again', async () => {
+    const { h, send, page, read, componentKey } = await site()
+    const made = await h.post(`${V1}/template`, { name: 'Sale', alias: 'sale' })
+    expect(made.status).toBe(201)
+    const sale = made.headers.get('umb-generated-resource') as string
+    const home = await page('Home', 'Welcome')
+    const withTemplate = async (template: string) => {
+      const copy = await read(h, home)
+      const document = (await copy.json()) as Record<string, unknown>
+      const saved = await send(
+        h,
+        'PUT',
+        `${V1}/document/${home}`,
+        { ...document, template: { id: template } },
+        { 'if-match': copy.headers.get('etag') as string },
+      )
+      expect(saved.status, await saved.clone().text()).toBe(200)
+    }
+    const templateOf = async () =>
+      ((await (await read(h, home)).json()) as { template: { id: string } | null }).template?.id
+    await withTemplate(sale)
+    const versions = await h.json<{ items: Array<{ id: string }> }>(
+      `${V1}/document-version?documentId=${home}`,
+    )
+    const onSale = versions.items[0]?.id as string
+    await withTemplate(componentKey)
+
+    const deleted = await send(h, 'DELETE', `${V1}/template/${sale}`)
+    expect(deleted.status, await deleted.clone().text()).toBe(200)
+    expect((await send(h, 'GET', `${V1}/template/${sale}`)).status).toBe(404)
+
+    const back = await h.call(`${V1}/document-version/${onSale}/rollback`, { method: 'POST' })
+    expect(back.status, await back.clone().text()).toBe(200)
+    expect(await templateOf()).toBe(componentKey)
+
+    const again = await h.post(`${V1}/template`, { name: 'Sale', alias: 'sale' })
+    expect(again.status, await again.clone().text()).toBe(201)
+    expect(again.headers.get('umb-generated-resource')).toBe(sale)
+    const returned = await h.call(`${V1}/document-version/${onSale}/rollback`, { method: 'POST' })
+    expect(returned.status, await returned.clone().text()).toBe(200)
+    expect(await templateOf()).toBe(sale)
+  })
+})

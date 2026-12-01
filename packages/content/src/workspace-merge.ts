@@ -23,6 +23,8 @@ export interface MergeFinding {
   key: string | null
   name: string
   says: string
+  /** Named, but not accepted: it stands in the way until the workspace settles it. */
+  blocking?: boolean
 }
 
 /** One page's part of the merge. */
@@ -184,7 +186,7 @@ export function fieldWords(field: string): string {
   return where ? `${alias} (${where})` : String(alias)
 }
 
-/** Whether a plan can go: no conflict, nothing pending that cannot, and every finding accepted. */
+/** Whether a plan can go: no conflict, nothing pending that cannot, no blocking finding, and every other accepted. */
 export function mergeBlockers(plan: MergePlan, accepted: readonly string[]): string[] {
   const reasons = [
     ...plan.conflicts.map(
@@ -192,7 +194,11 @@ export function mergeBlockers(plan: MergePlan, accepted: readonly string[]): str
     ),
     ...plan.pending.flatMap((p) => (p.conflict ? [p.conflict] : [])),
     ...plan.findings
-      .filter((f) => !accepted.includes(f.id) && !accepted.includes(f.id.split(':')[0] as string))
+      .filter(
+        (f) =>
+          f.blocking ||
+          (!accepted.includes(f.id) && !accepted.includes(f.id.split(':')[0] as string)),
+      )
       .map((f) => f.says),
   ]
   return reasons

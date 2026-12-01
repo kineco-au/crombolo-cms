@@ -867,7 +867,7 @@ the same.
 | | |
 | --- | --- |
 | `GET <api>/environments/{id}/schema` | `{ version, files }`: every TOML file in the schema folder's layout, by its `/`-separated path |
-| `POST <api>/environments/{id}/schema/edits` `{ edits, base?, retire?, dryRun? }` | writes each file `edits` gives text for and removes each it gives `null` for; answers `{ changed, action?, version, findings }` |
+| `POST <api>/environments/{id}/schema/edits` `{ edits, base?, retire?, force?, dryRun? }` | writes each file `edits` gives text for and removes each it gives `null` for; answers `{ changed, action?, version, findings }` |
 
 - **The level and permissions:** reading needs `read` and the pull permission;
   changing needs `content`, the push permission (and PushProtected on a
@@ -883,6 +883,10 @@ the same.
   `problems`; a change that would alter the site's content is 409 `blocked`, or
   `removed-with-content` for a type with items, which `retire: true` retires
   anyway, keeping them.
+- **A definition an open workspace changed** is not removed: 409 `in-workspace`,
+  naming the file in `items` and no workspace, as a delete of it in the back office
+  is refused. `force: true` from an administrator removes it anyway; from anyone
+  else it is ignored.
 - **Applied at once,** as a type saved in the back office is, not held for
   approval as a Settings upload is. The version is raised as far as the change
   needs, and `version` is the one after it. A sync that refuses puts the files

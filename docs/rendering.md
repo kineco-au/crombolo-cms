@@ -23,6 +23,15 @@ means `components/pages/homePage.tsx`. An alias arrives from the database, so it
 is checked segment by segment before it is joined to a path — `..`, an absolute
 path and a drive letter are all refused.
 
+**A template a page uses is not deleted.** While a page's draft, its published
+version or its copy in a workspace names it, the back office's delete answers 409
+`InUse`, naming the pages. One no page uses is **retired**, not removed (story 474):
+its file goes and no type offers it, nothing lists it and the API answers 404 for it,
+but its row stays, marked `trashed` on its node, so each version in a page's history
+still names the template it had. Rolling back to a version whose template is retired
+keeps the page's current one; a template made again under the alias comes back with
+its key, and a rollback then takes it as before.
+
 The **layout chain lives in the file, not the database**. Umbraco parses
 `Layout = "master.cshtml";` back out of the Razor source with a regex and treats
 it as the source of truth, keeping `node.parent_id` in sync. We do the same with

@@ -12,6 +12,7 @@ import {
   type ChangeItemInput,
   ChangeRepository,
   type ContentKind,
+  ContentTypeRepository,
   type Db,
   DocumentRepository,
   type DocumentRepositoryOptions,
@@ -210,13 +211,16 @@ interface PageChange {
 
 class Rehearsed extends Error {}
 
+/** Shared's definitions, the merge's files laid over them, refuse what the merge would write. */
+class Undone extends Error {}
+
 /** The plan for a workspace's merge as things stand, without writing anything. */
 export async function previewWorkspaceMerge(
   db: Db,
   repository: DocumentRepositoryOptions | undefined,
   workspace: Workspace,
 ): Promise<MergePlan> {
-  return planFor(new DocumentRepository(db, repository), new WorkspaceRepository(db), workspace)
+  return planFor(new DocumentRepository(db, repository), new WorkspaceRepository(db), workspace, db)
 }
 
 /** The kinds a workspace holds, in the order a merge writes them: what pages use, first (story 390). */
@@ -244,6 +248,7 @@ async function planFor(
   shared: DocumentRepository,
   workspaces: WorkspaceRepository,
   workspace: Workspace,
+  db: Db,
 ): Promise<MergePlan> {
   const pages = []
   for (const kind of KINDS)
@@ -264,7 +269,57 @@ async function planFor(
         head: await shared.ofKind(kind).sharedHeadEvent(node.id),
       })
   }
-  return planWorkspaceMerge(pages, pending, where)
+  const plan = planWorkspaceMerge(pages, pending, where)
+  plan.findings.push(...(await sharedNoLongerFits(shared, db, plan)))
+  return plan
+}
+
+/**
+ * What Shared changed under a workspace's pages since: a parent it sent to the recycle
+ * bin, which blocks a page made beneath it, and a property it retired that the workspace
+ * gave a value, which is accepted by name and kept on the retired property.
+ */
+async function sharedNoLongerFits(
+  shared: DocumentRepository,
+  db: Db,
+  plan: MergePlan,
+): Promise<MergeFinding[]> {
+  const out: MergeFinding[] = []
+  const types = new ContentTypeRepository(db)
+  const retiredOf = new Map<string, Set<string>>()
+  for (const { page, name, take } of plan.pages) {
+    if (page.made && page.parentKey) {
+      const parent = await shared.nodes.byKey(page.parentKey)
+      if (parent?.trashed)
+        out.push({
+          id: `parent-in-bin:${page.key}`,
+          key: page.key,
+          name,
+          blocking: true,
+          says: `"${name}" is made under "${parent.text ?? page.parentKey}", which was moved to the recycle bin in Shared: move it somewhere else in the workspace first.`,
+        })
+    }
+    const typeKey = normaliseUuid(page.contentTypeKey)
+    if (!retiredOf.has(typeKey)) {
+      const live = new Set((await types.byKey(typeKey))?.properties.map((p) => p.alias) ?? [])
+      retiredOf.set(
+        typeKey,
+        new Set(
+          (await types.retiredProperties(typeKey)).map((r) => r.alias).filter((a) => !live.has(a)),
+        ),
+      )
+    }
+    const retired = retiredOf.get(typeKey) as Set<string>
+    for (const alias of new Set(take.flatMap((f) => (f.value ? [f.value.alias] : []))))
+      if (retired.has(alias))
+        out.push({
+          id: `value-on-removed-property:${page.key}|${alias}`,
+          key: page.key,
+          name,
+          says: `"${name}": ${alias} was removed from its type in Shared. The workspace's value is kept with the removed property, and comes back if the property is restored. Accept "value-on-removed-property" to go ahead.`,
+        })
+  }
+  return out
 }
 
 /** The save a page's plan makes in Shared: the fields it takes, the rest as Shared has them. */
@@ -276,7 +331,8 @@ function saveOf(plan: PageMergePlan, userId: number | undefined) {
     if (!f) return undefined
     return taken.has(field) ? f.mine : f.theirs
   }
-  // A save sends every value: one it leaves out is cleared.
+  // A save sends every value: one it leaves out is cleared. One on a property Shared
+  // retired was accepted by name before the merge went ahead, and is kept on it.
   const values: DocumentValue[] = page.fields.flatMap((f) =>
     f.value ? [{ ...f.value, value: (taken.has(f.field) ? f.mine : f.theirs) ?? null }] : [],
   )
@@ -297,6 +353,7 @@ function saveOf(plan: PageMergePlan, userId: number | undefined) {
     parentKey: page.parentKey,
     values,
     variants,
+    keepRetired: true,
     ...(userId === undefined ? {} : { userId }),
   }
 }
@@ -364,7 +421,7 @@ export async function runWorkspaceMerge(
               }
         const first: Array<{ workspace: Workspace; plan: MergePlan }> = []
         for (const workspace of list) {
-          const plan = await planFor(shared, workspaces, workspace)
+          const plan = await planFor(shared, workspaces, workspace, tx)
           const more = options.findings?.get(workspace.id) ?? []
           first.push({
             workspace,
@@ -481,6 +538,7 @@ export async function runWorkspaceMerge(
           await options.events.record(tx, event, options.actor)
         }
         const merged: Done['merged'] = []
+        const refusals: string[] = []
         const scheduled: string[] = []
         const forApproval: Done['forApproval'] = []
         const done: Done['done'] = []
@@ -565,13 +623,15 @@ export async function runWorkspaceMerge(
           const plan =
             n === 0
               ? (first[0] as { plan: MergePlan }).plan
-              : narrowed(await planFor(shared, workspaces, workspace))
+              : narrowed(await planFor(shared, workspaces, workspace, tx))
           await apply(shared, tx, plan, record, options, {
             merged,
             forApproval,
             done,
             pages,
             removed: items,
+            refuse: (says) =>
+              refusals.push(list.length > 1 ? `In "${workspace.name}": ${says}` : says),
           })
           // Story 425: each page it made or moved, with its parent's children in order now.
           const placed = [
@@ -627,6 +687,11 @@ export async function runWorkspaceMerge(
             for (const { pending } of plan.pending)
               await workspaces.dropPending(workspace.id, pending.nodeId)
           }
+        }
+        // What Shared's definitions refuse of what was written: named, and all of it undone.
+        if (refusals.length > 0) {
+          outcome = { ok: false, blockers: refusals, plan: first[0]?.plan as MergePlan }
+          throw new Undone()
         }
         // Story 381: the merge is a change, its files and pages each with before and after.
         const changeId = await recordChange(tx, list, options, items, pages, merged, done)
@@ -691,7 +756,7 @@ export async function runWorkspaceMerge(
   } catch (error) {
     // The database is as it was: so are the files.
     for (const w of written.reverse()) w.restore()
-    if (!(error instanceof Rehearsed)) throw error
+    if (!(error instanceof Rehearsed) && !(error instanceof Undone)) throw error
     return outcome as WorkspaceMergeOutcome
   }
   for (const w of written) await w.after()
@@ -715,10 +780,19 @@ async function apply(
   out: Pick<Done, 'merged' | 'forApproval' | 'done'> & {
     pages: PageChange[]
     removed: ChangeItemInput[]
+    /** What Shared's definitions refuse of a page as it is written: the merge is undone. */
+    refuse(says: string): void
   },
 ): Promise<void> {
   const keyOf = async (id: number | null) =>
     id === null || id === SystemNodes.Root ? null : ((await sharedAll.nodes.byId(id))?.key ?? null)
+  const types = new ContentTypeRepository(tx)
+  /** Why a page may not stand where it now is, as its parent's type allows children. */
+  const misplaced = async (key: string, name: string) => {
+    const page = await sharedAll.byKey(key)
+    const why = page ? await types.placementRefusal(page.contentTypeKey, page.parentKey) : undefined
+    if (why) out.refuse(`"${name}": ${why}`)
+  }
   // Story 430: out of the recycle bin first, as a page in it cannot be published.
   const outOfBin = new Map<
     number,
@@ -745,9 +819,16 @@ async function apply(
     const before = page.made ? undefined : await shared.eventMarkers(page.key)
     if (page.made) await shared.adoptWorkspacePage(page.nodeId)
     if (page.made || pagePlan.take.some((f) => f.field !== '@access')) {
-      await shared.update(saveOf(pagePlan, options.userId))
+      const save = saveOf(pagePlan, options.userId)
+      // Story 456: blocks the merged definitions no longer offer where the workspace put them.
+      const taken = new Set(pagePlan.take.flatMap((f) => (f.value ? [f.value.alias] : [])))
+      for (const error of await shared.validate(save, null, 'blocks'))
+        if (page.made || taken.has(error.alias))
+          out.refuse(`"${pagePlan.name}": ${error.alias}: ${error.messages.join(' ')}`)
+      await shared.update(save)
       await record({ type: page.made ? 'created' : 'saved', key: page.key })
     }
+    if (page.made && page.kind === 'document') await misplaced(page.key, pagePlan.name)
     let published = false
     let unpublished = false
     if (pagePlan.publish) {
@@ -863,6 +944,7 @@ async function apply(
         await shared.move(key, to)
         await record({ type: 'moved', key, from })
       }
+      if ((pending.objectKind ?? 'document') === 'document') await misplaced(key, pending.name)
       const published = (await shared.byKey(key))?.published ?? false
       out.removed.push(
         placeItem(
