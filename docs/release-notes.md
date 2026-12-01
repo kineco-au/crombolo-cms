@@ -6,6 +6,8 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.89.0 — 2026-12-01
+
 ### Features
 
 - **Two workspaces that change the same type both keep their work** (story 474): where
@@ -44,7 +46,15 @@ point at `docs/stories/`.
 ### Upgrade notes
 
 - **A workspace whose merge showed a conflict on a type's file** may now merge without one:
-  merge it again to see.
+  merge it again to see. One holding a type another workspace already merged under the
+  same alias is asked to update from Shared first.
+- **Deleting a template** now retires it (story 474): it is gone from every list and its
+  file is removed as before, but its row stays for the history of the pages that used it.
+  Making a template with the same alias brings it back.
+
+### Migrations
+
+- None.
 
 ## v0.88.0 — 2026-11-30
 
