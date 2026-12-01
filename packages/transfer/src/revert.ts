@@ -247,6 +247,8 @@ export async function checkRevert(
     }
 
     const created = change.action === 'create'
+    // A replace took it out of the recycle bin (story 476): reverting puts it back.
+    const unrecycled = change.action === 'unrecycle'
     const repo = repoFor(db, nodeState, change.kind)
 
     // Somebody saved after the import: reverting discards their work, so it is
@@ -269,7 +271,7 @@ export async function checkRevert(
 
     // A node the run created is going to the recycle bin, and anything added
     // under it since goes with it.
-    if (created) {
+    if (created || unrecycled) {
       // Only what somebody else put there counts. The run's own children are
       // going to the bin anyway, and flagging them would make reverting any
       // multi-node import need a decision for no reason.
@@ -285,7 +287,7 @@ export async function checkRevert(
           subjectName: name,
           propertyAlias: null,
           culture: null,
-          message: `"${name}" was created by this run and has ${added.length} node(s) added under it since, which go to the recycle bin with it`,
+          message: `"${name}" was ${created ? 'created' : 'taken out of the recycle bin'} by this run and has ${added.length} node(s) added under it since, which go to the recycle bin with it`,
           link: link(options.backOfficePath, change.nodeKey),
         })
     }
@@ -293,7 +295,8 @@ export async function checkRevert(
     plan.push({
       key: change.nodeKey,
       name,
-      action: created ? 'recycle' : change.action === 'recycle' ? 'unrecycle' : 'restore',
+      action:
+        created || unrecycled ? 'recycle' : change.action === 'recycle' ? 'unrecycle' : 'restore',
       resolution,
     })
   }
@@ -436,7 +439,8 @@ export async function revertRun(
       // Then the published state, parents before children: a published node
       // under an unpublished one is unreachable, so the repository refuses it.
       for (const change of inTreeOrder(todo)) {
-        if (change.action === 'create' || change.kind === 'media') continue
+        if (change.action === 'create' || change.action === 'unrecycle' || change.kind === 'media')
+          continue
         const documents = repo(change.kind)
         try {
           if (change.beforePublishedEventId !== null) {
@@ -454,10 +458,10 @@ export async function revertRun(
         }
       }
 
-      // Finally what the run created, shallowest first: the recycle bin takes a
-      // whole branch, so a deeper node is already gone by the time we reach it.
+      // Finally what the run created or took out of the bin, shallowest first: the
+      // recycle bin takes a whole branch, so a deeper node is already gone by then.
       for (const change of inTreeOrder(todo)) {
-        if (change.action !== 'create') continue
+        if (change.action !== 'create' && change.action !== 'unrecycle') continue
         const node = await repo(change.kind).nodes.byKey(change.nodeKey)
         if (!node || node.trashed) continue
         await repo(change.kind).moveToRecycleBin(change.nodeKey)

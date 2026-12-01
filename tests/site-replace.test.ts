@@ -256,6 +256,70 @@ describe(`replacing a site (${dialectUnderTest})`, () => {
     ])
   }, 10_000)
 
+  test('a replace takes back the pages its file carries that are in the recycle bin here', async () => {
+    const a = await site({ types: ['page'], css: 'site.css', pages: ['Home', 'About'] })
+    const file = await exportAndClose(a.h)
+
+    const b = await site({ types: ['article'], css: 'other.css', pages: ['Old news'] })
+    const own = join(temp('file'), 'site.tgz')
+    await exportSite(b.h.server.db, b.config, { out: own })
+    const db = b.h.server.db
+    const away = await contentImport(b.config, {
+      bundle: file,
+      replace: 'replace',
+      backupTaken: true,
+    })
+    expect(away.problems).toEqual([])
+    expect(await live(b.config, db)).toEqual(['About', 'Home'])
+
+    // Its own file again: "Old news" is in the recycle bin. The check says it comes back.
+    const { check, summary } = await siteReplaceCheck(b.config, { bundle: own, replace: 'replace' })
+    expect(check.check.outstanding).toEqual([])
+    expect(summary.restoring).toEqual({ document: 1 })
+
+    // And the replace takes it back out, as the file has it.
+    const back = await contentImport(b.config, {
+      bundle: own,
+      replace: 'replace',
+      backupTaken: true,
+    })
+    expect(back.problems).toEqual([])
+    expect(back.runId).toBeDefined()
+    expect(await live(b.config, db)).toEqual(['Old news'])
+    const published = await db.query<{ published: unknown }>(
+      'SELECT d.published FROM document d JOIN node n ON n.id = d.node_id WHERE n.trashed = ? AND n.node_object_type = ?',
+      [db.dialect.boolValue(false), ObjectTypes.Document],
+    )
+    expect(published.map((row) => Boolean(row.published))).toEqual([true])
+
+    // Any other import still refuses to bring a page back from the bin unasked.
+    const again = await contentImport(b.config, { bundle: file, backupTaken: true })
+    expect(again.runId).toBeUndefined()
+    expect(again.check.outstanding.map((finding) => finding.code)).toContain('local-trashed')
+
+    // Reverting the replace puts "Old news" back in the recycle bin, and brings back what it recycled.
+    const reverted = await revertRun(db, back.runId as string, {
+      nodeId: 'test',
+      resolveAll: 'discard',
+    })
+    expect(reverted.runId).toBeDefined()
+    expect(reverted.recycled).toHaveLength(1)
+    expect(await live(b.config, db)).toEqual(['About', 'Home'])
+    const binned = await db.query<{ text: string }>(
+      'SELECT text FROM node WHERE node_object_type = ? AND trashed = ?',
+      [ObjectTypes.Document, db.dialect.boolValue(true)],
+    )
+    expect(binned.map((row) => String(row.text))).toEqual(['Old news'])
+
+    // And reverting that revert takes it back out again.
+    const redone = await revertRun(db, reverted.runId as string, {
+      nodeId: 'test',
+      resolveAll: 'discard',
+    })
+    expect(redone.runId).toBeDefined()
+    expect(await live(b.config, db)).toContain('Old news')
+  }, 30_000)
+
   // Four sites booted in one test: past CI's 5s default on a busy runner.
   test('--replace-all needs an administrator in the file, then deletes what it lacks', async () => {
     const a = await site({ types: ['page'], css: 'site.css', pages: ['Home'] })

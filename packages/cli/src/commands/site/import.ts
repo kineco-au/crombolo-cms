@@ -61,6 +61,7 @@ export default class SiteImport extends BaseCommand {
       { name: 'bundle', type: 'object' },
       { name: 'brings', type: 'object' },
       { name: 'leaving', type: 'object' },
+      { name: 'restoring', type: 'object' },
       { name: 'filesRemoved', type: 'array', items: { type: 'string' } },
       { name: 'runId', type: 'string', nullable: true },
       { name: 'backup', type: 'string', nullable: true },
@@ -123,6 +124,9 @@ export default class SiteImport extends BaseCommand {
     const fate = replace === 'replace-all' ? 'deleted' : 'recycled'
     if (Object.keys(summary.leaving).length > 0)
       this.say(`  ${fate.padEnd(8)} ${counted(summary.leaving)} not in the file`)
+    const restoring = summary.restoring ?? {}
+    if (Object.keys(restoring).length > 0)
+      this.say(`  restores ${counted(restoring)} from the recycle bin`)
     const schema = summary.schema
     if (schema?.refused) this.say(`  schema   not applied: ${schema.refused}`)
     else if (schema && (schema.from !== schema.to || schema.retiredTypes.length > 0))
@@ -147,6 +151,7 @@ export default class SiteImport extends BaseCommand {
       bundle: check.bundle,
       brings: c,
       leaving: summary.leaving,
+      restoring,
       filesRemoved: summary.filesRemoved.map(here),
       runId: null as string | null,
       backup: null as string | null,

@@ -12285,6 +12285,10 @@
           "type": "object"
         },
         {
+          "name": "restoring",
+          "type": "object"
+        },
+        {
           "name": "filesRemoved",
           "type": "array",
           "items": {

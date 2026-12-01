@@ -4206,6 +4206,7 @@ crombolo site import <file> [--replace] [--replace-all] [--yes] [--allow-missing
 - `bundle` (object)
 - `brings` (object)
 - `leaving` (object)
+- `restoring` (object)
 - `filesRemoved` (array of string)
 - `runId` (string)
 - `backup` (string)

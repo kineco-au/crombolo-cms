@@ -238,11 +238,24 @@ export async function siteReplaceCheck(
     )
     return {
       check,
-      summary: { ...summary, schema: await replaceSchema(db, config, resolved.carried) },
+      summary: {
+        ...summary,
+        restoring: restoringOf(check.check.plan),
+        schema: await replaceSchema(db, config, resolved.carried),
+      },
     }
   } finally {
     await db.close()
   }
+}
+
+/** The nodes a replace takes back out of the recycle bin, counted by kind. */
+function restoringOf(
+  plan: ReadonlyArray<{ kind: string; restore?: boolean }>,
+): Record<string, number> {
+  const counts: Record<string, number> = {}
+  for (const node of plan) if (node.restore) counts[node.kind] = (counts[node.kind] ?? 0) + 1
+  return counts
 }
 
 export type SiteExportInput = SiteExportOptions

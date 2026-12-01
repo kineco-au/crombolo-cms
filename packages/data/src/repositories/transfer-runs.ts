@@ -17,9 +17,11 @@ export type TransferRunStatus = 'applied' | 'reverted' | 'failed'
  * `unchanged` is recorded too: a run that decided to do nothing still owns the
  * node. `recycle` is what a *revert* does to a node the import created, and it
  * is recorded so that reverting the revert knows to bring it back out of the
- * bin rather than only restoring its values.
+ * bin rather than only restoring its values. `unrecycle` is what a replace
+ * does to a node it takes back out of the bin (story 476), so reverting the
+ * run puts it back in.
  */
-export type TransferAction = 'create' | 'update' | 'unchanged' | 'skip' | 'recycle'
+export type TransferAction = 'create' | 'update' | 'unchanged' | 'skip' | 'recycle' | 'unrecycle'
 
 export interface TransferRun {
   id: string

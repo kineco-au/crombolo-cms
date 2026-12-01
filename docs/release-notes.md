@@ -6,6 +6,15 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### Fixes
+
+- **A replace takes its pages back out of the recycle bin** (story 476): a site replaced
+  with another's file, then with a file carrying its own earlier pages, was refused with a
+  `local-trashed` finding for every one of them. A replace now restores each page the file
+  carries of the same type, and the check beforehand counts them (`restores … from the
+  recycle bin`). Reverting the run puts them back in the bin. Any other import still
+  refuses to bring a page back unasked.
+
 ## v0.89.0 — 2026-12-01
 
 ### Features

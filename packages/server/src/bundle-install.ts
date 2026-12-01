@@ -344,6 +344,13 @@ export interface TransferInput extends SectionOptions {
   installTemplates?: boolean
   /** Apply a site bundle older than one this site applied from the same signer (story 316). */
   allowDowngrade?: boolean
+  /**
+   * Make the site the file's (story 105). `replace` recycles content and media
+   * the file lacks and keeps the site's people; `replace-all` deletes them, and
+   * the people the file lacks. Checked as one too, so pages in the recycle bin
+   * the file carries come back rather than being refused (story 476).
+   */
+  replace?: ReplaceMode
 }
 
 /** Why a bundle's code, migrations or templates are refused where installs are off (story 336). */
@@ -439,6 +446,7 @@ export async function transferOptions(
       ...(usersManaged(config) ? { usersManaged: true } : {}),
       ...(groupsManaged(config) ? { groupsManaged: true } : {}),
       ...(config.members?.source ? { membersElsewhere: config.members.source } : {}),
+      ...(input.replace ? { replace: true } : {}),
     },
     under,
     problems: saved.problems,
@@ -583,12 +591,6 @@ export async function checkBundleContent(
 }
 
 export interface ContentImportInput extends TransferInput {
-  /**
-   * Make the site the file's (story 105). `replace` recycles content and media
-   * the file lacks and keeps the site's people; `replace-all` deletes them, and
-   * the people the file lacks.
-   */
-  replace?: ReplaceMode
   publish?: boolean
   label?: string
   /** Postgres: the caller has taken a backup itself. */
@@ -961,7 +963,6 @@ async function installBundleContentAs(
             label: input.label,
             package: { name: bundle.package.packageName, version: bundle.package.version },
             ...(signature.signedBy ? { signedBy: signature.signedBy } : {}),
-            exact: Boolean(replace),
           })
           if (!imported.runId) throw new InstallRefused([], imported)
           if (extension) await recordExtensionItems(tx, extension, shippedPages, carried)

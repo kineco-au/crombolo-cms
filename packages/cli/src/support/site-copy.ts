@@ -513,6 +513,8 @@ export async function copySite(
       })
       if (Object.keys(summary.leaving).length > 0)
         io.say(`  recycled ${counted(summary.leaving)} in ${toLabel}, not in ${fromLabel}`)
+      if (Object.keys(summary.restoring ?? {}).length > 0)
+        io.say(`  restores ${counted(summary.restoring ?? {})} in ${toLabel} from the recycle bin`)
       if (summary.filesRemoved.length > 0)
         io.say(`  removes  ${summary.filesRemoved.length} file(s) in ${toLabel}, kept for a revert`)
       if (flags['dry-run']) {

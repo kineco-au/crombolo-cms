@@ -202,6 +202,8 @@ export interface ReplaceSummary {
   leaving: Record<string, number>
   /** Files in the site's folders that the file does not carry. */
   filesRemoved: string[]
+  /** What the file carries that is in the recycle bin here, by kind: taken back out (story 476). */
+  restoring?: Record<string, number>
   /** Members and users `--replace-all` would delete. */
   people: { members: number; users: number }
   /** Story 424: the schema version the site would go from and to, and the types retired. */

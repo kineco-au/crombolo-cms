@@ -336,7 +336,7 @@ skipped — and findings in three kinds:
 | `missing-parent` | blocking | the parent it names is absent; `--under` answers it |
 | `missing-dependency` | blocking | a node a value refers to is absent and not carried |
 | `editor-mismatch` | blocking | the property's editor changed, so the value would be stored in the wrong shape |
-| `local-trashed` | blocking | the target is in the recycle bin here, and importing would revive it silently |
+| `local-trashed` | blocking | the target is in the recycle bin here, and importing would revive it silently. Not raised by a replace for a node of the same type, which it takes back out of the bin (story `476`) |
 | `invalid-blocks` | blocking | the page would hold blocks a save refuses (story 456): one finding per problem, naming the page, the property and the path into its value, in Umbraco's words. Checked on what the page would hold once written — its values here with the bundle's laid over them — before anything is written ([`api-contract.md`](api-contract.md), "Blocks are validated as Umbraco's are") |
 | `local-edit` | person | it is already here and one property differs; one finding per property (and culture) |
 | `name-collision` | person | a sibling of the same name, so the two would share a URL |
@@ -964,6 +964,16 @@ the site has one, is re-applied afterwards; a domain bound only in the backoffic
 to a page the file does not carry goes with that page. A site that others are copied
 onto should declare its hostnames in `domains.toml` for that reason
 (`tests/site-replace.test.ts` › "hostnames").
+
+**What the file carries comes back out of the recycle bin** (story `476`). A replace
+recycles what its file lacks, so a site replaced with another's file and then with its
+own earlier one finds its pages in its own recycle bin. A replace takes each one the file
+carries back out, parents first, to the parent the file gives it, and then writes it as
+any other node; an ordinary import still refuses it (`local-trashed`). A page of another
+type under the same key is still refused, since the replace is about to retire its type.
+The check before a replace counts them (`summary.restoring`, by kind), and `crombolo site
+import` prints them. The run records each as `unrecycle`, so `site revert` puts it back
+in the bin, and reverting that revert takes it out again.
 
 **All or nothing.** Every import — a replace or an ordinary `site apply` — now
 runs in three phases (`installBundleContent`):

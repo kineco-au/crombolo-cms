@@ -86,11 +86,6 @@ export interface ImportOptions extends CheckOptions {
   package?: { name: string; version: string } | undefined
   /** Who signed it, a key's fingerprint or a CI source's repository, recorded on the run (story 316). */
   signedBy?: string | undefined
-  /**
-   * A node's values become exactly the bundle's, rather than the bundle's laid
-   * over what is here: a whole-site replace (story 105).
-   */
-  exact?: boolean
 }
 
 export interface ImportResult {
@@ -341,6 +336,22 @@ async function applyBundle(tx: Db, set: ContentSet, options: ImportOptions): Pro
       landedUnder.set(node.key, parentKey)
     }
 
+    // A replace takes back what the bundle carries out of the recycle bin, parents first,
+    // to where the bundle has it. One whose parent's restore brought it back stays there.
+    for (const node of ordered) {
+      if (!planByKey.get(node.key)?.restore) continue
+      const repo = repoFor(node.kind)
+      const parentKey =
+        node.parent && (await repo.nodes.byKey(node.parent))
+          ? node.parent
+          : (underOf(options, node.kind)?.key ?? null)
+      const restored = await repo.restore(node.key, parentKey)
+      if (restored === 'invalid')
+        throw new Error(
+          `"${node.key}" could not be taken out of the recycle bin: its parent is in it.`,
+        )
+    }
+
     // The order a bundle's nodes sit in among their siblings travels with it.
     // Without this they keep the order the run happened to create them in,
     // which is a hash order, not an editor's — a site's navigation arrives
@@ -377,7 +388,7 @@ async function applyBundle(tx: Db, set: ContentSet, options: ImportOptions): Pro
       // Nothing of the bundle's to write — every difference kept, or none at
       // all — so no new version either. A replace still clears what the bundle
       // does not carry.
-      if (plan?.action === 'unchanged' && !options.exact) {
+      if (plan?.action === 'unchanged' && !options.replace) {
         applied.push(plan)
         continue
       }
@@ -406,7 +417,7 @@ async function applyBundle(tx: Db, set: ContentSet, options: ImportOptions): Pro
           ? ((await templates.byAlias(node.template))?.key ?? current.componentKey)
           : current.componentKey,
         parentKey: current.parentKey,
-        values: overlay(options.exact ? [] : current.values, taken),
+        values: overlay(options.replace ? [] : current.values, taken),
         variants: keepNames
           ? current.variants.map((v) => ({
               culture: v.culture,
@@ -554,9 +565,12 @@ async function applyBundle(tx: Db, set: ContentSet, options: ImportOptions): Pro
     for (const node of ordered) {
       const markers = await repoFor(node.kind).eventMarkers(node.key)
       const was = before.get(node.key)
+      const plan = planByKey.get(node.key)
       const action: TransferAction = !was
         ? 'create'
-        : (planByKey.get(node.key)?.action ?? 'unchanged')
+        : plan?.restore
+          ? 'unrecycle'
+          : (plan?.action ?? 'unchanged')
       await runs.record({
         runId,
         nodeKey: node.key,

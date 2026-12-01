@@ -232,6 +232,11 @@ export interface CheckOptions {
   groupsManaged?: boolean
   /** Story 444: another site holds the members, by its address, so a bundle carrying any is refused. */
   membersElsewhere?: string
+  /**
+   * A whole-site replace (story 105): a node's values become exactly the bundle's, and
+   * one in the recycle bin here is taken back out of it rather than refused (story 476).
+   */
+  replace?: boolean
 }
 
 /** What the import would do to one node. */
@@ -254,6 +259,8 @@ export interface NodePlan {
   reorder?: boolean
   /** The site reordered it since the last import, and keeps its place. */
   keepOrder?: boolean
+  /** It is in the recycle bin here, and a replace takes it back out before writing it. */
+  restore?: boolean
 }
 
 /** The handle a node's name takes in findings and `--resolve`. */
@@ -738,7 +745,13 @@ export async function checkBundle(
       continue
     }
 
-    if (existing.trashed) {
+    // A replace takes a node of the same type back out of the recycle bin (story 105).
+    const revive =
+      existing.trashed &&
+      options.replace === true &&
+      node.contentType.key !== undefined &&
+      (await repoFor(node.kind).byKey(node.key))?.contentTypeKey === node.contentType.key
+    if (existing.trashed && !revive) {
       findings.push({
         kind: 'blocking',
         code: 'local-trashed',
@@ -756,7 +769,7 @@ export async function checkBundle(
 
     const decided = await threeWayPlan(node, name, existing, appliedBefore.get(node.key), editors)
     findings.push(...decided.findings)
-    plan.push(decided.plan)
+    plan.push(revive ? { ...decided.plan, restore: true } : decided.plan)
   }
 
   /**
