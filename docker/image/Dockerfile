@@ -8,7 +8,7 @@ FROM oven/bun:1-slim
 
 LABEL org.opencontainers.image.source="https://github.com/kineco-au/crombolo-cms" \
       org.opencontainers.image.description="crombolo, ready to run: a site from settings, its state in /data" \
-      org.opencontainers.image.licenses="MIT"
+      org.opencontainers.image.licenses="Apache-2.0"
 
 # The release this image runs; `npm` installs it from the registry, `local` from the
 # tarballs `scripts/image-context.ts` packed into ./local, as CI builds it before a release.

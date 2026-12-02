@@ -38,9 +38,25 @@ be relicensed; the versions already on npm stay MIT, as they were published.
 
 ## Acceptance criteria
 
-- [ ] `LICENSE` is the Apache License 2.0, verbatim.
-- [ ] Every published package declares `Apache-2.0` but `@crombolo/backoffice-dist`, which
+- [x] `LICENSE` is the Apache License 2.0, verbatim.
+- [x] Every published package declares `Apache-2.0` but `@crombolo/backoffice-dist`, which
       declares `MIT` and ships an MIT `LICENSE`; `tests/packaging.test.ts` holds both.
-- [ ] NOTICE, the README, the image label, the demo site's credits and its home page say
+- [x] NOTICE, the README, the image label, the demo site's credits and its home page say
       Apache 2.0.
-- [ ] The release notes say so, and that published versions stay MIT.
+- [x] The release notes say so, and that published versions stay MIT.
+
+## Built
+
+- `LICENSE`: the Apache License 2.0 as apache.org serves it (SHA-256 `cfc7749b…3d30`).
+- `NOTICE`: the copyright line, then the Apache notice, the backoffice package's exception
+  and that earlier published versions stay MIT; the third-party notices as they were.
+- `packages/backoffice-dist/licenses/LICENSE-MIT`: the MIT licence the project had, which
+  `scripts/publish-packages.ts` (`MIT_PACKAGES`, `licenceSource`) places as that package's
+  `LICENSE`; every other package gets the root one, as before.
+- Each `package.json` declares `Apache-2.0` but `@crombolo/backoffice-dist`'s, `MIT`;
+  `tests/packaging.test.ts` holds both, and that LICENSE, NOTICE and the MIT file say so.
+- The image label (`docker/image/Dockerfile`), the README's tree and Licence section, the demo
+  site's `CREDITS.md`, and its home page's eyebrow, "Open source under Apache 2.0", with the
+  design canvas's Home to match.
+- The release notes, under Unreleased, "Licence".
+- No per-file headers.

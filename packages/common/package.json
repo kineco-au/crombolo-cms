@@ -2,7 +2,7 @@
   "name": "@crombolo/common",
   "version": "0.90.0",
   "description": "The contracts code outside crombolo is written against: the Result a site's services return, and the middleware chain's contract. No dependencies.",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "author": "Crombolo",
   "homepage": "https://github.com/kineco-au/crombolo-cms#readme",
   "repository": {

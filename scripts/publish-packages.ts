@@ -50,6 +50,16 @@ const OUT = join(ROOT, 'output/packages')
  */
 const LICENCE_FILES = ['LICENSE', 'NOTICE'] as const
 
+/**
+ * Story 480: the project is under Apache 2.0, but the backoffice package stays MIT, as the
+ * Umbraco code it is made of is, and carries that licence as its own.
+ */
+const MIT_PACKAGES: Readonly<Record<string, string>> = {
+  '@crombolo/backoffice-dist': 'packages/backoffice-dist/licenses/LICENSE-MIT',
+}
+const licenceSource = (name: string, file: (typeof LICENCE_FILES)[number]) =>
+  join(ROOT, file === 'LICENSE' ? (MIT_PACKAGES[name] ?? 'LICENSE') : file)
+
 /** The package `crombolo init` reads its templates from. */
 const CLI = '@crombolo/cli'
 
@@ -145,7 +155,7 @@ for (const pkg of packages) {
     continue
   }
 
-  for (const file of LICENCE_FILES) copyFileSync(join(ROOT, file), join(pkg.dir, file))
+  for (const file of LICENCE_FILES) copyFileSync(licenceSource(name, file), join(pkg.dir, file))
   const templates = join(pkg.dir, 'templates')
   const staged = name === CLI ? stageTemplates(templates) : []
   if (name === CLI) await writeCliManifest()

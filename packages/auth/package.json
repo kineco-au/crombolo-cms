@@ -2,7 +2,7 @@
   "name": "@crombolo/auth",
   "version": "0.90.0",
   "description": "Internal to crombolo, with no compatibility promise: use @crombolo/crombolo. OAuth2 authorization server, password hashing, cookies and member tickets for crombolo.",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "author": "Crombolo",
   "homepage": "https://github.com/kineco-au/crombolo-cms#readme",
   "repository": {

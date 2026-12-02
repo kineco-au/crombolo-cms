@@ -177,8 +177,12 @@ describe('the published package set', () => {
   })
 
   test('carries a licence and the third-party notice', () => {
-    expect(existsSync(join(ROOT, 'LICENSE'))).toBe(true)
-    expect(existsSync(join(ROOT, 'NOTICE'))).toBe(true)
+    expect(readFileSync(join(ROOT, 'LICENSE'), 'utf8')).toContain('Apache License')
+    expect(readFileSync(join(ROOT, 'NOTICE'), 'utf8')).toContain('Apache License, Version 2.0')
+    // The backoffice package's own, which publishing places in it (story 480).
+    expect(
+      readFileSync(join(ROOT, 'packages/backoffice-dist/licenses/LICENSE-MIT'), 'utf8'),
+    ).toStartWith('MIT License')
   })
 })
 
@@ -195,7 +199,10 @@ describe('each published manifest', () => {
 
       test('declares what npm and a reader need', () => {
         expect(pkg.manifest.description ?? '').not.toBe('')
-        expect(pkg.manifest.license).toBe('MIT')
+        // Story 480: Apache 2.0, but the backoffice stays MIT, as the Umbraco code it is made of.
+        expect(pkg.manifest.license).toBe(
+          pkg.name === '@crombolo/backoffice-dist' ? 'MIT' : 'Apache-2.0',
+        )
         expect(pkg.manifest.engines?.bun).toBe('>=1.3.0')
         expect(pkg.manifest.files ?? []).not.toBeEmpty()
       })

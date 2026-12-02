@@ -2,7 +2,7 @@
   "name": "@crombolo/simple-redirects",
   "version": "0.90.0",
   "description": "Manage redirects in the Crombolo backoffice: a Settings screen over the redirect engine in core.",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "author": "Crombolo",
   "homepage": "https://github.com/kineco-au/crombolo-cms#readme",
   "repository": {

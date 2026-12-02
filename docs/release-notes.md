@@ -6,6 +6,13 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### Licence
+
+- **Crombolo is now under the Apache License 2.0** (story 480), in place of MIT, for its
+  express patent grant and a NOTICE that travels with the code. `@crombolo/backoffice-dist`,
+  the built Umbraco backoffice, stays MIT, as the Umbraco code it is made of is. Versions
+  published before this release were MIT, and stay so.
+
 ### Features
 
 - **Members move in a file of their own** (story 477): `crombolo members export` writes a

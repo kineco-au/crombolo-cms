@@ -5,7 +5,7 @@
     "migrations": "compatible"
   },
   "description": "A CMS on Bun with React-style TSX templates, edited through the Umbraco backoffice.",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "author": "Crombolo",
   "homepage": "https://github.com/kineco-au/crombolo-cms#readme",
   "repository": {

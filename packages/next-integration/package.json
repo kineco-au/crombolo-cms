@@ -2,7 +2,7 @@
   "name": "@crombolo/next-integration",
   "version": "0.90.0",
   "description": "A Next.js App Router front end for a crombolo site: pages, metadata, preview, revalidation, members, images and content components.",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "author": "Crombolo",
   "homepage": "https://github.com/kineco-au/crombolo-cms#readme",
   "repository": {

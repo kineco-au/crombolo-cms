@@ -73,7 +73,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `227` | A site's bundle carries its server actions | should | S | ready | 192, 219 |
-| `480` | Crombolo under the Apache licence | should | S | in progress | — |
 
 ### Epic C — The backoffice, end to end
 

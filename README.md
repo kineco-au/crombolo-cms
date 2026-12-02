@@ -415,7 +415,7 @@ crombolo/
 ├── .githooks/                     # pre-push: the host gate, wired by `bun run hooks:install`
 ├── docker/                        # Dockerfile.cms and .browser, the entrypoint, the Postgres init script; image/, the published image (story 087)
 ├── compose.yaml                   # Postgres, one CMS node, and three test services behind a profile
-├── LICENSE, NOTICE                # MIT, and the attribution for everything redistributed with it
+├── LICENSE, NOTICE                # Apache 2.0, and the attribution for everything redistributed with it
 └── tests/                         # the suite; tests/support/ holds the dialect harness and signed-in server
 ```
 
@@ -449,9 +449,11 @@ response shapes when the OpenAPI schema is ambiguous.
 
 ## Licence
 
-crombolo is MIT licensed — see `LICENSE`.
+crombolo is under the Apache License 2.0 — see `LICENSE` and `NOTICE` (story 480).
+`@crombolo/backoffice-dist`, the built Umbraco backoffice, stays under the MIT License, as
+the Umbraco code it is made of is. Versions published before 2026-12-02 were MIT, and stay so.
 
-Umbraco CMS is MIT licensed too. Three things here are redistributed rather than
+Umbraco CMS is MIT licensed. Three things here are redistributed rather than
 merely depended on, and `NOTICE` covers all three:
 
 - `packages/backoffice-dist/dist/` is built from the MIT-licensed
