@@ -35,8 +35,60 @@ administrators, so it is guarded more tightly than a members file.
 - **Over the remote protocol** (`--profile`), on 477's jobs: export needs the full-pull
   permission; import needs an administrator, since a users file can create
   administrators, and remote access `all`; a CI or API-client token is refused.
-- **The seeded administrator** `crombolo start` makes on a new database is taken over by an
-  imported user with the same key, login or e-mail, as a site import does today.
+- **Nobody locks themselves or the site out.** The import never changes the user running it
+  (over the remote protocol, the person signed in): they are left as they are and reported.
+  An import that would leave no enabled administrator is refused before anything is written.
+- **An existing user group keeps this site's rights,** under `--update` too: its sections,
+  languages and permissions stay, and it only gains members. A group this site lacks
+  arrives with the file's.
+- **The seeded administrator is not adopted.** A user whose login or e-mail the administrator
+  `crombolo start` seeded has is a `person-conflict` like any other, answered with
+  `take-bundle` under `--update` or `skip`.
+- **A changed user is signed out.** Where `--update` changes a user's password, e-mail or
+  disabled flag, their security stamp is renewed, so every session and remembered sign-in
+  they hold ends.
+
+## Decided (planning, 2026-12-02)
+
+- **Lock-out:** the user running it is never changed, and an import leaving no enabled
+  administrator is refused.
+- **Existing user groups** keep this site's rights, with or without `--update`.
+- **The seeded administrator** is a clash to answer, never adopted.
+- **Sessions** end for a user whose password, e-mail or disabled flag the import changed.
+
+## Plan (2026-12-02)
+
+On 477's code, made general rather than copied:
+
+- **One people-file module.** `packages/server/src/members-file.ts` becomes the people
+  file for both kinds: export, import, runs and revert take `kind: 'members' | 'users'`,
+  and 477's functions stay as the members side of it. `membersFilePeople` gains a users
+  counterpart in `packages/transfer/src/members-file.ts` (renamed `people-file.ts`):
+  `--group` by user group alias, passwords only when asked, anonymised from the key.
+  `notAMembersFile` becomes `notAPeopleFile(kind)`: a users file holds users and user
+  groups alone.
+- **The type:** `BundleType` gains `users`; `readBundle` refuses it unless
+  `expects: 'users'`, as it does a members file.
+- **Applying:** `planPeople`'s `createOnly` covers users too (a user here is `unchanged`).
+  Before writing, `importUsers` refuses when the importer would be changed (planned as an
+  update or taken over by a clash) and when no enabled administrator would be left (counted
+  from the Administrators group as it is, with the plan's creations and disables). After
+  `applyPeople`, each user updated whose password, e-mail or disabled flag changed has
+  `security_stamp` renewed (a `UserRepository.renewSecurityStamp`). Refused outright where
+  `usersManaged` or `groupsManaged` (stories 404, 405).
+- **Runs:** kind `users`, added to `PEOPLE_RUN_KINDS`, so `site runs` and Changes leave them
+  out; `site revert` and the remote's run revert refuse one (`users-run`).
+- **Remote:** `users-file/export` under `PullFull`; `import`, `runs` and `runs/{id}/revert`
+  for a principal with `isAdmin`, never a CI one, remote access `all`; capability
+  `users-file`. Locally the importer is no user (the operator's shell), so only the
+  administrator guard applies there.
+- **CLI and host:** `users export`, `import`, `runs`, `revert` with `--profile`, beside the
+  existing `users` commands; `usersExport`, `usersImport`, `usersRuns`, `usersRevert` on
+  `@crombolo/crombolo/host`.
+- **Tests:** `tests/users-file.test.ts` on both dialects: export, narrowing, anonymising,
+  create-only and `--update`, existing groups kept, the clash with the seeded
+  administrator, both lock-out guards, sessions ended, runs, revert and the remote routes;
+  `tests/members-file.test.ts` still passing on the shared module.
 
 ## Acceptance criteria
 
@@ -50,6 +102,11 @@ administrators, so it is guarded more tightly than a members file.
 - [ ] `--group` and `--anonymise` behave as 477's; `users runs` and `users revert` as
       `members runs` and `members revert`.
 - [ ] Refused where users or user groups are managed outside the site.
+- [ ] The user running it is never changed; an import leaving no enabled administrator is
+      refused before anything is written.
+- [ ] An existing user group keeps its rights under `--update`.
+- [ ] A user whose login or e-mail the seeded administrator has is a clash, not adopted.
+- [ ] A user whose password, e-mail or disabled flag the import changed is signed out.
 - [ ] Over `--profile`: export needs full-pull; import needs an administrator and remote
       access `all`; a CI or API-client token is refused.
 - [ ] `content-transfer.md`, `remote-protocol.md`, the CLI reference and the release notes
