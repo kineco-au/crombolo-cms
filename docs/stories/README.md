@@ -186,7 +186,7 @@ cannot, what is left out and why, and how the rest splits into stories.
 |---|---|---|---|---|---|
 | `154` | Redirects as data | could | S | ready | — |
 | `155` | Members out and in | could | M | abandoned | superseded by 477, 478 |
-| `479` | Users move in a file of their own | should | M | ready | 393, 404, 405, 477 |
+| `479` | Users move in a file of their own | should | M | in progress | 393, 404, 405, 477 |
 
 ### Epic Q — A site from the command line
 
