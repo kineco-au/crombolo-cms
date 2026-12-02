@@ -39,17 +39,27 @@ It replaces 155, which proposed a CSV without passwords or groups.
   media, schema, code, site data, users or user groups) is invalid, and `members import`
   refuses it before anything is written. A site import refuses a members file.
 - **Passwords only when asked.** Password hashes are written only with `--with-passwords`.
-  Without it a member arrives with no password and signs in through a provider or resets
-  it; a member here who already has one keeps it. This differs from `site export
-  --with-members`, which always carries them.
+  Without it a new member arrives with no password and signs in through a provider or
+  resets it; the result counts them. This differs from `site export --with-members`, which
+  always carries them.
+- **A file never takes a password away.** A member here keeps their password, in whatever
+  form it is stored, when the file has none for them. Today `applyPeople` keeps only an
+  argon2id hash and otherwise takes the file's, so a member still on a hash imported from
+  elsewhere loses it to a file without one; that is fixed for every import of people.
+- **Reset links when asked.** `--send-reset` e-mails each new member who arrived without a
+  password a "Set your password" link, through the site's own reset (`member-reset.ts`). It
+  needs the site's mail set up, is refused with `--dry-run`, and is audited by count.
 - **Applied by one command.** `crombolo members import <file>` is the only thing that reads
   it. No site import, site apply, extension install or change ever does.
 - **The rules people already follow** (`content-transfer.md`, "People") are kept: the same
   key is the same person; a different key whose e-mail or username is taken here is a
   conflict to answer; a group is matched by key, then by name; a password set here is kept.
   Keys are kept, so a page's member picker still points at its member.
-- **A check before anything is written.** With no mode the command says what it would add,
-  change and leave, and changes nothing. A member whose type this site lacks is refused.
+- **Applied, or checked with `--dry-run`,** as `site apply`, `media import` and `dictionary
+  import` are: `--dry-run` says what it would add, change and leave, and writes nothing.
+  Either way the check runs first, and anything blocking stops the import before a write.
+- **A member type this site lacks refuses the whole file:** the check names each missing
+  type and how many members use it, and nothing is written until the type exists here.
 - **Narrowing.** `--group <name>` (repeatable) carries those groups, their members, and
   each member's memberships of those groups only. At the destination a member already
   there keeps the other groups they are in.
@@ -70,7 +80,9 @@ It replaces 155, which proposed a CSV without passwords or groups.
   commands are.
 - **On a hosted site, over the remote protocol.** Each command takes `--profile <site>`:
   - **Export** needs the full-pull permission, which already guards people leaving a site.
-  - **Import** needs a permission of its own, *Import members*, and remote access `all`.
+  - **Import** needs a permission of its own, *Import members*, and remote access `all`. A
+    protected site asks nothing more: no protected-push permission and no approval, which
+    guard content pushes.
   - **Only a person signed in** may import over HTTP: a CI or API-client token is refused,
     so a pipeline's token cannot plant people.
   - The remote's discovery says which of these it offers; `pull --full` keeps working
@@ -99,6 +111,14 @@ It replaces 155, which proposed a CSV without passwords or groups.
   administrator can already create administrators, and the risk an import adds is a token
   used to plant people in bulk, which refusing tokens closes.
 
+## Decided (planning, 2026-12-02)
+
+- **Applied by default, `--dry-run` to check,** as the other imports are.
+- **A protected site** needs only *Import members*, not protected-push or an approval.
+- **`--send-reset`,** opt-in, e-mails a reset link to new members without a password;
+  without it the result counts them. A file never clears a password a member has here.
+- **A missing member type** refuses the whole file.
+
 ## Plan (2026-12-02)
 
 - **The file** is a package written by the site export's own writer with `bundleType:
@@ -124,6 +144,10 @@ It replaces 155, which proposed a CSV without passwords or groups.
   principal of kind `ci`. Discovery adds `members-file`.
 - **Host entry:** `membersExport`, `membersImport`, `membersRuns`, `membersRevert` beside the
   site functions in `packages/cli/src/operations/commands.ts`.
+- **First, two things to confirm in the code:** that the site export's writer makes a package
+  holding only `people/` under a new type without more than a parameter, and that
+  `revertRun` handles a run made only of people (its people branch has only run beside
+  content).
 - **Tests:** a new `tests/members-file.test.ts` for export, import, the check, conflicts,
   narrowing, anonymising, runs and revert on both dialects, and the remote routes in the
   remote protocol's suite.
@@ -137,9 +161,13 @@ It replaces 155, which proposed a CSV without passwords or groups.
 - [ ] `--group` carries only those groups' memberships; `--anonymise` replaces e-mail,
       username and name, drops sign-in links, clears `sensitive` values, and is refused
       with `--with-passwords`.
-- [ ] `members import` with no mode reports and changes nothing; applied, the members, their
+- [ ] `members import --dry-run` reports and changes nothing; applied, the members, their
       groups, their memberships and their provider sign-ins are on the site under the same
       keys, and a member with a carried sign-in can sign in.
+- [ ] A member type this site lacks refuses the file, naming the type and its count.
+- [ ] A member here keeps their password, of any form, when the file has none; new members
+      without one are counted, and `--send-reset` e-mails them a link (refused with
+      `--dry-run`).
 - [ ] Applying the same file twice changes nothing the second time.
 - [ ] A conflict by e-mail or username is reported by key and answered as today.
 - [ ] A site whose members are held by another refuses both commands, naming that site.
@@ -148,7 +176,7 @@ It replaces 155, which proposed a CSV without passwords or groups.
       removes what the import created and reports what it kept.
 - [ ] Each command writes an audit entry that counts people and names nobody.
 - [ ] Over `--profile`: export needs full-pull; import needs *Import members* and remote
-      access `all`; a CI or API-client token is refused.
+      access `all`, on a protected site too; a CI or API-client token is refused.
 - [ ] The format is documented; `content-transfer.md`, `remote-protocol.md`, the CLI
       reference and the release notes are updated.
 - [ ] Tests on both dialects.
