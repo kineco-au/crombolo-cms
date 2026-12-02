@@ -12,7 +12,8 @@ import {
   type Refusal,
   userActor,
 } from '@crombolo/content'
-import { type Db, DocumentRepository, JobRepository } from '@crombolo/data'
+import { hasPathAccess } from '@crombolo/core'
+import { type Db, DocumentRepository, JobRepository, NodeRepository } from '@crombolo/data'
 import {
   type BinItem,
   type BinKind,
@@ -77,6 +78,25 @@ export function createUndoRoutes(options: UndoRouteOptions) {
   const noSection = (what: string) =>
     problem(403, { code: 'forbidden', title: `You may not ${what} here` })
 
+  /** Whether a page is within where this person may work (story 489), as `content-items` asks. */
+  async function maySeePage(principal: Principal, key: string): Promise<boolean> {
+    const start = principal.startNodes.document
+    if (start.root) return true
+    const nodes = new NodeRepository(db)
+    const node = await nodes.byKey(key)
+    if (!node) return false
+    const ids = node.path
+      .split(',')
+      .map(Number)
+      .filter((id) => id > 0)
+    const chain = (await nodes.byIds(ids)).map((row) => row.key)
+    return hasPathAccess(start, chain, node.trashed)
+  }
+
+  /** The recycle bin is its own place: theirs only who starts at the root, as a restore asks. */
+  const startsAtRoot = (principal: Principal, kind: BinKind) =>
+    principal.startNodes[kind === 'media' ? 'media' : 'document'].root
+
   async function rollback(request: Request, principal: Principal, id: string) {
     const level = options.levelRefusal()
     if (level) return level
@@ -92,7 +112,8 @@ export function createUndoRoutes(options: UndoRouteOptions) {
         detail: 'Sign in with your own command-line sign-in to skip it.',
       })
     const version = await pageVersion(db, id)
-    if (!version) return notHere('There is no such version')
+    if (!version || !(await maySeePage(principal, version.page.key)))
+      return notHere('There is no such version')
     const actor = actorOf(principal, request, skipApproval)
     const rolled = await operations.documents.rollback(actor, id, { overwrite: true })
     if (!rolled.ok) return refused(rolled)
@@ -112,18 +133,20 @@ export function createUndoRoutes(options: UndoRouteOptions) {
     return Response.json({ page: version.page, version: id, published: publish })
   }
 
-  async function keep(request: Request, id: string) {
+  async function keep(request: Request, principal: Principal, id: string) {
     const level = options.levelRefusal()
     if (level) return level
     const keeping = (await body(request)).keep !== false
-    if (!(await pageVersion(db, id))) return notHere('There is no such version')
+    const version = await pageVersion(db, id)
+    if (!version || !(await maySeePage(principal, version.page.key)))
+      return notHere('There is no such version')
     await new DocumentRepository(db).setPreventCleanup(id, keeping)
     return Response.json({ version: id, kept: keeping })
   }
 
   const kindsFor = (principal: Principal, asked: string | null): BinKind[] | Response => {
-    const held = (['content', 'media'] as const).filter((kind) =>
-      hasSection(principal, SECTION[kind]),
+    const held = (['content', 'media'] as const).filter(
+      (kind) => hasSection(principal, SECTION[kind]) && startsAtRoot(principal, kind),
     )
     if (asked === 'content' || asked === 'media')
       return held.includes(asked) ? [asked] : noSection(`see the ${asked} recycle bin`)
@@ -138,6 +161,7 @@ export function createUndoRoutes(options: UndoRouteOptions) {
     if (!item) return notHere('That is not in the recycle bin')
     if (!hasSection(principal, SECTION[item.kind]))
       return noSection(`restore ${item.kind === 'media' ? 'media' : 'pages'}`)
+    if (!startsAtRoot(principal, item.kind)) return notHere('That is not in the recycle bin')
     const asked = await body(request)
     const target = asked.target
     if (
@@ -200,16 +224,20 @@ export function createUndoRoutes(options: UndoRouteOptions) {
       if (history || version) {
         if (!hasSection(principal, 'content')) return noSection('see the history of pages')
         if (history && method === 'GET') {
-          const found = await pageHistory(db, history[1] as string)
+          const found = (await maySeePage(principal, history[1] as string))
+            ? await pageHistory(db, history[1] as string)
+            : undefined
           return found ? Response.json(found) : notHere('There is no such page')
         }
         const [, id, action] = version as unknown as [string, string, string | undefined]
         if (!action && method === 'GET') {
           const shown = await pageVersion(db, id, { diff: url.searchParams.get('diff') === 'true' })
-          return shown ? Response.json(shown) : notHere('There is no such version')
+          return shown && (await maySeePage(principal, shown.page.key))
+            ? Response.json(shown)
+            : notHere('There is no such version')
         }
         if (action === 'rollback' && method === 'POST') return rollback(request, principal, id)
-        if (action === 'keep' && method === 'PUT') return keep(request, id)
+        if (action === 'keep' && method === 'PUT') return keep(request, principal, id)
         return new Response(null, { status: 405 })
       }
       const [, restoreKey, jobId] = bin as unknown as [

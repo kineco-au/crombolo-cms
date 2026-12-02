@@ -18,6 +18,7 @@ import {
   type MediaOperations,
   type MergeFinding,
   type MergePlan,
+  MISPLACED_PAGES,
   type ProtectedAction,
   previewWorkspaceMerge,
   runWorkspaceMerge,
@@ -30,7 +31,9 @@ import {
 import {
   type ApprovalScheduleEntry,
   appendCacheInstruction,
+  ContentTypeRepository,
   type Db,
+  DocumentRepository,
   type NodeSchemaState,
   RedirectRepository,
   type Workspace,
@@ -351,7 +354,44 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       () => installedExtensions(options.config.siteDir),
       workspaceSchema ? (path) => workspaceSchema.textNow(path) : undefined,
     )
-    return { plan, found }
+    return { plan, found: [...found, ...(await misplacedIn(workspace, plan))] }
+  }
+  /**
+   * Story 492: the pages a staged change makes or moves to where their type is not
+   * allowed. Nobody placed them here: they are one finding, accepted once.
+   */
+  const misplacedIn = async (workspace: Workspace, plan: MergePlan): Promise<MergeFinding[]> => {
+    if (!workspace.stagedChanges?.length) return []
+    const pages = new DocumentRepository(db, { ...repository, workspace: workspace.id })
+    const types = new ContentTypeRepository(db, { nodeState: repository.nodeState, workspace })
+    const placed = [
+      ...plan.pages
+        .filter((p) => p.page.made && p.page.kind === 'document')
+        .map((p) => ({ key: p.page.key, name: p.name })),
+      ...plan.pending.flatMap(({ pending }) =>
+        pending.kind === 'move' && pending.key !== null && !pending.objectKind
+          ? [{ key: pending.key, name: pending.name }]
+          : [],
+      ),
+    ]
+    const refused: string[] = []
+    for (const { key, name } of placed) {
+      const page = await pages.byKey(key)
+      const why = page
+        ? await types.placementRefusal(page.contentTypeKey, page.parentKey)
+        : undefined
+      if (why) refused.push(`"${name}": ${why}`)
+    }
+    if (refused.length === 0) return []
+    const more = refused.length > 5 ? ` And ${refused.length - 5} more.` : ''
+    return [
+      {
+        id: MISPLACED_PAGES,
+        key: null,
+        name: 'Pages placed where their type is not allowed',
+        says: `${refused.length} page(s) arrive where their type is not allowed, as the change has them. ${refused.slice(0, 5).join(' ')}${more} Accept "${MISPLACED_PAGES}" to go ahead.`,
+      },
+    ]
   }
   const merge: WorkspaceMerging = {
     async preview(workspace) {
@@ -386,6 +426,8 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           const { found } = await planned(workspace)
           if (found.length > 0) findings.set(workspace.id, found)
         }
+      // Story 493: a save made on disk while the site ran is a change of its own, not this merge's.
+      await workspaceSchema?.reconcile()
       const outcome = await runWorkspaceMerge(list, {
         ...(findings.size > 0 ? { findings } : {}),
         db,

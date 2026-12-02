@@ -6,10 +6,12 @@
  * taken over the payload and the package's identity, as every bundle's is.
  * docs/changes.md.
  */
+
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import type { BundleAccess } from './model.ts'
 import { writeBundlePackage } from './package.ts'
+import { isPlainFilePath } from './paths.ts'
 import {
   type BundleFile,
   blankedManifest,
@@ -221,6 +223,13 @@ export function readChangeBundle(dir: string): {
   if (!manifest.integrity || manifest.integrity !== integrity)
     throw new ChangeBundleError('Its files do not match its hash: it is incomplete or was edited.')
   const change = JSON.parse(readFileSync(changeFile, 'utf8')) as ChangeBundle
+  if (!Array.isArray(change.files))
+    throw new ChangeBundleError('Its change.json lists no files: it is not a change.')
+  const misplaced = change.files.find((file) => !isPlainFilePath(file?.path))
+  if (misplaced)
+    throw new ChangeBundleError(
+      `Its file ${JSON.stringify(misplaced?.path ?? null)} is not a path a change may carry.`,
+    )
   const media = new Map<string, Uint8Array>()
   for (const file of read)
     if (file.bytes) media.set(`/media/${file.path.slice(MEDIA_DIR.length + 1)}`, file.bytes)

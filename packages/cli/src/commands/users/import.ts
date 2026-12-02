@@ -1,6 +1,7 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import * as ops from '../../operations/commands.ts'
+import { signedInPerson } from '../../support/acting.ts'
 import { dryRun, many, parseResolutions } from '../../support/flags.ts'
 import { peopleFileRemote } from '../../support/people-file.ts'
 import { passphraseForPeople } from '../../support/prompt.ts'
@@ -12,7 +13,7 @@ export default class UsersImport extends BaseCommand {
   static override summary = 'apply a users file: add its users, and update them with --update'
   static override description = [
     'Only a users file, written by `crombolo users export`, is read. Its user groups and users are checked against this site first, and nothing is written while anything is blocking: a user whose login or e-mail another user here has, or a result with no enabled administrator.',
-    'By default it only adds: a user already here is left as they are. --update lets them take the file’s details; one whose password, e-mail or disabled flag changes is signed out. A user group here keeps its rights either way. A clash is answered with --resolve <key>=skip, or with take-bundle under --update. On a hosted site, the administrator running it is never changed by it.',
+    'By default it only adds: a user already here is left as they are. --update lets them take the file’s details; one whose password, e-mail or disabled flag changes is signed out. A user group here keeps its rights either way. A clash is answered with --resolve <key>=skip, or with take-bundle under --update. The administrator running it is never changed by it.',
     '--dry-run says what it would do and changes nothing. `crombolo users revert <run>` undoes an import.',
   ].join('\n\n')
   static override examples = [
@@ -38,6 +39,7 @@ export default class UsersImport extends BaseCommand {
   static override audit = { category: 'user', action: 'Import', entityType: 'Users file' } as const
   static override access = 'site' as const
   static override section = 'users' as const
+  static override adminOnly = true
   static override spec = {
     effects: 'non_idempotent',
     cardinality: 'single',
@@ -82,6 +84,7 @@ export default class UsersImport extends BaseCommand {
           file: args.file,
           passphrase: passphrase as string,
           ...chosen,
+          importer: signedInPerson()?.id,
         })
     const u = result.counts.users
     const g = result.counts.userGroups

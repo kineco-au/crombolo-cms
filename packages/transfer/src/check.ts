@@ -465,6 +465,24 @@ export async function checkBundle(
    * takes none of the comparing a node with values does (story 283).
    */
   const carriedNodes = new Map(set.nodes.map((n) => [n.key, n]))
+  /** Why a new page may not sit under its parent, by the parent the site has or the one the bundle brings. */
+  const misplacedUnder = async (
+    node: BundleNode,
+    parentKey: string | null,
+  ): Promise<string | undefined> => {
+    if (parentKey === null || (await nodes.byKey(parentKey)))
+      return types.placementRefusal(node.contentType.key, parentKey)
+    const parent = carriedNodes.get(parentKey)
+    if (parent?.kind !== 'document') return undefined
+    const [type, parentType] = [
+      await types.byKey(node.contentType.key),
+      await types.byKey(parent.contentType.key),
+    ]
+    if (!type || !parentType) return undefined
+    return parentType.allowedContentTypes.some((c) => c.contentTypeKey === type.key)
+      ? undefined
+      : `"${type.name}" isn't allowed under "${parent.variants[0]?.name ?? parent.key}".`
+  }
   const checkFolder = async (
     node: BundleNode,
     name: string,
@@ -703,6 +721,22 @@ export async function checkBundle(
           message: `something called "${name}" is already here, so the two would share a URL`,
           link: null,
         })
+      // Story 492: a page placed where its type is not allowed still arrives, and is named.
+      if (node.kind === 'document') {
+        const misplaced = await misplacedUnder(node, parentKey ?? null)
+        if (misplaced)
+          findings.push({
+            kind: 'auto',
+            code: 'misplaced',
+            subjectType: 'document',
+            subjectKey: node.key,
+            subjectName: name,
+            propertyAlias: null,
+            culture: null,
+            message: `${misplaced} It is placed there as the bundle has it; a change carrying it to another site names it for acceptance.`,
+            link: null,
+          })
+      }
       plan.push({
         key: node.key,
         name,

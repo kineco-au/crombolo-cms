@@ -11,6 +11,7 @@ import {
   describePlaced,
   findingsOf,
   here,
+  printMediaReplaced,
   printSections,
   printSitePackage,
   printTransferFindings,
@@ -128,6 +129,7 @@ export default class SiteApply extends BaseCommand {
       this.say(`  signed   ${describeProvenance(result.provenance)}`)
       if (result.under) this.say(`  under    ${result.under}`)
       printSections(this, result.sections)
+      printMediaReplaced(this, result.media.replaced)
       if (result.code.length > 0)
         this.say(
           `  code     ${result.code.length} file(s) would change; live after \`crombolo restart\``,
@@ -157,7 +159,9 @@ export default class SiteApply extends BaseCommand {
       if (result.clean) this.say('  Nothing outstanding: it would apply cleanly.')
       else {
         this.say(
-          `  ${result.check.outstanding.length} finding(s) would stop it. Resolve them, or pass --resolve.`,
+          result.check.outstanding.length > 0
+            ? `  ${result.check.outstanding.length} finding(s) would stop it. Resolve them, or pass --resolve.`
+            : '  It would be refused, for the reasons above.',
         )
         this.outcome = 'blocked'
       }
@@ -215,6 +219,7 @@ export default class SiteApply extends BaseCommand {
       if (result.sections.schema) this.say(`  schema   ${result.sections.schema.action}`)
       if (result.sections.dictionary)
         this.say(`  dict     ${result.sections.dictionary.imported} imported`)
+      printMediaReplaced(this, result.mediaReplaced)
       if (result.replacedFilesKept)
         this.say(`  kept     ${here(result.replacedFilesKept)}  (the files it replaced)`)
     }

@@ -41,6 +41,7 @@ import {
   writeBundle,
   writeBundlePackage,
 } from '@crombolo/transfer'
+import { stylesheetCodeChanges } from '../packages/server/src/bundle-sections.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 
 const PAGE_TOML = `[content-type]
@@ -834,5 +835,92 @@ describe("a site package's templates are code (story 336)", () => {
     )
     expect(local.problems).toEqual([])
     expect(existsSync(join(root, 'components', 'brochure.tsx'))).toBe(true)
+  })
+})
+
+describe("story 483: a bundle's paths are read one way", () => {
+  const migration = (path: string): BundleFile => ({
+    path,
+    text: `export default { id: 'x', from: { type: 'brochure', property: 'title' }, to: { property: 'title' }, convert: (v) => v }\n`,
+  })
+  const PLAIN = (): BundleFile[] =>
+    SECTIONS().filter((file) => !file.path.startsWith('components/'))
+
+  test('a path not written as one place refuses the bundle, at check and at install', async () => {
+    const { h, root, config, db } = await site()
+    for (const path of ['schema/migrations//stamp.ts', 'schema/migrations/./stamp.ts']) {
+      const dir = await packageAt(h, outputDir('kit-'), [...PLAIN(), migration(path)], SITE_KIT)
+      const loaded = loadBundle(dir)
+      expect(loaded.problems.map((p) => p.message).join('\n'), path).toContain(
+        'not written as one place in the bundle',
+      )
+      // Nothing is read from it, so neither a check nor an install goes on.
+      await expect(checkBundleContent(db, config, { bundle: dir })).rejects.toThrow(
+        'nothing was read from it',
+      )
+      await expect(
+        installBundleContent(db, config, { bundle: dir, backupTaken: true }),
+      ).rejects.toThrow('nothing was read from it')
+    }
+    expect(existsSync(join(root, 'schema', 'migrations'))).toBe(false)
+  })
+
+  test('a migration is code whatever the case of its folder', async () => {
+    const { h, root, config, db } = await site()
+    const path = 'schema/Migrations/stamp.ts'
+    const dir = await packageAt(h, outputDir('kit-'), [...PLAIN(), migration(path)], SITE_KIT)
+    const checked = await checkBundleContent(db, config, { bundle: dir })
+    expect(checked.sections?.migrations).toEqual([path])
+    const unasked = await installBundleContent(db, config, { bundle: dir, backupTaken: true })
+    expect(unasked.runId).toBeUndefined()
+    expect(unasked.problems.join('\n')).toContain('schema migrations, which are code')
+    expect(existsSync(join(root, 'schema', 'Migrations'))).toBe(false)
+    expect(existsSync(join(root, 'schema', 'migrations'))).toBe(false)
+  })
+
+  test('a stylesheet that loads a module, and the module, are code; plain ones are not', async () => {
+    const { h, root, config, db } = await site()
+    const loading: BundleFile[] = [
+      { path: 'styles/site.css', text: '@import "tailwindcss";\n@plugin "../scripts/plug.js";\n' },
+      { path: 'scripts/plug.js', text: 'export default () => {}\n' },
+    ]
+    expect(stylesheetCodeChanges(config, await bundleWith(h, PLAIN()))).toEqual([])
+    expect(
+      stylesheetCodeChanges(config, await bundleWith(h, [...PLAIN(), ...loading])).map(
+        (file) => file.path,
+      ),
+    ).toEqual(['styles/site.css', 'scripts/plug.js'])
+
+    const dir = await packageAt(h, outputDir('kit-'), [...PLAIN(), ...loading], SITE_KIT)
+    const unasked = await installBundleContent(db, config, { bundle: dir, backupTaken: true })
+    expect(unasked.runId).toBeUndefined()
+    expect(unasked.problems.join('\n')).toContain('a stylesheet that loads a module')
+    expect(unasked.problems).toContain('styles/site.css')
+    expect(unasked.problems).toContain('scripts/plug.js')
+    expect(existsSync(join(root, 'scripts', 'plug.js'))).toBe(false)
+
+    const elsewhere = await installBundleContent(
+      db,
+      { ...config, runtimeInstalls: false },
+      { bundle: dir, backupTaken: true, installCode: true },
+    )
+    expect(elsewhere.runId).toBeUndefined()
+
+    const installed = await installBundleContent(
+      db,
+      { ...config, runtimeInstalls: true },
+      { bundle: dir, backupTaken: true, installCode: true },
+    )
+    expect(installed.problems).toEqual([])
+    expect(existsSync(join(root, 'scripts', 'plug.js'))).toBe(true)
+
+    // The site's own stylesheet now loads it, so the module alone is code too.
+    const changed = await bundleWith(h, [
+      { path: 'scripts/plug.js', text: 'export default () => 1\n' },
+      { path: 'scripts/brochure.js', text: 'console.log("again")\n' },
+    ])
+    expect(stylesheetCodeChanges(config, changed).map((file) => file.path)).toEqual([
+      'scripts/plug.js',
+    ])
   })
 })

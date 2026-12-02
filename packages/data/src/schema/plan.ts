@@ -96,6 +96,7 @@ import { sessionViewAsMigration } from './session-view-as.ts'
 import { sharedLinksMigration } from './shared-links.ts'
 import { sinceVersionMigration } from './since-version.ts'
 import { singleUseTokenMigration } from './single-use-token.ts'
+import { siteFilesMigration } from './site-files.ts'
 import { siteSearchMigration } from './site-search.ts'
 import { siteSettingsTypesMigration } from './site-settings-types.ts'
 import { templateKeysMigration } from './template-keys.ts'
@@ -245,4 +246,5 @@ export const cromboloPlan = new MigrationPlan([
   templateKeysMigration,
   pushDecisionCommentsMigration,
   publishVersionNamesMigration,
+  siteFilesMigration,
 ])

@@ -5,6 +5,7 @@
  */
 import { closeSync, openSync, readSync } from 'node:fs'
 import { BUNDLE_SECTIONS } from './model.ts'
+import { isPlainFilePath } from './paths.ts'
 
 /** The list of public files, at the package root beside `bundle.json`. */
 export const PUBLIC_MANIFEST = 'public.json'
@@ -24,11 +25,7 @@ export interface PublicSource extends PublicFile {
 /** A path that stays inside the bundle's `public/`. */
 export const isPublicPath = (path: string): boolean => {
   const [top, ...rest] = path.split('/')
-  return (
-    top === BUNDLE_SECTIONS.public &&
-    rest.length > 0 &&
-    !rest.some((part) => part === '' || part === '.' || part === '..' || part.includes('\\'))
-  )
+  return top === BUNDLE_SECTIONS.public && rest.length > 0 && isPlainFilePath(path)
 }
 
 /** A file's SHA-256, read a piece at a time. */

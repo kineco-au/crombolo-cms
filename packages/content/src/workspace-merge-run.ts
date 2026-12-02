@@ -127,6 +127,9 @@ interface ScheduledPage {
 const sameSchedule = (a: unknown, b: unknown) => JSON.stringify(a ?? []) === JSON.stringify(b ?? [])
 
 /** Where a deleted page's state is kept among its change's items (story 383). */
+/** Story 492: the finding for the pages a staged change places where its type is not allowed. */
+export const MISPLACED_PAGES = 'misplaced-pages'
+
 export const REMOVED_PAGE_PREFIX = 'pages/'
 
 /** Story 411: what a merge of a person's own page alone does, as its change is named and announced. */
@@ -632,6 +635,9 @@ export async function runWorkspaceMerge(
             removed: items,
             refuse: (says) =>
               refusals.push(list.length > 1 ? `In "${workspace.name}": ${says}` : says),
+            misplacedAccepted: () =>
+              Boolean(workspace.stagedChanges?.length) &&
+              (options.accepted ?? []).includes(MISPLACED_PAGES),
           })
           // Story 425: each page it made or moved, with its parent's children in order now.
           const placed = [
@@ -782,6 +788,8 @@ async function apply(
     removed: ChangeItemInput[]
     /** What Shared's definitions refuse of a page as it is written: the merge is undone. */
     refuse(says: string): void
+    /** Story 492: whether a page standing where its type is not allowed was accepted there. */
+    misplacedAccepted?(): boolean
   },
 ): Promise<void> {
   const keyOf = async (id: number | null) =>
@@ -791,7 +799,8 @@ async function apply(
   const misplaced = async (key: string, name: string) => {
     const page = await sharedAll.byKey(key)
     const why = page ? await types.placementRefusal(page.contentTypeKey, page.parentKey) : undefined
-    if (why) out.refuse(`"${name}": ${why}`)
+    // Story 492: a staged change's page arrives where the change has it, once that is accepted.
+    if (why && !out.misplacedAccepted?.()) out.refuse(`"${name}": ${why}`)
   }
   // Story 430: out of the recycle bin first, as a page in it cannot be published.
   const outOfBin = new Map<

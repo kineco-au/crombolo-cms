@@ -10,7 +10,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { RemotePermissions } from '@crombolo/core'
 import {
@@ -644,4 +644,120 @@ describe(`a large change, remote access off (${dialectUnderTest})`, () => {
       expect(read, path).toBe(false)
     }
   }, 30_000)
+})
+
+describe(`what a change may carry, and from whom (${dialectUnderTest})`, () => {
+  const added = (path: string, after: string) => ({
+    path,
+    kind: 'file',
+    class: 'additive',
+    before: null,
+    after,
+    lastChange: null,
+  })
+  /** The change with files added to it, packed again. */
+  const carrying = async (bundle: Bytes, files: Array<ReturnType<typeof added>>) => {
+    const file = join(dirs[0] as string, `repacked-${randomUUID()}.tgz`)
+    writeFileSync(file, bundle.bytes)
+    const { change, media } = await unpackChange(file)
+    const bytes = packChange({ ...change, files: [...change.files, ...files] }, media)
+    return { bytes, sha: new Bun.CryptoHasher('sha256').update(bytes).digest('hex') }
+  }
+  /** A person who is not an administrator, given Apply changes. */
+  const applier = async (h: Harness) => {
+    const writer = await signInAsGroup(h, 'writer')
+    const groups = new UserGroupRepository(h.server.db)
+    const group = await groups.byAlias('writer')
+    await groups.save({
+      ...(group as NonNullable<typeof group>),
+      permissions: [...(group?.permissions ?? []), RemotePermissions.ApplyChanges],
+    })
+    return tokenOf(writer)
+  }
+  const GROUP_TOML = `[user-group]
+alias = "writer"
+name = "Writers"
+sections = ["content", "pages", "users", "settings"]
+permissions = ["Umb.Document.Read", "${RemotePermissions.InstallCode}"]
+`
+
+  test('story 481: a file outside its place refuses the whole change, and nothing is written', async () => {
+    const bundle = await madeThere()
+    const target = await site()
+    const root = dirs.at(-1) as string
+    for (const path of [
+      'stylesheets/../components/evil.tsx',
+      'components//evil.tsx',
+      'components/./evil.tsx',
+      'components\\evil.tsx',
+      '/components/evil.tsx',
+      'scripts/evil.ts',
+      'components/evil.sh',
+      'schema/migrations/evil.ts',
+      'site/.env',
+      'elsewhere/evil.tsx',
+    ]) {
+      const sent = await carrying(bundle, [added(path, 'export default () => <aside />\n')])
+      for (const query of ['?check=true', '']) {
+        const refused = await target.put(tokenOf(target.h), sent, query)
+        expect(refused.status, path).toBe(400)
+        expect(((await refused.json()) as { detail: string }).detail, path).toContain(
+          JSON.stringify(path).slice(1, -1),
+        )
+      }
+    }
+    expect(existsSync(join(root, 'components', 'evil.tsx'))).toBe(false)
+    expect(await target.title(HOME)).toBe('Welcome')
+  }, 60_000)
+
+  test('story 481: a stylesheet that loads a module is code, and one that does not is not', async () => {
+    const bundle = await madeThere()
+    const target = await site()
+    const token = await applier(target.h)
+    const loads = await carrying(bundle, [
+      added('stylesheets/site.css', '@import "tailwindcss";\n@plugin "../scripts/plug.js";\n'),
+      added('scripts/plug.js', 'export default () => {}\n'),
+    ])
+    const refused = await target.put(token, loads, '?check=true')
+    expect(refused.status).toBe(403)
+    const body = (await refused.json()) as { detail: string; refusals: string[] }
+    expect(body.detail).toContain('Install code')
+    expect(body.refusals).toEqual(['stylesheets/site.css', 'scripts/plug.js'])
+
+    const plain = await carrying(bundle, [
+      added('stylesheets/site.css', 'main { color: teal }\n'),
+      added('scripts/menu.js', 'document.title = "x"\n'),
+    ])
+    const taken = await target.put(token, plain, '?check=true')
+    expect(taken.status, await taken.clone().text()).toBe(200)
+  }, 60_000)
+
+  test('story 482: a new or altered user group is taken only from an administrator, signed in', async () => {
+    const bundle = await madeThere()
+    const target = await site()
+    const root = dirs.at(-1) as string
+    const token = await applier(target.h)
+    const sent = await carrying(bundle, [added('schema/user-groups/writer.toml', GROUP_TOML)])
+    for (const query of ['?check=true', '']) {
+      const refused = await target.put(token, sent, query)
+      expect(refused.status, query).toBe(409)
+      const body = (await refused.json()) as { conflicts: Array<{ item: string; says: string }> }
+      expect(body.conflicts.map((c) => c.item)).toEqual(['schema/user-groups/writer.toml'])
+      expect(body.conflicts[0]?.says).toContain('Only an administrator, signed in')
+    }
+    expect(await target.title(HOME)).toBe('Welcome')
+    const group = await new UserGroupRepository(target.h.server.db).byAlias('writer')
+    expect(group?.permissions).not.toContain(RemotePermissions.InstallCode)
+
+    // An administrator's own sign-in is taken.
+    const checked = await target.put(tokenOf(target.h), sent, '?check=true')
+    expect(checked.status, await checked.clone().text()).toBe(200)
+
+    // The same file as the site already has is no change to a group, whoever sends it.
+    mkdirSync(join(root, 'schema', 'user-groups'), { recursive: true })
+    writeFileSync(join(root, 'schema', 'user-groups', 'writer.toml'), GROUP_TOML)
+    const same = await target.put(token, sent, '?check=true')
+    const answer = (await same.json()) as { refused?: boolean; conflicts: Array<{ says: string }> }
+    expect(answer.conflicts.filter((c) => c.says.includes('administrator'))).toEqual([])
+  }, 60_000)
 })

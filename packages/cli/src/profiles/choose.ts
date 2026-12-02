@@ -26,6 +26,8 @@ export interface HostedSite {
   environment?: string
   /** Whether a profile named it, so `--profile <name>` reaches it again. */
   profile: boolean
+  /** The host a person confirmed its address answers as (story 484). */
+  answersAs?: string
 }
 
 export interface FolderSite {
@@ -72,6 +74,7 @@ export function siteOf(profile: Profile, env?: string): SiteChoice {
     url: profile.url,
     ...(environment ? { environment } : {}),
     profile: true,
+    ...(profile.answersAs ? { answersAs: profile.answersAs } : {}),
   }
 }
 

@@ -64,7 +64,8 @@ export function ciTokenSource(
         title: `${new URL(discovery.api).origin} does not take sign-ins from CI`,
       })
     if (!force && held && held.expiresAt - 60_000 > Date.now()) return held.token
-    const subject = await identity(exchange.audience)
+    // Story 484: the audience is the remote's own origin, never a value it names.
+    const subject = await identity(new URL(discovery.api).origin)
     if (!subject) return undefined
     const response = await http(exchange.tokenExchange, {
       method: 'POST',

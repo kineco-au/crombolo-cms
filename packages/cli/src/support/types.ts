@@ -17,6 +17,8 @@ import {
   bootstrapDatabase,
   type CromboloConfig,
   formTypesFor,
+  reconcileSiteFiles,
+  siteFileSourceFor,
   syncSchemaDirectory,
 } from '@crombolo/server'
 import { CliError } from '../errors.ts'
@@ -82,6 +84,14 @@ export async function applySchema(
       throw new CliError('refused', `The schema was not applied: ${describeSync(report)}.`, {
         details: problems,
       })
+    // Story 493: the deploy step keeps the list of the site's files, as a start-up does.
+    if (report.action !== 'skipped-older') {
+      const recorded = await reconcileSiteFiles(db, await siteFileSourceFor(db, config), {
+        by: config.nodeId,
+      })
+      if (recorded.differences.length > 0)
+        io.say(`  recorded ${recorded.differences.length} file(s) changed outside the back office`)
+    }
     return report
   } finally {
     await db.close()

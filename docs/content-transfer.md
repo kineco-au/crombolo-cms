@@ -187,8 +187,13 @@ What a users file can do to a site is held tighter than a members file:
   languages and permissions stay, and it only gains members. A group this site lacks
   arrives with the file's sections, languages and granular permissions, as under "People".
 - **The user running it is never changed:** over the remote protocol, the person signed in
-  is left as they are, and the result says so (`importer-kept`). A local import runs from
-  the operator's shell, which is no user.
+  is left as they are, and the result says so (`importer-kept`). So is the person signed in
+  to a local site's command line; where no sign-in is needed, a local import runs from the
+  operator's shell, which is no user.
+- **Only an administrator moves one** (story 485): `users export`, `import`, `runs` and
+  `revert` are an administrator's on a local site that asks for a sign-in, as they are over
+  the remote protocol. The Users section alone is not enough: a users file can make an
+  administrator, and carry their password hashes.
 - **An enabled administrator is always left.** An import that would leave the
   Administrators group with no enabled user is refused before anything is written
   (`no-administrator`).
@@ -211,6 +216,15 @@ What a users file can do to a site is held tighter than a members file:
 Everything above describes a bundle that carries **content** and *names* the
 structure it needs — which is the normal case, because a deploy has already put
 the same `schema/*.toml` in both environments.
+
+**How its paths are written (story 483).** Every path a bundle lists, a media key and a
+public file's path among them, names one place: parts joined by `/`, none empty, `.` or
+`..`, no backslash. One written any other way refuses the bundle, naming it; it is never
+tidied and read. **What in it is code:** its `code/` files, its templates, a value
+migration (`schema/migrations/`, whatever the case of the folder), and a stylesheet with
+an `@plugin` or `@config` line together with any file such a line names, since the
+stylesheet compiler imports it. Code needs install code asked for, and a site that
+installs code while it runs.
 
 A bundle may also carry that structure, and then it installs into a site that
 has none of it. That is what the Bundle Editor in Settings → Extensions builds
@@ -370,6 +384,7 @@ skipped — and findings in three kinds:
 | `missing-property` | auto | retired here, so that value is not imported |
 | `missing-template` | auto | no view for the alias, so the page arrives without a template |
 | `new-node` | auto | created — a draft for documents, live for media |
+| `misplaced` | auto | a new page placed where the site's types do not allow its type: it is placed as the bundle has it (story 492) |
 | `publish-refused` | auto | with `--publish`, the page that publish would refuse, and why |
 
 **Re-importing a bundle exported from the same site is a no-op with nothing to
@@ -823,6 +838,25 @@ reader refuses one that points anywhere else: another bundle, or a scheme such
 as `https:` (fetching from outside the package is a later story). A file under
 `media/` that `media.json` does not list is refused too, so a file added after
 the export is caught as surely as one edited.
+
+**A file belongs to an item the bundle carries** (story 490). Each entry's owning node
+must be one the bundle holds, and that node's values must name the key; otherwise the
+bundle is refused as it is read (a sealed one once its values are open). At the
+destination, before anything is written, each carried file is compared with what the
+store holds under its key:
+
+- a key the store has not got is placed;
+- the same bytes are left alone;
+- other bytes are **replaced** only when the same item, by its key, names that file
+  here already. The dry run lists each (`REPLACED media/<key>`), and the file as it was
+  is kept in the run's backup folder (`media/<key>`) first;
+- other bytes that belong to another item, or to none, refuse the install, naming the
+  files. No flag allows it.
+
+An import that is refused or fails after its files landed removes the ones it placed
+and puts the replaced ones back. `site revert` puts back the files its run replaced,
+from the run's folder, for as long as that folder is kept; reverting that revert does
+not replace them again.
 
 Media permissions travel with their files: public/private policies, selected
 member groups and individual-member UUID grants (story 204). Member keys stay

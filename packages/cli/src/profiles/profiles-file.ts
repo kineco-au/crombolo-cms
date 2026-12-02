@@ -22,6 +22,8 @@ export interface HostedProfile {
   url: string
   /** The environment a command goes to when `--env` is not given. */
   environment?: string
+  /** The host its address answers as, confirmed by a person (story 484); only it is taken. */
+  answersAs?: string
 }
 
 export interface FolderProfile {
@@ -36,7 +38,10 @@ export const isFolder = (profile: Profile): profile is FolderProfile => 'path' i
 
 export const PROFILE_NAME = /^[a-z][a-z0-9-]{0,39}$/
 
-const KEYS = ['url', 'environment', 'path']
+const KEYS = ['url', 'environment', 'path', 'answers-as']
+
+/** A host as a profile pins it: a name or an address, with a port or without. */
+export const HOST = /^(\[[0-9a-f:]+\]|[a-z0-9]([a-z0-9.-]*[a-z0-9])?)(:\d{1,5})?$/i
 
 export const profilesFile = (): string =>
   setting('CROMBOLO_PROFILES_FILE') ?? join(homedir(), '.crombolo', 'profiles')
@@ -97,11 +102,20 @@ export function readProfiles(file: string = profilesFile()): Profile[] {
     const entry = table as Record<string, unknown>
     const unknown = Object.keys(entry).filter((key) => !KEYS.includes(key))
     if (unknown.length > 0)
-      throw bad(`has ${unknown.join(', ')}, which is not one of url, environment and path.`)
+      throw bad(
+        `has ${unknown.join(', ')}, which is not one of url, environment, path and answers-as.`,
+      )
     for (const key of KEYS)
       if (key in entry && typeof entry[key] !== 'string')
         throw bad(`has a ${key} that is not text.`)
     const { url, environment, path } = entry as Record<string, string | undefined>
+    const answersAs = entry['answers-as'] as string | undefined
+    if (answersAs !== undefined && (path !== undefined || !HOST.test(answersAs)))
+      throw bad(
+        path !== undefined
+          ? 'has answers-as, which only a url takes.'
+          : `has the answers-as "${answersAs}", which is not a host.`,
+      )
     if ((url === undefined) === (path === undefined))
       throw bad('needs exactly one of url, for a hosted site, and path, for a site folder.')
     if (path !== undefined) {
@@ -116,7 +130,12 @@ export function readProfiles(file: string = profilesFile()): Profile[] {
     } catch {
       throw bad(`has the url "${url}", which is not an address.`)
     }
-    profiles.push({ name, url: url as string, ...(environment ? { environment } : {}) })
+    profiles.push({
+      name,
+      url: url as string,
+      ...(environment ? { environment } : {}),
+      ...(answersAs ? { answersAs } : {}),
+    })
   }
   return profiles
 }
@@ -129,6 +148,7 @@ function tableOf(profile: Profile): string[] {
     `[${profile.name}]`,
     `url = ${quote(profile.url)}`,
     ...(profile.environment ? [`environment = ${quote(profile.environment)}`] : []),
+    ...(profile.answersAs ? [`answers-as = ${quote(profile.answersAs)}`] : []),
   ]
 }
 

@@ -1,0 +1,124 @@
+/**
+ * Story 493: the site's files against the list kept of them. Reconciling hashes what is on
+ * disk, records each difference with its text before and after, and leaves the list as
+ * the disk is: against a run that wrote the files (a bundle's import), or as a change of
+ * its own, made outside the back office.
+ */
+import {
+  type ChangeItemInput,
+  ChangeRepository,
+  type Db,
+  isListedSiteFile,
+  Locks,
+  SITE_DICTIONARY_FILE,
+  SiteFileRepository,
+} from '@crombolo/data'
+import { fileClass } from './adapters/change-recording.ts'
+
+/** What reads Shared's files as they are: the workspace schema does. */
+export interface SiteFileSource {
+  copiedNow(handle?: Db): Promise<Map<string, string>>
+  textNow(key: string): Promise<string | null>
+}
+
+export const OUTSIDE_CHANGE_NAME = 'Changed outside the back office'
+
+export interface SiteFileDifference {
+  path: string
+  before: string | null
+  after: string | null
+}
+
+export interface Reconciled {
+  /** The list was taken for the first time: nothing is a change. */
+  taken: boolean
+  differences: SiteFileDifference[]
+  /** The change the differences were recorded in, when there were any. */
+  changeId?: string
+}
+
+/** Every listed file as the site holds it now, the dictionary among them. */
+export async function siteFilesNow(source: SiteFileSource): Promise<Map<string, string>> {
+  const files = new Map<string, string>()
+  for (const [path, text] of await source.copiedNow())
+    if (isListedSiteFile(path, text)) files.set(path, text)
+  const dictionary = await source.textNow(SITE_DICTIONARY_FILE)
+  if (dictionary !== null && isListedSiteFile(SITE_DICTIONARY_FILE, dictionary))
+    files.set(SITE_DICTIONARY_FILE, dictionary)
+  return files
+}
+
+const itemOf = (d: SiteFileDifference): ChangeItemInput => ({
+  path: d.path,
+  kind: d.before === null ? 'file-added' : d.after === null ? 'file-removed' : 'file-changed',
+  class: fileClass(d.path, d.before, d.after),
+  before: d.before,
+  after: d.after,
+})
+
+/** What differs between the list and these files; undefined while the list has not been taken. */
+async function differencesFrom(
+  db: Db,
+  now: ReadonlyMap<string, string>,
+): Promise<SiteFileDifference[] | undefined> {
+  const files = new SiteFileRepository(db)
+  if ((await files.currentTree()) === undefined) return undefined
+  const listed = await files.list()
+  const texts = await files.texts([...listed.values()])
+  const differences: SiteFileDifference[] = []
+  for (const path of new Set([...now.keys(), ...listed.keys()])) {
+    const hash = listed.get(path)
+    const before = hash === undefined ? null : (texts.get(hash) ?? null)
+    const after = now.get(path) ?? null
+    if (before !== after) differences.push({ path, before, after })
+  }
+  return differences.sort((a, b) => (a.path < b.path ? -1 : 1))
+}
+
+/** What differs between the list and the files now. Reads only. */
+export const siteFileDifferences = async (db: Db, source: SiteFileSource) =>
+  differencesFrom(db, await siteFilesNow(source))
+
+/**
+ * Brings the list to the files as they are. `run` is the change that wrote them, which
+ * takes the differences as its own and names the tree; with none, they are a change made
+ * outside the back office, by `by`.
+ */
+export async function reconcileSiteFiles(
+  db: Db,
+  source: SiteFileSource,
+  how: { run?: string; by: string },
+): Promise<Reconciled> {
+  // Read before the transaction: the files and the dictionary are read on the site's own connection.
+  const now = await siteFilesNow(source)
+  return db.transaction(async (tx) => {
+    const files = new SiteFileRepository(tx)
+    const differences = await differencesFrom(tx, now)
+    if (differences === undefined) {
+      await files.take(now)
+      if (how.run) await files.stamp(how.run)
+      return { taken: true, differences: [] }
+    }
+    const changes = new ChangeRepository(tx)
+    if (how.run) {
+      for (const d of differences) await changes.item(how.run, itemOf(d))
+      await files.stamp(how.run)
+      return { taken: false, differences, ...(differences.length > 0 ? { changeId: how.run } : {}) }
+    }
+    if (differences.length === 0) return { taken: false, differences }
+    const changeId = await changes.begin({
+      kind: 'outside',
+      name: OUTSIDE_CHANGE_NAME,
+      madeBy: how.by,
+    })
+    for (const d of differences) await changes.item(changeId, itemOf(d))
+    return { taken: false, differences, changeId }
+  })
+}
+
+/** Reconciles under the schema lock, as the start-up sync holds it. */
+export const reconcileSiteFilesLocked = (
+  db: Db,
+  source: SiteFileSource,
+  how: { run?: string; by: string },
+) => db.locks.withLock(Locks.Schema, () => reconcileSiteFiles(db, source, how))

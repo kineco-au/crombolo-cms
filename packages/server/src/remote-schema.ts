@@ -6,7 +6,13 @@
  */
 import type { Principal } from '@crombolo/api-management/domain'
 import { RemotePermissions, type RemoteVerb } from '@crombolo/core'
-import type { createSchemaTransfer, SchemaEdit, SchemaWrites } from './schema-transfer.ts'
+import { GROUPS_NEED_ADMINISTRATOR, isGroupFile, mayChangeGroups } from './group-files.ts'
+import {
+  type createSchemaTransfer,
+  type SchemaEdit,
+  type SchemaWrites,
+  schemaPathOf,
+} from './schema-transfer.ts'
 
 interface Problem {
   code: string
@@ -110,6 +116,17 @@ export function createSchemaRoutes(options: SchemaRouteOptions) {
           title: 'That is not a schema edit',
           detail: 'Send { edits: { <path>: <text> | null }, base?, retire?, force?, dryRun? }.',
         })
+      // Story 482: a group's rights arrive only from an administrator, signed in.
+      if (!mayChangeGroups(principal)) {
+        const here = options.transfer().files().files
+        const groups = Object.entries(asked.edits)
+          .filter(([path, text]) => {
+            const at = path.replaceAll('\\', '/').replace(/^(\.?\/)*(schema\/)?/, '')
+            return isGroupFile(at) && text !== null && here[schemaPathOf(at) ?? at] !== text
+          })
+          .map(([path]) => path)
+        if (groups.length > 0) return problem(403, { ...GROUPS_NEED_ADMINISTRATOR, items: groups })
+      }
       const outcome = await options.transfer().edit(
         { id: principal.id, name: principal.name, ipAddress: null },
         // Only an administrator removes what an open workspace changed (story 376).

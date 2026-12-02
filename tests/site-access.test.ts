@@ -426,6 +426,62 @@ describe(`a site open only to its back-office users (${dialectUnderTest})`, () =
     expect(await page.text()).toContain('About published')
     expect((await visit(h.server, `${host}/about`)).status).toBe(404)
   })
+
+  test('story 486: an address that merely carries a preview link opens nothing', async () => {
+    const asked = await h.post(`${BACKOFFICE}/crombolo/api/preview-link`, { document: about })
+    const { url } = (await asked.json()) as { url: string }
+    const used = await visit(h.server, url)
+    expect(used.headers.get('set-cookie')).toContain('=')
+    const spent = new URL(url).searchParams.get('crombolo-preview') as string
+
+    for (const token of ['x', spent])
+      for (const path of ['/sitemap.xml', '/api/hello', '/', '/media/anything.png']) {
+        for (const server of [h.server, web]) {
+          const answered = await visit(server, `${path}?crombolo-preview=${token}`)
+          // The link is answered at the gate: sent to the clean address, with nothing to open it.
+          expect(answered.status, path).toBe(303)
+          expect(answered.headers.get('location'), path).toBe(path)
+          expect(answered.headers.get('set-cookie'), path).toBeNull()
+          expect(await answered.text(), path).toBe('')
+        }
+      }
+    // And the clean address is as closed as it was.
+    const hello = await visit(h.server, '/api/hello')
+    expect(hello.status).not.toBe(200)
+  })
+
+  test('story 487: a way in whose address would leave the site is refused, whichever it is', async () => {
+    const workspaces = `${BACKOFFICE}/crombolo/api/workspaces`
+    const opened = (await (await h.post(workspaces, { name: 'Summer sale' })).json()) as {
+      key: string
+    }
+    const link = (await (
+      await h.post(`${workspaces}/${opened.key}/links`, { days: 2 })
+    ).json()) as { url: string }
+    const workspaceOrigin = new URL(link.url).origin
+    for (const param of [
+      'crombolo-preview',
+      'crombolo-shared',
+      'crombolo-shared-link',
+      'crombolo-workspace',
+      'crombolo-workspace-link',
+    ])
+      for (const path of ['//other.test/', '/\\other.test/', '//other.test/x?y=1&']) {
+        // A workspace's way in is taken on a workspace's own host, where the site has them.
+        const origin = param.startsWith('crombolo-workspace') ? workspaceOrigin : ORIGIN
+        const address = `${origin}${path}${path.includes('?') ? '' : '?'}${param}=x`
+        for (const server of [h.server, web]) {
+          const answered = await visit(server, address)
+          expect(answered.status, `${param} ${path}`).toBe(400)
+          expect(answered.headers.get('location'), `${param} ${path}`).toBeNull()
+          expect(answered.headers.get('set-cookie'), `${param} ${path}`).toBeNull()
+        }
+      }
+    // An ordinary address is cleaned and sent on as before.
+    const ordinary = await visit(h.server, '/about?crombolo-shared-link=x&keep=1')
+    expect(ordinary.status).toBe(303)
+    expect(ordinary.headers.get('location')).toBe('/about?keep=1')
+  })
 })
 
 describe(`a public site (${dialectUnderTest})`, () => {

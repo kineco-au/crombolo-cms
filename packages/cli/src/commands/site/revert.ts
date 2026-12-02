@@ -134,8 +134,9 @@ export default class SiteRevert extends BaseCommand {
       // The files an install replaced come back from the run's own copies, not
       // from git: these files are editable in the backoffice, so a site need not
       // be a checkout at all.
-      const files = await ops.revertSections(db, config, runId)
+      const files = await ops.revertSections(db, config, runId, result.runId)
       for (const file of files.restored) this.say(`  restored ${here(file)}`)
+      for (const key of files.media ?? []) this.say(`  restored media/${key}`)
       for (const file of files.removed) this.say(`  removed  ${here(file)}  (created by that run)`)
       if (files.schema) this.say(`  schema   ${files.schema}`)
       if (files.dictionary) this.say('  restored the dictionary')

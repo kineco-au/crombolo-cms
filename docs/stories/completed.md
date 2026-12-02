@@ -225,6 +225,17 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `467` | An installed extension's root placed from the command line | should | S | done | 459 |
 | `468` | The release before runs on a database an upgrade only added to | should | S | done | — |
 | `474` | Deletes and retirements refused with a reason | must | M | done | 434, 439 |
+| `481` | A change's files stay where they belong | must | M | done | — |
+| `482` | A group's rights arrive only from an administrator | must | M | done | — |
+| `483` | A bundle's paths are read one way | must | M | done | — |
+| `484` | The command line trusts a remote only for itself | must | M | done | — |
+| `485` | A users file is an administrator's, on the command line too | should | S | done | — |
+| `486` | A closed site stays closed to an unchecked preview link | should | S | done | — |
+| `487` | A cleaned address never leaves the site | should | S | done | — |
+| `488` | A bundle applied by a tool never skips a workflow | should | S | done | — |
+| `489` | History and versions keep to where a person may work | should | S | done | — |
+| `490` | A bundle's media lands only once it is checked | should | M | done | — |
+| `491` | The command line checks an address a remote gives it | should | S | done | — |
 
 ### Epic J — Forms
 
@@ -259,6 +270,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `453` | An import says whether it moved the schema | should | S | done | — |
 | `476` | A replace takes its pages back out of the recycle bin | should | S | done | 105 |
 | `478` | A site file carries no members or users | should | L | done | 104, 105, 477, 479 |
+| `492` | An applied bundle's change carries the files it wrote | should | M | done | 381, 383, 399, 493 |
+| `493` | The site's files are listed by hash, as a workspace's are | should | L | done | 376, 381 |
 
 ### Epic L — Routing
 

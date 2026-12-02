@@ -14,6 +14,9 @@ import {
 import { connectSite, keychain, openInBrowser } from '../support/remote.ts'
 import { hasSite, siteConfig } from '../support/site.ts'
 
+/** What to do with a sign-in's code, for the remote that gave it. */
+type OnCodeFor = (remote: string) => (code: string, url: string) => void
+
 export default class Login extends BaseCommand {
   static override summary =
     'sign in to this site, or a hosted one, with a code you approve in its back office'
@@ -52,10 +55,10 @@ export default class Login extends BaseCommand {
     const { args, flags } = await this.parse(Login)
     refuseNamed(args.remote)
     const hosted = hostedOrHere(flags)
-    const onCode = (code: string, url: string) => {
+    const onCode = (remote: string) => (code: string, url: string) => {
       this.progress(`  Approve this sign-in at ${url}`)
       this.progress(`  and check it shows   ${code}`)
-      openInBrowser(url, flags['no-browser'])
+      openInBrowser(url, remote, flags['no-browser'])
     }
     const signedIn = hosted ? await this.hosted(hosted, onCode) : await this.here(onCode)
     const keptIn = await keychain().keptIn()
@@ -68,14 +71,17 @@ export default class Login extends BaseCommand {
     return { remote: signedIn.site, user: signedIn.user ?? null, keptIn }
   }
 
-  private async hosted(site: HostedSite, onCode: (code: string, url: string) => void) {
+  private async hosted(site: HostedSite, onCode: OnCodeFor) {
     const { discovery } = await connectSite(site)
-    await signIn(discovery, keychain(), { clientName: `crombolo on ${hostname()}`, onCode })
+    await signIn(discovery, keychain(), {
+      clientName: `crombolo on ${hostname()}`,
+      onCode: onCode(discovery.api),
+    })
     return { site: site.name, user: undefined }
   }
 
   /** Through this site's own running server, so its providers and two-factor apply. */
-  private async here(onCode: (code: string, url: string) => void) {
+  private async here(onCode: OnCodeFor) {
     if (!hasSite())
       throw new CliError('usage', 'There is no site in this folder to sign in to.', {
         hint: 'Run it in a site folder, or sign in to a hosted site with `crombolo login --profile <name>`.',
@@ -92,7 +98,7 @@ export default class Login extends BaseCommand {
       )
     const tokens = await deviceSignIn(deviceEndpoints(config, origin), {
       clientName: `crombolo on ${hostname()}`,
-      onCode,
+      onCode: onCode(origin),
     })
     const signedIn = {
       accessToken: tokens.accessToken,

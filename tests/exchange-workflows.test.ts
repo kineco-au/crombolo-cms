@@ -263,6 +263,24 @@ describe(`an exchanged sign-in and workflows (${dialectUnderTest})`, () => {
     expect(push.status).toBe(403)
     const problem = (await push.json()) as { code: string; detail: string }
     expect(problem.code).toBe('workflow-covers-pages')
+
+    // Story 488: a bundle applied with publish is held to the same rule, a dry run too.
+    const bundles = `${API}/environments/production/bundles`
+    const sha = { 'crombolo-sha256': 'a'.repeat(64) }
+    for (const options of [{ publish: true }, { publish: true, dryRun: true }]) {
+      const applied = await tool(bundles, 'PUT', undefined, {
+        ...sha,
+        'crombolo-options': JSON.stringify(options),
+      })
+      expect(applied.status).toBe(403)
+      const refusal = (await applied.json()) as { code: string; detail: string }
+      expect(refusal.code).toBe('workflow-covers-pages')
+      expect(refusal.detail).toContain('Apply it without publishing')
+    }
+    // Without publish it is taken as far as any other: here, to the bundle it did not send.
+    const unpublished = await tool(bundles, 'PUT', undefined, sha)
+    expect(unpublished.status).toBe(400)
+    expect(((await unpublished.json()) as { code: string }).code).toBe('body-required')
     expect(problem.detail).toContain('Policy sign-off')
   })
 })

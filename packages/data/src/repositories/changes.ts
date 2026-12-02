@@ -10,10 +10,11 @@ import { normaliseUuid } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import { currentSchemaState } from '../schema-state.ts'
+import { isListedSiteFile, SiteFileRepository } from './site-files.ts'
 import { fileHash } from './workspace-files.ts'
 
 /** `replace`: a whole site applied over one that held pages (story 383). */
-export type ChangeSource = 'bundle' | 'replace' | 'merge' | 'edit' | 'revert'
+export type ChangeSource = 'bundle' | 'replace' | 'merge' | 'edit' | 'revert' | 'outside'
 
 /**
  * Runs that moved people rather than content (story 477's members files): recorded with the
@@ -159,6 +160,8 @@ export class ChangeRepository {
         workspace_key: change.workspaceKey ?? null,
       })
       .execute()
+    // Story 493: it names the site's files as they are, until it changes one.
+    await new SiteFileRepository(this.#db).stamp(id)
     return id
   }
 
@@ -383,6 +386,15 @@ export class ChangeRepository {
         after_hash: await this.#put(input.after),
       })
       .execute()
+    await this.#listed(changeId, input)
+  }
+
+  /** Story 493: a file a change wrote is what the site's list holds, and the change names that list. */
+  async #listed(changeId: string, input: ChangeItemInput): Promise<void> {
+    if (!isListedSiteFile(input.path, input.after)) return
+    const files = new SiteFileRepository(this.#db)
+    await files.set([[input.path, input.after]])
+    await files.stamp(changeId)
   }
 
   /**
@@ -405,6 +417,7 @@ export class ChangeRepository {
         .where('id', '=', Number(found[0].id))
         .execute()
     else await this.item(id, input)
+    if (found[0]) await this.#listed(id, input)
     await this.#touch(id, now)
     return id
   }

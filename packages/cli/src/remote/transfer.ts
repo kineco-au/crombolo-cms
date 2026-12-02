@@ -7,6 +7,7 @@
  * site sealed the same way, checks with the remote what it would replace, and
  * uploads it as a job — which the remote may hold for approval.
  */
+
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -22,6 +23,7 @@ import {
 } from '@crombolo/server'
 import { type BundleBlob, loadBundle } from '@crombolo/transfer'
 import { CliError, type ErrorKind } from '../errors.ts'
+import { isUnder, mediaLinkProblem, type Resolve } from './addresses.ts'
 import { type Job, problemOf, type RemoteClient, RemoteError, sha256File } from './client.ts'
 
 export type MediaMode = 'included' | 'omitted' | 'referenced'
@@ -112,6 +114,8 @@ export interface MediaFetchResult {
   skipped: number
   bytes: number
   failed: string[]
+  /** Why each failed, by key. */
+  problems?: Record<string, string>
 }
 
 /**
@@ -128,10 +132,14 @@ export async function fetchReferencedMedia(
     siteDir: string
     onProgress?(done: number, total: number): void
     http?: typeof fetch
+    /** How a link's host is looked up; the system's, unless a test gives one. */
+    resolve?: Resolve
   },
 ): Promise<MediaFetchResult> {
   const fetched = readFetched(options.siteDir)
-  const result: MediaFetchResult = { fetched: 0, skipped: 0, bytes: 0, failed: [] }
+  const problems: Record<string, string> = {}
+  const result: MediaFetchResult = { fetched: 0, skipped: 0, bytes: 0, failed: [], problems }
+  const remote = new URL(client.discovery.api).origin
   const wanted: string[] = []
   for (const blob of options.blobs) {
     const have = await options.store.get(blob.key)
@@ -152,18 +160,26 @@ export async function fetchReferencedMedia(
         const link = links[key]
         try {
           if (!link) throw new Error('not on the remote')
-          // A link through the API needs the sign-in; a presigned one does not.
-          const response = link.url.startsWith(client.discovery.api)
-            ? await client.call(link.url)
-            : await (options.http ?? fetch)(link.url)
+          // A link through the API needs the sign-in; a presigned one never gets it, is
+          // held to where the remote may send (story 491), and is not followed elsewhere.
+          let response: Response
+          if (isUnder(link.url, client.discovery.api)) response = await client.call(link.url)
+          else {
+            const refused = await mediaLinkProblem(link.url, remote, options.resolve)
+            if (refused) throw new Error(refused)
+            response = await (options.http ?? fetch)(link.url, { redirect: 'manual' })
+            if (response.status >= 300 && response.status < 400)
+              throw new Error('its link redirects, and a redirect is not followed')
+          }
           if (!response.ok) throw await problemOf(response)
           const body = await response.blob()
           await options.store.put(key, body)
           fetched[key] = link.etag
           result.fetched++
           result.bytes += body.size
-        } catch {
+        } catch (error) {
           result.failed.push(key)
+          problems[key] = error instanceof Error ? error.message : String(error)
         }
         options.onProgress?.(++done, wanted.length)
       }

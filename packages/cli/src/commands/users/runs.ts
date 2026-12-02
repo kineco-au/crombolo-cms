@@ -11,6 +11,7 @@ export default class UsersRuns extends BaseCommand {
   static override flags = { ...pageFlags(20), ...profileFlags }
   static override access = 'site' as const
   static override section = 'users' as const
+  static override adminOnly = true
   static override spec = {
     effects: 'read_only',
     cardinality: 'unbounded',

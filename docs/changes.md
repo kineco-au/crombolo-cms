@@ -1,7 +1,8 @@
 # Changes
 
 Every change to a site is recorded (story `381`): a merged workspace, a definition or a
-file edited straight in Shared, an applied bundle, and a revert. One history holds them
+file edited straight in Shared, an applied bundle, a revert, and what changed on disk
+outside the back office (story `493`). One history holds them
 all, as the runs an applied bundle has always written (`content_transfer_run`), so a
 change's pages are recorded the way a bundle's are, and reverted the same way.
 
@@ -16,6 +17,75 @@ change's pages are recorded the way a bundle's are, and reverted the same way.
   anything.
 - **Each page it touched,** as the run's `content_transfer_change` rows: the event the
   page was at before, the one it was serving, and the one the change wrote.
+
+## The site's files, listed by hash (story 493)
+
+The model is git's. The files on disk are the working tree: the site runs from them, and
+the back office opens and saves them in Shared. The database keeps every version of each
+by its hash (`file_blob`) and never shows them as files. Between the two is a list.
+
+- **`site_file`** is each file Shared holds now, by path and hash: what a workspace
+  copies (definitions, `.tsx` and `.ts` under components, `.css` under stylesheets,
+  `.js` under scripts, each up to 1 MB) and the dictionary as a workspace holds it
+  (`content/dictionary.jsonl`). Media, the site's own code and `public/` are not listed,
+  and neither is any other file in those folders.
+- **Every recorded change keeps it.** A file item recorded for a change (a merge's, a
+  direct edit's, a revert's) sets the list to what the change wrote, in the same
+  transaction.
+- **A tree is the whole list,** kept once under a hash of its lines (`file_tree`,
+  `file_tree_entry`). Each change names the tree it left (`tree_hash` on its run); a
+  change that touched no file names the tree before it, so page edits share one. A run
+  that names no tree is from before the list was kept.
+- **Reconciling** hashes what is on disk and compares it with the list. Each difference
+  is recorded with its text before and after, and the list is left as the disk is. The
+  disk always wins.
+- **A change made outside the back office** is what reconciling records when nobody's
+  change wrote the difference: a deploy's new files, an edit in a checkout, a command
+  run with the site stopped. It is a change of its own kind (`outside`), named "Changed
+  outside the back office", made by the server that found it, and it is listed, shown,
+  moved and reverted as a direct edit is.
+
+When it reconciles:
+
+| When | Recorded as |
+| --- | --- |
+| Start-up, after the schema sync and under its lock | a change made outside |
+| `crombolo types sync`, and any command that applies the schema | a change made outside |
+| Before a merge, an export of changes, a site staged as a change, and a workspace opening | a change made outside, so a save made while the site ran is never folded into someone else's change |
+| After a bundle's import, and after its revert | that run's own files |
+
+The first time, the whole list is taken from the files as they are and nothing is
+recorded. On a site of several servers, start-up follows the schema sync's gate
+(`docs/schema-as-code.md`, "Four rules"): a server on older files than the database
+records nothing and leaves the list alone, and so does one that leaves the sync to a
+deploy step (`CROMBOLO_SYNC_SCHEMA_AT_BOOT=false`), where `crombolo types sync` keeps
+the list. A rollout that changes templates without a schema version bump, where an old
+server restarts midway, records the old files and the new server records them back.
+
+A workspace opens from the list: each file's base is the hash the site lists, and no
+file is read or kept again.
+
+## An applied bundle's change (story 492)
+
+A site file applied to a site is a change (`bundle`, or `replace` for a whole site
+applied over one), and since story 493 it holds what any change holds: its pages, and
+each listed file it wrote with its text before and after. It is shown, exported, staged
+on another site and merged there as a merge's change is.
+
+- **A bundle applied before the files were listed** names no tree, and recorded its pages
+  alone. Exporting it is refused (`409 bundle-before-files`): moved as it is, its pages
+  would arrive without their templates and types. Move the site file it came from, or
+  stage the whole site as a change (`crombolo changes stage`).
+- **A change larger than a site takes** (`CROMBOLO_REMOTE_MAX_UPLOAD_GB`) is refused at
+  export (`413 change-too-large`), not sent to fail where it arrives.
+- **Pages placed where their type is not allowed.** A bundle's import places a page where
+  the bundle has it, whatever the types allow; a merge refuses a page a person puts
+  there. So a workspace holding a staged change lists such pages as one finding,
+  `misplaced-pages`, naming the first five and how many more: its merge is refused until
+  that is accepted, once for them all, and then they arrive where the change has them. A
+  person's own workspace is refused as before, with nothing to accept. The bundle's
+  import lists each one too, as a finding that stops nothing (`misplaced`), asked of the
+  types the site has when it is checked.
 
 ## Direct edits
 
@@ -39,7 +109,7 @@ At `<backoffice>/crombolo/api/changes`, for people with Content:
 
 | | |
 | --- | --- |
-| `GET /` `?skip&take` | the changes, newest first: kind (`merge`, `edit`, `bundle`, `revert`), name, who, when, how many files and pages |
+| `GET /` `?skip&take` | the changes, newest first: kind (`merge`, `edit`, `bundle`, `replace`, `revert`, `outside`), name, who, when, how many files and pages |
 | `GET /{id}` | one: each file with its text before and after, each page and what it did, and a direct edit's page saves counted |
 | `GET /versions?path=` | a file's versions: each change that touched it |
 | `GET /{id}/compare?path=` | that change's version of the file against the file now |

@@ -294,6 +294,7 @@ export interface CoreTables {
     signed_by: string | null
     started_at: Timestamp
     status: string
+    tree_hash: string | null
     workspace_key: string | null
   }
   content_type: {
@@ -490,6 +491,15 @@ export interface CoreTables {
     hash: string
     size: number
     text: string
+  }
+  file_tree: {
+    files: number
+    hash: string
+  }
+  file_tree_entry: {
+    hash: string
+    path: string
+    tree_hash: string
   }
   form_entry: {
     create_date: Timestamp
@@ -865,6 +875,15 @@ export interface CoreTables {
     id: Generated<number>
     issuer: string
     token_id: string
+  }
+  site_file: {
+    hash: string
+    path: string
+  }
+  site_file_state: {
+    id: Generated<number>
+    taken_at: Timestamp
+    tree_hash: string
   }
   site_search_document: {
     culture: string

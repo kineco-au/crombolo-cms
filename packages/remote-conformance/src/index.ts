@@ -113,6 +113,23 @@ export async function runConformance(options: ConformanceOptions): Promise<Confo
     const auth = body.auth as Json | undefined
     for (const field of ['deviceAuthorization', 'token', 'clientId'])
       assert(typeof auth?.[field] === 'string', `auth.${field} is missing`)
+    // Every address a sign-in or a token is sent to is the remote's own (story 484).
+    const ci = auth?.ci as Json | undefined
+    const people = auth?.people as Json | undefined
+    for (const [field, address] of [
+      ['api', body.api],
+      ['auth.deviceAuthorization', auth?.deviceAuthorization],
+      ['auth.token', auth?.token],
+      ['auth.ci.tokenExchange', ci?.tokenExchange],
+      ['auth.people.tokenExchange', people?.tokenExchange],
+    ] as const) {
+      if (address === undefined) continue
+      assert(
+        new URL(String(address)).origin === new URL(origin).origin,
+        `${field} is on another origin than the remote's own`,
+      )
+    }
+    if (ci) assert(ci.audience === new URL(origin).origin, 'auth.ci.audience is not the origin')
     const environments = body.environments as Json[] | undefined
     assert(Array.isArray(environments) && environments.length > 0, 'no environments')
     for (const env of environments ?? [])

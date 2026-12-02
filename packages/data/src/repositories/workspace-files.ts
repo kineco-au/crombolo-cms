@@ -64,6 +64,22 @@ export class WorkspaceFileRepository {
     }
   }
 
+  /** Story 493: the workspace's list from the site's own, by hash: nothing is read or kept again. */
+  async snapshotListed(workspaceId: number, listed: ReadonlyMap<string, string>): Promise<void> {
+    const rows = [...listed].map(([path, hash]) => ({
+      workspace_id: workspaceId,
+      path,
+      base_hash: hash,
+      hash,
+      class: null,
+    }))
+    for (let n = 0; n < rows.length; n += 200)
+      await this.#db.q
+        .insertInto('workspace_file')
+        .values(rows.slice(n, n + 200))
+        .execute()
+  }
+
   /** The workspace's files now, by path; `prefix` keeps one folder's. */
   async files(workspaceId: number, prefix = ''): Promise<Map<string, string>> {
     const rows = await this.#db.q
@@ -175,7 +191,7 @@ export class WorkspaceFileRepository {
     await this.collect()
   }
 
-  /** Removes every kept text no workspace's list names. */
+  /** Removes every kept text no workspace's list, change, tree or the site's own list names. */
   async collect(): Promise<void> {
     await this.#db.q
       .deleteFrom('file_blob')
@@ -202,6 +218,9 @@ export class WorkspaceFileRepository {
             'not in',
             eb.selectFrom('change_item').select('after_hash').where('after_hash', 'is not', null),
           ),
+          // The site's own list, and every tree a change left (story 493).
+          eb('hash', 'not in', eb.selectFrom('site_file').select('hash')),
+          eb('hash', 'not in', eb.selectFrom('file_tree_entry').select('hash')),
         ]),
       )
       .execute()

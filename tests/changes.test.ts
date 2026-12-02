@@ -9,7 +9,17 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ChangeRepository, ComponentRepository, ContentTypeRepository } from '@crombolo/data'
+import {
+  ChangeRepository,
+  ComponentRepository,
+  ContentTypeRepository,
+  fileHash,
+  SITE_DICTIONARY_FILE,
+  SiteFileRepository,
+  WorkspaceFileRepository,
+  WorkspaceRepository,
+} from '@crombolo/data'
+import { reconcileSiteFiles, siteFileDifferences, siteFileSourceFor } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 
@@ -323,5 +333,139 @@ describe(`changes (${dialectUnderTest})`, () => {
       body: JSON.stringify({ ...type, icon: 'icon-heart' }),
     })
     expect(refused.status).toBe(403)
+  })
+})
+
+describe(`story 493: the site's files are listed by hash (${dialectUnderTest})`, () => {
+  const startUp = async (h: Harness) =>
+    reconcileSiteFiles(h.server.db, await siteFileSourceFor(h.server.db, h.server.config), {
+      by: h.server.config.nodeId,
+    })
+  const differences = async (h: Harness) =>
+    siteFileDifferences(h.server.db, await siteFileSourceFor(h.server.db, h.server.config))
+
+  test('the first start lists every file a workspace copies, and records no change', async () => {
+    const { h, db } = await site()
+    const files = new SiteFileRepository(db)
+    const listed = await files.list()
+    expect([...listed.keys()].sort()).toEqual(
+      expect.arrayContaining([
+        'components/page.tsx',
+        'components/parts/heading.tsx',
+        'schema/content-types/page.toml',
+        'stylesheets/site.css',
+      ]),
+    )
+    expect(listed.get('stylesheets/site.css')).toBe(fileHash('body { color: black; }\n'))
+    expect(listed.has('site/package.json')).toBe(false)
+    expect((await list(h)).filter((c) => c.kind === 'outside')).toEqual([])
+    expect(await files.currentTree()).toBeDefined()
+    expect(await differences(h)).toEqual([])
+  })
+
+  test('a file changed, added and removed while stopped is one change made outside', async () => {
+    const { h, db, root } = await site()
+    writeFileSync(join(root, 'css', 'site.css'), 'body { color: navy; }\n')
+    writeFileSync(join(root, 'css', 'print.css'), '@media print {}\n')
+    rmSync(join(root, 'components', 'parts', 'heading.tsx'))
+    writeFileSync(join(root, 'css', 'logo.png'), 'not listed')
+
+    const recorded = await startUp(h)
+    expect(recorded.taken).toBe(false)
+    const [latest] = await list(h)
+    expect(latest).toMatchObject({ kind: 'outside', name: 'Changed outside the back office' })
+    const change = await detail(h, latest?.id as string)
+    expect(change.files.map((f) => [f.path, f.before, f.after])).toEqual([
+      ['components/parts/heading.tsx', 'export default () => <h1>Welcome</h1>\n', null],
+      ['stylesheets/print.css', null, '@media print {}\n'],
+      ['stylesheets/site.css', 'body { color: black; }\n', 'body { color: navy; }\n'],
+    ])
+    const listed = await new SiteFileRepository(db).list()
+    expect(listed.get('stylesheets/site.css')).toBe(fileHash('body { color: navy; }\n'))
+    expect(listed.has('components/parts/heading.tsx')).toBe(false)
+
+    // Nothing changed since: nothing is recorded.
+    const again = await startUp(h)
+    expect(again.differences).toEqual([])
+    expect((await list(h)).filter((c) => c.kind === 'outside')).toHaveLength(1)
+  })
+
+  test('a direct edit and a merge each leave the list at what is on disk', async () => {
+    const { h, db, root, opened, saveView, send } = await site()
+    expect(
+      (await saveView('/parts/heading.tsx', 'export default () => <h1>Hello</h1>\n')).status,
+    ).toBe(200)
+    const files = new SiteFileRepository(db)
+    expect((await files.list()).get('components/parts/heading.tsx')).toBe(
+      fileHash(readFileSync(join(root, 'components', 'parts', 'heading.tsx'), 'utf8')),
+    )
+    expect(await differences(h)).toEqual([])
+
+    const sale = await opened('Spring sale')
+    await saveView('/parts/heading.tsx', 'export default () => <h1>Sale</h1>\n', sale.key)
+    expect(
+      (await send('POST', `${BACKOFFICE}/crombolo/api/workspaces/${sale.key}/merge`, {})).status,
+    ).toBe(200)
+    expect((await files.list()).get('components/parts/heading.tsx')).toBe(
+      fileHash('export default () => <h1>Sale</h1>\n'),
+    )
+    expect(await differences(h)).toEqual([])
+    expect((await list(h)).some((c) => c.kind === 'outside')).toBe(false)
+  })
+
+  test('a save on disk while the site runs is its own change, not the merge’s', async () => {
+    const { h, root, opened, saveView, send } = await site()
+    const sale = await opened('Spring sale')
+    await saveView('/parts/heading.tsx', 'export default () => <h1>Sale</h1>\n', sale.key)
+    writeFileSync(join(root, 'css', 'site.css'), 'body { color: navy; }\n')
+    expect(
+      (await send('POST', `${BACKOFFICE}/crombolo/api/workspaces/${sale.key}/merge`, {})).status,
+    ).toBe(200)
+    const changes = await list(h)
+    const merge = await detail(h, changes.find((c) => c.kind === 'merge')?.id as string)
+    expect(merge.files.map((f) => f.path)).toEqual(['components/parts/heading.tsx'])
+    const outside = await detail(h, changes.find((c) => c.kind === 'outside')?.id as string)
+    expect(outside.files.map((f) => f.path)).toEqual(['stylesheets/site.css'])
+  })
+
+  test('a workspace opens with each file at the hash the site lists', async () => {
+    const { db, opened } = await site()
+    const sale = await opened('Spring sale')
+    const workspace = await new WorkspaceRepository(db).byKey(sale.key)
+    const copied = await new WorkspaceFileRepository(db).files(workspace?.id as number)
+    expect(copied.get('components/parts/heading.tsx')).toBe(
+      'export default () => <h1>Welcome</h1>\n',
+    )
+    expect(copied.get('stylesheets/site.css')).toBe('body { color: black; }\n')
+    expect([...copied.keys()].sort()).toEqual(
+      [...(await new SiteFileRepository(db).list()).keys()]
+        .filter((path) => path !== SITE_DICTIONARY_FILE)
+        .sort(),
+    )
+  })
+
+  test('changes that touch no file name the same tree; one that does names another', async () => {
+    const { db, saveView } = await site()
+    const changes = new ChangeRepository(db)
+    const files = new SiteFileRepository(db)
+    const first = await changes.begin({ kind: 'merge', name: 'One', madeBy: 'a' })
+    const second = await changes.begin({ kind: 'merge', name: 'Two', madeBy: 'a' })
+    const tree = await files.treeOf(first)
+    expect(tree).toBeDefined()
+    expect(await files.treeOf(second)).toBe(tree)
+    expect((await files.at(tree as string)).get('stylesheets/site.css')).toBe(
+      fileHash('body { color: black; }\n'),
+    )
+
+    await saveView('/parts/heading.tsx', 'export default () => <h1>Hello</h1>\n')
+    const after = await files.currentTree()
+    expect(after).not.toBe(tree)
+    expect((await files.at(after as string)).get('components/parts/heading.tsx')).toBe(
+      fileHash('export default () => <h1>Hello</h1>\n'),
+    )
+    // The earlier tree is kept as it was.
+    expect((await files.at(tree as string)).get('components/parts/heading.tsx')).toBe(
+      fileHash('export default () => <h1>Welcome</h1>\n'),
+    )
   })
 })

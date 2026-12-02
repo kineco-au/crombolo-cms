@@ -9,6 +9,7 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
+import { mediaOwnershipProblems } from './blob-keys.ts'
 import {
   BUNDLE_FORMAT_VERSION,
   BUNDLE_SECTIONS,
@@ -30,6 +31,7 @@ import {
   isBundleType,
   OLDEST_BUNDLE_FORMAT_VERSION,
 } from './model.ts'
+import { isPlainFilePath } from './paths.ts'
 import { type BundlePeople, openPeople, type PeopleBlock, parsePeopleBlock } from './people.ts'
 import { hashFile, isPublicPath, PUBLIC_MANIFEST, type PublicFile } from './public.ts'
 import { openBytes, parseSealParameters, unlock } from './seal.ts'
@@ -398,7 +400,7 @@ function parseManifest(text: string, problems: BundleProblem[]): BundleManifest 
     blobs: [],
     ...(raw.mediaManifest === MEDIA_MANIFEST ? { mediaManifest: MEDIA_MANIFEST } : {}),
     ...(raw.publicManifest === PUBLIC_MANIFEST ? { publicManifest: PUBLIC_MANIFEST } : {}),
-    ...(isRecord(raw.carries) ? { carries: parseCarries(raw.carries) } : {}),
+    ...(isRecord(raw.carries) ? { carries: parseCarries(raw.carries, problems) } : {}),
     ...(raw.people !== undefined && parsePeopleBlock(raw.people)
       ? { people: parsePeopleBlock(raw.people) as PeopleBlock }
       : {}),
@@ -422,22 +424,29 @@ function parseRequires(raw: Record<string, unknown>): Record<string, string> {
 }
 
 /**
- * The declared sections, dropping any name this version does not know and any
- * path that tries to climb out of the bundle — a manifest is a file that
- * travelled, so what it names is read, never trusted.
+ * The declared sections, dropping any name this version does not know. A path not
+ * written as one place (story 483) is a problem: a manifest is a file that travelled, and
+ * a path read one way and written another is how code passes for data.
  */
-function parseCarries(raw: Record<string, unknown>): Partial<Record<BundleSection, string[]>> {
+function parseCarries(
+  raw: Record<string, unknown>,
+  problems: BundleProblem[],
+): Partial<Record<BundleSection, string[]>> {
   const out: Partial<Record<BundleSection, string[]>> = {}
   for (const section of Object.keys(BUNDLE_SECTIONS) as BundleSection[]) {
     // Only ever from `public.json`, whose list is what the hash covers.
     if (section === 'public') continue
     const paths = raw[section]
     if (!Array.isArray(paths)) continue
-    const safe = paths.flatMap((path) =>
-      typeof path === 'string' && sectionOf(path) === section && !path.split('/').includes('..')
-        ? [path]
-        : [],
-    )
+    const safe: string[] = []
+    for (const path of paths) {
+      if (!isPlainFilePath(path))
+        problems.push({
+          file: MANIFEST_FILE,
+          message: `lists ${JSON.stringify(path)} under ${section}, which is not written as one place in the bundle`,
+        })
+      else if (sectionOf(path) === section) safe.push(path)
+    }
     if (safe.length > 0) out[section] = safe.sort()
   }
   return out
@@ -554,8 +563,7 @@ function readPublicManifest(
 }
 
 /** A media key that stays inside `media/`. */
-const isSafeKey = (key: string): boolean =>
-  key !== '' && !key.startsWith('/') && !key.split('/').some((part) => part === '' || part === '..')
+const isSafeKey = (key: string): boolean => isPlainFilePath(key)
 
 /** Reads a bundle directory. `set` is undefined when it cannot be trusted at all. */
 /** The package's `package.json`, when the bundle has one; a broken one is a problem. */
@@ -597,7 +605,7 @@ export function loadBundle(dir: string): LoadedBundle {
   if (
     manifest.bundleType === 'extension' &&
     (manifest.carries?.schema ?? []).some((file) =>
-      /(^|\/)migrations\/[^/]+\.[cm]?[jt]sx?$/.test(file),
+      /(^|\/)migrations\/[^/]+\.[cm]?[jt]sx?$/i.test(file),
     )
   )
     problems.push({
@@ -815,8 +823,10 @@ export function loadBundle(dir: string): LoadedBundle {
     manifest.content === 'sealed' ||
     manifest.people !== undefined ||
     manifest.siteData !== undefined
+  const set: ContentSet = { manifest, nodes, ...(isSealed ? { sealed: true } : {}) }
+  problems.push(...mediaOwnershipProblems(set))
   return {
-    set: { manifest, nodes, ...(isSealed ? { sealed: true } : {}) },
+    set,
     problems,
     blobs,
     files,

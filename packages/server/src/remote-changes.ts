@@ -19,8 +19,11 @@ import {
   readChangeBundle,
   writeChangeBundle,
 } from '@crombolo/transfer'
-import { type ChangeTransfer, SENT_BACK } from './change-transfer.ts'
+import { codeFilesOf } from './change-code.ts'
+import { ChangeExportRefused, type ChangeTransfer, SENT_BACK } from './change-transfer.ts'
+import type { CromboloConfig } from './config.ts'
 import { extractTarball, writeNpmTarball } from './tar.ts'
+import { changeFileProblem } from './workspace-schema.ts'
 
 interface Problem {
   code: string
@@ -31,6 +34,7 @@ interface Problem {
 
 export interface ChangeRouteOptions {
   db: Db
+  config: CromboloConfig
   changes: () => ChangeTransfer | undefined
   problem(status: number, body: Problem): Response
   atLeast(level: 'read' | 'content'): boolean
@@ -102,20 +106,30 @@ export async function unpackChange(file: string) {
   const dir = mkdtempSync(join(tmpdir(), 'crombolo-change-'))
   try {
     await extractTarball(file, dir)
-    return readChangeBundle(dir)
+    const read = readChangeBundle(dir)
+    // Story 481: every file is one a change may carry, or the whole change is refused.
+    for (const { path } of read.change.files) {
+      const problem = changeFileProblem(path)
+      if (problem) throw new ChangeBundleError(`Its file "${path}" ${problem}.`)
+    }
+    return read
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
 }
 
-/** Whether a change carries code: templates, or the site's own files read as it starts. */
-export const carriesCode = (change: ChangeBundle) =>
-  change.files.some((f) => f.path.startsWith('components/') || f.path.startsWith('site/'))
-
 export function createChangeRoutes(options: ChangeRouteOptions) {
   const { problem } = options
   const packed = (change: ChangeBundle, media: ReadonlyMap<string, Uint8Array>) => {
     const bytes = packChange(change, media)
+    // Story 492: a change is sent whole, so one no site would take is refused here.
+    if (bytes.length > options.config.remote.maxUploadBytes)
+      return problem(413, {
+        code: 'change-too-large',
+        title: 'The change is larger than a site takes',
+        detail:
+          'It carries more than the largest upload a site accepts. Move the site file it came from, or the media it carries, another way.',
+      })
     return new Response(bytes, {
       headers: {
         'content-type': 'application/gzip',
@@ -264,10 +278,15 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
         if (detail && routes) return routes.handle(request, principal, `/${detail}`)
         const one = ONE.exec(what)?.[1]
         if (one) {
-          const out = await transfer.exportChange(normaliseUuid(one))
-          if (!out)
-            return problem(404, { code: 'not-found', title: 'There is no such change here' })
-          return packed(out.change, out.media)
+          try {
+            const out = await transfer.exportChange(normaliseUuid(one))
+            if (!out)
+              return problem(404, { code: 'not-found', title: 'There is no such change here' })
+            return packed(out.change, out.media)
+          } catch (error) {
+            if (!(error instanceof ChangeExportRefused)) throw error
+            return problem(409, { code: error.code, title: error.title, detail: error.detail })
+          }
         }
         const open = WORKSPACE.exec(what)?.[1]
         if (open) {
@@ -351,7 +370,8 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
             },
             principal,
             (change) =>
-              !carriesCode(change) || options.may(principal, RemotePermissions.InstallCode),
+              codeFilesOf(change, options.config).length === 0 ||
+              options.may(principal, RemotePermissions.InstallCode),
           ),
         )
         if (answered instanceof Response) return answered
@@ -376,11 +396,15 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
           )
         const received = await receiveChange(request)
         if (received instanceof Response) return received
-        if (carriesCode(received.change) && !options.may(principal, RemotePermissions.InstallCode))
-          return forbidden(
-            'You may not apply this change here',
-            'It carries templates or the site\'s own code, which needs "Install code on this site" (Crombolo.Remote.InstallCode).',
-          )
+        const code = codeFilesOf(received.change, options.config)
+        if (code.length > 0 && !options.may(principal, RemotePermissions.InstallCode))
+          return problem(403, {
+            code: 'forbidden',
+            title: 'You may not apply this change here',
+            detail:
+              'It carries templates, the site\'s own code, or a stylesheet that loads a module, which needs "Install code on this site" (Crombolo.Remote.InstallCode).',
+            items: code,
+          })
         // Story 386: what applying it here would do, staged and set aside again.
         if (url.searchParams.get('check') === 'true') {
           const outcome = await transfer.stage([received], principal, undefined, true)

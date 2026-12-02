@@ -9,10 +9,14 @@ import { join } from 'node:path'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import { SYSTEM_MEMBER_TYPE } from '@crombolo/data'
 import {
+  checkBundleContent,
   exportMembers,
   exportSite,
   extractTarball,
+  installBundleContent,
   readBundle,
+  revertSections,
+  syncSchemaDirectory,
   TarballWriter,
   VERSION,
   writeNpmTarball,
@@ -379,5 +383,87 @@ describe(`a whole-site export (${dialectUnderTest})`, () => {
     for (const path of glob.scanSync({ cwd: dir, onlyFiles: true }))
       expect(readFileSync(join(dir, path), 'utf8'), path).not.toContain('ada@example.com')
     expect(loaded.set?.manifest.people).toBeUndefined()
+  })
+})
+
+describe(`story 490: a bundle's media lands only once it is checked (${dialectUnderTest})`, () => {
+  const OTHER = new Uint8Array([9, 9, 9])
+  const CARRIED = new Uint8Array([1, 2, 3, 4, 5])
+  const onDisk = (root: string, key: string) => join(root, 'media', ...key.split('/'))
+  const held = (root: string, key: string) => new Uint8Array(readFileSync(onDisk(root, key)))
+
+  /** A site, its export unpacked, and the key of the photo's file. */
+  async function carried() {
+    const { h, root } = await site()
+    const { dir, loaded } = await exported(h, { out: join(temp('out'), 'site.tgz') })
+    const key = loaded.set.manifest.blobs[0]?.key as string
+    expect(held(root, key)).toEqual(CARRIED)
+    return { h, root, dir, key }
+  }
+  const install = (h: Harness, dir: string) =>
+    installBundleContent(h.server.db, h.server.config, {
+      bundle: dir,
+      installTemplates: true,
+      replaceFiles: true,
+      backupTaken: true,
+    })
+
+  test('the same bytes are no replacement, and nothing is kept for them', async () => {
+    const { h, dir } = await carried()
+    const plan = await checkBundleContent(h.server.db, h.server.config, { bundle: dir })
+    expect(plan.media).toEqual({ replaced: [], refused: [] })
+    const result = await install(h, dir)
+    expect(result.runId).toBeDefined()
+    expect(result.mediaReplaced).toBeUndefined()
+  })
+
+  test("the item's own file is replaced, listed by the plan, and put back by a revert", async () => {
+    const { h, root, dir, key } = await carried()
+    writeFileSync(onDisk(root, key), OTHER)
+    const plan = await checkBundleContent(h.server.db, h.server.config, { bundle: dir })
+    expect(plan.media).toEqual({ replaced: [key], refused: [] })
+    expect(held(root, key)).toEqual(OTHER)
+
+    const result = await install(h, dir)
+    expect(result.runId).toBeDefined()
+    expect(result.mediaReplaced).toEqual([key])
+    expect(held(root, key)).toEqual(CARRIED)
+
+    const reverted = await revertSections(h.server.db, h.server.config, result.runId as string)
+    expect(reverted.media).toEqual([key])
+    expect(held(root, key)).toEqual(OTHER)
+  })
+
+  test("a file here that is no item's is never replaced, and the plan says so", async () => {
+    const { dir, key } = await carried()
+    const other = await site()
+    mkdirSync(join(onDisk(other.root, key), '..'), { recursive: true })
+    writeFileSync(onDisk(other.root, key), OTHER)
+
+    const plan = await checkBundleContent(other.h.server.db, other.h.server.config, {
+      bundle: dir,
+    })
+    expect(plan.media).toEqual({ replaced: [], refused: [key] })
+    expect(plan.clean).toBe(false)
+    expect(plan.problems.join(' ')).toContain('belong to another item')
+
+    const result = await install(other.h, dir)
+    expect(result.runId).toBeUndefined()
+    expect(result.problems.join(' ')).toContain(key)
+    expect(held(other.root, key)).toEqual(OTHER)
+  })
+
+  test('an import refused after its files landed leaves a replaced file as it was', async () => {
+    const { h, root, dir, key } = await carried()
+    writeFileSync(onDisk(root, key), OTHER)
+    // The schema this bundle carries is older than the site's by now: refused in the transaction.
+    writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "9.0.0"\n')
+    await syncSchemaDirectory(h.server.db, h.server.config, {
+      nodeId: h.server.config.nodeId,
+      revision: h.server.config.schemaRevision,
+    })
+    const result = await install(h, dir)
+    expect(result.runId).toBeUndefined()
+    expect(held(root, key)).toEqual(OTHER)
   })
 })

@@ -110,7 +110,9 @@ describe('the profiles file', () => {
     }
     expect(
       refusal('[a]\nurl = "https://a.example"\n\n[b]\nurl = "https://b.example"\nenv = "x"\n'),
-    ).toContain('line 4: profile "b" has env, which is not one of url, environment and path')
+    ).toContain(
+      'line 4: profile "b" has env, which is not one of url, environment, path and answers-as',
+    )
     expect(refusal('[Live]\nurl = "https://a.example"\n')).toContain('profile "Live" is not a name')
     expect(refusal('[a]\nurl = "https://a.example"\n[b]\nurl = \n')).toContain(
       'line 4: this is not TOML',

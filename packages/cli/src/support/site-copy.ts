@@ -405,7 +405,8 @@ export async function copySite(
       onProgress: (j: Job) => io.progress(describeJob(j)),
       onApproval: (j: Job) => {
         io.progress(`  waiting  for someone else to approve it: ${j.approvalUrl}`)
-        if (j.approvalUrl) openInBrowser(j.approvalUrl, flags['no-browser'] === true)
+        if (j.approvalUrl && target)
+          openInBrowser(j.approvalUrl, target.client.discovery.api, flags['no-browser'] === true)
       },
     }
     let pushed: Awaited<ReturnType<typeof pushSite>>
@@ -584,7 +585,9 @@ export async function copySite(
           `  media    ${fetched.fetched} fetched (${describeBytes(fetched.bytes)}), ${fetched.skipped} already here`,
         )
         for (const key of fetched.failed)
-          io.warning(`  missing  ${key}: run the copy again to fetch it`)
+          io.warning(
+            `  missing  ${key}: ${fetched.problems?.[key] ?? 'not fetched'}; run the copy again to fetch it`,
+          )
         result.media = { ...fetched, lazy: false }
       }
     }

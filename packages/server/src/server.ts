@@ -321,6 +321,7 @@ import {
 } from './served-schema.ts'
 import { SiteAssets } from './site-assets.ts'
 import { unknownHostProvided } from './site-file.ts'
+import { reconcileSiteFilesLocked } from './site-files.ts'
 import { PublicFiles } from './site-public.ts'
 import { signerTrusted } from './site-trust.ts'
 import { SiteTailwind, TAILWIND_PATH, tailwindClassesResponse, tailwindPlace } from './tailwind.ts'
@@ -2213,6 +2214,10 @@ export async function createServer(
   const environmentValuesPath = `${paths.pluginPath}/api/environment-values`
   // Story 376: a workspace's copy of the schema files.
   const workspaceSchema = createWorkspaceSchema(db, config, core.schema)
+  // Story 493: the list of the site's files, brought to the disk as it is. A server on
+  // older files than the database, or one that leaves the sync to a deploy step, records nothing.
+  if (!core.schema.compatibilityMode && (config.syncSchemaAtBoot || !existsSync(config.schemaDir)))
+    await reconcileSiteFilesLocked(db, workspaceSchema, { by: core.schema.nodeId })
   // Story 378: a workspace that changed its views renders in a process of its own.
   // A database in memory cannot be opened from another process: it renders here then.
   const sharedDatabase = config.dialect === 'postgres' || config.sqliteFile !== ':memory:'
@@ -2359,6 +2364,7 @@ export async function createServer(
   // Story 394: the remote's change routes, on the Management API for a bearer token.
   const managementChanges = createChangeRoutes({
     db,
+    config,
     changes: () => (workspacesOn(config) ? changeTransfer : undefined),
     problem: (status, body) =>
       Response.json(
@@ -2648,9 +2654,15 @@ export async function createServer(
         return new Response(ROBOTS_DISALLOW_ALL, {
           headers: { 'content-type': 'text/plain; charset=utf-8' },
         })
-      if (!(await signedInToSite(request)) && !(await previewLinkOpens(request, url))) {
-        const refusal = await sharedRefusal(request)
-        if (refusal) return refusal
+      if (!(await signedInToSite(request))) {
+        // Story 486: a preview link is answered here, swapped for its cookie or not, so an
+        // address that merely carries one opens nothing on the way to the page.
+        const linked = await usePreviewLink(request, url)
+        if (linked) return linked
+        if (!(await previewLinkOpens(request, url))) {
+          const refusal = await sharedRefusal(request)
+          if (refusal) return refusal
+        }
       }
     }
     // Story 446: the site's code is never shown the back office's cookies.
@@ -2985,6 +2997,23 @@ export async function createServer(
     return maker ? { writes: link.writes && maker.isAdmin } : undefined
   }
 
+  /**
+   * Where a way-in's address goes once the way-in is taken out of it, or undefined where
+   * that would leave the site (story 487): a request for `//other.test/` has that as its
+   * path, and a browser reads it as another host.
+   */
+  function cleanedAddress(clean: URL): string | undefined {
+    return localReturnUrl(`${clean.pathname}${clean.search}`)
+  }
+
+  /** The answer to a way-in whose address would leave the site: nothing read, nothing set. */
+  function leavesTheSite(): Response {
+    return new Response('That address is not on this site.', {
+      status: 400,
+      headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': PRIVATE_NO_STORE },
+    })
+  }
+
   /** The address's hand-off or link swapped for the cookie, and the address cleaned. */
   async function swapForSharedCookie(request: Request, url: URL): Promise<Response> {
     const handoff = url.searchParams.get(SHARED_HANDOFF_PARAM)
@@ -2992,8 +3021,10 @@ export async function createServer(
     const clean = new URL(url)
     clean.searchParams.delete(SHARED_HANDOFF_PARAM)
     clean.searchParams.delete(SHARED_LINK_PARAM)
+    const location = cleanedAddress(clean)
+    if (!location) return leavesTheSite()
     const headers = new Headers({
-      location: `${clean.pathname}${clean.search}`,
+      location,
       'cache-control': PRIVATE_NO_STORE,
       'referrer-policy': 'no-referrer',
     })
@@ -3113,8 +3144,10 @@ export async function createServer(
       const clean = new URL(url)
       clean.searchParams.delete(WORKSPACE_HANDOFF_PARAM)
       clean.searchParams.delete(WORKSPACE_LINK_PARAM)
+      const location = cleanedAddress(clean)
+      if (!location) return leavesTheSite()
       const headers = new Headers({
-        location: `${clean.pathname}${clean.search}`,
+        location,
         'cache-control': PRIVATE_NO_STORE,
         'referrer-policy': 'no-referrer',
       })
@@ -3289,8 +3322,10 @@ export async function createServer(
     if (token === null) return undefined
     const clean = new URL(url)
     clean.searchParams.delete(PREVIEW_LINK_PARAM)
+    const location = cleanedAddress(clean)
+    if (!location) return leavesTheSite()
     const headers = new Headers({
-      location: `${clean.pathname}${clean.search}`,
+      location,
       'cache-control': PRIVATE_NO_STORE,
       'referrer-policy': 'no-referrer',
     })
@@ -3351,15 +3386,11 @@ export async function createServer(
     publicFiles.has(pathname)
 
   /**
-   * Whether a preview link opens a request on a closed site (story 446): its first
-   * use, then its one page and what that page loads, for as long as the link may.
+   * Whether a used preview link opens a request on a closed site (story 446): its one
+   * page and what that page loads, for as long as the link may. The link itself is
+   * answered at the gate (story 486), never passed on.
    */
   async function previewLinkOpens(request: Request, url: URL): Promise<boolean> {
-    if (
-      (request.method === 'GET' || request.method === 'HEAD') &&
-      url.searchParams.has(PREVIEW_LINK_PARAM)
-    )
-      return true
     if (!readCookie(request, PREVIEW_LINK_COOKIE)) return false
     const link = await linkedPreview(request)
     if (!link) return false

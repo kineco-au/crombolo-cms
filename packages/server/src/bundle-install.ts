@@ -52,6 +52,7 @@ import {
   isPackageName,
   loadBundle,
   loadResolutions,
+  mediaOwnershipProblems,
   mergeResolutions,
   type NodeResolutions,
   openBundle,
@@ -72,6 +73,7 @@ import {
   planCode,
   revertCode,
 } from './bundle-code-install.ts'
+import { keepMedia, planMedia, restoreMedia } from './bundle-media-files.ts'
 import {
   announceFiles,
   type CarriedSections,
@@ -86,6 +88,7 @@ import {
   planSections,
   promoteStaged,
   type RestoredFiles,
+  RUN_BACKUP_DIR,
   replacementsNeedingPermission,
   restoreSectionFiles,
   runFileSections,
@@ -96,6 +99,7 @@ import {
   stageBackups,
   stagedConfig,
   stageSections,
+  stylesheetCodeChanges,
   swappedSections,
   swapSections,
 } from './bundle-sections.ts'
@@ -113,6 +117,8 @@ import { type ProvenanceResult, provenanceProblem, verifyProvenance } from './pr
 import { componentAliasesIn, syncSchemaDirectory } from './schema.ts'
 import { publishSchema } from './schema-store.ts'
 import { applySiteData, type SiteDataApplied } from './site-data.ts'
+import { siteFileSourceFor } from './site-file-source.ts'
+import { reconcileSiteFiles } from './site-files.ts'
 import {
   NO_SCHEMA,
   pruneSite,
@@ -280,6 +286,15 @@ export function readBundle(
         throw new CommandError('The bundle is damaged; nothing was read from it.', [error.message])
       throw error
     }
+  // Story 490: once its values are open, each media file is held to the item that names it.
+  if (loaded.set.sealed && !opened.set.sealed) {
+    const strays = mediaOwnershipProblems(opened.set)
+    if (strays.length > 0)
+      throw new CommandError(
+        'The bundle is incomplete or damaged; nothing was read from it.',
+        strays.map((p) => `${p.file}: ${p.message}`),
+      )
+  }
   return {
     package: pkg,
     payloadDir: pkg.contentDir,
@@ -475,6 +490,8 @@ export interface ContentCheckResult {
   signatureWarning?: string
   /** Nothing outstanding: the bundle would import cleanly. */
   clean: boolean
+  /** Story 490: media files here this bundle would replace, and those it may not. */
+  media: { replaced: string[]; refused: string[] }
   /** With `publish`: the pages the import would not publish, and the reason publish gives. */
   publishRefusals: { key: string; reason: string }[]
   /** The decisions this check ran with — the bundle's saved ones under the caller's. */
@@ -569,6 +586,10 @@ export async function checkBundleContent(
     })
   // Under this bundle's own scope, so two bundles in flight do not resolve each other's.
   await writeReport(db, check.findings, { source: 'transfer', scope: set.manifest.id })
+  const media =
+    bundle.blobs.size > 0
+      ? await planMedia(db, await mediaStoreFor(config), bundle)
+      : { fresh: [], replaced: [], refused: [] }
   return {
     bundle: summarise(bundle),
     payloadDir: bundle.payloadDir,
@@ -583,15 +604,25 @@ export async function checkBundleContent(
       : {}),
     provenance,
     ...(signature.warning ? { signatureWarning: signature.warning } : {}),
-    clean: check.outstanding.length === 0,
+    clean: check.outstanding.length === 0 && media.refused.length === 0,
+    media: { replaced: media.replaced, refused: media.refused },
     publishRefusals: refusals,
     decisions: {
       all: prepared.options.resolveAll ?? null,
       byNode: { ...(prepared.options.resolutions ?? {}) },
     },
-    problems: prepared.problems,
+    problems: [
+      ...prepared.problems,
+      ...(media.refused.length > 0 ? mediaRefusal(media.refused) : []),
+    ],
   }
 }
+
+/** Story 490: why media files here stop an install. */
+const mediaRefusal = (keys: readonly string[]) => [
+  `${keys.length} media file(s) here belong to another item, and this bundle would replace them`,
+  ...keys,
+]
 
 export interface ContentImportInput extends TransferInput {
   publish?: boolean
@@ -613,6 +644,8 @@ export interface ContentImportResult {
   sections: SectionResult | undefined
   /** Where the originals of any replaced files were kept, for a revert. */
   replacedFilesKept?: string | undefined
+  /** Story 490: the media files replaced, kept in the run's folder for a revert. */
+  mediaReplaced?: string[]
   /** Undefined when the import was refused; then nothing was written. */
   runId: string | undefined
   check: TransferCheck
@@ -859,6 +892,24 @@ async function installBundleContentAs(
       ],
       backup,
     )
+  // So is a stylesheet that loads a module, and the module it loads (story 483).
+  const loaded =
+    vouch?.vouchedBy === 'site' || effective.withoutFiles
+      ? []
+      : stylesheetCodeChanges(config, carried)
+  if (
+    loaded.length > 0 &&
+    (!(effective.installTemplates ?? effective.installCode) || !config.runtimeInstalls)
+  )
+    return refuse(
+      [
+        config.runtimeInstalls
+          ? 'this bundle adds or changes a stylesheet that loads a module, or the module one loads, which is code: installing it needs the permission to install code on this site'
+          : RUNTIME_INSTALLS_OFF,
+        ...loaded.map((file) => file.path),
+      ],
+      backup,
+    )
   const needingPermission = [
     ...(plan ? replacementsNeedingPermission(plan, effective) : []).filter(
       (file) => !ownTypeFiles.has(file.path),
@@ -879,21 +930,29 @@ async function installBundleContentAs(
     replace: Boolean(replace),
   })
 
+  // Story 490: a file here that is another item's is never replaced, and none is written first.
+  const store = blobs.size > 0 ? await mediaStoreFor(config) : undefined
+  const media = store ? await planMedia(db, store, bundle) : undefined
+  if (media && media.refused.length > 0) return refuse(mediaRefusal(media.refused), backup)
+
+  // Story 493: what changed on disk before this is a change of its own, not this run's.
+  const siteFiles = await siteFileSourceFor(db, config)
+  await reconcileSiteFiles(db, siteFiles, { by: config.nodeId })
+
   // ---- 1. Stage
   const runDir = stageBackups(config)
   const staged =
     plan || replace
       ? stageSections(config, carried, { ...effective, replace: Boolean(replace) }, runDir)
       : undefined
-  const store = blobs.size > 0 ? await mediaStoreFor(config) : undefined
-  const placedHere: string[] = []
   let placed: ContentImportResult['blobs'] = null
-  if (store) {
-    for (const key of blobs.keys()) if (!(await store.get(key))) placedHere.push(key)
+  if (store && media) {
+    await keepMedia(store, runDir, media.replaced)
     placed = await placeBlobs(store, blobs, bundle.openBlob)
   }
   const undoStage = async () => {
-    for (const key of placedHere) await store?.delete(key).catch(() => {})
+    for (const key of media?.fresh ?? []) await store?.delete(key).catch(() => {})
+    if (store) await restoreMedia(store, runDir).catch(() => {})
     rmSync(runDir, { recursive: true, force: true })
   }
 
@@ -985,6 +1044,8 @@ async function installBundleContentAs(
       await publishSchema(config.schemaStore, config.schemaDir)
     await announceFiles(db, config, changedFiles)
   }
+  // Story 493: the files it wrote are its change's, and it names the list it left.
+  await reconcileSiteFiles(db, siteFiles, { run: runId, by: config.nodeId })
   const kept = promoteStaged(config, runDir, runId)
   const codeInstalled =
     code.length > 0
@@ -1053,6 +1114,7 @@ async function installBundleContentAs(
         }
       : undefined,
     replacedFilesKept: staged ? kept : undefined,
+    ...(media && media.replaced.length > 0 ? { mediaReplaced: media.replaced } : {}),
   }
 }
 
@@ -1063,6 +1125,8 @@ export interface RevertedSections extends RestoredFiles {
   dictionary: boolean
   /** The code the run installed, put back: live after a restart. */
   code?: CodeRevert
+  /** Story 490: the media files the run replaced, put back as they were. */
+  media?: string[]
 }
 
 /**
@@ -1074,7 +1138,11 @@ export async function revertSections(
   db: Db,
   config: CromboloConfig,
   runId: string,
+  /** The run that put the content back, which the files put back belong to (story 493). */
+  revertRunId?: string,
 ): Promise<RevertedSections> {
+  const siteFiles = await siteFileSourceFor(db, config)
+  await reconcileSiteFiles(db, siteFiles, { by: config.nodeId })
   const swapped = swappedSections(config, runId)
   const touched = runFileSections(config, runId)
   const files = restoreSectionFiles(config, runId)
@@ -1099,9 +1167,18 @@ export async function revertSections(
       for (const root of await repo.children(null)) await repo.delete(root.key)
       await importDictionaryUdt(tx, kept)
     })
+  await reconcileSiteFiles(db, siteFiles, {
+    ...(revertRunId ? { run: revertRunId } : {}),
+    by: config.nodeId,
+  })
   const code = await revertCode(config, runId)
+  const media = await restoreMedia(
+    await mediaStoreFor(config),
+    join(config.siteDir, RUN_BACKUP_DIR, runId),
+  )
   return {
     ...files,
+    ...(media.length > 0 ? { media } : {}),
     schema,
     dictionary: kept !== undefined,
     ...(code.restored.length + code.removed.length > 0 ? { code } : {}),

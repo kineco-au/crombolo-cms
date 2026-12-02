@@ -49,7 +49,7 @@ export async function refreshGuides(
     kept.push({ name: named.name, origin })
     let guide: string | undefined
     try {
-      guide = (await discover(profile.url, options.http)).agents?.guide
+      guide = (await discover(profile.url, options.http, profile.answersAs)).agents?.guide
     } catch (error) {
       remotes.push({
         profile: named.name,

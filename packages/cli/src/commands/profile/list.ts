@@ -55,7 +55,7 @@ export default class ProfileList extends BaseCommand {
             ? '  (signed in: ~/.crombolo/credentials)'
             : '  (not signed in)'
       this.say(
-        `  ${profile.name.padEnd(14)} ${profile.url}${profile.environment ? `  env ${profile.environment}` : ''}${where}`,
+        `  ${profile.name.padEnd(14)} ${profile.url}${profile.environment ? `  env ${profile.environment}` : ''}${profile.answersAs ? `  answers as ${profile.answersAs}` : ''}${where}`,
       )
       items.push({
         name: profile.name,

@@ -1610,6 +1610,10 @@ back-office sign-in, for a tool with a browser of its own:
   cookies, 30 minutes) and answers `303` to the same address without the token,
   so it never stays in the address bar, the history or a `Referer`. A token
   used before, expired or forged gets the same `303` and no cookie.
+  On a site open only to its back-office users the link is answered at the gate
+  (story 486), so an address that merely carries the parameter opens nothing on
+  the way. An address that would leave the site once cleaned, `//other.example/`,
+  is a `400` (story 487), as it is for a way into Shared or a workspace.
 - **The cookie** renders that page's draft as the person, with their read rights
   checked again on every request, and published content everywhere else.
   Locking them out, disabling them or changing their password ends it.

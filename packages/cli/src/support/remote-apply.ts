@@ -20,7 +20,7 @@ import {
 import { CliError } from '../errors.ts'
 import { type HostedSite, profileArg } from '../profiles/choose.ts'
 import { bundleFormatProblem, problemOf } from '../remote/client.ts'
-import { findingsOf, printSitePackage } from './describe.ts'
+import { findingsOf, printMediaReplaced, printSitePackage } from './describe.ts'
 import { type TransferFlagValues, transferInput } from './flags.ts'
 import { connectSite, needEnvironment } from './remote.ts'
 import { writeSeedPackage } from './seed.ts'
@@ -44,6 +44,8 @@ interface RemoteReport {
   /** A site package's config and dependency changes, on a dry run (story 306). */
   sitePackage?: SitePackageChanges | null
   runId?: string | null
+  /** Story 490: media files the site holds that this would replace, or did. */
+  mediaReplaced?: string[]
   counts: { create: number; update: number; unchanged: number; skip: number }
   findings: Array<{ kind: string; code: string; key: string | null; message: string }>
   outstanding: number
@@ -127,6 +129,7 @@ export async function applyToRemote(
   const report = (await response.json()) as RemoteReport
   for (const problem of report.problems ?? []) io.warning(`  ${problem}`)
   printSitePackage(io, report.sitePackage ?? undefined)
+  printMediaReplaced(io, report.mediaReplaced)
   if (report.provenance) io.say(`  signed   ${describeProvenance(report.provenance)}`)
   for (const finding of report.findings) io.say(`  [${finding.kind.padEnd(8)}] ${finding.message}`)
   const c = report.counts

@@ -153,6 +153,11 @@ describe('the first boot of a self-hosted site', () => {
       const file = readdirSync(site()).find((name) => name.endsWith('.sqlite')) as string
       const sqlite = new Database(join(site(), file))
       // 098 (story 419), 097 (story 414), 096 (story 408), 095 (story 405), 094 (story 399), 093 (story 400), 092 (story 396), 091 (story 395), 090 (story 384), 089 (story 387), 088 (story 383), 087 (story 379), 086 (story 381), 085 (story 376), then 084.
+      // 116 (story 493): four tables and a column on a table that stays.
+      for (const table of ['file_tree_entry', 'file_tree', 'site_file_state', 'site_file'])
+        sqlite.exec(`DROP TABLE IF EXISTS ${table}`)
+      sqlite.exec('ALTER TABLE content_transfer_run DROP COLUMN tree_hash')
+      sqlite.exec("DELETE FROM migration_history WHERE name = 'AddSiteFiles'")
       // 115 (story 470): rows it added stay; run again, it adds none.
       sqlite.exec("DELETE FROM migration_history WHERE name = 'AddPublishVersionNames'")
       // 114 (story 240): a column on a table that stays.

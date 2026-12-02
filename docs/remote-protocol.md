@@ -56,8 +56,17 @@ down notices (story 365).
 - **What each endpoint takes:** the apply endpoint (`environments/<env>/bundles`)
   and a push take only site packages. `bundle-manage` installs and removes only
   extensions. Each refuses the other kind, naming the command to use.
-- **`api`:** the base for everything below. It need not share the discovery
-  document's origin.
+- **`api`:** the base for everything below.
+- **Every address is the remote's own (story 484).** `api`, `auth.deviceAuthorization`,
+  `auth.token` and the `tokenExchange` of `auth.ci` and `auth.people` are all on the
+  discovery document's origin, and `auth.ci.audience` is that origin. A sign-in or a token
+  is sent to each of them, so a client believes them for that one host only: the CLI
+  refuses an answer that names another host for any part of itself
+  (`remote-mixed-hosts`), does not follow a redirect to another origin, and asks a CI
+  provider for a token whose audience is the origin, never a value the answer gives. An
+  answer wholly on one other host, or an address that redirects to one, is the site
+  under another name: see "Which site a command reaches". The conformance suite checks
+  the addresses.
 - **`agents`** (optional, story 370): `{ "guide": "<https address>" }`, a
   Markdown guide for coding agents working on a site from this remote: where
   work goes, how to publish, anything the host asks. A pull into an empty folder
@@ -264,8 +273,8 @@ works wherever a device sign-in does, the back office's API included. It is one
 of their **signed-in devices**, "Signed in through Microsoft", and signing it
 out there ends it at once, as locking or disabling them does. It never decides
 an approval (403 `exchange-cannot-approve`), never skips a workflow, and pushes
-no whole site while any workflow exists (403 `workflow-covers-pages`; story
-367), and it makes nothing that would
+no whole site, and applies no bundle with `publish`, while any workflow exists
+(403 `workflow-covers-pages`; stories 367, 488), and it makes nothing that would
 outlast it: no command-line token, API key, password, password reset or
 two-factor change, and no viewing as other groups. **Every exchange is
 audited,** accepted or refused, with the reason, and so is everything the token
@@ -463,6 +472,29 @@ key (bundle format 5, story 195).
 | `POST <api>/environments/{id}/media/have` `{ "blobs": [{ key, etag? }] }` | `{ "have": [keys] }`: those the remote holds, with the same etag when given |
 | `PUT <api>/environments/{id}/media/{key}` | one media file, with `Crombolo-Sha256`; 204 |
 
+**Which links a client fetches** (story 491). A link under `<api>` is asked with the
+sign-in. Any other link is asked without it, and only where the remote may send a client:
+
+- a remote on a public address gives `https` links to public addresses only;
+- a remote on a loopback or private address (a site on the person's own machine or
+  network) may also give links to loopback and private addresses, over `http` too;
+- a link-local address (`169.254.0.0/16`, `fe80::/10`), where a cloud's metadata lives,
+  is never asked, whatever the remote, and neither is a `file:` or other scheme;
+- a name is looked up first, and every address it gives must pass;
+- a redirect is not followed.
+
+A refused link fails that one file, with its reason, and the rest of the pull goes on.
+The name is looked up again when it is fetched, so a name that changes its answer in
+between is not caught: closing that would mean connecting by address.
+
+**What a client opens.** `verification_uri_complete` and `approvalUrl` are opened in a
+browser only when they are on the remote's own origin, written out again as a web
+address. Anything else is printed for the person and not opened.
+
+**An environment's `id`** is a plain name: letters, digits, `-`, `_` and `.`, not
+starting with a dot, at most 64 characters. A client refuses a remote that names any
+other (`remote-bad-environment`), as the id goes into addresses and file names.
+
 - **Pull:** pull with `media: "referenced"`, then fetch each file the client
   doesn't already hold with the same etag.
 - **Push:** ask `have`, upload what is missing, then push a file whose media is
@@ -588,6 +620,12 @@ and recycle bin give them, answered as the signed-in person.
     "by": { "key": "…", "name": "Ana" }, "draft": true, "live": false, "kept": false }] }
 ```
 
+- **Where a person may work (story 489):** a page outside the caller's start nodes,
+  and each of its versions, answers `404` as one that does not exist, for history,
+  a version, `keep` and `rollback` alike. The recycle bin belongs to whoever starts
+  at the root, pages and media each by their own start nodes: the list leaves the
+  other kind out (`403` when that kind is asked for by name), and a restore of it is
+  a `404`.
 - **A version** is the whole page, in every language. `kind` is `save`,
   `publish`, `rollback` or `migrate`; `by` is null for a version no person
   made. `values` are as the command line's `content show` gives them, and
@@ -953,14 +991,38 @@ level is `content`:
 A change moves from one copy of a site to another (story 383), where workspaces are on.
 Taking one is a pull (level `read`, `Crombolo.Remote.Pull`); staging or applying one
 needs level `content` and `Crombolo.Remote.ApplyChanges`, and `Crombolo.Remote.InstallCode`
-too when it carries templates or the site's own code (403 `forbidden`). `may.applyChanges`
+too when it carries code (403 `forbidden`, with the files in `items`). `may.applyChanges`
 in the environment's listing says whether the caller may.
+
+**What a change's files may be (story 481).** Each `files[].path` names one place: parts
+joined by `/`, none empty, `.` or `..`, no backslash. It is a template (`components/`,
+`.tsx` or `.ts`), a stylesheet (`stylesheets/`, `.css`), a script (`scripts/`, `.js`), a
+file the site reads as it starts (`site/`: `package.json`, the lock file,
+`crombolo.config.ts`, and `routes/`, `jobs/` or `middleware/`), a definition in `schema/`
+where the layout has a place for it (`.toml` only, so never a value migration), or the
+dictionary. Any other path refuses the whole change with 400 `not-a-change`, naming it;
+no file is skipped.
+
+**Which of them are code.** A template; a file under `site/`; a stylesheet with an
+`@plugin` or `@config` line, since the stylesheet compiler imports the module it names;
+and a file that such a line names, in the site's stylesheets or the change's own. An
+ordinary stylesheet or script is not.
+
+**A user group's definition (story 482).** A change carrying a file in
+`schema/user-groups/` that is new here, or differs from the one here, is taken only from
+an administrator signed in as themselves, with their own sign-in or their command-line
+token; never from CI, an API client or an exchanged sign-in, whatever they hold. It is
+refused before anything is staged, as a change the site cannot take is (409, `refused`,
+its `conflicts` naming the files). The same holds for `schema/edits` and for a bundle
+(403 `groups-need-administrator`, the files in `items`). A file the same as the site's,
+and a file removed, are no change to a group. A whole-site push is as it was: it needs
+`InstallCode`.
 
 | | |
 | --- | --- |
 | `GET <api>/environments/{id}/changes` `?skip&take` | the site's changes, newest first: `{ total, items }`, each with its `id` and the `key` it travels with |
 | `GET <api>/environments/{id}/changes/held?keys=a,b` | which of those changes the site holds, made or applied here: `{ held }` |
-| `GET <api>/environments/{id}/changes/{id}/bundle` | one change as a change bundle, a gzipped package, its SHA-256 in `Crombolo-Sha256` |
+| `GET <api>/environments/{id}/changes/{id}/bundle` | one change as a change bundle, a gzipped package, its SHA-256 in `Crombolo-Sha256`. 409 `bundle-before-files` for a bundle applied before the files it wrote were recorded; 413 `change-too-large` for one larger than the upload limit (story 492) |
 | `GET <api>/environments/{id}/workspaces/{key}/change` | an open workspace as the change its merge will be, with the workspace's key |
 | `GET <api>/environments/{id}/changes/since?at=` | every page edited since `at` (ISO), as one change |
 | `POST <api>/environments/{id}/changes/check` `{ since?, all? }` | checks what the site shares since a change, or as a whole: `{ ok, since, upTo, changes, pages, failures, notChecked }` (story 406, [changes](changes.md#shared-checked-since-a-change-story-406)), `notChecked` a list of `{ kind, item, why, says }` since 0.78.0 (story 418); needs Pull |
@@ -1014,10 +1076,10 @@ restarted.
 | --- | --- | --- |
 | 400 | `passphrase-required`, `hash-required`, `hash-mismatch`, `body-required`, `bad-key`, `too-many`, `bad-query`, `bad-request`, `invalid` | the request is wrong; `invalid`, a member that does not validate |
 | 401 | `sign-in-required` | no token, or a lapsed one |
-| 403 | `forbidden`, `forbidden-protected`, `forbidden-structure`, `forbidden-code`, `own-push`, `needs-person`, `ci-cannot-change-people`, `ci-cannot-manage-jobs` | the person may not; `needs-person`, `ci-cannot-change-people` and `ci-cannot-manage-jobs`, CI may not |
+| 403 | `forbidden`, `forbidden-protected`, `forbidden-structure`, `forbidden-code`, `groups-need-administrator`, `own-push`, `needs-person`, `ci-cannot-change-people`, `ci-cannot-manage-jobs` | the person may not; `needs-person`, `ci-cannot-change-people` and `ci-cannot-manage-jobs`, CI may not |
 | 403 | `signature-refused` | the site does not take the bundle: unsigned where it requires a signature, from a source it does not list, or a signature that does not check out (story 060) |
 | 403 | `access-level` | the site does not take that, at its `CROMBOLO_REMOTE_ACCESS` |
-| 403 | `workflow-covers-pages` | a sign-in through a provider pushing a whole site while a workflow covers pages (story 367) |
+| 403 | `workflow-covers-pages` | a sign-in through a provider pushing a whole site, or applying a bundle with `publish` (a dry run too), while a workflow covers pages (stories 367, 488) |
 | 404 | `not-found`, `no-such-environment`, `not-enabled` | |
 | 409 | `not-waiting`, `approval-expired` | the job is not in a state for that |
 | 409 | `place-gone`, `needs-approval` | a restore needs a `target`; a publish needs an approval |
@@ -1123,6 +1185,15 @@ names it, administrators included, and no group has it until someone gives it.
   chooses one. A sign-in is never in the profiles file.
 - **A CI job** names its site with `CROMBOLO_PROFILE_URL` (and `CROMBOLO_PROFILE_ENVIRONMENT`)
   alongside its other settings, and signs in with its identity token, as above.
+- **An address that answers as another host (story 484)**, such as `example.com`
+  redirecting to `www.example.com`, is confirmed once and then kept. At a terminal the
+  command shows both hosts and asks; a yes is saved in the profile as `answers-as`, and
+  from then on only that host is asked and taken. With nobody to ask (CI, a script) the
+  command stops, names the host, and prints what saves it:
+  `crombolo profile add <name> <url> --answers-as <host> --force`, or for
+  `CROMBOLO_PROFILE_URL` the address to set instead. A profile that already has
+  `answers-as` is taken without asking. A host other than the one saved is refused, not
+  offered again: change the profile to move it.
 - **A site folder's `remotes.toml`** (before story 352) is no longer read.
   A command run where there is one says once how to move it:
   `crombolo profile import`.

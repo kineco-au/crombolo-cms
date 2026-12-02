@@ -40,6 +40,7 @@ import {
   pageAccess,
   SCHEDULE_PREFIX,
   SIBLINGS_PREFIX,
+  SiteFileRepository,
   TransferRunRepository,
   type Workspace,
   WorkspaceFileRepository,
@@ -71,6 +72,7 @@ import {
   type InstalledExtension,
   itemsCarried,
 } from './extension-versions.ts'
+import { GROUPS_NEED_ADMINISTRATOR, mayChangeGroups } from './group-files.ts'
 import type { MediaFileStore } from './media-files.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
 import { readUdt, type UdtItem } from './udt.ts'
@@ -285,6 +287,8 @@ export interface ChangeTransferOptions {
         /** Story 399: a file as Shared has it now, and every file it has. */
         textNow?(key: string): Promise<string | null>
         copiedNow?(): Promise<Map<string, string>>
+        /** Story 493: brings the list of the site's files to the disk before it is read. */
+        reconcile?(): Promise<boolean>
         /** Story 458: the files a workspace's merge finds in conflict, with each one's base. */
         plan?(workspaceId: number): Promise<{
           conflicts: ReadonlyArray<{ path: string; definition: boolean; base: string | null }>
@@ -391,6 +395,17 @@ export const carriedFilesIn = (state: Pick<ChangePageState, 'values'> | null) =>
 /** The store key a carried file is kept under: a media URL's, or a File upload's own. */
 const carriedKey = (media: MediaFileStore, url: string) =>
   isFileObjectKey(url) ? url : media.key(url)
+
+/** Why a change cannot be exported, as the remote says it. */
+export class ChangeExportRefused extends Error {
+  constructor(
+    readonly code: 'bundle-before-files',
+    readonly title: string,
+    readonly detail: string,
+  ) {
+    super(title)
+  }
+}
 
 export function createChangeTransfer(options: ChangeTransferOptions) {
   const { db } = options
@@ -551,9 +566,20 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
 
   /** A change made here, as a bundle with the media it carries. */
   async function exportChange(id: string) {
+    await options.schema()?.reconcile?.()
     const changes = new ChangeRepository(db)
     const change = await changes.byId(id)
     if (!change) return undefined
+    // Story 492: a bundle applied before the site's files were listed recorded none of its own.
+    if (
+      (change.kind === 'bundle' || change.kind === 'replace') &&
+      !(await new SiteFileRepository(db).treeOf(change.id))
+    )
+      throw new ChangeExportRefused(
+        'bundle-before-files',
+        'This change was applied from a site file before the files it wrote were recorded, so it cannot be moved as a change',
+        'Its pages are recorded and its templates, definitions and stylesheets are not. Move the site file it came from instead, or stage the whole site as a change (`crombolo changes stage`).',
+      )
     const files: ChangeBundleFile[] = []
     const items = await changes.itemsOf(change.id, { pages: true })
     const removed = new Map(
@@ -764,6 +790,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
 
   /** Every page edited since a point, as one change: each as it stood then, and now. */
   async function exportSince(at: Date) {
+    await options.schema()?.reconcile?.()
     const rows = await db.q
       .selectFrom('content_version as v')
       .innerJoin('node as n', 'n.id', 'v.node_id')
@@ -845,6 +872,22 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             says: `"${b.change.name ?? b.change.key}": this site's user groups are defined outside it, so the change cannot carry one.`,
           })),
         }
+    }
+    // Story 482: a group's rights arrive only from an administrator, signed in.
+    if (!mayChangeGroups(principal)) {
+      const carrying: ChangeConflict[] = []
+      for (const b of todo)
+        for (const f of b.change.files) {
+          if (!f.path.startsWith('schema/user-groups/') || f.after === null) continue
+          if (((await options.schema()?.textNow?.(f.path)) ?? null) === f.after) continue
+          carrying.push({
+            change: b.change.key,
+            item: f.path,
+            says: `"${b.change.name ?? b.change.key}" carries the user group ${f.path}, new here or not as it is here. ${GROUPS_NEED_ADMINISTRATOR.title}: never CI, an API client or a tool acting for a person.`,
+          })
+        }
+      if (carrying.length > 0)
+        return { workspace: undefined, skipped, refused: true, conflicts: carrying }
     }
     // Story 458: a change sent back is worked in where it arrives, in a workspace of its own.
     if (into && todo.some((b) => b.change.kind === SENT_BACK))
@@ -2053,6 +2096,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
   ): Promise<SiteStageOutcome> {
     const refused = (status: number, code: string, title: string, detail?: string) =>
       ({ ok: false, status, code, title, ...(detail ? { detail } : {}) }) as const
+    await options.schema()?.reconcile?.()
     const loaded = loadBundle(input.dir)
     if (!loaded.set || loaded.problems.length > 0)
       return refused(

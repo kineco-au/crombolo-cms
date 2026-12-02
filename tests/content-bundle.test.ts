@@ -17,6 +17,7 @@ import {
   loadBundle,
   MANIFEST_FILE,
   MEDIA_MANIFEST,
+  mediaOwnershipProblems,
   mediaUri,
   OLD_LAYOUT,
   referenceCandidates,
@@ -274,7 +275,19 @@ describe('the media a bundle carries', () => {
   const BLOB = '3f2a1c9d/hero.jpg'
   const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4])
   const withBlob = (): ContentSet => {
-    const content = set([node()])
+    const content = set([
+      node({
+        values: [
+          {
+            property: 'file',
+            culture: null,
+            segment: null,
+            editor: 'Umbraco.UploadField',
+            value: `/media/${BLOB}`,
+          },
+        ],
+      }),
+    ])
     return {
       ...content,
       manifest: {
@@ -475,5 +488,60 @@ describe('the sections a bundle can carry', () => {
     expect(new Set(paths).size).toBe(paths.length)
     expect(paths).toContain('schema')
     expect(paths).toContain('components')
+  })
+})
+
+describe('story 490: a media file belongs to an item the bundle carries', () => {
+  const BLOB = '3f2a1c9d/hero.jpg'
+  const listing = (node: string, values: BundleNode['values']) => {
+    const content = set([{ ...nodeOf(values) }])
+    return {
+      ...content,
+      manifest: {
+        ...content.manifest,
+        blobs: [{ key: BLOB, node, etag: null, size: null, included: false }],
+      },
+    }
+  }
+  const nodeOf = (values: BundleNode['values']) => node({ kind: 'media', template: null, values })
+  const upload = (src: string): BundleNode['values'] => [
+    {
+      property: 'umbracoFile',
+      culture: null,
+      segment: null,
+      editor: 'Umbraco.UploadField',
+      value: src,
+    },
+  ]
+
+  test('named by its item, it is no problem', () => {
+    expect(mediaOwnershipProblems(listing(KEY_A, upload(`/media/${BLOB}`)))).toEqual([])
+    expect(
+      mediaOwnershipProblems(
+        listing(KEY_A, [
+          {
+            property: 'umbracoFile',
+            culture: null,
+            segment: null,
+            editor: 'Umbraco.ImageCropper',
+            value: { src: `/media/${BLOB}`, crops: [] },
+          },
+        ]),
+      ),
+    ).toEqual([])
+  })
+
+  test('listed for an item the bundle does not carry, or one that does not name it, it is refused', () => {
+    expect(mediaOwnershipProblems(listing(KEY_B, upload(`/media/${BLOB}`)))).toEqual([
+      { file: MEDIA_MANIFEST, message: `${BLOB} belongs to no item this bundle carries` },
+    ])
+    const [problem] = mediaOwnershipProblems(listing(KEY_A, upload('/media/other/file.jpg')))
+    expect(problem?.message).toContain('which does not name it')
+  })
+
+  test('while the values are sealed, only the item is checked', () => {
+    const sealed = { ...listing(KEY_A, upload('/media/other/file.jpg')), sealed: true }
+    expect(mediaOwnershipProblems(sealed)).toEqual([])
+    expect(mediaOwnershipProblems({ ...listing(KEY_B, []), sealed: true })).toHaveLength(1)
   })
 })

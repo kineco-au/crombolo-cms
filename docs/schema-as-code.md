@@ -141,6 +141,11 @@ owners = ["subEditors", "editor"]   # optional: groups whose members choose who 
 - **Removing a file leaves the group,** as one made in Users, so taking a file
   away never takes its members' access away unannounced.
 - Bundles and site files carry `schema/user-groups/` with the rest of `schema/`.
+- **Over the remote, a group's file is an administrator's to bring** (story 482). A
+  change, a schema edit or a bundle carrying one that is new, or differs from the site's,
+  is taken only from an administrator signed in as themselves, never from CI or an API
+  client: the file sets what the group's members may do. A pipeline moves groups with the
+  site's own files, as a deploy or a whole-site push does.
 
 ## Format: TOML
 
@@ -636,6 +641,12 @@ wrong in a multi-node deployment, so the design is version-gated and locked.
 
 The last row keeps multi-node coherent: in production the only way schema
 changes is a deploy, and a deploy carries a version.
+
+After the sync, under the same lock, a node that applied or already had the database's
+version brings the list of the site's files to its disk (story 493, `docs/changes.md`):
+what differs is recorded as a change made outside the back office. A node that skipped
+as older records nothing, and with `CROMBOLO_SYNC_SCHEMA_AT_BOOT=false` the deploy
+step's `crombolo types sync` does it in the nodes' place.
 
 ### The algorithm, one node
 

@@ -9,6 +9,7 @@
  * config, routes, jobs) is carried to the merge and takes effect there. "Update
  * from Shared" is the same merge the other way. docs/workspaces.md.
  */
+
 import {
   cpSync,
   existsSync,
@@ -29,6 +30,7 @@ import {
   type Db,
   ensureFormLibraryTypes,
   type NodeSchemaState,
+  SiteFileRepository,
   WorkspaceFileRepository,
   WorkspaceRepository,
   type WorkspaceScope,
@@ -47,6 +49,7 @@ import {
   validateSchemaSet,
   writeSchemaVersion,
 } from '@crombolo/schema'
+import { isPlainFilePath } from '@crombolo/transfer'
 import { merge as mergeLines } from 'node-diff3'
 import { WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
 import {
@@ -61,7 +64,8 @@ import type { CromboloConfig } from './config.ts'
 import { formTypesFor } from './form-types.ts'
 import { componentAliasesIn, syncOptionsFor } from './schema.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
-import { schemaFilesIn } from './schema-transfer.ts'
+import { schemaFilesIn, schemaPathOf } from './schema-transfer.ts'
+import { reconcileSiteFiles } from './site-files.ts'
 import { mergeTypeFile } from './type-file-merge.ts'
 import { withLosses } from './workspace-losses.ts'
 
@@ -103,24 +107,58 @@ export interface FileArea {
   copied: boolean
 }
 
+/** What each area's files end in; `site/` is held to `SITE_FILES` instead. */
+const AREA_EXTENSIONS = {
+  'components/': ['.tsx', '.ts'],
+  'stylesheets/': ['.css'],
+  'scripts/': ['.js'],
+  'site/': [],
+} as const satisfies Record<string, readonly string[]>
+
 /** The areas, as this site has them. */
 export function fileAreasOf(config: CromboloConfig): FileArea[] {
+  const area = (prefix: keyof typeof AREA_EXTENSIONS, dir: string): FileArea => ({
+    prefix,
+    dir,
+    extensions: AREA_EXTENSIONS[prefix],
+    copied: prefix !== 'site/',
+  })
   return [
-    {
-      prefix: 'components/',
-      dir: config.componentsDir,
-      extensions: ['.tsx', '.ts'],
-      copied: true,
-    },
-    { prefix: 'stylesheets/', dir: config.stylesheetsDir, extensions: ['.css'], copied: true },
-    { prefix: 'scripts/', dir: config.scriptsDir, extensions: ['.js'], copied: true },
-    { prefix: 'site/', dir: config.siteDir, extensions: [], copied: false },
+    area('components/', config.componentsDir),
+    area('stylesheets/', config.stylesheetsDir),
+    area('scripts/', config.scriptsDir),
+    area('site/', config.siteDir),
   ]
 }
 
 /** Files the site reads only as it starts, which a workspace carries to its merge (story 377). */
 export const SITE_FILES =
   /^(package\.json|bun\.lockb?|crombolo\.config\.ts|(routes|jobs|middleware)\/.+\.(ts|tsx|js))$/
+
+/**
+ * Why a change may not carry a file under this key, or undefined (story 481): written as
+ * one place, in an area a workspace holds, and a file that area takes. A change read from
+ * outside is held to it; a key already in a workspace is held to `isPlainFilePath` alone.
+ */
+export function changeFileProblem(key: string): string | undefined {
+  if (!isPlainFilePath(key)) return 'is not written as one place inside the site'
+  if (key === WORKSPACE_DICTIONARY) return undefined
+  if (key.startsWith(WORKSPACE_SCHEMA_PREFIX)) {
+    const rest = key.slice(WORKSPACE_SCHEMA_PREFIX.length)
+    return schemaPathOf(rest) === rest ? undefined : 'has no place among the definitions'
+  }
+  const prefix = (Object.keys(AREA_EXTENSIONS) as Array<keyof typeof AREA_EXTENSIONS>).find((p) =>
+    key.startsWith(p),
+  )
+  if (!prefix) return 'is outside what a change carries'
+  const rest = key.slice(prefix.length)
+  if (prefix === 'site/')
+    return SITE_FILES.test(rest) ? undefined : 'is not a file the site reads as it starts'
+  const takes: readonly string[] = AREA_EXTENSIONS[prefix]
+  return takes.some((e) => rest.toLowerCase().endsWith(e))
+    ? undefined
+    : `is not a file ${prefix} takes (${takes.join(', ')})`
+}
 
 const RANK: Record<ChangeClass, number> = {
   none: 0,
@@ -247,7 +285,7 @@ export function createWorkspaceSchema(
     if (key.startsWith(WORKSPACE_SCHEMA_PREFIX))
       return schema.get(key.slice(WORKSPACE_SCHEMA_PREFIX.length)) ?? null
     const area = areaOf(key)
-    if (!area) return null
+    if (!area || !isPlainFilePath(key)) return null
     const file = join(area.dir, ...key.slice(area.prefix.length).split('/'))
     return existsSync(file) ? readFileSync(file, 'utf8') : null
   }
@@ -385,6 +423,22 @@ export function createWorkspaceSchema(
     }
   }
 
+  const sharedTextNow = async (key: string): Promise<string | null> => {
+    // Story 392: Shared's dictionary is rows, read as the workspace's file holds it.
+    if (key === WORKSPACE_DICTIONARY) return sharedDictionaryLines(db)
+    return sharedText(key, await sharedFiles())
+  }
+  /** Whether the site keeps its list of files; when it does, it is brought to the disk first. */
+  const reconcile = async (): Promise<boolean> => {
+    if ((await new SiteFileRepository(db).currentTree()) === undefined) return false
+    await reconcileSiteFiles(
+      db,
+      { copiedNow: () => sharedCopied(), textNow: sharedTextNow },
+      { by: boot.nodeId },
+    )
+    return true
+  }
+
   return {
     sharedFiles,
     shown,
@@ -393,14 +447,23 @@ export function createWorkspaceSchema(
     copiedNow: (handle: Db = db) => sharedCopied(handle),
 
     /** A file as Shared has it now, by its full path: a definition's, or any other's. */
-    async textNow(key: string): Promise<string | null> {
-      // Story 392: Shared's dictionary is rows, read as the workspace's file holds it.
-      if (key === WORKSPACE_DICTIONARY) return sharedDictionaryLines(db)
-      return sharedText(key, await sharedFiles())
-    },
+    textNow: sharedTextNow,
 
-    /** Takes Shared's files as the workspace's copy, as it opens. */
+    /**
+     * Story 493: brings the list of the site's files to the disk as it is, so a save made
+     * while the site ran is a change of its own before anything reads the list. Nothing
+     * until the list has been taken, which start-up decides.
+     */
+    reconcile,
+
+    /** Takes Shared's files as the workspace's copy, as it opens: from the list, once it is kept. */
     async snapshot(workspaceId: number): Promise<void> {
+      if (await reconcile()) {
+        const listed = await new SiteFileRepository(db).list()
+        listed.delete(WORKSPACE_DICTIONARY)
+        await new WorkspaceFileRepository(db).snapshotListed(workspaceId, listed)
+        return
+      }
       await new WorkspaceFileRepository(db).snapshot(workspaceId, await sharedCopied())
     },
 
@@ -435,8 +498,11 @@ export function createWorkspaceSchema(
         key === WORKSPACE_DICTIONARY ? dictionary : sharedText(key, schema)
       const writes: Record<string, string | null> = {}
       const conflicts: FileConflict[] = []
+      // Story 481: a key that names no one place inside the site is never read or written.
+      const misplaced = changes.filter((c) => !isPlainFilePath(c.path)).map((c) => c.path)
       let change: ChangeClass = 'none'
       for (const c of changes) {
+        if (misplaced.includes(c.path)) continue
         const now = nowOf(c.path)
         const merged = mergeOf(c.path, c.base, c.now, now)
         const definition = c.path.startsWith(WORKSPACE_SCHEMA_PREFIX)
@@ -474,7 +540,10 @@ export function createWorkspaceSchema(
         if (RANK[found.class as ChangeClass] > RANK[change]) change = found.class as ChangeClass
       // What Shared's definitions would refuse of the merged ones, found before anything is written.
       const definitions = definitionWrites(writes)
-      const refusals: string[] = []
+      const refusals: string[] = misplaced.map(
+        (path) =>
+          `${JSON.stringify(path)} is not written as one place inside the site, so it is not merged. Discard it from the workspace.`,
+      )
       // A definition removed that another open workspace changed, as a Shared delete is refused.
       const files = new WorkspaceFileRepository(handle)
       for (const [key, text] of definitions)
@@ -525,6 +594,11 @@ export function createWorkspaceSchema(
       plan: FileMergePlan,
     ): Promise<{ restore(): void; after(): Promise<void>; items: ChangeItemInput[] }> {
       const restores: Array<() => void> = []
+      const misplaced = Object.keys(plan.writes).find((key) => !isPlainFilePath(key))
+      if (misplaced !== undefined)
+        throw new FileMergeRefused(
+          `${JSON.stringify(misplaced)} is not written as one place inside the site, so nothing is merged.`,
+        )
       // Each file as the change records it (story 381): its text before and after.
       const items: ChangeItemInput[] = Object.entries(plan.writes).map(([key, text]) => {
         const before = plan.befores[key] ?? null

@@ -60,10 +60,13 @@ import {
   revertSections,
 } from './bundle-install.ts'
 import {
+  type CarriedSections,
   carriesSections,
   componentChanges,
+  groupChanges,
   migrationChanges,
   type SectionFile,
+  stylesheetCodeChanges,
   swappedSections,
 } from './bundle-sections.ts'
 import {
@@ -74,6 +77,7 @@ import {
 } from './config.ts'
 import { answerContentQuery, contentQueryScope } from './content-query.ts'
 import type { EmailPort } from './email.ts'
+import { GROUPS_NEED_ADMINISTRATOR, mayChangeGroups } from './group-files.ts'
 import { MediaFileStore, mediaStoreFor } from './media-files.ts'
 import { type MediaStore, streamOf } from './media-store.ts'
 import { siteMemberPorts } from './member-admin.ts'
@@ -398,6 +402,7 @@ export function createRemote(options: RemoteOptions): Remote {
   const changeRoutes = options.changes
     ? createChangeRoutes({
         db,
+        config,
         changes: options.changes,
         ...(options.changeRoutes ? { changeRoutes: options.changeRoutes } : {}),
         problem,
@@ -893,6 +898,25 @@ export function createRemote(options: RemoteOptions): Remote {
    * machine. Content needs the `content` level and the right to change this
    * site; schema, views or code need `all` and Crombolo.Remote.ApplyStructure.
    */
+  /**
+   * The refusal for a tool acting for a person where a workflow exists (stories 367, 488):
+   * a push and a bundle's publish put pages live without the page gate.
+   */
+  async function workflowCovers(
+    principal: Principal,
+    what: string,
+    instead: string,
+  ): Promise<Response | undefined> {
+    if (!principal.viaExchange) return undefined
+    const workflows = await readWorkflows(db)
+    if (workflows.length === 0) return undefined
+    return problem(403, {
+      code: 'workflow-covers-pages',
+      title: `Pages here need approval, so a sign-in through a provider cannot ${what}`,
+      detail: `Workflows: ${workflows.map((w) => w.workflow.name).join(', ')}. ${instead}`,
+    })
+  }
+
   async function applyBundle(request: Request, principal: Principal): Promise<Response> {
     if (!atLeast('content')) return notAtLevel('content', 'bundles')
     if (!mayChange(principal))
@@ -901,6 +925,14 @@ export function createRemote(options: RemoteOptions): Remote {
     if (!declared || !/^[0-9a-f]{64}$/.test(declared))
       return problem(400, { code: 'hash-required', title: 'Crombolo-Sha256 is required' })
     const asked = applyOptions(request)
+    if (asked.publish) {
+      const covered = await workflowCovers(
+        principal,
+        'publish what a bundle carries',
+        'Apply it without publishing, or with your own command-line sign-in.',
+      )
+      if (covered) return covered
+    }
     const id = crypto.randomUUID()
     const local = join(tmpdir(), `crombolo-remote-bundle-${id}.tgz`)
     const dir = join(tmpdir(), `crombolo-remote-bundle-${id}`)
@@ -926,14 +958,16 @@ export function createRemote(options: RemoteOptions): Remote {
       await extractTarball(local, dir)
       let structural: boolean
       let code: SectionFile[]
+      let carried: CarriedSections
       try {
-        const carried = readBundle(dir, config.siteDir).carried
+        carried = readBundle(dir, config.siteDir).carried
         structural = carriesSections(carried)
         // A bundle's value migrations are code too (story 300), and so are its templates (336).
         code = [
           ...codeChanges(planCode(config, carried)),
           ...migrationChanges(config, carried),
           ...componentChanges(config, carried),
+          ...stylesheetCodeChanges(config, carried),
         ]
       } catch (error) {
         return problem(400, {
@@ -959,6 +993,13 @@ export function createRemote(options: RemoteOptions): Remote {
           title: "You may not change this site's structure",
           detail:
             'The bundle carries content types, views or code, which needs Crombolo.Remote.ApplyStructure.',
+        })
+      // Story 482: a group's rights arrive only from an administrator, signed in.
+      const groups = mayChangeGroups(principal) ? [] : groupChanges(config, carried)
+      if (groups.length > 0)
+        return problem(403, {
+          ...GROUPS_NEED_ADMINISTRATOR,
+          items: groups.map((file) => file.path),
         })
       // Code that would change this site's files (story 241): installed here, and
       // only by someone a group has given InstallCode, administrators included.
@@ -1012,6 +1053,7 @@ export function createRemote(options: RemoteOptions): Remote {
           ...report(checked.check),
           clean: checked.clean,
           problems: checked.problems,
+          mediaReplaced: checked.media.replaced,
         })
       }
       // A backup wherever this server can take one; on Postgres that needs CROMBOLO_PG_DUMP.
@@ -1042,6 +1084,7 @@ export function createRemote(options: RemoteOptions): Remote {
           runId: result.runId ?? null,
           ...report(result.check),
           problems: result.problems,
+          mediaReplaced: result.mediaReplaced ?? [],
           published: result.published,
           notPublished: result.publishFailures,
         },
@@ -1293,7 +1336,7 @@ export function createRemote(options: RemoteOptions): Remote {
         title: 'The revert was refused; nothing was changed',
         items: result.check.findings.map((f) => f.message),
       })
-    const files = await revertSections(db, config, runId)
+    const files = await revertSections(db, config, runId, result.runId)
     await audit(principal, request, 'RemoteBundleReverted', `${runId} as run ${result.runId}`)
     await options.onApplied?.()
     return Response.json({
@@ -1347,17 +1390,12 @@ export function createRemote(options: RemoteOptions): Remote {
         title: 'This environment is protected',
         detail: 'Pushing here replaces something people rely on, and needs its own permission.',
       })
-    // Story 367: a push replaces pages without the page gate, so a tool never pushes over a workflow.
-    if (principal.viaExchange) {
-      const workflows = await readWorkflows(db)
-      if (workflows.length > 0)
-        return problem(403, {
-          code: 'workflow-covers-pages',
-          title:
-            'Pages here need approval, so a sign-in through a provider cannot push the whole site',
-          detail: `Workflows: ${workflows.map((w) => w.workflow.name).join(', ')}. Push with your own command-line sign-in, or publish the pages one by one.`,
-        })
-    }
+    const covered = await workflowCovers(
+      principal,
+      'push the whole site',
+      'Push with your own command-line sign-in, or publish the pages one by one.',
+    )
+    if (covered) return covered
     const declared = request.headers.get('crombolo-sha256')?.toLowerCase()
     const passphrase = request.headers.get('crombolo-passphrase')
     const refused = passphraseProblem(passphrase)

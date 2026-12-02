@@ -4333,7 +4333,7 @@ crombolo site urls [--hide-top-level] [--show-top-level] [--dry-run] [--no-apply
 Name a site, hosted or in a folder here, for --profile to choose: kept in ~/.crombolo/profiles. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo profile add <name> [<url>] [--path <path>] [--force]
+crombolo profile add <name> [<url>] [--path <path>] [--answers-as <answers-as>] [--force]
 ```
 
 | Argument | Type | What it is |
@@ -4341,6 +4341,7 @@ crombolo profile add <name> [<url>] [--path <path>] [--force]
 | `name` | string | A name for it: lower case letters, digits and dashes. Required. |
 | `url` | string | A hosted site's address. |
 | `--path` | string | A site folder on this machine, instead of an address. |
+| `--answers-as` | string | The other host this address answers as, which you have checked is this site. |
 | `--force` | boolean | Replace a profile of the same name. |
 
 **Output** (single, with `-o json`):

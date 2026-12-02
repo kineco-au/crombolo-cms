@@ -12,8 +12,20 @@ import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SYSTEM_MEDIA_TYPE_KEYS, templateKeyFor } from '@crombolo/core'
-import { ComponentRepository, ContentTypeRepository, DataTypeRepository } from '@crombolo/data'
-import { encodePng, REMOTE_API_PATH } from '@crombolo/server'
+import {
+  ComponentRepository,
+  ContentTypeRepository,
+  DataTypeRepository,
+  NodeRepository,
+} from '@crombolo/data'
+import {
+  checkBundleContent,
+  encodePng,
+  exportSite,
+  extractTarball,
+  installBundleContent,
+  REMOTE_API_PATH,
+} from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -93,14 +105,14 @@ interface Bytes {
 }
 
 /** One copy of the site, holding Home as both copies began; with `styles`, a stylesheet too. */
-async function site(options: { styles?: string } = {}) {
+async function site(options: { styles?: string; pageToml?: string } = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'change-transfer-'))
   dirs.push(root)
   for (const dir of ['schema/content-types', 'schema/data-types', 'components'])
     mkdirSync(join(root, dir), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
+  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), options.pageToml ?? PAGE_TOML)
   writeFileSync(join(root, 'schema', 'content-types', 'tag.toml'), TAG_TOML)
   writeFileSync(join(root, 'schema', 'data-types', 'tags.toml'), TAGS_TOML)
   writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
@@ -2254,4 +2266,99 @@ describe(`a page's template moves with its changes (${dialectUnderTest}, story 4
     )
     expect(await templateOf(there, HOME)).toBe('page')
   }, 60_000)
+})
+
+describe(`story 492: an applied bundle's change carries the files it wrote (${dialectUnderTest})`, () => {
+  const NO_CHILDREN = PAGE_TOML.replace('allow-children = ["page"]\n', '')
+  const RED = 'body { color: red; }\n'
+  const BLACK = 'body { color: black; }\n'
+  const OFFERS = '6b2f1f0e-3c1d-4a8e-9f00-000000000492'
+
+  /** A site file from a site whose Offers sits under Home, where its types no longer allow it. */
+  const siteFile = async () => {
+    const source = await site({ styles: RED })
+    await source.page('Offers', { title: 'Offers' }, { key: OFFERS, parent: HOME })
+    const config = source.h.server.config
+    writeFileSync(join(config.schemaDir, 'content-types', 'page.toml'), NO_CHILDREN)
+    const out = mkdtempSync(join(process.cwd(), 'output', 'change-transfer-'))
+    const dir = mkdtempSync(join(process.cwd(), 'output', 'change-transfer-'))
+    dirs.push(out, dir)
+    const result = await exportSite(source.h.server.db, config, { out: join(out, 'site.tgz') })
+    await extractTarball(result.out, dir)
+    await source.close()
+    return dir
+  }
+  const applied = async (target: Awaited<ReturnType<typeof site>>, dir: string) => {
+    const result = await installBundleContent(target.h.server.db, target.h.server.config, {
+      bundle: dir,
+      installTemplates: true,
+      replaceFiles: true,
+      backupTaken: true,
+    })
+    expect(result.runId).toBeDefined()
+    return result.runId as string
+  }
+
+  test('its change lists its files, moves to another site, and its misplaced pages are accepted once', async () => {
+    const dir = await siteFile()
+    const middle = await site({ styles: BLACK, pageToml: NO_CHILDREN })
+    const plan = await checkBundleContent(middle.h.server.db, middle.h.server.config, {
+      bundle: dir,
+    })
+    expect(
+      plan.check.findings.filter((f) => f.code === 'misplaced').map((f) => [f.kind, f.subjectKey]),
+    ).toEqual([['auto', OFFERS]])
+    const runId = await applied(middle, dir)
+    expect(await middle.stylesheet()).toBe(RED)
+
+    const detail = (await (await middle.remote(`changes/${runId}`)).json()) as {
+      kind: string
+      files: Array<{ path: string; before: string | null; after: string | null }>
+    }
+    expect(detail.kind).toBe('bundle')
+    expect(detail.files.find((f) => f.path === 'stylesheets/site.css')).toMatchObject({
+      before: BLACK,
+      after: RED,
+    })
+    const made = (await middle.changes()).find((c) => c.id === runId) as { key: string }
+    const bundle = await middle.take(`changes/${runId}/bundle`)
+    await middle.close()
+
+    const target = await site({ styles: BLACK, pageToml: NO_CHILDREN })
+    const staged = await target.put(bundle, '?stage=true')
+    expect(staged.status, await staged.clone().text()).toBe(200)
+    const body = (await staged.json()) as { workspace?: string; skipped: string[] }
+    expect(body.skipped).toEqual([])
+
+    const refused = await target.send('POST', `${WORKSPACES}/${body.workspace}/merge`, {})
+    expect(refused.status).toBe(409)
+    const said = JSON.stringify(await refused.json())
+    expect(said).toContain('misplaced-pages')
+    expect(said).toContain('Offers')
+    expect((await target.h.call(`${V1}/document/${OFFERS}`)).status).toBe(404)
+
+    await target.merge(body.workspace as string, ['misplaced-pages'])
+    const nodes = new NodeRepository(target.h.server.db)
+    expect((await nodes.byKey(OFFERS))?.parentId).toBe((await nodes.byKey(HOME))?.id)
+    expect(await target.stylesheet()).toBe(RED)
+    expect(await target.held([made.key])).toEqual([made.key])
+    const again = await target.put(bundle, '?stage=true')
+    expect(((await again.json()) as { skipped: string[] }).skipped).toEqual([made.key])
+  }, 60_000)
+
+  test('a bundle applied before its files were recorded is refused at export, saying what to use', async () => {
+    const dir = await siteFile()
+    const middle = await site({ styles: BLACK, pageToml: NO_CHILDREN })
+    const runId = await applied(middle, dir)
+    await middle.h.server.db.q
+      .updateTable('content_transfer_run')
+      .set({ tree_hash: null })
+      .where('id', '=', runId)
+      .execute()
+    const refused = await middle.remote(`changes/${runId}/bundle`)
+    expect(refused.status).toBe(409)
+    const problem = (await refused.json()) as { code: string; detail: string }
+    expect(problem.code).toBe('bundle-before-files')
+    expect(problem.detail).toContain('crombolo changes stage')
+  }, 30_000)
 })

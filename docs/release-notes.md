@@ -6,6 +6,151 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.92.0 — 2026-12-02
+
+### Security
+
+- **A change's files stay where they belong (481).** A change sent to a site named its
+  files by paths nothing checked, so one written as `stylesheets/../components/x.tsx` was
+  not counted as code and was written among the templates: a person or pipeline with
+  "Apply changes" could install code without "Install code on this site". Every path is
+  now held to one place in an area a change may carry, with a file that area takes; any
+  other refuses the whole change. A stylesheet with an `@plugin` or `@config` line, and a
+  file such a line names, are code too, since the stylesheet compiler imports them.
+- **The command line checks an address a remote gives it (491).** On a pull, a remote
+  could answer a media link to any address, a cloud's metadata service or a service on
+  the person's own machine among them, and the answer was stored as a media file and
+  sent back on the next push. A link is now fetched only where the remote may send:
+  `https` to a public address for a public remote, local addresses only for a remote
+  that is itself local, never a link-local address, and no redirect is followed. The
+  sign-in goes only to a link under the remote's API, where a link merely starting like
+  it used to get it. An approval or sign-in address is opened in the browser only on the
+  remote's own origin, and a remote naming an environment whose id is not a plain name
+  is refused.
+- **A bundle's media lands only once it is checked (490).** A bundle could list a media
+  file under a key the site already used, for an item it did not carry, and the site's
+  file was replaced before the import was checked: a refused import left it replaced,
+  and the plan never mentioned it. Each listed file must now belong to an item the
+  bundle carries, whose values name it. A file the site holds is replaced only when the
+  same item names it there, the dry run lists each one, a refused or failed import puts
+  them back, and `site revert` restores the files its run replaced.
+- **A bundle applied by a tool never skips a workflow (488).** A sign-in through a
+  provider is refused a push while a workflow exists, but could apply a bundle with
+  publish, which put pages a workflow covers live. Applying with publish is now refused
+  the same way, a dry run too; applying without publish is as it was.
+- **History and versions keep to where a person may work (489).** Over the remote
+  protocol, a page's history, a version, keeping one and rolling back asked only for the
+  Content section, and version numbers count up, so an editor held to one branch could
+  read every page's drafts and past values. A page outside a person's start nodes now
+  answers as one that is not there. The recycle bin's list showed every deleted item to
+  anyone with the section; it is now shown only to someone who starts at the root, as a
+  restore has always required.
+- **A closed site stays closed to an unchecked preview link (486).** On a site open only
+  to its back-office users, any address with a `crombolo-preview` parameter, whatever its
+  value, was let past the gate, and the sitemap, media, member routes and the site's own
+  routes answered before the link was ever checked. The link is now answered at the gate:
+  swapped for its cookie if it is good, and sent to the clean address either way, where
+  only the link's one page opens.
+- **A cleaned address never leaves the site (487).** A request for `//other.example/` with
+  a preview link, a way into Shared or a workspace's hand-off or link in it was redirected
+  to `//other.example/`, which a browser reads as another site. Such a request is now
+  refused with a 400, before the link is read.
+- **A bundle's paths are read one way (483).** A bundle listing a value migration as
+  `schema/migrations//x.ts` passed the test for code, and was then written to
+  `schema/migrations/x.ts` and run at the next start. A path not written as one place now
+  refuses the bundle, a migration is code whatever the case of its folder, and media keys
+  and public files are held to the same rule. A bundle's stylesheet with an `@plugin` or
+  `@config` line, and a file one names, are code as a change's are (481): until now they
+  needed only "Change a site's structure".
+- **The command line trusts a remote only for itself (484).** A remote's discovery
+  answer could name another site's addresses, and the command line then sent that other
+  site's saved sign-in where the answer said, or ran a command meant for one site on the
+  other. In CI the remote also chose who the job's identity token was for. Every address
+  in an answer must now be on the host asked; a redirect to another host is not followed;
+  and the CI audience is the remote's own origin. An address that answers as another host
+  is confirmed once and kept in the profile.
+- **A group's rights arrive only from an administrator (482).** A change, a schema edit
+  or a bundle could carry a file in `schema/user-groups/` giving the sender's own group
+  any section or permission, "Install code on this site" included. One that is new, or
+  differs from the site's, is now taken only from an administrator signed in as
+  themselves, never from CI, an API client or a tool acting for a person.
+- **A users file is an administrator's on the command line too (485).** On a site whose
+  command line asks for a sign-in, `users export`, `import`, `runs` and `revert` asked only
+  for the Users section, where the remote protocol asks for an administrator. A person with
+  that section could import a file that made an administrator, or export administrators'
+  password hashes. All four are now refused to anyone else, and a local import leaves the
+  person running it as they are, as a remote one does.
+
+### Features
+
+- **The site's files are listed by hash (493).** Every definition, template, stylesheet
+  and script the site holds, and its dictionary, now has a recorded version from the
+  first start on this release, as a workspace's files have. A file changed outside the
+  back office (a deploy's new files, an edit in a checkout, a command run with the site
+  stopped) is recorded at the next start as a change of its own, "Changed outside the
+  back office", with its text before and after, where it used to arrive unrecorded. A
+  bundle's import now records the files it wrote against its change, and each change
+  names the whole list as it left it. A workspace opens without copying the site's files.
+
+- **An applied bundle's change moves like any other (492).** The change a site file
+  leaves now carries the templates, definitions, stylesheets and scripts it wrote, so
+  exported and staged on another site its pages arrive with what renders them. Pages the
+  bundle placed where their type is not allowed used to stop that merge with no way
+  past: they are now listed as one finding, `misplaced-pages`, accepted once, and the
+  import that brings such pages lists each one. A change too large for a site to take is
+  refused when it is exported.
+
+### Upgrade notes
+
+- **Media behind a presigned link over `http` (491):** a hosted site whose media store
+  gives presigned links over plain `http`, or to a private address, no longer has them
+  fetched on a pull: each such file is reported as missing with the reason. Serve the
+  links over `https`, or let the site serve media through its own API.
+- **A plugin calling `openInBrowser` (491):** it now takes the remote's address as its
+  second argument, and opens only an address on that origin.
+- **A bundle made by hand or by another tool (490):** every entry in `media.json` must
+  name an item the bundle carries, and that item's file value must name the key. A
+  bundle this CMS exported already does. An install that would replace a media file
+  belonging to another item is refused, with no flag to allow it.
+- **A profile whose address redirects (484):** `example.com` redirecting to
+  `www.example.com` is asked about once at a terminal and remembered. A pipeline or
+  script is stopped with the host named: set `CROMBOLO_PROFILE_URL` to the address it
+  answers as, or run the `crombolo profile add … --answers-as <host> --force` the message
+  prints.
+- **A remote not built on this CMS (484):** its discovery addresses must all be on its own
+  origin. `api` on another origin, which the protocol used to allow, is refused.
+- **A bundle with a Tailwind plugin (483):** installing a bundle whose stylesheet has an
+  `@plugin` or `@config` line, or that carries the file one names, needs "Install code on
+  this site", and a site that installs code while it runs.
+- **A pipeline that promotes user groups (482):** a CI trust rule or an API client that
+  sent a change, a schema edit or a bundle carrying a new or altered
+  `schema/user-groups/*.toml` is now refused (`groups-need-administrator`, or the change
+  refused naming the file). Move groups with the site's own files in a deploy or a
+  whole-site push, or have an administrator apply the change.
+- **A change with a Tailwind plugin (481):** applying a change whose stylesheet has an
+  `@plugin` or `@config` line, or that carries the file one names, needs "Install code on
+  this site" as a template does.
+- A person who is not an administrator and ran `users export` or `users import` on a local
+  site with a sign-in no longer can (485). A site whose command line needs no sign-in is
+  unchanged.
+- **A bundle applied before this release (492):** its change recorded its pages and not
+  its files, so exporting it is refused (`bundle-before-files`). Move the site file it
+  came from, or stage the whole site with `crombolo changes stage`. A bundle applied
+  from this release on exports whole.
+- **Accepting a staged change's misplaced pages (492):** a script that merges a staged
+  change holding pages placed where their type is not allowed passes
+  `--accept-lossy misplaced-pages`, or accepts it in the back office.
+- **A deploy shows in Changes (493):** the first start after a deploy that changed
+  templates, stylesheets, scripts or definitions lists one change made outside the back
+  office. Nothing needs doing. On a site of several servers during a rollout, a server
+  still on the older files records nothing.
+
+### Migrations
+
+- **116, `AddSiteFiles` (493):** adds `site_file`, `site_file_state`, `file_tree` and
+  `file_tree_entry`, and `tree_hash` on `content_transfer_run`. It only adds; the list is
+  filled at the first start.
+
 ## v0.91.0 — 2026-12-02
 
 ### Breaking

@@ -96,36 +96,95 @@ export interface Job {
   decisionComment?: string
 }
 
-/** Reads a remote's discovery document; refuses a site that is not a remote, or one speaking only other versions. */
-export async function discover(url: string, http: typeof fetch = fetch): Promise<Discovery> {
-  const parsed = new URL(url)
+/**
+ * A remote that answers as a host other than the one asked (story 484): its address
+ * redirects there, or every address in its answer is there. It is a person's to confirm,
+ * once, and never taken silently.
+ */
+export class RemoteAnswersAs extends RemoteError {
+  constructor(
+    readonly asked: string,
+    readonly host: string,
+  ) {
+    super({
+      status: 0,
+      code: 'remote-answers-as',
+      title: `${asked} answers as ${host}, which is another host.`,
+    })
+  }
+}
+
+const LOCAL = ['localhost', '127.0.0.1', '[::1]']
+
+/** Every address a discovery answer gives that a sign-in or a token is sent to. */
+function addressesOf(body: Discovery): string[] {
+  const auth = (body.auth ?? {}) as Discovery['auth'] & { people?: { tokenExchange?: string } }
+  return [
+    body.api,
+    auth.deviceAuthorization,
+    auth.token,
+    ...(auth.ci ? [auth.ci.tokenExchange] : []),
+    ...(auth.people ? [auth.people.tokenExchange] : []),
+  ].filter((address): address is string => address !== undefined)
+}
+
+/**
+ * Reads a remote's discovery document; refuses a site that is not a remote, or one
+ * speaking only other versions. Every address in the answer is on the one origin trusted:
+ * the address asked, or the host a person confirmed it answers as (`answersAs`). A
+ * redirect to another origin is not followed. docs/remote-protocol.md.
+ */
+export async function discover(
+  url: string,
+  http: typeof fetch = fetch,
+  answersAs?: string,
+): Promise<Discovery> {
+  const asked = new URL(url)
+  const parsed = answersAs ? new URL(`${asked.protocol}//${answersAs}`) : asked
   const origin = parsed.origin
   // A sign-in crosses this connection, so it is encrypted; a site on this machine is the exception.
-  if (
-    parsed.protocol !== 'https:' &&
-    !['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname)
-  )
+  const insecure = (at: URL) => at.protocol !== 'https:' && !LOCAL.includes(at.hostname)
+  if (insecure(parsed))
     throw new RemoteError({
       status: 0,
       code: 'insecure-remote',
       title: `${origin} is not HTTPS: a remote is reached over HTTPS, so sign-ins are never sent in the clear.`,
     })
-  let response: Response
-  try {
-    response = await http(`${origin}/.well-known/crombolo-remote`)
-  } catch (error) {
-    throw new RemoteError({
-      status: 0,
-      code: 'unreachable',
-      title: `${origin} could not be reached: ${error instanceof Error ? error.message : error}`,
-    })
-  }
   const notARemote = () =>
     new RemoteError({
       status: 404,
       code: 'not-a-remote',
       title: `${origin} is not a crombolo remote.`,
     })
+  /** Another host it answers as: a person's to confirm when it could be a remote, else refused. */
+  const elsewhere = (at: URL) =>
+    insecure(at)
+      ? new RemoteError({
+          status: 0,
+          code: 'insecure-remote',
+          title: `${origin} answers as ${at.origin}, which is not HTTPS.`,
+        })
+      : new RemoteAnswersAs(asked.origin, at.host)
+  let response: Response
+  let at = `${origin}/.well-known/crombolo-remote`
+  for (let hops = 0; ; hops++) {
+    try {
+      response = await http(at, { redirect: 'manual' })
+    } catch (error) {
+      throw new RemoteError({
+        status: 0,
+        code: 'unreachable',
+        title: `${origin} could not be reached: ${error instanceof Error ? error.message : error}`,
+      })
+    }
+    const location =
+      response.status >= 300 && response.status < 400 && response.headers.get('location')
+    if (!location) break
+    const next = new URL(location, at)
+    if (next.origin !== origin) throw elsewhere(next)
+    if (hops >= 3) throw notARemote()
+    at = next.href
+  }
   if (response.status === 404) throw notARemote()
   if (!response.ok) throw await problemOf(response)
   const body = (await response.json()) as Discovery
@@ -136,8 +195,37 @@ export async function discover(url: string, http: typeof fetch = fetch): Promise
       code: 'protocol-version',
       title: `${origin} speaks protocol ${body.versions?.join(', ') || 'none'}; this crombolo speaks ${PROTOCOL_VERSION}.`,
     })
-  return body
+  // Story 491: an environment's id goes into addresses and file names, so it is a plain name.
+  const odd = (body.environments ?? []).find((e) => !plainEnvironmentId(e?.id))
+  if (odd)
+    throw new RemoteError({
+      status: 0,
+      code: 'remote-bad-environment',
+      title: `${origin} names an environment ${JSON.stringify(odd?.id)}, which is not a plain name, so nothing is sent to it.`,
+    })
+  let named: URL[]
+  try {
+    named = addressesOf(body).map((address) => new URL(address))
+  } catch {
+    throw notARemote()
+  }
+  const others = [...new Set(named.map((a) => a.origin))].filter((o) => o !== origin)
+  if (others.length === 0) return body
+  // All of it on one other host is the site under another name; some of it elsewhere is not a site's doing.
+  if (others.length === 1 && named.every((a) => a.origin === others[0]))
+    throw elsewhere(named[0] as URL)
+  throw new RemoteError({
+    status: 0,
+    code: 'remote-mixed-hosts',
+    title: `${origin} names addresses on other hosts, so nothing is sent to it.`,
+    detail: `A remote's addresses are all its own. This one names ${others.join(', ')}.`,
+    items: others,
+  })
 }
+
+/** Whether an environment's id is a plain name: letters, digits, `-`, `_` and `.`, not starting with a dot. */
+export const plainEnvironmentId = (id: unknown): id is string =>
+  typeof id === 'string' && /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,63}$/.test(id)
 
 export interface DeviceSignInOptions {
   clientName: string

@@ -213,6 +213,11 @@ export function printSitePackage(io: Io, changes: ops.SitePackageChanges | undef
   for (const name of changed) io.say(`    changes  ${name}`)
 }
 
+/** Story 490: the media files an import would replace, or did. */
+export function printMediaReplaced(io: Io, keys: readonly string[] | undefined): void {
+  for (const key of keys ?? []) io.say(`  REPLACED media/${key}`)
+}
+
 /** What the carried sections would do, or did. */
 export function printSections(io: Io, plan: ops.SectionPlan | undefined): void {
   if (!plan) return

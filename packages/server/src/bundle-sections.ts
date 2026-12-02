@@ -28,12 +28,14 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, sep } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { appendCacheInstruction, type Db } from '@crombolo/data'
 import type { BundleSection, LoadedBundle } from '@crombolo/transfer'
 import { BUNDLE_SECTIONS } from '@crombolo/transfer'
+import { moduleFilesOf, namesModule, stylesheetModules, stylesheetsIn } from './change-code.ts'
 import type { CromboloConfig } from './config.ts'
 import { importDictionaryUdt } from './dictionary-transfer.ts'
+import { isGroupFile } from './group-files.ts'
 import { logger } from './logging.ts'
 import { checkSchemaDirectory, syncSchemaDirectory } from './schema.ts'
 import { publishSchema } from './schema-store.ts'
@@ -127,7 +129,7 @@ const withinSection = (path: string, section: BundleSection): string =>
 
 /** A value migration a bundle carries: code, run when the schema syncs. */
 export const isMigration = (path: string): boolean =>
-  /^migrations\/[^/]+\.(ts|js)$/.test(withinSection(path, 'schema'))
+  /^migrations\/[^/]+\.(ts|js)$/i.test(withinSection(path, 'schema'))
 
 /** The value migrations a bundle would add or change here: code, as its `code/` is. */
 export function migrationChanges(config: CromboloConfig, carried: CarriedSections): SectionFile[] {
@@ -138,6 +140,55 @@ export function migrationChanges(config: CromboloConfig, carried: CarriedSection
       return { path, target, action: actionFor(target, sourceOf(carried, path)) }
     })
     .filter((file) => file.action !== 'unchanged')
+}
+
+/** The user groups a bundle would add or change here: what their members may do (story 482). */
+export function groupChanges(config: CromboloConfig, carried: CarriedSections): SectionFile[] {
+  return (carried.carries.schema ?? [])
+    .map((path) => {
+      const target = join(config.schemaDir, withinSection(path, 'schema'))
+      return { path, target, action: actionFor(target, sourceOf(carried, path)) }
+    })
+    .filter(
+      (file) =>
+        file.action !== 'unchanged' &&
+        isGroupFile(relative(config.schemaDir, file.target).split(sep).join('/')),
+    )
+}
+
+/**
+ * The stylesheets and scripts a bundle would add or change here that are code (story 483):
+ * a stylesheet with an `@plugin` or `@config` line, and a file such a line names in the
+ * site's stylesheets or the bundle's own, as `codeFilesOf` finds them in a change.
+ */
+export function stylesheetCodeChanges(
+  config: CromboloConfig,
+  carried: CarriedSections,
+): SectionFile[] {
+  const placed = (['styles', 'scripts'] as const).flatMap((section) =>
+    (carried.carries[section] ?? []).map((path) => {
+      const target = resolve(destinationOf(config, section) as string, withinSection(path, section))
+      return { path, target, section, action: actionFor(target, sourceOf(carried, path)) }
+    }),
+  )
+  const sheets = new Map<string, string>()
+  for (const path of stylesheetsIn(resolve(config.stylesheetsDir)))
+    sheets.set(path, readFileSync(path, 'utf8'))
+  const loading = new Set<string>()
+  for (const file of placed) {
+    if (file.section !== 'styles' || !file.target.toLowerCase().endsWith('.css')) continue
+    const css = read(carried, file.path)
+    sheets.set(file.target, css)
+    if (stylesheetModules(css).length > 0) loading.add(file.path)
+  }
+  const modules = moduleFilesOf(sheets)
+  return placed
+    .filter(
+      (file) =>
+        file.action !== 'unchanged' &&
+        (loading.has(file.path) || modules.some((module) => namesModule(module, file.target))),
+    )
+    .map(({ path, target, action }) => ({ path, target, action }))
 }
 
 /** The templates a bundle would add or change here: code the server runs (story 336). */

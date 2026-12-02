@@ -498,7 +498,7 @@ export function createBundleAdmin(options: {
               ok: false,
               message: `${name}'s content could not be put back, so it was not removed: ${reverted.check.findings.map((finding) => finding.message).join('; ')}`,
             }
-          await revertSections(db, config, run.id)
+          await revertSections(db, config, run.id, reverted.runId)
         }
       }
       if (id) {

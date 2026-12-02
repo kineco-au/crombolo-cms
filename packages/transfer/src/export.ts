@@ -10,13 +10,9 @@
  * carries its draft and says so. `--drafts` takes the current draft throughout,
  * for the case where the point is to move work in progress.
  */
+
 import type { DocumentAggregate, DocumentValue, MediaItemAccess } from '@crombolo/core'
-import {
-  FILE_BODY_EDITOR_ALIAS,
-  fileUploadOf,
-  isSystemContentType,
-  ObjectTypes,
-} from '@crombolo/core'
+import { FILE_BODY_EDITOR_ALIAS, isSystemContentType, ObjectTypes } from '@crombolo/core'
 import {
   ComponentRepository,
   type ContentKind,
@@ -29,6 +25,7 @@ import {
   PublicAccessRepository,
   RedirectRepository,
 } from '@crombolo/data'
+import { blobKeysNamed } from './blob-keys.ts'
 import {
   BUNDLE_FORMAT_VERSION,
   type BundleBlob,
@@ -53,7 +50,6 @@ const KINDS: Record<BundleKind, { objectType: string; contentKind: ContentKind }
 }
 
 /** Editors that hold a file rather than a reference to one. */
-const FILE_EDITORS = new Set(['Umbraco.ImageCropper', 'Umbraco.UploadField'])
 
 export interface ExportOptions {
   /** Resolved subtree roots, by key. */
@@ -83,41 +79,8 @@ export interface ExportResult {
   blobKeys: string[]
 }
 
-/**
- * `/media/ab12cd34/photo.jpg` → `ab12cd34/photo.jpg`, the store's own key.
- * `MediaFiles.key` does this in `@crombolo/server`, but the prefix is a URL
- * convention rather than store behaviour and this package must not depend on
- * the composition root to read it.
- */
-function storeKey(src: unknown): string | undefined {
-  const text = typeof src === 'string' ? src : undefined
-  if (!text) return undefined
-  const match = /^\/?media\/(.+)$/.exec(text)
-  return match?.[1]
-}
-
-function blobKeysOf(values: readonly DocumentValue[]): string[] {
-  const found: string[] = []
-  for (const value of values) {
-    // Story 450: a File's upload, under `files/`, travels as a media file does.
-    if (value.editorAlias === FILE_BODY_EDITOR_ALIAS) {
-      const upload = fileUploadOf(value.value)
-      if (upload) found.push(upload.src)
-      continue
-    }
-    if (!value.editorAlias || !FILE_EDITORS.has(value.editorAlias)) continue
-    const raw = value.value
-    const src =
-      typeof raw === 'string'
-        ? raw
-        : typeof raw === 'object' && raw !== null
-          ? (raw as Record<string, unknown>).src
-          : undefined
-    const key = storeKey(src)
-    if (key) found.push(key)
-  }
-  return found
-}
+const blobKeysOf = (values: readonly DocumentValue[]) =>
+  blobKeysNamed(values.map((v) => ({ editor: v.editorAlias, value: v.value })))
 
 function toBundleValue(value: DocumentValue, references: readonly string[]): BundleValue {
   return {

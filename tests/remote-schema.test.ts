@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ContentTypeRepository } from '@crombolo/data'
+import { ContentTypeRepository, UserGroupRepository } from '@crombolo/data'
 import {
   REMOTE_API_PATH,
   REMOTE_DISCOVERY_PATH,
@@ -222,5 +222,58 @@ describe(`a site's schema through the remote protocol (${dialectUnderTest})`, ()
     const writer = await signInAsGroup(h, 'writer')
     expect((await read(writer)).status).toBe(403)
     expect((await edit(h, { edits: {} })).status).toBe(200)
+  }, 30_000)
+
+  test("story 482: a new or altered user group is an administrator's to bring, signed in", async () => {
+    const { h, schemaDir } = await site({ remote: { access: 'content' } })
+    const created = await h.post(`${V1}/user-group`, {
+      name: 'Structurers',
+      alias: 'structurers',
+      sections: ['Umb.Section.Content'],
+      languages: [],
+      hasAccessToAllLanguages: true,
+      documentRootAccess: true,
+      documentStartNode: null,
+      mediaRootAccess: true,
+      mediaStartNode: null,
+      elementRootAccess: false,
+      elementStartNode: null,
+      fallbackPermissions: [
+        'Crombolo.Remote.Pull',
+        'Crombolo.Remote.Push',
+        'Crombolo.Remote.ApplyStructure',
+      ],
+      permissions: [],
+    })
+    expect(created.status).toBe(201)
+    const person = await signInAsGroup(h, 'structurers')
+    const GROUP = 'user-groups/structurers.toml'
+    const widened = `[user-group]\nalias = "structurers"\nname = "Structurers"\nsections = ["content", "users", "settings"]\npermissions = ["Crombolo.Remote.InstallCode"]\n`
+
+    for (const path of [GROUP, `schema/${GROUP}`, 'User-Groups/structurers.toml']) {
+      const refused = await edit(person, { edits: { [path]: widened } })
+      expect(refused.status, path).toBe(403)
+      const body = (await refused.json()) as { code: string; items: string[] }
+      expect(body.code, path).toBe('groups-need-administrator')
+      expect(body.items, path).toEqual([path])
+    }
+    const groups = new UserGroupRepository(h.server.db)
+    expect((await groups.byAlias('structurers'))?.permissions).not.toContain(
+      'Crombolo.Remote.InstallCode',
+    )
+    // The rest of the schema is still theirs to change.
+    expect((await edit(person, { edits: { [ARTICLE]: type('article', 'Article') } })).status).toBe(
+      200,
+    )
+
+    // An administrator brings it; then the same file again is no change to a group.
+    const brought = await edit(h, { edits: { [GROUP]: widened } })
+    expect(brought.status, await brought.clone().text()).toBe(200)
+    expect(readFileSync(join(schemaDir, GROUP), 'utf8')).toBe(widened)
+    const same = await edit(person, { edits: { [GROUP]: widened }, dryRun: true })
+    expect(((await same.json()) as { code?: string }).code).not.toBe('groups-need-administrator')
+    // Removing a file leaves the group, so it is not held to this.
+    const removed = await edit(person, { edits: { [GROUP]: null }, dryRun: true })
+    expect(((await removed.json()) as { code?: string }).code).not.toBe('groups-need-administrator')
   }, 30_000)
 })
