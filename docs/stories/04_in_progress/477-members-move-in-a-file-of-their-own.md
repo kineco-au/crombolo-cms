@@ -51,10 +51,15 @@ It replaces 155, which proposed a CSV without passwords or groups.
   needs the site's mail set up, is refused with `--dry-run`, and is audited by count.
 - **Applied by one command.** `crombolo members import <file>` is the only thing that reads
   it. No site import, site apply, extension install or change ever does.
-- **The rules people already follow** (`content-transfer.md`, "People") are kept: the same
-  key is the same person; a different key whose e-mail or username is taken here is a
-  conflict to answer; a group is matched by key, then by name; a password set here is kept.
-  Keys are kept, so a page's member picker still points at its member.
+- **Creates, and updates only when asked.** By default an import only adds: a member whose
+  key is here already is left exactly as it is and counted, and a new member may join a
+  group that exists here. `--update` lets a member with the same key take the file's
+  details and memberships, as a site import does today.
+- **The rules people already follow** (`content-transfer.md`, "People") are kept otherwise:
+  the same key is the same person; a different key whose e-mail or username is taken here
+  is a `person-conflict`, answered with `skip`, or with `take-bundle` only under `--update`,
+  since that changes the person here; a group is matched by key, then by name. Keys are
+  kept, so a page's member picker still points at its member.
 - **Applied, or checked with `--dry-run`,** as `site apply`, `media import` and `dictionary
   import` are: `--dry-run` says what it would add, change and leave, and writes nothing.
   Either way the check runs first, and anything blocking stops the import before a write.
@@ -118,6 +123,8 @@ It replaces 155, which proposed a CSV without passwords or groups.
 - **`--send-reset`,** opt-in, e-mails a reset link to new members without a password;
   without it the result counts them. A file never clears a password a member has here.
 - **A missing member type** refuses the whole file.
+- **Create only by default,** `--update` to change members already here; without it a run
+  changes nobody, so its revert removes exactly what it made.
 
 ## Plan (2026-12-02)
 
@@ -168,6 +175,8 @@ It replaces 155, which proposed a CSV without passwords or groups.
 - [ ] A member here keeps their password, of any form, when the file has none; new members
       without one are counted, and `--send-reset` e-mails them a link (refused with
       `--dry-run`).
+- [ ] Without `--update` a member already here is left as it is and counted, and
+      `take-bundle` is refused; with it they take the file's details.
 - [ ] Applying the same file twice changes nothing the second time.
 - [ ] A conflict by e-mail or username is reported by key and answered as today.
 - [ ] A site whose members are held by another refuses both commands, naming that site.
