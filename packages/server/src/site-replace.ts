@@ -3,8 +3,8 @@
  * before it starts, and what the site has that the file does not.
  *
  * `--replace` recycles content and media the file does not carry, so a revert
- * brings them back, and keeps the site's people. `--replace-all` deletes them,
- * and the members and users the file does not carry too.
+ * brings them back; `--replace-all` deletes them. Neither touches the site's
+ * members or users (story 478).
  */
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -14,13 +14,11 @@ import {
   currentSchemaState,
   type Db,
   DocumentRepository,
-  MemberRepository,
   ObjectTypes,
   TransferRunRepository,
-  UserRepository,
 } from '@crombolo/data'
 import { loadSchemaDirectory, syncSchema } from '@crombolo/schema'
-import type { BundleManifest, BundlePeople, ContentSet } from '@crombolo/transfer'
+import type { BundleManifest, ContentSet } from '@crombolo/transfer'
 import { type CarriedSections, stagedConfig, stageSections } from './bundle-sections.ts'
 import type { CromboloConfig } from './config.ts'
 import { formTypesFor } from './form-types.ts'
@@ -46,11 +44,6 @@ export function requiresProblems(manifest: BundleManifest, siteDir: string): str
       problems.push(`the file needs ${name}@${version}, and this site has ${here}`)
   }
   return problems
-}
-
-/** Whether the file's people include someone who can administer the back office. */
-export function carriesAdministrator(people: BundlePeople | undefined): boolean {
-  return (people?.users ?? []).some((user) => !user.disabled && user.groupAliases.includes('admin'))
 }
 
 const PRUNED_KINDS = [
@@ -106,27 +99,6 @@ export async function pruneSite(
     }
   }
   return pruned
-}
-
-/** Members and users the file does not carry, deleted: `--replace-all` only. */
-export async function prunePeople(tx: Db, people: BundlePeople | undefined): Promise<void> {
-  const members = new Set((people?.members ?? []).map((m) => m.key.toLowerCase()))
-  const users = new Set((people?.users ?? []).map((u) => u.key.toLowerCase()))
-  const state = await currentSchemaState(tx)
-  const memberRepo = new MemberRepository(tx, {
-    nodeState: { version: state.version, revision: state.revision },
-  })
-  const memberRows = await tx.q
-    .selectFrom('node')
-    .select('unique_id')
-    .where('node_object_type', '=', ObjectTypes.Member)
-    .execute()
-  for (const row of memberRows)
-    if (!members.has(String(row.unique_id).toLowerCase()))
-      await memberRepo.delete(String(row.unique_id))
-  const userRepo = new UserRepository(tx)
-  for (const row of await tx.q.selectFrom('user_account').select('key').execute())
-    if (!users.has(String(row.key).toLowerCase())) await userRepo.delete(String(row.key))
 }
 
 /** Records what a replace recycled on its run, so `content revert` brings it back. */
@@ -204,8 +176,6 @@ export interface ReplaceSummary {
   filesRemoved: string[]
   /** What the file carries that is in the recycle bin here, by kind: taken back out (story 476). */
   restoring?: Record<string, number>
-  /** Members and users `--replace-all` would delete. */
-  people: { members: number; users: number }
   /** Story 424: the schema version the site would go from and to, and the types retired. */
   schema?: ReplaceSchema
 }
@@ -216,7 +186,6 @@ export async function replaceSummary(
   set: ContentSet,
   carriedPaths: ReadonlySet<string>,
   folders: ReadonlyArray<{ section: string; dir: string }>,
-  mode: ReplaceMode,
 ): Promise<ReplaceSummary> {
   const inFile = new Set(set.nodes.map((node) => node.key.toLowerCase()))
   const leaving: Record<string, number> = {}
@@ -238,20 +207,5 @@ export async function replaceSummary(
       if (!carriedPaths.has(bundlePath)) filesRemoved.push(join(dir, path))
     }
   }
-  let people = { members: 0, users: 0 }
-  if (mode === 'replace-all') {
-    const members = new Set((set.people?.members ?? []).map((m) => m.key.toLowerCase()))
-    const users = new Set((set.people?.users ?? []).map((u) => u.key.toLowerCase()))
-    const memberRows = await db.q
-      .selectFrom('node')
-      .select('unique_id')
-      .where('node_object_type', '=', ObjectTypes.Member)
-      .execute()
-    const userRows = await db.q.selectFrom('user_account').select('key').execute()
-    people = {
-      members: memberRows.filter((r) => !members.has(String(r.unique_id).toLowerCase())).length,
-      users: userRows.filter((r) => !users.has(String(r.key).toLowerCase())).length,
-    }
-  }
-  return { leaving, filesRemoved, people }
+  return { leaving, filesRemoved }
 }

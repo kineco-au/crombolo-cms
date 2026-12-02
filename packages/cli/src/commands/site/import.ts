@@ -10,7 +10,7 @@ import {
   here,
   printTransferFindings,
 } from '../../support/describe.ts'
-import { backupTaken, excludePeople } from '../../support/flags.ts'
+import { backupTaken } from '../../support/flags.ts'
 import { confirm, passphraseForPeople, passphraseToOpen } from '../../support/prompt.ts'
 import { siteConfig } from '../../support/site.ts'
 
@@ -22,7 +22,7 @@ import { siteConfig } from '../../support/site.ts'
 export default class SiteImport extends BaseCommand {
   static override summary = 'replace this site with a whole-site package; says what first'
   static override description = [
-    "Changes nothing without a mode. --replace recycles content and media the file lacks and keeps this site's people; --replace-all deletes them, and people the file lacks (typed confirmation, or --yes).",
+    "Changes nothing without a mode. --replace recycles the content and media the file lacks; --replace-all deletes them (typed confirmation, or --yes). Neither touches this site's members or users: they move with `members import` and `users import`.",
     'Domains, the secret key and settings always stay. Undone with `content revert <run>`.',
   ].join('\n\n')
   static override examples = [
@@ -37,16 +37,15 @@ export default class SiteImport extends BaseCommand {
   }
   static override flags = {
     replace: Flags.boolean({
-      summary: 'replace this site: what it loses is recycled, people kept',
+      summary: 'replace this site: what it loses is recycled',
     }),
     'replace-all': Flags.boolean({
-      summary: 'make it exactly the file: what it loses is deleted, people too',
+      summary: 'make it exactly the file: what it loses is deleted',
     }),
     yes: Flags.boolean({ summary: "with --replace-all: don't ask" }),
     'allow-missing-media': Flags.boolean({
       summary: 'import media items whose files the file does not carry',
     }),
-    'exclude-people': excludePeople,
     'backup-taken': backupTaken,
   }
   static override audit = { category: 'content', action: 'Import', entityType: 'Bundle' } as const
@@ -91,19 +90,11 @@ export default class SiteImport extends BaseCommand {
         ? 'replace'
         : undefined
     const dir = await ops.unpackBundle(args.file, config.siteDir)
-    const withoutPeople = flags['exclude-people']
-    if (withoutPeople && replace === 'replace-all')
-      this.fail(
-        'usage',
-        "--replace-all deletes the people the file lacks, so it cannot leave the file's people out.",
-        'Use --replace with --exclude-people.',
-      )
     const manifest = ops.readBundle(dir, config.siteDir).set.manifest
-    const carriesPeople =
-      !withoutPeople && (manifest.people !== undefined || manifest.siteData !== undefined)
-    const passphrase = carriesPeople
-      ? await passphraseForPeople()
-      : await passphraseToOpen(dir, config, { withoutPeople })
+    const passphrase =
+      manifest.siteData !== undefined
+        ? await passphraseForPeople()
+        : await passphraseToOpen(dir, config)
     const allowMissingBlobs = flags['allow-missing-media']
 
     const { check, summary } = await ops.siteReplaceCheck(config, {
@@ -111,16 +102,10 @@ export default class SiteImport extends BaseCommand {
       passphrase,
       replace: replace ?? 'replace',
       allowMissingBlobs,
-      excludePeople: withoutPeople,
     })
     describeBundle(this, check.bundle)
     const c = check.check.counts
     this.say(`  brings   ${c.create} new, ${c.update} changed, ${c.unchanged} unchanged`)
-    const excluded = check.check.peopleExcluded
-    if (excluded)
-      this.say(
-        `  leaves   ${excluded.members} member(s) and ${excluded.users} user(s) in the file out`,
-      )
     const fate = replace === 'replace-all' ? 'deleted' : 'recycled'
     if (Object.keys(summary.leaving).length > 0)
       this.say(`  ${fate.padEnd(8)} ${counted(summary.leaving)} not in the file`)
@@ -141,11 +126,7 @@ export default class SiteImport extends BaseCommand {
       if (summary.filesRemoved.length > 20)
         this.say(`    … and ${summary.filesRemoved.length - 20} more`)
     }
-    if (replace === 'replace-all' && summary.people.members + summary.people.users > 0)
-      this.say(
-        `  deletes  ${summary.people.members} member(s) and ${summary.people.users} user(s) not in the file`,
-      )
-    this.say("  keeps    domains, the secret key and this environment's settings")
+    this.say("  keeps    members, users, domains, the secret key and this environment's settings")
     for (const problem of check.problems) this.warning(`  ${problem}`)
     const result = {
       bundle: check.bundle,
@@ -161,7 +142,7 @@ export default class SiteImport extends BaseCommand {
       this.fail(
         'usage',
         'Nothing was changed: a mode says how to replace this site.',
-        'Pass --replace (what it loses is recycled, people kept), or --replace-all to make it exactly the file (deleted, people too).',
+        'Pass --replace (what it loses is recycled), or --replace-all to make it exactly the file (deleted).',
       )
     if (replace === 'replace-all' && !flags.yes)
       await confirm(
@@ -177,7 +158,6 @@ export default class SiteImport extends BaseCommand {
       passphrase,
       replace,
       allowMissingBlobs,
-      excludePeople: withoutPeople,
       label: `${replace} from ${basename(args.file)}`,
       backupTaken: flags['backup-taken'],
     })

@@ -12,7 +12,6 @@ import {
   type ContentSet,
   exportBundle,
   exportPeople,
-  importBundle,
   loadBundle,
   newSeal,
   openBundle,
@@ -21,6 +20,7 @@ import {
 } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { applyPeopleFile } from './support/people-file.ts'
 
 const PASS = 'members on the move'
 const CHEAP = { n: 2 ** 10, r: 8, p: 1 }
@@ -81,7 +81,11 @@ async function sealedMembers(source: Harness): Promise<ContentSet> {
   })
   const dir = mkdtempSync(join(process.cwd(), 'output', 'people-transfer-'))
   dirs.push(dir)
-  const payload = writeBundle(set, undefined, [], { seal: newSeal(PASS, CHEAP), people })
+  const payload = writeBundle(set, undefined, [], {
+    seal: newSeal(PASS, CHEAP),
+    people,
+    bundleType: 'members',
+  })
   for (const file of writeBundlePackage(payload, {
     name: 'members',
     version: '1.0.0',
@@ -89,7 +93,7 @@ async function sealedMembers(source: Harness): Promise<ContentSet> {
     label: 'Members',
     private: true,
     peerRange: '*',
-    bundleType: 'site',
+    bundleType: 'members',
   })) {
     mkdirSync(join(dir, file.path, '..'), { recursive: true })
     writeFileSync(join(dir, file.path), file.bytes ?? (file.text as string))
@@ -108,7 +112,7 @@ describe(`members between crombolo sites (${dialectUnderTest})`, () => {
     expect((set.people as BundlePeople).members.map((m) => m.key)).toEqual([ada])
 
     const destination = await server()
-    const result = await importBundle(destination.server.db, set, { nodeId: 'test' })
+    const result = await applyPeopleFile(destination.server.db, set)
     expect(result.check.outstanding).toEqual([])
     expect(result.people.map((p) => [p.kind, p.action])).toEqual([
       ['member-group', 'create'],
@@ -124,7 +128,7 @@ describe(`members between crombolo sites (${dialectUnderTest})`, () => {
     const ada = await member(source, 'ada', 'the old password')
     const set = await sealedMembers(source)
     const destination = await server()
-    await importBundle(destination.server.db, set, { nodeId: 'test' })
+    await applyPeopleFile(destination.server.db, set)
     // Changed here after the first import.
     const changed = await destination.put(`${V1}/member/${ada}`, {
       email: 'ada@example.test',
@@ -138,7 +142,7 @@ describe(`members between crombolo sites (${dialectUnderTest})`, () => {
       newPassword: 'the password set here',
     })
     expect(changed.status).toBe(200)
-    const again = await importBundle(destination.server.db, set, { nodeId: 'test' })
+    const again = await applyPeopleFile(destination.server.db, set)
     expect(again.people.map((p) => [p.kind, p.action])).toEqual([['member', 'update']])
     expect((await login(destination, 'ada', 'the password set here')).status).toBe(200)
     expect((await login(destination, 'ada', 'the old password')).status).not.toBe(200)
@@ -151,22 +155,20 @@ describe(`members between crombolo sites (${dialectUnderTest})`, () => {
     const destination = await server()
     const local = await member(destination, 'ada', 'the local password')
 
-    const asked = await importBundle(destination.server.db, set, { nodeId: 'test' })
+    const asked = await applyPeopleFile(destination.server.db, set)
     expect(asked.runId).toBeUndefined()
     const conflict = asked.check.outstanding.find((f) => f.code === 'person-conflict')
     expect(conflict).toMatchObject({ kind: 'person', subjectKey: incoming })
     expect(conflict?.message).toContain(local)
     expect(conflict?.message).not.toContain('ada@example.test')
 
-    const skipped = await importBundle(destination.server.db, set, {
-      nodeId: 'test',
+    const skipped = await applyPeopleFile(destination.server.db, set, {
       resolutions: { [incoming]: { '*': 'skip' } },
     })
     expect(skipped.runId).toBeDefined()
     expect(skipped.people.filter((p) => p.kind === 'member')).toEqual([])
 
-    const taken = await importBundle(destination.server.db, set, {
-      nodeId: 'test',
+    const taken = await applyPeopleFile(destination.server.db, set, {
       resolutions: { [incoming]: { '*': 'take-bundle' } },
     })
     expect(taken.people.filter((p) => p.kind === 'member')).toEqual([

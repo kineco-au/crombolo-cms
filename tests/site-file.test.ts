@@ -9,18 +9,24 @@ import { join } from 'node:path'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import { SYSTEM_MEMBER_TYPE } from '@crombolo/data'
 import {
+  exportMembers,
   exportSite,
   extractTarball,
+  readBundle,
   TarballWriter,
   VERSION,
   writeNpmTarball,
 } from '@crombolo/server'
 import {
   type BundleNode,
+  bundleIntegrity,
   type ContentSet,
   loadBundle,
+  MANIFEST_FILE,
   openBundle,
+  packageIdentity,
   sanitise,
+  writeManifest,
 } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
@@ -286,7 +292,6 @@ describe(`a whole-site export (${dialectUnderTest})`, () => {
     expect(manifest.counts).toMatchObject({ document: 1, media: 1 })
     expect(manifest.blobs.every((blob) => blob.included)).toBe(true)
     expect(result.media.carried).toBe(1)
-    expect(result.people).toEqual({ members: 0, users: 0 })
     const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
     expect(pkg).toMatchObject({
       private: true,
@@ -308,22 +313,33 @@ describe(`a whole-site export (${dialectUnderTest})`, () => {
     expect(result.media.omitted).toBe(true)
   })
 
-  test('members travel sealed, and only when asked', async () => {
+  test('carries no people, and an older one that does is refused (story 478)', async () => {
     const { h } = await site()
-    await expect(
-      exportSite(h.server.db, h.server.config, {
-        out: join(temp('out'), 's.tgz'),
-        withMembers: true,
-      }),
-    ).rejects.toThrow('passphrase')
-    const { loaded } = await exported(h, {
-      out: join(temp('out'), 'site.tgz'),
-      withMembers: true,
-      passphrase: PASSPHRASE,
+    const { loaded } = await exported(h, { out: join(temp('out'), 'site.tgz') })
+    expect(loaded.set?.manifest.people).toBeUndefined()
+    expect(loaded.set?.manifest.formatVersion).toBe(9)
+
+    // An older site file with people: a members file relabelled a site package, re-hashed.
+    const out = join(temp('out'), 'members.tgz')
+    await exportMembers(h.server.db, h.server.config, { out, passphrase: PASSPHRASE })
+    const dir = temp('old-site-file')
+    await extractTarball(out, dir)
+    const manifest = { ...(loadBundle(dir).set?.manifest as NonNullable<ContentSet['manifest']>) }
+    const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+    manifest.bundleType = 'site'
+    pkg.crombolo.bundleType = 'site'
+    const files = [...new Bun.Glob('**/*').scanSync({ cwd: dir, onlyFiles: true })]
+      .filter((path) => path !== MANIFEST_FILE && path !== 'package.json')
+      .map((path) => ({ path, bytes: new Uint8Array(readFileSync(join(dir, path))) }))
+    manifest.integrity = bundleIntegrity(files, {
+      manifest: writeManifest({ ...manifest, integrity: '' }),
+      packageIdentity: packageIdentity(pkg),
     })
-    expect(loaded.problems).toEqual([])
-    const opened = openBundle(loaded, PASSPHRASE)
-    expect(opened.people?.members.map((m) => m.email)).toEqual(['ada@example.com'])
+    writeFileSync(join(dir, MANIFEST_FILE), writeManifest(manifest))
+    writeFileSync(join(dir, 'package.json'), `${JSON.stringify(pkg, null, 2)}\n`)
+    expect(() => readBundle(dir, h.server.config.siteDir, PASSPHRASE, { expects: 'site' })).toThrow(
+      'carries members or users, which a site file no longer may',
+    )
   })
 
   test('sealed, the structure reads and the values and media files do not', async () => {
@@ -355,18 +371,13 @@ describe(`a whole-site export (${dialectUnderTest})`, () => {
     const { loaded, dir, result } = await exported(h, {
       out: join(temp('out'), 'site.tgz'),
       anonymise: true,
-      withMembers: true,
-      withUsers: true,
       passphrase: PASSPHRASE,
     })
     expect(loaded.problems).toEqual([])
-    expect(result.people.users).toBe(0)
+    expect(result.anonymised).toBeGreaterThan(0)
     const glob = new Bun.Glob('**/*')
     for (const path of glob.scanSync({ cwd: dir, onlyFiles: true }))
       expect(readFileSync(join(dir, path), 'utf8'), path).not.toContain('ada@example.com')
-    const opened = openBundle(loaded, PASSPHRASE)
-    expect(JSON.stringify(opened.people)).not.toContain('ada@example.com')
-    expect(opened.people?.users).toEqual([])
-    expect(opened.people?.members[0]?.passwordHash).toBeNull()
+    expect(loaded.set?.manifest.people).toBeUndefined()
   })
 })

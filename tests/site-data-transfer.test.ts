@@ -266,7 +266,6 @@ describe(`site data in a site file (${dialectUnderTest})`, () => {
 
     const { loaded, result } = await exported(h, {
       withSiteData: true,
-      withMembers: true,
       anonymise: true,
       passphrase: PASSPHRASE,
     })
@@ -276,13 +275,11 @@ describe(`site data in a site file (${dialectUnderTest})`, () => {
     expect(rowsOf(data, 'site', 'species')).toEqual([{ id: 1, name: 'Wren' }])
     expect(rowsOf(data, 'site', 'secret')).toEqual([])
     const [mine, theirs] = (rowsOf(data, 'site', 'observation') ?? []).sort(byId)
-    // A travelling member keeps their key, as their placeholder does.
-    expect(opened.people?.members.map((m) => [m.key, m.email])).toEqual([
-      [ada, 'member-1@example.invalid'],
-    ])
+    // Story 478: no member travels in a site file, so a member column names nobody.
+    expect(opened.people).toBeUndefined()
     expect(mine).toMatchObject({
-      member_key: ada,
-      email: 'member-1@example.invalid',
+      member_key: null,
+      email: expect.stringMatching(/^person-\d+@example\.invalid$/),
       notes: '',
       seen_at: SEEN,
       verified: true,
@@ -292,7 +289,7 @@ describe(`site data in a site file (${dialectUnderTest})`, () => {
     expect(theirs?.email).toMatch(/^person-\d+@example\.invalid$/)
     // The bundle's rules, from its package.json.
     expect(rowsOf(data, TASKS_ID, 'task')).toEqual([
-      expect.objectContaining({ id: KEY(3), assignee: ada, legacy: null }),
+      expect.objectContaining({ id: KEY(3), assignee: null, legacy: null }),
     ])
     expect(JSON.stringify(data)).not.toMatch(/ada@example\.com|bob@example\.org|by the gate/)
   })

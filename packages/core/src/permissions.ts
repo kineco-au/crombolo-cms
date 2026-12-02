@@ -52,13 +52,12 @@ export const FormPermissions = {
 export type FormVerb = (typeof FormPermissions)[keyof typeof FormPermissions]
 
 /**
- * Sending and receiving whole sites through the remote protocol (story 107).
- * A full pull carries people, and a push to a protected environment replaces
- * something people rely on, so each is a grant of its own.
+ * Sending and receiving whole sites through the remote protocol (story 107). A push
+ * to a protected environment replaces something people rely on, so it is a grant of
+ * its own; a pull carries no people (story 478), so one grant covers it.
  */
 export const RemotePermissions = {
   Pull: 'Crombolo.Remote.Pull',
-  PullFull: 'Crombolo.Remote.PullFull',
   Push: 'Crombolo.Remote.Push',
   PushProtected: 'Crombolo.Remote.PushProtected',
   /** Changing a remote's schema, styles or scripts: such a bundle, or a whole-site push with InstallCode (story 167). */

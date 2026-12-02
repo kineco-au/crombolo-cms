@@ -10283,9 +10283,9 @@
           "description": "the environment of the one hosted site, when only one is"
         },
         {
-          "name": "--full",
+          "name": "--anonymised",
           "type": "boolean",
-          "description": "from a hosted site: a full copy, people included, which needs the permission for it"
+          "description": "from a hosted site: its content anonymised, rather than as it is"
         },
         {
           "name": "--yes",
@@ -10453,9 +10453,9 @@
           "description": "the environment of the one hosted site, when only one is"
         },
         {
-          "name": "--full",
+          "name": "--anonymised",
           "type": "boolean",
-          "description": "from a hosted site: a full copy, people included, which needs the permission for it"
+          "description": "from a hosted site: its content anonymised, rather than as it is"
         },
         {
           "name": "--yes",
@@ -10974,7 +10974,6 @@
           "required": true,
           "enum": [
             "pull",
-            "pull-full",
             "push",
             "push-protected",
             "apply-structure",
@@ -11942,11 +11941,6 @@
           "description": "allow replacing files this site has; the originals are kept for a revert"
         },
         {
-          "name": "--exclude-people",
-          "type": "boolean",
-          "description": "leave out the members and users it carries; this site's own are untouched"
-        },
-        {
           "name": "--allow-downgrade",
           "type": "boolean",
           "description": "apply a site bundle older than one this site applied from the same signer: a deliberate rollback, recorded in the audit log"
@@ -12214,11 +12208,6 @@
           "description": "allow replacing files this site has; the originals are kept for a revert"
         },
         {
-          "name": "--exclude-people",
-          "type": "boolean",
-          "description": "leave out the members and users it carries; this site's own are untouched"
-        },
-        {
           "name": "--allow-downgrade",
           "type": "boolean",
           "description": "apply a site bundle older than one this site applied from the same signer: a deliberate rollback, recorded in the audit log"
@@ -12418,11 +12407,6 @@
           "nullable": true
         },
         {
-          "name": "people",
-          "type": "object",
-          "nullable": true
-        },
-        {
           "name": "anonymised",
           "type": "integer",
           "nullable": true
@@ -12488,16 +12472,6 @@
           "name": "--drafts",
           "type": "boolean",
           "description": "drafts too"
-        },
-        {
-          "name": "--with-members",
-          "type": "boolean",
-          "description": "members, encrypted"
-        },
-        {
-          "name": "--with-users",
-          "type": "boolean",
-          "description": "back-office users, encrypted"
         },
         {
           "name": "--with-site-data",
@@ -12589,12 +12563,12 @@
         {
           "name": "--replace",
           "type": "boolean",
-          "description": "replace this site: what it loses is recycled, people kept"
+          "description": "replace this site: what it loses is recycled"
         },
         {
           "name": "--replace-all",
           "type": "boolean",
-          "description": "make it exactly the file: what it loses is deleted, people too"
+          "description": "make it exactly the file: what it loses is deleted"
         },
         {
           "name": "--yes",
@@ -12605,11 +12579,6 @@
           "name": "--allow-missing-media",
           "type": "boolean",
           "description": "import media items whose files the file does not carry"
-        },
-        {
-          "name": "--exclude-people",
-          "type": "boolean",
-          "description": "leave out the members and users it carries; this site's own are untouched"
         },
         {
           "name": "--backup-taken",
@@ -13014,11 +12983,6 @@
           "name": "--replace-files",
           "type": "boolean",
           "description": "allow replacing files this site has; the originals are kept for a revert"
-        },
-        {
-          "name": "--exclude-people",
-          "type": "boolean",
-          "description": "leave out the members and users it carries; this site's own are untouched"
         },
         {
           "name": "--allow-downgrade",

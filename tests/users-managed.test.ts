@@ -8,16 +8,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { SUPER_USER_KEY, UserGroupRepository, UserRepository } from '@crombolo/data'
-import {
-  type CromboloConfig,
-  checkBundleContent,
-  exportSite,
-  extractTarball,
-  installBundleContent,
-  loadConfig,
-  managedHref,
-  oidc,
-} from '@crombolo/server'
+import { type CromboloConfig, exportUsers, loadConfig, managedHref, oidc } from '@crombolo/server'
 import {
   applyManaged,
   MANAGED_HIDDEN,
@@ -380,44 +371,17 @@ describe(`a managed user's external login, linked by the directory (story 404, $
     expect(await (await directory('GET', LOGINS(key))).json()).toEqual({ items: [] })
   }, 30_000)
 
-  test('a bundle carrying users is refused while users are managed, and goes without its people', async () => {
+  test('a users file is refused while users are managed (story 479)', async () => {
     const { h, directory, editor } = await site()
     await directory('POST', `${V1}/user`, person('io@example.test', [editor]))
     const root = mkdtempSync(join(process.cwd(), 'output', 'users-managed-bundle-'))
     try {
-      const out = join(root, 'site.tgz')
-      await exportSite(h.server.db, h.server.config, {
-        out,
-        media: false,
-        withUsers: true,
-        passphrase: 'a long enough passphrase',
-      })
-      const dir = join(root, 'site')
-      await extractTarball(out, dir)
-      const input = { bundle: dir, passphrase: 'a long enough passphrase' }
-      const refused = await checkBundleContent(h.server.db, h.server.config, input)
-      expect(refused.check.outstanding.map((f) => f.code)).toContain('users-managed')
-      const without = await checkBundleContent(h.server.db, h.server.config, {
-        ...input,
-        excludePeople: true,
-      })
-      expect(without.check.findings.map((f) => f.code)).not.toContain('users-managed')
-      const replaced = await installBundleContent(
-        h.server.db,
-        h.server.config,
-        {
-          ...input,
-          replace: 'replace',
-          replaceFiles: true,
-          resolveAll: 'take-bundle',
-          publish: true,
-          backupTaken: true,
-          allowMissingBlobs: true,
-        },
-        { vouchedBy: 'host' },
-      )
-      expect(replaced.runId).toBeUndefined()
-      expect(replaced.check.outstanding.map((f) => f.code)).toContain('users-managed')
+      await expect(
+        exportUsers(h.server.db, h.server.config, {
+          out: join(root, 'users.tgz'),
+          passphrase: 'a long enough passphrase',
+        }),
+      ).rejects.toThrow('managed outside')
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

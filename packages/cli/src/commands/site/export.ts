@@ -14,7 +14,7 @@ export default class SiteExport extends BaseCommand {
   static override summary =
     'write the site as a site package, to move it to another machine or host, or a subtree of it'
   static override description = [
-    'Schema, components, styles, scripts, dictionary, every page and media item and their files. Domains and people stay behind unless --with-members or --with-users, which are encrypted.',
+    'Schema, components, styles, scripts, dictionary, every page and media item and their files. Domains and people always stay behind: members and users move with `crombolo members export` and `crombolo users export`.',
     "The site's own data, and that of its extensions, stays behind unless --with-site-data, which is encrypted.",
     '--anonymise replaces every personal value as it writes. Site data travels only as its anonymise rules allow: a table without one travels empty.',
     '--subtree writes the pages below a path instead, their dependencies, and what the destination must already have, as a package directory. Names and the tree only, unless --include-content: values, media files (--with-media) and protected-page usernames, encrypted under a passphrase (asked for, or CROMBOLO_BUNDLE_PASSPHRASE). --allow-content-unencrypted writes them readable.',
@@ -34,8 +34,6 @@ export default class SiteExport extends BaseCommand {
     'with-blueprints': Flags.boolean({ summary: 'with --subtree: the blueprints of its types' }),
     'with-media': Flags.boolean({ summary: 'the media files too; left out unless asked' }),
     drafts: Flags.boolean({ summary: 'drafts too' }),
-    'with-members': Flags.boolean({ summary: 'members, encrypted' }),
-    'with-users': Flags.boolean({ summary: 'back-office users, encrypted' }),
     'with-site-data': Flags.boolean({
       summary: "the site's and its extensions' own data, encrypted",
     }),
@@ -55,7 +53,6 @@ export default class SiteExport extends BaseCommand {
       { name: 'counts', type: 'object' },
       { name: 'sections', type: 'object', nullable: true },
       { name: 'media', type: 'object', nullable: true },
-      { name: 'people', type: 'object', nullable: true },
       { name: 'anonymised', type: 'integer', nullable: true },
       {
         name: 'siteData',
@@ -83,12 +80,7 @@ export default class SiteExport extends BaseCommand {
         only: flags.only,
         drafts: flags.drafts,
         withBlobs: flags['with-media'],
-        withMembers: flags['with-members'],
-        withUsers: flags['with-users'],
-        passphrase:
-          content === 'sealed' || flags['with-members'] || flags['with-users']
-            ? await passphraseToSeal()
-            : undefined,
+        passphrase: content === 'sealed' ? await passphraseToSeal() : undefined,
         withBlueprints: flags['with-blueprints'],
         // An export is a private package; without --name it is named for its directory.
         package: {
@@ -118,7 +110,7 @@ export default class SiteExport extends BaseCommand {
         this.say(`  expects  ${result.expected.length} node(s) to exist at the destination:`)
         for (const e of result.expected) this.say(`    ${e.key}  ${e.name}  (${e.why})`)
       }
-      describeContentMode(this, result.content, result.people)
+      describeContentMode(this, result.content)
       if (result.blobs.carried > 0)
         this.say(
           `  blobs    ${result.blobs.carried} media file(s), ${describeBytes(result.blobs.bytes)}`,
@@ -138,7 +130,6 @@ export default class SiteExport extends BaseCommand {
       }
     }
     const config = await siteConfig()
-    const withPeople = flags['with-members'] || flags['with-users']
     const out = resolve(
       flags.out ??
         `${packageNameFor(`${config.siteName}-site`)}-${new Date().toISOString().slice(0, 10)}.tgz`,
@@ -147,14 +138,9 @@ export default class SiteExport extends BaseCommand {
       out,
       media: flags['with-media'],
       drafts: flags.drafts,
-      withMembers: flags['with-members'],
-      withUsers: flags['with-users'],
       withSiteData: flags['with-site-data'],
       anonymise: flags.anonymise,
-      passphrase:
-        (withPeople && !(flags.anonymise && !flags['with-members'])) || flags['with-site-data']
-          ? await passphraseToSeal()
-          : undefined,
+      passphrase: flags['with-site-data'] ? await passphraseToSeal() : undefined,
       package: { name: flags.name, version: flags['package-version'] },
     })
     this.say(`  wrote    ${here(result.out)}`)
@@ -173,11 +159,9 @@ export default class SiteExport extends BaseCommand {
       this.say(`  media    ${result.media.carried} file(s), ${describeBytes(result.media.bytes)}`)
     for (const key of result.media.missing)
       this.warning(`  missing  ${key} is not in this environment's media store`)
-    if (result.people.members + result.people.users > 0)
-      this.say(
-        `  people   ${result.people.members} member(s), ${result.people.users} user(s), encrypted`,
-      )
-    else this.say('  people   left out: pass --with-members or --with-users to bring them')
+    this.say(
+      '  people   never in a site file: `crombolo members export` and `crombolo users export` move them',
+    )
     if (result.siteData) {
       this.say(
         `  site data  ${result.siteData.tables} table(s), ${result.siteData.rows} row(s), encrypted`,
@@ -186,16 +170,13 @@ export default class SiteExport extends BaseCommand {
         this.say(`  emptied  ${table}: no anonymise rule lets it travel`)
     }
     if (result.anonymised !== undefined)
-      this.say(
-        `  anonymised  ${result.anonymised} email address(es) replaced; no back-office users`,
-      )
+      this.say(`  anonymised  ${result.anonymised} email address(es) replaced`)
     return {
       out: here(result.out),
       package: result.package,
       counts: result.counts,
       sections: result.sections,
       media: result.media,
-      people: result.people,
       anonymised: result.anonymised ?? null,
       siteData: result.siteData ?? null,
     }

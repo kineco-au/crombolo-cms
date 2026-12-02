@@ -463,6 +463,10 @@ function planBundle(
   const content = options.content ?? (seal ? 'sealed' : 'open')
   if ((content === 'sealed' || options.people || options.siteData) && !seal)
     throw new Error('Sealed content, people and site data need a seal: give a passphrase.')
+  // Story 478: people travel only in a members or users file.
+  const kind = options.bundleType ?? set.manifest.bundleType
+  if (options.people && kind !== 'members' && kind !== 'users')
+    throw new Error('Only a members or users file carries people; a site package never does.')
   const sealing = content === 'sealed'
   const source = content === 'omitted' ? set.nodes.map(withoutContent) : set.nodes
   const carriedSizes: ReadonlyMap<string, number> = content === 'omitted' ? new Map() : blobSizes

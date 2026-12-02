@@ -685,7 +685,8 @@ export function createRemote(options: RemoteOptions): Remote {
   }
 
   const pullWork = (job: RemoteJob, passphrase: string) => async () => {
-    const full = job.options.full === true
+    // Story 478: content as it is unless asked anonymised; never people.
+    const anonymised = job.options.anonymised === true
     const media = job.options.media as 'included' | 'omitted' | 'referenced'
     const out = join(tmpdir(), `crombolo-remote-${job.id}.tgz`)
     try {
@@ -693,9 +694,7 @@ export function createRemote(options: RemoteOptions): Remote {
       await exportSite(db, config, {
         out,
         media: media === 'included' ? true : media === 'referenced' ? 'referenced' : false,
-        anonymise: !full,
-        withMembers: full,
-        withUsers: full,
+        anonymise: anonymised,
         // Anonymised, it carries what the owners' rules allow.
         withSiteData: true,
         sealContent: true,
@@ -818,18 +817,14 @@ export function createRemote(options: RemoteOptions): Remote {
     if (!may(principal, RemotePermissions.Pull))
       return problem(403, { code: 'forbidden', title: 'You may not pull from this environment' })
     const body = (await request.json().catch(() => ({}))) as {
+      anonymised?: unknown
       full?: unknown
       media?: unknown
       passphrase?: unknown
     }
-    const full = body.full === true
-    if (full && !may(principal, RemotePermissions.PullFull))
-      return problem(403, {
-        code: 'forbidden',
-        title: 'You may not pull a full copy',
-        detail:
-          'A full copy carries people; it needs its own permission. Pull an anonymised copy instead.',
-      })
+    // Story 478: content as it is unless asked anonymised, under Pull alone. An older client
+    // asked with `full`, whose `false` meant the anonymised copy, and still gets it.
+    const anonymised = body.anonymised === true || body.full === false
     const passphrase = typeof body.passphrase === 'string' ? body.passphrase : ''
     const refused = passphraseProblem(passphrase)
     if (refused) return refused
@@ -841,12 +836,17 @@ export function createRemote(options: RemoteOptions): Remote {
       environment: settings.environment,
       requestedBy: principal.id,
       requestedByName: principal.name,
-      options: { full, media },
+      options: { anonymised, media },
       state: 'queued' as const,
       expiresAt: new Date(Date.now() + JOB_FILE_SECONDS * 1000),
     }
     await jobs.create(job)
-    await audit(principal, request, 'RemotePull', `${full ? 'full' : 'anonymised'}, media ${media}`)
+    await audit(
+      principal,
+      request,
+      'RemotePull',
+      `${anonymised ? 'anonymised' : 'as it is'}, media ${media}`,
+    )
     const created = (await jobs.get(job.id)) as RemoteJob
     run(job.id, pullWork(created, passphrase))
     return Response.json(await describe(created, url.origin), { status: 202 })
@@ -1515,7 +1515,6 @@ export function createRemote(options: RemoteOptions): Remote {
       { nodes: nodes.map((key) => ({ key })) } as unknown as ContentSet,
       new Set(files),
       folders,
-      'replace',
     )
     const relative = (path: string) => {
       const folder = folders.find((f) => path.startsWith(`${f.dir}${sep}`))
@@ -1678,7 +1677,6 @@ export function createRemote(options: RemoteOptions): Remote {
           ...environment(),
           may: {
             pull: atLeast('read') && may(principal, RemotePermissions.Pull),
-            pullFull: atLeast('read') && may(principal, RemotePermissions.PullFull),
             // A whole-site push changes structure, so it needs that right and the top level.
             // A push replaces templates too, which are code (story 336).
             push:

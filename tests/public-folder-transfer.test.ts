@@ -261,7 +261,6 @@ describe('a whole site, from one server to another', () => {
       { nodes: [] } as never,
       new Set(['public/kept.txt']),
       [{ section: 'public', dir: a.config.publicDir }],
-      'replace',
     )
     expect(
       summary.filesRemoved.map((path) => path.slice(a.config.publicDir.length + 1)).sort(),

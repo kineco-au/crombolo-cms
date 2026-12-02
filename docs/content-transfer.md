@@ -126,107 +126,41 @@ that member wherever one has it. An older bundle without it changes nothing.
 
 ### People
 
-`--with-members` carries member groups and members, with their values and
-password hashes; `--with-users` carries user groups and users. Both are sealed
-into `people/`, whose manifest block counts them and names nobody.
+A site file never carries people (story 478): no `people/`, and its manifest no people block.
+Members and their groups move in a members file (story 477, "A members file", below) and
+back-office users and user groups in a users file (story 479, "A users file"), each written and
+applied by its own commands. A site file or extension written before that carries people is
+refused by every import, apply and replace, saying to export the site again and move its people
+with those commands; one that carries none is read as before.
 
-- **The same key is the same person**: updated, keeping a password set or
-  re-hashed here (an argon2id hash), otherwise taking the bundle's.
-- **A different key whose e-mail or username is taken here** is a
-  `person-conflict`, answered with `--resolve <key>=take-bundle` (the person
-  here takes the bundle's details and keeps their key and password) or `skip`.
-  Findings name people by key only.
-- **Groups**: a member group is matched by key, then by name; a user group by
-  key, then by alias, and one that exists here keeps its permissions.
-- **A member's sign-in links** (story 432), `externalLogins: [{ provider, subject }]`,
-  travel with them, and a member the file carries ends with exactly those. One another
-  member here holds is left out (`login-held`, naming both); one to a provider this site
-  does not declare is kept (`login-provider-undeclared`); `login-links` counts what
-  arrives. A file from before carries none and removes none, and an anonymised export
-  carries none. `docs/operations.md`, "Signing in through an identity provider".
-- **A user group the site does not have arrives as it was** (story 393): its
-  sections, its verbs, the languages it may edit (`languages`, unless
-  `hasAccessToAllLanguages`) and its verbs on single items (`granular`):
+The rules a members or users file is applied by:
 
-  ```json
-  "granular": [
-    { "key": "<page key>", "permissions": ["Umb.Document.Read", "Umb.Document.Update"] },
-    { "key": "<Library item key>", "context": "Element", "permissions": ["Umb.Document.Read"] },
-    { "key": "<content type key>", "context": "DocumentTypeProperty",
-      "permissions": ["<field key>|Umb.Document.PropertyValue.Write"] },
-    { "key": "<page key>", "permissions": [] }
-  ]
-  ```
-
-  An entry is a page unless its `context` says otherwise, and no verbs is an
-  explicit "nothing here". A page or Library item counts when the site has it or
-  the same bundle brings it.
-  - A language, page, Library item, content type or field the site lacks is left
-    out, with a `missing-language` or `missing-page` finding.
-  - A retired verb is read as what replaced it. A verb the CMS does not know
-    (`unknown-permission`), or an entry with no key (`invalid-permission`), holds
-    the import up, as a group file's does.
-  - A bundle written before has no `granular`, and its groups arrive as they did,
-    now limited to their `languages`.
-  - `@crombolo/crombolo/transfer` exports the lists a bundle written elsewhere
-    translates into: `SECTION_ALIASES`, `RETIRED_SECTIONS`, `KNOWN_PERMISSIONS`,
-    `PRUNED_PERMISSIONS` and the permission levels.
-- **The administrator `crombolo start` seeds** on a new database stands in until
-  the site's own arrive: on that first boot an imported user with the same key,
-  login or e-mail takes it over, with the password they had.
-- **A revert** removes the people the run created, members before groups. Those
-  it updated keep the bundle's details, reported as `person-kept`.
+- **The same key is the same person**: under `--update`, updated, keeping a password set or
+  re-hashed here (an argon2id hash), otherwise taking the file's; without `--update`, left as
+  they are.
+- **A different key whose e-mail or username is taken here** is a `person-conflict`, answered
+  with `--resolve <key>=skip`, or `take-bundle` under `--update` (the person here takes the
+  file's details and keeps their key and password). Findings name people by key only.
+- **Groups**: a member group is matched by key, then by name; a user group by key, then by
+  alias, and one that exists here keeps its permissions.
+- **A member's sign-in links** (story 432), `externalLogins: [{ provider, subject }]`, travel
+  with them, and a member the file carries ends with exactly those. One another member here
+  holds is left out (`login-held`, naming both); one to a provider this site does not declare
+  is kept (`login-provider-undeclared`); `login-links` counts what arrives. A file without them
+  removes none, and an anonymised one carries none. `docs/operations.md`, "Signing in through
+  an identity provider".
+- **A user group the site does not have arrives as it was** (story 393): its sections, its
+  verbs, the languages it may edit (`languages`, unless `hasAccessToAllLanguages`) and its
+  verbs on single items (`granular`). A language, page, Library item, content type or field
+  the site lacks is left out, with a `missing-language` or `missing-page` finding; a retired
+  verb is read as what replaced it; one the CMS does not know (`unknown-permission`) or an
+  entry with no key (`invalid-permission`) holds the import up. `@crombolo/crombolo/transfer`
+  exports the lists a file written elsewhere translates into: `SECTION_ALIASES`,
+  `RETIRED_SECTIONS`, `KNOWN_PERMISSIONS`, `PRUNED_PERMISSIONS` and the permission levels.
+- **A revert** removes the people the run created, members before groups. Those it updated
+  keep the file's details, reported as `person-kept`.
 - **A file never takes a password away** (story 477): a person here keeps theirs, in
   whatever form it is stored, when the file carries none for them.
-
-### A members file
-
-Story 477. A site's member groups and members move in a file of their own, written and
-applied by commands that do nothing else, so moving people is never a side effect of
-moving a site.
-
-```sh
-crombolo members export --out members.tgz                    # asks for a passphrase
-crombolo members export --group Subscribers --anonymise --out test-members.tgz
-crombolo members import members.tgz --dry-run
-crombolo members import members.tgz --update --send-reset
-crombolo members runs
-crombolo members revert <run>
-```
-
-- **The format** is a site file's (`bundle.json`, `people/` sealed, a `package.json`), with
-  `bundleType: "members"` in both and nothing else in it: no nodes, media, sections, site
-  data, users or user groups. `members import` refuses a file that carries any of them, and
-  every other import refuses a members file, naming `members import`. A version of the CMS
-  from before refuses the type outright. It is always sealed; the manifest's `people` block
-  counts what it holds and names nobody. A tool that migrates members from another system
-  writes the same shape a site file's people take: `people/member-groups.json` and one
-  `people/members/<key>.json` per member, each sealed.
-- **Passwords** travel only with `--with-passwords`. Without them a new member arrives
-  with none and signs in through a provider or sets one; the result counts them, and
-  `--send-reset` e-mails each a link through the site's reset (`members.resetPasswordPage`
-  and e-mail must be set up; refused with `--dry-run`).
-- **`--group <name>`** (repeatable) carries those groups, their members, and each member's
-  memberships of them only. **`--anonymise`** replaces each member's e-mail, username and
-  name with stand-ins made from their key, the same each time; leaves out sign-in links and
-  passwords (and is refused with `--with-passwords`); and clears the values of properties the
-  member type marks `sensitive`. Keys, groups and memberships stay, so member pickers and
-  protected pages still find them.
-- **It adds, unless told to update.** A member whose key is here already is left as they
-  are and counted; `--update` lets them take the file's details and memberships. A member
-  whose e-mail or username another member here has is a `person-conflict`, answered with
-  `--resolve <key>=skip`, or `take-bundle` under `--update` (without it, `take-bundle` is
-  `person-update-needed`). A member type this site lacks refuses the whole file
-  (`missing-member-type`). Otherwise the rules above, under "People", are the same.
-- **Its runs are its own.** An import is a run of kind `members` in the same table as
-  every import, so `members revert` undoes it as people are undone (what it created removed,
-  what it changed kept and reported). `site runs` and the Changes dashboard leave such runs
-  out, and `site revert` refuses one.
-- **Where another site holds the members** (story 444) both commands refuse, naming it. A
-  site locked for content (story 388) accepts both: members are not content.
-- **On a hosted site**, each command takes `--profile`, through the remote protocol's
-  `members-file` routes ([`remote-protocol.md`](remote-protocol.md), "Members files").
-  Each export and import is in the audit log, counting people and naming nobody.
 
 A password hash travels as the source stored it. Umbraco's four formats verify
 here (`packages/auth/src/umbraco-passwords.ts`) and are re-hashed to argon2id on
@@ -805,7 +739,6 @@ as installing a bundle is; everyone with Settings still sees the findings.
 crombolo site export --subtree <path|uuid> [--root …] --out <dir>
                         [--only] [--drafts] [--with-blueprints]
                         [--include-content [--with-media] [--allow-content-unencrypted]]
-                        [--with-members] [--with-users]
 
 crombolo site export --subtree … [--name <npm name>] [--package-version <version>]
 
@@ -813,7 +746,6 @@ crombolo site apply [<pkg>]         a package directory, a .tgz, a bundle this s
                                       or `.` (the default) for this site's own content files
                         [--under <path|uuid>] [--resolve <key>[/<alias>[@<culture>]]=<choice>]
                         [--resolve-all <choice>] [--allow-missing-blobs]
-                        [--exclude-people]  leave out the members and users it carries
                         [--publish] [--label <text>] [--backup-taken]
                         [--no-schema] [--no-files]  decline a section the bundle carries
                         [--replace-files]           allow replacing files this site has
@@ -920,7 +852,7 @@ Stories `104`–`106`. A bundle with **every** section and every node is a whole
 site, and moving one is two commands:
 
 ```bash
-bunx crombolo site export --out site.tgz     # [--with-media] [--drafts] [--with-members] [--with-users] [--with-site-data] [--anonymise]
+bunx crombolo site export --out site.tgz     # [--with-media] [--drafts] [--with-site-data] [--anonymise]
 bunx @crombolo/cli@latest start --from site.tgz  # in an empty folder: scaffold, bun install, import, serve
 bunx crombolo site import site.tgz --replace        # or replace a site that already exists
 ```
@@ -944,9 +876,9 @@ dictionary, every document, media item, element and blueprint with their values
 carries domains, the secret key, sessions, tokens, external logins, form entries
 or anything in the recycle bin. A bundle picked in Packages → Created carries
 only what was picked, forms, approval workflows and user groups among it, with
-what they need ([`bundles.md`](bundles.md), "The Bundle Editor"). Content travels in the open; members and users
-only with `--with-members` / `--with-users`, and the site's own tables only with
-`--with-site-data`, sealed under a passphrase.
+what they need ([`bundles.md`](bundles.md), "The Bundle Editor"). Content travels in the open, and the
+site's own tables only with `--with-site-data`, sealed under a passphrase. People never do (story
+478): members and users move in their own files.
 
 **It streams.** `exportSite` (`packages/server/src/site-file.ts`) writes the
 tarball as it goes (`TarballWriter`, `tar.ts`): each media file streams from the
@@ -1000,9 +932,8 @@ flag needs a passphrase, under `--anonymise` too.
   and listed; an owner that fails is rolled back and reported without undoing
   the content. `site revert` does not bring site data back: the
   pre-import backup has it, and the command says so.
-- **`--exclude-people`** leaves site data behind too, so it needs no passphrase.
-- **A pull** carries site data, anonymised under the rules unless `--full`;
-  an anonymised pull carries no members, so every `member` column arrives
+- **A pull** carries site data as it is, or anonymised under the rules with `--anonymised`
+  (story 478); a pull carries no members, so an anonymised one leaves every `member` column
   empty. A push does not carry it, as it carries no members.
 - **Limits.** Every table is held in memory while it is exported, so tables of
   millions of rows want a streaming follow-up; rows within a table go in in no
@@ -1015,16 +946,13 @@ flag needs a passphrase, under `--anonymise` too.
 what this site has that the file does not, and the files that would go — and
 changes nothing without a mode:
 
-| | Content and media the file lacks | Files the file lacks | People |
-| --- | --- | --- | --- |
-| `--replace` | recycled, so a revert brings them back | removed, kept for the revert | kept, unless the file carries them |
-| `--replace-all` | deleted | removed, kept for the revert | those the file lacks are deleted |
+| | Content and media the file lacks | Files the file lacks |
+| --- | --- | --- |
+| `--replace` | recycled, so a revert brings them back | removed, kept for the revert |
+| `--replace-all` | deleted | removed, kept for the revert |
 
-`--exclude-people` (with `--replace`, or on `site apply`)
-leaves the file's members, users and their groups out entirely: this site's own
-are untouched, the check reports what was left out (`peopleExcluded`, by count),
-and a file whose content is open needs no passphrase for the people it leaves.
-`--replace-all` refuses it, since it would delete everyone the file lacks.
+Neither touches this site's members, users or their groups (story 478), and `--replace-all`
+no longer asks that the file carries an administrator.
 
 A file's schema is the site's schema files as they stand. Where the site has none, an export
 writes them from its database (story `427`): content, media and member types, data types,
@@ -1176,8 +1104,8 @@ and an unpublished one carries its draft and says so. Each page also carries its
 rules: who may see it, its pending schedule, and the tracked redirects from the
 URLs it used to answer on, which the import re-creates once every node exists.
 Redirect rules declared in `crombolo.config.ts` or added by hand in Settings stay
-where they are. Members and users travel only with `--with-members` or
-`--with-users`, sealed; nothing true of exactly one environment travels at all:
+where they are. Members and users never travel in a site file (story 478); nothing true of
+exactly one environment travels at all:
 domains, tokens, sessions, external logins.
 
 `--dry-run` is the check alone, and the check runs before every import too: nothing is written

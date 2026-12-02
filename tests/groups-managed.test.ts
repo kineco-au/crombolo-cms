@@ -8,13 +8,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository, UserGroupRepository, UserRepository } from '@crombolo/data'
-import {
-  type CromboloConfig,
-  checkBundleContent,
-  exportSite,
-  extractTarball,
-  loadConfig,
-} from '@crombolo/server'
+import { type CromboloConfig, exportUsers, loadConfig } from '@crombolo/server'
 import {
   applyGroupsManaged,
   GROUPS_HIDDEN,
@@ -189,7 +183,7 @@ describe(`user groups defined outside the site (${dialectUnderTest})`, () => {
     rmSync(root, { recursive: true, force: true })
   }, 30_000)
 
-  test('the back office is told, and a bundle carrying a group is refused', async () => {
+  test('the back office is told, and a users file is refused (story 479)', async () => {
     const { h } = await site()
     expect(await h.json<unknown>(PLUGIN)).toMatchObject({
       groupsManaged: true,
@@ -197,23 +191,12 @@ describe(`user groups defined outside the site (${dialectUnderTest})`, () => {
     })
     const root = mkdtempSync(join(process.cwd(), 'output', 'groups-managed-bundle-'))
     try {
-      const out = join(root, 'site.tgz')
-      await exportSite(h.server.db, h.server.config, {
-        out,
-        media: false,
-        withUsers: true,
-        passphrase: 'a long enough passphrase',
-      })
-      const dir = join(root, 'site')
-      await extractTarball(out, dir)
-      const input = { bundle: dir, passphrase: 'a long enough passphrase' }
-      const refused = await checkBundleContent(h.server.db, h.server.config, input)
-      expect(refused.check.outstanding.map((f) => f.code)).toContain('groups-managed')
-      const without = await checkBundleContent(h.server.db, h.server.config, {
-        ...input,
-        excludePeople: true,
-      })
-      expect(without.check.findings.map((f) => f.code)).not.toContain('groups-managed')
+      await expect(
+        exportUsers(h.server.db, h.server.config, {
+          out: join(root, 'users.tgz'),
+          passphrase: 'a long enough passphrase',
+        }),
+      ).rejects.toThrow('defined outside')
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

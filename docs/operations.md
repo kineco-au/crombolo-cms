@@ -533,8 +533,8 @@ memberIdentityProviders: [
 through a provider by the link between them, the provider's id for them, and never by an
 e-mail that matches, so an imported member must arrive linked:
 
-- **Between Crombolo sites:** `site export --with-members` carries each member's links in
-  the sealed people section, and the import makes them. A member the file carries ends
+- **Between Crombolo sites:** a members file (`members export`, story 477) carries each
+  member's links, sealed, and `members import` makes them. A member the file carries ends
   with exactly its links; a file from before carries none and removes none. A link another
   member here holds is left out, naming both; one to a provider this site does not declare
   is kept, said in the report, and used once the provider is declared.
@@ -732,7 +732,7 @@ From the developer's side (stories `108`, `352`):
 crombolo profile add default https://example.com --env production   # in ~/.crombolo/profiles
 crombolo profile add copy --path ~/dev/example-copy                  # a site folder
 crombolo login --profile default                                     # a code to approve in the back office
-crombolo pull [--from <profile>] [--to <profile>] [--full] [--media-info-only | --lazy-media]
+crombolo pull [--from <profile>] [--to <profile>] [--anonymised] [--media-info-only | --lazy-media]
 crombolo push [--from <profile>] [--to <profile>] [--force [--auto-approve]] [--media-info-only]
 ```
 
@@ -757,8 +757,10 @@ crombolo push [--from <profile>] [--to <profile>] [--force [--auto-approve]] [--
   - In an empty folder it starts the site, as `start --from` does. In a
     folder that holds a site it replaces it, after saying what will be
     recycled; it asks first unless `--yes` is given.
-  - The copy is sealed and anonymised unless `--full`. The passphrase is made
-    for that one pull and never shown.
+  - The copy is sealed, with the content as the site has it, or anonymised with
+    `--anonymised` (story 478); either needs only the Pull permission. It never carries
+    members or users: `members export --profile` and `users export --profile` take them.
+    The passphrase is made for that one pull and never shown.
 - **`push`:**
   - It shows what it would recycle and remove on the remote first.
   - A protected environment needs `--force` and its name typed back

@@ -2,7 +2,7 @@
   "$schema": "../../backoffice-dist/dist/umbraco-package-schema.json",
   "name": "Crombolo",
   "id": "Crombolo.Core",
-  "version": "0.90.0",
+  "version": "0.91.0",
   "allowPublicAccess": false,
   "extensions": [
     {
@@ -41,17 +41,6 @@
         "verbs": ["Crombolo.Remote.Pull"],
         "label": "Pull a copy",
         "description": "Download a copy of this site to work on, with members and users anonymised"
-      }
-    },
-    {
-      "type": "entityUserPermission",
-      "alias": "Crombolo.UserPermission.Remote.PullFull",
-      "name": "Crombolo Remote PullFull Permission",
-      "forEntityTypes": ["crombolo-remote"],
-      "meta": {
-        "verbs": ["Crombolo.Remote.PullFull"],
-        "label": "Pull a full copy",
-        "description": "Download a copy that includes members and users, sealed with a passphrase"
       }
     },
     {

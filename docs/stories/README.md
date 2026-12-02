@@ -140,7 +140,6 @@ requests, only server-side and build-time front ends can call it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `100` | Clone an environment, anonymised | should | L | ready | 108 |
-| `478` | A site file carries no members or users | should | L | in progress | 104, 105, 477, 479 |
 
 ### Epic L — Routing
 

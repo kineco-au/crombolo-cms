@@ -24,6 +24,7 @@ import {
 import { createPage, type TreeSite, treeSite } from './support/content-tree.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { V1 } from './support/harness.ts'
+import { applyPeopleFile } from './support/people-file.ts'
 
 const READ = 'Umb.Document.Read'
 const UPDATE = 'Umb.Document.Update'
@@ -80,6 +81,20 @@ const withGroups = (set: ContentSet, userGroups: BundleUserGroup[]): ContentSet 
   ...set,
   people: { memberGroups: [], members: [], userGroups, users: [] },
 })
+
+/**
+ * Story 478: a site file carries pages and never people, so the pages come first and the
+ * groups follow in a users file, as `users import` applies one (story 479).
+ */
+const brought = new WeakSet<object>()
+async function applyGroups(dest: TreeSite, pages: ContentSet, groups: BundleUserGroup[]) {
+  if (!brought.has(dest)) {
+    brought.add(dest)
+    const placed = await importBundle(dest.h.server.db, pages, { nodeId: 'test' })
+    expect(placed.check.outstanding).toEqual([])
+  }
+  return applyPeopleFile(dest.h.server.db, withGroups(pages, groups))
+}
 
 const group = (over: Partial<BundleUserGroup> = {}): BundleUserGroup => ({
   key: GROUP,
@@ -170,8 +185,7 @@ describe(`a bundle's user groups (${dialectUnderTest})`, () => {
         { key: kept, context: 'Element' as const, permissions: [READ] },
       ],
     }
-    const set = withGroups(pages, [withItems])
-    const result = await importBundle(destination.h.server.db, set, { nodeId: 'test' })
+    const result = await applyGroups(destination, pages, [withItems])
     expect(result.check.outstanding).toEqual([])
     const codes = result.check.findings
       .filter((f) => f.subjectType === 'user-group')
@@ -203,22 +217,16 @@ describe(`a bundle's user groups (${dialectUnderTest})`, () => {
     const page = await createPage(source, 'Home')
     const pages = await pagesOf(source, [page])
     const destination = await site()
-    const unknown = await importBundle(
-      destination.h.server.db,
-      withGroups(pages, [
-        group({ granular: [{ key: page, permissions: ['Umb.Document.Juggle'] }] }),
-      ]),
-      { nodeId: 'test' },
-    )
+    const unknown = await applyGroups(destination, pages, [
+      group({ granular: [{ key: page, permissions: ['Umb.Document.Juggle'] }] }),
+    ])
     expect(unknown.runId).toBeUndefined()
     expect(unknown.check.outstanding.map((f) => f.code)).toContain('unknown-permission')
     expect(await new UserGroupRepository(destination.h.server.db).byKey(GROUP)).toBeUndefined()
 
-    const retired = await importBundle(
-      destination.h.server.db,
-      withGroups(pages, [group({ permissions: ['Umb.Document.CreateBlueprint', READ] })]),
-      { nodeId: 'test' },
-    )
+    const retired = await applyGroups(destination, pages, [
+      group({ permissions: ['Umb.Document.CreateBlueprint', READ] }),
+    ])
     expect(retired.check.outstanding).toEqual([])
     const here = await new UserGroupRepository(destination.h.server.db).byKey(GROUP)
     expect(here?.permissions.sort()).toEqual([core.DocumentPermissions.Create, READ].sort())
@@ -229,11 +237,9 @@ describe(`a bundle's user groups (${dialectUnderTest})`, () => {
     const page = await createPage(source, 'Home')
     const pages = await pagesOf(source, [page])
     const destination = await site()
-    const result = await importBundle(
-      destination.h.server.db,
-      withGroups(pages, [group({ granular: [{ key: '', permissions: [READ] }] })]),
-      { nodeId: 'test' },
-    )
+    const result = await applyGroups(destination, pages, [
+      group({ granular: [{ key: '', permissions: [READ] }] }),
+    ])
     expect(result.check.outstanding.map((f) => f.code)).toContain('invalid-permission')
   })
 
@@ -243,18 +249,14 @@ describe(`a bundle's user groups (${dialectUnderTest})`, () => {
     const pages = await pagesOf(source, [page])
     const destination = await site()
     const older = group({ hasAccessToAllLanguages: true })
-    const result = await importBundle(destination.h.server.db, withGroups(pages, [older]), {
-      nodeId: 'test',
-    })
+    const result = await applyGroups(destination, pages, [older])
     expect(result.check.outstanding).toEqual([])
     const here = await new UserGroupRepository(destination.h.server.db).byKey(GROUP)
     expect(here).toMatchObject({ hasAccessToAllLanguages: true, languages: [], granular: [] })
 
-    const again = await importBundle(
-      destination.h.server.db,
-      withGroups(pages, [group({ permissions: ['Umb.Document.Juggle'] })]),
-      { nodeId: 'test' },
-    )
+    const again = await applyGroups(destination, pages, [
+      group({ permissions: ['Umb.Document.Juggle'] }),
+    ])
     expect(again.check.outstanding).toEqual([])
     expect(
       (await new UserGroupRepository(destination.h.server.db).byKey(GROUP))?.permissions,

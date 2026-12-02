@@ -5,12 +5,7 @@ export const CI_PERMISSIONS = [
   {
     verb: 'Crombolo.Remote.Pull',
     label: 'Pull',
-    explain: "Download the site's content, without its private parts.",
-  },
-  {
-    verb: 'Crombolo.Remote.PullFull',
-    label: 'Pull everything',
-    explain: 'Download the site with people and private data too.',
+    explain: "Download the site's content, encrypted. Members and users never come with it.",
   },
   { verb: 'Crombolo.Remote.Push', label: 'Push', explain: 'Replace this site from a file.' },
   {

@@ -281,13 +281,6 @@ export const TRANSFER = [
   },
   {
     group: 'Content',
-    verb: 'Crombolo.Remote.PullFull',
-    under: 'Crombolo.Remote.Pull',
-    label: '…including members and users',
-    line: "People's personal data, sealed with a passphrase.",
-  },
-  {
-    group: 'Content',
     verb: 'Crombolo.Remote.Push',
     label: 'Send content to this site',
     line: 'A push or a content bundle: replaces pages here with theirs.',

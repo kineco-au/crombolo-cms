@@ -328,7 +328,7 @@ export class RemoteClient {
         id: string
         name: string
         protected: boolean
-        may: { pull: boolean; pullFull: boolean; push: boolean }
+        may: { pull: boolean; push: boolean }
       }>
     >('environments')
   }

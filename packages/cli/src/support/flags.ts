@@ -18,11 +18,6 @@ export const backupTaken = Flags.boolean({
 
 export const dryRun = Flags.boolean({ summary: 'say what it would do, and change nothing' })
 
-/** Leaves a file's members, users and their groups out of an import. */
-export const excludePeople = Flags.boolean({
-  summary: "leave out the members and users it carries; this site's own are untouched",
-})
-
 /** A repeatable value flag that takes one value each time, so it never swallows an argument. */
 export const many = (summary: string, helpValue?: string) =>
   Flags.string({ summary, helpValue, multiple: true, multipleNonGreedy: true, default: [] })
@@ -47,7 +42,6 @@ export const transferFlags = {
   'replace-files': Flags.boolean({
     summary: 'allow replacing files this site has; the originals are kept for a revert',
   }),
-  'exclude-people': excludePeople,
   'allow-downgrade': Flags.boolean({
     summary:
       'apply a site bundle older than one this site applied from the same signer: a deliberate rollback, recorded in the audit log',
@@ -63,7 +57,6 @@ export interface TransferFlagValues {
   'no-schema': boolean
   'no-files': boolean
   'replace-files': boolean
-  'exclude-people'?: boolean
   'allow-downgrade'?: boolean
 }
 
@@ -93,7 +86,6 @@ export function transferInput(bundle: string, flags: TransferFlagValues): ops.Tr
     withoutSchema: flags['no-schema'],
     withoutFiles: flags['no-files'],
     replaceFiles: flags['replace-files'],
-    excludePeople: flags['exclude-people'],
     allowDowngrade: flags['allow-downgrade'],
     // The code a bundle carries is installed too (story 241); live after `crombolo restart`.
     installCode: true,

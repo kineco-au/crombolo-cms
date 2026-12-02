@@ -34,7 +34,6 @@ import {
   type NodeRow,
 } from '@crombolo/data'
 import type { BundleNode, ContentSet } from './model.ts'
-import { type PeoplePlan, planPeople } from './people-apply.ts'
 import { referenceCandidates } from './references.ts'
 
 /** What a person can decide about a node the destination already has. */
@@ -220,18 +219,6 @@ export interface CheckOptions {
   allowMissingBlobs?: boolean
   /** For linking a finding to the document it is about. */
   backOfficePath?: string
-  /** Users here the bundle's may take over by e-mail or username: a site this boot created. */
-  adoptUsers?: boolean
-  /** The bundle's members, member groups, users and user groups are left out entirely. */
-  excludePeople?: boolean
-  /** Story 432: the member identity providers this site declares, for the links people carry. */
-  memberProviders?: readonly string[]
-  /** Story 404: the site's users are managed outside it, so a bundle carrying users is refused. */
-  usersManaged?: boolean
-  /** Story 405: the site's user groups are defined outside it, so a bundle carrying one is refused. */
-  groupsManaged?: boolean
-  /** Story 444: another site holds the members, by its address, so a bundle carrying any is refused. */
-  membersElsewhere?: string
   /**
    * A whole-site replace (story 105): a node's values become exactly the bundle's, and
    * one in the recycle bin here is taken back out of it rather than refused (story 476).
@@ -283,10 +270,6 @@ export interface TransferCheck {
   outstanding: Finding[]
   plan: NodePlan[]
   counts: { create: number; update: number; unchanged: number; skip: number }
-  /** What the bundle's people would do here, when it carries any. */
-  people?: PeoplePlan
-  /** What the bundle carried of people and `excludePeople` left out, by count. */
-  peopleExcluded?: { memberGroups: number; members: number; userGroups: number; users: number }
 }
 
 const documentLink = (backOfficePath: string | undefined, key: string): string | null =>
@@ -1024,8 +1007,6 @@ export async function checkBundle(
         .execute()
     ).map((row) => String(row.text)),
   )
-  const carriedPeople = options.excludePeople ? undefined : set.people
-  for (const group of carriedPeople?.memberGroups ?? []) groupsHere.add(group.name)
   const skipped = new Set(plan.filter((p) => p.action === 'skip').map((p) => p.key))
   for (const node of set.nodes) {
     if (!node.access || skipped.has(node.key)) continue
@@ -1060,54 +1041,6 @@ export async function checkBundle(
       })
   }
 
-  const people = carriedPeople
-    ? await planPeople(db, carriedPeople, {
-        resolutions,
-        resolveAll: options.resolveAll,
-        adoptUsers: options.adoptUsers,
-        ...(options.memberProviders ? { memberProviders: options.memberProviders } : {}),
-        carried: new Map(
-          set.nodes.flatMap((n) =>
-            n.kind === 'document' || n.kind === 'element'
-              ? [[n.key.toLowerCase(), n.kind] as const]
-              : [],
-          ),
-        ),
-      })
-    : undefined
-  if (people) findings.push(...people.findings)
-  // Stories 404 and 405: what the directory alone writes here is not taken from a bundle.
-  const managedRefusal = (code: string, message: string) =>
-    findings.push({
-      kind: 'blocking',
-      code,
-      subjectType: 'bundle',
-      subjectKey: set.manifest.id,
-      subjectName: set.manifest.label ?? set.manifest.id,
-      propertyAlias: null,
-      culture: null,
-      message,
-      link: null,
-    })
-  if (options.usersManaged && (carriedPeople?.users.length ?? 0) > 0)
-    managedRefusal(
-      'users-managed',
-      "This site's users are managed outside it, so the bundle's users cannot be applied: leave its people out (--exclude-people).",
-    )
-  if (
-    options.membersElsewhere &&
-    (carriedPeople?.members.length ?? 0) + (carriedPeople?.memberGroups.length ?? 0) > 0
-  )
-    managedRefusal(
-      'members-elsewhere',
-      `This site's members are kept at ${options.membersElsewhere}, so the bundle's members and member groups cannot be applied: leave its people out (--exclude-people).`,
-    )
-  if (options.groupsManaged && (carriedPeople?.userGroups.length ?? 0) > 0)
-    managedRefusal(
-      'groups-managed',
-      "This site's user groups are defined outside it, so the bundle's user groups cannot be applied: leave its people out (--exclude-people).",
-    )
-
   return {
     bundleId: set.manifest.id,
     findings,
@@ -1115,9 +1048,5 @@ export async function checkBundle(
     outstanding: findings.filter((f) => f.kind === 'blocking' || f.kind === 'person'),
     plan,
     counts,
-    ...(people ? { people } : {}),
-    ...(options.excludePeople && set.manifest.people
-      ? { peopleExcluded: { ...set.manifest.people.counts } }
-      : {}),
   }
 }

@@ -258,6 +258,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `427` | A site file carries the schema the site has | should | M | done | 104, 424 |
 | `453` | An import says whether it moved the schema | should | S | done | — |
 | `476` | A replace takes its pages back out of the recycle bin | should | S | done | 105 |
+| `478` | A site file carries no members or users | should | L | done | 104, 105, 477, 479 |
 
 ### Epic L — Routing
 

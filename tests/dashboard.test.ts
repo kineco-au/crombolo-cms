@@ -85,7 +85,6 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'backofficeEntryPoint:Crombolo.EntryPoint.SessionGuard',
       'backofficeEntryPoint:Crombolo.EntryPoint.ThemeSync',
       'entityUserPermission:Crombolo.UserPermission.Remote.Pull',
-      'entityUserPermission:Crombolo.UserPermission.Remote.PullFull',
       'entityUserPermission:Crombolo.UserPermission.Remote.Push',
       'entityUserPermission:Crombolo.UserPermission.Remote.PushProtected',
       'entityUserPermission:Crombolo.UserPermission.Remote.ApplyStructure',
@@ -242,7 +241,6 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'Crombolo.Theme.Dark',
       'Crombolo.Theme.System',
       'Crombolo.UserPermission.Remote.Pull',
-      'Crombolo.UserPermission.Remote.PullFull',
       'Crombolo.UserPermission.Remote.Push',
       'Crombolo.UserPermission.Remote.PushProtected',
       'Crombolo.UserPermission.Remote.ApplyStructure',
@@ -264,7 +262,6 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
     expect(moduleless.map((e) => e.type)).toEqual([
       'theme',
       'theme',
-      'entityUserPermission',
       'entityUserPermission',
       'entityUserPermission',
       'entityUserPermission',

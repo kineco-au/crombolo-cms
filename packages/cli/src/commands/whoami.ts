@@ -99,12 +99,7 @@ export default class Whoami extends BaseCommand {
   }
 }
 
-function describeMay(env: {
-  protected: boolean
-  may: { pull: boolean; pullFull: boolean; push: boolean }
-}): string {
-  const may = [env.may.pull && 'pull', env.may.pullFull && 'full pull', env.may.push && 'push']
-    .filter(Boolean)
-    .join(', ')
+function describeMay(env: { protected: boolean; may: { pull: boolean; push: boolean } }): string {
+  const may = [env.may.pull && 'pull', env.may.push && 'push'].filter(Boolean).join(', ')
   return `${may || 'nothing'}${env.protected ? '  (protected)' : ''}`
 }

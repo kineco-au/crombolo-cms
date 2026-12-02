@@ -65,7 +65,6 @@ import {
   underOf,
 } from './check.ts'
 import type { BundleKind, BundleNode, ContentSet } from './model.ts'
-import { type AppliedPerson, applyPeople } from './people-apply.ts'
 
 const CONTENT_KIND: Record<BundleKind, ContentKind> = {
   document: 'document',
@@ -97,8 +96,6 @@ export interface ImportResult {
   published: string[]
   /** Set when `--publish` was asked for and a business rule refused one. */
   publishFailures: Array<{ key: string; reason: string }>
-  /** Members, users and groups created or updated. */
-  people: AppliedPerson[]
   /** Protected pages, schedules and redirects written. */
   rules: { access: number; schedules: number; redirects: number }
 }
@@ -198,7 +195,6 @@ async function applyBundle(tx: Db, set: ContentSet, options: ImportOptions): Pro
         applied: [],
         published: [],
         publishFailures: [],
-        people: [],
         rules: { access: 0, schedules: 0, redirects: 0 },
       }
 
@@ -467,18 +463,6 @@ async function applyBundle(tx: Db, set: ContentSet, options: ImportOptions): Pro
       )
     }
 
-    // People before the rules that name them, and after the content their
-    // values may refer to.
-    const people =
-      set.people && check.people
-        ? await applyPeople(tx, set.people, check.people.plan, {
-            id: runId,
-            runs,
-            nodeState,
-            nodeId: options.nodeId,
-          })
-        : []
-
     // The rules a node carries, once every node they name exists.
     const rules = { access: 0, schedules: 0, redirects: 0 }
     const access = new PublicAccessRepository(tx)
@@ -618,7 +602,7 @@ async function applyBundle(tx: Db, set: ContentSet, options: ImportOptions): Pro
       await appliedRecords.record(node.key, runId, state)
     }
 
-    await runs.finish(runId, ordered.length + madeFolders.length + people.length)
+    await runs.finish(runId, ordered.length + madeFolders.length)
 
     // Other nodes drop their published cache; this one already has.
     await appendCacheInstruction(tx, {
@@ -627,6 +611,6 @@ async function applyBundle(tx: Db, set: ContentSet, options: ImportOptions): Pro
       by: options.nodeId,
     })
 
-    return { runId, check, applied, published, publishFailures, people, rules }
+    return { runId, check, applied, published, publishFailures, rules }
   }
 }

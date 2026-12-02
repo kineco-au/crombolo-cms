@@ -363,7 +363,9 @@ describe('the two sides', () => {
     expect(() => refuseMisfits(here, copy, { force: true })).toThrow(
       '--force is for a hosted site, and copy is a site folder.',
     )
-    expect(() => refuseMisfits(copy, live, { full: true })).toThrow('--full is for a hosted site')
+    expect(() => refuseMisfits(copy, live, { anonymised: true })).toThrow(
+      '--anonymised is for a hosted site',
+    )
     expect(() => refuseMisfits(live, here, { 'auto-approve': true })).toThrow(
       "--auto-approve is for a hosted site, and this site is this folder's site.",
     )
@@ -373,7 +375,7 @@ describe('the two sides', () => {
     )
     expect(() => refuseMisfits(here, live, { yes: true })).toThrow('--yes is for a site folder')
     expect(() =>
-      refuseMisfits(live, copy, { full: true, 'lazy-media': true, yes: true }),
+      refuseMisfits(live, copy, { anonymised: true, 'lazy-media': true, yes: true }),
     ).not.toThrow()
   })
 })
@@ -432,7 +434,8 @@ describe('copying', () => {
     expect(copied).toMatchObject({
       from: { environment: 'production' },
       to: { environment: 'staging' },
-      anonymised: true,
+      // Story 478: a copy brings the content as it is, unless asked anonymised.
+      anonymised: false,
     })
     expect(said.lines.join('\n')).toContain('production (production) over staging (staging)')
     expect(await nameOn(stagingServer, home as string)).toBe('Home')

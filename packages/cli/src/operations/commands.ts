@@ -67,7 +67,6 @@ import {
   type MembersImportOptions,
   type MembersImportResult,
   mediaStoreFor,
-  membersNotHere,
   pendingTablesSteps,
   planTablesUpgrades,
   type ReplaceMode,
@@ -100,7 +99,6 @@ import {
   bundleIdFor,
   bundlePeerRange,
   exportBundle,
-  exportPeople,
   isPackageName,
   newSeal,
   packageNameFor,
@@ -226,10 +224,7 @@ export async function siteReplaceCheck(
 ): Promise<SiteReplaceCheck> {
   await useSchemaStore(config)
   const bundle = await unpackBundle(input.bundle, config.siteDir)
-  const resolved = readBundle(bundle, config.siteDir, input.passphrase, {
-    withoutPeople: input.excludePeople,
-    expects: 'site',
-  })
+  const resolved = readBundle(bundle, config.siteDir, input.passphrase, { expects: 'site' })
   const { db } = await bootstrapDatabase(config)
   try {
     const check = await checkBundleContent(db, config, {
@@ -239,19 +234,13 @@ export async function siteReplaceCheck(
       resolveAll: 'take-bundle',
       replaceFiles: true,
     })
-    const summary = await replaceSummary(
-      db,
-      resolved.set,
-      new Set(resolved.carried.files.keys()),
-      [
-        { section: 'schema', dir: config.schemaDir },
-        { section: 'components', dir: config.componentsDir },
-        { section: 'styles', dir: config.stylesheetsDir },
-        { section: 'scripts', dir: config.scriptsDir },
-        { section: 'public', dir: config.publicDir },
-      ],
-      input.replace,
-    )
+    const summary = await replaceSummary(db, resolved.set, new Set(resolved.carried.files.keys()), [
+      { section: 'schema', dir: config.schemaDir },
+      { section: 'components', dir: config.componentsDir },
+      { section: 'styles', dir: config.stylesheetsDir },
+      { section: 'scripts', dir: config.scriptsDir },
+      { section: 'public', dir: config.publicDir },
+    ])
     return {
       check,
       summary: {
@@ -416,9 +405,7 @@ export interface ContentExportInput {
   withBlueprints?: boolean
   /** Property values and media files: left out (the default), sealed, or in the open. */
   content?: 'omitted' | 'sealed' | 'open'
-  withMembers?: boolean
-  withUsers?: boolean
-  /** Seals the content and the people; needed for either. */
+  /** Seals the content; needed when it travels sealed. */
   passphrase?: string
   /**
    * The private package the export is written as. The name defaults to one
@@ -438,7 +425,6 @@ export interface ContentExportResult {
   files: { path: string; bytes?: Uint8Array; text?: string }[]
   blobs: { carried: number; bytes: number; missing: string[]; notCarried: number }
   content: 'omitted' | 'sealed' | 'open'
-  people: { members: number; users: number }
 }
 
 /**
@@ -455,10 +441,7 @@ export async function contentExport(
   if (requested !== undefined && !isPackageName(requested))
     throw new CommandError(`"${requested}" is not a package name npm accepts.`)
   const content = input.content ?? 'omitted'
-  const withPeople = Boolean(input.withMembers || input.withUsers)
-  if (input.withMembers && config.members?.source)
-    throw new CommandError(membersNotHere(config.members.source))
-  if ((content === 'sealed' || withPeople) && !input.passphrase)
+  if (content === 'sealed' && !input.passphrase)
     throw new CommandError('An encrypted export needs a passphrase.')
   if (input.withBlobs && content === 'omitted')
     throw new CommandError('Media files are content: --with-media goes with --include-content.')
@@ -486,12 +469,6 @@ export async function contentExport(
     // the store's business, and `@crombolo/transfer` knows nothing about it.
     let carried = new Map<string, Uint8Array>()
     let missing: string[] = []
-    const people = withPeople
-      ? await exportPeople(db, {
-          members: input.withMembers ?? false,
-          users: input.withUsers ?? false,
-        })
-      : undefined
     if (input.withBlobs && blobKeys.length > 0) {
       const read = await readBlobs(await mediaStoreFor(config), blobKeys)
       carried = read.bytes
@@ -518,11 +495,7 @@ export async function contentExport(
         writeBundlePackage(
           writeBundle(set, carried, [], {
             content,
-            seal:
-              input.passphrase && (content === 'sealed' || people)
-                ? newSeal(input.passphrase)
-                : undefined,
-            people,
+            seal: input.passphrase && content === 'sealed' ? newSeal(input.passphrase) : undefined,
             bundleType: 'site',
           }),
           {
@@ -542,7 +515,6 @@ export async function contentExport(
         notCarried: input.withBlobs || content === 'omitted' ? 0 : blobKeys.length,
       },
       content,
-      people: { members: people?.members.length ?? 0, users: people?.users.length ?? 0 },
     }
   } finally {
     await db.close()

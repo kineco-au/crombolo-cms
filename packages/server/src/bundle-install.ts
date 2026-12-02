@@ -99,7 +99,7 @@ import {
   swappedSections,
   swapSections,
 } from './bundle-sections.ts'
-import { type CromboloConfig, groupsManaged, usersManaged, VERSION } from './config.ts'
+import { type CromboloConfig, VERSION } from './config.ts'
 import { dictionaryToUdt, importDictionaryUdt, writeDictionaryUdt } from './dictionary-transfer.ts'
 import { syncDomainsFile } from './domains.ts'
 import {
@@ -114,9 +114,7 @@ import { componentAliasesIn, syncSchemaDirectory } from './schema.ts'
 import { publishSchema } from './schema-store.ts'
 import { applySiteData, type SiteDataApplied } from './site-data.ts'
 import {
-  carriesAdministrator,
   NO_SCHEMA,
-  prunePeople,
   pruneSite,
   type ReplaceMode,
   recordPruned,
@@ -202,7 +200,7 @@ export function readBundle(
   target: string,
   siteDir: string,
   passphrase?: string,
-  options: { withoutPeople?: boolean; expects?: BundleType } = {},
+  options: { expects?: BundleType } = {},
 ): ResolvedBundle {
   const { directory, dependency } = locate(target, siteDir)
   const json = readPackageJson(join(directory, 'package.json'))
@@ -256,6 +254,12 @@ export function readBundle(
       'The bundle is incomplete or damaged; nothing was read from it.',
       problems,
     )
+  // Story 478: a site file or extension never carries people; one written before that does is
+  // refused, as nothing would apply them, and they move in their own files.
+  if (!peopleFile && loaded.set.manifest.people)
+    throw new CommandError(
+      `${target} carries members or users, which a site file no longer may. Export the site again, and move its people with \`crombolo members export\` and \`crombolo users export\`.`,
+    )
   // Opened only when given the passphrase: without one the set stays sealed,
   // and the check says what it needs rather than comparing what it cannot read.
   let opened: ReturnType<typeof openBundle> = {
@@ -264,10 +268,9 @@ export function readBundle(
     siteData: undefined,
     openBlob: (_key, bytes) => bytes,
   }
-  const peopleOnly = options.withoutPeople && loaded.set.manifest.content !== 'sealed'
-  if ((passphrase !== undefined && passphrase !== '') || peopleOnly)
+  if (passphrase !== undefined && passphrase !== '')
     try {
-      opened = openBundle(loaded, passphrase || undefined, options)
+      opened = openBundle(loaded, passphrase)
     } catch (error) {
       if (error instanceof WrongPassphraseError)
         throw new PassphraseError(
@@ -338,8 +341,6 @@ export interface TransferInput extends SectionOptions {
   by?: string
   /** Opens what the bundle sealed; used for this request only, never stored. */
   passphrase?: string
-  /** Leave the file's members, users and their groups out: this site's own are untouched. */
-  excludePeople?: boolean
   /**
    * Install the code the bundle carries here (story 241); left alone unless
    * asked, as story 192 had it. Only where runtime installs are on.
@@ -354,10 +355,10 @@ export interface TransferInput extends SectionOptions {
   /** Apply a site bundle older than one this site applied from the same signer (story 316). */
   allowDowngrade?: boolean
   /**
-   * Make the site the file's (story 105). `replace` recycles content and media
-   * the file lacks and keeps the site's people; `replace-all` deletes them, and
-   * the people the file lacks. Checked as one too, so pages in the recycle bin
-   * the file carries come back rather than being refused (story 476).
+   * Make the site the file's (story 105). `replace` recycles the content and media
+   * the file lacks; `replace-all` deletes them. Neither touches people (story 478).
+   * Checked as one too, so pages in the recycle bin the file carries come back rather
+   * than being refused (story 476).
    */
   replace?: ReplaceMode
 }
@@ -449,12 +450,6 @@ export async function transferOptions(
       allowMissingBlobs: input.allowMissingBlobs ?? pending?.allowMissingBlobs ?? false,
       hasBlob: async (key: string) => Boolean(await store.get(key)),
       backOfficePath: config.backOfficePath,
-      ...(input.excludePeople ? { excludePeople: true } : {}),
-      memberProviders: config.memberIdentityProviders.map((provider) => provider.oidc.id),
-      // Stories 404 and 405: what the directory alone writes is not taken from a bundle.
-      ...(usersManaged(config) ? { usersManaged: true } : {}),
-      ...(groupsManaged(config) ? { groupsManaged: true } : {}),
-      ...(config.members?.source ? { membersElsewhere: config.members.source } : {}),
       ...(input.replace ? { replace: true } : {}),
     },
     under,
@@ -545,7 +540,6 @@ export async function checkBundleContent(
 ): Promise<ContentCheckResult> {
   const bundle = readBundle(input.bundle, config.siteDir, input.passphrase, {
     expects: input.expects,
-    withoutPeople: input.excludePeople,
   })
   const provenance = await bundleProvenance(bundle, vouch)
   const signature = await signatureDecision(db, config, bundle, provenance, input)
@@ -729,7 +723,6 @@ async function installBundleContentAs(
 ): Promise<ContentImportResult> {
   const bundle = readBundle(input.bundle, config.siteDir, input.passphrase, {
     expects: input.expects,
-    withoutPeople: input.excludePeople,
   })
   const { set, blobs, carried } = bundle
   // Before the backup and the sections: nothing of a bundle that cannot be
@@ -800,14 +793,6 @@ async function installBundleContentAs(
       ])
     referencedPresent = true
   }
-  if (replace === 'replace-all' && input.excludePeople)
-    return refuse([
-      "--replace-all deletes the people the file lacks, so it cannot leave the file's people out; use --replace",
-    ])
-  if (replace === 'replace-all' && !carriesAdministrator(set.people))
-    return refuse([
-      'this file carries no back-office administrator, so replacing everything would leave nobody able to sign in; export it with --with-users, or use --replace',
-    ])
 
   // A replace takes the file's side of every difference, and replaces files.
   const replaced: ContentImportInput = replace
@@ -924,7 +909,6 @@ async function installBundleContentAs(
           // Story 383: replacing a site that holds pages is a change marked as replacing everything.
           const replacing = replace ? await new ChangeRepository(tx).holdsPages() : false
           const pruned = replace ? await pruneSite(tx, set, replace, config.nodeId) : []
-          if (replace === 'replace-all') await prunePeople(tx, set.people)
           if (staged?.next.schema) {
             const report = await syncSchemaDirectory(
               tx,

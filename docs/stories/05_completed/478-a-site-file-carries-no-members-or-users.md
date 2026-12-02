@@ -109,23 +109,52 @@ needs to carry anyone.
 
 ## Acceptance criteria
 
-- [ ] `site export` has no flag that writes people, and no file it writes holds any.
-- [ ] No import, apply or replace, in any mode, adds, changes or removes a member, a user or
+- [x] `site export` has no flag that writes people, and no file it writes holds any.
+- [x] No import, apply or replace, in any mode, adds, changes or removes a member, a user or
       a group of either, from a file written now or before.
-- [ ] A file written before this change that carries people is refused by every import,
+- [x] A file written before this change that carries people is refused by every import,
       apply and replace, before anything is written, saying how to move people now; one
       that carries none is applied as before.
-- [ ] `pull` has no `--full` and carries no people; by default it brings content as it is,
+- [x] `pull` has no `--full` and carries no people; by default it brings content as it is,
       sealed, and `--anonymised` anonymises it; both need only Pull; an older client's
       `full: false` still gets the anonymised copy.
-- [ ] The full-pull permission is gone from the code, the back office's words, CI trust rules
+- [x] The full-pull permission is gone from the code, the back office's words, CI trust rules
       and discovery.
-- [ ] `--replace-all` works from a file with no administrator and leaves this site's people
+- [x] `--replace-all` works from a file with no administrator and leaves this site's people
       as they were.
-- [ ] The flags, findings and refusals listed above are gone from the commands, the host
+- [x] The flags, findings and refusals listed above are gone from the commands, the host
       functions and the docs.
-- [ ] A page's visibility rule still arrives, and a group this site lacks is still said.
-- [ ] The release notes call it a breaking change and say how members and users move now (stories 477 and 479).
-- [ ] `content-transfer.md`, `bundles.md`, `remote-protocol.md` and the CLI reference are
+- [x] A page's visibility rule still arrives, and a group this site lacks is still said.
+- [x] The release notes call it a breaking change and say how members and users move now (stories 477 and 479).
+- [x] `content-transfer.md`, `bundles.md`, `remote-protocol.md` and the CLI reference are
       updated.
-- [ ] Tests on both dialects.
+- [x] Tests on both dialects.
+
+## Built
+
+- **Writing:** `exportSite` (`site-file.ts`), the subtree export (`contentExport`) and
+  `site export` lose `withMembers`/`withUsers`; `planBundle` (`write.ts`) refuses people
+  unless the bundle is a members or users file; `BUNDLE_FORMAT_VERSION` is 9.
+- **Reading:** `readBundle` refuses a site package or extension whose manifest carries people,
+  naming `members export` and `users export`; `checkBundle` lost its people planning and the
+  `excludePeople`, `memberProviders`, `usersManaged`, `groupsManaged`, `membersElsewhere` and
+  `adoptUsers` options; `importBundle` applies no people and its result has no `people`.
+- **Replace:** `prunePeople`, `carriesAdministrator` and the summary's people counts are gone
+  (`site-replace.ts`, `bundle-install.ts`); `start --bundle` adopts no administrator.
+- **Pull:** `pullWork` exports with `anonymise: options.anonymised`, never people;
+  `startPull` reads `anonymised`, or a legacy `full: false` as anonymised, under Pull alone.
+  `crombolo pull`'s `--full` became `--anonymised` (`site-copy.ts`), and the CLI sends both
+  `anonymised` and `full` so an older remote gives the same copy.
+- **Permission:** `RemotePermissions.PullFull`, its words, the back office's permission entry
+  and wording, `trust.ts`'s `pull-full`, discovery's `may.pullFull` and the conformance check
+  of it are gone.
+- **CLI:** `--exclude-people` and its plumbing (`flags.ts`, `prompt.ts`, `site import`,
+  `site apply`) are gone.
+- **Tests:** `people-exclude.test.ts` removed; `member-links` and `people-transfer` apply
+  members files through `tests/support/people-file.ts`; the managed-elsewhere tests refuse
+  the people files instead; `site-file` checks a new file carries no people and an older one
+  that does is refused; `site-replace`'s `--replace-all` needs no administrator and leaves
+  members; the remote pull tests cover both copies under Pull and the legacy `full: false`.
+- **Docs:** `content-transfer.md` ("People" rewritten as the rules for the people files, the
+  replace table, site data), `configuration.md`, `operations.md`, `remote-protocol.md`
+  ("Pulling", the permission table), the CLI reference; release notes for 0.91.0, breaking.

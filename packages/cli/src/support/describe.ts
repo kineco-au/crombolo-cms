@@ -283,17 +283,11 @@ export function printFindings(
 export const describeJob = (job: Job): string =>
   `  ${job.kind.padEnd(5)} ${job.state}${job.stage ? `, ${job.stage}` : ''}${job.progress != null ? ` (${job.progress}%)` : ''}`
 
-export function describeContentMode(
-  io: Io,
-  content: 'omitted' | 'sealed' | 'open',
-  people?: { members: number; users: number },
-): void {
+export function describeContentMode(io: Io, content: 'omitted' | 'sealed' | 'open'): void {
   if (content === 'omitted')
     io.say(
       '  content  not included: pages are placed and named, and no value is written. Pass --include-content to bring the values and media files',
     )
   else if (content === 'sealed') io.say('  content  encrypted: importing needs the passphrase')
   else io.say('  content  unencrypted')
-  if (people && people.members + people.users > 0)
-    io.say(`  people   ${people.members} member(s), ${people.users} user(s), encrypted`)
 }

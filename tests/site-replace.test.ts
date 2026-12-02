@@ -45,8 +45,6 @@ import { loadBundle, revertRun } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 
-const PASSPHRASE = 'a passphrase long enough to use'
-
 const open: Harness[] = []
 const dirs: string[] = []
 afterEach(async () => {
@@ -321,23 +319,9 @@ describe(`replacing a site (${dialectUnderTest})`, () => {
   }, 30_000)
 
   // Four sites booted in one test: past CI's 5s default on a busy runner.
-  test('--replace-all needs an administrator in the file, then deletes what it lacks', async () => {
-    const a = await site({ types: ['page'], css: 'site.css', pages: ['Home'] })
-    const withoutUsers = await exportAndClose(a.h)
-    const b = await site({ types: ['page'], css: 'site.css', pages: ['Old news'] })
-    const refused = await contentImport(b.config, {
-      bundle: withoutUsers,
-      replace: 'replace-all',
-      backupTaken: true,
-    })
-    expect(refused.runId).toBeUndefined()
-    expect(refused.problems.join(' ')).toContain('no back-office administrator')
-    expect(await live(b.config, b.h.server.db)).toEqual(['Old news'])
-    await b.h.db.close()
-    open.splice(open.indexOf(b.h), 1)
-
+  test('--replace-all deletes what the file lacks, and leaves this site’s people (story 478)', async () => {
     const c = await site({ types: ['page'], css: 'site.css', pages: ['Home'] })
-    const withUsers = await exportAndClose(c.h, { withUsers: true, passphrase: PASSPHRASE })
+    const file = await exportAndClose(c.h)
     const d = await site({ types: ['page'], css: 'site.css', pages: ['Old news'] })
     const member = await d.h.post(`${V1}/member`, {
       memberType: { id: (await import('@crombolo/data')).SYSTEM_MEMBER_TYPE.key },
@@ -350,10 +334,10 @@ describe(`replacing a site (${dialectUnderTest})`, () => {
       variants: [{ culture: null, segment: null, name: 'Old' }],
     })
     expect(member.status).toBe(201)
+    // No administrator in the file, and none needed: a replace never touches people.
     const result = await contentImport(d.config, {
-      bundle: withUsers,
+      bundle: file,
       replace: 'replace-all',
-      passphrase: PASSPHRASE,
       backupTaken: true,
     })
     expect(result.problems).toEqual([])
@@ -365,7 +349,7 @@ describe(`replacing a site (${dialectUnderTest})`, () => {
       [db.dialect.boolValue(true), ObjectTypes.Document],
     )
     expect(anyTrashed).toEqual([])
-    expect(await new MemberRepository(db).byUsername('old')).toBeUndefined()
+    expect(await new MemberRepository(db).byUsername('old')).toBeDefined()
   }, 30_000)
 
   test('refuses what is not a whole site, and a file without its media unless told', async () => {

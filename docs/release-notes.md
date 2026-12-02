@@ -6,6 +6,28 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.91.0 — 2026-12-02
+
+### Breaking
+
+- **A site file carries no members or users** (story 478). `site export` loses
+  `--with-members` and `--with-users`; site imports, `site apply`, `--replace` and
+  `--replace-all` never add, change or remove a member, a user or a group of either, and
+  `--exclude-people` goes. `--replace-all` no longer needs the file to carry an
+  administrator. A site file or extension written before this release that carries people is
+  **refused**, saying to export the site again; one without people is read as before. The
+  format moves to version 9. Members and users move in their own files instead (stories 477,
+  479, below). `start --bundle` no longer has a file's user take over the seeded
+  administrator.
+- **A pull brings content as it is** (story 478). It is always sealed, so by default a pull's
+  content, dictionary and site data are what the site holds; `--anonymised` asks for the
+  anonymised copy a plain pull gave before. `--full` goes, and a pull never carries members
+  or users. Either kind of pull needs only the Pull permission. An older client that sends
+  `full: false` still gets the anonymised copy.
+- **The full-pull permission is retired** (story 478): nothing is left for it to guard.
+  A members file is exported over the remote under Pull, a users file by an administrator.
+  A group still naming the permission holds a verb that grants nothing.
+
 ### Licence
 
 - **Crombolo is now under the Apache License 2.0** (story 480), in place of MIT, for its
@@ -38,6 +60,24 @@ point at `docs/stories/`.
 - **An import never takes a password away** (story 477): a back-office user a site file
   carried without a password had theirs cleared on import; a person here now keeps theirs
   whenever the file has none.
+
+### Upgrade notes
+
+- **Re-export any site file you keep that carries people:** such files are refused from
+  this release. Export the site again, then move its people with `crombolo members export` /
+  `members import` and `crombolo users export` / `users import`.
+- **Scripts that pass `--with-members`, `--with-users`, `--exclude-people` or `pull --full`**
+  stop working: drop the people flags, and use `pull` (content as it is) or
+  `pull --anonymised`.
+- **Who may pull now reads real content:** a group holding Pull can pull a copy as the site
+  has it, personal data in content included, where before it got an anonymised one. Review
+  who holds Pull.
+- Administrators hold the new *Import members* permission already; give it to any other
+  group that should import members over the remote protocol.
+
+### Migrations
+
+- None.
 
 ## v0.90.0 — 2026-12-02
 

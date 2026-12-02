@@ -25,7 +25,7 @@ import {
   createMembersClient,
   createMembersSource,
   createRemoteSiteMembers,
-  exportSite,
+  exportMembers,
   loadConfig,
   MEMBERS_PROBE_MS,
   MEMBERS_TIMEOUT_MS,
@@ -640,9 +640,8 @@ describe(`members held by another site (${dialectUnderTest})`, () => {
       ).status,
     ).toBe(404)
     await expect(
-      exportSite(content.server.db, content.server.config, {
+      exportMembers(content.server.db, content.server.config, {
         out: join(process.cwd(), 'output', 'never.tgz'),
-        withMembers: true,
         passphrase: 'a-passphrase-long-enough',
       }),
     ).rejects.toThrow(`This site holds no members: they are kept at ${source}.`)

@@ -116,9 +116,7 @@ export default class SiteApply extends BaseCommand {
   ) {
     const input = {
       ...transferInput(bundle, flags),
-      passphrase: await passphraseToOpen(bundle, config, {
-        withoutPeople: flags['exclude-people'],
-      }),
+      passphrase: await passphraseToOpen(bundle, config),
     }
     const vouch = flags.local ? ({ vouchedBy: 'site' } as const) : undefined
     if (flags['dry-run']) {

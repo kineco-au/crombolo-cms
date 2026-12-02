@@ -277,7 +277,7 @@ export async function runConformance(options: ConformanceOptions): Promise<Confo
     const env = list.find((e) => e.id === state.environment)
     assert(env, `"${state.environment}" is not listed`)
     const may = env?.may as Json | undefined
-    for (const field of ['pull', 'pullFull', 'push'])
+    for (const field of ['pull', 'push'])
       assert(typeof may?.[field] === 'boolean', `may.${field} is missing`)
     state.may = may
   })

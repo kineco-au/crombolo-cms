@@ -514,9 +514,8 @@ or `CROMBOLO_USERS_MANAGED_BY` (client ids, separated by commas) and
   sign-in token in `Authorization`; without the setting, an administrator. A login
   linked to someone else is refused (409). So the directory creates the user, sets its
   groups, links its login, and the person signs in.
-- **A bundle carrying users is refused** (`users-managed`, at its check): a site import
-  or bundle apply with users writes no user here. `--exclude-people` leaves its people
-  out; a bundle carrying members and no users applies as before.
+- **Users do not move in a file:** `users export` and `users import` refuse (story 479), and a
+  site file never carries people (story 478).
 - **The Users section** offers no way to add, invite, remove, disable, enable or unlock
   a person or to change their groups, and saves only API users. With `managedAt` set,
   each person's actions include "Open where this person is managed", the address with
@@ -550,8 +549,8 @@ read at boot. Either setting may be on without the other.
   it arrives. A start node naming it is held by key: until the item arrives the group has
   no start in that tree, so its people see none of it; when it does, it applies.
   `<plugin>/api/users-managed?group=<key>` lists the trees still waiting.
-- **A bundle carrying a group's definition is refused** at its check (`groups-managed`),
-  as a change carrying one is; `--exclude-people` leaves its people out.
+- **A users file is refused** (story 479), as a change carrying a group's definition is; a
+  site file never carries people (story 478).
 
 ## Members managed from outside the site
 
@@ -625,9 +624,9 @@ no path, or a source with no client, refuses to boot, saying which.
   carries them; the back office first warns how many pages' rules name it
   (`<backoffice>/crombolo/api/member-groups/{key}/rules`).
 - **This site holds no members or member groups.** Member sign-in, registration, reset,
-  external sign-in and the Delivery API's member routes answer 404; `site export
-  --with-members` is refused with a sentence; a bundle carrying members or member groups is refused at its check
-  (`members-elsewhere`). Member types stay schema, made here and moved with the rest.
+  external sign-in and the Delivery API's member routes answer 404; `members export` and
+  `members import` are refused with a sentence naming that site (story 477). Member types stay
+  schema, made here and moved with the rest.
 - **The command line and the remote protocol** (story 448) work on the serving site's
   members too, a `crombolo members …` run on this site's database with no server included:
   see docs/operations.md, "Members held by another site". The sign-ins panel reads the

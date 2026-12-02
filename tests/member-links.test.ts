@@ -15,7 +15,6 @@ import {
   type ContentSet,
   exportBundle,
   exportPeople,
-  importBundle,
   loadBundle,
   newSeal,
   openBundle,
@@ -24,6 +23,7 @@ import {
 } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
+import { applyPeopleFile } from './support/people-file.ts'
 
 const PASS = 'members on the move'
 const CHEAP = { n: 2 ** 10, r: 8, p: 1 }
@@ -107,7 +107,11 @@ async function sealed(source: Harness, edit?: (people: BundlePeople) => void): P
   })
   const dir = mkdtempSync(join(process.cwd(), 'output', 'member-links-bundle-'))
   dirs.push(dir)
-  const payload = writeBundle(set, undefined, [], { seal: newSeal(PASS, CHEAP), people })
+  const payload = writeBundle(set, undefined, [], {
+    seal: newSeal(PASS, CHEAP),
+    people,
+    bundleType: 'members',
+  })
   for (const file of writeBundlePackage(payload, {
     name: 'members',
     version: '1.0.0',
@@ -115,7 +119,7 @@ async function sealed(source: Harness, edit?: (people: BundlePeople) => void): P
     label: 'Members',
     private: true,
     peerRange: '*',
-    bundleType: 'site',
+    bundleType: 'members',
   })) {
     mkdirSync(join(dir, file.path, '..'), { recursive: true })
     writeFileSync(join(dir, file.path), file.bytes ?? (file.text as string))
@@ -148,17 +152,14 @@ describe(`members' links between sites (${dialectUnderTest})`, () => {
     ])
 
     const destination = await server()
-    const first = await importBundle(destination.server.db, set, {
-      nodeId: 'test',
-      memberProviders: ['b2c'],
-    })
+    const first = await applyPeopleFile(destination.server.db, set, { memberProviders: ['b2c'] })
     expect(first.check.findings.map((f) => f.message)).toContain('1 sign-in link(s) arrive')
     expect(await linksOf(destination, ada)).toEqual([[B2C, 'ada-oid']])
     // Who the provider's id names is a member here, not anyone with the same e-mail.
     expect(
       (await new ExternalLoginRepository(destination.server.db).find(B2C, 'ada-oid'))?.ownerKey,
     ).toBe(ada)
-    await importBundle(destination.server.db, set, { nodeId: 'test', memberProviders: ['b2c'] })
+    await applyPeopleFile(destination.server.db, set, { memberProviders: ['b2c'] })
     expect(await linksOf(destination, ada)).toEqual([[B2C, 'ada-oid']])
     expect(await linkAudits(destination)).toEqual([['Link', 'Signs in through b2c, by an import']])
   })
@@ -172,10 +173,7 @@ describe(`members' links between sites (${dialectUnderTest})`, () => {
     const destination = await server()
     const grace = await member(destination, 'grace')
     await new ExternalLoginRepository(destination.server.db).link(grace, B2C, 'shared-oid')
-    const result = await importBundle(destination.server.db, set, {
-      nodeId: 'test',
-      memberProviders: ['b2c'],
-    })
+    const result = await applyPeopleFile(destination.server.db, set, { memberProviders: ['b2c'] })
     expect(result.people.map((p) => [p.kind, p.action])).toEqual([['member', 'create']])
     expect(result.check.findings.map((f) => f.message)).toContain(
       `the b2c sign-in of member ${ada} is linked to member ${grace} here, so it is left out`,
@@ -190,10 +188,7 @@ describe(`members' links between sites (${dialectUnderTest})`, () => {
     await new ExternalLoginRepository(source.server.db).link(ada, B2C, 'ada-oid')
     const set = await sealed(source)
     const destination = await server()
-    const result = await importBundle(destination.server.db, set, {
-      nodeId: 'test',
-      memberProviders: [],
-    })
+    const result = await applyPeopleFile(destination.server.db, set, { memberProviders: [] })
     expect(result.check.findings.map((f) => f.message)).toContain(
       '1 sign-in link(s) to "b2c", which this site does not declare: kept, and used once it does',
     )
@@ -209,11 +204,11 @@ describe(`members' links between sites (${dialectUnderTest})`, () => {
       for (const m of people.members) delete m.externalLogins
     })
     const destination = await server()
-    await importBundle(destination.server.db, set, { nodeId: 'test' })
+    await applyPeopleFile(destination.server.db, set)
     await new ExternalLoginRepository(destination.server.db).link(ada, GOOGLE, 'ada-google')
 
     // A file from before links carries none: nothing is taken away.
-    await importBundle(destination.server.db, before, { nodeId: 'test' })
+    await applyPeopleFile(destination.server.db, before)
     expect(await linksOf(destination, ada)).toEqual(
       [
         [B2C, 'ada-oid'],
@@ -222,7 +217,7 @@ describe(`members' links between sites (${dialectUnderTest})`, () => {
     )
 
     // One that carries them leaves the member with exactly those.
-    await importBundle(destination.server.db, set, { nodeId: 'test' })
+    await applyPeopleFile(destination.server.db, set)
     expect(await linksOf(destination, ada)).toEqual([[B2C, 'ada-oid']])
     expect(await linkAudits(destination)).toContainEqual([
       'Unlink',

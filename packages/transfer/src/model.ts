@@ -25,11 +25,13 @@ import type { SiteDataBlock, SiteDataTable } from './site-data.ts'
  * 7: the site's `public/` folder, listed in `public.json` (story 284).
  * 8: `bundleType` says whether it is a site package or an extension, and the
  * hash covers `bundle.json` and the package's identity too (story 306).
+ * 9: only a members or users file carries `people/` (stories 477-479); a site
+ * package or extension of 8 that carries people is refused, one without is read.
  *
  * An older version is refused rather than read (no older layout is kept up),
  * with a message saying to rebuild it.
  */
-export const BUNDLE_FORMAT_VERSION = 8
+export const BUNDLE_FORMAT_VERSION = 9
 
 /** The oldest version this reader reads: the first that says what kind of bundle it is. */
 export const OLDEST_BUNDLE_FORMAT_VERSION = 8

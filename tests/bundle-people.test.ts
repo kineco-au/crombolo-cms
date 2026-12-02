@@ -133,7 +133,9 @@ function write(set: ContentSet, options: WriteOptions, blobs = new Map<string, U
   return dir
 }
 
-const written = () => write(emptySet, { seal: newSeal(PASS, CHEAP), people: PEOPLE })
+// Story 478: only a members or users file carries people.
+const written = () =>
+  write(emptySet, { seal: newSeal(PASS, CHEAP), people: PEOPLE, bundleType: 'members' })
 
 /** Every file of a bundle directory, as one string. */
 const everything = (dir: string): string =>
@@ -142,12 +144,12 @@ const everything = (dir: string): string =>
     .join('\n')
 
 describe('a bundle with people', () => {
-  test('is format 3, counts its people, and names nobody in the clear', () => {
+  test('is a members file, counts its people, and names nobody in the clear', () => {
     const dir = written()
     const manifest = readFileSync(join(dir, MANIFEST_FILE), 'utf8')
     expect(JSON.parse(manifest)).toMatchObject({
       formatVersion: BUNDLE_FORMAT_VERSION,
-      bundleType: 'site',
+      bundleType: 'members',
       people: { counts: { members: 1, memberGroups: 1, users: 0, userGroups: 0 } },
     })
     // As a word: a hex hash in the manifest may hold the letters by chance.
@@ -181,8 +183,13 @@ describe('a bundle with people', () => {
     ).toContain('integrity')
   })
 
-  test('people need a seal: writing them without one is refused', () => {
-    expect(() => writeBundle(emptySet, undefined, [], { people: PEOPLE })).toThrow('passphrase')
+  test('people need a seal, and a members or users file: writing them otherwise is refused', () => {
+    expect(() =>
+      writeBundle(emptySet, undefined, [], { people: PEOPLE, bundleType: 'members' }),
+    ).toThrow('passphrase')
+    expect(() =>
+      writeBundle(emptySet, undefined, [], { seal: newSeal(PASS, CHEAP), people: PEOPLE }),
+    ).toThrow('Only a members or users file carries people')
   })
 
   test('a bundle without people has no people block', () => {
@@ -296,7 +303,7 @@ describe('a package for anyone to install', () => {
         }),
         info,
       ),
-    ).toThrow('members or users')
+    ).toThrow('Only a members or users file carries people')
     // A private one, an environment's export, may carry either.
     expect(() =>
       writeBundlePackage(

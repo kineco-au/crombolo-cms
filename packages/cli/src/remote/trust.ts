@@ -17,7 +17,6 @@ export interface TrustRuleView {
 /** The verbs as the CLI names them, and the remote's own. */
 export const MAY: Record<string, string> = {
   pull: 'Crombolo.Remote.Pull',
-  'pull-full': 'Crombolo.Remote.PullFull',
   push: 'Crombolo.Remote.Push',
   'push-protected': 'Crombolo.Remote.PushProtected',
   'apply-structure': 'Crombolo.Remote.ApplyStructure',

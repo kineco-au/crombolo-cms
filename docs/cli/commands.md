@@ -118,7 +118,7 @@ crombolo agents unlink <profile>
 Boot the site in the current directory. Each run acts again.
 
 ```
-crombolo start [--keep-admin] [--bundle <bundle>] [--from <from>] [--postgres] [--name <name>] [--no-install] [--allow-missing-media] [--label <label>] [--backup-taken] [--under <under>] [--resolve <resolve>] [--resolve-all <resolve-all>] [--allow-missing-blobs] [--publish] [--no-schema] [--no-files] [--replace-files] [--exclude-people] [--allow-downgrade]
+crombolo start [--keep-admin] [--bundle <bundle>] [--from <from>] [--postgres] [--name <name>] [--no-install] [--allow-missing-media] [--label <label>] [--backup-taken] [--under <under>] [--resolve <resolve>] [--resolve-all <resolve-all>] [--allow-missing-blobs] [--publish] [--no-schema] [--no-files] [--replace-files] [--allow-downgrade]
 ```
 
 | Argument | Type | What it is |
@@ -140,7 +140,6 @@ crombolo start [--keep-admin] [--bundle <bundle>] [--from <from>] [--postgres] [
 | `--no-schema` | boolean | Decline the schema the bundle carries. |
 | `--no-files` | boolean | Decline the views, styles and scripts it carries. |
 | `--replace-files` | boolean | Allow replacing files this site has; the originals are kept for a revert. |
-| `--exclude-people` | boolean | Leave out the members and users it carries; this site's own are untouched. |
 | `--allow-downgrade` | boolean | Apply a site bundle older than one this site applied from the same signer: a deliberate rollback, recorded in the audit log. |
 
 **Output:** stream.
@@ -3961,7 +3960,7 @@ Move a site as a site package, install extensions, name the sites you reach with
 Apply a site package here or to another site: checked, backed up, one transaction. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo site apply [<bundle>] [--under <under>] [--resolve <resolve>] [--resolve-all <resolve-all>] [--allow-missing-blobs] [--publish] [--no-schema] [--no-files] [--replace-files] [--exclude-people] [--allow-downgrade] [--label <label>] [--backup-taken] [--dry-run] [--save] [--profile <profile>] [--env <env>] [--structure]
+crombolo site apply [<bundle>] [--under <under>] [--resolve <resolve>] [--resolve-all <resolve-all>] [--allow-missing-blobs] [--publish] [--no-schema] [--no-files] [--replace-files] [--allow-downgrade] [--label <label>] [--backup-taken] [--dry-run] [--save] [--profile <profile>] [--env <env>] [--structure]
 ```
 
 | Argument | Type | What it is |
@@ -3975,7 +3974,6 @@ crombolo site apply [<bundle>] [--under <under>] [--resolve <resolve>] [--resolv
 | `--no-schema` | boolean | Decline the schema the bundle carries. |
 | `--no-files` | boolean | Decline the views, styles and scripts it carries. |
 | `--replace-files` | boolean | Allow replacing files this site has; the originals are kept for a revert. |
-| `--exclude-people` | boolean | Leave out the members and users it carries; this site's own are untouched. |
 | `--allow-downgrade` | boolean | Apply a site bundle older than one this site applied from the same signer: a deliberate rollback, recorded in the audit log. |
 | `--label` | string | A label for the run. |
 | `--backup-taken` | boolean | A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP. |
@@ -4048,7 +4046,7 @@ crombolo site build [<dir>] [--template <template>] [--out <out>] [--check] [--p
 What applying a site package would do, here or on another site, changing nothing. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo site check [<bundle>] [--under <under>] [--resolve <resolve>] [--resolve-all <resolve-all>] [--allow-missing-blobs] [--publish] [--no-schema] [--no-files] [--replace-files] [--exclude-people] [--allow-downgrade] [--label <label>] [--backup-taken] [--dry-run] [--save] [--profile <profile>] [--env <env>] [--structure]
+crombolo site check [<bundle>] [--under <under>] [--resolve <resolve>] [--resolve-all <resolve-all>] [--allow-missing-blobs] [--publish] [--no-schema] [--no-files] [--replace-files] [--allow-downgrade] [--label <label>] [--backup-taken] [--dry-run] [--save] [--profile <profile>] [--env <env>] [--structure]
 ```
 
 | Argument | Type | What it is |
@@ -4062,7 +4060,6 @@ crombolo site check [<bundle>] [--under <under>] [--resolve <resolve>] [--resolv
 | `--no-schema` | boolean | Decline the schema the bundle carries. |
 | `--no-files` | boolean | Decline the views, styles and scripts it carries. |
 | `--replace-files` | boolean | Allow replacing files this site has; the originals are kept for a revert. |
-| `--exclude-people` | boolean | Leave out the members and users it carries; this site's own are untouched. |
 | `--allow-downgrade` | boolean | Apply a site bundle older than one this site applied from the same signer: a deliberate rollback, recorded in the audit log. |
 | `--label` | string | A label for the run. |
 | `--backup-taken` | boolean | A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP. |
@@ -4146,7 +4143,7 @@ crombolo site deploy [<dir>] [--profile <profile>] [--env <env>] [--publish] [--
 Write the site as a site package, to move it to another machine or host, or a subtree of it. Each run acts again.
 
 ```
-crombolo site export [--out <out>] [--subtree <subtree>] [--only] [--with-blueprints] [--with-media] [--drafts] [--with-members] [--with-users] [--with-site-data] [--anonymise] [--name <name>] [--package-version <package-version>] [--include-content] [--allow-content-unencrypted]
+crombolo site export [--out <out>] [--subtree <subtree>] [--only] [--with-blueprints] [--with-media] [--drafts] [--with-site-data] [--anonymise] [--name <name>] [--package-version <package-version>] [--include-content] [--allow-content-unencrypted]
 ```
 
 | Argument | Type | What it is |
@@ -4157,8 +4154,6 @@ crombolo site export [--out <out>] [--subtree <subtree>] [--only] [--with-bluepr
 | `--with-blueprints` | boolean | With --subtree: the blueprints of its types. |
 | `--with-media` | boolean | The media files too; left out unless asked. |
 | `--drafts` | boolean | Drafts too. |
-| `--with-members` | boolean | Members, encrypted. |
-| `--with-users` | boolean | Back-office users, encrypted. |
 | `--with-site-data` | boolean | The site's and its extensions' own data, encrypted. |
 | `--anonymise` | boolean | Replace every personal value as it writes. |
 | `--name` | string | The package's npm name. |
@@ -4173,7 +4168,6 @@ crombolo site export [--out <out>] [--subtree <subtree>] [--only] [--with-bluepr
 - `counts` (object)
 - `sections` (object)
 - `media` (object)
-- `people` (object)
 - `anonymised` (integer)
 - `siteData` (object)
 - `bundleId` (string)
@@ -4188,17 +4182,16 @@ crombolo site export [--out <out>] [--subtree <subtree>] [--only] [--with-bluepr
 Replace this site with a whole-site package; says what first. Each run acts again.
 
 ```
-crombolo site import <file> [--replace] [--replace-all] [--yes] [--allow-missing-media] [--exclude-people] [--backup-taken]
+crombolo site import <file> [--replace] [--replace-all] [--yes] [--allow-missing-media] [--backup-taken]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `file` | string | A whole-site file (crombolo site export). Required. |
-| `--replace` | boolean | Replace this site: what it loses is recycled, people kept. |
-| `--replace-all` | boolean | Make it exactly the file: what it loses is deleted, people too. |
+| `--replace` | boolean | Replace this site: what it loses is recycled. |
+| `--replace-all` | boolean | Make it exactly the file: what it loses is deleted. |
 | `--yes` | boolean | With --replace-all: don't ask. |
 | `--allow-missing-media` | boolean | Import media items whose files the file does not carry. |
-| `--exclude-people` | boolean | Leave out the members and users it carries; this site's own are untouched. |
 | `--backup-taken` | boolean | A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP. |
 
 **Output** (single, with `-o json`):
@@ -4572,7 +4565,7 @@ crombolo remote trust add [--profile <profile>] --name <name> --provider <provid
 | `--branch` | string | The branch the job must run on. |
 | `--tag` | string | The tag the job must run on. |
 | `--environment` | string | The CI environment the job must run in. |
-| `--may` | string[] | What it may do; repeat for each. One of `pull`, `pull-full`, `push`, `push-protected`, `apply-structure`, `install-code`, `import-members`. Required. |
+| `--may` | string[] | What it may do; repeat for each. One of `pull`, `push`, `push-protected`, `apply-structure`, `install-code`, `import-members`. Required. |
 
 **Output** (single, with `-o json`):
 
@@ -4672,7 +4665,7 @@ crombolo remote trust remove <rule> [--profile <profile>]
 A copy of another site: started here, or replacing this site or any named by --to. Each run acts again.
 
 ```
-crombolo pull [--from <from>] [--to <to>] [--from-env <from-env>] [--to-env <to-env>] [--env <env>] [--full] [--yes] [--no-media] [--media-info-only] [--lazy-media] [--force] [--auto-approve] [--dry-run] [--timeout <timeout>] [--no-browser] [--backup-taken] [--agents]
+crombolo pull [--from <from>] [--to <to>] [--from-env <from-env>] [--to-env <to-env>] [--env <env>] [--anonymised] [--yes] [--no-media] [--media-info-only] [--lazy-media] [--force] [--auto-approve] [--dry-run] [--timeout <timeout>] [--no-browser] [--backup-taken] [--agents]
 ```
 
 | Argument | Type | What it is |
@@ -4682,7 +4675,7 @@ crombolo pull [--from <from>] [--to <to>] [--from-env <from-env>] [--to-env <to-
 | `--from-env` | string | The hosted --from site's environment. |
 | `--to-env` | string | The hosted --to site's environment. |
 | `--env` | string | The environment of the one hosted site, when only one is. |
-| `--full` | boolean | From a hosted site: a full copy, people included, which needs the permission for it. |
+| `--anonymised` | boolean | From a hosted site: its content anonymised, rather than as it is. |
 | `--yes` | boolean | Replace a site folder without asking. |
 | `--no-media` | boolean | From a hosted site: leave the media files out. |
 | `--media-info-only` | boolean | Media files one at a time, only what the receiving side lacks. |
@@ -4719,7 +4712,7 @@ crombolo pull [--from <from>] [--to <to>] [--from-env <from-env>] [--to-env <to-
 Replace another site with this one, or with any site named by --from. Each run acts again.
 
 ```
-crombolo push [--from <from>] [--to <to>] [--from-env <from-env>] [--to-env <to-env>] [--env <env>] [--full] [--yes] [--no-media] [--media-info-only] [--lazy-media] [--force] [--auto-approve] [--dry-run] [--timeout <timeout>] [--no-browser] [--backup-taken]
+crombolo push [--from <from>] [--to <to>] [--from-env <from-env>] [--to-env <to-env>] [--env <env>] [--anonymised] [--yes] [--no-media] [--media-info-only] [--lazy-media] [--force] [--auto-approve] [--dry-run] [--timeout <timeout>] [--no-browser] [--backup-taken]
 ```
 
 | Argument | Type | What it is |
@@ -4729,7 +4722,7 @@ crombolo push [--from <from>] [--to <to>] [--from-env <from-env>] [--to-env <to-
 | `--from-env` | string | The hosted --from site's environment. |
 | `--to-env` | string | The hosted --to site's environment. |
 | `--env` | string | The environment of the one hosted site, when only one is. |
-| `--full` | boolean | From a hosted site: a full copy, people included, which needs the permission for it. |
+| `--anonymised` | boolean | From a hosted site: its content anonymised, rather than as it is. |
 | `--yes` | boolean | Replace a site folder without asking. |
 | `--no-media` | boolean | From a hosted site: leave the media files out. |
 | `--media-info-only` | boolean | Media files one at a time, only what the receiving side lacks. |

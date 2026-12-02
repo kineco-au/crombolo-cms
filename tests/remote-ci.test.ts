@@ -255,7 +255,7 @@ describe('signing in from CI', () => {
       permissions: ['Crombolo.Remote.Pull'],
     })
     const [env] = await (await as(token, 'environments')).json()
-    expect(env.may).toMatchObject({ pull: true, pullFull: false, push: false })
+    expect(env.may).toMatchObject({ pull: true, push: false })
     // Only the remote's routes take it: the back office's API does not.
     expect((await as(token, '../../management/api/v1/user/current')).status).toBe(401)
     const outside = await h.server.fetch(

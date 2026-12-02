@@ -290,7 +290,7 @@ may do:
 ```json
 [{ "id": "production", "name": "production", "protected": true,
    "access": "all",
-   "may": { "pull": true, "pullFull": false, "push": true, "apply": true,
+   "may": { "pull": true, "push": true, "apply": true,
             "applyStructure": true, "audit": false, "backgroundJobs": true,
             "extensionActivity": true, "mediaLibrary": true,
             "contentShow": true } }]
@@ -339,16 +339,17 @@ stays running forever.
 `POST <api>/environments/{id}/pulls`:
 
 ```json
-{ "passphrase": "at least twelve characters", "full": false, "media": "included" }
+{ "passphrase": "at least twelve characters", "anonymised": false, "media": "included" }
 ```
 
 - **`passphrase`** (required, 12+ characters) seals the file.
   - Metadata stays readable: structure, names, schema, files.
   - Content data is sealed: property values, media files, and any people.
-- **`full`:** with `false` (the default) people are anonymised. Members become
-  placeholders, back-office users are left out, and every email address is
-  replaced. `true` carries members and users and needs the full-pull
-  permission.
+- **`anonymised`:** with `false` (the default) the content, dictionary and site data are as
+  the site holds them; `true` anonymises them, every e-mail address replaced and site data
+  only as its owners' rules allow. Either needs only `Crombolo.Remote.Pull`. A pull never
+  carries members or users (story 478): the `members-file` and `users-file` routes take them.
+  An older client sends `full`; its `false` meant the anonymised copy, and still does.
 - **`media`** is one of:
   - `included` (the default): the media files are in the file;
   - `omitted`: they aren't;
@@ -1058,8 +1059,8 @@ stops the site starting, naming `CROMBOLO_REMOTE_ACCESS` instead.
 
 | Permission | |
 | --- | --- |
-| `Crombolo.Remote.Pull` | pull |
-| `Crombolo.Remote.PullFull` | a full pull |
+| `Crombolo.Remote.Pull` | pull, either copy; export a members file (story 478) |
+| `Crombolo.Remote.ImportMembers` | import a members file, and list and revert its runs (story 477) |
 | `Crombolo.Remote.Push` | push, and apply or revert a bundle of content |
 | `Crombolo.Remote.PushProtected` | push to, and approve pushes to, a protected environment |
 | `Crombolo.Remote.ApplyStructure` | "Change a site's structure": a whole-site push, and a bundle that changes content types, stylesheets, scripts or code |

@@ -8,7 +8,7 @@ export default class Pull extends BaseCommand {
   static override summary =
     'a copy of another site: started here, or replacing this site or any named by --to'
   static override description = [
-    "From the default profile, or --from, to this folder's site, or --to: either may be hosted or a site folder. From a hosted site it is sealed and anonymised unless --full. In an empty folder it starts a new site and serves it; in a site it replaces it, saying first what it loses (recycled, and asked about unless --yes).",
+    "From the default profile, or --from, to this folder's site, or --to: either may be hosted or a site folder. From a hosted site it is sealed, with the content as the site has it, or anonymised with --anonymised; members and users never come with it (`members export --profile` and `users export --profile` take them). In an empty folder it starts a new site and serves it; in a site it replaces it, saying first what it loses (recycled, and asked about unless --yes).",
     '--media-info-only fetches media files one at a time, only what changed since the last pull; --lazy-media fetches each the first time it is asked for; --no-media leaves them out.',
   ].join('\n\n')
   static override examples = [

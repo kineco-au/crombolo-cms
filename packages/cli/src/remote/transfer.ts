@@ -49,7 +49,8 @@ export async function pullFile(
   options: {
     environment: string
     out: string
-    full?: boolean
+    /** Story 478: content anonymised; without it, as the site has it. */
+    anonymised?: boolean
     media?: MediaMode
     onProgress?(job: Job): void
     timeoutMs?: number
@@ -64,11 +65,6 @@ export async function pullFile(
       `${client.discovery.name} has no environment "${options.environment}": it has ${environments.map((e) => e.id).join(', ')}.`,
     )
   if (!env.may.pull) throw new RefusedBeforeSending('refused', `You may not pull from ${env.name}.`)
-  if (options.full && !env.may.pullFull)
-    throw new RefusedBeforeSending(
-      'refused',
-      `You may not pull a full copy of ${env.name}; pull without --full for an anonymised one.`,
-    )
   if (options.media === 'referenced' && !client.discovery.capabilities.includes('media-fetch'))
     throw new RefusedBeforeSending(
       'refused',
@@ -77,7 +73,9 @@ export async function pullFile(
   const passphrase = transferPassphrase()
   const started = await client.post<Job>(`environments/${env.id}/pulls`, {
     passphrase,
-    full: options.full === true,
+    anonymised: options.anonymised === true,
+    // An older remote reads `full`, whose false meant anonymised: the same copy either way.
+    full: options.anonymised !== true,
     media: options.media ?? 'included',
   })
   const job = await client.settle(started.id, {

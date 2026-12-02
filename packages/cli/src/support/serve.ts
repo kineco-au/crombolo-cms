@@ -538,8 +538,6 @@ async function importStartupBundles(
       const started = performance.now()
       const result = await importBundle(db, set, {
         ...prepared.options,
-        // The administrator this boot created stands in until the site's own arrive.
-        adoptUsers: Boolean(server.seededAdminPassword),
         publish: options.publish,
         nodeId: config.nodeId,
         label: options.label,
@@ -565,13 +563,6 @@ async function importStartupBundles(
       )
       if (placed) lines.push(`  blobs       ${placed}`)
       if (set.manifest.carries?.code) lines.push(CARRIES_CODE)
-      const people = result.people.filter((p) => p.kind === 'member' || p.kind === 'user')
-      if (people.length > 0)
-        lines.push(
-          `  people      ${people.filter((p) => p.kind === 'member').length} member(s), ${people.filter((p) => p.kind === 'user').length} user(s); their passwords are the ones they had`,
-        )
-      for (const finding of result.check.findings.filter((f) => f.code === 'user-adopted'))
-        lines.push(`  admin       ${finding.message}`)
       for (const failure of result.publishFailures)
         io.warning(`  not published  ${failure.key}: ${failure.reason}`)
       await recordInLedger(db, {

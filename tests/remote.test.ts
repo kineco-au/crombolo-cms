@@ -261,7 +261,6 @@ describe(`discovery (${dialectUnderTest})`, () => {
         access: 'all',
         may: {
           pull: true,
-          pullFull: true,
           push: true,
           apply: true,
           applyStructure: true,
@@ -280,7 +279,7 @@ describe(`discovery (${dialectUnderTest})`, () => {
 })
 
 describe(`pulling (${dialectUnderTest})`, () => {
-  test('exports the site sealed and anonymised, then hands it out once ready', async () => {
+  test('exports the site sealed, as it is, then hands it out once ready', async () => {
     const { h } = await remoteSite()
     const { api, json, call, settle } = client(h, await tokenFor(h))
     expect((await json('environments/production/pulls', {})).status).toBe(400)
@@ -308,7 +307,7 @@ describe(`pulling (${dialectUnderTest})`, () => {
     expect((await api(`jobs/${crypto.randomUUID()}`)).status).toBe(404)
   })
 
-  test('needs the pull permission, and a full copy its own', async () => {
+  test('needs the pull permission, which covers a copy as it is and an anonymised one (story 478)', async () => {
     const { h } = await remoteSite()
     const writer = await signInAsGroup(h, 'writer', 'writer@example.test')
     open.push(writer)
@@ -317,7 +316,7 @@ describe(`pulling (${dialectUnderTest})`, () => {
       (await asWriter.json('environments/production/pulls', { passphrase: PASSPHRASE })).status,
     ).toBe(403)
 
-    // Pull granted to writers, a full copy not.
+    // Pull granted to writers: enough for either copy.
     const groups = await h.json<{ items: { id: string; alias: string }[] }>(
       `${V1}/user-group?take=100`,
     )
@@ -332,11 +331,28 @@ describe(`pulling (${dialectUnderTest})`, () => {
     expect(
       (await again.json('environments/production/pulls', { passphrase: PASSPHRASE })).status,
     ).toBe(202)
-    const full = await again.json('environments/production/pulls', {
+    const anonymised = await again.json('environments/production/pulls', {
       passphrase: PASSPHRASE,
-      full: true,
+      anonymised: true,
     })
-    expect(full.status).toBe(403)
+    expect(anonymised.status).toBe(202)
+    // An older client asked with `full`; its `false` was the anonymised copy, and still is.
+    const legacy = await again.json('environments/production/pulls', {
+      passphrase: PASSPHRASE,
+      full: false,
+    })
+    expect(legacy.status).toBe(202)
+    const asked = await h.server.db.q
+      .selectFrom('audit_entry')
+      .select('detail')
+      .where('action', '=', 'RemotePull')
+      .orderBy('id')
+      .execute()
+    expect(asked.map((row) => String(row.detail).split(',')[0])).toEqual([
+      'as it is',
+      'anonymised',
+      'anonymised',
+    ])
   })
 })
 

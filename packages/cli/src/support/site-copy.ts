@@ -79,7 +79,7 @@ export interface CopyFlags {
   'from-env'?: string
   'to-env'?: string
   env?: string
-  full: boolean
+  anonymised: boolean
   yes: boolean
   'no-media': boolean
   'media-info-only': boolean
@@ -104,8 +104,8 @@ export const copyFlags = {
     summary: 'the environment of the one hosted site, when only one is',
     helpValue: '<id>',
   }),
-  full: Flags.boolean({
-    summary: 'from a hosted site: a full copy, people included, which needs the permission for it',
+  anonymised: Flags.boolean({
+    summary: 'from a hosted site: its content anonymised, rather than as it is',
   }),
   yes: Flags.boolean({ summary: 'replace a site folder without asking' }),
   'no-media': Flags.boolean({ summary: 'from a hosted site: leave the media files out' }),
@@ -275,7 +275,7 @@ export function refuseMisfits(from: CopySide, to: CopySide, flags: Partial<CopyF
     )
   }
   if (from.kind === 'local') {
-    if (flags.full) misfit('--full', from)
+    if (flags.anonymised) misfit('--anonymised', from)
     if (flags['no-media']) misfit('--no-media', from)
     if (flags['lazy-media']) misfit('--lazy-media', from)
   }
@@ -419,14 +419,16 @@ export async function copySite(
         const pulled = await pullFile((source as NonNullable<typeof source>).client, {
           environment: (source as NonNullable<typeof source>).environment,
           out: join(work, 'site.tgz'),
-          full: flags.full,
+          anonymised: flags.anonymised,
           onProgress: (job) => io.progress(describeJob(job)),
           timeoutMs,
           sleep: deps.sleep,
         })
-        io.progress(`  pulled   ${describeBytes(pulled.size)}${flags.full ? '' : ', anonymised'}`)
+        io.progress(
+          `  pulled   ${describeBytes(pulled.size)}${flags.anonymised ? ', anonymised' : ''}`,
+        )
         result.size = pulled.size
-        result.anonymised = !flags.full
+        result.anonymised = flags.anonymised === true
         pushed = await pushFile(
           target.client,
           { file: pulled.file, passphrase: pulled.passphrase },
@@ -472,7 +474,7 @@ export async function copySite(
       const pulled = await pullFile(source.client, {
         environment: source.environment,
         out: file,
-        full: flags.full,
+        anonymised: flags.anonymised,
         media,
         onProgress: (job) => io.progress(describeJob(job)),
         timeoutMs,
@@ -480,8 +482,10 @@ export async function copySite(
       })
       passphrase = pulled.passphrase
       result.size = pulled.size
-      result.anonymised = !flags.full
-      io.progress(`  pulled   ${describeBytes(pulled.size)}${flags.full ? '' : ', anonymised'}`)
+      result.anonymised = flags.anonymised === true
+      io.progress(
+        `  pulled   ${describeBytes(pulled.size)}${flags.anonymised ? ', anonymised' : ''}`,
+      )
     } else {
       file = join(work as string, 'site.tgz')
       passphrase = transferPassphrase()

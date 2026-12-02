@@ -19,7 +19,6 @@ import {
   bundleIdFor,
   bundlePackageJson,
   exportBundle,
-  exportPeople,
   MANIFEST_FILE,
   mediaPath,
   newSeal,
@@ -60,19 +59,17 @@ export interface SiteExportOptions {
   media?: boolean | 'referenced'
   /** Carry the latest drafts rather than what is published. */
   drafts?: boolean
-  withMembers?: boolean
-  withUsers?: boolean
-  /** The site's and bundles' own tables (story 189): sealed, as people are. */
+  /** The site's and bundles' own tables (story 189), sealed. */
   withSiteData?: boolean
   /** Replace every personal value before anything is written (`sanitise`). */
   anonymise?: boolean
   /**
-   * Seal the content data — property values and media files — as well as any
-   * people, under `passphrase`: the bundle rule, metadata readable and content
+   * Seal the content data — property values and media files — under
+   * `passphrase`: the bundle rule, metadata readable and content
    * not (story 107). Each media file is sealed whole, one at a time.
    */
   sealContent?: boolean
-  /** Seals the people, and the content with `sealContent`; needed when either travels sealed. */
+  /** Seals the site's own data, and the content with `sealContent`; needed for either. */
   passphrase?: string
   package?: { name?: string; version?: string }
 }
@@ -86,7 +83,6 @@ export interface SiteExportResult {
   /** Where the site had no schema files: its database's, and whether the site was given them (story 427). */
   schema?: { from: 'database'; given: boolean; why?: string }
   media: { carried: number; bytes: number; missing: string[]; omitted: boolean }
-  people: { members: number; users: number }
   /** How many distinct email addresses `--anonymise` replaced. */
   anonymised?: number
   /**
@@ -153,12 +149,6 @@ export async function exportSite(
   options: SiteExportOptions,
 ): Promise<SiteExportResult> {
   const withMedia = options.media !== false && options.media !== 'referenced'
-  const carryMembers = Boolean(options.withMembers)
-  // Anonymised users are removed, so there are none to carry.
-  const carryUsers = Boolean(options.withUsers) && !options.anonymise
-  if (carryMembers && config.members?.source) throw new Error(membersNotHere(config.members.source))
-  if ((carryMembers || carryUsers) && !options.passphrase)
-    throw new Error('Members and users travel sealed: give a passphrase.')
   if (options.withSiteData && !options.passphrase)
     throw new Error("The site's own data travels sealed: give a passphrase.")
   if (options.sealContent && !options.passphrase)
@@ -200,10 +190,6 @@ export async function exportSite(
   }
 
   let set = exported.set
-  let people =
-    carryMembers || carryUsers
-      ? await exportPeople(db, { members: carryMembers, users: carryUsers })
-      : undefined
   const read = options.withSiteData ? await readSiteData(db, config) : undefined
   let siteData = read?.tables
   let emptied: string[] = []
@@ -211,9 +197,8 @@ export async function exportSite(
   if (options.anonymise) {
     const dictionaryPath = `${BUNDLE_SECTIONS.dictionary}.udt`
     const dictionary = sections.find((file) => file.path === dictionaryPath)
-    const clean = sanitise({ set, people, dictionary: dictionary?.text, siteData: read })
+    const clean = sanitise({ set, dictionary: dictionary?.text, siteData: read })
     set = clean.set
-    people = clean.people
     siteData = clean.siteData
     emptied = clean.emptied
     anonymised = clean.emails
@@ -264,7 +249,7 @@ export async function exportSite(
   }
   const publicFiles = publicSources(config.publicDir)
   const seal =
-    (people || siteData || options.sealContent) && options.passphrase
+    (siteData || options.sealContent) && options.passphrase
       ? newSeal(options.passphrase)
       : undefined
   const planned = planStreamedBundle(
@@ -272,7 +257,6 @@ export async function exportSite(
     new Map([...stored].map(([key, file]) => [key, file.size])),
     sections,
     {
-      people,
       siteData,
       seal,
       content: options.sealContent ? 'sealed' : 'open',
@@ -373,7 +357,6 @@ export async function exportSite(
     sections: counted,
     ...(schema ? { schema } : {}),
     media: { carried: stored.size, bytes, missing, omitted: !withMedia },
-    people: { members: people?.members.length ?? 0, users: people?.users.length ?? 0 },
     ...(anonymised !== undefined ? { anonymised } : {}),
     ...(siteData
       ? {
@@ -386,7 +369,3 @@ export async function exportSite(
       : {}),
   }
 }
-
-/** Story 444: why `--with-members` is refused on a site whose members another site holds. Pure. */
-export const membersNotHere = (source: string) =>
-  `This site holds no members: they are kept at ${source}. Leave out --with-members, or export that site.`

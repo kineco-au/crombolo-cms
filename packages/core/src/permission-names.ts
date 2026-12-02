@@ -89,7 +89,6 @@ export const PERMISSION_NAMES: readonly PermissionName[] = [
   ),
   ...area('remote', RemotePermissions, {
     Pull: "Pull a site's content",
-    PullFull: 'Pull a whole site, with its members and users',
     Push: 'Push a site',
     PushProtected: 'Push to a protected environment',
     ApplyStructure: "Change a site's definitions, views, styles or code from a bundle or push",
