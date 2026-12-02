@@ -1022,7 +1022,7 @@ and a file removed, are no change to a group. A whole-site push is as it was: it
 | --- | --- |
 | `GET <api>/environments/{id}/changes` `?skip&take` | the site's changes, newest first: `{ total, items }`, each with its `id` and the `key` it travels with |
 | `GET <api>/environments/{id}/changes/held?keys=a,b` | which of those changes the site holds, made or applied here: `{ held }` |
-| `GET <api>/environments/{id}/changes/{id}/bundle` | one change as a change bundle, a gzipped package, its SHA-256 in `Crombolo-Sha256`. 409 `bundle-before-files` for a bundle applied before the files it wrote were recorded; 413 `change-too-large` for one larger than the upload limit (story 492) |
+| `GET <api>/environments/{id}/changes/{id}/bundle` | one change as a change bundle, a gzipped package, its SHA-256 in `Crombolo-Sha256`. 409 `bundle-before-files` for a bundle applied before the files it wrote were recorded; 413 `change-too-large` for one larger than the upload limit. Its `change.json` may list `leftOut`: paths a site file wrote that the change does not carry, which a site staging it returns among its `notes` (story 492) |
 | `GET <api>/environments/{id}/workspaces/{key}/change` | an open workspace as the change its merge will be, with the workspace's key |
 | `GET <api>/environments/{id}/changes/since?at=` | every page edited since `at` (ISO), as one change |
 | `POST <api>/environments/{id}/changes/check` `{ since?, all? }` | checks what the site shares since a change, or as a whole: `{ ok, since, upTo, changes, pages, failures, notChecked }` (story 406, [changes](changes.md#shared-checked-since-a-change-story-406)), `notChecked` a list of `{ kind, item, why, says }` since 0.78.0 (story 418); needs Pull |

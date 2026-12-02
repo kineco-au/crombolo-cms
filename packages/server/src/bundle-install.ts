@@ -34,6 +34,7 @@ import {
   describeRefFailure,
   EXTENSION_TYPE_KINDS,
   ExtensionItemRepository,
+  LEFT_OUT_PREFIX,
   Locks,
   type NodeRow,
   recordInLedger,
@@ -84,6 +85,7 @@ import {
   type FileAction,
   keepDictionary,
   keptDictionary,
+  leftOutOfChange,
   migrationChanges,
   planSections,
   promoteStaged,
@@ -102,6 +104,7 @@ import {
   stylesheetCodeChanges,
   swappedSections,
   swapSections,
+  typesAfter,
 } from './bundle-sections.ts'
 import { type CromboloConfig, VERSION } from './config.ts'
 import { dictionaryToUdt, importDictionaryUdt, writeDictionaryUdt } from './dictionary-transfer.ts'
@@ -466,6 +469,7 @@ export async function transferOptions(
       hasBlob: async (key: string) => Boolean(await store.get(key)),
       backOfficePath: config.backOfficePath,
       ...(input.replace ? { replace: true } : {}),
+      ...typesAfter(config, bundle.carried, input),
     },
     under,
     problems: saved.problems,
@@ -1047,6 +1051,19 @@ async function installBundleContentAs(
   // Story 493: the files it wrote are its change's, and it names the list it left.
   await reconcileSiteFiles(db, siteFiles, { run: runId, by: config.nodeId })
   const kept = promoteStaged(config, runDir, runId)
+  // Story 492: what it wrote that its change cannot carry is named on it.
+  const leftOut = [...(staged ? leftOutOfChange(plan) : []), ...code]
+  if (leftOut.length > 0) {
+    const changes = new ChangeRepository(db)
+    for (const file of leftOut)
+      await changes.item(runId, {
+        path: `${LEFT_OUT_PREFIX}${file.path}`,
+        kind: 'page',
+        class: 'none',
+        before: null,
+        after: file.action,
+      })
+  }
   const codeInstalled =
     code.length > 0
       ? await installCode(

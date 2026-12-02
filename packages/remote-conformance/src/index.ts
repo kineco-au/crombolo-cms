@@ -801,6 +801,16 @@ export async function runConformance(options: ConformanceOptions): Promise<Confo
       const first = list.items?.[0]
       if (!first) return
       const bundle = await api(`${env}/changes/${String(first.id)}/bundle`)
+      // Story 492: a change the site cannot give whole is refused with one of two problems.
+      if (bundle.status === 409 || bundle.status === 413) {
+        assert(isProblem(bundle), 'not application/problem+json')
+        const code = ((await bundle.json()) as { code?: unknown }).code
+        assert(
+          code === (bundle.status === 409 ? 'bundle-before-files' : 'change-too-large'),
+          `a change not given answered ${bundle.status} ${String(code)}`,
+        )
+        return
+      }
       assert(bundle.status === 200, `the bundle answered ${bundle.status}`)
       const bytes = new Uint8Array(await bundle.arrayBuffer())
       const sha = new Bun.CryptoHasher('sha256').update(bytes).digest('hex')

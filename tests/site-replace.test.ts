@@ -42,8 +42,9 @@ import {
   useSchemaStore,
 } from '@crombolo/server'
 import { loadBundle, revertRun } from '@crombolo/transfer'
+import { unpackChange } from '../packages/server/src/remote-changes.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -745,5 +746,36 @@ describe(`the round trip (${dialectUnderTest})`, () => {
     const second = await exportAndClose(h)
 
     expect(await contents(second)).toEqual(await contents(first))
+  }, 20_000)
+})
+
+describe(`story 492: a replace's change (${dialectUnderTest})`, () => {
+  test('exports as a change that deletes what it replaced, with the files it wrote and removed', async () => {
+    const a = await site({ types: ['page'], css: 'site.css', pages: ['Home', 'About'] })
+    const file = await exportAndClose(a.h)
+    const b = await site({ types: ['article'], css: 'other.css', pages: ['Old news'] })
+    const result = await contentImport(b.config, {
+      bundle: file,
+      replace: 'replace',
+      backupTaken: true,
+    })
+    expect(result.problems).toEqual([])
+    const token = /umbAccessToken[^=]*=([^;]+)/.exec(b.h.cookie())?.[1] as string
+    const response = await b.h.server.fetch(
+      new Request(`http://localhost${BACKOFFICE}/crombolo/api/changes/${result.runId}/bundle`, {
+        headers: { authorization: `Bearer ${token}` },
+      }),
+    )
+    expect(response.status, await response.clone().text()).toBe(200)
+    const packed = join(temp('change'), 'change.tgz')
+    writeFileSync(packed, new Uint8Array(await response.arrayBuffer()))
+    const { change } = await unpackChange(packed)
+    expect(change.kind).toBe('replace')
+    expect(change.pages.map((p) => p.action).sort()).toEqual(['create', 'create', 'delete'])
+    const files = new Map(change.files.map((f) => [f.path, f]))
+    expect(files.get('stylesheets/other.css')).toMatchObject({ after: null })
+    expect(files.get('stylesheets/site.css')).toMatchObject({ before: null })
+    expect(files.get('components/article.tsx')?.after).toBeNull()
+    expect(files.get('schema/content-types/page.toml')?.before).toBeNull()
   }, 20_000)
 })

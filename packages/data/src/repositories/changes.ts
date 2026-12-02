@@ -35,6 +35,12 @@ export const PLACE_PREFIX = 'places/'
 /** Story 460: where a change keeps who may see a page, before and after: `access/<key>`. */
 export const ACCESS_PREFIX = 'access/'
 
+/**
+ * Story 492: where an applied bundle's change keeps each file it wrote that a change does
+ * not carry: `left-out/<the bundle's path>`, with what it did to it.
+ */
+export const LEFT_OUT_PREFIX = 'left-out/'
+
 /** Story 411: where a change keeps the order of a parent's children: `orders/<key>` or `orders/root`. */
 export const ORDER_PREFIX = 'orders/'
 

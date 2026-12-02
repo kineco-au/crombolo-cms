@@ -29,8 +29,9 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve, sep } from 'node:path'
-import { appendCacheInstruction, type Db } from '@crombolo/data'
-import type { BundleSection, LoadedBundle } from '@crombolo/transfer'
+import { appendCacheInstruction, type Db, isListedSiteFile } from '@crombolo/data'
+import { loadSchemaDirectory } from '@crombolo/schema'
+import type { BundleSection, CheckOptions, LoadedBundle } from '@crombolo/transfer'
 import { BUNDLE_SECTIONS } from '@crombolo/transfer'
 import { moduleFilesOf, namesModule, stylesheetModules, stylesheetsIn } from './change-code.ts'
 import type { CromboloConfig } from './config.ts'
@@ -772,4 +773,64 @@ export function componentsWritten(config: CromboloConfig, runId: string): string
   } catch {
     return []
   }
+}
+
+/**
+ * Story 492: the page types the site would hold once the bundle's definitions are in:
+ * its own with the bundle's over them, or the bundle's alone for a replace.
+ */
+export function typesAfter(
+  config: CromboloConfig,
+  carried: CarriedSections,
+  input: { replace?: unknown; withoutSchema?: boolean },
+): Pick<CheckOptions, 'typesAfter'> {
+  const paths = carried.carries.schema ?? []
+  if (paths.length === 0 || input.withoutSchema) return {}
+  const dir = mkdtempSync(join(tmpdir(), 'crombolo-types-after-'))
+  try {
+    if (!input.replace && existsSync(config.schemaDir))
+      cpSync(config.schemaDir, dir, { recursive: true })
+    for (const path of paths) {
+      const target = join(dir, withinSection(path, 'schema'))
+      mkdirSync(dirname(target), { recursive: true })
+      copyFileSync(sourceOf(carried, path), target)
+    }
+    const { set } = loadSchemaDirectory(dir)
+    return {
+      typesAfter: new Map(
+        set.contentTypes.map((type) => [
+          type.alias,
+          { name: type.name, allowAtRoot: type.allowAtRoot, allowChildren: type.allowChildren },
+        ]),
+      ),
+    }
+  } catch {
+    // Definitions that do not read are the import's to refuse; placement is asked of the site's.
+    return {}
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+const LISTED_AS: Partial<Record<BundleSection, string>> = {
+  schema: 'schema/',
+  components: 'components/',
+  styles: 'stylesheets/',
+  scripts: 'scripts/',
+}
+
+/**
+ * Story 492: the files an install changed that the site's list does not hold, so its
+ * change does not carry them: public files, and a file of a kind or size the list leaves out.
+ */
+export function leftOutOfChange(plan: SectionPlan | undefined): SectionFile[] {
+  return (plan?.files ?? []).filter((file) => {
+    if (file.action === 'unchanged') return false
+    const section = sectionFor(file.path)
+    if (!section || section === 'dictionary') return false
+    const prefix = LISTED_AS[section]
+    if (!prefix) return true
+    const text = existsSync(file.target) ? readFileSync(file.target, 'utf8') : null
+    return !isListedSiteFile(`${prefix}${withinSection(file.path, section)}`, text)
+  })
 }

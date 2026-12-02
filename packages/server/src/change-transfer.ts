@@ -32,6 +32,7 @@ import {
   DocumentRepository,
   type DocumentRepositoryOptions,
   fromDbBool,
+  LEFT_OUT_PREFIX,
   ORDER_PREFIX,
   type PageAccess,
   type PagePlace,
@@ -40,6 +41,7 @@ import {
   pageAccess,
   SCHEDULE_PREFIX,
   SIBLINGS_PREFIX,
+  SITE_DICTIONARY_FILE,
   SiteFileRepository,
   TransferRunRepository,
   type Workspace,
@@ -497,6 +499,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     includes?: readonly string[]
     /** Story 462: absent only for a site bundle, which names none. */
     extensions?: ChangeExtension[]
+    leftOut?: readonly string[]
   }): ChangeBundle {
     const added = new Set<string>()
     for (const page of input.pages) {
@@ -515,6 +518,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         ? { includes: [...new Set(input.includes)].sort() }
         : {}),
       ...(input.extensions ? { extensions: input.extensions } : {}),
+      ...(input.leftOut && input.leftOut.length > 0 ? { leftOut: [...input.leftOut] } : {}),
       files: input.files,
       pages: input.pages,
       media: [...added].sort(),
@@ -642,8 +646,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           before: JSON.parse(i.before as string) as string[],
         }
       })
+    const leftOut = items
+      .filter((i) => i.path.startsWith(LEFT_OUT_PREFIX))
+      .map((i) => i.path.slice(LEFT_OUT_PREFIX.length))
+      .sort()
     for (const item of items) {
       if (
+        item.path.startsWith(LEFT_OUT_PREFIX) ||
         item.path.startsWith(REMOVED_PAGE_PREFIX) ||
         item.path.startsWith(SCHEDULE_PREFIX) ||
         item.path.startsWith(ACCESS_PREFIX) ||
@@ -720,6 +729,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       // Story 458: the changes its run applied besides itself, which it carries.
       includes: await changes.includedIn(change.id, change.key),
       extensions: await namedFor({ pages, files }, change.startedAt),
+      leftOut,
     })
     return { change: bundle, media: await mediaBytes(bundle.media) }
   }
@@ -992,7 +1002,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
 
       let typesChanged = false
       for (const file of change.files) {
-        const now = (await store.files(workspace.id, file.path)).get(file.path) ?? null
+        // A workspace holds the dictionary only once it changes it: until then it is Shared's.
+        const now =
+          (await store.files(workspace.id, file.path)).get(file.path) ??
+          (file.path === SITE_DICTIONARY_FILE ? await sharedText(file.path) : null)
         // Story 459: here already as the change leaves it, it is held, whatever the change found.
         if (now === file.after) continue
         const taken = options.schema()?.textNow && (await excused({ file: file.path }))
@@ -1118,7 +1131,18 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     }
     // Story 458: sent back to where a change staged here was made, it is worked in here.
     await workspaces.setStaged(workspace.id, staged, !todo.some((b) => b.change.kind === SENT_BACK))
-    const notes = [...(await groupsLacking(todo)), ...templates.notes]
+    const notes = [
+      ...(await groupsLacking(todo)),
+      ...templates.notes,
+      // Story 492: what a site file wrote that its change does not carry.
+      ...todo.flatMap(({ change }) =>
+        (change.leftOut ?? []).map((item) => ({
+          change: change.key,
+          item,
+          says: `"${change.name ?? change.key}": ${item} was written where this change was made and is not part of it. Move it with the site's files.`,
+        })),
+      ),
+    ]
     return {
       workspace: (await workspaces.byKey(workspace.key)) ?? workspace,
       skipped,

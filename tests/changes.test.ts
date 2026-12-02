@@ -468,4 +468,59 @@ describe(`story 493: the site's files are listed by hash (${dialectUnderTest})`,
       fileHash('export default () => <h1>Welcome</h1>\n'),
     )
   })
+
+  test('a server on older files than the database records nothing and leaves the list', async () => {
+    mkdirSync(join(process.cwd(), 'output'), { recursive: true })
+    const root = mkdtempSync(join(process.cwd(), 'output', 'changes-'))
+    dirs.push(root)
+    for (const dir of ['schema/content-types', 'components', 'css'])
+      mkdirSync(join(root, dir), { recursive: true })
+    const version = (v: string) =>
+      writeFileSync(join(root, 'schema', 'schema.toml'), `[schema]\nversion = "${v}"\n`)
+    version('1.1.0')
+    writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
+    writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
+    writeFileSync(join(root, 'css', 'site.css'), 'body { color: black; }\n')
+    const boot = async (keepDatabase: boolean) => {
+      const h = await signedInServer({
+        keepDatabase,
+        config: {
+          siteDir: root,
+          schemaDir: join(root, 'schema'),
+          componentsDir: join(root, 'components'),
+          stylesheetsDir: join(root, 'css'),
+          componentsCacheDir: join(root, '.cache', 'components'),
+          sqliteFile: join(root, 'site.sqlite'),
+          workspaces: true,
+        },
+      })
+      open.push(h)
+      return h
+    }
+    const stop = async (h: Harness) => {
+      open.splice(open.indexOf(h), 1)
+      await h.db.close()
+    }
+    const css = async (h: Harness) =>
+      (await new SiteFileRepository(h.server.db).list()).get('stylesheets/site.css')
+    const outside = async (h: Harness) => (await list(h)).filter((c) => c.kind === 'outside')
+
+    const first = await boot(false)
+    expect(await css(first)).toBe(fileHash('body { color: black; }\n'))
+    await stop(first)
+
+    // An older server restarts midway through a rollout: its files are behind the database.
+    version('1.0.0')
+    writeFileSync(join(root, 'css', 'site.css'), 'body { color: grey; }\n')
+    const older = await boot(true)
+    expect(await outside(older)).toEqual([])
+    expect(await css(older)).toBe(fileHash('body { color: black; }\n'))
+    await stop(older)
+
+    // A server at the database's version records what is on its disk.
+    version('1.1.0')
+    const current = await boot(true)
+    expect(await outside(current)).toHaveLength(1)
+    expect(await css(current)).toBe(fileHash('body { color: grey; }\n'))
+  }, 30_000)
 })

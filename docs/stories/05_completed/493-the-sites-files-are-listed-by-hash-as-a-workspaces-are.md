@@ -153,7 +153,7 @@ version by hash, never shown as files. What is new is the index.
       as a change made outside the back office, with its text before and after, and a
       file added or removed that way is recorded as such.
 - [x] A start with nothing changed on disk records nothing. A server whose files are
-      older than the database's schema records nothing: built, not covered by a test.
+      older than the database's schema records nothing.
 - [x] Each change names the whole list as it left it; two changes that touched no file
       name the same one.
 - [x] A file saved while the site runs is recorded as changed outside before the next
@@ -197,8 +197,8 @@ version by hash, never shown as files. What is new is the index.
 
 - **The version is 0.92.0 on the branch:** a migration names the release it ships in,
   and the suite refuses one later than the package's version.
-- **No test for a server on older files.** The gate is `compatibilityMode` at start-up;
-  a test needs two servers on one database.
+- **A server on older files** has its test since the first push: three starts on one
+  database, the middle one behind it (`tests/changes.test.ts`).
 - **The conformance suite was not changed:** it reads a remote's changes without
   holding them to a list of kinds.
 - **An item's kind is not what marks a file.** Recorded files are `file-added`,

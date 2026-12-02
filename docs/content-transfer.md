@@ -384,7 +384,7 @@ skipped — and findings in three kinds:
 | `missing-property` | auto | retired here, so that value is not imported |
 | `missing-template` | auto | no view for the alias, so the page arrives without a template |
 | `new-node` | auto | created — a draft for documents, live for media |
-| `misplaced` | auto | a new page placed where the site's types do not allow its type: it is placed as the bundle has it (story 492) |
+| `misplaced` | auto | a new page placed where its type is not allowed, by the types as the import leaves them: it is placed as the bundle has it (story 492) |
 | `publish-refused` | auto | with `--publish`, the page that publish would refuse, and why |
 
 **Re-importing a bundle exported from the same site is a no-op with nothing to

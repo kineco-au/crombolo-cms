@@ -13,6 +13,7 @@ import {
   ChangeRepository,
   type Db,
   DocumentRepository,
+  LEFT_OUT_PREFIX,
   type NodeSchemaState,
   TransferRunRepository,
   WorkspaceFileRepository,
@@ -67,6 +68,11 @@ export function createChangesApi(
         after: i.after,
       })),
       pageChanges: pages.map((p) => ({ key: p.nodeKey, action: p.action })),
+      // Story 492: what an applied site file wrote that this change does not carry.
+      leftOut: (await changes.itemsOf(id, { pages: true }))
+        .filter((i) => i.path.startsWith(LEFT_OUT_PREFIX))
+        .map((i) => i.path.slice(LEFT_OUT_PREFIX.length))
+        .sort(),
     }
   }
 

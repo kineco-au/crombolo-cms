@@ -59,7 +59,7 @@ import {
   WORKSPACE_DICTIONARY,
 } from './adapters/workspace-dictionary.ts'
 import { WORKSPACE_FILE_LIMIT } from './adapters/workspace-file-port.ts'
-import { checkComponents } from './components.ts'
+import { aliasOf, checkComponents } from './components.ts'
 import type { CromboloConfig } from './config.ts'
 import { formTypesFor } from './form-types.ts'
 import { componentAliasesIn, syncOptionsFor } from './schema.ts'
@@ -364,6 +364,21 @@ export function createWorkspaceSchema(
     return rows.map((r) => String(r.text ?? ''))
   }
 
+  /**
+   * The templates a definition may name: the site's, with those the given files add and
+   * without those they remove, so a type and its template can arrive together (story 492).
+   */
+  function aliasesWith(files: Iterable<readonly [string, string | null]>): ReadonlySet<string> {
+    const aliases = new Set(componentAliasesIn(config.componentsDir))
+    for (const [key, text] of files) {
+      if (!key.startsWith('components/')) continue
+      const alias = aliasOf('', key.slice('components/'.length))
+      if (text === null) aliases.delete(alias)
+      else aliases.add(alias)
+    }
+    return aliases
+  }
+
   /** Writes the workspace's rows from its files, as a sync of its own. */
   async function build(workspace: WorkspaceScope, handle: Db = db): Promise<void> {
     const files = unprefixed(
@@ -375,7 +390,9 @@ export function createWorkspaceSchema(
       { nodeId: boot.nodeId, version: boot.nodeState.version, revision: boot.nodeState.revision },
       {
         ...syncOptionsFor(config),
-        componentAliases: componentAliasesIn(config.componentsDir),
+        componentAliases: aliasesWith(
+          await new WorkspaceFileRepository(handle).files(workspace.id, 'components/'),
+        ),
         workspace,
       },
     )
@@ -566,7 +583,7 @@ export function createWorkspaceSchema(
             problems: [
               ...merged.problems,
               ...validateSchemaSet(merged.set, {
-                componentAliases: componentAliasesIn(config.componentsDir),
+                componentAliases: aliasesWith(Object.entries(writes)),
                 types: formTypes,
               }),
             ],
@@ -624,7 +641,10 @@ export function createWorkspaceSchema(
           tx,
           loaded(files),
           { nodeId: boot.nodeId, version: next, revision: config.schemaRevision },
-          { ...syncOptionsFor(config), componentAliases: componentAliasesIn(config.componentsDir) },
+          {
+            ...syncOptionsFor(config),
+            componentAliases: aliasesWith(Object.entries(plan.writes)),
+          },
         )
         if (report.action !== 'applied')
           throw new FileMergeRefused(

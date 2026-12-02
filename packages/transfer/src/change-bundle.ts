@@ -116,6 +116,12 @@ export interface ChangeBundle {
    * was made. Absent in a bundle written before 0.86.0, which is taken as touching none.
    */
   extensions?: ChangeExtension[]
+  /**
+   * Story 492: files the site file behind it wrote that a change does not carry (public
+   * files, the site's code, a file too large or of another kind), by the site file's
+   * paths. They move with the site's files, not with this. Absent when there are none.
+   */
+  leftOut?: string[]
   files: ChangeBundleFile[]
   pages: ChangeBundlePage[]
   /** Media files it carries, by their address. */

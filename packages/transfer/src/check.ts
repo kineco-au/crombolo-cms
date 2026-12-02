@@ -196,6 +196,11 @@ export const underOf = (
 ): NodeRow | undefined => options.under ?? (kind === 'document' ? options.pagesUnder : undefined)
 
 export interface CheckOptions {
+  /**
+   * Story 492: the site's page types as the import leaves them, by alias, where the bundle
+   * brings types of its own. Where a page may go is asked of these, not of the site's now.
+   */
+  typesAfter?: ReadonlyMap<string, { name: string; allowAtRoot: boolean; allowChildren: string[] }>
   /** Re-root the bundle here instead of at the parents it names. */
   under?: NodeRow | undefined
   /**
@@ -465,23 +470,49 @@ export async function checkBundle(
    * takes none of the comparing a node with values does (story 283).
    */
   const carriedNodes = new Map(set.nodes.map((n) => [n.key, n]))
-  /** Why a new page may not sit under its parent, by the parent the site has or the one the bundle brings. */
+  /**
+   * Why a new page may not sit where the bundle has it. Asked of the types as the import
+   * leaves them where the bundle brings types (`typesAfter`), and of the site's otherwise;
+   * its parent is the one the site has, or the one the bundle brings.
+   */
   const misplacedUnder = async (
     node: BundleNode,
     parentKey: string | null,
   ): Promise<string | undefined> => {
-    if (parentKey === null || (await nodes.byKey(parentKey)))
-      return types.placementRefusal(node.contentType.key, parentKey)
-    const parent = carriedNodes.get(parentKey)
-    if (parent?.kind !== 'document') return undefined
-    const [type, parentType] = [
-      await types.byKey(node.contentType.key),
-      await types.byKey(parent.contentType.key),
-    ]
-    if (!type || !parentType) return undefined
-    return parentType.allowedContentTypes.some((c) => c.contentTypeKey === type.key)
+    const carriedParent = parentKey === null ? undefined : carriedNodes.get(parentKey)
+    const siteParent = parentKey === null || carriedParent ? undefined : await docs.byKey(parentKey)
+    const parent = carriedParent
+      ? {
+          alias: carriedParent.contentType.alias,
+          key: carriedParent.contentType.key,
+          name: carriedParent.variants[0]?.name ?? carriedParent.key,
+          page: carriedParent.kind === 'document',
+        }
+      : siteParent
+        ? {
+            alias: siteParent.contentTypeAlias,
+            key: siteParent.contentTypeKey,
+            name: siteParent.variants[0]?.name ?? siteParent.key,
+            page: true,
+          }
+        : undefined
+    if (parentKey !== null && !parent?.page) return undefined
+    const after = options.typesAfter
+    const type = after?.get(node.contentType.alias)
+    const parentType = parent ? after?.get(parent.alias) : undefined
+    if (after && type && (parent === undefined || parentType)) {
+      if (!parent)
+        return type.allowAtRoot ? undefined : `"${type.name}" isn't allowed at the top level.`
+      return parentType?.allowChildren.includes(node.contentType.alias)
+        ? undefined
+        : `"${type.name}" isn't allowed under "${parent.name}".`
+    }
+    if (!parent || siteParent) return types.placementRefusal(node.contentType.key, parentKey)
+    const [mine, theirs] = [await types.byKey(node.contentType.key), await types.byKey(parent.key)]
+    if (!mine || !theirs) return undefined
+    return theirs.allowedContentTypes.some((c) => c.contentTypeKey === mine.key)
       ? undefined
-      : `"${type.name}" isn't allowed under "${parent.variants[0]?.name ?? parent.key}".`
+      : `"${mine.name}" isn't allowed under "${parent.name}".`
   }
   const checkFolder = async (
     node: BundleNode,

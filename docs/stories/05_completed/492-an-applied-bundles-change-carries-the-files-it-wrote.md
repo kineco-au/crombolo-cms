@@ -153,7 +153,7 @@ Two things, of which the first does not wait for story 493.
       text before and after, and `changes <id>` counts them.
 - [x] That change, exported and staged on a site with none of its types, stages with no
       conflict, and merged there the site serves its pages with their templates.
-- [ ] A whole site applied over a site holding pages exports as a change that deletes what
+- [x] A whole site applied over a site holding pages exports as a change that deletes what
       it replaced, each deletion accepted at the merge.
 - [x] Pages a staged change places where their type is not allowed arrive where they
       were: the check and the merge list every one, and one acceptance covers them all.
@@ -163,7 +163,7 @@ Two things, of which the first does not wait for story 493.
 - [x] The same change applied twice is skipped the second time.
 - [x] A change of a bundle applied before this story is refused at export, saying why and
       what to use instead.
-- [ ] `docs/changes.md` says what a bundle's change holds, and the conformance suite
+- [x] `docs/changes.md` says what a bundle's change holds, and the conformance suite
       covers exporting one.
 
 ## What was built (2026-12-02)
@@ -189,15 +189,29 @@ Two things, of which the first does not wait for story 493.
 - **Docs:** `docs/changes.md`, `docs/content-transfer.md`, `docs/remote-protocol.md`,
   release notes.
 
+## Added after the first push (2026-12-02)
+
+- **The import asks the types the bundle brings** (`typesAfter`, `bundle-sections.ts`):
+  the site's definitions with the bundle's over them, or the bundle's alone for a
+  replace, read as a schema and given to the check by alias.
+- **Tests for what had none:** a site with none of the change's types serving its page
+  with its template, its media and dictionary arriving; a replace's change exporting its
+  deletion and the files it wrote and removed (`tests/site-replace.test.ts`); the size
+  refusal; the import asking the bundle's types both ways.
+- **Two faults those tests found, fixed:** a workspace's definitions were checked against
+  the templates on disk, so a type arriving with its template was refused
+  (`aliasesWith`, `workspace-schema.ts`); a staged dictionary was compared with a copy
+  the workspace does not hold until it changes it (`stageSite`, `change-transfer.ts`).
+- **`leftOut`** (`leftOutOfChange`, `bundle-sections.ts`; `LEFT_OUT_PREFIX`): the import
+  records each file it changed that the site's list does not hold, and the code it
+  installed, as `left-out/<path>` items on its run. The change's detail lists them, the
+  exported change carries them as an optional `leftOut` (no format change: a reader
+  that ignores it loses nothing), and staging returns each as a note. Tested with a
+  stylesheet over the list's size limit.
+- **The conformance suite** accepts the two refusals for a change a remote cannot give.
+
 ## Not as planned
 
-- **`leftOut` was not built:** an exported change does not list what its bundle wrote
-  that a change cannot carry (unlisted files, the site's code).
-- **The import's finding asks the types the site has** when it is checked, not the types
-  the bundle brings: a bundle that itself changes what is allowed is not read for it.
-- **Not covered by a test:** a whole site applied over pages exporting its deletions; a
-  site with none of the change's types (the test's sites share theirs); media and the
-  dictionary arriving. The last two acceptance criteria are left unticked for that, and
-  because the conformance suite was not changed.
 - **A person's own workspace** is covered by the tests that were there; none was added.
-- **The size refusal has no test.**
+- **A replace's deletions accepted at a merge** rest on story 382's tests; the new test
+  stops at the exported change.

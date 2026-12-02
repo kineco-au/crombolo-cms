@@ -9,7 +9,7 @@
  * source first, takes its change as bytes, and then the target.
  */
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SYSTEM_MEDIA_TYPE_KEYS, templateKeyFor } from '@crombolo/core'
 import {
@@ -105,7 +105,14 @@ interface Bytes {
 }
 
 /** One copy of the site, holding Home as both copies began; with `styles`, a stylesheet too. */
-async function site(options: { styles?: string; pageToml?: string } = {}) {
+async function site(
+  options: {
+    styles?: string
+    pageToml?: string
+    files?: Record<string, string>
+    maxUpload?: number
+  } = {},
+) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'change-transfer-'))
   dirs.push(root)
@@ -116,6 +123,10 @@ async function site(options: { styles?: string; pageToml?: string } = {}) {
   writeFileSync(join(root, 'schema', 'content-types', 'tag.toml'), TAG_TOML)
   writeFileSync(join(root, 'schema', 'data-types', 'tags.toml'), TAGS_TOML)
   writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
+  for (const [path, text] of Object.entries(options.files ?? {})) {
+    mkdirSync(join(root, path, '..'), { recursive: true })
+    writeFileSync(join(root, path), text)
+  }
   if (options.styles !== undefined) {
     mkdirSync(join(root, 'css'), { recursive: true })
     writeFileSync(join(root, 'css', 'site.css'), options.styles)
@@ -126,6 +137,7 @@ async function site(options: { styles?: string; pageToml?: string } = {}) {
       siteDir: root,
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
+      componentsCacheDir: join(root, '.cache', 'components'),
       mediaDir: join(root, 'media'),
       schemaWritable: true,
       workspaces: true,
@@ -134,7 +146,7 @@ async function site(options: { styles?: string; pageToml?: string } = {}) {
         environment: 'production',
         protected: false,
         approvals: false,
-        maxUploadBytes: 16 * 1024 ** 2,
+        maxUploadBytes: options.maxUpload ?? 16 * 1024 ** 2,
         access: 'all',
       },
     },
@@ -2288,9 +2300,73 @@ describe(`story 492: an applied bundle's change carries the files it wrote (${di
     await source.close()
     return dir
   }
-  const applied = async (target: Awaited<ReturnType<typeof site>>, dir: string) => {
+  const NOTE = '6b2f1f0e-3c1d-4a8e-9f00-000000004920'
+  const FIELD_NOTE = '6b2f1f0e-3c1d-4a8e-9f00-000000004921'
+  const GREETING = '6b2f1f0e-3c1d-4a8e-9f00-000000004922'
+  const NOTE_TOML = `[content-type]
+key = "${NOTE}"
+alias = "note"
+name = "Note"
+allow-at-root = true
+components = ["note"]
+default-component = "note"
+`
+  /** A site file from a site with a type, a template, an image and a dictionary item of its own. */
+  const richSiteFile = async () => {
+    const source = await site({
+      styles: RED,
+      files: {
+        'schema/content-types/note.toml': NOTE_TOML,
+        'components/note.tsx': 'export default () => <article>A field note</article>\n',
+        // Too large for the site to list, so not a file a change carries.
+        'css/big.css': `/* ${'x'.repeat(1024 * 1024)} */\n`,
+      },
+    })
+    const db = source.h.server.db
+    const template = (await new ComponentRepository(db).byAlias('note'))?.key as string
+    const made = await source.send('POST', `${V1}/document`, {
+      id: FIELD_NOTE,
+      documentType: { id: NOTE },
+      template: { id: template },
+      parent: null,
+      values: [],
+      variants: [{ culture: null, segment: null, name: 'Field note' }],
+    })
+    expect(made.status, await made.clone().text()).toBe(201)
+    expect(
+      (
+        await source.send('PUT', `${V1}/document/${FIELD_NOTE}/publish`, {
+          publishSchedules: [{ culture: null }],
+        })
+      ).status,
+    ).toBe(200)
+    const photo = await source.image('Photo')
+    expect(
+      (
+        await source.send('POST', `${V1}/dictionary`, {
+          id: GREETING,
+          name: 'Greeting',
+          parent: null,
+          translations: [{ isoCode: 'en-US', translation: 'Hello' }],
+        })
+      ).status,
+    ).toBe(201)
+    const out = mkdtempSync(join(process.cwd(), 'output', 'change-transfer-'))
+    const dir = mkdtempSync(join(process.cwd(), 'output', 'change-transfer-'))
+    dirs.push(out, dir)
+    const result = await exportSite(db, source.h.server.config, { out: join(out, 'site.tgz') })
+    await extractTarball(result.out, dir)
+    await source.close()
+    return { dir, photo }
+  }
+  const applied = async (
+    target: Awaited<ReturnType<typeof site>>,
+    dir: string,
+    publish = false,
+  ) => {
     const result = await installBundleContent(target.h.server.db, target.h.server.config, {
       bundle: dir,
+      publish,
       installTemplates: true,
       replaceFiles: true,
       backupTaken: true,
@@ -2361,4 +2437,99 @@ describe(`story 492: an applied bundle's change carries the files it wrote (${di
     expect(problem.code).toBe('bundle-before-files')
     expect(problem.detail).toContain('crombolo changes stage')
   }, 30_000)
+
+  test('staged on a site with none of its types, its pages are served with their templates, and its media and dictionary arrive', async () => {
+    const { dir, photo } = await richSiteFile()
+    const middle = await site({ styles: BLACK })
+    // A bundle's pages arrive as drafts unless it is applied with publish.
+    const runId = await applied(middle, dir, true)
+    const detail = (await (await middle.remote(`changes/${runId}`)).json()) as {
+      leftOut: string[]
+      files: Array<{ path: string }>
+    }
+    expect(detail.leftOut).toHaveLength(1)
+    expect(detail.leftOut[0]).toMatch(/big\.css$/)
+    expect(detail.files.some((f) => f.path.includes('big.css'))).toBe(false)
+    const bundle = await middle.take(`changes/${runId}/bundle`)
+    await middle.close()
+
+    const target = await site({ styles: BLACK })
+    // A template is the site's own code (story 336).
+    await giveAdminsInstallCode(target.h)
+    expect((await target.h.call(`${V1}/document-type/${NOTE}`)).status).toBe(404)
+    const staged = await target.put(bundle, '?stage=true')
+    expect(staged.status, await staged.clone().text()).toBe(200)
+    const body = (await staged.json()) as {
+      workspace?: string
+      skipped: string[]
+      conflicts?: unknown[]
+      notes?: Array<{ item: string; says: string }>
+    }
+    expect(body.conflicts ?? []).toEqual([])
+    // What the site file wrote that the change does not carry is said, and is not here.
+    const note = body.notes?.find((n) => n.item.endsWith('big.css'))
+    expect(note?.says).toContain("Move it with the site's files")
+    expect(existsSync(join(target.h.server.config.stylesheetsDir, 'big.css'))).toBe(false)
+    await target.merge(body.workspace as string)
+
+    expect((await target.h.call(`${V1}/document-type/${NOTE}`)).status).toBe(200)
+    const [urls] = await target.h.json<Array<{ urlInfos: Array<{ url: string }> }>>(
+      `${V1}/document/urls?id=${FIELD_NOTE}`,
+    )
+    const url = urls?.urlInfos[0]?.url as string
+    // Every server, this one included, takes the new templates soon after its next poll.
+    await target.h.server.poll()
+    const fetched = () => target.h.server.fetch(new Request(new URL(url, 'http://localhost/')))
+    let served = await fetched()
+    for (let tries = 0; served.status !== 200 && tries < 50; tries++) {
+      await Bun.sleep(100)
+      served = await fetched()
+    }
+    expect(served.status, url).toBe(200)
+    expect(await served.text()).toContain('A field note')
+    expect(await target.stylesheet()).toBe(RED)
+
+    expect((await target.h.call(`${V1}/media/${photo.key}`)).status).toBe(200)
+    expect((await target.h.server.fetch(new Request(`${ORIGIN}${photo.src}`))).status).toBe(200)
+    const greeting = await target.h.call(`${V1}/dictionary/${GREETING}`)
+    expect(greeting.status).toBe(200)
+    expect(JSON.stringify(await greeting.json())).toContain('Hello')
+  }, 60_000)
+
+  test('a change larger than a site takes is refused at export', async () => {
+    const dir = await siteFile()
+    const middle = await site({ styles: BLACK, pageToml: NO_CHILDREN, maxUpload: 64 })
+    const runId = await applied(middle, dir)
+    const refused = await middle.remote(`changes/${runId}/bundle`)
+    expect(refused.status).toBe(413)
+    expect(((await refused.json()) as { code: string }).code).toBe('change-too-large')
+  }, 30_000)
+
+  test('the import asks the types the bundle brings, not the ones the site has', async () => {
+    // The site allows a page under a page; the bundle's definitions no longer do.
+    const dir = await siteFile()
+    const strict = await site({ styles: BLACK })
+    const found = await checkBundleContent(strict.h.server.db, strict.h.server.config, {
+      bundle: dir,
+    })
+    expect(found.check.findings.filter((f) => f.code === 'misplaced')).toHaveLength(1)
+    await strict.close()
+
+    // The site allows no page under a page; the bundle's definitions do.
+    const source = await site({ styles: RED })
+    await source.page('Offers', { title: 'Offers' }, { key: OFFERS, parent: HOME })
+    const out = mkdtempSync(join(process.cwd(), 'output', 'change-transfer-'))
+    const allowed = mkdtempSync(join(process.cwd(), 'output', 'change-transfer-'))
+    dirs.push(out, allowed)
+    const result = await exportSite(source.h.server.db, source.h.server.config, {
+      out: join(out, 'site.tgz'),
+    })
+    await extractTarball(result.out, allowed)
+    await source.close()
+    const loose = await site({ styles: BLACK, pageToml: NO_CHILDREN })
+    const none = await checkBundleContent(loose.h.server.db, loose.h.server.config, {
+      bundle: allowed,
+    })
+    expect(none.check.findings.filter((f) => f.code === 'misplaced')).toEqual([])
+  }, 60_000)
 })

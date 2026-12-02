@@ -76,6 +76,11 @@ on another site and merged there as a merge's change is.
   alone. Exporting it is refused (`409 bundle-before-files`): moved as it is, its pages
   would arrive without their templates and types. Move the site file it came from, or
   stage the whole site as a change (`crombolo changes stage`).
+- **What it leaves out.** A site file also writes what a change does not carry: public
+  files, the site's code, and a file of a kind or size the site does not list. Each is
+  kept on the change (a `left-out/<path>` item), shown in its detail and carried in the
+  exported change as `leftOut`. Staged on another site, every one is a note saying to
+  move it with the site's files; nothing is refused for it.
 - **A change larger than a site takes** (`CROMBOLO_REMOTE_MAX_UPLOAD_GB`) is refused at
   export (`413 change-too-large`), not sent to fail where it arrives.
 - **Pages placed where their type is not allowed.** A bundle's import places a page where
@@ -85,7 +90,8 @@ on another site and merged there as a merge's change is.
   that is accepted, once for them all, and then they arrive where the change has them. A
   person's own workspace is refused as before, with nothing to accept. The bundle's
   import lists each one too, as a finding that stops nothing (`misplaced`), asked of the
-  types the site has when it is checked.
+  types as the import leaves them: the site's with the bundle's over them, or the
+  bundle's alone for a replace.
 
 ## Direct edits
 

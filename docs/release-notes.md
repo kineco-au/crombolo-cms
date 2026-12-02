@@ -98,7 +98,19 @@ point at `docs/stories/`.
   bundle placed where their type is not allowed used to stop that merge with no way
   past: they are now listed as one finding, `misplaced-pages`, accepted once, and the
   import that brings such pages lists each one. A change too large for a site to take is
-  refused when it is exported.
+  refused when it is exported. What the site file wrote that a change cannot carry
+  (public files, the site's code, an oversized file) is listed on the change and said
+  again where it is staged.
+
+### Fixes
+
+- **A type and its template arrive together (492).** A staged change, or a workspace,
+  that added a type and the template it names was refused with "the schema has
+  problems", because the template was looked for among the site's files and not the
+  workspace's. The workspace's own templates now count.
+- **A staged change to the dictionary (492).** A change that altered the dictionary
+  conflicted on a site that had not touched it, since a workspace holds no copy of the
+  dictionary until it changes it. It is now compared with the site's own.
 
 ### Upgrade notes
 
