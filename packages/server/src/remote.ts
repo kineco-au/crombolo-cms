@@ -92,6 +92,7 @@ import { createExtensionActivityRoutes } from './remote-extension-activity.ts'
 import { createFormEntryRoutes, type FormEntryRouteOptions } from './remote-form-entries.ts'
 import { createMediaLibraryRoutes } from './remote-media-library.ts'
 import { createMemberRoutes } from './remote-members.ts'
+import { createMembersFileRoutes } from './remote-members-file.ts'
 import type { PeopleExchange } from './remote-people.ts'
 import { createSchemaRoutes, type SchemaRouteOptions } from './remote-schema.ts'
 import { createUndoRoutes } from './remote-undo.ts'
@@ -298,6 +299,7 @@ export function createRemote(options: RemoteOptions): Remote {
       ...(approvalRoutes?.capabilities ?? []),
       ...(formEntryRoutes?.capabilities ?? []),
       ...memberRoutes.capabilities,
+      ...membersFileRoutes.capabilities,
       ...userRoutes.capabilities,
       ...backgroundJobRoutes.capabilities,
       ...(activityRoutes?.capabilities ?? []),
@@ -408,6 +410,16 @@ export function createRemote(options: RemoteOptions): Remote {
         receive: (request, path) => receive(request, path),
       })
     : undefined
+
+  const membersFileRoutes = createMembersFileRoutes({
+    db,
+    config,
+    problem,
+    may,
+    levelRefusal: (level, what) => (atLeast(level) ? undefined : notAtLevel(level, what)),
+    receive: (request, path) => receive(request, path),
+    minPassphrase: MIN_PASSPHRASE,
+  })
 
   const memberRoutes = createMemberRoutes({
     db,
@@ -1234,6 +1246,12 @@ export function createRemote(options: RemoteOptions): Remote {
     const body = (await request.json().catch(() => ({}))) as { force?: unknown }
     // An extension's content is put back by uninstalling it (story 306).
     const run = await new TransferRunRepository(db).byId(runId)
+    if (run?.changeKind === 'members')
+      return problem(409, {
+        code: 'members-run',
+        title: 'That run imported a members file',
+        detail: 'It is undone on its own, with `crombolo members revert`.',
+      })
     if (run?.bundleType === 'extension')
       return problem(409, {
         code: 'extension-run',
@@ -1725,6 +1743,10 @@ export function createRemote(options: RemoteOptions): Remote {
         contentQueryScope(principal),
         await request.json().catch(() => undefined),
       )
+    }
+    if (what.startsWith('members-file/')) {
+      const answered = await membersFileRoutes.handle(request, url, principal, what)
+      if (answered) return answered
     }
     if (what.startsWith('member') || what.startsWith('content/')) {
       const answered = await memberRoutes.handle(request, url, principal, what)

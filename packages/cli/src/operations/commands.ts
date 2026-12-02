@@ -50,12 +50,19 @@ import {
   createFileIntake,
   createMediaEventSink,
   createMediaPort,
+  exportMembers,
   exportSite,
   extractTarball,
   formTypesFor,
+  importMembers,
   installBundleContent,
   installDatabase,
+  membersRuns as listMembersRuns,
   MediaFileStore,
+  type MembersExportOptions,
+  type MembersExportResult,
+  type MembersImportOptions,
+  type MembersImportResult,
   mediaStoreFor,
   membersNotHere,
   pendingTablesSteps,
@@ -68,6 +75,7 @@ import {
   recordAudit,
   replaceSchema,
   replaceSummary,
+  revertMembers,
   type SiteExportOptions,
   type SiteExportResult,
   setting,
@@ -256,6 +264,62 @@ function restoringOf(
   const counts: Record<string, number> = {}
   for (const node of plan) if (node.restore) counts[node.kind] = (counts[node.kind] ?? 0) + 1
   return counts
+}
+
+/** Story 477: this site's member groups and members, sealed in a members file. */
+export async function membersExport(
+  config: CromboloConfig,
+  input: MembersExportOptions,
+): Promise<MembersExportResult> {
+  const { db } = await bootstrapDatabase(config)
+  try {
+    return await exportMembers(db, config, input)
+  } finally {
+    await db.close()
+  }
+}
+
+/** Story 477: a members file checked, and applied unless only checking. */
+export async function membersImport(
+  config: CromboloConfig,
+  input: Omit<MembersImportOptions, 'file'> & { file: string },
+): Promise<MembersImportResult> {
+  const file = await unpackBundle(input.file, config.siteDir)
+  const { db } = await bootstrapDatabase(config)
+  try {
+    return await importMembers(db, config, { ...input, file })
+  } finally {
+    await db.close()
+  }
+}
+
+export type { MembersImportResult }
+
+/** A members run as `members runs` lists it. */
+export type MembersRunRow = Awaited<ReturnType<typeof listMembersRuns>>['items'][number]
+
+/** Story 477: the members files imported here and their reverts, newest first. */
+export async function membersRuns(config: CromboloConfig, skip = 0, take = 20) {
+  const { db } = await bootstrapDatabase(config)
+  try {
+    return await listMembersRuns(db, skip, take)
+  } finally {
+    await db.close()
+  }
+}
+
+/** Story 477: a members file's import undone. */
+export async function membersRevert(
+  config: CromboloConfig,
+  runId: string,
+  options: { by?: string } = {},
+) {
+  const { db } = await bootstrapDatabase(config)
+  try {
+    return await revertMembers(db, config, runId, options)
+  } finally {
+    await db.close()
+  }
 }
 
 export type SiteExportInput = SiteExportOptions

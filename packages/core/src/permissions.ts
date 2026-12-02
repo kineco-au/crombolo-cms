@@ -67,6 +67,8 @@ export const RemotePermissions = {
   InstallCode: 'Crombolo.Remote.InstallCode',
   /** Staging and applying a change from another site (story 383); its templates need InstallCode too. */
   ApplyChanges: 'Crombolo.Remote.ApplyChanges',
+  /** Applying a members file, listing and reverting its runs (story 477): it can set credentials. */
+  ImportMembers: 'Crombolo.Remote.ImportMembers',
 } as const
 export type RemoteVerb = (typeof RemotePermissions)[keyof typeof RemotePermissions]
 

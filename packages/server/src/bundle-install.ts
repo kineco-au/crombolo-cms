@@ -227,11 +227,19 @@ export function readBundle(
     throw new CommandError(
       `${pkg.packageName} is a site package, which is applied to a site with \`crombolo site apply\`, never installed as a dependency.`,
     )
-  if (options.expects && pkg.bundleType !== options.expects)
+  // Story 477: a members file is read by \`members import\` alone, whatever else is asked.
+  if (
+    (options.expects && pkg.bundleType !== options.expects) ||
+    (pkg.bundleType === 'members' && options.expects !== 'members')
+  )
     throw new CommandError(
       pkg.bundleType === 'site'
         ? `${target} is a site package: apply it with \`crombolo site apply\`.`
-        : `${target} is an extension: install it with \`crombolo extension install\`.`,
+        : pkg.bundleType === 'members'
+          ? `${target} is a members file: apply it with \`crombolo members import\`.`
+          : options.expects === 'members'
+            ? `${target} is not a members file: a members file is written by \`crombolo members export\`.`
+            : `${target} is an extension: install it with \`crombolo extension install\`.`,
     )
   if (!pkg.contentDir)
     throw new CommandError(

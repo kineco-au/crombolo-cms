@@ -346,6 +346,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `361` | Library elements and menus from the command line | could | L | done | 349 |
 | `362` | What an extension did, from the command line | could | S | done | 349, 352 |
 | `409` | Editing paused over HTTP, for a set time | should | M | done | 152, 351 |
+| `477` | Members move in a file of their own | should | L | done | 104, 388, 432, 444 |
 
 ### Epic Q — A site from the command line
 

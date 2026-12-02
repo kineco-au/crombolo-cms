@@ -176,6 +176,57 @@ into `people/`, whose manifest block counts them and names nobody.
   login or e-mail takes it over, with the password they had.
 - **A revert** removes the people the run created, members before groups. Those
   it updated keep the bundle's details, reported as `person-kept`.
+- **A file never takes a password away** (story 477): a person here keeps theirs, in
+  whatever form it is stored, when the file carries none for them.
+
+### A members file
+
+Story 477. A site's member groups and members move in a file of their own, written and
+applied by commands that do nothing else, so moving people is never a side effect of
+moving a site.
+
+```sh
+crombolo members export --out members.tgz                    # asks for a passphrase
+crombolo members export --group Subscribers --anonymise --out test-members.tgz
+crombolo members import members.tgz --dry-run
+crombolo members import members.tgz --update --send-reset
+crombolo members runs
+crombolo members revert <run>
+```
+
+- **The format** is a site file's (`bundle.json`, `people/` sealed, a `package.json`), with
+  `bundleType: "members"` in both and nothing else in it: no nodes, media, sections, site
+  data, users or user groups. `members import` refuses a file that carries any of them, and
+  every other import refuses a members file, naming `members import`. A version of the CMS
+  from before refuses the type outright. It is always sealed; the manifest's `people` block
+  counts what it holds and names nobody. A tool that migrates members from another system
+  writes the same shape a site file's people take: `people/member-groups.json` and one
+  `people/members/<key>.json` per member, each sealed.
+- **Passwords** travel only with `--with-passwords`. Without them a new member arrives
+  with none and signs in through a provider or sets one; the result counts them, and
+  `--send-reset` e-mails each a link through the site's reset (`members.resetPasswordPage`
+  and e-mail must be set up; refused with `--dry-run`).
+- **`--group <name>`** (repeatable) carries those groups, their members, and each member's
+  memberships of them only. **`--anonymise`** replaces each member's e-mail, username and
+  name with stand-ins made from their key, the same each time; leaves out sign-in links and
+  passwords (and is refused with `--with-passwords`); and clears the values of properties the
+  member type marks `sensitive`. Keys, groups and memberships stay, so member pickers and
+  protected pages still find them.
+- **It adds, unless told to update.** A member whose key is here already is left as they
+  are and counted; `--update` lets them take the file's details and memberships. A member
+  whose e-mail or username another member here has is a `person-conflict`, answered with
+  `--resolve <key>=skip`, or `take-bundle` under `--update` (without it, `take-bundle` is
+  `person-update-needed`). A member type this site lacks refuses the whole file
+  (`missing-member-type`). Otherwise the rules above, under "People", are the same.
+- **Its runs are its own.** An import is a run of kind `members` in the same table as
+  every import, so `members revert` undoes it as people are undone (what it created removed,
+  what it changed kept and reported). `site runs` and the Changes dashboard leave such runs
+  out, and `site revert` refuses one.
+- **Where another site holds the members** (story 444) both commands refuse, naming it. A
+  site locked for content (story 388) accepts both: members are not content.
+- **On a hosted site**, each command takes `--profile`, through the remote protocol's
+  `members-file` routes ([`remote-protocol.md`](remote-protocol.md), "Members files").
+  Each export and import is in the audit log, counting people and naming nobody.
 
 A password hash travels as the source stored it. Umbraco's four formats verify
 here (`packages/auth/src/umbraco-passwords.ts`) and are re-hashed to argon2id on

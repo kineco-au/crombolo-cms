@@ -125,6 +125,11 @@ export async function planPeople(
     carried?: ReadonlyMap<string, 'document' | 'element'>
     /** Story 432: the member identity providers this site declares, by id. */
     memberProviders?: readonly string[]
+    /**
+     * Story 477: only add. A member or member group already here is left as it is, and a
+     * clash may only be skipped, since taking the bundle's side would change the one here.
+     */
+    createOnly?: boolean
   } = {},
 ): Promise<PeoplePlan> {
   const resolutions = options.resolutions ?? {}
@@ -142,7 +147,7 @@ export async function planPeople(
       plan.push({
         kind: 'member-group',
         key: group.key,
-        action: here.text === group.name ? 'unchanged' : 'update',
+        action: here.text === group.name || options.createOnly ? 'unchanged' : 'update',
       })
       continue
     }
@@ -182,6 +187,18 @@ export async function planPeople(
   const decide = (kind: PersonKind, key: string, clashKey: string): PersonPlan | undefined => {
     const answer = answerOf(resolutions, key, options.resolveAll)
     if (answer === 'skip') return { kind, key, action: 'skip' }
+    if (answer === 'take-bundle' && options.createOnly) {
+      findings.push(
+        finding(
+          'blocking',
+          'person-update-needed',
+          kind,
+          key,
+          `taking the file's ${NOUN[kind]} ${key} would change ${NOUN[kind]} ${clashKey} here: answer skip, or import with --update`,
+        ),
+      )
+      return undefined
+    }
     if (answer === 'take-bundle') return { kind, key, action: 'update', localKey: clashKey }
     findings.push(
       finding(
@@ -201,7 +218,11 @@ export async function planPeople(
       missingTypes.add(member.memberTypeAlias)
     const here = await members.byKey(member.key)
     if (here) {
-      plan.push({ kind: 'member', key: member.key, action: 'update' })
+      plan.push({
+        kind: 'member',
+        key: member.key,
+        action: options.createOnly ? 'unchanged' : 'update',
+      })
       continue
     }
     const clash =
@@ -647,7 +668,8 @@ export async function applyPeople(
       isApproved: member.isApproved,
       isLockedOut: member.isLockedOut,
       groupKeys,
-      ...(here && isLocalHash(here.passwordHash)
+      // A file never takes a password away (story 477): one without a hash keeps what is here.
+      ...(here && (isLocalHash(here.passwordHash) || !member.passwordHash)
         ? {}
         : { passwordHash: member.passwordHash, passwordConfig: member.passwordConfig }),
     }
@@ -685,7 +707,7 @@ export async function applyPeople(
       })
       if (outcome !== 'updated')
         throw new Error(`The user ${target} could not be updated (${outcome}).`)
-      if (p.takePassword || !isLocalHash(await users.passwordHash(target)))
+      if (user.passwordHash && (p.takePassword || !isLocalHash(await users.passwordHash(target))))
         await setUserPassword(tx, target, user)
       await record('user', target, 'update')
     } else {

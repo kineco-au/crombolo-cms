@@ -134,7 +134,10 @@ export function ruleMatches(rule: TrustRule, issuer: string, claims: RunClaims):
 }
 
 /** The remote verbs a rule may hold. */
-export const TRUSTABLE_PERMISSIONS: readonly string[] = Object.values(RemotePermissions)
+export const TRUSTABLE_PERMISSIONS: readonly string[] = Object.values(RemotePermissions).filter(
+  // Only a person imports members (story 477), so no rule for CI may hold it.
+  (verb) => verb !== RemotePermissions.ImportMembers,
+)
 
 const REF_KINDS: readonly TrustRefKind[] = ['branch', 'tag', 'environment']
 

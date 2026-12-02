@@ -33,11 +33,11 @@ const EXPORT_NAME = /^[A-Za-z_$][A-Za-z0-9_$]*$/
  * only ever applied from a file, or an extension, installed as a dependency.
  * Every bundle says which.
  */
-export type BundleType = 'site' | 'extension'
+export type BundleType = 'site' | 'extension' | 'members'
 
 /** Said when a bundle does not say what it is. */
 export const UNTYPED_BUNDLE =
-  'it does not say what it is: its package.json needs "crombolo.bundleType", "site" or "extension"'
+  'it does not say what it is: its package.json needs "crombolo.bundleType", "site", "extension" or "members"'
 
 /** Said when a site package is offered as a dependency. */
 export const SITE_PACKAGE_NOT_INSTALLED =
@@ -533,17 +533,17 @@ export function validateBundlePackage(json: PackageJson, directory?: string): st
         typeof f.id === 'string' ? `, not "${f.id}"` : ''
       }`,
     )
-  if (f.bundleType !== 'site' && f.bundleType !== 'extension') problems.push(UNTYPED_BUNDLE)
-  else if (f.bundleType === 'site') {
+  if (f.bundleType !== 'site' && f.bundleType !== 'extension' && f.bundleType !== 'members')
+    problems.push(UNTYPED_BUNDLE)
+  else if (f.bundleType === 'site' || f.bundleType === 'members') {
+    const what = f.bundleType === 'site' ? 'a site package' : 'a members file'
     // A site's own extensions travel as dependencies in the package.json it carries.
     for (const key of ['server', 'extensions', 'permissions', 'importmap'])
       if (f[key] !== undefined)
-        problems.push(
-          `it is a site package, which declares no "crombolo.${key}": that is an extension's`,
-        )
+        problems.push(`it is ${what}, which declares no "crombolo.${key}": that is an extension's`)
     if (json.private !== true)
       problems.push(
-        'it is a site package, which is never published: its package.json needs "private": true',
+        `it is ${what}, which is never published: its package.json needs "private": true`,
       )
   }
   if (f.name !== undefined && (typeof f.name !== 'string' || f.name.trim() === ''))

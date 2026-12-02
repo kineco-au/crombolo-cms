@@ -143,6 +143,7 @@ export {
   MEMBER_RESET_HOURS,
   type ResetLinkOutcome,
 } from './member-reset.ts'
+export * from './members-file.ts'
 export {
   ACTING_FOR_HEADER,
   actingForPrincipal,
@@ -181,6 +182,7 @@ export * from './remote-ci.ts'
 export * from './remote-credentials.ts'
 export * from './remote-media.ts'
 export { FILE_NAME_HEADER } from './remote-media-library.ts'
+export * from './remote-members-file.ts'
 export { actorOf, type ExchangeActor } from './remote-people.ts'
 export * from './restart-pending.ts'
 export * from './routes.ts'

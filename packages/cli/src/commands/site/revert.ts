@@ -88,6 +88,12 @@ export default class SiteRevert extends BaseCommand {
       // An extension's content is put back by uninstalling it (story 306).
       const { db } = await bootstrapDatabase(config)
       const run = await new TransferRunRepository(db).byId(runId).finally(() => db.close())
+      if (run?.changeKind === 'members')
+        this.fail(
+          'refused',
+          `${runId} imported a members file, which is undone on its own.`,
+          `\`crombolo members revert ${runId}\``,
+        )
       if (run?.bundleType === 'extension')
         this.fail(
           'refused',

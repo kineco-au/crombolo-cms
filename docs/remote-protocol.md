@@ -610,6 +610,29 @@ and recycle bin give them, answered as the signed-in person.
   `{ item, queued }`; poll the job until `succeeded` or `failed`.
 - **The audit log** records `Rollback` and `Restore`, as the back office does.
 
+## Members files (`members-file`, optional)
+
+Story 477. A site's members in a file of their own ([`content-transfer.md`](content-transfer.md),
+"A members file"), answered in the request rather than as a job, since a members file is
+small beside a whole site.
+
+| Request | Needs | Answers |
+|---|---|---|
+| `POST <api>/environments/{id}/members-file/export`, `{ passphrase, groups?, withPasswords?, anonymise? }` | `Crombolo.Remote.PullFull`, remote access `read` | the sealed file, `application/gzip` |
+| `POST <api>/environments/{id}/members-file/import`, the file as the body, `Crombolo-Passphrase`, `Crombolo-Options: { update?, dryRun?, sendReset?, resolutions?, resolveAll? }` | `Crombolo.Remote.ImportMembers`, remote access `all`, a person | `{ runId, dryRun, findings, outstanding, counts, withoutPassword, resets? }` |
+| `GET <api>/environments/{id}/members-file/runs[?limit=&offset=]` | as import | `{ items, total }`, newest first |
+| `POST <api>/environments/{id}/members-file/runs/{run}/revert` | as import | what `members revert` reports |
+
+- **Only a person imports.** A CI or API-client token is refused (403 `person-required`),
+  so a pipeline's token cannot plant people; *Import members* cannot be given to a CI trust
+  rule. Administrators hold it, as they hold every remote verb not given by name.
+- **A protected environment asks nothing more:** no protected-push permission and no
+  approval, which guard pushes of content.
+- A passphrase shorter than 12 characters is `passphrase-required`; a file that is not a
+  members file, or that this site refuses, is `409 refused` with the reason.
+- The site's own revert of a run refuses a members run (`409 members-run`): it is undone
+  here.
+
 ## Members (`members`, `public-access`, optional)
 
 Story 354. Members and member groups as the Members section has them, and who

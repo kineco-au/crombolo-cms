@@ -15,6 +15,13 @@ import { fileHash } from './workspace-files.ts'
 /** `replace`: a whole site applied over one that held pages (story 383). */
 export type ChangeSource = 'bundle' | 'replace' | 'merge' | 'edit' | 'revert'
 
+/**
+ * Runs that moved people rather than content (story 477's members files): recorded with the
+ * imports so they revert the same way, and never a change, so never listed, looked up or
+ * moved as one.
+ */
+export const PEOPLE_RUN_KINDS = ['members'] as const
+
 /** How long a person's direct edits keep gathering in one change. */
 export const EDIT_WINDOW_MS = 10 * 60 * 1000
 
@@ -819,12 +826,21 @@ export class ChangeRepository {
         await this.#db.q
           .selectFrom('content_transfer_run')
           .select((eb) => eb.fn.countAll<number>().as('n'))
+          .where((eb) =>
+            eb.or([
+              eb('change_kind', 'is', null),
+              eb('change_kind', 'not in', [...PEOPLE_RUN_KINDS]),
+            ]),
+          )
           .execute()
       )[0]?.n ?? 0,
     )
     const rows = await this.#db.q
       .selectFrom('content_transfer_run')
       .selectAll()
+      .where((eb) =>
+        eb.or([eb('change_kind', 'is', null), eb('change_kind', 'not in', [...PEOPLE_RUN_KINDS])]),
+      )
       .orderBy('started_at', 'desc')
       .orderBy('id')
       .limit(take)
@@ -844,6 +860,9 @@ export class ChangeRepository {
       .selectFrom('content_transfer_run')
       .selectAll()
       .where('id', '=', id)
+      .where((eb) =>
+        eb.or([eb('change_kind', 'is', null), eb('change_kind', 'not in', [...PEOPLE_RUN_KINDS])]),
+      )
       .execute()
     if (!rows[0]) return undefined
     const counts = await this.#counts([id])
@@ -874,6 +893,9 @@ export class ChangeRepository {
       .selectFrom('content_transfer_run')
       .selectAll()
       .where('id', '<>', String(base.id))
+      .where((eb) =>
+        eb.or([eb('change_kind', 'is', null), eb('change_kind', 'not in', [...PEOPLE_RUN_KINDS])]),
+      )
       .where(
         (eb) => eb.fn.coalesce('finished_at', 'started_at'),
         '>=',

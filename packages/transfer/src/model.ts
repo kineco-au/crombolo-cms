@@ -40,12 +40,13 @@ export const OLDEST_BUNDLE_FORMAT_VERSION = 8
  * only ever applied from a file. An extension is installed as a dependency, and
  * never carries the site's code.
  */
-export type BundleType = 'site' | 'extension'
+export type BundleType = 'site' | 'extension' | 'members'
 
-export const BUNDLE_TYPES: readonly BundleType[] = ['site', 'extension']
+/** Story 477: a members file holds member groups and members alone, and only `members import` reads it. */
+export const BUNDLE_TYPES: readonly BundleType[] = ['site', 'extension', 'members']
 
 export const isBundleType = (value: unknown): value is BundleType =>
-  value === 'site' || value === 'extension'
+  value === 'site' || value === 'extension' || value === 'members'
 
 /**
  * The sections a bundle can carry beyond its content, and the directory each

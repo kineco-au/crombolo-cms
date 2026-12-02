@@ -4572,7 +4572,7 @@ crombolo remote trust add [--profile <profile>] --name <name> --provider <provid
 | `--branch` | string | The branch the job must run on. |
 | `--tag` | string | The tag the job must run on. |
 | `--environment` | string | The CI environment the job must run in. |
-| `--may` | string[] | What it may do; repeat for each. One of `pull`, `pull-full`, `push`, `push-protected`, `apply-structure`, `install-code`. Required. |
+| `--may` | string[] | What it may do; repeat for each. One of `pull`, `pull-full`, `push`, `push-protected`, `apply-structure`, `install-code`, `import-members`. Required. |
 
 **Output** (single, with `-o json`):
 
@@ -6418,6 +6418,33 @@ crombolo members approve <member> [--profile <profile>] [--env <env>]
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`.
 
+### `crombolo members export`
+
+Write the site's member groups and members to an encrypted file. Each run acts again.
+
+```
+crombolo members export [--out <out>] [--group <group>] [--with-passwords] [--anonymise] [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--out` | string | The file to write. |
+| `--group` | string[] | Only this member group and its members; repeatable. |
+| `--with-passwords` | boolean | Members' password hashes, encrypted with the rest. |
+| `--anonymise` | boolean | Replace e-mail, username and name, and clear sensitive values. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `out` (string)
+- `memberGroups` (integer)
+- `members` (integer)
+- `passwords` (boolean)
+- `anonymised` (boolean)
+
+**Fails with:** `usage`, `internal`, `refused`, `io`.
+
 ### `crombolo members groups add`
 
 Add a member to a group. Safe to run again: a second run changes nothing more.
@@ -6551,6 +6578,36 @@ crombolo members groups remove <name> [--yes] [--profile <profile>] [--env <env>
   - `path` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `confirmation_required`, `refused`, `unavailable`.
+
+### `crombolo members import`
+
+Apply a members file: add its members, and update them with --update. Each run acts again.
+
+```
+crombolo members import <file> [--update] [--dry-run] [--send-reset] [--resolve <resolve>] [--resolve-all <resolve-all>] [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `file` | string | The members file. Required. |
+| `--update` | boolean | Members already here take the file’s details. |
+| `--dry-run` | boolean | Say what it would do, and change nothing. |
+| `--send-reset` | boolean | E-mail new members without a password a link to set one. |
+| `--resolve` | string[] | Answer a clash: <key>=skip, or <key>=take-bundle with --update. |
+| `--resolve-all` | string | Answer every clash the same way. One of `skip`, `take-bundle`. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `runId` (string)
+- `dryRun` (boolean)
+- `counts` (object)
+- `withoutPassword` (integer)
+- `resets` (object)
+- `outstanding` (array of object)
+
+**Fails with:** `usage`, `internal`, `refused`, `conflict`, `io`.
 
 ### `crombolo members link`
 
@@ -6759,6 +6816,56 @@ crombolo members reset-password <member> [--password] [--stdin] [--profile <prof
 - `password` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`.
+
+### `crombolo members revert`
+
+Undo a members file’s import: remove what it created. Each run acts again.
+
+```
+crombolo members revert <run> [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `run` | string | The run, from `crombolo members runs`. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `runId` (string)
+- `removed` (array of string)
+- `kept` (array of string)
+
+**Fails with:** `usage`, `internal`, `not_found`, `refused`.
+
+### `crombolo members runs`
+
+The members files imported here and their reverts, newest first. Changes nothing.
+
+```
+crombolo members runs [--limit <limit>] [--offset <offset>] [--fields <fields>] [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--limit` | integer | How many to list. Default `20`. |
+| `--offset` | integer | How many to skip first. Default `0`. |
+| `--fields` | string | Only these fields of each item, comma-separated. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (unbounded, with `-o json`):
+
+- `id` (string)
+- `startedAt` (string)
+- `direction` (string)
+- `status` (string)
+- `people` (integer)
+- `file` (string)
+- `appliedBy` (string)
+
+**Fails with:** `usage`, `internal`.
 
 ### `crombolo members show`
 

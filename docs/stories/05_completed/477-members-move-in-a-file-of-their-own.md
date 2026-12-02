@@ -161,31 +161,76 @@ It replaces 155, which proposed a CSV without passwords or groups.
 
 ## Acceptance criteria
 
-- [ ] `members export` writes a sealed file of member groups and members, with password
+- [x] `members export` writes a sealed file of member groups and members, with password
       hashes only under `--with-passwords`, and refuses without a passphrase.
-- [ ] A members file carrying anything else is refused by `members import`, and a site
+- [x] A members file carrying anything else is refused by `members import`, and a site
       import refuses a members file.
-- [ ] `--group` carries only those groups' memberships; `--anonymise` replaces e-mail,
+- [x] `--group` carries only those groups' memberships; `--anonymise` replaces e-mail,
       username and name, drops sign-in links, clears `sensitive` values, and is refused
       with `--with-passwords`.
-- [ ] `members import --dry-run` reports and changes nothing; applied, the members, their
+- [x] `members import --dry-run` reports and changes nothing; applied, the members, their
       groups, their memberships and their provider sign-ins are on the site under the same
       keys, and a member with a carried sign-in can sign in.
-- [ ] A member type this site lacks refuses the file, naming the type and its count.
-- [ ] A member here keeps their password, of any form, when the file has none; new members
+- [x] A member type this site lacks refuses the file, naming the type and its count.
+- [x] A member here keeps their password, of any form, when the file has none; new members
       without one are counted, and `--send-reset` e-mails them a link (refused with
       `--dry-run`).
-- [ ] Without `--update` a member already here is left as it is and counted, and
+- [x] Without `--update` a member already here is left as it is and counted, and
       `take-bundle` is refused; with it they take the file's details.
-- [ ] Applying the same file twice changes nothing the second time.
-- [ ] A conflict by e-mail or username is reported by key and answered as today.
-- [ ] A site whose members are held by another refuses both commands, naming that site.
-- [ ] A site locked for content accepts both.
-- [ ] `members runs` lists members imports and `site runs` does not; `members revert`
+- [x] Applying the same file twice changes nothing the second time.
+- [x] A conflict by e-mail or username is reported by key and answered as today.
+- [x] A site whose members are held by another refuses both commands, naming that site.
+- [x] A site locked for content accepts both.
+- [x] `members runs` lists members imports and `site runs` does not; `members revert`
       removes what the import created and reports what it kept.
-- [ ] Each command writes an audit entry that counts people and names nobody.
-- [ ] Over `--profile`: export needs full-pull; import needs *Import members* and remote
+- [x] Each command writes an audit entry that counts people and names nobody.
+- [x] Over `--profile`: export needs full-pull; import needs *Import members* and remote
       access `all`, on a protected site too; a CI or API-client token is refused.
-- [ ] The format is documented; `content-transfer.md`, `remote-protocol.md`, the CLI
+- [x] The format is documented; `content-transfer.md`, `remote-protocol.md`, the CLI
       reference and the release notes are updated.
-- [ ] Tests on both dialects.
+- [x] Tests on both dialects.
+
+## Built
+
+- **The file:** `BundleType` gains `members` (`packages/transfer/src/model.ts`, and the
+  package check in `backoffice-host`'s `bundle-package.ts`, which holds it private like a
+  site package). `exportMembers` (`packages/server/src/members-file.ts`) writes it with the
+  site export's own `planStreamedBundle`, an empty set, sealed `people/` and a package
+  identity in its hash. `readBundle` refuses a members file unless `expects: 'members'`, so
+  every other import names `members import`; `notAMembersFile` refuses one carrying
+  anything but member groups and members.
+- **Shaping:** `membersFilePeople` (`packages/transfer/src/members-file.ts`, pure) narrows
+  to `--group`, drops passwords unless asked, and anonymises from the member's key, clearing
+  values of `isSensitive` properties.
+- **Applying:** `importMembers` runs `planPeople` with a new `createOnly` (members and member
+  groups here left as they are; `take-bundle` without `--update` is
+  `person-update-needed`), then `applyPeople`, in one transaction, recording a run with
+  `changeKind: 'members'`. `--send-reset` uses `createMemberResetLinks`, after the run,
+  refused up front without `members.resetPasswordPage` or e-mail.
+- **A file never takes a password away:** `applyPeople` keeps a member's or user's
+  password when the file has none. For members the repository already did; for users
+  `setUserPassword` cleared it, which is the fix.
+- **Runs:** `TransferRun.changeKind`, set by `start`, read by `mapRun`; `ofKind()` lists
+  them. `ChangeRepository.list`, `byId` and `addedToSince` leave `PEOPLE_RUN_KINDS` out. A
+  members run's revert is a members run too (`revert.ts`). `site revert` and the remote's
+  run revert refuse one (`members-run`).
+- **Remote:** `remote-members-file.ts`, answered in the request rather than as a job:
+  `members-file/export` under `PullFull`, `import`, `runs` and `runs/{id}/revert` under the
+  new `RemotePermissions.ImportMembers` (implicit for administrators, left out of
+  `TRUSTABLE_PERMISSIONS`), remote access `all`, refusing a CI principal; capability
+  `members-file`.
+- **CLI:** `members export`, `import`, `runs`, `revert`, each with `--profile`
+  (`support/members-file.ts`); host functions `membersExport`, `membersImport`,
+  `membersRuns`, `membersRevert` on `@crombolo/crombolo/host`.
+- **Tests:** `tests/members-file.test.ts` (12, both dialects); the discovery list in
+  `remote.test.ts`; the API snapshot and CLI spec regenerated.
+- **Docs:** `content-transfer.md` ("A members file", and the password rule under
+  "People"), `remote-protocol.md` ("Members files"), `api.md`, the CLI reference, release
+  notes.
+- Full suites: SQLite and Postgres green but for the discovery list, the snapshot and the
+  spec, since updated and passing, and a Postgres hook timeout under load that passes alone.
+
+## Open
+
+- An export or import over the remote protocol is answered in the request: a site with a
+  very large number of members may want it as a job, as a pull is.

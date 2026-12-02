@@ -95,6 +95,7 @@ export const PERMISSION_NAMES: readonly PermissionName[] = [
     ApplyStructure: "Change a site's definitions, views, styles or code from a bundle or push",
     InstallCode: 'Install the code a bundle carries',
     ApplyChanges: 'Apply a change from another copy of the site',
+    ImportMembers: 'Import members from a members file',
   }),
   ...area('tokens', CliTokenPermissions, {
     Create: 'Create tokens that let scripts run commands as you',

@@ -30,8 +30,8 @@ export interface TransferRun {
   /** The npm package the content arrived in, and its version. */
   packageName: string | null
   packageVersion: string | null
-  /** A site package's or an extension's (story 306); null for a run before that was recorded. */
-  bundleType: 'site' | 'extension' | null
+  /** A site package's, an extension's (story 306) or a members file's (477); null for a run before that was recorded. */
+  bundleType: 'site' | 'extension' | 'members' | null
   /** Who signed its bundle, a key's fingerprint or a CI source's repository (story 316); null when nobody did. */
   signedBy?: string | null
   direction: TransferDirection
@@ -42,6 +42,11 @@ export interface TransferRun {
   appliedBy: string | null
   nodeCount: number
   status: TransferRunStatus
+  /**
+   * What kind of run it is: a bundle or a replace, or (story 477) `members`, a members
+   * file's import or its revert, which `site runs` and the Changes dashboard leave out.
+   */
+  changeKind?: string
 }
 
 export interface TransferChange {
@@ -71,6 +76,7 @@ export class TransferRunRepository {
     await this.#db.q
       .insertInto('content_transfer_run')
       .values({
+        ...(run.changeKind ? { change_kind: run.changeKind } : {}),
         id: run.id,
         bundle_id: run.bundleId,
         bundle_label: run.bundleLabel,
@@ -203,6 +209,29 @@ export class TransferRunRepository {
     return Number(row?.n ?? 0)
   }
 
+  /** Story 477: the runs of one kind that moved people, `members`, newest first, and how many. */
+  async ofKind(
+    kind: string,
+    limit = 20,
+    offset = 0,
+  ): Promise<{ total: number; items: TransferRun[] }> {
+    const row = await this.#db.q
+      .selectFrom('content_transfer_run')
+      .select(sql<number>`count(*)`.as('n'))
+      .where('change_kind', '=', kind)
+      .executeTakeFirst()
+    const rows = await this.#db.q
+      .selectFrom('content_transfer_run')
+      .selectAll()
+      .where('change_kind', '=', kind)
+      .orderBy('started_at', 'desc')
+      .orderBy('id', 'desc')
+      .limit(limit)
+      .offset(offset)
+      .execute()
+    return { total: Number(row?.n ?? 0), items: rows.map(mapRun) }
+  }
+
   async changes(runId: string): Promise<TransferChange[]> {
     const rows = await this.#db.q
       .selectFrom('content_transfer_change')
@@ -242,7 +271,9 @@ function mapRun(row: Record<string, unknown>): TransferRun {
     packageName: (row.package_name as string | null) ?? null,
     packageVersion: (row.package_version as string | null) ?? null,
     bundleType:
-      row.bundle_type === 'site' || row.bundle_type === 'extension' ? row.bundle_type : null,
+      row.bundle_type === 'site' || row.bundle_type === 'extension' || row.bundle_type === 'members'
+        ? row.bundle_type
+        : null,
     signedBy: (row.signed_by as string | null) ?? null,
     direction: String(row.direction) as TransferDirection,
     revertsRunId: (row.reverts_run_id as string | null) ?? null,
@@ -252,6 +283,7 @@ function mapRun(row: Record<string, unknown>): TransferRun {
     appliedBy: (row.applied_by as string | null) ?? null,
     nodeCount: Number(row.node_count),
     status: String(row.status) as TransferRunStatus,
+    ...(row.change_kind ? { changeKind: String(row.change_kind) } : {}),
   }
 }
 

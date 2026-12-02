@@ -4,7 +4,8 @@
  * a site's bundles and code, checking a bundle's signature as the CMS does
  * (story 244), the upgrade, import and export a deploy runs, and the role and
  * schema a custom-table owner needs, for a host that makes them itself (story 321),
- * and installing extensions into their roots as the CMS does (story 332).
+ * installing extensions into their roots as the CMS does (story 332), and moving a
+ * site's members in a file of their own (story 477).
  * `docs/api.md`.
  */
 export type {
@@ -29,6 +30,10 @@ export {
   contentCheck,
   contentImport,
   findTemplate,
+  membersExport,
+  membersImport,
+  membersRevert,
+  membersRuns,
   type SiteTemplate,
   siteExport,
   type UpgradePlanResult,

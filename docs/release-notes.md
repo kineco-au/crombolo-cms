@@ -6,6 +6,24 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### Features
+
+- **Members move in a file of their own** (story 477): `crombolo members export` writes a
+  site's member groups and members to a sealed members file, password hashes only with
+  `--with-passwords`, narrowed with `--group` and anonymised with `--anonymise`;
+  `crombolo members import` is the only way to apply one, adding members unless `--update`
+  is given, checking with `--dry-run`, and e-mailing new members without a password a link
+  with `--send-reset`. `members runs` and `members revert` list and undo imports, which
+  `site runs` and the Changes dashboard leave out. Each takes `--profile` for a hosted site:
+  export needs the full-pull permission, import the new *Import members* permission, and
+  only a person signed in, never a CI token, may import.
+
+### Fixes
+
+- **An import never takes a password away** (story 477): a back-office user a site file
+  carried without a password had theirs cleared on import; a person here now keeps theirs
+  whenever the file has none.
+
 ## v0.90.0 — 2026-12-02
 
 ### Features

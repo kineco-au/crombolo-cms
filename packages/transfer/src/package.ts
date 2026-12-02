@@ -137,6 +137,8 @@ export function writeBundlePackage(
     throw new Error("An extension's code is under src/.")
   if (info.bundleType === 'site' && !info.private)
     throw new Error('A site package is never published: it can only be a private package.')
+  if (info.bundleType === 'members' && !info.private)
+    throw new Error('A members file is never published: it can only be a private package.')
   // Personal data never goes where `npm publish` can take it, sealed or not;
   // and sealed content would be no use to anyone who installed it.
   if (!info.private && payload.some((file) => file.path.startsWith(`${PEOPLE_DIR}/`)))
