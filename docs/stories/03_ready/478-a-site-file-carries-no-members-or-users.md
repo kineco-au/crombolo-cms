@@ -44,12 +44,19 @@ needs to carry anyone.
   site file no longer may, and to export the site again and move its people with stories 477 and 479's
   files. A file written before that carries no people is read as before. There is no tool
   that splits an old file's people out.
-- **A pull carries no people.** `crombolo pull` loses `--full`, and the remote protocol's
-  pull loses `full` and the anonymised placeholders a pull wrote for members; discovery no
-  longer offers `pullFull`. The full-pull permission stays: it guards `members export` and
-  `users export` over the remote protocol (stories 477 and 479). A pulled site's member references
-  (member pickers, a media item's creator, a protected page's usernames) point at nobody
-  until its members are fetched with `members export --profile`, and the docs say so.
+- **A pull carries no people, and brings content as it is.** The file is always sealed under
+  a passphrase, so by default a pull's content, dictionary and site data are what the site
+  holds; `--anonymised` asks for them anonymised, as a plain pull is today. Either needs only
+  the Pull permission. `--full` goes, as do the remote protocol's `full` (an older client that
+  sends `full: false` still gets the anonymised copy it asked for) and the anonymised
+  placeholders a pull wrote for members. A pulled site's member references (member pickers, a
+  media item's creator, a protected page's usernames) point at nobody until its members are
+  fetched with `members export --profile`, and the docs say so.
+- **The full-pull permission is retired.** Nothing is left for it to guard: a members file is
+  exported over the remote under Pull, and a users file by an administrator, as one is
+  imported (this part done in 479). The verb leaves `RemotePermissions`, its words, the CI
+  trust rules and discovery's `may.pullFull`; a group still naming it holds a verb that
+  grants nothing.
 - **Who may see a page still travels** (story 460): a rule names its groups by name, and a
   group this site lacks is said, as now.
 - **A site's own data** (`--with-site-data`) is unchanged, and still sealed.
@@ -61,6 +68,10 @@ needs to carry anyone.
 - **User groups** leave the site file with users, and travel in story 479's users file.
 - **Pull carries no people,** and `--full` goes. Fetching them is a separate, deliberate
   step with 477's and 479's commands; a pulled copy has dangling member references until then.
+- **Pull brings content as it is by default,** sealed, with `--anonymised` for the anonymised
+  copy; both under Pull.
+- **The full-pull permission is retired;** members export over the remote needs Pull, users
+  export an administrator.
 - **An older file with people is refused outright** from this story on, not tolerated with
   a count, and there is no way to split its people out: they are exported again from their
   source site. The release notes say so plainly.
@@ -68,6 +79,33 @@ needs to carry anyone.
   the members and users files (stories 477 and 479), each with its own import.
 - **Story 100's anonymised clone** is then a pull plus 477's `--anonymise` exports, since a
   pull no longer anonymises people itself.
+
+## Plan (2026-12-02)
+
+- **Writing:** `exportSite` and `site export` lose `withMembers`/`withUsers`; `planBundle`
+  (`packages/transfer/src/write.ts`) refuses `people` unless the bundle type is `members` or
+  `users`; `sanitise` loses its people half. `BUNDLE_FORMAT_VERSION` goes to 9.
+- **Reading:** `readBundle` refuses a site or extension bundle whose manifest has a `people`
+  block, whatever its version, saying to export the site again and move people with
+  `members export` / `users export`. `checkBundle` loses people planning for site files and the
+  `excludePeople`, `usersManaged`, `groupsManaged` and `membersElsewhere` options with their
+  findings; `peopleExcluded` goes from the check's result.
+- **Replace:** `--replace-all` loses `prunePeople` and `carriesAdministrator`, and the replace
+  summary its people counts. `start --bundle` no longer adopts the seeded administrator
+  (`adoptUsers` in `serve.ts`): a site starts with it, and its users come by `users import`.
+- **Pull:** `pullWork` (`remote.ts`) exports with `anonymise: options.anonymised`, never
+  people; `startPull` reads `anonymised`, or a legacy `full: false` as anonymised, under Pull
+  alone; `crombolo pull` gains `--anonymised` and loses `--full`; the conformance suite
+  (`packages/remote-conformance`) follows.
+- **Permission:** `RemotePermissions.PullFull` and its words in `permission-names.ts`, the
+  back-office plugin's group and CI wording, `trust.ts`'s `pull-full` and discovery's
+  `pullFull` go.
+- **Tests:** the files that pass `withMembers`, `withUsers`, `excludePeople` or `full` (about
+  ten) move to 477's and 479's files or lose those cases; new cases for an older file with
+  people refused, a default pull carrying real content and an `--anonymised` one not.
+- **Docs:** `content-transfer.md` ("People" becomes a pointer to the members and users
+  files), `bundles.md`, `remote-protocol.md` ("Pulling", the permission table), the CLI
+  reference; release notes as a breaking change.
 
 ## Acceptance criteria
 
@@ -77,9 +115,11 @@ needs to carry anyone.
 - [ ] A file written before this change that carries people is refused by every import,
       apply and replace, before anything is written, saying how to move people now; one
       that carries none is applied as before.
-- [ ] `pull` has no `--full`, carries no people from a hosted or a local site, and the
-      remote protocol's pull has no `full`; the full-pull permission still guards 477's and 479's
-      exports.
+- [ ] `pull` has no `--full` and carries no people; by default it brings content as it is,
+      sealed, and `--anonymised` anonymises it; both need only Pull; an older client's
+      `full: false` still gets the anonymised copy.
+- [ ] The full-pull permission is gone from the code, the back office's words, CI trust rules
+      and discovery.
 - [ ] `--replace-all` works from a file with no administrator and leaves this site's people
       as they were.
 - [ ] The flags, findings and refusals listed above are gone from the commands, the host

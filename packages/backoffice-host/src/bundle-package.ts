@@ -33,11 +33,11 @@ const EXPORT_NAME = /^[A-Za-z_$][A-Za-z0-9_$]*$/
  * only ever applied from a file, or an extension, installed as a dependency.
  * Every bundle says which.
  */
-export type BundleType = 'site' | 'extension' | 'members'
+export type BundleType = 'site' | 'extension' | 'members' | 'users'
 
 /** Said when a bundle does not say what it is. */
 export const UNTYPED_BUNDLE =
-  'it does not say what it is: its package.json needs "crombolo.bundleType", "site", "extension" or "members"'
+  'it does not say what it is: its package.json needs "crombolo.bundleType", "site", "extension", "members" or "users"'
 
 /** Said when a site package is offered as a dependency. */
 export const SITE_PACKAGE_NOT_INSTALLED =
@@ -533,10 +533,15 @@ export function validateBundlePackage(json: PackageJson, directory?: string): st
         typeof f.id === 'string' ? `, not "${f.id}"` : ''
       }`,
     )
-  if (f.bundleType !== 'site' && f.bundleType !== 'extension' && f.bundleType !== 'members')
+  if (
+    f.bundleType !== 'site' &&
+    f.bundleType !== 'extension' &&
+    f.bundleType !== 'members' &&
+    f.bundleType !== 'users'
+  )
     problems.push(UNTYPED_BUNDLE)
-  else if (f.bundleType === 'site' || f.bundleType === 'members') {
-    const what = f.bundleType === 'site' ? 'a site package' : 'a members file'
+  else if (f.bundleType !== 'extension') {
+    const what = f.bundleType === 'site' ? 'a site package' : `a ${f.bundleType} file`
     // A site's own extensions travel as dependencies in the package.json it carries.
     for (const key of ['server', 'extensions', 'permissions', 'importmap'])
       if (f[key] !== undefined)

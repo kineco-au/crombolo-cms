@@ -20,7 +20,7 @@ export type ChangeSource = 'bundle' | 'replace' | 'merge' | 'edit' | 'revert'
  * imports so they revert the same way, and never a change, so never listed, looked up or
  * moved as one.
  */
-export const PEOPLE_RUN_KINDS = ['members'] as const
+export const PEOPLE_RUN_KINDS = ['members', 'users'] as const
 
 /** How long a person's direct edits keep gathering in one change. */
 export const EDIT_WINDOW_MS = 10 * 60 * 1000

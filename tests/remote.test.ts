@@ -225,8 +225,9 @@ describe(`discovery (${dialectUnderTest})`, () => {
         // Story 354: members, and who may see a page.
         'members',
         'public-access',
-        // Story 477: a members file to and from it.
+        // Stories 477, 479: a members file and a users file to and from it.
         'members-file',
+        'users-file',
         // Story 356: users, their sign-ins, and where a group starts.
         'users',
         // Story 359: background jobs, listed and a failed one run again.

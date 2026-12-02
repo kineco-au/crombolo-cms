@@ -92,23 +92,53 @@ On 477's code, made general rather than copied:
 
 ## Acceptance criteria
 
-- [ ] `users export` writes a sealed file of user groups and users, with password hashes
+- [x] `users export` writes a sealed file of user groups and users, with password hashes
       only under `--with-passwords`, and refuses without a passphrase.
-- [ ] A users file carrying anything else is refused by `users import`; every other import
+- [x] A users file carrying anything else is refused by `users import`; every other import
       refuses a users file.
-- [ ] `users import` with no mode reports and changes nothing; applied, users, their groups
+- [x] `users import` with no mode reports and changes nothing; applied, users, their groups
       and memberships arrive under the same keys, and a group this site lacks arrives with
       its permissions.
-- [ ] `--group` and `--anonymise` behave as 477's; `users runs` and `users revert` as
+- [x] `--group` and `--anonymise` behave as 477's; `users runs` and `users revert` as
       `members runs` and `members revert`.
-- [ ] Refused where users or user groups are managed outside the site.
-- [ ] The user running it is never changed; an import leaving no enabled administrator is
+- [x] Refused where users or user groups are managed outside the site.
+- [x] The user running it is never changed; an import leaving no enabled administrator is
       refused before anything is written.
-- [ ] An existing user group keeps its rights under `--update`.
-- [ ] A user whose login or e-mail the seeded administrator has is a clash, not adopted.
-- [ ] A user whose password, e-mail or disabled flag the import changed is signed out.
-- [ ] Over `--profile`: export needs full-pull; import needs an administrator and remote
+- [x] An existing user group keeps its rights under `--update`.
+- [x] A user whose login or e-mail the seeded administrator has is a clash, not adopted.
+- [x] A user whose password, e-mail or disabled flag the import changed is signed out.
+- [x] Over `--profile`: export needs full-pull; import needs an administrator and remote
       access `all`; a CI or API-client token is refused.
-- [ ] `content-transfer.md`, `remote-protocol.md`, the CLI reference and the release notes
+- [x] `content-transfer.md`, `remote-protocol.md`, the CLI reference and the release notes
       are updated.
-- [ ] Tests on both dialects.
+- [x] Tests on both dialects.
+
+## Built
+
+- **One people-file module** (`packages/server/src/people-file.ts`): writing, reading,
+  the run, the audit, runs and revert for either kind; 477's `members-file.ts` now sits on
+  it. `packages/transfer/src/members-file.ts` became `people-file.ts`, with
+  `usersFilePeople` (`--group` by alias, passwords only when asked, anonymised from the key)
+  and `notAPeopleFile(kind)`.
+- **The type:** `BundleType` gains `users`; `readBundle` refuses a members or users file
+  unless asked for that kind.
+- **Applying** (`packages/server/src/users-file.ts`): `planPeople`'s `createOnly` covers
+  users. The importer, when given, is left as they are (`importer-kept`); an import leaving no
+  enabled user in Administrators is `no-administrator`, before anything is written. A user
+  whose password, e-mail or disabled flag changed has `UserRepository.renewSecurityStamp` and
+  `AuthStore.endAllSessionsForUser`. Refused where `usersManaged` or `groupsManaged`.
+- **Runs:** kind `users`, in `PEOPLE_RUN_KINDS`; `site revert` and the remote's run revert
+  refuse one (`users-run`).
+- **Remote:** `remote-members-file.ts` serves `members-file/` and `users-file/`. A users
+  file is exported, imported, listed and reverted by an administrator, never a CI token; the
+  importer is the person signed in. Planning 478 moved a members file's export from full-pull
+  to Pull, here, as 478 retires full-pull.
+- **CLI and host:** `users export`, `import`, `runs`, `revert` with `--profile`
+  (`support/people-file.ts`, renamed from `members-file.ts`); `usersExport`, `usersImport`,
+  `usersRuns`, `usersRevert` on `@crombolo/crombolo/host`.
+- **Tests:** `tests/users-file.test.ts` (8, both dialects); `members-file.test.ts` passing on
+  the shared module; the discovery list, API snapshot and CLI spec updated.
+- **Docs:** `content-transfer.md` ("A users file"), `remote-protocol.md`, `api.md`, the CLI
+  reference, release notes.
+- Full suites: SQLite and Postgres green but for the snapshot and spec, since regenerated,
+  and a Postgres hook timeout under load that passes alone.

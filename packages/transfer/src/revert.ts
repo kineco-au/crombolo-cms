@@ -353,8 +353,10 @@ export async function revertRun(
         packageName: original.packageName,
         packageVersion: original.packageVersion,
         bundleType: original.bundleType,
-        // A members file's revert is one too, so it stays out of the site's runs (story 477).
-        ...(original.changeKind === 'members' ? { changeKind: 'members' } : {}),
+        // A members or users file's revert is one too, so it stays out of the site's runs (477, 479).
+        ...(original.changeKind === 'members' || original.changeKind === 'users'
+          ? { changeKind: original.changeKind }
+          : {}),
         direction: 'revert',
         revertsRunId: runId,
         schemaStateId: state.id,

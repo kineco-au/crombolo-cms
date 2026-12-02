@@ -227,18 +227,19 @@ export function readBundle(
     throw new CommandError(
       `${pkg.packageName} is a site package, which is applied to a site with \`crombolo site apply\`, never installed as a dependency.`,
     )
-  // Story 477: a members file is read by \`members import\` alone, whatever else is asked.
+  // Stories 477, 479: a members or users file is read by its own import alone, whatever else is asked.
+  const peopleFile = pkg.bundleType === 'members' || pkg.bundleType === 'users'
   if (
     (options.expects && pkg.bundleType !== options.expects) ||
-    (pkg.bundleType === 'members' && options.expects !== 'members')
+    (peopleFile && options.expects !== pkg.bundleType)
   )
     throw new CommandError(
       pkg.bundleType === 'site'
         ? `${target} is a site package: apply it with \`crombolo site apply\`.`
-        : pkg.bundleType === 'members'
-          ? `${target} is a members file: apply it with \`crombolo members import\`.`
-          : options.expects === 'members'
-            ? `${target} is not a members file: a members file is written by \`crombolo members export\`.`
+        : peopleFile
+          ? `${target} is a ${pkg.bundleType} file: apply it with \`crombolo ${pkg.bundleType} import\`.`
+          : options.expects === 'members' || options.expects === 'users'
+            ? `${target} is not a ${options.expects} file: one is written by \`crombolo ${options.expects} export\`.`
             : `${target} is an extension: install it with \`crombolo extension install\`.`,
     )
   if (!pkg.contentDir)

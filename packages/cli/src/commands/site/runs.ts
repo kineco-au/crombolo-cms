@@ -7,14 +7,16 @@ import { connectSite, needEnvironment, profileFlags } from '../../support/remote
 import { siteConfig } from '../../support/site.ts'
 
 /** What a run applied, as the list says it (story 306); a run from before then is 'earlier'. */
-const kindOf = (type: 'site' | 'extension' | 'members' | null | undefined) =>
+const kindOf = (type: 'site' | 'extension' | 'members' | 'users' | null | undefined) =>
   type === 'site'
     ? 'site package'
     : type === 'extension'
       ? 'extension'
       : type === 'members'
         ? 'members file'
-        : 'earlier'
+        : type === 'users'
+          ? 'users file'
+          : 'earlier'
 
 /** A run in this site's list: who applied it, its label, and the host when it vouched for it (story 319). */
 export function runLine(run: {
@@ -23,7 +25,7 @@ export function runLine(run: {
   status: string
   id: string
   nodeCount: number
-  bundleType: 'site' | 'extension' | 'members' | null | undefined
+  bundleType: 'site' | 'extension' | 'members' | 'users' | null | undefined
   bundleId: string
   appliedBy: string | null
   bundleLabel: string | null
@@ -80,7 +82,7 @@ export default class SiteRuns extends BaseCommand {
           bundleId: string
           bundleLabel: string | null
           appliedBy: string | null
-          bundleType?: 'site' | 'extension' | 'members' | null
+          bundleType?: 'site' | 'extension' | 'members' | 'users' | null
         }>
         total: number
       }>(`environments/${env}/runs?limit=${flags.limit}&offset=${flags.offset}`)

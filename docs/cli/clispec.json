@@ -15763,6 +15763,69 @@
       "errors": ["usage", "internal", "not_found", "refused"]
     },
     {
+      "name": "users export",
+      "description": "write the site's back-office users and user groups to an encrypted file",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "out",
+          "type": "string"
+        },
+        {
+          "name": "userGroups",
+          "type": "integer",
+          "nullable": true
+        },
+        {
+          "name": "users",
+          "type": "integer",
+          "nullable": true
+        },
+        {
+          "name": "passwords",
+          "type": "boolean"
+        },
+        {
+          "name": "anonymised",
+          "type": "boolean"
+        }
+      ],
+      "args": [
+        {
+          "name": "--out",
+          "type": "string",
+          "description": "the file to write"
+        },
+        {
+          "name": "--group",
+          "type": "string[]",
+          "description": "only this user group, by alias, and its users; repeatable"
+        },
+        {
+          "name": "--with-passwords",
+          "type": "boolean",
+          "description": "users' password hashes, encrypted with the rest"
+        },
+        {
+          "name": "--anonymise",
+          "type": "boolean",
+          "description": "replace e-mail, login and name"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "refused", "io"]
+    },
+    {
       "name": "users groups export",
       "description": "make a group made in the back office one of the site's own",
       "effects": "idempotent",
@@ -16453,6 +16516,82 @@
       "errors": ["usage", "internal", "not_found", "refused", "conflict", "unavailable"]
     },
     {
+      "name": "users import",
+      "description": "apply a users file: add its users, and update them with --update",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "runId",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "dryRun",
+          "type": "boolean"
+        },
+        {
+          "name": "counts",
+          "type": "object"
+        },
+        {
+          "name": "withoutPassword",
+          "type": "integer"
+        },
+        {
+          "name": "signedOut",
+          "type": "integer"
+        },
+        {
+          "name": "outstanding",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "file",
+          "type": "string",
+          "required": true,
+          "description": "the users file"
+        },
+        {
+          "name": "--update",
+          "type": "boolean",
+          "description": "users already here take the file’s details"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what it would do, and change nothing"
+        },
+        {
+          "name": "--resolve",
+          "type": "string[]",
+          "description": "answer a clash: <key>=skip, or <key>=take-bundle with --update"
+        },
+        {
+          "name": "--resolve-all",
+          "type": "string",
+          "enum": ["skip", "take-bundle"],
+          "description": "answer every clash the same way"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "refused", "conflict", "io"]
+    },
+    {
       "name": "users invite",
       "description": "create a user and print the link they set their password with",
       "effects": "non_idempotent",
@@ -16709,6 +16848,126 @@
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
+    },
+    {
+      "name": "users revert",
+      "description": "undo a users file’s import: remove what it created",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "runId",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "removed",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "kept",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "run",
+          "type": "string",
+          "required": true,
+          "description": "the run, from `crombolo users runs`"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "not_found", "refused"]
+    },
+    {
+      "name": "users runs",
+      "description": "the users files imported here and their reverts, newest first",
+      "effects": "read_only",
+      "cardinality": "unbounded",
+      "output_fields": [
+        {
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "name": "startedAt",
+          "type": "string"
+        },
+        {
+          "name": "direction",
+          "type": "string"
+        },
+        {
+          "name": "status",
+          "type": "string"
+        },
+        {
+          "name": "people",
+          "type": "integer"
+        },
+        {
+          "name": "file",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "appliedBy",
+          "type": "string",
+          "nullable": true
+        }
+      ],
+      "pagination": {
+        "style": "offset",
+        "offset_arg": "--offset",
+        "limit_arg": "--limit"
+      },
+      "fields_arg": "--fields",
+      "args": [
+        {
+          "name": "--limit",
+          "type": "integer",
+          "default": 20,
+          "description": "how many to list"
+        },
+        {
+          "name": "--offset",
+          "type": "integer",
+          "default": 0,
+          "description": "how many to skip first"
+        },
+        {
+          "name": "--fields",
+          "type": "string",
+          "description": "only these fields of each item, comma-separated"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal"]
     },
     {
       "name": "users sessions",

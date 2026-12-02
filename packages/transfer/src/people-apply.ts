@@ -126,8 +126,9 @@ export async function planPeople(
     /** Story 432: the member identity providers this site declares, by id. */
     memberProviders?: readonly string[]
     /**
-     * Story 477: only add. A member or member group already here is left as it is, and a
-     * clash may only be skipped, since taking the bundle's side would change the one here.
+     * Stories 477, 479: only add. A member, member group or user already here is left as it
+     * is, and a clash may only be skipped, since taking the bundle's side would change the one
+     * here.
      */
     createOnly?: boolean
   } = {},
@@ -249,12 +250,16 @@ export async function planPeople(
 
   for (const user of people.users) {
     if (await users.byKey(user.key)) {
-      plan.push({
-        kind: 'user',
-        key: user.key,
-        action: 'update',
-        ...(options.adoptUsers ? { takePassword: true } : {}),
-      })
+      plan.push(
+        options.createOnly
+          ? { kind: 'user', key: user.key, action: 'unchanged' }
+          : {
+              kind: 'user',
+              key: user.key,
+              action: 'update',
+              ...(options.adoptUsers ? { takePassword: true } : {}),
+            },
+      )
       continue
     }
     const clash = (await users.byUserName(user.userName)) ?? (await users.byEmail(user.email))

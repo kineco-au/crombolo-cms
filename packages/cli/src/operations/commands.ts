@@ -52,12 +52,15 @@ import {
   createMediaPort,
   exportMembers,
   exportSite,
+  exportUsers,
   extractTarball,
   formTypesFor,
   importMembers,
+  importUsers,
   installBundleContent,
   installDatabase,
   membersRuns as listMembersRuns,
+  usersRuns as listUsersRuns,
   MediaFileStore,
   type MembersExportOptions,
   type MembersExportResult,
@@ -76,6 +79,7 @@ import {
   replaceSchema,
   replaceSummary,
   revertMembers,
+  revertUsers,
   type SiteExportOptions,
   type SiteExportResult,
   setting,
@@ -84,6 +88,10 @@ import {
   type TablesChain,
   type TransferInput,
   tablesChainsFor,
+  type UsersExportOptions,
+  type UsersExportResult,
+  type UsersImportOptions,
+  type UsersImportResult,
   useSchemaStore,
   VERSION,
   type Vouch,
@@ -296,7 +304,7 @@ export async function membersImport(
 export type { MembersImportResult }
 
 /** A members run as `members runs` lists it. */
-export type MembersRunRow = Awaited<ReturnType<typeof listMembersRuns>>['items'][number]
+export type PeopleRunRow = Awaited<ReturnType<typeof listMembersRuns>>['items'][number]
 
 /** Story 477: the members files imported here and their reverts, newest first. */
 export async function membersRuns(config: CromboloConfig, skip = 0, take = 20) {
@@ -321,6 +329,59 @@ export async function membersRevert(
     await db.close()
   }
 }
+
+/** Story 479: this site's user groups and users, sealed in a users file. */
+export async function usersExport(
+  config: CromboloConfig,
+  input: UsersExportOptions,
+): Promise<UsersExportResult> {
+  const { db } = await bootstrapDatabase(config)
+  try {
+    return await exportUsers(db, config, input)
+  } finally {
+    await db.close()
+  }
+}
+
+/** Story 479: a users file checked, and applied unless only checking. */
+export async function usersImport(
+  config: CromboloConfig,
+  input: UsersImportOptions,
+): Promise<UsersImportResult> {
+  const file = await unpackBundle(input.file, config.siteDir)
+  const { db } = await bootstrapDatabase(config)
+  try {
+    return await importUsers(db, config, { ...input, file })
+  } finally {
+    await db.close()
+  }
+}
+
+/** Story 479: the users files imported here and their reverts, newest first. */
+export async function usersRuns(config: CromboloConfig, skip = 0, take = 20) {
+  const { db } = await bootstrapDatabase(config)
+  try {
+    return await listUsersRuns(db, skip, take)
+  } finally {
+    await db.close()
+  }
+}
+
+/** Story 479: a users file's import undone. */
+export async function usersRevert(
+  config: CromboloConfig,
+  runId: string,
+  options: { by?: string } = {},
+) {
+  const { db } = await bootstrapDatabase(config)
+  try {
+    return await revertUsers(db, config, runId, options)
+  } finally {
+    await db.close()
+  }
+}
+
+export type { UsersImportResult }
 
 export type SiteExportInput = SiteExportOptions
 

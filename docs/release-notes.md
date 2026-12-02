@@ -22,8 +22,16 @@ point at `docs/stories/`.
   is given, checking with `--dry-run`, and e-mailing new members without a password a link
   with `--send-reset`. `members runs` and `members revert` list and undo imports, which
   `site runs` and the Changes dashboard leave out. Each takes `--profile` for a hosted site:
-  export needs the full-pull permission, import the new *Import members* permission, and
-  only a person signed in, never a CI token, may import.
+  export needs the Pull permission, import the new *Import members* permission, and only a
+  person signed in, never a CI token, may import.
+
+- **Users move in a file of their own** (story 479): `crombolo users export`, `import`,
+  `runs` and `revert` do for back-office users and user groups what the members commands
+  do for members. A user group here keeps its rights; the administrator running an import
+  over the remote protocol is never changed by it; an import that would leave no enabled
+  administrator is refused; and a user whose password, e-mail or disabled flag it changed is
+  signed out. Over `--profile`, exporting or importing users needs an administrator, never a
+  CI token.
 
 ### Fixes
 

@@ -1246,11 +1246,11 @@ export function createRemote(options: RemoteOptions): Remote {
     const body = (await request.json().catch(() => ({}))) as { force?: unknown }
     // An extension's content is put back by uninstalling it (story 306).
     const run = await new TransferRunRepository(db).byId(runId)
-    if (run?.changeKind === 'members')
+    if (run?.changeKind === 'members' || run?.changeKind === 'users')
       return problem(409, {
-        code: 'members-run',
-        title: 'That run imported a members file',
-        detail: 'It is undone on its own, with `crombolo members revert`.',
+        code: `${run.changeKind}-run`,
+        title: `That run imported a ${run.changeKind} file`,
+        detail: `It is undone on its own, with \`crombolo ${run.changeKind} revert\`.`,
       })
     if (run?.bundleType === 'extension')
       return problem(409, {
@@ -1744,7 +1744,7 @@ export function createRemote(options: RemoteOptions): Remote {
         await request.json().catch(() => undefined),
       )
     }
-    if (what.startsWith('members-file/')) {
+    if (what.startsWith('members-file/') || what.startsWith('users-file/')) {
       const answered = await membersFileRoutes.handle(request, url, principal, what)
       if (answered) return answered
     }

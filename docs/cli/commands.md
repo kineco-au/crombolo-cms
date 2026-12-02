@@ -5920,6 +5920,33 @@ crombolo users enable <user>
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
+### `crombolo users export`
+
+Write the site's back-office users and user groups to an encrypted file. Each run acts again.
+
+```
+crombolo users export [--out <out>] [--group <group>] [--with-passwords] [--anonymise] [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--out` | string | The file to write. |
+| `--group` | string[] | Only this user group, by alias, and its users; repeatable. |
+| `--with-passwords` | boolean | Users' password hashes, encrypted with the rest. |
+| `--anonymise` | boolean | Replace e-mail, login and name. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `out` (string)
+- `userGroups` (integer)
+- `users` (integer)
+- `passwords` (boolean)
+- `anonymised` (boolean)
+
+**Fails with:** `usage`, `internal`, `refused`, `io`.
+
 ### `crombolo users groups export`
 
 Make a group made in the back office one of the site's own. Safe to run again: a second run changes nothing more.
@@ -6155,6 +6182,35 @@ crombolo users groups update <alias> [--name <name>] [--description <description
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `conflict`, `unavailable`.
 
+### `crombolo users import`
+
+Apply a users file: add its users, and update them with --update. Each run acts again.
+
+```
+crombolo users import <file> [--update] [--dry-run] [--resolve <resolve>] [--resolve-all <resolve-all>] [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `file` | string | The users file. Required. |
+| `--update` | boolean | Users already here take the file’s details. |
+| `--dry-run` | boolean | Say what it would do, and change nothing. |
+| `--resolve` | string[] | Answer a clash: <key>=skip, or <key>=take-bundle with --update. |
+| `--resolve-all` | string | Answer every clash the same way. One of `skip`, `take-bundle`. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `runId` (string)
+- `dryRun` (boolean)
+- `counts` (object)
+- `withoutPassword` (integer)
+- `signedOut` (integer)
+- `outstanding` (array of object)
+
+**Fails with:** `usage`, `internal`, `refused`, `conflict`, `io`.
+
 ### `crombolo users invite`
 
 Create a user and print the link they set their password with. Each run acts again.
@@ -6274,6 +6330,56 @@ crombolo users reset-password <user> [--stdin]
 - `password` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
+
+### `crombolo users revert`
+
+Undo a users file’s import: remove what it created. Each run acts again.
+
+```
+crombolo users revert <run> [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `run` | string | The run, from `crombolo users runs`. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `runId` (string)
+- `removed` (array of string)
+- `kept` (array of string)
+
+**Fails with:** `usage`, `internal`, `not_found`, `refused`.
+
+### `crombolo users runs`
+
+The users files imported here and their reverts, newest first. Changes nothing.
+
+```
+crombolo users runs [--limit <limit>] [--offset <offset>] [--fields <fields>] [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--limit` | integer | How many to list. Default `20`. |
+| `--offset` | integer | How many to skip first. Default `0`. |
+| `--fields` | string | Only these fields of each item, comma-separated. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (unbounded, with `-o json`):
+
+- `id` (string)
+- `startedAt` (string)
+- `direction` (string)
+- `status` (string)
+- `people` (integer)
+- `file` (string)
+- `appliedBy` (string)
+
+**Fails with:** `usage`, `internal`.
 
 ### `crombolo users sessions`
 

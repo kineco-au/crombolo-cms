@@ -5,7 +5,6 @@
  * are kept with the imports, as kind `members`, so they revert as people always have, and
  * neither `site runs` nor the Changes dashboard lists them.
  */
-import { rename, rm } from 'node:fs/promises'
 import {
   ContentTypeRepository,
   currentSchemaState,
@@ -16,33 +15,27 @@ import {
 } from '@crombolo/data'
 import {
   applyPeople,
-  type BundlePackageInfo,
-  bundleIdFor,
-  bundleIntegrity,
-  bundlePackageJson,
-  exportBundle,
   exportPeople,
-  MANIFEST_FILE,
   membersFilePeople,
   type NodeResolutions,
-  newSeal,
-  notAMembersFile,
-  packageIdentity,
-  packageNameFor,
   planPeople,
-  planStreamedBundle,
   type Resolution,
   type RevertResult,
-  revertRun,
-  writeManifest,
 } from '@crombolo/transfer'
-import { recordAudit } from './adapters/audit.ts'
-import { CommandError, readBundle } from './bundle-install.ts'
-import { type CromboloConfig, VERSION } from './config.ts'
+import { CommandError } from './bundle-install.ts'
+import type { CromboloConfig } from './config.ts'
 import type { EmailPort } from './email.ts'
 import { siteEmail } from './email-settings.ts'
 import { createMemberResetLinks } from './member-reset.ts'
-import { TarballWriter } from './tar.ts'
+import {
+  auditPeopleFile,
+  isPeopleRun,
+  peopleRun,
+  peopleRuns,
+  readPeopleFile,
+  revertPeopleRun,
+  writePeopleFile,
+} from './people-file.ts'
 
 /** The kind a members file's runs are kept under. */
 export const MEMBERS_RUN_KIND = 'members'
@@ -87,83 +80,18 @@ export async function exportMembers(
   })
   if ('problem' in shaped) throw new CommandError(`Nothing was written: ${shaped.problem}.`)
   const people = shaped.people
-
-  // An empty set, so the manifest says where it came from as a site file's does.
-  const empty = await exportBundle(db, {
-    roots: [],
-    asGiven: [],
-    descendants: false,
-    snapshot: 'published',
-    blueprints: false,
-    withBlobs: false,
-    siteName: config.siteName,
-    nodeId: config.nodeId,
-  })
-  const set = {
-    ...empty.set,
-    nodes: [],
-    manifest: {
-      ...empty.set.manifest,
-      blobs: [],
-      label: `${config.siteName} (members)`,
-      provenance: { ...empty.set.manifest.provenance, cmsVersion: VERSION },
+  const label = await writePeopleFile(db, config, 'members', people, options)
+  await auditPeopleFile(
+    db,
+    config,
+    'members',
+    {
+      action: 'Export',
+      name: label,
+      detail: `${people.memberGroups.length} member group(s), ${people.members.length} member(s)${options.withPasswords ? ', with passwords' : ''}${options.anonymise ? ', anonymised' : ''}`,
     },
-  }
-  const planned = planStreamedBundle(set, new Map(), [], {
-    seal: newSeal(options.passphrase),
-    people,
-    content: 'sealed',
-    bundleType: 'members',
-  })
-  const name = packageNameFor(`${config.siteName}-members`)
-  const info: BundlePackageInfo = {
-    name,
-    version: '1.0.0',
-    id: bundleIdFor(name.replace(/^@[^/]+\//, '')),
-    label: set.manifest.label,
-    private: true,
-    peerRange: `>=${VERSION}`,
-    bundleType: 'members',
-  }
-  const pkg = bundlePackageJson(
-    info,
-    planned.files.map((file) => file.path),
+    { ...(options.by ? { by: options.by } : {}) },
   )
-  // The manifest and the package's identity close the hash, as a site file's do.
-  const manifest = {
-    ...planned.manifest,
-    integrity: bundleIntegrity(planned.files, {
-      manifest: writeManifest({ ...planned.manifest, integrity: '' }),
-      packageIdentity: packageIdentity(pkg),
-    }),
-  }
-  const files = [...planned.files, { path: MANIFEST_FILE, text: writeManifest(manifest) }]
-  const partial = `${options.out}.partial`
-  const writer = TarballWriter.create(partial)
-  const encoder = new TextEncoder()
-  try {
-    for (const file of [...files].sort((a, b) => a.path.localeCompare(b.path)))
-      await writer.add(file.path, file.bytes ?? encoder.encode(file.text ?? ''))
-    await writer.add('package.json', encoder.encode(`${JSON.stringify(pkg, null, 2)}\n`))
-    await writer.close()
-    await rename(partial, options.out)
-  } catch (error) {
-    await writer.abort()
-    await rm(partial, { force: true })
-    throw error
-  }
-  await recordAudit(db, {
-    category: 'member',
-    action: 'Export',
-    entityType: 'Members file',
-    entityName: info.label,
-    detail: `${people.memberGroups.length} member group(s), ${people.members.length} member(s)${options.withPasswords ? ', with passwords' : ''}${options.anonymise ? ', anonymised' : ''}`,
-    source: 'cli',
-    userKey: null,
-    userName: options.by ?? config.nodeId,
-    ipAddress: null,
-    forwardedFor: null,
-  })
   return {
     out: options.out,
     memberGroups: people.memberGroups.length,
@@ -224,14 +152,8 @@ export async function importMembers(
   if (config.members?.source) throw new CommandError(membersHeldElsewhere(config.members.source))
   if (options.sendReset && options.dryRun)
     throw new CommandError('--send-reset sends e-mail, so it is not part of a --dry-run.')
-  const bundle = readBundle(options.file, config.siteDir, options.passphrase, {
-    expects: 'members',
-  })
+  const { bundle, people } = readPeopleFile(config, 'members', options.file, options.passphrase)
   const manifest = bundle.set.manifest
-  const notOne = notAMembersFile(manifest, bundle.set.nodes.length)
-  if (notOne) throw new CommandError(`This file is refused: ${notOne}.`)
-  const people = bundle.set.people
-  if (!people) throw new CommandError('The passphrase does not open this members file.')
 
   const port = options.email ?? (() => undefined)
   let mail: EmailPort | undefined
@@ -258,22 +180,11 @@ export async function importMembers(
     const outstanding = planned.findings.filter((f) => f.kind === 'blocking' || f.kind === 'person')
     if (options.dryRun || outstanding.length > 0) return { planned, outstanding, runId: undefined }
     const runs = new TransferRunRepository(tx)
-    const runId = crypto.randomUUID()
-    const run: Omit<TransferRun, 'finishedAt' | 'status'> = {
-      id: runId,
-      bundleId: manifest.id,
-      bundleLabel: manifest.label ?? null,
-      packageName: bundle.package.packageName,
-      packageVersion: bundle.package.version,
-      bundleType: 'members',
-      changeKind: MEMBERS_RUN_KIND,
-      direction: 'import',
-      revertsRunId: null,
+    const run = peopleRun('members', bundle, {
       schemaStateId: state.id,
-      startedAt: new Date(),
       appliedBy: options.by ?? config.nodeId,
-      nodeCount: 0,
-    }
+    })
+    const runId = run.id
     await runs.start(run)
     const applied = await applyPeople(tx, people, planned.plan, {
       id: runId,
@@ -316,18 +227,17 @@ export async function importMembers(
     }
   }
   if (decided.runId)
-    await recordAudit(db, {
-      category: 'member',
-      action: 'Import',
-      entityType: 'Members file',
-      entityName: manifest.label ?? manifest.id,
-      detail: `run ${decided.runId}: ${counts.members.create} member(s) created, ${counts.members.update} updated, ${counts.members.left} left as they were, ${counts.memberGroups.create} group(s) created${options.update ? ', with --update' : ''}${resets ? `, ${resets.sent} reset link(s) sent` : ''}`,
-      source: options.source ?? 'cli',
-      userKey: null,
-      userName: options.by ?? config.nodeId,
-      ipAddress: null,
-      forwardedFor: null,
-    })
+    await auditPeopleFile(
+      db,
+      config,
+      'members',
+      {
+        action: 'Import',
+        name: manifest.label ?? manifest.id,
+        detail: `run ${decided.runId}: ${counts.members.create} member(s) created, ${counts.members.update} updated, ${counts.members.left} left as they were, ${counts.memberGroups.create} group(s) created${options.update ? ', with --update' : ''}${resets ? `, ${resets.sent} reset link(s) sent` : ''}`,
+      },
+      { ...(options.by ? { by: options.by } : {}), source: options.source ?? 'cli' },
+    )
   return {
     runId: decided.runId,
     dryRun: Boolean(options.dryRun),
@@ -340,46 +250,25 @@ export async function importMembers(
 }
 
 /** The members files imported here and their reverts, newest first. */
-export async function membersRuns(
+export function membersRuns(
   db: Db,
   skip = 0,
   take = 20,
 ): Promise<{ total: number; items: TransferRun[] }> {
-  return new TransferRunRepository(db).ofKind(MEMBERS_RUN_KIND, take, skip)
+  return peopleRuns(db, 'members', skip, take)
 }
 
 /** Whether a run is a members file's, which only `members revert` undoes. */
-export async function isMembersRun(db: Db, runId: string): Promise<boolean> {
-  const run = await new TransferRunRepository(db).byId(runId)
-  return run?.changeKind === MEMBERS_RUN_KIND
+export function isMembersRun(db: Db, runId: string): Promise<boolean> {
+  return isPeopleRun(db, 'members', runId)
 }
 
 /** Undoes a members file's import: what it created is removed, what it changed is reported kept. */
-export async function revertMembers(
+export function revertMembers(
   db: Db,
   config: CromboloConfig,
   runId: string,
   options: { by?: string } = {},
 ): Promise<RevertResult> {
-  const run = await new TransferRunRepository(db).byId(runId)
-  if (!run) throw new CommandError(`No run ${runId} here: \`crombolo members runs\` lists them.`)
-  if (run.changeKind !== MEMBERS_RUN_KIND)
-    throw new CommandError(
-      `Run ${runId} is not a members file's: undo it with \`crombolo site revert\`.`,
-    )
-  const result = await revertRun(db, runId, { nodeId: config.nodeId })
-  if (result.runId)
-    await recordAudit(db, {
-      category: 'member',
-      action: 'Revert',
-      entityType: 'Members file',
-      entityName: run.bundleLabel ?? run.bundleId,
-      detail: `run ${runId} reverted by ${result.runId}: ${result.removed.length} removed`,
-      source: 'cli',
-      userKey: null,
-      userName: options.by ?? config.nodeId,
-      ipAddress: null,
-      forwardedFor: null,
-    })
-  return result
+  return revertPeopleRun(db, config, 'members', runId, options)
 }

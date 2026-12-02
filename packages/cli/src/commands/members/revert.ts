@@ -1,7 +1,7 @@
 import { Args } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import * as ops from '../../operations/commands.ts'
-import { membersFileRemote } from '../../support/members-file.ts'
+import { membersFileRemote } from '../../support/people-file.ts'
 import { profileFlags } from '../../support/remote.ts'
 import { siteConfig } from '../../support/site.ts'
 

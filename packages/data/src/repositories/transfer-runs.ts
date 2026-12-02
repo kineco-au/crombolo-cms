@@ -31,7 +31,7 @@ export interface TransferRun {
   packageName: string | null
   packageVersion: string | null
   /** A site package's, an extension's (story 306) or a members file's (477); null for a run before that was recorded. */
-  bundleType: 'site' | 'extension' | 'members' | null
+  bundleType: 'site' | 'extension' | 'members' | 'users' | null
   /** Who signed its bundle, a key's fingerprint or a CI source's repository (story 316); null when nobody did. */
   signedBy?: string | null
   direction: TransferDirection
@@ -271,7 +271,10 @@ function mapRun(row: Record<string, unknown>): TransferRun {
     packageName: (row.package_name as string | null) ?? null,
     packageVersion: (row.package_version as string | null) ?? null,
     bundleType:
-      row.bundle_type === 'site' || row.bundle_type === 'extension' || row.bundle_type === 'members'
+      row.bundle_type === 'site' ||
+      row.bundle_type === 'extension' ||
+      row.bundle_type === 'members' ||
+      row.bundle_type === 'users'
         ? row.bundle_type
         : null,
     signedBy: (row.signed_by as string | null) ?? null,

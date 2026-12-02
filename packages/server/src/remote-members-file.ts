@@ -1,11 +1,14 @@
 /**
- * Story 477: a members file to and from a hosted site, through the remote protocol. Answered
- * in the request rather than as a job: a members file is small beside a whole site.
+ * A members file (story 477) or a users file (479) to and from a hosted site, through the
+ * remote protocol. Answered in the request rather than as a job: a people file is small
+ * beside a whole site.
  *
- * - `POST members-file/export` answers the sealed file, for whoever may pull a full copy.
- * - `POST members-file/import` takes one, for a person holding Import members, never a CI
- *   or API-client token, where remote access is `all`.
- * - `GET members-file/runs` and `POST members-file/runs/{id}/revert`, under the same grant.
+ * - `POST {kind}-file/export` answers the sealed file: a members file for whoever may pull,
+ *   a users file for an administrator, since it can carry their password hashes.
+ * - `POST {kind}-file/import` takes one where remote access is `all`, never from a CI or
+ *   API-client token: members for a person holding Import members, users for an
+ *   administrator, who is then never changed by it.
+ * - `GET {kind}-file/runs` and `POST {kind}-file/runs/{id}/revert`, as import.
  */
 import { mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -13,11 +16,13 @@ import { join } from 'node:path'
 import type { Principal } from '@crombolo/api-management/domain'
 import { RemotePermissions } from '@crombolo/core'
 import type { Db } from '@crombolo/data'
-import type { NodeResolutions, Resolution } from '@crombolo/transfer'
+import type { NodeResolutions, PeopleFileKind, Resolution } from '@crombolo/transfer'
 import { CommandError } from './bundle-install.ts'
 import type { CromboloConfig } from './config.ts'
-import { exportMembers, importMembers, membersRuns, revertMembers } from './members-file.ts'
+import { exportMembers, importMembers } from './members-file.ts'
+import { peopleRuns, revertPeopleRun } from './people-file.ts'
 import { extractTarball } from './tar.ts'
+import { exportUsers, importUsers } from './users-file.ts'
 
 interface ProblemBody {
   code: string
@@ -41,7 +46,9 @@ export interface MembersFileRouteOptions {
 }
 
 export const MEMBERS_FILE_CAPABILITY = 'members-file'
+export const USERS_FILE_CAPABILITY = 'users-file'
 
+/** The routes for both kinds of people file. */
 export function createMembersFileRoutes(options: MembersFileRouteOptions) {
   const { db, config, problem } = options
   const by = (principal: Principal) => principal.name ?? principal.id
@@ -50,16 +57,22 @@ export function createMembersFileRoutes(options: MembersFileRouteOptions) {
       return problem(409, { code: 'refused', title: error.message })
     throw error
   }
-  const mayImport = (principal: Principal): Response | undefined => {
-    if (!options.may(principal, RemotePermissions.ImportMembers))
+  const mayImport = (kind: PeopleFileKind, principal: Principal): Response | undefined => {
+    if (kind === 'members' && !options.may(principal, RemotePermissions.ImportMembers))
       return problem(403, { code: 'forbidden', title: 'You may not import members here' })
+    if (kind === 'users' && !principal.isAdmin)
+      return problem(403, {
+        code: 'forbidden',
+        title: 'Only an administrator may import users',
+        detail: 'A users file can create administrators.',
+      })
     if ((principal as { ci?: boolean }).ci)
       return problem(403, {
         code: 'person-required',
-        title: 'Only a person signed in may import members',
+        title: `Only a person signed in may import ${kind}`,
         detail: 'A CI or API-client token cannot plant people on a site.',
       })
-    return options.levelRefusal('all', 'importing members')
+    return options.levelRefusal('all', `importing ${kind}`)
   }
   const passphraseOf = (value: unknown): string | undefined =>
     typeof value === 'string' && value.length >= options.minPassphrase ? value : undefined
@@ -69,14 +82,20 @@ export function createMembersFileRoutes(options: MembersFileRouteOptions) {
       title: `A passphrase of at least ${options.minPassphrase} characters is required`,
     })
 
-  async function exportFile(request: Request, principal: Principal): Promise<Response> {
-    if (!options.may(principal, RemotePermissions.PullFull))
+  async function exportFile(
+    kind: PeopleFileKind,
+    request: Request,
+    principal: Principal,
+  ): Promise<Response> {
+    if (kind === 'members' && !options.may(principal, RemotePermissions.Pull))
+      return problem(403, { code: 'forbidden', title: 'You may not take members from here' })
+    if (kind === 'users' && !principal.isAdmin)
       return problem(403, {
         code: 'forbidden',
-        title: 'You may not take members from here',
-        detail: 'A members file carries people; it needs the full-pull permission.',
+        title: 'Only an administrator may take users from here',
+        detail: 'A users file can carry back-office password hashes.',
       })
-    const level = options.levelRefusal('read', 'exporting members')
+    const level = options.levelRefusal('read', `exporting ${kind}`)
     if (level) return level
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
     const passphrase = passphraseOf(body.passphrase)
@@ -84,20 +103,21 @@ export function createMembersFileRoutes(options: MembersFileRouteOptions) {
     const groups = Array.isArray(body.groups)
       ? body.groups.filter((g): g is string => typeof g === 'string')
       : []
-    const dir = join(tmpdir(), `crombolo-members-${crypto.randomUUID()}`)
+    const dir = join(tmpdir(), `crombolo-${kind}-${crypto.randomUUID()}`)
     await mkdir(dir, { recursive: true })
-    const out = join(dir, 'members.tgz')
+    const out = join(dir, `${kind}.tgz`)
     try {
-      await exportMembers(db, config, {
+      const chosen = {
         out,
         passphrase,
         groups,
         withPasswords: body.withPasswords === true,
         anonymise: body.anonymise === true,
         by: by(principal),
-      })
-      const bytes = await Bun.file(out).arrayBuffer()
-      return new Response(bytes, {
+      }
+      if (kind === 'members') await exportMembers(db, config, chosen)
+      else await exportUsers(db, config, chosen)
+      return new Response(await Bun.file(out).arrayBuffer(), {
         headers: { 'content-type': 'application/gzip', 'cache-control': 'no-store' },
       })
     } catch (error) {
@@ -107,8 +127,12 @@ export function createMembersFileRoutes(options: MembersFileRouteOptions) {
     }
   }
 
-  async function importFile(request: Request, principal: Principal): Promise<Response> {
-    const refused = mayImport(principal)
+  async function importFile(
+    kind: PeopleFileKind,
+    request: Request,
+    principal: Principal,
+  ): Promise<Response> {
+    const refused = mayImport(kind, principal)
     if (refused) return refused
     const passphrase = passphraseOf(request.headers.get('crombolo-passphrase'))
     if (!passphrase) return noPassphrase()
@@ -118,8 +142,8 @@ export function createMembersFileRoutes(options: MembersFileRouteOptions) {
     } catch {
       return problem(400, { code: 'bad-options', title: 'Crombolo-Options is not JSON' })
     }
-    const dir = join(tmpdir(), `crombolo-members-${crypto.randomUUID()}`)
-    const file = join(dir, 'members.tgz')
+    const dir = join(tmpdir(), `crombolo-${kind}-${crypto.randomUUID()}`)
+    const file = join(dir, `${kind}.tgz`)
     const unpacked = join(dir, 'file')
     await mkdir(unpacked, { recursive: true })
     try {
@@ -131,17 +155,20 @@ export function createMembersFileRoutes(options: MembersFileRouteOptions) {
         given.resolveAll === 'skip' || given.resolveAll === 'take-bundle'
           ? (given.resolveAll as Resolution)
           : undefined
-      const result = await importMembers(db, config, {
+      const chosen = {
         file: unpacked,
         passphrase,
         update: given.update === true,
         dryRun: given.dryRun === true,
-        sendReset: given.sendReset === true,
         resolutions: (given.resolutions ?? {}) as Record<string, NodeResolutions>,
         ...(resolveAll ? { resolveAll } : {}),
         by: by(principal),
-        source: 'request',
-      })
+        source: 'request' as const,
+      }
+      const result =
+        kind === 'members'
+          ? await importMembers(db, config, { ...chosen, sendReset: given.sendReset === true })
+          : await importUsers(db, config, { ...chosen, importer: principal.id })
       return Response.json(result)
     } catch (error) {
       return refusedBy(error)
@@ -151,34 +178,39 @@ export function createMembersFileRoutes(options: MembersFileRouteOptions) {
   }
 
   return {
-    capabilities: [MEMBERS_FILE_CAPABILITY],
+    capabilities: [MEMBERS_FILE_CAPABILITY, USERS_FILE_CAPABILITY],
     async handle(
       request: Request,
       url: URL,
       principal: Principal,
       what: string,
     ): Promise<Response | undefined> {
-      if (!what.startsWith('members-file/')) return undefined
-      if (what === 'members-file/export' && request.method === 'POST')
-        return exportFile(request, principal)
-      if (what === 'members-file/import' && request.method === 'POST')
-        return importFile(request, principal)
-      if (what === 'members-file/runs' && request.method === 'GET') {
-        const refused = mayImport(principal)
+      const prefix = /^(members|users)-file\//.exec(what)
+      if (!prefix) return undefined
+      const kind = prefix[1] as PeopleFileKind
+      const rest = what.slice(prefix[0].length)
+      if (rest === 'export' && request.method === 'POST')
+        return exportFile(kind, request, principal)
+      if (rest === 'import' && request.method === 'POST')
+        return importFile(kind, request, principal)
+      if (rest === 'runs' && request.method === 'GET') {
+        const refused = mayImport(kind, principal)
         if (refused) return refused
         const limit = Math.min(Number(url.searchParams.get('limit') ?? 20) || 20, 200)
         const offset = Number(url.searchParams.get('offset') ?? 0) || 0
-        return Response.json(await membersRuns(db, offset, limit))
+        return Response.json(await peopleRuns(db, kind, offset, limit))
       }
-      const revert = /^members-file\/runs\/([^/]+)\/revert$/.exec(what)
+      const revert = /^runs\/([^/]+)\/revert$/.exec(rest)
       if (revert && request.method === 'POST') {
-        const refused = mayImport(principal)
+        const refused = mayImport(kind, principal)
         if (refused) return refused
         try {
-          const result = await revertMembers(db, config, revert[1] as string, {
-            by: by(principal),
-          })
-          return Response.json(result)
+          return Response.json(
+            await revertPeopleRun(db, config, kind, revert[1] as string, {
+              by: by(principal),
+              source: 'request',
+            }),
+          )
         } catch (error) {
           return refusedBy(error)
         }

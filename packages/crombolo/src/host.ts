@@ -5,7 +5,7 @@
  * (story 244), the upgrade, import and export a deploy runs, and the role and
  * schema a custom-table owner needs, for a host that makes them itself (story 321),
  * installing extensions into their roots as the CMS does (story 332), and moving a
- * site's members in a file of their own (story 477).
+ * site's members and users in files of their own (stories 477, 479).
  * `docs/api.md`.
  */
 export type {
@@ -39,6 +39,10 @@ export {
   type UpgradePlanResult,
   upgradeFix,
   upgradePlan,
+  usersExport,
+  usersImport,
+  usersRevert,
+  usersRuns,
 } from '@crombolo/cli'
 export {
   type LiveNode,

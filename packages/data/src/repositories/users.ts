@@ -470,6 +470,15 @@ export class UserRepository {
     return row?.password_hash ?? null
   }
 
+  /** A new security stamp: what a user's sessions and remembered sign-ins were issued under ends (story 479). */
+  async renewSecurityStamp(key: string): Promise<void> {
+    await this.#db.q
+      .updateTable('user_account')
+      .set({ security_stamp: crypto.randomUUID(), update_date: DbDate.toDb(new Date()) })
+      .where('key', '=', normaliseUuid(key))
+      .execute()
+  }
+
   /** An accepted invitation: the user becomes approved and gets their password. */
   async approve(key: string): Promise<void> {
     await this.setApproved([key], true)

@@ -232,6 +232,46 @@ A password hash travels as the source stored it. Umbraco's four formats verify
 here (`packages/auth/src/umbraco-passwords.ts`) and are re-hashed to argon2id on
 the next successful sign-in, so nobody resets a password.
 
+### A users file
+
+Story 479. Back-office users and user groups move the same way, in a file of their own,
+with the same format (`bundleType: "users"`, users and user groups alone), the same check,
+`--dry-run`, `--update`, `--with-passwords`, `--group` (by user group alias) and
+`--anonymise` (e-mail, login and name replaced, no passwords), and their own runs:
+
+```sh
+crombolo users export --out users.tgz
+crombolo users import users.tgz --dry-run
+crombolo users import users.tgz --update --profile production
+crombolo users runs
+crombolo users revert <run>
+```
+
+What a users file can do to a site is held tighter than a members file:
+
+- **A user group here keeps its rights,** with or without `--update`: its sections,
+  languages and permissions stay, and it only gains members. A group this site lacks
+  arrives with the file's sections, languages and granular permissions, as under "People".
+- **The user running it is never changed:** over the remote protocol, the person signed in
+  is left as they are, and the result says so (`importer-kept`). A local import runs from
+  the operator's shell, which is no user.
+- **An enabled administrator is always left.** An import that would leave the
+  Administrators group with no enabled user is refused before anything is written
+  (`no-administrator`).
+- **The administrator `crombolo start` seeded is not adopted.** A user whose login or e-mail
+  it has is a `person-conflict` like any other. It has the same key on every site, so a
+  users file from another site carries it as the same person, left as it is unless
+  `--update`.
+- **A changed user is signed out.** Where `--update` changes a user's password, e-mail or
+  disabled flag, their security stamp is renewed and every session they hold ends.
+- **New users without a password** are counted; `crombolo users reset-password` sends each
+  a link.
+- **Where users or user groups are managed outside the site** (stories 404, 405), both
+  commands refuse.
+- **On a hosted site,** `--profile` uses the `users-file` routes: export, import, runs and
+  revert for an administrator only, never by a CI or
+  API-client token ([`remote-protocol.md`](remote-protocol.md), "Members files").
+
 ### A bundle that carries its own structure
 
 Everything above describes a bundle that carries **content** and *names* the
