@@ -95,7 +95,7 @@ test('leaving a page while it opens throws nothing', async ({ page, diagnostics 
   }
 })
 
-test('Forms is a node in Structure, and Content Types can start a form', async ({
+test('Forms is a node in Structure, below the types listed by kind', async ({
   page,
   diagnostics,
 }) => {
@@ -128,23 +128,30 @@ test('Forms is a node in Structure, and Content Types can start a form', async (
     'page',
   )
 
-  // The types made from forms aren't listed twice.
-  const types = page
-    .locator('umb-tree-item, umb-default-tree-item')
-    .filter({ hasText: 'Content Types' })
-  await expect(types.first()).toBeVisible()
-  await types.first().hover()
-  await types
-    .first()
-    .locator('uui-action-bar, umb-entity-actions-bundle')
-    .first()
-    .locator('uui-button, a')
-    .first()
-    .click()
-  await page.getByText('Create…', { exact: true }).click()
-  await page.getByText('Form', { exact: true }).click()
-  await expect(page).toHaveURL(/\/section\/content\/structure\/forms\?new=/)
-  await expect(page.locator('crombolo-forms-overview')).toBeVisible()
+  // Story 500: page types, block types and compositions, in a tree of our own.
+  const types = page.locator('crombolo-type-tree')
+  await expect(types.getByRole('heading')).toHaveText(['Page types', 'Block types', 'Compositions'])
+  await expect(types.locator('uui-menu-item[label="Home Page"]')).toBeVisible()
+  await expect(page.getByText('Content Types', { exact: true })).toHaveCount(0)
+})
+
+test('a folder of page types is made and deleted in the tree', async ({ page }) => {
+  const name = `zz${Math.random().toString(36).slice(2, 7)}`
+  await signIn(page)
+  await page.goto('/crombolo/section/content/structure')
+  const pages = page.locator('crombolo-type-tree section[data-kind="pages"]')
+  await pages.getByRole('button', { name: '+ Folder' }).click()
+  await pages.getByLabel('Folder name').fill(name)
+  await pages.getByRole('button', { name: 'Add' }).click()
+  const folder = pages.locator(`uui-menu-item[label="${name}"]`)
+  await expect(folder).toBeVisible()
+  await expect(
+    page.locator(`crombolo-type-tree section[data-kind="blocks"] uui-menu-item[label="${name}"]`),
+  ).toHaveCount(0)
+  await folder.hover()
+  await folder.getByRole('button', { name: `Actions for ${name}` }).click()
+  await page.locator('crombolo-type-tree').getByText('Delete', { exact: true }).click()
+  await expect(folder).toHaveCount(0)
 })
 
 test('Forms has no tab of its own in the header, Approvals has one, and Settings no Build cards', async ({
@@ -304,15 +311,19 @@ test('a site that cannot change them says so, and offers no way to', async ({ pa
   await expect(tree.getByRole('button', { name: 'Actions for Forms' })).toHaveCount(0)
 })
 
-test('Structure says when its types cannot be changed here', async ({ page }) => {
-  await page.route('**/crombolo/api/site-files', (route) =>
-    route.fulfill({ json: { writable: false } }),
-  )
+test('where its types cannot be changed here, the tree lists them and offers nothing', async ({
+  page,
+}) => {
+  await page.route('**/crombolo/api/types', async (route) => {
+    const listed = await (await route.fetch()).json()
+    await route.fulfill({ json: { ...listed, editable: false, creatable: false } })
+  })
   await signIn(page)
   await page.goto('/crombolo/section/content/structure')
-  await expect(page.locator('umb-section-sidebar .read-only')).toContainText(
-    "can't be changed here",
-  )
+  const types = page.locator('crombolo-type-tree')
+  await expect(types.locator('uui-menu-item[label="Home Page"]')).toBeVisible()
+  await expect(types.getByRole('button')).toHaveCount(0)
+  await expect(page.locator('umb-section-sidebar .read-only')).toHaveCount(0)
 })
 
 test('a page leads to its content type', async ({ page }) => {

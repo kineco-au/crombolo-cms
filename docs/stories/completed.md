@@ -492,3 +492,4 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `497` | A save edits a type's file in place and keeps its comments | should | L | done | 496 |
 | `498` | A page type has exactly one template, found by its name | should | M | done | 496 |
 | `499` | A template is typed from its type's file | should | M | done | 496, 498 |
+| `500` | Types listed by kind, in folders that are the folders on disk | should | M | done | 496, 497, 498 |

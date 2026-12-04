@@ -35,6 +35,14 @@ point at `docs/stories/`.
   and line where a template reads a property its type has not got. `generate` writes
   `content-types.d.ts` only for types still in TOML. A TypeScript definition's file is
   named `<alias>.type.ts`. See `docs/rendering.md`, "Typed pages".
+- **Types listed by kind, in folders that are the folders on disk (500).** Structure
+  lists page types, block types and compositions under three headings. A folder made
+  there is a folder under `components/`, and a type moved to one takes its definition
+  and its template, with the imports that name them following. Code's tree is "Shared
+  components" and no longer lists a type's files. A type still in TOML is listed under
+  the kind its use gives it and is not moved. The line saying types cannot be changed
+  here is gone: the tree offers nothing instead. "Create → Form" under Content Types is
+  gone with that tree; a form is made from Forms.
 
   **Upgrade notes (498):**
   - Take `components = [...]` and `default-component = "..."` out of every type file:

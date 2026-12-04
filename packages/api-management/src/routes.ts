@@ -113,7 +113,12 @@ export function createManagementApiRouter(options: ManagementApiOptions = {}): M
   // The components tree is served through the PartialView file API: it is the
   // path-addressed one, so it is the only one that can express a folder.
   if (deps.components)
-    registerFileSystemHandlers(router, 'PartialView', deps.components, deps.componentSnippets)
+    // Story 500: a type's files are listed with the type, in Structure.
+    registerFileSystemHandlers(router, 'PartialView', deps.components, deps.componentSnippets, [
+      'pages',
+      'blocks',
+      'compositions',
+    ])
   if (deps.stylesheets) registerFileSystemHandlers(router, 'Stylesheet', deps.stylesheets)
   if (deps.scripts) registerFileSystemHandlers(router, 'Script', deps.scripts)
   if (deps.stylesheets && deps.scripts)

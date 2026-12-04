@@ -335,12 +335,12 @@ test('the log viewer shows the overview and searches the log, with no error', as
  * partial-view one, because it is path-addressed and understands folders — the
  * template tree is id-addressed and cannot show one.
  */
-test('the Settings tree offers Components, and neither tree it replaced', async ({ page }) => {
+test('the Code tree offers Shared components, and neither tree it replaced', async ({ page }) => {
   await signIn(page)
   await page.goto('/crombolo/section/content/code')
 
   // The Code tree has it, beside Stylesheets and Scripts.
-  await expect(page.getByText('Components', { exact: true }).first()).toBeVisible()
+  await expect(page.getByText('Shared components', { exact: true }).first()).toBeVisible()
   // Both vendored menu items are overwritten, so neither name is left to click.
   await expect(page.getByText('Templates', { exact: true })).toHaveCount(0)
   await expect(page.getByText('Partial Views', { exact: true })).toHaveCount(0)
@@ -372,7 +372,7 @@ test('a component and a folder can both be created from the Components tree', as
   // finds two.
   await page.goto('/crombolo/section/content/code')
   const tree = page.getByTestId('section-sidebar:Crombolo.SectionSidebarMenu.Code')
-  await tree.getByText('Components', { exact: true }).first().click()
+  await tree.getByText('Shared components', { exact: true }).first().click()
   await expect(page.getByText(`grp${id}`, { exact: true })).toBeVisible()
 
   // Opening the component leaves its folder open in the tree. The sidebar

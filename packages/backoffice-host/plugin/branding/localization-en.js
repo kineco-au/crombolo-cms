@@ -96,7 +96,7 @@ export default {
     // One tree over one directory: templates and partial views are the same
     // kind of file here, and what makes one a template is that a content type
     // names it, not where it sits.
-    partialViews: 'Components',
+    partialViews: 'Shared components',
   },
   packager: {
     createPackage: 'Create bundle',

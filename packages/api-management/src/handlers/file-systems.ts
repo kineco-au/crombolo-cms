@@ -93,6 +93,8 @@ export function registerFileSystemHandlers(
   area: FileArea,
   port: FileSystemPort,
   snippets: readonly Snippet[] = [],
+  /** Folders at the top that the tree leaves out: they are listed somewhere else. */
+  leftOut: readonly string[] = [],
 ): void {
   const base = `/umbraco/management/api/v1/${ROUTE[area]}`
   const created = (ctx: RequestContext, path: string, folder = false) =>
@@ -115,7 +117,9 @@ export function registerFileSystemHandlers(
     return Response.json(paged(all.slice(skip, skip + take), all.length))
   }
 
-  router.handle(`GetTree${area}Root`, async (ctx) => page(ctx, await port.children(null)))
+  const shown = (entries: readonly FileEntry[] | undefined) =>
+    entries?.filter((entry) => !(entry.isFolder && leftOut.includes(entry.name)))
+  router.handle(`GetTree${area}Root`, async (ctx) => page(ctx, shown(await port.children(null))))
   router.handle(`GetTree${area}Children`, async (ctx) =>
     page(ctx, await port.children(ctx.url.searchParams.get('parentPath') || null)),
   )
@@ -134,7 +138,8 @@ export function registerFileSystemHandlers(
     const target = await port.entry(path)
     // As the tree answers for a path it cannot find: no siblings
     if (!target) return Response.json({ totalBefore: 0, totalAfter: 0, items: [] })
-    const siblings = (await port.children(target.parentPath)) ?? []
+    const all = (await port.children(target.parentPath)) ?? []
+    const siblings = target.parentPath ? all : (shown(all) ?? [])
     const index = siblings.findIndex((s) => s.path === target.path)
     const before = Math.max(0, Number(ctx.url.searchParams.get('before') ?? 0))
     const after = Math.max(0, Number(ctx.url.searchParams.get('after') ?? 0))

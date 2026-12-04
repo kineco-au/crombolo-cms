@@ -1,5 +1,7 @@
 /**
- * One tree over `components/`, in place of Umbraco's Templates and Partial Views.
+ * One tree over `components/`, in place of Umbraco's Templates and Partial Views:
+ * "Shared components", what belongs to no type. A type's own files are listed with
+ * the type, in Structure (story 500), and the server leaves their folders out here.
  *
  * Umbraco splits the two because Razor needed the distinction for
  * master-template inheritance; a TSX layout is an import, so here a template is
@@ -32,7 +34,7 @@ export const onInit = (_host, extensionRegistry) => {
     name: 'Components Menu Item',
     weight: 40,
     meta: {
-      label: 'Components',
+      label: 'Shared components',
       treeAlias: 'Umb.Tree.PartialView',
       menus: ['Umb.Menu.Templating'],
     },

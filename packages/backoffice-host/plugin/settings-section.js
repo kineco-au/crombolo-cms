@@ -35,7 +35,6 @@ import {
 } from './settings-cards.js'
 import './breadcrumb.js'
 import './settings-title.js'
-import { readOnlyWords } from './definition-tree-model.js'
 import { SPLIT_STYLES, savedPosition, savePosition } from './section-split.js'
 import './settings-card.js'
 import { needsAttention } from './email-settings-words.js'
@@ -76,7 +75,6 @@ export class CromboloSettingsSectionElement extends UmbLitElement {
     _tree: { state: true },
     _crumbs: { state: true },
     _tool: { state: true },
-    _readOnly: { state: true },
   }
 
   #dashboards = []
@@ -111,15 +109,6 @@ export class CromboloSettingsSectionElement extends UmbLitElement {
         this.#refreshLanding()
       })
     })
-    // An explanation, not a control: a failure leaves it out.
-    fetch(`${base()}/crombolo/api/site-files`, { credentials: 'include' })
-      .then((response) => (response.ok ? response.json() : { writable: true }))
-      .then(
-        (files) => {
-          this._readOnly = !files.writable
-        },
-        () => {},
-      )
     new UmbExtensionsElementInitializer(
       this,
       umbExtensionsRegistry,
@@ -406,13 +395,6 @@ export class CromboloSettingsSectionElement extends UmbLitElement {
       .position=${savedPosition() ?? 'var(--umb-split-panel-initial-position)'}
       @position-changed=${savePosition}
     ><umb-section-sidebar slot=${shown ? 'start' : 'none'} ?hidden=${!shown}>
-        ${
-          this._tree === 'structure' && this._readOnly
-            ? html`<p class="read-only" role="status">
-                ${readOnlyWords('Content types and data types', 'site')}
-              </p>`
-            : nothing
-        }
         ${(this._sidebarApps ?? []).map(
           (app) => html`<div class="tree" ?hidden=${app.alias !== shown}>${app.component}</div>`,
         )}
@@ -453,13 +435,6 @@ export class CromboloSettingsSectionElement extends UmbLitElement {
         flex: 1 1 auto;
         min-height: 0;
         overflow-y: auto;
-      }
-      .read-only {
-        margin: 0;
-        padding: var(--uui-size-space-3) var(--uui-size-space-4);
-        font-size: var(--uui-type-small-size);
-        line-height: 1.5;
-        color: var(--uui-color-text-alt);
       }
       /* Small capitals above the title, on the page as the title is. */
       .crumbs {

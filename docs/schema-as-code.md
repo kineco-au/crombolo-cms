@@ -198,6 +198,31 @@ schema/member-types/subscriber.type.ts     a member type
 - **An alias is one type's,** across all three folders and the TOML files.
 - **The components folder** is `components` beside `schema/`, or `CROMBOLO_COMPONENTS_DIR`.
 
+### Listed by kind, in the folders on disk (story 500)
+
+Structure lists page types, block types and compositions under three headings, in a
+tree of the plugin's own (`type-tree.js`, fed by `<backoffice>/crombolo/api/types`,
+`packages/server/src/type-tree.ts`). Umbraco's tree of document types is taken out.
+
+- **A folder in the tree is one folder on disk,** under its kind's folder of
+  `components/`, named as it was typed. Making, renaming and deleting it does that to
+  the folder; one with anything in it is not deleted. A folder holds one kind.
+- **A type moved takes its definition and its template,** and every relative import
+  that named either, or that either wrote, is written for where things now are
+  (`file-moves.ts`). Only the text inside an import's quotes changes. The database's
+  folder follows the file, so a later save writes the type where it is.
+- **A type still in TOML is listed loose under its kind** and is not moved: its
+  `folder` line is left as written. Its kind is how it is used (`kindByUse`): an element
+  is a block type; a type another composes, with no template, is a composition;
+  anything else is a page type. A type that ships has the kind it ships as.
+- **Nothing is offered where nothing can change:** types kept with the site's files,
+  code locked, someone without Code (a move writes a template), or a named workspace,
+  which holds none of this until story 505. In a person's own workspace a folder or a
+  move is made in Shared.
+- **Code lists "Shared components":** `components/` without `pages/`, `blocks/` and
+  `compositions/`, whose files are listed with their types.
+- Changing a type's kind is story 510.
+
 ### The form
 
 ```ts

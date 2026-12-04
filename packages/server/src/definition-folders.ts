@@ -6,10 +6,13 @@
  */
 import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
+import type { TypeKind } from '@crombolo/schema'
 
-export type DefinitionKind = 'forms' | 'workflows'
+/** A folder of `schema/`, or, for a kind of type (story 500), of `components/`. */
+export type DefinitionKind = 'forms' | 'workflows' | TypeKind
 
 export interface FolderOptions {
+  /** The directory the kind's folder is in. */
   schemaDir: string
   writable: boolean
   /** Publishes the directory to a shared store, when there is one. */

@@ -165,7 +165,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'entityAction:Crombolo.EntityAction.Document.EditContentType',
       'entityAction:Crombolo.EntityAction.Document.EditTemplate',
       'backofficeEntryPoint:Crombolo.EntryPoint.ContentStrip',
-      'entityCreateOptionAction:Crombolo.EntityCreateOptionAction.DocumentType.Form',
+      'menuItem:Crombolo.MenuItem.Types',
       'menuItem:Crombolo.MenuItem.Forms',
       'menuItem:Crombolo.MenuItem.Workflows',
       'sectionSidebarApp:Crombolo.SectionSidebarApp.DefinitionTree',

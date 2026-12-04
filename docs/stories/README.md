@@ -284,8 +284,7 @@ locked where the code is locked. The stories record decisions to settle before e
 
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
-| `500` | Types listed by kind, in folders that are the folders on disk | should | M | ready | 496, 497, 498 |
-| `501` | A type's template and source are tabs on the type | should | L | backlog | 497, 498, 499, 500 |
+| `501` | A type's template and source are tabs on the type | should | L | ready | 497, 498, 499, 500 |
 | `502` | A site's set-up in TypeScript | should | M | ready | 496, 497 |
 | `503` | Forms and workflows in TypeScript, with typed entries | should | L | ready | 496, 497 |
 | `504` | Content files in TypeScript, checked against their types | should | L | ready | 496 |
@@ -294,4 +293,4 @@ locked where the code is locked. The stories record decisions to settle before e
 | `507` | A site converted with one command | should | L | backlog | 496, 498, 499, 502, 503, 504, 505 |
 | `508` | The public package writes the new files | should | M | backlog | 496, 499, 502, 503, 504 |
 | `509` | No TOML left, and a page's stored template dropped | should | M | backlog | 496, 497, 498, 499, 500, 501, 502, 503, 504, 505, 506, 507, 508 |
-| `510` | A type's kind changed from the back office | could | M | backlog | 500 |
+| `510` | A type's kind changed from the back office | could | M | ready | 500 |

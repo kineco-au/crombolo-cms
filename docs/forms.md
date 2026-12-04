@@ -37,7 +37,7 @@ rather than failing a save silently.
 
 ## Folders
 
-Forms are a node in Structure's tree, and Create under Content Types offers Form. Someone with
+Forms are a node in Structure's tree, below the types. Someone with
 Forms but not Settings finds the same tree in the Forms section. Workflows list in a tree of
 their own.
 

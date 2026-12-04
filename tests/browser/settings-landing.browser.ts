@@ -71,7 +71,7 @@ test('Settings opens on cards, and each tool or tree opens from one', async ({ p
   await expect(page.getByTestId(CODE_TREE)).toBeVisible()
   await menu.getByRole('link', { name: 'Structure' }).click()
   await expect(page.getByTestId(STRUCTURE_TREE)).toBeVisible()
-  await page.getByText('Content Types', { exact: true }).first().click()
+  await page.locator('crombolo-type-tree').getByRole('heading', { name: 'Page types' }).click()
   await expect(page.getByTestId(CODE_TREE)).toBeHidden()
 
   // Extensions is a tool here (story 238), opening on its first tab.

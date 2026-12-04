@@ -943,16 +943,22 @@
       "js": "/crombolo-plugin/content-strip.js"
     },
     {
-      "type": "entityCreateOptionAction",
-      "alias": "Crombolo.EntityCreateOptionAction.DocumentType.Form",
-      "name": "Crombolo Form Create Option",
-      "weight": 100,
-      "api": "/crombolo-plugin/form-create-option.js",
-      "forEntityTypes": ["document-type-root", "document-type-folder"],
+      "type": "menuItem",
+      "alias": "Crombolo.MenuItem.Types",
+      "name": "Crombolo Types In Structure",
+      "weight": 900,
+      "element": "/crombolo-plugin/type-tree.js",
       "meta": {
-        "icon": "icon-autofill",
-        "label": "Form"
-      }
+        "menus": ["Umb.Menu.StructureSettings"],
+        "label": "Types",
+        "icon": "icon-item-arrangement"
+      },
+      "conditions": [
+        {
+          "alias": "Umb.Condition.SectionUserPermission",
+          "match": "Crombolo.Section.Structure"
+        }
+      ]
     },
     {
       "type": "menuItem",

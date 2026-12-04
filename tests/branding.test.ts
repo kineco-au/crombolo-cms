@@ -660,26 +660,27 @@ describe('the labels Umbraco hard-codes as Document Types', () => {
       )
       expect([file, source.includes("label: 'Document Types'")]).toEqual([file, true])
     }
-    expect(RELABELLED).toEqual(['Umb.MenuItem.DocumentTypes', 'Umb.SearchProvider.DocumentType'])
+    expect(RELABELLED).toEqual(['Umb.SearchProvider.DocumentType'])
   })
 
-  test('point at the dictionary, keeping the rest of each manifest', () => {
+  test("point at the dictionary, keeping the rest of each manifest, and Umbraco's tree of types goes (500)", () => {
     const manifests: Record<string, Record<string, unknown>> = {
-      'Umb.MenuItem.DocumentTypes': {
-        alias: 'Umb.MenuItem.DocumentTypes',
-        type: 'menuItem',
-        kind: 'tree',
-        weight: 900,
-        meta: { label: 'Document Types', treeAlias: 'Umb.Tree.DocumentType' },
+      'Umb.MenuItem.DocumentTypes': { alias: 'Umb.MenuItem.DocumentTypes', type: 'menuItem' },
+      'Umb.SearchProvider.DocumentType': {
+        alias: 'Umb.SearchProvider.DocumentType',
+        type: 'searchProvider',
+        weight: 600,
+        meta: { label: 'Document Types' },
       },
     }
     onInit(undefined, registry(manifests))
-    expect(manifests['Umb.MenuItem.DocumentTypes']).toEqual({
-      alias: 'Umb.MenuItem.DocumentTypes',
-      type: 'menuItem',
-      kind: 'tree',
-      weight: 900,
-      meta: { label: '#treeHeaders_documentTypes', treeAlias: 'Umb.Tree.DocumentType' },
+    expect(manifests).toEqual({
+      'Umb.SearchProvider.DocumentType': {
+        alias: 'Umb.SearchProvider.DocumentType',
+        type: 'searchProvider',
+        weight: 600,
+        meta: { label: '#treeHeaders_documentTypes' },
+      },
     })
   })
 

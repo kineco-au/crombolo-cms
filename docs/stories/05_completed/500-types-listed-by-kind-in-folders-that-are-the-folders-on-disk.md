@@ -99,14 +99,49 @@ COMPOSITIONS                  + Folder
 
 ## Acceptance criteria
 
-- [ ] The tree shows the three kinds, each with its folders and types, and no templates
+- [x] The tree shows the three kinds, each with its folders and types, and no templates
       tree.
-- [ ] A folder made in the tree is one folder under `components/`.
-- [ ] A type moved to a folder has its definition and its template there, pages of that
+- [x] A folder made in the tree is one folder under `components/`.
+- [x] A type moved to a folder has its definition and its template there, pages of that
       type still render, and `types check` passes.
-- [ ] A type cannot be dropped into a folder of another kind.
-- [ ] A folder holding types is not deleted.
-- [ ] On a site where code is locked, and for someone with Structure and without Code, the
+- [x] A type cannot be dropped into a folder of another kind.
+- [x] A folder holding types is not deleted.
+- [x] On a site where code is locked, and for someone with Structure and without Code, the
       tree lists the types and offers nothing that changes them.
-- [ ] Shared components are listed in Code, and a type's template is not.
-- [ ] No text in the tree beyond the names and "+ Folder".
+- [x] Shared components are listed in Code, and a type's template is not.
+- [x] No text in the tree beyond the names and "+ Folder".
+
+## Built
+
+- **The server** (`packages/server/src/type-tree.ts`, `<backoffice>/crombolo/api/types`):
+  the three kinds with their folders, read from disk, and their types; `tree-folders`
+  and `tree-move`. A move goes through `file-moves.ts`, which moves the files and
+  rewrites every relative import under `components/` and `schema/` that named one or
+  that one wrote, inside the import's quotes only. The database's folder then follows
+  the file and the schema hash is settled, so a later save writes the type where it is.
+  Each file changed is recorded as its author's change.
+- **The tree** (`type-tree.js`, `type-tree-model.js`, `types-client.js`), a menu item of
+  Structure's in place of Umbraco's, which `content-type-labels.js` takes out.
+- **A TOML type's kind** is `kindByUse` in `@crombolo/schema`, for 507 to use.
+- **Code** lists "Shared components": the file tree's handlers leave `pages/`, `blocks/`
+  and `compositions/` out at the top; they are still read by path.
+- **The read-only line** above Structure's trees is gone, with the route that fed it.
+- Tests: `tests/type-tree.test.ts`, `tests/type-tree-model.test.ts`; in the browser,
+  `content-menu.browser.ts` (the tree, a folder made and deleted, nothing offered).
+
+## Not as planned
+
+- **A folder is named as it is typed.** "Blog" makes `components/pages/Blog/`, not
+  `blog/`: the tree shows the disk and nothing else, so there is no second name to keep.
+- **A new type is made from the heading,** by an icon beside "+ Folder", for a page type
+  or a block type, at the top of its kind. None is made in a folder, and none under
+  Compositions: the back office makes only page and block types (a composition is made
+  in code, or by 510).
+- **"Create → Form" under Content Types went** with Umbraco's tree. Forms has its own.
+- **A person's own workspace** changes Shared's folders, as the planning note said; a
+  named workspace is refused.
+- **Two browser tests in `settings.browser.ts` fail, and did before this story:** "a
+  template added to a content type…" and "a new template starts as a TSX view…" make
+  template records, which 498 removed. Both screens are 501's to replace.
+- **Empty database folders are left behind** by a move; nothing reads them for these
+  three kinds now.

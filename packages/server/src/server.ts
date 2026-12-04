@@ -196,6 +196,7 @@ import {
   writeSchemaPicks,
 } from './adapters/bundles.ts'
 import { createPublishedContentSource, loadDraftNode } from './adapters/documents.ts'
+import { schemaFiles } from './adapters/schema-files.ts'
 import type { Approvals } from './approvals.ts'
 import { handleApprovalsApi } from './approvals-api.ts'
 import { BackgroundJobError, listJobs, readJobQuery, retryJob } from './background-jobs.ts'
@@ -210,6 +211,7 @@ import { handleComponentTemplates } from './component-templates-api.ts'
 import { checkComponents, checkTypes, listEmailTemplates, siteLayouts } from './components.ts'
 import {
   type CromboloConfig,
+  contentFilesLocked,
   contentLocked,
   groupsManaged,
   listeningBodyLimit,
@@ -223,7 +225,7 @@ import {
 import { answerContentQuery, contentQueryScope } from './content-query.ts'
 import { createCore } from './core.ts'
 import { closeTables, tablesReport } from './custom-tables.ts'
-import { folderAction, folderOf, foldersIn } from './definition-folders.ts'
+import { folderAction, folderOf, folderResponse, foldersIn } from './definition-folders.ts'
 import { createDeliveryMediaPort } from './delivery-media.ts'
 import { createDeliveryMemberSecurity } from './delivery-members.ts'
 import { handleDictionaryWords } from './dictionary-words-api.ts'
@@ -339,6 +341,7 @@ import {
 } from './telemetry.ts'
 import { handleTransferAction, pendingTransfers } from './transfer-dashboard.ts'
 import { createTrustedSignersAdmin } from './trusted-signers-admin.ts'
+import { typeTree, typeTreeAction } from './type-tree.ts'
 import { changeUrlOptions, urlSettingEditable } from './url-settings.ts'
 import type { JobsStatus } from './worker-watch.ts'
 import { inSchemaPlace, type SchemaPlace } from './workspace-schema-dir.ts'
@@ -3836,6 +3839,34 @@ export async function createServer(
       return new Response(null, { status: 204 })
     }
 
+    // Story 500: page types, block types and compositions, in the folders they are in on disk.
+    if (pathname.startsWith(`${paths.pluginPath}/api/types`)) {
+      const principal = await authenticate(request)
+      if (!principal) return new Response('Unauthorized', { status: 401 })
+      if (!hasSection(principal, 'structure')) return new Response('Forbidden', { status: 403 })
+      const action = pathname.slice(`${paths.pluginPath}/api/types`.length).replace(/^\//, '')
+      const files = schemaFiles(config)
+      const named = workspaceHeaderOf(request)
+      // A move writes a template, which is Code's; a workspace holds none of this until 505.
+      const creatable =
+        config.schemaWritable &&
+        !contentFilesLocked(config) &&
+        existsSync(config.schemaDir) &&
+        hasSection(principal, 'components')
+      const editable = creatable && !(named && named.toLowerCase() !== OWN_WORKSPACE)
+      if (action === '' && request.method === 'GET')
+        return Response.json(
+          { kinds: await typeTree(db, files), editable, creatable },
+          { headers: { 'cache-control': 'no-store' } },
+        )
+      if (action === 'tree-folders' || action === 'tree-move') {
+        if (!editable) return new Response('Forbidden', { status: 403 })
+        const result = await typeTreeAction(action, request, { db, files, by: principal.id })
+        if (result) return folderResponse(result)
+      }
+      return new Response('Not Found', { status: 404 })
+    }
+
     if (pathname === `${paths.pluginPath}/api/templates`) {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
@@ -4405,12 +4436,6 @@ export async function createServer(
         { sent: outcome.sent, ...(outcome.sent ? {} : { link: outcome.link }) },
         { headers: { 'cache-control': 'no-store' } },
       )
-    }
-
-    // Whether what `schema/` holds can be changed here, for the views that say so (story 289).
-    if (pathname === `${paths.pluginPath}/api/site-files` && request.method === 'GET') {
-      if (!(await authenticate(request))) return new Response('Unauthorized', { status: 401 })
-      return Response.json({ writable: config.schemaWritable })
     }
 
     if (pathname === `${paths.pluginPath}/api/email` && request.method === 'GET') {
