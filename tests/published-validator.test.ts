@@ -10,12 +10,7 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import {
-  ComponentRepository,
-  ContentTypeRepository,
-  latestCheckpoint,
-  PublicAccessRepository,
-} from '@crombolo/data'
+import { ContentTypeRepository, latestCheckpoint, PublicAccessRepository } from '@crombolo/data'
 import {
   type CacheOptions,
   publishedEtag,
@@ -41,8 +36,6 @@ alias = "${alias}"
 name = "${alias}"
 allow-at-root = true
 allow-children = ["page", "news"]
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "title"
@@ -53,15 +46,16 @@ type = "textstring"
 function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'published-validator-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components'])
+  for (const dir of ['schema/content-types', 'components/pages'])
     mkdirSync(join(root, dir), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), typeToml('page'))
   writeFileSync(join(root, 'schema', 'content-types', 'news.toml'), typeToml('news'))
-  writeFileSync(
-    join(root, 'components', 'page.tsx'),
-    "export default ({ model }) => <main>{model.text('title')}</main>\n",
-  )
+  for (const type of ['page', 'news'])
+    writeFileSync(
+      join(root, 'components', 'pages', `${type}.tsx`),
+      "export default ({ model }) => <main>{model.text('title')}</main>\n",
+    )
   return root
 }
 
@@ -91,10 +85,8 @@ async function boot(
 
 async function page(h: Harness, type: string, name: string, parent: string | null = null) {
   const typeKey = (await new ContentTypeRepository(h.server.db).byAlias(type))?.key as string
-  const componentKey = (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string
   const created = await h.post(`${V1}/document`, {
     documentType: { id: typeKey },
-    template: { id: componentKey },
     parent: parent ? { id: parent } : null,
     values: [{ alias: 'title', culture: null, segment: null, value: name }],
     variants: [{ culture: null, segment: null, name }],
@@ -216,7 +208,7 @@ describe('a page answered from what was published', () => {
     await page(h, 'page', 'Home')
     const etag = (await visit(h, '/')).headers.get('etag') as string
     writeFileSync(
-      join(root, 'components', 'page.tsx'),
+      join(root, 'components', 'pages', 'page.tsx'),
       "export default ({ model }) => <article>{model.text('title')}</article>\n",
     )
     await h.server.snapshots.refresh()

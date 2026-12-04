@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ComponentRepository, ContentTypeRepository } from '@crombolo/data'
+import { ContentTypeRepository } from '@crombolo/data'
 import {
   createContext,
   type PageProps,
@@ -150,7 +150,7 @@ describe('a page rendered by the server', () => {
   test('lets a nested component and the layout read the page', async () => {
     const root = mkdtempSync(join(process.cwd(), 'output', 'context-'))
     dirs.push(root)
-    for (const dir of ['schema/content-types', 'components/shared'])
+    for (const dir of ['schema/content-types', 'components/pages', 'components/shared'])
       mkdirSync(join(root, dir), { recursive: true })
     writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
     writeFileSync(
@@ -159,8 +159,6 @@ describe('a page rendered by the server', () => {
 alias = "homePage"
 name = "Home page"
 allow-at-root = true
-components = ["homePage"]
-default-component = "homePage"
 
 [[property]]
 alias = "heading"
@@ -169,7 +167,7 @@ type = "textstring"
 `,
     )
     writeFileSync(
-      join(root, 'components', 'homePage.tsx'),
+      join(root, 'components', 'pages', 'homePage.tsx'),
       `import { usePage } from '@crombolo/crombolo'
 export const layout = 'shared/layout'
 function Heading() {
@@ -201,11 +199,8 @@ export default function Layout({ children }) {
     open.push(h)
     const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('homePage'))
       ?.key as string
-    const componentKey = (await new ComponentRepository(h.server.db).byAlias('homePage'))
-      ?.key as string
     const created = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },
-      template: { id: componentKey },
       parent: null,
       values: [{ alias: 'heading', culture: null, segment: null, value: 'Hello' }],
       variants: [{ culture: null, segment: null, name: 'Home' }],

@@ -5,7 +5,8 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ComponentRepository, ContentTypeRepository } from '@crombolo/data'
+import { typeTemplateKey } from '@crombolo/core'
+import { ContentTypeRepository } from '@crombolo/data'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 
 const open: Harness[] = []
@@ -25,8 +26,6 @@ name = "Page"
 icon = "icon-document"
 allow-at-root = true
 allow-children = ["page"]
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "title"
@@ -49,16 +48,15 @@ async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'content-editing-'))
   dirs.push(root)
   mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
+  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), TYPE_TOML)
-  writeFileSync(join(root, 'components', 'page.tsx'), VIEW)
+  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
   open.push(h)
   const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string
 
   const create = async (
     name: string,
@@ -67,7 +65,6 @@ async function site() {
   ) => {
     const response = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },
-      template: { id: componentKey },
       parent: parent ? { id: parent } : null,
       values:
         title === null ? [] : [{ alias: 'title', culture: null, segment: null, value: title }],
@@ -90,7 +87,7 @@ async function site() {
     ).items
   const names = async (parent: string | null) =>
     (await children(parent)).map((i) => i.variants[0]?.name)
-  return { h, create, publish, children, names, componentKey }
+  return { h, create, publish, children, names }
 }
 
 describe('story 024 move, copy, sort', () => {
@@ -675,11 +672,10 @@ describe('story 024 culture and hostnames, notifications', () => {
 
 describe('story 024 preview', () => {
   test('the preview URL enters preview; a signed-in editor then sees drafts, and nobody else does', async () => {
-    const { h, create, publish, componentKey } = await site()
+    const { h, create, publish } = await site()
     const home = await create('Home', null, 'Published title')
     await publish(home)
     await h.put(`${V1}/document/${home}`, {
-      template: { id: componentKey },
       values: [{ alias: 'title', culture: null, segment: null, value: 'Draft title' }],
       variants: [{ culture: null, segment: null, name: 'Home' }],
     })
@@ -944,8 +940,8 @@ describe('story 024 document blueprints', () => {
 })
 
 describe('story 024 item ancestors and public access', () => {
-  test('item ancestors: folders for types and data types, the layout chain for templates', async () => {
-    const { h, create, componentKey } = await site()
+  test('item ancestors: folders for types and data types, the none for a template', async () => {
+    const { h, create } = await site()
     const home = await create('Home')
     const typeKey = (await h.json<{ documentType: { id: string } }>(`${V1}/document/${home}`))
       .documentType.id
@@ -963,14 +959,9 @@ describe('story 024 item ancestors and public access', () => {
       { id: textstring, ancestors: [] },
     ])
 
-    const child = await h.post(`${V1}/template`, {
-      name: 'Child',
-      alias: 'child',
-      content: "export const layout = 'page'\nexport default function C() { return <p /> }\n",
-    })
-    const childKey = child.headers.get('umb-generated-resource') as string
-    expect(await h.json<unknown>(`${V1}/item/template/ancestors?id=${childKey}`)).toEqual([
-      { id: childKey, ancestors: [{ id: componentKey, name: 'page', alias: 'page', flags: [] }] },
+    const templateKey = typeTemplateKey(typeKey)
+    expect(await h.json<unknown>(`${V1}/item/template/ancestors?id=${templateKey}`)).toEqual([
+      { id: templateKey, ancestors: [] },
     ])
   })
 

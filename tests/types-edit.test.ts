@@ -47,8 +47,6 @@ const article = (): SchemaContentType => ({
   variesBySegment: false,
   compositions: [],
   allowChildren: [],
-  components: ['article'],
-  defaultComponent: 'article',
   cleanup: { prevent: false },
   properties: [],
   tabs: [
@@ -63,15 +61,13 @@ const ok = <T extends { ok: boolean }>(result: T) => {
 }
 
 describe('the edits', () => {
-  test('a type’s settings, children, compositions and views', () => {
+  test('a type’s settings, children, and compositions', () => {
     const next = ok(
       updateType(article(), {
         name: 'Story',
         allowAtRoot: true,
         allowChild: ['quote'],
         compose: ['seo'],
-        view: ['article/amp'],
-        defaultView: 'article/amp',
       }),
     )
     expect(next).toMatchObject({
@@ -79,12 +75,9 @@ describe('the edits', () => {
       allowAtRoot: true,
       allowChildren: ['quote'],
       compositions: ['seo'],
-      components: ['article', 'article/amp'],
-      defaultComponent: 'article/amp',
     })
     expect(updateType(article(), { decompose: ['seo'] })).toMatchObject({ ok: false })
     expect(updateType(article(), { compose: ['article'] })).toMatchObject({ ok: false })
-    expect(updateType(article(), { defaultView: 'missing' })).toMatchObject({ ok: false })
   })
 
   test('tabs: added in place, renamed, moved, and removed only when empty or emptied', () => {
@@ -147,8 +140,8 @@ describe('the commands, on a site with pages', () => {
     const files: Record<string, string> = {
       'schema/schema.toml': '[schema]\nversion = "1.0.0"\n',
       'schema/content-types/page.toml':
-        '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\nallow-children = ["page"]\ncomponents = ["page"]\ndefault-component = "page"\n\n[[tab]]\nname = "Content"\n\n[[tab.property]]\nalias = "title"\nname = "Title"\ntype = "textstring"\n',
-      'components/page.tsx': 'export default () => <main />\n',
+        '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\nallow-children = ["page"]\n\n[[tab]]\nname = "Content"\n\n[[tab.property]]\nalias = "title"\nname = "Title"\ntype = "textstring"\n',
+      'components/pages/page.tsx': 'export default () => <main />\n',
       'content/pages/home.toml': 'type = "page"\nname = "Home"\n\n[values]\ntitle = "Welcome"\n',
     }
     for (const [path, text] of Object.entries(files)) {

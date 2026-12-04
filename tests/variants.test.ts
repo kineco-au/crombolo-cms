@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ComponentRepository, ContentTypeRepository } from '@crombolo/data'
+import { ContentTypeRepository } from '@crombolo/data'
 import { type Harness, signedInServer, signIn, V1 } from './support/harness.ts'
 
 const open: Harness[] = []
@@ -25,8 +25,6 @@ alias = "page"
 name = "Page"
 allow-at-root = true
 allow-children = ["page"]
-components = ["page"]
-default-component = "page"
 varies-by-culture = true
 
 [[property]]
@@ -63,10 +61,10 @@ async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'variants-'))
   dirs.push(root)
   mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
+  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), TYPE_TOML)
-  writeFileSync(join(root, 'components', 'page.tsx'), VIEW)
+  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
@@ -83,10 +81,8 @@ async function site() {
     ).status,
   ).toBe(201)
   const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string
 
   const body = (names: Record<string, string>, titles: Record<string, string>, footer = '') => ({
-    template: { id: componentKey },
     values: [
       ...Object.entries(titles).map(([culture, value]) => ({
         alias: 'title',

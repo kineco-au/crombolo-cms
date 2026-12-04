@@ -75,7 +75,6 @@ async function sharedEdit(site: string, key: string, title: string) {
     await docs.update({
       key,
       contentTypeKey: doc.contentTypeKey,
-      componentKey: doc.componentKey,
       parentKey: doc.parentKey,
       values: doc.values.map((v) => (v.alias === 'title' ? { ...v, value: title } : v)),
       variants: doc.variants.map((v) => ({ culture: v.culture, segment: v.segment, name: v.name })),
@@ -98,14 +97,14 @@ beforeAll(() => {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   root = mkdtempSync(join(process.cwd(), 'output', 'workspace-cli-'))
   mkdirSync(join(siteA(), 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(siteA(), 'components'), { recursive: true })
+  mkdirSync(join(siteA(), 'components', 'pages'), { recursive: true })
   writeFileSync(join(siteA(), 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   writeFileSync(
     join(siteA(), 'schema', 'content-types', 'page.toml'),
-    '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\ncomponents = ["page"]\ndefault-component = "page"\n\n[[property]]\nalias = "title"\nname = "Title"\ntype = "textstring"\n',
+    '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\n\n[[property]]\nalias = "title"\nname = "Title"\ntype = "textstring"\n',
   )
   writeFileSync(
-    join(siteA(), 'components', 'page.tsx'),
+    join(siteA(), 'components', 'pages', 'page.tsx'),
     "export default ({ model }) => <main><h1>{model.text('title')}</h1></main>\n",
   )
   writeFileSync(join(siteA(), 'crombolo.config.ts'), 'export default {}\n')

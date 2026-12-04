@@ -7,7 +7,7 @@
   },
   "parent": "3ae2a2eb-66a7-40a2-bcbf-72d32bc0b5d6",
   "sortOrder": 3,
-  "template": "pages/searchPage",
+  "template": null,
   "variants": [
     {
       "culture": null,

@@ -202,7 +202,6 @@ export function createChangesApi(
       await own.update({
         key: document.key,
         contentTypeKey: document.contentTypeKey,
-        componentKey: document.componentKey,
         parentKey: document.parentKey,
         values: document.values,
         variants: document.variants.map((v) => ({

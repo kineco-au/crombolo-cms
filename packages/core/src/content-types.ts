@@ -117,8 +117,6 @@ export interface ContentTypeAggregate {
   containers: PropertyGroupModel[]
   compositions: CompositionModel[]
   allowedContentTypes: AllowedChildModel[]
-  allowedComponentKeys: string[]
-  defaultComponentKey: string | null
   /** Folder placement in the tree, which is not the composition graph. */
   parentKey: string | null
   sinceVersion?: string | null

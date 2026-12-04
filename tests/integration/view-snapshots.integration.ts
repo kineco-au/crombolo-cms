@@ -173,8 +173,8 @@ describe('view snapshots, across processes', () => {
       'export const Layout = ({ children }) => <main data-layout="first">{children}</main>\n',
     )
     writeFileSync(
-      join(componentsDir(), 'contentPage.tsx'),
-      `import { Layout } from './components/layout.tsx'
+      join(componentsDir(), 'pages', 'contentPage.tsx'),
+      `import { Layout } from '../components/layout.tsx'
 export default function Home({ model }) {
   return <Layout><h1>{model.value('title')}</h1></Layout>
 }

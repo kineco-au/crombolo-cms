@@ -6,8 +6,6 @@ icon = "icon-document"
 allow-at-root = true
 allow-children = ["contentPage"]
 compositions = ["seoFields"]
-components = ["contentPage"]
-default-component = "contentPage"
 
 [seo]
 description = "{description}"

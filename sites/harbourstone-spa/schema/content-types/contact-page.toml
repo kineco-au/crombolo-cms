@@ -7,8 +7,6 @@ alias = "contactPage"
 name = "Contact Page"
 description = "A form and the details beside it"
 icon = "icon-message"
-components = ["pages/appPage"]
-default-component = "pages/appPage"
 
 [[tab]]
 name = "Header"

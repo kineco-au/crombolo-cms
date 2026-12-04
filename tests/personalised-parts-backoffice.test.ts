@@ -11,7 +11,6 @@ import { join } from 'node:path'
 import { memberMayOpen } from '@crombolo/core'
 import {
   AuditLog,
-  ComponentRepository,
   ContentTypeRepository,
   PublicAccessRepository,
   SYSTEM_MEMBER_TYPE,
@@ -53,13 +52,13 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
+/** One type for each template the site has: a page is drawn by the file of its type's name. */
+const TYPES = ['page', 'greeted', 'visitor']
+const typeToml = (alias: string) => `[content-type]
+alias = "${alias}"
+name = "${alias}"
 allow-at-root = true
-allow-children = ["page"]
-components = ["page", "greeted", "visitor"]
-default-component = "page"
+allow-children = ${JSON.stringify(TYPES)}
 `
 
 const LAYOUT = `export const Layout = ({ children }) => <html><body>{children}</body></html>
@@ -68,25 +67,26 @@ const LAYOUT = `export const Layout = ({ children }) => <html><body>{children}</
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'parts-backoffice-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components/shared'])
+  for (const dir of ['schema/content-types', 'components/pages', 'components/shared'])
     mkdirSync(join(root, dir), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
+  for (const alias of TYPES)
+    writeFileSync(join(root, 'schema', 'content-types', `${alias}.toml`), typeToml(alias))
   writeFileSync(join(root, 'components', 'shared', 'layout.tsx'), LAYOUT)
   writeFileSync(
-    join(root, 'components', 'page.tsx'),
-    `import { Layout } from './shared/layout.tsx'
+    join(root, 'components', 'pages', 'page.tsx'),
+    `import { Layout } from '../shared/layout.tsx'
 export default ({ model }) => <Layout><h1>{model.name}</h1></Layout>
 `,
   )
   writeFileSync(
-    join(root, 'components', 'greeted.tsx'),
+    join(root, 'components', 'pages', 'greeted.tsx'),
     `import { usePage } from '@crombolo/crombolo'
 export default () => <p>{usePage().member ? 'Welcome back' : 'Welcome'}</p>
 `,
   )
   writeFileSync(
-    join(root, 'components', 'visitor.tsx'),
+    join(root, 'components', 'pages', 'visitor.tsx'),
     `import { site } from '@crombolo/crombolo/server'
 export default async function Visitor({ member }) {
   const found = member ? await site().members.get(member.key) : undefined
@@ -113,12 +113,10 @@ export default async function Visitor({ member }) {
     },
   })
   open.push(h)
-  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
-  const components = new ComponentRepository(h.server.db)
-  const make = async (name: string, template: string, parent: string | null = null) => {
+  const types = new ContentTypeRepository(h.server.db)
+  const make = async (name: string, type: string, parent: string | null = null) => {
     const created = await h.post(`${V1}/document`, {
-      documentType: { id: typeKey },
-      template: { id: (await components.byAlias(template))?.key },
+      documentType: { id: (await types.byAlias(type))?.key },
       parent: parent ? { id: parent } : null,
       values: [],
       variants: [{ culture: null, segment: null, name }],
@@ -150,7 +148,7 @@ describe('a page’s Info panel', () => {
     const greeted = await make('Greeted', 'greeted', home)
     expect(await sharing(h, greeted)).toMatchObject({
       status: 'shared',
-      memberFiles: ['/greeted.tsx'],
+      memberFiles: ['/pages/greeted.tsx'],
     })
   })
 

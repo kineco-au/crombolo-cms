@@ -8,7 +8,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ComponentRepository, ContentTypeRepository, WorkspaceFileRepository } from '@crombolo/data'
+import { ContentTypeRepository, WorkspaceFileRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 
@@ -27,8 +27,6 @@ const PAGE_TOML = `[content-type]
 alias = "page"
 name = "Page"
 allow-at-root = true
-components = ["page"]
-default-component = "page"
 `
 
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
@@ -38,13 +36,19 @@ async function site(options: { components?: number } = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'workspace-views-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components/parts', 'css', 'scripts'])
+  for (const dir of [
+    'schema/content-types',
+    'components/parts',
+    'components/pages',
+    'css',
+    'scripts',
+  ])
     mkdirSync(join(root, dir), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
   writeFileSync(
-    join(root, 'components', 'page.tsx'),
-    "import Heading from './parts/heading.tsx'\nexport default () => <main><Heading /></main>\n",
+    join(root, 'components', 'pages', 'page.tsx'),
+    "import Heading from '../parts/heading.tsx'\nexport default () => <main><Heading /></main>\n",
   )
   writeFileSync(
     join(root, 'components', 'parts', 'heading.tsx'),
@@ -86,10 +90,8 @@ async function site(options: { components?: number } = {}) {
     return (await response.json()) as { key: string }
   }
   const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
   const created = await send('POST', `${V1}/document`, {
     documentType: { id: typeKey },
-    template: { id: componentKey },
     parent: null,
     values: [],
     variants: [{ culture: null, segment: null, name: 'Home' }],
@@ -206,16 +208,16 @@ describe(`a workspace's views (${dialectUnderTest})`, () => {
     const { send, opened, saveView } = await site()
     const sale = await opened('Spring sale')
     await saveView(
-      '/page.tsx',
-      "import Heading from './parts/missing.tsx'\nexport default () => <main><Heading /></main>\n",
+      '/pages/page.tsx',
+      "import Heading from '../parts/missing.tsx'\nexport default () => <main><Heading /></main>\n",
       sale.key,
     )
     const refused = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
     expect(refused.status).toBe(409)
     const blockers = ((await refused.json()) as { blockers: string[] }).blockers
-    expect(blockers.some((b) => b.startsWith('A component would break: components/page.tsx'))).toBe(
-      true,
-    )
+    expect(
+      blockers.some((b) => b.startsWith('A component would break: components/pages/page.tsx')),
+    ).toBe(true)
   })
 
   test('only an administrator carries a file the site reads at start', async () => {

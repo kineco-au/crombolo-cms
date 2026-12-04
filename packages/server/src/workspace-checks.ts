@@ -57,9 +57,7 @@ export function pageVerdict(
     case 'outcome':
       return { ok: true }
     case 'noTemplate':
-      return result.templates === false
-        ? { ok: true, skipped: 'no-template' }
-        : { ok: false, says: 'It has no template chosen.' }
+      return { ok: true, skipped: 'no-template' }
     case 'notFound':
       return { ok: false, says: 'Nothing was found at its address.' }
     case 'error':
@@ -159,21 +157,22 @@ export async function pagesAffectedBy(
         .execute(),
       'type',
     )
-  for (const alias of templates)
+  // Story 498: a template under pages/ draws the pages of the type of its name.
+  for (const alias of templates) {
+    if (!alias.startsWith('pages/')) continue
     add(
       await db.q
         .selectFrom('node as n')
-        .innerJoin('content_version as cv', 'cv.node_id', 'n.id')
-        .innerJoin('document_version as dv', 'dv.id', 'cv.id')
-        .innerJoin('template as tp', 'tp.node_id', 'dv.template_id')
+        .innerJoin('content as c', 'c.node_id', 'n.id')
+        .innerJoin('content_type as t', 't.node_id', 'c.content_type_id')
         .select(['n.unique_id', 'n.text'])
         .where('n.workspace_id', 'is', null)
-        .where('cv.current', '=', db.dialect.boolValue(true) as boolean)
-        .where('tp.alias', '=', alias)
+        .where('t.alias', '=', alias.split('/').at(-1) as string)
         .limit(sample)
         .execute(),
       'template',
     )
+  }
   return [...out.values()]
 }
 

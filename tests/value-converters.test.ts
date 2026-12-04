@@ -7,7 +7,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { keyFromReference } from '@crombolo/core'
-import { ComponentRepository, ContentTypeRepository } from '@crombolo/data'
+import { ContentTypeRepository } from '@crombolo/data'
 import { type BlockGridItem, convertValue, PublishedElement } from '@crombolo/render'
 import {
   generateDeliveryTypes,
@@ -85,8 +85,6 @@ alias = "page"
 name = "Page"
 allow-at-root = true
 allow-children = ["page"]
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "pick"
@@ -113,7 +111,7 @@ alias = "grid"
 name = "Grid"
 type = "featureGrid"
 `,
-  'components/page.tsx': `export default async function Page({ model }) {
+  'components/pages/page.tsx': `export default async function Page({ model }) {
   const pick = model.value('pick')
   // Pickers that can name media are read asynchronously (story 197).
   const related = await model.value('related')
@@ -150,7 +148,6 @@ async function site() {
   })
   open.push(h)
   const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string
   const create = async (
     name: string,
     values: Record<string, unknown> = {},
@@ -158,7 +155,6 @@ async function site() {
   ) => {
     const response = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },
-      template: { id: componentKey },
       parent: parent ? { id: parent } : null,
       values: Object.entries(values).map(([alias, value]) => ({
         alias,

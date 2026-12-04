@@ -1,19 +1,21 @@
 import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { blockScaffold, viewScaffold } from '@crombolo/schema'
+import { blockScaffold, templateAliasFor, viewScaffold } from '@crombolo/schema'
 import {
   componentFileFor,
   componentScaffold,
   EMAIL_FOLDER,
   emailScaffold,
   isSafeAlias,
+  templatesIn,
 } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { declaredTypes, formsNamingEmailTemplate } from '../../support/components.ts'
 import { here } from '../../support/describe.ts'
 import { siteConfig } from '../../support/site.ts'
+import { loadTypes } from '../../support/types.ts'
 
 export default class ComponentsNew extends BaseCommand {
   static override summary = 'components/<alias>.tsx; the alias may carry folders'
@@ -57,18 +59,32 @@ export default class ComponentsNew extends BaseCommand {
       this.fail('usage', `"${args.alias}" is not a path inside ${here(config.componentsDir)}.`)
     const existing = componentFileFor(config.componentsDir, args.alias)
     if (existsSync(existing)) this.fail('conflict', `${here(existing)} already exists.`)
-    const file = componentFileFor(config.componentsDir, args.alias, { folder: flags.folder })
-    // A content type that names this alias gets the page scaffold, which takes
-    // PageProps; one in emails/, or one a form's Send email names, gets the
-    // e-mail one, which takes EmailProps; anything else gets the plain one.
-    const type = declaredTypes(config).find((candidate) => candidate.components.includes(alias))
+    // A page type's own name makes its template, in its place (story 498); so does
+    // its path. It gets the page scaffold, which takes PageProps; a file in emails/,
+    // or one a form's Send email names, the e-mail one; anything else the plain one.
+    const loaded = existsSync(config.schemaDir) ? loadTypes(config) : undefined
+    const pages = (loaded?.set.contentTypes ?? []).filter((candidate) => !candidate.isElement)
+    const named = pages.find((candidate) => candidate.alias === alias)
+    const placed = named && loaded ? templateAliasFor(loaded, named) : alias
+    const type =
+      named ??
+      pages.find(
+        (candidate) => alias.startsWith('pages/') && alias.split('/').at(-1) === candidate.alias,
+      )
+    if (type && flags.folder)
+      this.fail('usage', "A page type's template is one file of its name, not a folder.")
+    const present = type ? templatesIn(config.componentsDir, 'page').get(type.alias) : undefined
+    if (present)
+      this.fail('conflict', `${here(join(config.componentsDir, `${present}.tsx`))} already exists.`)
+    const file = componentFileFor(config.componentsDir, placed, { folder: flags.folder })
+    if (existsSync(file)) this.fail('conflict', `${here(file)} already exists.`)
     const email =
       !type &&
       (args.alias.startsWith(EMAIL_FOLDER) ||
         formsNamingEmailTemplate(config, args.alias).length > 0)
     if (!type && !email)
       this.say(
-        `  note     no content type declares the template "${args.alias}" — add it to one's templates, or \`crombolo types new\``,
+        `  note     "${args.alias}" draws no page type: a page type's template is the file of its name under pages/`,
       )
     await mkdir(join(file, '..'), { recursive: true })
     await writeFile(

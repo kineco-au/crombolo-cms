@@ -51,8 +51,6 @@ alias = "article"
 name = "Article"
 allow-at-root = true
 allow-children = ["article"]
-components = ["article"]
-default-component = "article"
 ${properties}`
 
 const TITLE = (type = 'textstring') => `
@@ -139,7 +137,6 @@ const SEED = `
 import {
   ContentTypeRepository,
   DocumentRepository,
-  ComponentRepository,
   currentSchemaState,
 } from '@crombolo/data'
 import { bootstrapDatabase, loadConfig } from '@crombolo/server'
@@ -155,16 +152,13 @@ if (mode === 'state') {
   const [version, revision, ...summaries] = args
   const docs = new DocumentRepository(db, { nodeState: { version, revision }, nodeId: 'seed' })
   const type = await new ContentTypeRepository(db).byAlias('article')
-  const template = await new ComponentRepository(db).byAlias('article')
   if (!type) throw new Error('the article type is not synced')
-  if (!template) throw new Error('the article template is not synced')
   const keys = []
   for (const [i, summary] of summaries.entries()) {
     const name = \`Article \${i + 1}\`
     const doc = await docs.create({
       key: crypto.randomUUID(),
       contentTypeKey: type.key,
-      componentKey: template.key,
       parentKey: null,
       variants: [{ culture: null, segment: null, name }],
       values: [
@@ -369,13 +363,13 @@ describe('the upgrade, end to end through the CLI', () => {
   function deploy(release: Release): void {
     const root = releaseDir(release)
     mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-    mkdirSync(join(root, 'components'), { recursive: true })
+    mkdirSync(join(root, 'components', 'pages'), { recursive: true })
     writeFileSync(
       join(root, 'schema', 'schema.toml'),
       `[schema]\nversion = "${RELEASES[release].version}"\n`,
     )
     writeFileSync(join(root, 'schema', 'content-types', 'article.toml'), RELEASES[release].type)
-    writeFileSync(join(root, 'components', 'article.tsx'), VIEW)
+    writeFileSync(join(root, 'components', 'pages', 'article.tsx'), VIEW)
     // The same tsconfig `crombolo init` scaffolds: without `jsxImportSource` the
     // view transpiles against React and every page is a 500.
     writeFileSync(join(root, 'tsconfig.json'), TSCONFIG)

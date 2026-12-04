@@ -162,6 +162,29 @@ describe('server events from changes', () => {
     ws.send(`${JSON.stringify({ protocol: 'json', version: 1 })}${RS}`)
     await handshake
 
+    // A template is a page type's, so the type is made before anyone listens.
+    await h.post(`${V1}/document-type`, {
+      alias: 'article',
+      name: 'Article',
+      icon: 'icon-document',
+      description: null,
+      allowedAsRoot: true,
+      variesByCulture: false,
+      variesBySegment: false,
+      isElement: false,
+      properties: [],
+      containers: [],
+      compositions: [],
+      allowedDocumentTypes: [],
+      allowedTemplates: [],
+      defaultTemplate: null,
+      cleanup: {
+        preventCleanup: false,
+        keepAllVersionsNewerThanDays: null,
+        keepLatestVersionPerDayForDays: null,
+      },
+    })
+    await Bun.sleep(50)
     const heard: unknown[] = []
     ws.addEventListener('message', (event) => {
       const message = JSON.parse(String(event.data).replace(RS, ''))

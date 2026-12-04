@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ComponentRepository, ContentTypeRepository } from '@crombolo/data'
+import { ContentTypeRepository } from '@crombolo/data'
 import type { ServerHandle } from '@crombolo/server'
 import { siteDeclaring } from './support/bundles.ts'
 import { dialectUnderTest } from './support/db.ts'
@@ -75,8 +75,6 @@ const PAGE_TOML = `[content-type]
 alias = "page"
 name = "Page"
 allow-at-root = true
-components = ["page"]
-default-component = "page"
 `
 
 const PAGE = `import { Extension } from '@crombolo/crombolo'
@@ -113,7 +111,8 @@ describe(`an extension on a node that serves the site alone (${dialectUnderTest}
     mkdirSync(join(dir, 'schema', 'content-types'), { recursive: true })
     writeFileSync(join(dir, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
     writeFileSync(join(dir, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-    writeFileSync(join(dir, 'components', 'page.tsx'), PAGE)
+    mkdirSync(join(dir, 'components', 'pages'), { recursive: true })
+    writeFileSync(join(dir, 'components', 'pages', 'page.tsx'), PAGE)
     const config = {
       siteDir: dir,
       schemaDir: join(dir, 'schema'),
@@ -129,10 +128,8 @@ describe(`an extension on a node that serves the site alone (${dialectUnderTest}
     const h = await signedInServer({ config })
     open.push(h)
     const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
-    const componentKey = (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string
     const created = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },
-      template: { id: componentKey },
       parent: null,
       values: [],
       variants: [{ culture: null, segment: null, name: 'Home' }],

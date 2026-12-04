@@ -36,8 +36,6 @@ const PAGE_TOML = `[content-type]
 alias = "page"
 name = "Page"
 allow-at-root = true
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "title"
@@ -405,7 +403,6 @@ describe(`a staged change needing what the site lacks (story 403, ${dialectUnder
           kind: 'document',
           action: 'create',
           parentKey: null,
-          componentKey: null,
           before: null,
           after: { name: 'Gig', values: [], published: false },
           lastChange: null,

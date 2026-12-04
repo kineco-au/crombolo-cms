@@ -31,8 +31,6 @@ export interface NewTypeOptions {
   allowAtRoot?: boolean
   /** An element type: content with no URL, created in the Library. */
   element?: boolean
-  /** Content types only: declare `components`/`default-component` for a view of its own. */
-  template?: boolean
   /** The tab the scaffolded `title` goes in; absent means no properties at all. */
   tab?: string
   /** Aliases of the types it is composed of. */
@@ -60,9 +58,6 @@ export function newType(
 ): SchemaContentType {
   const kind = options.kind ?? 'document'
   const element = options.element === true
-  // An element has no URL, so a template would never be used; neither has a
-  // media or member type, which is why the vocabulary has no room for one.
-  const templated = kind === 'document' && !element && options.template !== false
   const tabs: SchemaTab[] =
     options.tab === undefined
       ? []
@@ -99,8 +94,6 @@ export function newType(
     variesBySegment: options.variesBySegment === true,
     compositions: options.compose ?? [],
     allowChildren: kind === 'document' ? (options.allowChildren ?? []) : [],
-    components: templated ? [options.alias] : [],
-    defaultComponent: templated ? options.alias : undefined,
     collection: kind === 'document' ? options.listView : undefined,
     cleanup: { prevent: false },
     properties: [],

@@ -45,19 +45,14 @@ import {
   UserRepository,
   type Workspace,
 } from '@crombolo/data'
-import type { PublishedCache } from '@crombolo/render'
+import { type PublishedCache, templatesIn } from '@crombolo/render'
 import { fileNameFor, parseUserGroup, type SchemaUserGroup, writeUserGroup } from '@crombolo/schema'
 import { createNodeLookup } from './access.ts'
 import { createAuditHistory } from './adapters/audit.ts'
 import { createBlueprintPort } from './adapters/blueprints.ts'
 import { createPackagePort } from './adapters/bundles.ts'
 import { recordEdit, recordingFilePort } from './adapters/change-recording.ts'
-import {
-  createContentTypePort,
-  createDataTypePort,
-  createTemplatePort,
-  underSchemaLock,
-} from './adapters/content.ts'
+import { createContentTypePort, createDataTypePort, underSchemaLock } from './adapters/content.ts'
 import { createDictionaryPort } from './adapters/dictionary.ts'
 import { createDocumentPort } from './adapters/documents.ts'
 import { createElementPort } from './adapters/elements.ts'
@@ -78,6 +73,7 @@ import {
 import { createSearchIndexPort } from './adapters/search-index.ts'
 import { createTemplateFileStore } from './adapters/template-files.ts'
 import { createTemplateQueryPort } from './adapters/template-query.ts'
+import { createTypeTemplateFiles, createTypeTemplatePort } from './adapters/type-templates.ts'
 import { avatarUrls, createUserPorts, type DeclaredGroups } from './adapters/users.ts'
 import { createWebhookPort } from './adapters/webhooks.ts'
 import {
@@ -454,6 +450,8 @@ export interface DepsOptions {
    * tells the other nodes to look; without it they keep the view they imported.
    */
   onViewsChange?: (alias: string) => void | Promise<void>
+  /** Whether a page type has a template (story 498); the site's own files when not given. */
+  hasTemplate?: (typeAlias: string) => boolean
   /** Items were queued for the search index; the indexer can start on them now. */
   onSearchQueued?: () => void
   /** Queues content notifications for changes made outside the router (story 045). */
@@ -675,19 +673,22 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
       beforeWrite: () =>
         workspaceSchema?.ensureBuilt({ id: workspace.id, key: workspace.key }) ?? Promise.resolve(),
     })
+    // Story 498: a page type's template is the file of its name, written where the components are.
+    const hasTemplate =
+      options.hasTemplate ??
+      ((alias: string) => templatesIn(options.config.componentsDir, 'page').has(alias))
+    const typeTemplates = createTypeTemplateFiles({
+      schemaDir: options.config.schemaDir,
+      componentsDir: options.config.componentsDir,
+      components: deps.components as FileSystemPort,
+      onChange: options.onViewsChange,
+      readOnly: contentFilesLocked(options.config),
+    })
     const typePort = (kind: 'document' | 'media' | 'member', workspace?: Workspace) =>
       createContentTypePort(db, schemaFiles(options.config), {
         nodeState: options.schema?.nodeState,
         kind,
-        ...(kind === 'document'
-          ? {
-              componentFiles: createTemplateFileStore(
-                options.config.componentsDir,
-                options.onViewsChange,
-                contentFilesLocked(options.config),
-              ),
-            }
-          : {}),
+        ...(kind === 'document' ? { templates: typeTemplates, hasTemplate } : {}),
         ...(workspace ? inWorkspace(workspace) : {}),
       })
     deps.contentTypes = inWorkspaces(typePort('document'), (w) => typePort('document', w))
@@ -696,14 +697,7 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
     deps.dataTypes = inWorkspaces(createDataTypePort(db, schemaFiles(options.config)), (w) =>
       createDataTypePort(db, schemaFiles(options.config), inWorkspace(w)),
     )
-    deps.templates = createTemplatePort(
-      options.db,
-      createTemplateFileStore(
-        options.config.componentsDir,
-        options.onViewsChange,
-        contentFilesLocked(options.config),
-      ),
-    )
+    deps.templates = createTypeTemplatePort(options.db, typeTemplates)
     deps.logViewer = createLogViewerPort(options.db, options.config)
     deps.modelsBuilder = createModelsBuilderPort(options.config)
     const ownMembers = createMemberPort(options.db, {
@@ -779,6 +773,7 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
         options.onViewsChange,
         contentFilesLocked(options.config),
       ),
+      componentsDir: options.config.componentsDir,
       mediaStore: mediaFiles.store,
       components: deps.components,
       stylesheets: deps.stylesheets,
@@ -828,17 +823,25 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
         valueIntake,
       }
       // Story 375: a request in a workspace reads and writes the workspace's pages.
+      const pageTemplates = {
+        hasTemplate:
+          options.hasTemplate ??
+          ((alias: string) => templatesIn(options.config.componentsDir, 'page').has(alias)),
+      }
       deps.documents = inWorkspaces(
-        createDocumentPort(
-          db,
-          cache,
-          documentOptions,
-          operations.tracker,
-          options.config.siteDir,
-          () => emailReady(email),
-        ),
-        (workspace) =>
-          createDocumentPort(
+        {
+          ...createDocumentPort(
+            db,
+            cache,
+            documentOptions,
+            operations.tracker,
+            options.config.siteDir,
+            () => emailReady(email),
+          ),
+          ...pageTemplates,
+        },
+        (workspace) => ({
+          ...createDocumentPort(
             db,
             cache,
             { ...documentOptions, workspace: workspace.id },
@@ -846,6 +849,8 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
             options.config.siteDir,
             () => emailReady(email),
           ),
+          ...pageTemplates,
+        }),
       )
     }
     if (deps.documents && operations) {

@@ -300,7 +300,7 @@ async function trustLaptop(live: string, laptop: string) {
 
 /** The template changed, its model types generated, and the views checked. */
 async function editTemplate(name: string) {
-  writeFileSync(join(siteDir(name), 'components', 'page.tsx'), TEMPLATE)
+  writeFileSync(join(siteDir(name), 'components', 'pages', 'page.tsx'), TEMPLATE)
   await ok(name, ['generate'])
   await ok(name, ['components', 'check'])
 }

@@ -5,8 +5,6 @@ alias = "article"
 name = "Article"
 description = "A story: headline, image with its credit, the piece and its sources"
 icon = "icon-newspaper"
-components = ["pages/article"]
-default-component = "pages/article"
 
 [[tab]]
 name = "Story"

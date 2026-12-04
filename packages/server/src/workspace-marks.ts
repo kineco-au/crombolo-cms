@@ -4,9 +4,9 @@
  * moved or deleted, by the name a tree knows it by, and the items above them. Everything
  * else is as Shared has it. docs/workspaces.md.
  */
-import { normaliseUuid } from '@crombolo/core'
+import { normaliseUuid, typeTemplateKey } from '@crombolo/core'
 import {
-  ComponentRepository,
+  ContentTypeRepository,
   type Db,
   WorkspaceFileRepository,
   WorkspaceRepository,
@@ -97,7 +97,10 @@ export async function workspaceMarks(db: Db, workspaceId: number): Promise<Works
   }
 
   // Types, templates and files: its copy of each against the one it began from.
-  const components = new ComponentRepository(db)
+  // Story 498: a page type's template is the file of its name, marked by its type's template key.
+  const typeKeys = new Map(
+    [...(await new ContentTypeRepository(db).aliasesByKey())].map(([key, alias]) => [alias, key]),
+  )
   for (const file of await new WorkspaceFileRepository(db).changes(workspaceId)) {
     if (file.path === WORKSPACE_DICTIONARY) {
       const before = new Map(readDictionaryLines(file.base ?? '').map((i) => [i.key, i]))
@@ -121,8 +124,15 @@ export async function workspaceMarks(db: Db, workspaceId: number): Promise<Works
     const within = file.path.slice(area.length)
     mark(`/${within}`, as)
     if (area === 'components/') {
-      const template = await components.byAlias(within.replace(/\.[^./]+$/, ''))
-      if (template) mark(normaliseUuid(template.key), as)
+      const type = within.startsWith('pages/')
+        ? typeKeys.get(
+            within
+              .replace(/\.tsx$/, '')
+              .split('/')
+              .at(-1) ?? '',
+          )
+        : undefined
+      if (type) mark(typeTemplateKey(type), as)
     }
   }
 

@@ -33,8 +33,6 @@ alias = "policy"
 name = "Policy"
 allow-at-root = true
 allow-children = ["policy"]
-components = ["policy"]
-default-component = "policy"
 
 [[property]]
 alias = "body"

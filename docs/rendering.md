@@ -7,35 +7,59 @@ fallback semantics, the same layout chain, the same routing.
 ## Components on disk
 
 Every `.tsx` a site renders lives under one root, `components/`, at whatever
-depth suits it. A **template** is one that a content type names; everything
-else is only ever reached by an `import`. That is the whole distinction, and it
-is recorded in the schema (`templates = ["pages/homePage"]`) rather than in the
-directory — so there is no second place that could disagree with it.
+depth suits it. A **template** is the file named for a page type, under
+`components/pages/`; everything else is only ever reached by an `import`.
 
-**This is a deliberate divergence.** Umbraco splits the two into `~/Views` and
-`~/Views/Partials`, with separate trees and separate APIs, because Razor needed
-the distinction for master-template inheritance. A TSX layout is an import, so
-the split bought nothing here and cost a rule about where a file may live.
+### A type's template is the file of its name (story 498)
 
-A template is still a `template` row (`alias`, plus a `node` row for name and
-parent) paired with a file, and **the alias is the path**: `pages/homePage`
-means `components/pages/homePage.tsx`. An alias arrives from the database, so it
-is checked segment by segment before it is joined to a path — `..`, an absolute
-path and a drive letter are all refused.
+```
+components/pages/blog/blogPost.ts     the type's definition
+components/pages/blog/blogPost.tsx    its template
+components/blocks/heroBlock.tsx       a block type's, found the same way
+components/shared/layout.tsx          a component: imported, never routed to
+```
 
-**A template a page uses is not deleted.** While a page's draft, its published
-version or its copy in a workspace names it, the back office's delete answers 409
-`InUse`, naming the pages. One no page uses is **retired**, not removed (story 474):
-its file goes and no type offers it, nothing lists it and the API answers 404 for it,
-but its row stays, marked `trashed` on its node, so each version in a page's history
-still names the template it had. Rolling back to a version whose template is retired
-keeps the page's current one; a template made again under the alias comes back with
-its key, and a rollback then takes it as before.
+- **One template per page type, found by name.** A page of type `blogPost` is drawn by
+  `blogPost.tsx` under `components/pages/`, in whichever sub-folder its definition sits.
+  A block is drawn by the file of its element type's name under `components/blocks/`.
+- **Nothing names a template.** A type has no `components` or `default-component`
+  setting; a type file that still has either is refused, naming the line. A page stores
+  no template, and one stored before is not read. There is no `?altTemplate=`.
+- **A type with no template file has no page of its own:** a settings type, a folder. A
+  request for such a page is answered as any address with nothing at it, with the
+  site's not-found page, and it is left out of the sitemap. It keeps its place in the
+  tree, its path, and its answer in the Delivery API. A misnamed template file looks
+  the same; `crombolo components check` lists a file under `pages/` that draws no type.
+- **Only `<alias>.tsx`.** The folder form, `<alias>/page.tsx`, is not a page type's
+  template. Parts a template shares with nothing else sit beside it under another name,
+  or in a folder of their own.
+- **Types that look alike** each have a short template that renders one shared
+  component: `export { default } from '../appPage.tsx'`.
+- **Two files of one name** under `pages/` are ambiguous; the first in path order draws
+  the type.
+- **A renamed type's template is renamed with it,** from the back office and from
+  `crombolo types rename`. What it imports from its definition keeps the name the
+  template uses: `import { article as blogPost } from './article.ts'`.
+- **An extension's page type** is drawn by the component the extension offers under the
+  type's name. The site's own `components/pages/<alias>.tsx` wins over it.
 
-The **layout chain lives in the file, not the database**. Umbraco parses
-`Layout = "master.cshtml";` back out of the Razor source with a regex and treats
-it as the source of truth, keeping `node.parent_id` in sync. We do the same with
-an exported constant:
+**This is a deliberate divergence.** Umbraco keeps a list of templates per type, a
+default among them, and a choice on every page. No site here used the choice, and a
+template that could draw several types cannot be typed from one (story 499).
+
+**No template records.** The `template` and `content_type_template` tables and a
+page's `template_id` are no longer read or written; story 509 drops them. The
+Management API still answers templates, since the back office's client asks: one for
+each page type that has its file, with an id made from the type's key
+(`typeTemplateKey`). A type answers it as its only allowed and its default template, a
+page answers its type's, and a save that carries `template: { id }` succeeds and does
+not keep it. `POST`, `PUT` and `DELETE template` write the file of the page type the
+template's alias names, refused when there is none. They go through the same writer as
+any file under `components/`, so they land in the workspace the request names and are
+recorded as a change; on a site that requires a workspace they are refused with none
+named.
+
+The **layout chain lives in the file, not the database**:
 
 ```tsx
 export const layout = 'master'
@@ -44,27 +68,10 @@ export default function HomePage({ model }: PageProps) { … }
 
 The template editor is Umbraco's and still speaks Razor. A new template
 starts as its Razor scaffold, and picking a layout prepends
-`@{ Layout = "master.cshtml"; }`. Removing a layout from a view with no such
-block sends `"undefined.cshtml"`. On save the server translates, in
+`@{ Layout = "master.cshtml"; }`. On save the server translates, in
 `fromBackofficeTemplate`: the untouched scaffold becomes the TSX starter, and
 a layout block becomes the view's `export const layout`, replacing any it had.
 Anything else is saved as written.
-
-("Master template" was renamed **layout template** in Umbraco 18;
-`MasterTemplateAlias` is obsolete and scheduled for removal in v20, so we use
-"layout" throughout.)
-
-Which template a document renders comes from `document_version.template_id` —
-*per version*, so a draft and its published version can legitimately differ —
-constrained by `content_type_template`. `?altTemplate=` overrides it.
-
-There is no resolution order to mirror, because there is nothing to resolve: a
-component is imported by its own relative path, the way any other module is.
-
-```
-components/pages/homePage.tsx     a template — homePage's type names it
-components/shared/layout.tsx      a component — imported, never routed to
-```
 
 ### Checking them before a visitor does
 
@@ -72,8 +79,7 @@ A view is compiled when a request renders it, so one that does not compile is a
 500 that waits to be found. `crombolo components check` brings that forward: every
 `.tsx` under `components/` is transpiled — which gives the line a syntax error is on
 — and then imported, which is what a render does, so an import that does not
-resolve is caught as well. It also reports a template a content type declares
-with no file behind it, the `noTemplate` 404 seen from the other side.
+resolve is caught as well.
 
 Types are a separate question, because they need the compiler and a site may not
 have one: when `typescript` is installed the command also runs `tsc --noEmit`
@@ -91,11 +97,6 @@ value. The check finds it both ways:
 - **With it.** Generated types give the pickers, links and rich text their
   `Promise<…>` types, so `tsc` reports every other use, and each message about
   one says to await it in an async component (`withAwaitHint`).
-
-`templateAliasesIn` scans the whole tree and the schema validator checks against
-it, so a content type naming a template that no file provides is refused by
-name. A component nobody declares is left alone: that is the normal case, not a
-suspicious one.
 
 A component may only import what the tree contains. A relative import that
 climbs out of `components/` resolves on disk and fails the moment the view is rendered, because

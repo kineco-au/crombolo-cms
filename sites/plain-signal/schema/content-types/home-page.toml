@@ -5,8 +5,6 @@ description = "The front page: the latest articles from every section"
 icon = "icon-home"
 allow-at-root = true
 allow-children = ["sectionPage", "contactPage", "siteSettings"]
-components = ["pages/homePage"]
-default-component = "pages/homePage"
 
 [[property]]
 alias = "title"

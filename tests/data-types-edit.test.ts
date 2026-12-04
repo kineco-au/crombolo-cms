@@ -133,7 +133,7 @@ describe('the commands, on a site with a page', () => {
       'schema/content-types/feature.toml':
         '[content-type]\nalias = "feature"\nname = "Feature"\nis-element = true\n\n[[property]]\nalias = "heading"\nname = "Heading"\ntype = "textstring"\n',
       'schema/content-types/page.toml':
-        '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\nallow-children = ["page"]\ncomponents = ["page"]\ndefault-component = "page"\n\n[[property]]\nalias = "title"\nname = "Title"\ntype = "shortText"\n\n[[property]]\nalias = "blocks"\nname = "Blocks"\ntype = "pageBlocks"\n\n[[property]]\nalias = "related"\nname = "Related"\ntype = "pagePicker"\n',
+        '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\nallow-children = ["page"]\n\n[[property]]\nalias = "title"\nname = "Title"\ntype = "shortText"\n\n[[property]]\nalias = "blocks"\nname = "Blocks"\ntype = "pageBlocks"\n\n[[property]]\nalias = "related"\nname = "Related"\ntype = "pagePicker"\n',
       'schema/data-types/short-text.toml':
         '[data-type]\nalias = "shortText"\nname = "Short text"\neditor = "Umbraco.TextBox"\n\n[data-type.config]\nmaxChars = 100\n',
       'schema/data-types/page-blocks.toml':

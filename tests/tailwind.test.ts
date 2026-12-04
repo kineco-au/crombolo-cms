@@ -8,8 +8,8 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { DEFAULT_BACKOFFICE_PATH } from '@crombolo/core'
-import { ComponentRepository, ContentTypeRepository } from '@crombolo/data'
+import { DEFAULT_BACKOFFICE_PATH, typeTemplateKey } from '@crombolo/core'
+import { ContentTypeRepository } from '@crombolo/data'
 import {
   contentHash,
   hashedAddress,
@@ -47,8 +47,6 @@ const PAGE_TOML = `[content-type]
 alias = "page"
 name = "Page"
 allow-at-root = true
-components = ["page"]
-default-component = "page"
 `
 
 const view = (classes: string, head = '') => `import { asset } from '@crombolo/crombolo'
@@ -63,12 +61,12 @@ export default () => (
 function siteFiles(options: { classes?: string; input?: string; head?: string } = {}) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'tailwind-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components', 'css'])
+  for (const dir of ['schema/content-types', 'components/pages', 'css'])
     mkdirSync(join(root, dir), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
   writeFileSync(
-    join(root, 'components', 'page.tsx'),
+    join(root, 'components', 'pages', 'page.tsx'),
     view(options.classes ?? 'p-4 text-red-500', options.head),
   )
   writeFileSync(join(root, 'css', 'site.css'), 'h1 { margin: 0 }\n')
@@ -98,7 +96,6 @@ async function site(
 async function publishHome(h: Harness) {
   const created = await h.post(`${V1}/document`, {
     documentType: { id: (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key },
-    template: { id: (await new ComponentRepository(h.server.db).byAlias('page'))?.key },
     parent: null,
     values: [],
     variants: [{ culture: null, segment: null, name: 'Home' }],
@@ -188,7 +185,9 @@ describe('the classes a view uses', () => {
     const { h, visit } = await site()
     const before = await linked(visit)
     expect(before.css).not.toContain('.text-fuchsia-700')
-    const key = (await new ComponentRepository(h.server.db).byAlias('page'))?.key
+    const key = typeTemplateKey(
+      (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string,
+    )
     const saved = await h.put(`${V1}/template/${key}`, {
       name: 'Page',
       alias: 'page',
@@ -417,7 +416,7 @@ describe('a new site', () => {
 
   test('styles its template with Tailwind’s classes', () => {
     const template = readFileSync(
-      'packages/cli/templates/basic/files/components/contentPage.tsx',
+      'packages/cli/templates/basic/files/components/pages/contentPage.tsx',
       'utf8',
     )
     expect(template).toContain('className="')

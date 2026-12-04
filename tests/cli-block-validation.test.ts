@@ -85,7 +85,7 @@ beforeAll(async () => {
   )
   write(
     'schema/content-types/page.toml',
-    '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\ncomponents = ["page"]\ndefault-component = "page"\n\n[[property]]\nalias = "cards"\nname = "Cards"\ntype = "cards"\n',
+    '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\n\n[[property]]\nalias = "cards"\nname = "Cards"\ntype = "cards"\n',
   )
   write('components/page.tsx', 'export default () => <main />\n')
   const synced = cli(['types', 'sync'])

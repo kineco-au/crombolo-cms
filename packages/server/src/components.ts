@@ -6,10 +6,8 @@ import { isServerOnly } from './islands.ts'
 /**
  * A `.tsx` under the site's `components/` directory.
  *
- * There is one root and one kind of file. What makes a component a *template*
- * is that a content type names it — `components = ["pages/homePage"]` — not
- * where it sits, which is why this carries no kind: the schema already records
- * that, and a directory that restated it could disagree with it.
+ * There is one root and one kind of file. A *template* is the one named for a
+ * page type under `pages/` (story 498); everything else is reached by an import.
  *
  * (Umbraco splits these into Templates and Partial Views because Razor needed
  * the distinction for master-template inheritance. A TSX layout is an import,
@@ -66,7 +64,9 @@ export function listComponents(root: string): ComponentFile[] {
 export function aliasOf(root: string, path: string): string {
   const alias = relative(root, path).split(sep).join('/').replace(SOURCE, '')
   const folder = alias.endsWith('/page') ? alias.slice(0, -'/page'.length) : undefined
-  return folder && !FLAT_FOLDERS.has(folder) ? folder : alias
+  // Under pages/ a file is its type's template by its own name (story 498).
+  if (!folder || FLAT_FOLDERS.has(folder) || alias.startsWith('pages/')) return alias
+  return folder
 }
 
 export interface ComponentProblem {

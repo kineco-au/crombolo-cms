@@ -1045,7 +1045,7 @@ crombolo types tab rename <type> <name> <to> [--kind <kind>] [--dry-run] [--no-a
 Change a type's or a data type's settings. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo types update <alias> [--name <name>] [--description <description>] [--icon <icon>] [--at-root] [--element] [--library] [--vary-by-culture] [--vary-by-segment] [--list-view <list-view>] [--allow-child <allow-child>] [--disallow-child <disallow-child>] [--compose <compose>] [--decompose <decompose>] [--view <view>] [--remove-view <remove-view>] [--default-view <default-view>] [--set <set>] [--unset <unset>] [--max-chars <max-chars>] [--rows <rows>] [--min <min>] [--max <max>] [--step <step>] [--range] [--default-on] [--label <label>] [--with-time] [--option <option>] [--multiple] [--allow <allow>] [--of <of>] [--columns <columns>] [--group <group>] [--color <color>] [--alpha] [--palette] [--extension <extension>] [--crop <crop>] [--preview] [--language <language>] [--value-type <value-type>] [--add-block <add-block>] [--block-label <block-label>] [--block-settings <block-settings>] [--remove-block <remove-block>] [--start-at <start-at>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes]
+crombolo types update <alias> [--name <name>] [--description <description>] [--icon <icon>] [--at-root] [--element] [--library] [--vary-by-culture] [--vary-by-segment] [--list-view <list-view>] [--allow-child <allow-child>] [--disallow-child <disallow-child>] [--compose <compose>] [--decompose <decompose>] [--set <set>] [--unset <unset>] [--max-chars <max-chars>] [--rows <rows>] [--min <min>] [--max <max>] [--step <step>] [--range] [--default-on] [--label <label>] [--with-time] [--option <option>] [--multiple] [--allow <allow>] [--of <of>] [--columns <columns>] [--group <group>] [--color <color>] [--alpha] [--palette] [--extension <extension>] [--crop <crop>] [--preview] [--language <language>] [--value-type <value-type>] [--add-block <add-block>] [--block-label <block-label>] [--block-settings <block-settings>] [--remove-block <remove-block>] [--start-at <start-at>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes]
 ```
 
 | Argument | Type | What it is |
@@ -1064,9 +1064,6 @@ crombolo types update <alias> [--name <name>] [--description <description>] [--i
 | `--disallow-child` | string[] | Types: stop allowing this type beneath it. |
 | `--compose` | string[] | Types: compose it of this type too. |
 | `--decompose` | string[] | Types: stop composing it of this type. |
-| `--view` | string[] | Types: add a view it may be shown with. |
-| `--remove-view` | string[] | Types: take a view away. |
-| `--default-view` | string | Types: the view it is shown with unless another is chosen. |
 | `--set` | string[] | Data types: store a setting as given; JSON when it parses. |
 | `--unset` | string[] | Data types: take a setting away. |
 | `--max-chars` | string | Data types: the most characters allowed. |
@@ -2190,7 +2187,7 @@ Create and check the templates under components/, and the styles and scripts bes
 
 ### `crombolo components check`
 
-Compile every component, and report one a type declares with no file. Changes nothing.
+Compile every component, and report a template that draws no page type. Changes nothing.
 
 ```
 crombolo components check
@@ -2960,7 +2957,7 @@ crombolo content move <page> --to <to> [--dry-run]
 Make a page, with its values, under the page its path names; or a Library element. Each run acts again.
 
 ```
-crombolo content new <path> [--type <type>] [--blueprint <blueprint>] [--set <set>] [--set-file <set-file>] [--culture <culture>] [--view <view>] [--publish] [--skip-approval] [--dry-run]
+crombolo content new <path> [--type <type>] [--blueprint <blueprint>] [--set <set>] [--set-file <set-file>] [--culture <culture>] [--publish] [--skip-approval] [--dry-run]
 ```
 
 | Argument | Type | What it is |
@@ -2971,7 +2968,6 @@ crombolo content new <path> [--type <type>] [--blueprint <blueprint>] [--set <se
 | `--set` | string[] | A value, in the shorthand content files use; JSON for a toggle, number or list. |
 | `--set-file` | string[] | A value read from a file: Markdown for rich text, say. |
 | `--culture` | string | The language the values and name are in, for a page that varies by language. |
-| `--view` | string | The view it is shown with. |
 | `--publish` | boolean | Publish it too, as `content publish` would. |
 | `--skip-approval` | boolean | With --publish: publish without the approval its workflow asks for; audited. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
@@ -3128,10 +3124,10 @@ crombolo content unpublish <page> [--descendants] [--culture <culture>] [--at <a
 
 ### `crombolo content update`
 
-Change a page's or a Library element's values, its name or its view. Safe to run again: a second run changes nothing more.
+Change a page's or a Library element's values or its name. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content update <page> [--set <set>] [--set-file <set-file>] [--culture <culture>] [--view <view>] [--publish] [--skip-approval] [--dry-run] [--unset <unset>] [--name <name>]
+crombolo content update <page> [--set <set>] [--set-file <set-file>] [--culture <culture>] [--publish] [--skip-approval] [--dry-run] [--unset <unset>] [--name <name>]
 ```
 
 | Argument | Type | What it is |
@@ -3140,7 +3136,6 @@ crombolo content update <page> [--set <set>] [--set-file <set-file>] [--culture 
 | `--set` | string[] | A value, in the shorthand content files use; JSON for a toggle, number or list. |
 | `--set-file` | string[] | A value read from a file: Markdown for rich text, say. |
 | `--culture` | string | The language the values and name are in, for a page that varies by language. |
-| `--view` | string | The view it is shown with. |
 | `--publish` | boolean | Publish it too, as `content publish` would. |
 | `--skip-approval` | boolean | With --publish: publish without the approval its workflow asks for; audited. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |

@@ -5,8 +5,6 @@ description = "A page of the documentation, with the section's contents beside i
 icon = "icon-document"
 allow-children = ["docsPage"]
 compositions = ["seoFields"]
-components = ["pages/docsPage"]
-default-component = "pages/docsPage"
 
 [[tab]]
 name = "Content"

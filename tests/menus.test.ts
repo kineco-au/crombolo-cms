@@ -7,7 +7,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SYSTEM_CONTENT_TYPE_KEYS, safeAlias } from '@crombolo/core'
 import {
-  ComponentRepository,
   ContentTypeRepository,
   DocumentRepository,
   type NodeRow,
@@ -32,8 +31,6 @@ alias = "page"
 name = "Page"
 allow-at-root = true
 allow-children = ["page"]
-components = ["page"]
-default-component = "page"
 `
 
 /** Draws the main menu as `label=url`, items below in brackets. */
@@ -74,10 +71,10 @@ async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'menus-'))
   dirs.push(root)
   mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
+  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'components', 'page.tsx'), VIEW)
+  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -93,12 +90,10 @@ async function site() {
     kind: 'element',
   })
   const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
   const page = async (name: string, parentKey: string | null, publish = true) => {
     const doc = await docs.create({
       key: crypto.randomUUID(),
       contentTypeKey: typeKey,
-      componentKey,
       parentKey,
       variants: [{ culture: null, segment: null, name }],
       values: [],
@@ -174,7 +169,6 @@ describe('a menu', () => {
     await docs.update({
       key: about,
       contentTypeKey: typeKey,
-      componentKey: null,
       parentKey: home,
       variants: [{ culture: null, segment: null, name: 'About us' }],
       values: [],

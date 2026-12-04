@@ -43,8 +43,6 @@ alias = "${alias}"
 name = "${name}"
 allow-at-root = true
 allow-children = ["site", "section"]
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "title"

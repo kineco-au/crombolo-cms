@@ -6,8 +6,6 @@ icon = "icon-newspaper"
 allow-children = ["blogPost"]
 varies-by-culture = true
 compositions = ["seoFields"]
-components = ["pages/blogList"]
-default-component = "pages/blogList"
 
 [[tab]]
 name = "Content"

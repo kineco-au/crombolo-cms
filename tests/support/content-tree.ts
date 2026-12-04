@@ -1,7 +1,8 @@
 /** A signed-in site with one nestable page type, and the tree operations the concurrency tests drive. */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ComponentRepository, ContentTypeRepository } from '@crombolo/data'
+import { typeTemplateKey } from '@crombolo/core'
+import { ContentTypeRepository } from '@crombolo/data'
 import type { CromboloConfig } from '@crombolo/server'
 import { type Harness, signedInServer, V1 } from './harness.ts'
 
@@ -15,8 +16,6 @@ alias = "page"
 name = "Page"
 allow-at-root = true
 allow-children = ["page"]
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "title"
@@ -39,10 +38,10 @@ export function writeTreeSite(): string {
 /** The page type and its view, into a site directory that already exists. */
 export function writeTreeSchema(root: string): string {
   mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
+  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'components', 'page.tsx'), VIEW)
+  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
   return root
 }
 
@@ -60,7 +59,7 @@ export async function treeSite(
     },
   })
   const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string
+  const componentKey = typeTemplateKey(typeKey)
   return {
     h,
     root,

@@ -12,7 +12,6 @@ import { parseCookies } from '@crombolo/auth'
 import { ok, route } from '@crombolo/common'
 import { DELIVERY_API_PREFIX } from '@crombolo/core'
 import {
-  ComponentRepository,
   ContentTypeRepository,
   SHARED_WORKSPACE_KEY,
   sharedLinksMigration,
@@ -38,8 +37,6 @@ const TYPE_TOML = `[content-type]
 alias = "page"
 name = "Page"
 allow-at-root = true
-components = ["page"]
-default-component = "page"
 `
 
 /** A browser with a cookie jar of its own and no back-office session. */
@@ -103,17 +100,18 @@ describe(`Shared under the workspace routes (${dialectUnderTest})`, () => {
     mkdirSync(join(process.cwd(), 'output'), { recursive: true })
     root = mkdtempSync(join(process.cwd(), 'output', 'shared-workspace-'))
     mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-    mkdirSync(join(root, 'components'), { recursive: true })
+    mkdirSync(join(root, 'components', 'pages'), { recursive: true })
     writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
     writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), TYPE_TOML)
-    writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <h1>Welcome</h1>\n')
+    writeFileSync(
+      join(root, 'components', 'pages', 'page.tsx'),
+      'export default () => <h1>Welcome</h1>\n',
+    )
     writeFileSync(join(root, 'package.json'), '{ "name": "site" }\n')
     h = await signedInServer({ config: siteConfig() })
     const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
-    const componentKey = (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string
     const created = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },
-      template: { id: componentKey },
       parent: null,
       values: [],
       variants: [{ culture: null, segment: null, name: 'Home' }],

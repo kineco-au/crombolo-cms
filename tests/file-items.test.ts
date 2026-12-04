@@ -28,12 +28,7 @@ import {
   fileUploadOf,
   SYSTEM_CONTENT_TYPE_KEYS,
 } from '@crombolo/core'
-import {
-  ComponentRepository,
-  ContentTypeRepository,
-  DocumentRepository,
-  type NodeRow,
-} from '@crombolo/data'
+import { ContentTypeRepository, DocumentRepository, type NodeRow } from '@crombolo/data'
 import { file } from '@crombolo/render'
 import {
   type CromboloConfig,
@@ -65,8 +60,6 @@ const PAGE_TOML = `[content-type]
 alias = "page"
 name = "Page"
 allow-at-root = true
-components = ["page"]
-default-component = "page"
 allow-children = ["page"]
 `
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 1, 2, 3])
@@ -83,7 +76,7 @@ async function site(
   }
   write('schema/schema.toml', '[schema]\nversion = "1.0.0"\n')
   write('schema/content-types/page.toml', PAGE_TOML)
-  write('components/page.tsx', 'export default () => <h1>The page</h1>\n')
+  write('components/pages/page.tsx', 'export default () => <h1>The page</h1>\n')
   write('public/humans.txt', 'from public\n')
   const h = await signedInServer({
     config: {
@@ -101,7 +94,6 @@ async function site(
   open.push(h)
   const db = h.server.db
   const pageType = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
-  const component = (await new ComponentRepository(db).byAlias('page'))?.key as string
   const visit = (path: string, init: RequestInit = {}) =>
     h.server.fetch(new Request(`${ORIGIN}${path}`, init))
   const publish = async (key: string, headers: Record<string, string> = {}) => {
@@ -115,7 +107,6 @@ async function site(
   const page = async (name: string, parent: string | null = null) => {
     const made = await h.post(`${V1}/document`, {
       documentType: { id: pageType },
-      template: { id: component },
       parent: parent ? { id: parent } : null,
       values: [],
       variants: [{ culture: null, segment: null, name }],

@@ -8,12 +8,12 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ComponentRepository, ContentTypeRepository, DocumentRepository } from '@crombolo/data'
+import { ContentTypeRepository, DocumentRepository } from '@crombolo/data'
 import type { CromboloConfig } from '@crombolo/server'
-import { listComponents, unresolvedStatusPages } from '@crombolo/server'
+import { unresolvedStatusPages } from '@crombolo/server'
 import { type Harness, ORIGIN, signedInServer } from './support/harness.ts'
 
-const COMPONENTS = [
+const TYPES = [
   'page',
   'status',
   'broken',
@@ -22,16 +22,15 @@ const COMPONENTS = [
   'hourly',
   'forever',
   'meta',
-  'folder',
+  'nested',
 ]
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
+/** One type for each template: a page is drawn by the file of its type's name. */
+const typeToml = (alias: string) => `[content-type]
+alias = "${alias}"
+name = "${alias}"
 allow-at-root = true
-allow-children = ["page"]
-components = [${COMPONENTS.map((c) => `"${c}"`).join(', ')}]
-default-component = "page"
+allow-children = [${TYPES.map((t) => `"${t}"`).join(', ')}]
 
 [[property]]
 alias = "title"
@@ -150,17 +149,17 @@ export async function generateMetadata({ searchParams }) {
 }
 export default (props) => <html><head><SeoHead {...props} /></head><body>meta</body></html>
 `,
-  'folder/page.tsx': `import { Part } from './part.tsx'
+  'nested/nested.tsx': `import { Part } from './part.tsx'
 export default () => <main><Part /></main>
 `,
-  'folder/part.tsx': `export const Part = () => <b>from the folder</b>
+  'nested/part.tsx': `export const Part = () => <b>from the folder</b>
 `,
 }
 
 interface Site {
   h: Harness
   root: string
-  make: (name: string, title: string, component?: string) => Promise<string>
+  make: (name: string, title: string, type?: string) => Promise<string>
   visit: (path: string, headers?: Record<string, string>) => Promise<Response>
 }
 
@@ -171,12 +170,13 @@ async function boot(config: Partial<CromboloConfig> = {}): Promise<Site> {
   // on with its jobs still running (Postgres).
   for (const { h } of sites) await h.db.close().catch(() => {})
   const root = mkdtempSync(join(process.cwd(), 'output', 'page-logic-'))
-  for (const dir of ['schema/content-types', 'components/folder'])
+  for (const dir of ['schema/content-types', 'components/pages/nested'])
     mkdirSync(join(root, dir), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
+  for (const alias of TYPES)
+    writeFileSync(join(root, 'schema', 'content-types', `${alias}.toml`), typeToml(alias))
   for (const [file, source] of Object.entries(VIEWS))
-    writeFileSync(join(root, 'components', file), source)
+    writeFileSync(join(root, 'components', 'pages', file), source)
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -188,14 +188,12 @@ async function boot(config: Partial<CromboloConfig> = {}): Promise<Site> {
   })
   const db = h.server.db
   const docs = new DocumentRepository(db, { nodeState: h.server.schema.nodeState })
-  const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
-  const components = new ComponentRepository(db)
+  const types = new ContentTypeRepository(db)
   let home: string | null = null
-  const make = async (name: string, title: string, component = 'page') => {
+  const make = async (name: string, title: string, type = 'page') => {
     const doc = await docs.create({
       key: crypto.randomUUID(),
-      contentTypeKey: typeKey,
-      componentKey: (await components.byAlias(component))?.key as string,
+      contentTypeKey: (await types.byAlias(type))?.key as string,
       parentKey: home,
       variants: [{ culture: null, segment: null, name }],
       values: [{ alias: 'title', culture: null, segment: null, value: title }],
@@ -361,7 +359,7 @@ describe('without status pages', () => {
     const html = await response.text()
     expect(html).toContain('Something went wrong')
     expect(html).toContain('kaboom')
-    expect(html).toMatch(/components\/page\.tsx:\d+/)
+    expect(html).toMatch(/components\/pages\/page\.tsx:\d+/)
     expect(html).toContain('Reference:')
   })
 })
@@ -483,13 +481,9 @@ describe('templates', () => {
     s = await boot()
   })
 
-  test('a folder with page.tsx is found under the folder alias, partials beside it', async () => {
-    await s.make('Folder', 'x', 'folder')
-    expect(await (await s.visit('/folder')).text()).toContain('<b>from the folder</b>')
-    const aliases = listComponents(join(s.root, 'components')).map((c) => c.alias)
-    expect(aliases).toContain('folder')
-    expect(aliases).toContain('folder/part')
-    expect(aliases).not.toContain('folder/page')
+  test('a template in a folder under pages is found by its name, partials beside it', async () => {
+    await s.make('Nested', 'x', 'nested')
+    expect(await (await s.visit('/nested')).text()).toContain('<b>from the folder</b>')
   })
 
   test('generateMetadata is laid over the page in <SeoHead>', async () => {

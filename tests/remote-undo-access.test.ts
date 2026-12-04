@@ -18,8 +18,6 @@ const TYPE = `[content-type]
 alias = "page"
 name = "Page"
 allow-at-root = true
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "body"

@@ -15,7 +15,7 @@ import {
   validateSubmission,
   withResolvedChoices,
 } from '@crombolo/core'
-import { ComponentRepository, ContentTypeRepository, FormEntryRepository } from '@crombolo/data'
+import { ContentTypeRepository, FormEntryRepository } from '@crombolo/data'
 import { Form } from '@crombolo/render'
 import { parseForm, validateForms, writeForm } from '@crombolo/schema'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
@@ -162,7 +162,7 @@ describe('resolved options', () => {
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'forms-sources-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'schema/forms', 'components'])
+  for (const dir of ['schema/content-types', 'schema/forms', 'components/pages'])
     mkdirSync(join(root, dir), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   writeFileSync(
@@ -172,8 +172,6 @@ alias = "page"
 name = "Page"
 allow-at-root = true
 allow-children = ["page"]
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "form"
@@ -183,7 +181,7 @@ type = "formPicker"
   )
   writeFileSync(join(root, 'schema', 'forms', 'enquiry.toml'), DEFINITION)
   writeFileSync(
-    join(root, 'components', 'page.tsx'),
+    join(root, 'components', 'pages', 'page.tsx'),
     `import { Form } from '@crombolo/crombolo'
 export default function Page({ model, submission }) {
   const form = model.value('form')
@@ -200,7 +198,6 @@ export default function Page({ model, submission }) {
   })
   open.push(h)
   const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string
   const page = async (
     name: string,
     options: { id?: string; parent?: string; form?: boolean } = {},
@@ -208,7 +205,6 @@ export default function Page({ model, submission }) {
     const created = await h.post(`${V1}/document`, {
       ...(options.id ? { id: options.id } : {}),
       documentType: { id: typeKey },
-      template: { id: componentKey },
       parent: options.parent ? { id: options.parent } : null,
       values: options.form
         ? [{ alias: 'form', culture: null, segment: null, value: FORM_KEY }]

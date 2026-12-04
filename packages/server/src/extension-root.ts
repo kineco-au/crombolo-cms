@@ -251,7 +251,6 @@ export async function placeExtensionRoot(
   const input = {
     key,
     contentTypeKey: type.key,
-    componentKey: type.defaultComponentKey,
     parentKey: parent.node.key,
     values: [],
     variants:

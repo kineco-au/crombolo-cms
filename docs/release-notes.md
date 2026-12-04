@@ -19,6 +19,29 @@ point at `docs/stories/`.
   stay. A rename takes the file, the export and every import of it; a move to another
   folder takes the file. A save that would leave a file unreadable is refused. See
   "What a save keeps".
+- **A page type has one template, the file of its name (498).** A page of type
+  `blogPost` is drawn by `components/pages/**/blogPost.tsx`, and a block by the file of
+  its type's name under `components/blocks/`. A type names no template, a page stores
+  none, and the choice of template on a page is gone. A type with no template file has
+  no page of its own: its address answers not found and it is out of the sitemap. A
+  renamed type's template is renamed with it. An extension's page type is drawn by the
+  extension's component of the type's name, unless the site has its own file. See
+  `docs/rendering.md`, "A type's template is the file of its name".
+
+  **Upgrade notes (498):**
+  - Take `components = [...]` and `default-component = "..."` out of every type file:
+    a file that has either is refused when the site starts, naming the line.
+  - Move each page type's template to `components/pages/<type alias>.tsx` (any
+    sub-folder of `pages/`). A template at `components/<alias>.tsx`, or the folder form
+    `<alias>/page.tsx`, no longer draws a page. `crombolo components list` shows which
+    types have one.
+  - Types that shared a template each need a file: one line,
+    `export { default } from '../shared.tsx'`.
+  - A page that used a template other than its type's is now drawn by its type's.
+  - `--view` on `content new` and `content update`, and `--view`, `--remove-view` and
+    `--default-view` on `types update`, are gone.
+  - An extension names its page type's component after the type, not `<id>/<name>` in
+    the type file.
 
 ### Fixes
 

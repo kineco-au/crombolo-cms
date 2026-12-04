@@ -10,7 +10,7 @@ list of upcoming events fetched from another service while the page renders.
 
 ```
 schema/content-types/events-page.toml   the content type
-components/eventsPage.tsx                the page component
+components/pages/eventsPage.tsx                the page component
 components/shared/layout.tsx             the layout it renders inside
 ```
 
@@ -39,8 +39,6 @@ key = "6670caff-52e7-4807-9e28-532f2e5542ae"
 alias = "eventsPage"
 name = "Events Page"
 icon = "icon-calendar"
-components = ["eventsPage"]
-default-component = "eventsPage"
 
 [[tab]]
 name = "Content"
@@ -67,8 +65,8 @@ type = "textstring"
 mandatory = true
 ```
 
-`components` lists the components an editor may pick for a page of this type, and
-`default-component` is the one a new page gets.
+The type names no template: its page is drawn by the file of its name,
+`components/pages/eventsPage.tsx` (story 498).
 
 **Say where it may be created.** A type is only offered where something allows
 it. Add it to the parent's `allow-children`, here the home page's:
@@ -88,7 +86,7 @@ Types. In development, saving it there writes the same file.
 
 ## 2. The component
 
-`types new` wrote a starter `components/eventsPage.tsx`. A component is a
+`types new` wrote a starter `components/pages/eventsPage.tsx`. A component is a
 function from the page's props to markup. `model` is the page being rendered, and
 `model.text('alias')` reads a property as text.
 
@@ -103,10 +101,10 @@ Then replace the starter with one that renders inside a shared layout and
 fetches the events:
 
 ```tsx
-// components/eventsPage.tsx
+// components/pages/eventsPage.tsx
 import type { PageProps } from '@crombolo/crombolo'
-import type { EventsPage as Page } from '../schema/content-types'
-import { Layout } from './shared/layout.tsx'
+import type { EventsPage as Page } from '../../schema/content-types'
+import { Layout } from '../shared/layout.tsx'
 
 interface UpcomingEvent {
   id: string

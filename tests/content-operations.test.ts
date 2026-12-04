@@ -46,8 +46,6 @@ alias = "page"
 name = "Page"
 allow-at-root = true
 allow-children = ["page", "policy"]
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "title"
@@ -58,10 +56,7 @@ type = "textstring"
 const POLICY_TOML = PAGE_TOML.replace(
   'alias = "page"\nname = "Page"',
   'alias = "policy"\nname = "Policy"',
-).replace(
-  'components = ["page"]\ndefault-component = "page"',
-  'components = ["page"]\ndefault-component = "page"',
-)
+).replace('default-component = "page"', 'default-component = "page"')
 
 /** Policies need an administrator's sign-off before they go live. */
 const WORKFLOW_TOML = `[workflow]

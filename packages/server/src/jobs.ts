@@ -41,6 +41,8 @@ export const ACTIVITY_CAP = 100_000
 
 export interface JobsOptions {
   db: Db
+  /** Whether a page type has a template: one with none is left out of site search (story 498). */
+  hasTemplate?: (typeAlias: string) => boolean
   cache: PublishedCache
   nodeState: NodeSchemaState
   nodeId: string
@@ -143,7 +145,7 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
     onChange: () => options.cache.invalidate(),
   })
   const timers: Array<ReturnType<typeof setInterval>> = []
-  const search = new SearchIndex(options.db)
+  const search = new SearchIndex(options.db, { hasTemplate: options.hasTemplate })
   let indexing: Promise<number> | undefined
   let kicked: ReturnType<typeof setTimeout> | undefined
   /** Runs the timers started and have not finished, for `stop` to wait on. */

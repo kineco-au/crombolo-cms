@@ -28,6 +28,8 @@ export interface ExtensionComponentSource {
 export interface ExtensionComponents {
   /** The component `<id>/<name>` as a module the renderer runs, or undefined when none is. */
   module(alias: string): ComponentModule | undefined
+  /** The alias of the component offered under a page type's name (story 498). */
+  pageAlias(type: string): string | undefined
   /** The layout each extension's `layout` setting names, where one does. */
   layouts(): { id: string; layout: string }[]
   /** Every component the extensions offer, as `<id>/<name>` with the extension's name: for the template picker. */
@@ -162,6 +164,10 @@ export function createExtensionComponents(
       const source = byId.get(alias.slice(0, slash))
       const name = alias.slice(slash + 1)
       return source && offers(source, name) ? moduleFor(source, name) : undefined
+    },
+    pageAlias(type) {
+      const source = live.find((candidate) => offers(candidate, type))
+      return source ? `${source.process.id}/${type}` : undefined
     },
     layouts() {
       return live.flatMap((source) => {

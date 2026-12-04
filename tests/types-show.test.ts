@@ -21,9 +21,9 @@ const FILES: Record<string, string> = {
   'schema/content-types/quote.toml':
     '[content-type]\nalias = "quote"\nname = "Quote"\nis-element = true\n\n[[property]]\nalias = "text"\nname = "Text"\ntype = "textarea"\nmandatory = true\n',
   'schema/content-types/article.toml':
-    '[content-type]\nalias = "article"\nname = "Article"\nicon = "icon-document"\ncompositions = ["seo"]\ncomponents = ["article"]\ndefault-component = "article"\n\n[[tab]]\nname = "Content"\n\n[[tab.property]]\nalias = "title"\nname = "Title"\ntype = "textstring"\nmandatory = true\n\n[[tab.property]]\nalias = "body"\nname = "Body"\ntype = "pageBlocks"\n',
+    '[content-type]\nalias = "article"\nname = "Article"\nicon = "icon-document"\ncompositions = ["seo"]\n\n[[tab]]\nname = "Content"\n\n[[tab.property]]\nalias = "title"\nname = "Title"\ntype = "textstring"\nmandatory = true\n\n[[tab.property]]\nalias = "body"\nname = "Body"\ntype = "pageBlocks"\n',
   'schema/content-types/home.toml':
-    '[content-type]\nalias = "home"\nname = "Home"\nallow-at-root = true\nallow-children = ["article"]\ncomponents = ["home"]\ndefault-component = "home"\n',
+    '[content-type]\nalias = "home"\nname = "Home"\nallow-at-root = true\nallow-children = ["article"]\n',
   'schema/data-types/page-blocks.toml':
     '[data-type]\nalias = "pageBlocks"\nname = "Page blocks"\neditor = "Umbraco.BlockList"\n\n[[data-type.block]]\nelement = "quote"\nlabel = "Quote"\n',
   'schema/data-types/article-picker.toml':

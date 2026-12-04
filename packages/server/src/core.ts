@@ -1151,6 +1151,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
 
   const jobs = createBackgroundJobs({
     db,
+    hasTemplate: (type) => renderer.templateOf(type) !== undefined,
     cache,
     approvals: operations.approvals,
     operations: operations.documents,

@@ -5,8 +5,8 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
-import { ComponentRepository, ContentTypeRepository } from '@crombolo/data'
+import { SYSTEM_MEDIA_TYPE_KEYS, typeTemplateKey } from '@crombolo/core'
+import { ContentTypeRepository } from '@crombolo/data'
 import { type Harness, V1 } from './harness.ts'
 
 const ARTICLE = `[content-type]
@@ -14,8 +14,6 @@ alias = "article"
 name = "Article"
 allow-at-root = true
 allow-children = ["article"]
-components = ["article"]
-default-component = "article"
 
 [[property]]
 alias = "hero"
@@ -49,9 +47,9 @@ const VIEW = `export default async function Article({ model }) {
 /** The article type and its view, into a site's schema and components folders. */
 export function writeArticleSchema(schemaDir: string, componentsDir: string): void {
   mkdirSync(join(schemaDir, 'content-types'), { recursive: true })
-  mkdirSync(componentsDir, { recursive: true })
+  mkdirSync(join(componentsDir, 'pages'), { recursive: true })
   writeFileSync(join(schemaDir, 'content-types', 'article.toml'), ARTICLE)
-  writeFileSync(join(componentsDir, 'article.tsx'), VIEW)
+  writeFileSync(join(componentsDir, 'pages', 'article.tsx'), VIEW)
 }
 
 /** A small PNG, `width` by `height`. */
@@ -134,7 +132,7 @@ export function mediaMaker(h: Harness) {
     async article(name: string, media: MadeMedia): Promise<string> {
       const db = h.server.db
       const typeKey = (await new ContentTypeRepository(db).byAlias('article'))?.key as string
-      const componentKey = (await new ComponentRepository(db).byAlias('article'))?.key as string
+      const componentKey = typeTemplateKey(typeKey)
       const udi = `umb://media/${media.key.replaceAll('-', '')}`
       const values = {
         hero: [

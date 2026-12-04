@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { ComponentRepository, ContentTypeRepository } from '@crombolo/data'
+import { ContentTypeRepository } from '@crombolo/data'
 import { Renderer } from '@crombolo/render'
 import { generateTypes, loadSchemaDirectory } from '@crombolo/schema'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
@@ -30,8 +30,6 @@ name = "Showcase Page"
 allow-at-root = true
 allow-children = ["showcasePage"]
 compositions = ["seoFields"]
-components = ["showcasePage"]
-default-component = "showcasePage"
 
 [[tab]]
 name = "Content"
@@ -58,8 +56,6 @@ const LANDING = `[content-type]
 alias = "landingPage"
 name = "Landing Page"
 allow-at-root = true
-components = ["pages/landingPage"]
-default-component = "pages/landingPage"
 
 [[property]]
 alias = "sections"
@@ -128,6 +124,7 @@ describe('docs/writing-components.md', () => {
       'components/emails/shell.tsx',
       'components/pages/landingPage.tsx',
       'components/pages/searchPage.tsx',
+      'components/pages/showcasePage.tsx',
       'components/shared/arrow-icon.tsx',
       'components/shared/badge.tsx',
       'components/shared/breadcrumbs.tsx',
@@ -137,7 +134,6 @@ describe('docs/writing-components.md', () => {
       'components/shared/newsletter-form.tsx',
       'components/shared/theme.tsx',
       'components/shared/upcoming-events.tsx',
-      'components/showcasePage.tsx',
     ])
   })
 
@@ -228,12 +224,9 @@ describe('docs/writing-components.md', () => {
       open.push(h)
       const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('showcasePage'))
         ?.key as string
-      const componentKey = (await new ComponentRepository(h.server.db).byAlias('showcasePage'))
-        ?.key as string
       const publish = async (name: string, parent: string | null) => {
         const created = await h.post(`${V1}/document`, {
           documentType: { id: typeKey },
-          template: { id: componentKey },
           parent: parent ? { id: parent } : null,
           values: [
             { alias: 'title', culture: null, segment: null, value: name },

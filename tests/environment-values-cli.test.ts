@@ -58,7 +58,7 @@ beforeAll(() => {
   )
   writeFileSync(
     join(site, 'schema', 'content-types', 'page.toml'),
-    '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\ncomponents = ["page"]\ndefault-component = "page"\n\n[[property]]\nalias = "title"\nname = "Title"\ntype = "textstring"\nvaries-by-environment = true\n\n[[property]]\nalias = "intro"\nname = "Intro"\ntype = "textstring"\n',
+    '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\n\n[[property]]\nalias = "title"\nname = "Title"\ntype = "textstring"\nvaries-by-environment = true\n\n[[property]]\nalias = "intro"\nname = "Intro"\ntype = "textstring"\n',
   )
   writeFileSync(join(site, 'components', 'page.tsx'), 'export default () => <main />\n')
   expect(cli(['types', 'sync']).code).toBe(0)

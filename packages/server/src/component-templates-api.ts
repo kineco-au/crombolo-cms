@@ -1,13 +1,12 @@
 /**
  * `<backoffice>/crombolo/api/templates` (outside the contract): every component
- * on disk, for a page's template picker, with the template a content type would
- * name it by, where it has one. A component nothing names yet has no template
- * row; registering one makes the row, as the schema sync would when a type first
- * names it, and leaves the file alone.
+ * on disk, with the key it answers to where it is a page type's template (story
+ * 498). Nothing is registered: a template is the file of its type's name.
  */
-import { hasSection, type Principal } from '@crombolo/api-management'
-import { templateKeyFor } from '@crombolo/core'
-import { ComponentRepository, type Db } from '@crombolo/data'
+import type { Principal } from '@crombolo/api-management'
+import { typeTemplateKey } from '@crombolo/core'
+import { ContentTypeRepository, type Db } from '@crombolo/data'
+import { templatesIn } from '@crombolo/render'
 import { listComponents } from './components.ts'
 
 export interface ComponentTemplate {
@@ -51,28 +50,18 @@ export async function handleComponentTemplates(
     extensionComponents?: () => readonly { alias: string; extension: string }[]
   },
 ): Promise<Response> {
-  const repo = new ComponentRepository(options.db)
   const onDisk = listComponents(options.componentsDir).map((file) => file.alias)
   const extensions = options.extensionComponents?.() ?? []
 
-  if (request.method === 'GET')
-    return Response.json({ items: componentTemplates(onDisk, await repo.all(), extensions) })
-
-  if (request.method === 'POST') {
-    // As changing which templates a type allows: Structure (story 385).
-    if (!hasSection(principal, 'structure'))
-      return Response.json(
-        { message: 'Making a component a template needs access to Structure.' },
-        { status: 403 },
-      )
-    const body = (await request.json().catch(() => ({}))) as { alias?: unknown }
-    const alias = typeof body.alias === 'string' ? body.alias : ''
-    if (!onDisk.includes(alias) && !extensions.some((entry) => entry.alias === alias))
-      return Response.json({ message: 'There is no component with that name.' }, { status: 404 })
-    const existing = await repo.byAlias(alias)
-    if (existing) return Response.json({ id: existing.key })
-    const saved = await repo.save({ key: templateKeyFor(alias), name: alias, alias, content: null })
-    return Response.json({ id: saved.key }, { status: 201 })
+  if (request.method === 'GET') {
+    // Story 498: a template is its page type's, so it answers to a key made from the type's.
+    const files = templatesIn(options.componentsDir, 'page')
+    const rows = (await new ContentTypeRepository(options.db).all()).flatMap((type) => {
+      const alias = type.isElement ? undefined : files.get(type.alias)
+      return alias ? [{ key: typeTemplateKey(type.key), alias }] : []
+    })
+    return Response.json({ items: componentTemplates(onDisk, rows, extensions) })
   }
+  void principal
   return new Response('Method Not Allowed', { status: 405 })
 }

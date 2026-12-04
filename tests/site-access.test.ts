@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import { AuthService, AuthStore, cookieNames, parseCookies } from '@crombolo/auth'
 import { ok, route } from '@crombolo/common'
 import { DELIVERY_API_PREFIX } from '@crombolo/core'
-import { ComponentRepository, ContentTypeRepository, DbDate } from '@crombolo/data'
+import { ContentTypeRepository, DbDate } from '@crombolo/data'
 import { type CromboloConfig, loadConfig, oidc, type ServerHandle } from '@crombolo/server'
 import {
   isBrowserNavigation,
@@ -102,8 +102,6 @@ alias = "page"
 name = "Page"
 allow-at-root = true
 allow-children = ["page"]
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "title"
@@ -197,16 +195,14 @@ describe(`a site open only to its back-office users (${dialectUnderTest})`, () =
     mkdirSync(join(process.cwd(), 'output'), { recursive: true })
     root = mkdtempSync(join(process.cwd(), 'output', 'site-access-'))
     mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-    mkdirSync(join(root, 'components'), { recursive: true })
+    mkdirSync(join(root, 'components', 'pages'), { recursive: true })
     writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
     writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), TYPE_TOML)
-    writeFileSync(join(root, 'components', 'page.tsx'), VIEW)
+    writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
     writeFileSync(join(root, 'package.json'), '{ "name": "site" }\n')
     h = await signedInServer({ config: { ...siteConfig(), schemaWritable: true } })
     const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
-    const componentKey = (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string
     const body = (name: string, title: string) => ({
-      template: { id: componentKey },
       values: [{ alias: 'title', culture: null, segment: null, value: title }],
       variants: [{ culture: null, segment: null, name }],
     })

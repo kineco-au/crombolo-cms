@@ -7,12 +7,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DeliveryApiOptions } from '@crombolo/api-delivery'
-import {
-  ComponentRepository,
-  ContentTypeRepository,
-  DocumentRepository,
-  PublicAccessRepository,
-} from '@crombolo/data'
+import { ContentTypeRepository, DocumentRepository, PublicAccessRepository } from '@crombolo/data'
 import {
   type CacheOptions,
   cacheControl,
@@ -30,8 +25,6 @@ alias = "page"
 name = "Page"
 allow-at-root = true
 allow-children = ["page", "news"]
-components = ["page"]
-default-component = "page"
 compositions = ["cacheFields"]
 
 [[property]]
@@ -49,8 +42,6 @@ const NEWS_TOML = `[content-type]
 alias = "news"
 name = "News"
 allow-at-root = true
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "title"
@@ -93,14 +84,14 @@ async function png(): Promise<Uint8Array<ArrayBuffer>> {
 async function site(cache: CacheOptions = {}, deliveryApi: DeliveryApiOptions = { enabled: true }) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'cache-headers-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'schema/media-types', 'components'])
+  for (const dir of ['schema/content-types', 'schema/media-types', 'components/pages'])
     mkdirSync(join(root, dir), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
   writeFileSync(join(root, 'schema', 'content-types', 'news.toml'), NEWS_TOML)
   writeFileSync(join(root, 'schema', 'media-types', 'photo.toml'), PHOTO_TOML)
   writeFileSync(
-    join(root, 'components', 'page.tsx'),
+    join(root, 'components', 'pages', 'page.tsx'),
     "export default ({ model }) => <main>{model.text('title')}</main>\n",
   )
   const h = await signedInServer({
@@ -116,7 +107,6 @@ async function site(cache: CacheOptions = {}, deliveryApi: DeliveryApiOptions = 
   const db = h.server.db
   const docs = new DocumentRepository(db, { nodeState: h.server.schema.nodeState })
   const types = new ContentTypeRepository(db)
-  const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
   const make = async (
     type: string,
     name: string,
@@ -126,7 +116,6 @@ async function site(cache: CacheOptions = {}, deliveryApi: DeliveryApiOptions = 
     const doc = await docs.create({
       key: crypto.randomUUID(),
       contentTypeKey: (await types.byAlias(type))?.key as string,
-      componentKey,
       parentKey,
       variants: [{ culture: null, segment: null, name }],
       values: [

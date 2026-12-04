@@ -39,7 +39,6 @@ import {
   type AppliedState,
   appendCacheInstruction,
   appliedValueKey,
-  ComponentRepository,
   ContentAppliedRepository,
   type ContentKind,
   ContentTypeRepository,
@@ -207,7 +206,6 @@ async function applyBundle(tx: Db, set: ContentSet, options: ImportOptions): Pro
     const mediaTypes = new ContentTypeRepository(tx, { kind: 'media' })
     const typesFor = (kind: BundleKind): ContentTypeRepository =>
       CONTENT_KIND[kind] === 'media' ? mediaTypes : types
-    const templates = new ComponentRepository(tx)
 
     const repos = new Map<ContentKind, DocumentRepository>()
     const repoFor = (kind: BundleKind): DocumentRepository => {
@@ -317,9 +315,6 @@ async function applyBundle(tx: Db, set: ContentSet, options: ImportOptions): Pro
       await repo.create({
         key: node.key,
         contentTypeKey: type.key,
-        componentKey: node.template
-          ? ((await templates.byAlias(node.template))?.key ?? null)
-          : null,
         parentKey,
         values: [],
         variants: node.variants.map((v) => ({
@@ -409,9 +404,6 @@ async function applyBundle(tx: Db, set: ContentSet, options: ImportOptions): Pro
       await repo.update({
         key: node.key,
         contentTypeKey: current.contentTypeKey,
-        componentKey: node.template
-          ? ((await templates.byAlias(node.template))?.key ?? current.componentKey)
-          : current.componentKey,
         parentKey: current.parentKey,
         values: overlay(options.replace ? [] : current.values, taken),
         variants: keepNames

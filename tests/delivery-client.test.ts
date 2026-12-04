@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ComponentRepository, ContentTypeRepository, DocumentRepository } from '@crombolo/data'
+import { ContentTypeRepository, DocumentRepository } from '@crombolo/data'
 import {
   contentKeysIn,
   createDeliveryClient,
@@ -24,8 +24,6 @@ alias = "page"
 name = "Page"
 allow-at-root = true
 allow-children = ["page"]
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "title"
@@ -58,10 +56,10 @@ async function site(deliveryApi: Record<string, unknown> = { enabled: true }) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'delivery-client-'))
   dirs.push(root)
   mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
+  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
+  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), 'export default () => <main />\n')
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -73,12 +71,10 @@ async function site(deliveryApi: Record<string, unknown> = { enabled: true }) {
   const db = h.server.db
   const docs = new DocumentRepository(db, { nodeState: h.server.schema.nodeState })
   const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
   const page = async (name: string, parentKey: string | null, related?: string) => {
     const doc = await docs.create({
       key: crypto.randomUUID(),
       contentTypeKey: typeKey,
-      componentKey,
       parentKey,
       variants: [{ culture: null, segment: null, name }],
       values: [

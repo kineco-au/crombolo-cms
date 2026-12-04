@@ -26,8 +26,6 @@ name = "Page"
 allow-at-root = true
 allow-children = ["page"]
 compositions = ["seoFields"]
-components = ["page"]
-default-component = "page"
 `
 
 const VIEW = `import { SeoHead } from '@crombolo/crombolo'
@@ -84,7 +82,8 @@ describe('in a site folder', () => {
     here = localSite('seo-cli')
     mkdirSync(join(here.dir, 'schema', 'content-types'))
     writeFileSync(join(here.dir, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-    writeFileSync(join(here.dir, 'components', 'page.tsx'), VIEW)
+    mkdirSync(join(here.dir, 'components', 'pages'), { recursive: true })
+    writeFileSync(join(here.dir, 'components', 'pages', 'page.tsx'), VIEW)
     writeFileSync(join(here.dir, 'share.png'), PNG)
     configure("{ seo: { titleSuffix: ' | Configured' } }")
     ok('types', 'sync')

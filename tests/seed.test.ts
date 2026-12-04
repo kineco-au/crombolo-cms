@@ -90,8 +90,6 @@ alias = "page"
 name = "Page"
 allow-at-root = true
 allow-children = ["page"]
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "title"
@@ -153,8 +151,6 @@ alias = "localised"
 name = "Localised"
 allow-at-root = true
 varies-by-culture = true
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "title"
@@ -226,7 +222,7 @@ async function site(
       Object.entries(seed).map(([path, bytes]) => [path.replace(/^content\//, 'pages/'), bytes]),
     ),
   )
-  write(root, { 'components/page.tsx': 'export default () => <main />\n' })
+  write(root, { 'components/pages/page.tsx': 'export default () => <main />\n' })
   const h = await signedInServer({
     config: {
       siteDir: root,
@@ -320,7 +316,7 @@ describe(`compiling a seed (${dialectUnderTest})`, () => {
     expect(nodeAt(build, 'content/home/contact').sortOrder).toBe(0)
     expect(nodeAt(build, 'content/home/about').sortOrder).toBe(1)
     expect(nodeAt(build, 'content/home/contact').variants[0]?.published).toBe(false)
-    expect(nodeAt(build, 'content/home').template).toBe('page')
+    expect(nodeAt(build, 'content/home').template).toBeNull()
 
     const mark = nodeAt(build, 'media/logos/mark.png')
     const folder = nodeAt(build, 'media/logos')
@@ -390,8 +386,6 @@ name = "Contact"
 alias = "contactPage"
 name = "Contact Page"
 allow-at-root = true
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "enquiryForm"

@@ -7,7 +7,8 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ComponentRepository, ContentTypeRepository } from '@crombolo/data'
+import { typeTemplateKey } from '@crombolo/core'
+import { ContentTypeRepository } from '@crombolo/data'
 import { parseContentType, typeKeyFor } from '@crombolo/schema'
 import { createServer, loadConfig, SchemaBootError } from '@crombolo/server'
 import {
@@ -37,8 +38,6 @@ const ARTICLE = (version: string, withSummary: boolean) => `[content-type]
 alias = "article"
 name = "Article"
 allow-at-root = true
-components = ["article"]
-default-component = "article"
 ${version ? `since = "${version}"\n` : ''}
 [[property]]
 alias = "title"
@@ -66,9 +65,9 @@ function site(version: string, files: Record<string, string> = {}): Site {
   const root = mkdtempSync(join(process.cwd(), 'output', 'crombolo-site-'))
   dirs.push(root)
   mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
+  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), `[schema]\nversion = "${version}"\n`)
-  writeFileSync(join(root, 'components', 'article.tsx'), VIEW)
+  writeFileSync(join(root, 'components', 'pages', 'article.tsx'), VIEW)
   for (const [name, content] of Object.entries(files)) writeFileSync(join(root, name), content)
   return {
     root,
@@ -111,10 +110,8 @@ async function createArticle(
   name: string,
   values: Record<string, string>,
 ) {
-  const template = await new ComponentRepository(h.server.db).byAlias('article')
   const response = await h.post(`${V1}/document`, {
     documentType: { id: typeKey },
-    template: template ? { id: template.key } : null,
     parent: null,
     values: Object.entries(values).map(([alias, value]) => ({
       alias,
@@ -138,9 +135,6 @@ describe(`schema at boot (${dialectUnderTest})`, () => {
 
     const type = await new ContentTypeRepository(h.server.db).byAlias('article')
     expect(type?.properties.map((p) => p.alias)).toEqual(['title', 'summary'])
-    // The template row was created for the view; the view's content is on disk.
-    const template = await new ComponentRepository(h.server.db).byAlias('article')
-    expect(template?.key).toBe(type?.defaultComponentKey as string)
 
     // The keys are derived, so the file is left without them (story 161).
     const written = parseContentType(
@@ -153,6 +147,10 @@ describe(`schema at boot (${dialectUnderTest})`, () => {
     const key = await createArticle(h, type?.key as string, 'Hello', {
       title: 'Hi',
       summary: 'there',
+    })
+    // No template is kept: the page answers with the one its type's file gives.
+    expect((await h.json<{ template: { id: string } }>(`${V1}/document/${key}`)).template).toEqual({
+      id: typeTemplateKey(type?.key as string),
     })
     expect(
       (await h.put(`${V1}/document/${key}/publish`, { publishSchedules: [{ culture: null }] }))
@@ -382,9 +380,7 @@ export const article = pageType({
       // Node A still reads every page it did, but may not write
       expect((await a.call(`${V1}/document/${key}`)).status).toBe(200)
       expect((await a.call('/')).status).toBe(200)
-      const template = await new ComponentRepository(a.server.db).byAlias('article')
       const rejected = await a.put(`${V1}/document/${key}`, {
-        template: { id: template?.key },
         values: [{ alias: 'title', culture: null, segment: null, value: 'from a' }],
         variants: [{ culture: null, segment: null, name: 'Shared' }],
       })
@@ -393,7 +389,6 @@ export const article = pageType({
       // Node B edits and publishes; node A sees it once it polls, which on
       // Postgres the publish's notification may already have made it do
       const updated = await b.put(`${V1}/document/${key}`, {
-        template: { id: template?.key },
         values: [
           { alias: 'title', culture: null, segment: null, value: 'v2' },
           { alias: 'summary', culture: null, segment: null, value: 'new field' },

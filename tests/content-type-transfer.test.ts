@@ -356,14 +356,11 @@ describe('the udt writer and reader', () => {
       allowedContentTypes: [
         { contentTypeKey: 'eeeeeeee-0000-4000-8000-000000000001', sortOrder: 0 },
       ],
-      allowedComponentKeys: ['ffffffff-0000-4000-8000-000000000001'],
-      defaultComponentKey: 'ffffffff-0000-4000-8000-000000000001',
       parentKey: null,
     }
     const xml = writeContentTypeUdt(aggregate as never, 'document', {
       aliasOf: (key: string) =>
         key.startsWith('dddd') ? 'base' : key.startsWith('eeee') ? 'child' : undefined,
-      templateAliasOf: () => 'pageTemplate',
     })
     const read = readContentTypeUdt(xml)
     expect(read?.alias).toBe('page')
@@ -373,8 +370,8 @@ describe('the udt writer and reader', () => {
     expect(read?.allowedInLibrary).toBe(true)
     expect(read?.compositionAliases).toEqual(['base'])
     expect(read?.allowedAliases).toEqual(['child'])
-    expect(read?.componentAliases).toEqual(['pageTemplate'])
-    expect(read?.defaultTemplateAlias).toBe('pageTemplate')
+    // A type names no template: the tags are written, empty.
+    expect(xml).toMatch(/<AllowedTemplates>\s*<\/AllowedTemplates>/)
     const property = read?.properties[0]
     expect(property?.mandatoryMessage).toBe('Needed')
     expect(property?.regEx).toBe('^.+$')

@@ -1,16 +1,15 @@
 /**
- * Story 465: a template's key is derived from its alias, the same on every site; a key it
- * had before (made elsewhere, asked for by the back office, or before a rename) still finds it.
+ * Story 498: a page type's template is the file of its name, and its key is made from the
+ * type's. Story 465: migration 113 derived the keys of the template records there once were.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ObjectTypes, SystemNodes, templateKeyFor } from '@crombolo/core'
+import { ObjectTypes, SystemNodes, templateKeyFor, typeTemplateKey } from '@crombolo/core'
 import {
   ComponentRepository,
   ContentTypeRepository,
   type Db,
-  DocumentRepository,
   deriveTemplateKeys,
   NodeRepository,
   templateKeysMigration,
@@ -31,7 +30,6 @@ const PAGE = `[content-type]
 alias = "page"
 name = "Page"
 allow-at-root = true
-components = ["article"]
 `
 
 async function site() {
@@ -41,7 +39,6 @@ async function site() {
     mkdirSync(join(root, dir), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE)
-  writeFileSync(join(root, 'components', 'article.tsx'), 'export default () => <main />\n')
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
@@ -52,74 +49,39 @@ async function site() {
 const template = (h: Harness, key: string) =>
   h.json<{ id: string; alias: string }>(`${V1}/template/${key}`)
 
-describe(`a template's key (${dialectUnderTest}, story 465)`, () => {
-  test('made by the back office, it is derived from its alias; the id it sent still finds it', async () => {
+describe(`a page type's template (${dialectUnderTest}, story 498)`, () => {
+  const pageType = async (h: Harness) =>
+    (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+
+  test("made by the back office, its key is its page type's; the id it sent finds nothing", async () => {
     const h = await site()
+    const key = typeTemplateKey(await pageType(h))
+    expect((await h.call(`${V1}/template/${key}`)).status).toBe(404)
     const asked = crypto.randomUUID()
-    const made = await h.post(`${V1}/template`, { id: asked, name: 'Home', alias: 'home' })
+    const made = await h.post(`${V1}/template`, { id: asked, name: 'Page', alias: 'page' })
     expect(made.status).toBe(201)
-    expect(made.headers.get('umb-generated-resource')).toBe(templateKeyFor('home'))
-    expect(await template(h, templateKeyFor('home'))).toMatchObject({ alias: 'home' })
-    expect(await template(h, asked)).toMatchObject({ id: templateKeyFor('home'), alias: 'home' })
-  })
-
-  test("a type's template, made by a schema sync or by allowing it, is derived too", async () => {
-    const h = await site()
-    const components = new ComponentRepository(h.server.db)
-    expect((await components.byAlias('article'))?.key).toBe(templateKeyFor('article'))
-    const type = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
-    const allowed = await h.post(`${V1}/document-type/${type}/template`, {
-      alias: 'landing',
-      name: 'Landing',
-      isDefault: false,
-    })
-    expect(allowed.status).toBeLessThan(300)
-    expect((await components.byAlias('landing'))?.key).toBe(templateKeyFor('landing'))
-  })
-
-  test('renamed, its key moves with its alias, and its pages and its old key follow', async () => {
-    const h = await site()
-    const db = h.server.db
-    const was = templateKeyFor('article')
-    const type = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
-    const pages = new DocumentRepository(db, { nodeState: h.server.schema.nodeState })
-    const key = crypto.randomUUID()
-    await pages.create({
-      key,
-      contentTypeKey: type,
-      componentKey: was,
-      parentKey: null,
-      values: [],
-      variants: [{ culture: null, segment: null, name: 'Story' }],
-    })
-    const saved = await h.put(`${V1}/template/${was}`, { name: 'Story', alias: 'story' })
-    expect(saved.status).toBe(200)
-    const now = templateKeyFor('story')
-    expect(await template(h, now)).toMatchObject({ id: now, alias: 'story' })
-    expect(await template(h, was)).toMatchObject({ id: now, alias: 'story' })
-    expect((await pages.byKey(key))?.componentKey).toBe(now)
-    // A page saved naming the old key gets the template it names.
-    const page = await pages.byKey(key)
-    await pages.update({ ...(page as NonNullable<typeof page>), componentKey: was })
-    expect((await pages.byKey(key))?.componentKey).toBe(now)
-    // Renamed back, it takes its first key again, and that key is its own.
-    expect(
-      (await h.put(`${V1}/template/${now}`, { name: 'Article', alias: 'article' })).status,
-    ).toBe(200)
-    expect(await template(h, now)).toMatchObject({ id: was, alias: 'article' })
-    const kept = await db.q.selectFrom('template_key').select('key').execute()
-    expect(kept.map((r) => r.key)).not.toContain(was)
-  })
-
-  test('deleted, none of its keys find it, though it keeps them for its history (story 474)', async () => {
-    const h = await site()
-    const asked = crypto.randomUUID()
-    await h.post(`${V1}/template`, { id: asked, name: 'Home', alias: 'home' })
-    expect((await h.del(`${V1}/template/${templateKeyFor('home')}`)).status).toBe(200)
+    expect(made.headers.get('umb-generated-resource')).toBe(key)
+    expect(await template(h, key)).toMatchObject({ id: key, alias: 'page' })
     expect((await h.call(`${V1}/template/${asked}`)).status).toBe(404)
-    expect((await h.call(`${V1}/template/${templateKeyFor('home')}`)).status).toBe(404)
-    const kept = await h.server.db.q.selectFrom('template_key').select('key').execute()
-    expect(kept.map((r) => r.key)).toContain(asked)
+    // It is the type's file, with no record of its own.
+    expect(await h.server.db.q.selectFrom('template').select('node_id').execute()).toEqual([])
+    expect(await h.server.db.q.selectFrom('template_key').select('key').execute()).toEqual([])
+  })
+
+  test('one named for no page type is refused', async () => {
+    const h = await site()
+    const made = await h.post(`${V1}/template`, { name: 'Home', alias: 'home' })
+    expect(made.status).toBe(400)
+  })
+
+  test('deleted, its key finds nothing until it is made again', async () => {
+    const h = await site()
+    const key = typeTemplateKey(await pageType(h))
+    await h.post(`${V1}/template`, { name: 'Page', alias: 'page' })
+    expect((await h.del(`${V1}/template/${key}`)).status).toBe(200)
+    expect((await h.call(`${V1}/template/${key}`)).status).toBe(404)
+    const again = await h.post(`${V1}/template`, { name: 'Page', alias: 'page' })
+    expect(again.headers.get('umb-generated-resource')).toBe(key)
   })
 })
 

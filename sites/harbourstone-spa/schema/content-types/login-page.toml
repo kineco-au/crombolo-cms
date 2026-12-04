@@ -6,8 +6,6 @@ icon = "icon-lock"
 site-search = false
 # The one page the CMS still draws itself: member sign-in sends a member here,
 # and back to the app once they are in.
-components = ["pages/loginPage"]
-default-component = "pages/loginPage"
 
 [[property]]
 alias = "title"

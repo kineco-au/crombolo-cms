@@ -13,7 +13,7 @@ import { antiforgeryToken, type MemberTicket, verifyAntiforgery } from '@crombol
 import { Outcome, ok, rewrite, route, type SiteRoute } from '@crombolo/common'
 import { headers as requestHeaders } from '@crombolo/crombolo/headers'
 import { notFound } from '@crombolo/crombolo/navigation'
-import { ComponentRepository, ContentTypeRepository, SYSTEM_MEMBER_TYPE } from '@crombolo/data'
+import { ContentTypeRepository, SYSTEM_MEMBER_TYPE } from '@crombolo/data'
 import { ANTIFORGERY_HEADER, BUNDLE_SCRIPT, BUNDLE_SCRIPT_PATH } from '@crombolo/render'
 import {
   type BundleRouteContext,
@@ -588,8 +588,6 @@ alias = "page"
 name = "Page"
 allow-at-root = true
 allow-children = ["page"]
-components = ["page"]
-default-component = "page"
 `
 const VIEW = `import { AntiforgeryMeta } from '@crombolo/crombolo'
 export default function Page({ member }) {
@@ -662,7 +660,8 @@ async function realSite(extra: Record<string, unknown> = {}) {
   mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), TYPE)
-  writeFileSync(join(root, 'components', 'page.tsx'), VIEW)
+  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
+  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
   const config = {
     siteDir: root,
     schemaDir: join(root, 'schema'),
@@ -676,11 +675,9 @@ async function realSite(extra: Record<string, unknown> = {}) {
   open.push(h)
 
   const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string
   const page = async (name: string, parent: string | null) => {
     const created = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },
-      template: { id: componentKey },
       parent: parent ? { id: parent } : null,
       values: [],
       variants: [{ culture: null, segment: null, name }],

@@ -168,8 +168,6 @@ export function systemContentTypeAggregate(def: BuiltInContentType): ContentType
     })),
     compositions: [],
     allowedContentTypes: [],
-    allowedComponentKeys: [],
-    defaultComponentKey: null,
     parentKey: null,
   }
 }

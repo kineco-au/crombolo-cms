@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ComponentRepository, ContentTypeRepository } from '@crombolo/data'
+import { ContentTypeRepository } from '@crombolo/data'
 import { MediaFileStore, safeFileName } from '@crombolo/server'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 
@@ -109,8 +109,6 @@ const TYPE_TOML = `[content-type]
 alias = "download"
 name = "Download"
 allow-at-root = true
-components = ["download"]
-default-component = "download"
 
 [[property]]
 alias = "attachment"
@@ -131,10 +129,10 @@ const VIEW = `export default function Download({ model }) {
 async function site() {
   const root = tempDir('uploads-site-')
   mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
+  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   writeFileSync(join(root, 'schema', 'content-types', 'download.toml'), TYPE_TOML)
-  writeFileSync(join(root, 'components', 'download.tsx'), VIEW)
+  writeFileSync(join(root, 'components', 'pages', 'download.tsx'), VIEW)
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -144,9 +142,7 @@ async function site() {
   })
   open.push(h)
   const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('download'))?.key as string
-  const componentKey = (await new ComponentRepository(h.server.db).byAlias('download'))
-    ?.key as string
-  return { h, typeKey, componentKey }
+  return { h, typeKey }
 }
 
 const upload = (h: Harness, id: string, file: File) => {
@@ -176,7 +172,7 @@ describe('temporary files and upload values', () => {
   })
 
   test('saving a value that names an upload places the file, stores its path and serves it', async () => {
-    const { h, typeKey, componentKey } = await site()
+    const { h, typeKey } = await site()
     const fileId = crypto.randomUUID()
     const imageId = crypto.randomUUID()
     await upload(h, fileId, new File(['%PDF-1.7'], 'Brochure.pdf'))
@@ -184,7 +180,6 @@ describe('temporary files and upload values', () => {
 
     const created = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },
-      template: { id: componentKey },
       parent: null,
       values: [
         { alias: 'attachment', culture: null, segment: null, value: { temporaryFileId: fileId } },
@@ -227,7 +222,6 @@ describe('temporary files and upload values', () => {
 
     // Saving again without a new upload keeps the path
     await h.put(`${V1}/document/${key}`, {
-      template: { id: componentKey },
       values: [
         { alias: 'attachment', culture: null, segment: null, value: values.attachment },
         { alias: 'picture', culture: null, segment: null, value: values.picture },
@@ -242,7 +236,6 @@ describe('temporary files and upload values', () => {
 
     // An upload that has gone is refused, not silently dropped
     const missing = await h.put(`${V1}/document/${key}`, {
-      template: { id: componentKey },
       values: [
         {
           alias: 'attachment',

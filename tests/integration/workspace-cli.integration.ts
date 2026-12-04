@@ -297,7 +297,7 @@ beforeAll(async () => {
   mkdirSync(local())
   await ok(local(), 'init', '--name', 'Harbour', '--empty')
   await ok(local(), 'types', 'new', 'content-type', 'page', '--name', 'Page', '--at-root')
-  writeFileSync(join(local(), 'components', 'page.tsx'), TEMPLATE)
+  writeFileSync(join(local(), 'components', 'pages', 'page.tsx'), TEMPLATE)
   await ok(local(), 'content', 'new', '/Home', '--type', 'page', '--set', 'title=Home', '--publish')
   cpSync(local(), join(dir, 'served'), { recursive: true })
   served = new Site(join(dir, 'served'))

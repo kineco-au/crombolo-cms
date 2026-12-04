@@ -235,7 +235,9 @@ export interface ContentTypePort extends TreePort {
   }): Promise<Array<{ type: ContentTypeAggregate; folderPath: string[]; isCompatible: boolean }>>
   move(key: string, parentKey: string | null): Promise<boolean>
   copy(key: string, parentKey: string | null): Promise<ContentTypeAggregate | undefined>
-  /** Creates a view for the type and attaches it, as the "Create template" toggle does. Content types only. */
+  /** Whether a page type has a template: the file of its name (story 498). */
+  hasTemplate?(alias: string): boolean
+  /** Writes the type's template, as the "Create template" toggle does. Content types only. */
   createTemplate(
     key: string,
     template: { alias: string; name: string; isDefault: boolean },
@@ -289,10 +291,12 @@ export interface TemplatePort extends TreePort {
   /** Crombolo: the site keeps template files read-only in the back office (story 337). */
   readOnly?: boolean
   byKey(key: string): Promise<ComponentModel | undefined>
-  /** Saves it, answering it as saved: its key is the one derived from its alias (story 465). */
-  save(model: ComponentModel, principal: Principal): Promise<ComponentModel>
-  /** `usedBy`, refused: the pages that use it, as their draft, as published or in a workspace. */
-  remove(key: string): Promise<boolean | { usedBy: string[] }>
+  /**
+   * Writes the template of the page type it names (story 498), answering it as
+   * saved; `refused` when no page type has that name or the file was not written.
+   */
+  save(model: ComponentModel, principal: Principal): Promise<ComponentModel | { refused: string }>
+  remove(key: string, principal: Principal): Promise<boolean>
   /** A starter view for a new template, as Umbraco scaffolds one. */
   scaffold(name: string, alias: string): string
   search(query: string, paging: SkipTake): Promise<Page<ComponentModel>>
@@ -304,6 +308,8 @@ export interface TemplatePort extends TreePort {
 }
 
 export interface DocumentPort extends TreePort {
+  /** Whether a page type has a template: the file of its name (story 498). */
+  hasTemplate?(typeAlias: string): boolean
   byKey(key: string): Promise<DocumentAggregate | undefined>
   /** Every property alias its type has, compositions included. */
   propertyAliases?(key: string): Promise<string[] | undefined>
@@ -462,7 +468,8 @@ export type DocumentCollectionItem = DocumentAggregate & {
 export interface SaveDocument {
   key: string
   contentTypeKey: string
-  componentKey: string | null
+  /** Taken and not kept (story 498). */
+  componentKey?: string | null
   parentKey: string | null
   values: DocumentValue[]
   variants: Array<{ culture: string | null; segment: string | null; name: string }>

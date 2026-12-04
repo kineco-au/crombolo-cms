@@ -1,17 +1,17 @@
 {
   "formatVersion": 9,
-  "id": "59513d5a-422c-51dd-9a1f-8feea8e22232",
+  "id": "024fa7f0-df3b-588b-bbd9-9762768c57e0",
   "bundleType": "site",
   "label": "Crombolo",
   "createdAt": "1970-01-01T00:00:00.000Z",
   "createdBy": "crombolo site build",
-  "integrity": "sha256-3d6eac9fcae25ea1bcfcf71874d9edcae32de56c4c4341e529215c5d4b0c34c4",
+  "integrity": "sha256-5f5c54ad4db056f0c13bf4cb8e1c208b956c1bf8942f58e669c5bdf75a4e6164",
   "snapshot": "drafts",
   "provenance": {
     "siteName": "Crombolo",
     "schemaVersion": "1.0.0",
     "schemaRevision": "0",
-    "schemaHash": "a3c5f471b0e1a2339488ed167840e8c32fadc041ff67d39f1d74a4840c28929a",
+    "schemaHash": "9b70c6854c1c817601b5b2fb281648f38dcba459c49789de8ec9f5f3b7c455f3",
     "cmsVersion": "0.92.0"
   },
   "selector": {
@@ -152,13 +152,7 @@
           "alias": "step"
         }
       ],
-      "components": [
-        "pages/developerPage",
-        "pages/docsPage",
-        "pages/docsSection",
-        "pages/homePage",
-        "pages/searchPage"
-      ],
+      "components": [],
       "languages": []
     }
   },

@@ -37,8 +37,6 @@ alias = "listing"
 name = "Listing"
 allow-at-root = true
 allow-children = ["listing"]
-components = ["listing"]
-default-component = "listing"
 
 [[property]]
 alias = "title"

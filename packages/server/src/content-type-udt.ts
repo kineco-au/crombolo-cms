@@ -41,7 +41,6 @@ export interface UdtContext {
   /** Alias of a content type by key, for compositions and allowed children. */
   aliasOf(key: string): string | undefined
   /** Alias of a template by key, for the allowed and default templates. */
-  templateAliasOf(key: string): string | undefined
 }
 
 export function writeContentTypeUdt(
@@ -65,16 +64,9 @@ export function writeContentTypeUdt(
   info += tag('AllowedInLibrary', bool(aggregate.allowedInLibrary), '    ')
   info += tag('Variations', variations(aggregate), '    ')
   if (kind === 'document') {
-    const templates = aggregate.allowedComponentKeys
-      .map((key) => context.templateAliasOf(key))
-      .filter((alias): alias is string => !!alias)
-    info += `    <AllowedTemplates>\n${templates.map((a) => tag('Template', a, '      ')).join('')}    </AllowedTemplates>\n`
-    info += tag(
-      'DefaultTemplate',
-      (aggregate.defaultComponentKey && context.templateAliasOf(aggregate.defaultComponentKey)) ||
-        '',
-      '    ',
-    )
+    // A type names no template (story 498); the tags stay, empty, as uSync writes them.
+    info += '    <AllowedTemplates>\n    </AllowedTemplates>\n'
+    info += tag('DefaultTemplate', '', '    ')
   }
 
   const compositions = aggregate.compositions
@@ -164,8 +156,6 @@ export interface UdtContentType {
   variesBySegment: boolean
   compositionAliases: string[]
   allowedAliases: string[]
-  componentAliases: string[]
-  defaultTemplateAlias: string | null
   containers: Array<{ key?: string; name: string; alias: string; type: string; sortOrder: number }>
   properties: Array<{
     key?: string
@@ -224,10 +214,6 @@ export function readContentTypeUdt(source: string): UdtContentType | undefined {
     allowedAliases: childrenNamed(child(root, 'Structure'), ROOT[kind])
       .map((c) => c.text.trim())
       .filter(Boolean),
-    componentAliases: childrenNamed(child(info, 'AllowedTemplates'), 'Template')
-      .map((c) => c.text.trim())
-      .filter(Boolean),
-    defaultTemplateAlias: childText(info, 'DefaultTemplate') || null,
     containers: childrenNamed(child(root, 'Tabs'), 'Tab').map((tab) => ({
       key: childText(tab, 'Key') || undefined,
       name: childText(tab, 'Caption') ?? '',

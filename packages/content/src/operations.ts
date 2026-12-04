@@ -53,7 +53,8 @@ const sharedAlias = (twice: { property: string; alias: string }) =>
 export interface DocumentInput {
   key: string
   contentTypeKey: string
-  componentKey: string | null
+  /** Taken and not kept (story 498). */
+  componentKey?: string | null
   parentKey: string | null
   values: DocumentValue[]
   variants: Array<{ culture: string | null; segment: string | null; name: string }>

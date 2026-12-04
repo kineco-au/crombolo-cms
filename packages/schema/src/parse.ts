@@ -65,8 +65,6 @@ export const TYPE_KEYS = [
   'varies-by-segment',
   'compositions',
   'allow-children',
-  'components',
-  'default-component',
   'collection',
   'folder',
   'cleanup',
@@ -253,9 +251,7 @@ function tab(r: Reader, t: Toml, path: string): SchemaTab {
 }
 
 /** Media types have no templates, no version cleanup policy, and are not pages to search. */
-export const MEDIA_TYPE_KEYS = TYPE_KEYS.filter(
-  (k) => k !== 'components' && k !== 'default-component' && k !== 'cleanup' && k !== 'site-search',
-)
+export const MEDIA_TYPE_KEYS = TYPE_KEYS.filter((k) => k !== 'cleanup' && k !== 'site-search')
 /** Member types, besides, allow no children: members are not a tree. */
 export const MEMBER_TYPE_KEYS = MEDIA_TYPE_KEYS.filter((k) => k !== 'allow-children')
 
@@ -284,6 +280,12 @@ export function contentTypeFromTable(
     return { value: undefined, problems: r.problems }
   }
   const path = header
+  // Story 498: a type no longer names its template.
+  for (const gone of ['components', 'default-component'])
+    if (kind === 'document' && gone in t) {
+      r.problem(`${path}.${gone}`, "a type's template is the file of its name; take this line out")
+      delete t[gone]
+    }
   r.unknown(
     t,
     kind === 'media' ? MEDIA_TYPE_KEYS : kind === 'member' ? MEMBER_TYPE_KEYS : TYPE_KEYS,
@@ -305,8 +307,6 @@ export function contentTypeFromTable(
     variesBySegment: r.bool(t, 'varies-by-segment', path, false),
     compositions: r.strs(t, 'compositions', path),
     allowChildren: r.strs(t, 'allow-children', path),
-    components: r.strs(t, 'components', path),
-    defaultComponent: r.str(t, 'default-component', path),
     collection: r.str(t, 'collection', path),
     folder: r.str(t, 'folder', path),
     cleanup: {

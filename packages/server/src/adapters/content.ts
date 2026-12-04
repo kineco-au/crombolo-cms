@@ -11,24 +11,20 @@ import type {
   PortFailure,
   Principal,
   SkipTake,
-  TemplatePort,
   TreePage,
 } from '@crombolo/api-management/domain'
 import { CONTENT_FILES_READ_ONLY } from '@crombolo/api-management/domain'
 import {
-  type ComponentModel,
   type ContentTypeAggregate,
   type DataTypeModel,
   ObjectTypes,
   type Page,
   SystemNodes,
   type TreeItem,
-  templateKeyFor,
+  typeTemplateKey,
 } from '@crombolo/core'
 import {
   CONTENT_TYPE_OBJECT_TYPES,
-  type ComponentFileStore,
-  ComponentRepository,
   type ContentTypeKind,
   ContentTypeRepository,
   type ContentTypeRepositoryOptions,
@@ -54,6 +50,7 @@ import {
   schemaProblems,
   workspaceSchemaProblems,
 } from './schema-files.ts'
+import type { TypeTemplateFiles } from './type-templates.ts'
 
 async function toTreeItems(
   nodes: NodeRepository,
@@ -256,8 +253,10 @@ export function createFolderPort(
 export interface ContentTypePortOptions extends ContentTypeRepositoryOptions {
   /** Content types by default; media types share the port. */
   kind?: ContentTypeKind
-  /** Lets "Create template" write the view file. */
-  componentFiles?: ComponentFileStore
+  /** Lets "Create template" write the type's template file (story 498). */
+  templates?: TypeTemplateFiles
+  /** Whether a page type has a template. */
+  hasTemplate?: (typeAlias: string) => boolean
   /** Called before a type is written in a workspace: its own types are built first (story 376). */
   beforeWrite?: () => Promise<void>
 }
@@ -306,7 +305,6 @@ export function createContentTypePort(
         ? (handle) => workspaceSchemaProblems(handle, schemaFiles, workspace)
         : undefined,
     )
-  const templates = new ComponentRepository(db, options.componentFiles)
   const rewrite = () => files?.rewriteAll() ?? Promise.resolve()
 
   const decorate = async (item: TreeItem) => {
@@ -435,6 +433,8 @@ export function createContentTypePort(
         return copy
       },
 
+      hasTemplate: options.hasTemplate,
+
       async createTemplate(key, template, principal: Principal) {
         const aggregate = await repo.byKey(key)
         if (!aggregate) {
@@ -447,11 +447,16 @@ export function createContentTypePort(
         }
         const refused = files?.refuse(aggregate)
         if (refused) return refused
-        const alias = template.alias || aggregate.alias
-        const name = template.name || aggregate.name
-        const existing = await templates.byAlias(alias)
+        if (aggregate.isElement || !options.templates) {
+          const failure: PortFailure = {
+            ok: false,
+            reason: 'Only a page type has a template.',
+            status: 400,
+          }
+          return failure
+        }
         // Story 337: a site that keeps its templates read-only adds them in its code.
-        if (!existing && options.componentFiles?.readOnly) {
+        if (options.templates.readOnly) {
           const failure: PortFailure = {
             ok: false,
             reason: `${CONTENT_FILES_READ_ONLY} Add the template to the site's code.`,
@@ -459,30 +464,23 @@ export function createContentTypePort(
           }
           return failure
         }
-        const saved =
-          existing ??
-          (await templates.save({
-            key: templateKeyFor(alias),
-            name,
-            alias,
-            content: scaffoldTemplate(name, alias),
-          }))
-        const allowed = aggregate.allowedComponentKeys.includes(saved.key)
-          ? aggregate.allowedComponentKeys
-          : [...aggregate.allowedComponentKeys, saved.key]
-        const updated: ContentTypeAggregate = {
-          ...aggregate,
-          allowedComponentKeys: allowed,
-          defaultComponentKey:
-            template.isDefault || !aggregate.defaultComponentKey
-              ? saved.key
-              : aggregate.defaultComponentKey,
+        void template
+        if ((await options.templates.read(aggregate)) === undefined) {
+          const written = await options.templates.write(
+            aggregate,
+            scaffoldTemplate(aggregate.name, aggregate.alias),
+            principal.id,
+          )
+          if (!written.ok) {
+            const failure: PortFailure = {
+              ok: false,
+              reason: written.detail ?? 'The template could not be written.',
+              status: 400,
+            }
+            return failure
+          }
         }
-        const kept = await savedIfValid(db, schemaFiles, (tx) => repoOn(tx).save(updated))
-        if (!kept.ok) return kept
-        await files?.write(updated)
-        void principal
-        return { ok: true as const, key: saved.key }
+        return { ok: true as const, key: typeTemplateKey(aggregate.key) }
       },
 
       async exportUdt(key) {
@@ -496,17 +494,8 @@ export function createContentTypePort(
           const other = await repo.byKey(reference)
           if (other) aliases.set(reference, other.alias)
         }
-        const componentAliases = new Map<string, string>()
-        for (const componentKey of [
-          ...aggregate.allowedComponentKeys,
-          ...(aggregate.defaultComponentKey ? [aggregate.defaultComponentKey] : []),
-        ]) {
-          const template = await templates.byKey(componentKey)
-          if (template) componentAliases.set(componentKey, template.alias)
-        }
         return writeContentTypeUdt(aggregate, kind, {
           aliasOf: (k: string) => aliases.get(k),
-          templateAliasOf: (k: string) => componentAliases.get(k),
         })
       },
 
@@ -585,15 +574,6 @@ export function createContentTypePort(
           const found = await keyFor(alias)
           if (found) allowed.push({ contentTypeKey: found, sortOrder: index })
         }
-        const componentKeys = []
-        for (const alias of parsed.componentAliases) {
-          const template = await templates.byAlias(alias)
-          if (template) componentKeys.push(template.key)
-        }
-        const defaultComponent = parsed.defaultTemplateAlias
-          ? ((await templates.byAlias(parsed.defaultTemplateAlias))?.key ?? null)
-          : null
-
         const aggregate: ContentTypeAggregate = {
           ...(existing ?? {
             collectionKey: null,
@@ -618,8 +598,6 @@ export function createContentTypePort(
           containers,
           compositions,
           allowedContentTypes: allowed,
-          allowedComponentKeys: componentKeys,
-          defaultComponentKey: defaultComponent,
         } as ContentTypeAggregate
 
         if (!existing && (await repo.aliasExists(aggregate.alias)))
@@ -887,107 +865,4 @@ export function fromBackofficeTemplate(content: string, name: string, alias: str
 export function layoutAliasOf(content: string | null): string | null {
   const match = /export\s+const\s+layout\s*=\s*['"]([^'"]+)['"]/.exec(content ?? '')
   return match?.[1] ?? null
-}
-
-export function createTemplatePort(db: Db, files: ComponentFileStore): TemplatePort {
-  const repo = new ComponentRepository(db, files)
-
-  /** Every template with its master resolved from the view, one pass. */
-  const withMasters = async (): Promise<ComponentModel[]> => {
-    const all = await repo.all()
-    const byAlias = new Map(all.map((t) => [t.alias, t]))
-    return all.map((t) => {
-      const layout = layoutAliasOf(t.content)
-      return { ...t, masterKey: layout ? (byAlias.get(layout)?.key ?? null) : null }
-    })
-  }
-  const toItem = (t: ComponentModel, all: readonly ComponentModel[]): TreeItem => ({
-    key: t.key,
-    name: t.name,
-    hasChildren: all.some((o) => o.masterKey === t.key),
-    parentKey: t.masterKey ?? null,
-    icon: 'icon-layout',
-    isFolder: false,
-  })
-  const pageOf = (items: TreeItem[], paging: SkipTake): Page<TreeItem> => ({
-    total: items.length,
-    items: items.slice(paging.skip, paging.skip + paging.take),
-  })
-
-  return {
-    readOnly: files.readOnly === true,
-    async byKey(key) {
-      const model = await repo.byKey(key)
-      if (!model) return undefined
-      const layout = layoutAliasOf(model.content)
-      const master = layout ? await repo.byAlias(layout) : undefined
-      return { ...model, masterKey: master?.key ?? null }
-    },
-    async save(model: ComponentModel) {
-      return repo.save({
-        ...model,
-        content:
-          model.content === null
-            ? model.content
-            : fromBackofficeTemplate(model.content, model.name, model.alias),
-      })
-    },
-    async remove(key) {
-      const usedBy = await repo.usedBy(key)
-      return usedBy.length > 0 ? { usedBy } : repo.delete(key)
-    },
-    scaffold: scaffoldTemplate,
-
-    async root(paging) {
-      const all = await withMasters()
-      return pageOf(
-        all.filter((t) => !t.masterKey).map((t) => toItem(t, all)),
-        paging,
-      )
-    },
-    async children(parentKey, paging) {
-      const all = await withMasters()
-      return pageOf(
-        all.filter((t) => t.masterKey === parentKey).map((t) => toItem(t, all)),
-        paging,
-      )
-    },
-    async ancestors(descendantKey) {
-      const all = await withMasters()
-      const chain: TreeItem[] = []
-      let current = all.find((t) => t.key === descendantKey)
-      while (current?.masterKey) {
-        const master = all.find((t) => t.key === current?.masterKey)
-        if (!master) break
-        chain.unshift(toItem(master, all))
-        current = master
-      }
-      return chain
-    },
-    async siblings(target, before, after) {
-      const all = await withMasters()
-      const self = all.find((t) => t.key === target)
-      if (!self) return undefined
-      const group = all.filter((t) => (t.masterKey ?? null) === (self.masterKey ?? null))
-      const index = group.findIndex((t) => t.key === target)
-      const start = Math.max(0, index - before)
-      const end = Math.min(group.length, index + after + 1)
-      return {
-        items: group.slice(start, end).map((t) => toItem(t, all)),
-        totalBefore: start,
-        totalAfter: group.length - end,
-      }
-    },
-    async search(query, paging) {
-      const q = query.toLowerCase()
-      const all = (await withMasters()).filter(
-        (t) => t.name.toLowerCase().includes(q) || t.alias.toLowerCase().includes(q),
-      )
-      return { total: all.length, items: all.slice(paging.skip, paging.skip + paging.take) }
-    },
-    async items(keys) {
-      const all = await withMasters()
-      return all.filter((t) => keys.includes(t.key)).map((t) => toItem(t, all))
-    },
-  }
 }

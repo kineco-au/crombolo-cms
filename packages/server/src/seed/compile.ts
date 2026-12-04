@@ -17,7 +17,6 @@ import {
   SystemNodes,
 } from '@crombolo/core'
 import {
-  ComponentRepository,
   ContentTypeRepository,
   currentSchemaState,
   type Db,
@@ -124,7 +123,6 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
   const state = await currentSchemaState(db)
   const documentTypes = new ContentTypeRepository(db)
   const mediaTypes = new ContentTypeRepository(db, { kind: 'media' })
-  const components = new ComponentRepository(db)
   const nodes = new NodeRepository(db)
   const port = createMediaPort(db, {
     nodeState: { version: state.version, revision: state.revision },
@@ -502,15 +500,8 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
       })
     }
 
-    const template =
-      item.kind !== 'content'
-        ? null
-        : typeof item.data.template === 'string'
-          ? item.data.template
-          : type.defaultComponentKey
-            ? ((await components.byKey(type.defaultComponentKey))?.alias ?? null)
-            : null
-    if (template) usedComponents.add(template)
+    // A page is drawn by its type's template (story 498): one a seed names is not kept.
+    const template: string | null = null
     // Media has no published state: it is live as soon as it lands.
     const published = item.kind !== 'media' && item.data.published !== false
     const parent = !item.parent

@@ -5,6 +5,7 @@
  * it should now be.
  */
 import { existsSync } from 'node:fs'
+import { relative, sep } from 'node:path'
 import type { DefinedKind } from './definition.ts'
 import {
   assertReadable,
@@ -182,3 +183,19 @@ export function newDefinitionEdit(
 }
 
 class NotImportable extends Error {}
+
+/**
+ * Where a type's template goes (story 498), as the alias a component is loaded
+ * by: beside its definition, or straight under its kind's folder for a type
+ * kept in TOML.
+ */
+export function templateAliasFor(
+  loaded: LoadedSchema,
+  type: { alias: string; isElement: boolean },
+): string {
+  const kind = type.isElement ? 'block' : 'page'
+  for (const [file, definition] of loaded.definitions)
+    if (definition.alias === type.alias && definition.kind === kind)
+      return relative(loaded.dirs.componentsDir, file).split(sep).join('/').replace(/\.ts$/, '')
+  return `${type.isElement ? 'blocks' : 'pages'}/${type.alias}`
+}

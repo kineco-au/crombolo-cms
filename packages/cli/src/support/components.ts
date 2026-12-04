@@ -1,6 +1,11 @@
 /** The content types and forms a site declares, which say which components are templates. */
 import { existsSync } from 'node:fs'
-import type { ComponentGap, CromboloConfig, PublicClash } from '@crombolo/server'
+import {
+  type ComponentGap,
+  type CromboloConfig,
+  type PublicClash,
+  templatesIn,
+} from '@crombolo/server'
 import { loadTypes } from './types.ts'
 
 export const declaredTypes = (config: CromboloConfig) =>
@@ -29,3 +34,17 @@ export const publicClashLine = (clash: PublicClash) => `  ${PUBLIC_CLASHES[clash
 /** One gap, as a line of output. */
 export const gapLine = (gap: ComponentGap) =>
   `  [gap]    ${gap.file}:${gap.line}  ${gap.reason ?? '(set in code)'}${gap.was ? ` (was: ${gap.was})` : ''}`
+
+/**
+ * Each page type's template that is there (story 498), by the alias it is
+ * loaded by, with the type it draws.
+ */
+export function typeTemplates(config: CromboloConfig): Map<string, string> {
+  const files = templatesIn(config.componentsDir, 'page')
+  const found = new Map<string, string>()
+  for (const type of declaredTypes(config)) {
+    const alias = type.isElement ? undefined : files.get(type.alias)
+    if (alias) found.set(alias, type.alias)
+  }
+  return found
+}

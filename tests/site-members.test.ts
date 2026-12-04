@@ -86,15 +86,15 @@ type Answer = {
 async function site(members?: Record<string, unknown>) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'site-members-'))
   dirs.push(root)
-  for (const dir of ['schema/member-types', 'schema/content-types', 'components'])
+  for (const dir of ['schema/member-types', 'schema/content-types', 'components/pages'])
     mkdirSync(join(root, dir), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   writeFileSync(join(root, 'schema', 'member-types', 'recorder.toml'), TYPE)
   writeFileSync(
     join(root, 'schema', 'content-types', 'page.toml'),
-    '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\ncomponents = ["page"]\ndefault-component = "page"\n',
+    '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\n',
   )
-  writeFileSync(join(root, 'components', 'page.tsx'), VIEW)
+  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
   const seen: unknown[] = []
   const work = {
     async run(

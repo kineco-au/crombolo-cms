@@ -88,7 +88,7 @@ describe('an empty directory to "Hello, world", through the command line alone',
   test('2. a page type that may sit at the top of the tree, with its view', async () => {
     const run = await cli('types', 'new', 'content-type', 'page', '--name', 'Page', '--at-root')
     expect(run.code, said(run)).toBe(0)
-    expect(existsSync(join(dir, 'components', 'page.tsx'))).toBe(true)
+    expect(existsSync(join(dir, 'components', 'pages', 'page.tsx'))).toBe(true)
   })
 
   test('3. a body text beside the title it came with', async () => {
@@ -97,7 +97,7 @@ describe('an empty directory to "Hello, world", through the command line alone',
   })
 
   test('4. the view shows the title', () => {
-    const view = readFileSync(join(dir, 'components', 'page.tsx'), 'utf8')
+    const view = readFileSync(join(dir, 'components', 'pages', 'page.tsx'), 'utf8')
     expect(view).toContain("model.text('title')")
   })
 

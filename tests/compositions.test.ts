@@ -37,7 +37,6 @@ const type = (alias: string, more: Partial<SchemaContentType> = {}): SchemaConte
   variesBySegment: false,
   compositions: [],
   allowChildren: [],
-  components: [],
   cleanup: { prevent: false },
   properties: [],
   tabs: [],

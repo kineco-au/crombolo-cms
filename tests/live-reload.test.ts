@@ -8,7 +8,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ComponentRepository, ContentTypeRepository } from '@crombolo/data'
+import { ContentTypeRepository } from '@crombolo/data'
 import {
   componentStackOf,
   enableComponentStack,
@@ -302,8 +302,6 @@ alias = "page"
 name = "Page"
 allow-at-root = true
 allow-children = ["page"]
-components = ["page"]
-default-component = "page"
 `
 const VIEW = `function Card({ name }) {
   if (name === 'Broken') throw new Error('the card broke')
@@ -323,12 +321,10 @@ describe('on a real site', () => {
     server.fetch(new Request(`${ORIGIN}${path}`))
   let config: Record<string, unknown>
   let typeKey: string
-  let componentKey: string
   let home: string | null = null
   const page = async (name: string) => {
     const created = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },
-      template: { id: componentKey },
       parent: home ? { id: home } : null,
       values: [],
       variants: [{ culture: null, segment: null, name }],
@@ -342,10 +338,10 @@ describe('on a real site', () => {
     root = mkdtempSync(join(process.cwd(), 'output', 'live-reload-'))
     sqliteFile = join(root, 'site.sqlite')
     mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-    mkdirSync(join(root, 'components'), { recursive: true })
+    mkdirSync(join(root, 'components', 'pages'), { recursive: true })
     writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
     writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), TYPE)
-    writeFileSync(join(root, 'components', 'page.tsx'), VIEW)
+    writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
     config = {
       siteDir: root,
       sqliteFile,
@@ -356,7 +352,6 @@ describe('on a real site', () => {
       config: { ...config, liveReload: true, errors: { showDetails: true } },
     })
     typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
-    componentKey = (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string
     home = await page('Home')
     await publish(home)
     await publish(await page('Broken'))
@@ -391,7 +386,7 @@ describe('on a real site', () => {
     expect(html).toContain(
       '<span class="at">&gt; 2 |   if (name === &#39;Broken&#39;) throw new Error(&#39;the card broke&#39;)</span>',
     )
-    expect(html).toContain('While rendering <code>page › Card</code>')
+    expect(html).toContain('While rendering <code>pages/page › Card</code>')
     expect(html).toContain(LIVE_RELOAD_TAG)
   })
 

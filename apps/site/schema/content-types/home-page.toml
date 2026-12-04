@@ -7,8 +7,6 @@ icon = "icon-home"
 allow-at-root = true
 allow-children = ["homePage", "contentPage"]
 compositions = ["seoFields"]
-components = ["homePage"]
-default-component = "homePage"
 
 [[tab]]
 name = "Content"

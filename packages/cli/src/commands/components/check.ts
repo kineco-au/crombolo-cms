@@ -1,6 +1,12 @@
-import { checkComponents, fileClashes, publicClashes } from '@crombolo/server'
+import {
+  checkComponents,
+  duplicateTemplates,
+  fileClashes,
+  publicClashes,
+  templatesIn,
+} from '@crombolo/server'
 import { BaseCommand } from '../../base.ts'
-import { declaredTypes, gapLine, publicClashLine } from '../../support/components.ts'
+import { declaredTypes, gapLine, publicClashLine, typeTemplates } from '../../support/components.ts'
 import { here } from '../../support/describe.ts'
 import { siteConfig } from '../../support/site.ts'
 
@@ -9,7 +15,7 @@ import { siteConfig } from '../../support/site.ts'
  * 500 waiting for a visitor. This is that failure brought forward.
  */
 export default class ComponentsCheck extends BaseCommand {
-  static override summary = 'compile every component, and report one a type declares with no file'
+  static override summary = 'compile every component, and report a template that draws no page type'
   static override description = 'Exits 20 when a component does not compile or type-check.'
   static override access = 'none' as const
   static override spec = {
@@ -54,11 +60,10 @@ export default class ComponentsCheck extends BaseCommand {
   async run() {
     await this.parse(this.ctor)
     const config = await siteConfig()
-    const types = declaredTypes(config)
     const report = await checkComponents({
       componentsDir: config.componentsDir,
       siteDir: config.siteDir,
-      declaredComponents: types.flatMap((type) => type.components),
+      declaredComponents: [...typeTemplates(config).keys()],
     })
     const templates = report.declared.length
     this.say(
@@ -74,15 +79,39 @@ export default class ComponentsCheck extends BaseCommand {
     }
     // A block component renders an element type's blocks by its name; one that
     // names none is never used, which is worth saying but breaks nothing.
-    const elements = new Set(types.filter((type) => type.isElement).map((type) => type.alias))
+    const elements = new Set(
+      declaredTypes(config)
+        .filter((type) => type.isElement)
+        .map((type) => type.alias),
+    )
     const orphanBlocks = report.components
       .map((component) => component.alias)
       .filter(
-        (alias) => alias.startsWith('blocks/') && !elements.has(alias.slice('blocks/'.length)),
+        (alias) => alias.startsWith('blocks/') && !elements.has(alias.split('/').at(-1) ?? ''),
       )
     for (const alias of orphanBlocks)
       this.say(
         `  [warn]   components/${alias}.tsx renders blocks of "${alias.slice(7)}", which is no element type`,
+      )
+    // A page type's template is the file of its name (story 498): one under pages/ of
+    // another name draws nothing, and two of one name leave only the first drawing.
+    const pages = new Set(
+      declaredTypes(config)
+        .filter((type) => !type.isElement)
+        .map((type) => type.alias),
+    )
+    for (const [type, alias] of templatesIn(config.componentsDir, 'page'))
+      if (!pages.has(type))
+        this.say(
+          `  [warn]   components/${alias}.tsx draws pages of "${type}", which is no page type`,
+        )
+    for (const { type, aliases } of duplicateTemplates(config.componentsDir, 'page'))
+      this.say(
+        `  [warn]   "${type}" has ${aliases.length} templates, and components/${aliases[0]}.tsx draws it: ` +
+          aliases
+            .slice(1)
+            .map((alias) => `components/${alias}.tsx`)
+            .join(', '),
       )
     for (const gap of report.gaps) this.say(gapLine(gap))
     const clashes = publicClashes({

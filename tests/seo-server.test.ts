@@ -7,11 +7,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SEO_FIELDS_PROPERTIES, SYSTEM_CONTENT_TYPE_KEYS } from '@crombolo/core'
-import {
-  ComponentRepository,
-  ContentTypeRepository,
-  ensureSystemContentTypes,
-} from '@crombolo/data'
+import { ContentTypeRepository, ensureSystemContentTypes } from '@crombolo/data'
 import { exportSchemaSet, loadSchemaDirectory, validateSchemaSet } from '@crombolo/schema'
 import type { CromboloConfig } from '@crombolo/server'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
@@ -35,8 +31,6 @@ name = "Page"
 allow-at-root = true
 allow-children = ["page", "plain"]
 compositions = ["seoFields"]
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "umbracoRedirect"
@@ -48,8 +42,6 @@ const PLAIN_TOML = `[content-type]
 alias = "plain"
 name = "Plain"
 allow-at-root = true
-components = ["page"]
-default-component = "page"
 `
 
 const VIEW = `import { SeoHead } from '@crombolo/crombolo'
@@ -63,17 +55,17 @@ async function site(config: Partial<CromboloConfig> = {}, pageToml = PAGE_TOML) 
   dirs.push(root)
   const schemaDir = join(root, 'schema')
   mkdirSync(join(schemaDir, 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
+  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
   writeFileSync(join(schemaDir, 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   writeFileSync(join(schemaDir, 'content-types', 'page.toml'), pageToml)
   writeFileSync(join(schemaDir, 'content-types', 'plain.toml'), PLAIN_TOML)
-  writeFileSync(join(root, 'components', 'page.tsx'), VIEW)
+  for (const type of ['page', 'plain'])
+    writeFileSync(join(root, 'components', 'pages', `${type}.tsx`), VIEW)
   const h = await signedInServer({
     config: { schemaDir, componentsDir: join(root, 'components'), ...config },
   })
   open.push(h)
   const types = new ContentTypeRepository(h.server.db)
-  const componentKey = (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string
   const typeKey = async (alias: string) => (await types.byAlias(alias))?.key as string
 
   const create = async (
@@ -87,7 +79,6 @@ async function site(config: Partial<CromboloConfig> = {}, pageToml = PAGE_TOML) 
     const created = await h.post(`${V1}/document`, {
       documentType: { id: await typeKey(options.type ?? 'page') },
       parent: options.parent ? { id: options.parent } : null,
-      template: { id: componentKey },
       values: (options.values ?? []).map((v) => ({ ...v, culture: null, segment: null })),
       variants: [{ culture: null, segment: null, name }],
     })

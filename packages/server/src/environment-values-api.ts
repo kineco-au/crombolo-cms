@@ -149,7 +149,6 @@ export function createEnvironmentValuesApi(
         {
           key: page.key,
           contentTypeKey: page.contentTypeKey,
-          componentKey: page.componentKey,
           parentKey: page.parentKey,
           values,
           variants: page.variants.map((v) => ({

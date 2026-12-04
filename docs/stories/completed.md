@@ -490,3 +490,4 @@ is frozen: new scope is a new story, listed in `README.md`.
 |---|---|---|---|---|---|
 | `496` | A content type is a TypeScript file, read and never run | should | L | done | — |
 | `497` | A save edits a type's file in place and keeps its comments | should | L | done | 496 |
+| `498` | A page type has exactly one template, found by its name | should | M | done | 496 |

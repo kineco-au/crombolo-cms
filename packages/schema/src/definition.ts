@@ -103,7 +103,7 @@ const PAGE_ONLY = [
   'seo',
 ]
 const SHAPE = ['properties', 'groups', 'tabs']
-const DROPPED = ['alias', 'is-element', 'components', 'default-component']
+const DROPPED = ['alias', 'is-element']
 const COMMON = written(TYPE_KEYS, [...DROPPED, 'folder', 'allow-in-library']).filter(
   (k) => !PAGE_ONLY.includes(k),
 )

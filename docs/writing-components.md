@@ -449,16 +449,16 @@ around the finished page, so it cannot provide a context to it.
 ## The page
 
 ```tsx
-// components/showcasePage.tsx
+// components/pages/showcasePage.tsx
 import type { PageProps } from '@crombolo/crombolo'
-import type { ShowcasePage as Page } from '../schema/content-types'
-import { ArrowIcon } from './shared/arrow-icon.tsx'
-import { CardList } from './shared/card-list.tsx'
-import { Hero } from './shared/hero.tsx'
-import { Layout } from './shared/layout.tsx'
-import { NewsletterForm } from './shared/newsletter-form.tsx'
-import { Panel } from './shared/theme.tsx'
-import { UpcomingEvents } from './shared/upcoming-events.tsx'
+import type { ShowcasePage as Page } from '../../schema/content-types'
+import { ArrowIcon } from '../shared/arrow-icon.tsx'
+import { CardList } from '../shared/card-list.tsx'
+import { Hero } from '../shared/hero.tsx'
+import { Layout } from '../shared/layout.tsx'
+import { NewsletterForm } from '../shared/newsletter-form.tsx'
+import { Panel } from '../shared/theme.tsx'
+import { UpcomingEvents } from '../shared/upcoming-events.tsx'
 
 export default function ShowcasePage({ model, nav }: PageProps<Page>) {
   return (
@@ -495,9 +495,9 @@ its package and render in its own process, never in the site's: the page, its
 layouts and the site's own components render here, and only the extension's
 component crosses.
 
-- **As a page's template:** its content types name them by its id,
-  `components = ["brochures/brochure"]`, and the template picker lists them under
-  the extension's name, read-only. The page renders inside the site layout chosen
+- **As a page's template:** a page type the extension brings is drawn by the
+  component it offers under the type's name (story 498); the site's own
+  `components/pages/<alias>.tsx` wins over it. The page renders inside the site layout chosen
   for it when it was installed: its `layout` setting, changed in Bundles →
   Installed or locked in `crombolo.config.ts`. With none, the page renders on its
   own.
@@ -560,7 +560,7 @@ export default async function Photos({ member, searchParams }: PageProps) {
 
 | Next.js | Crombolo |
 |---|---|
-| `app/…/page.tsx` | a template a content type names: `components/<alias>.tsx` or `components/<alias>/page.tsx` |
+| `app/…/page.tsx` | a page type's template, the file of its name: `components/pages/<alias>.tsx` |
 | `params` | none: the address comes from the content tree, the content is `model` |
 | `searchParams` (a promise) | the same prop, the same shape |
 | `cookies()`, `headers()` from `next/headers` | the same, from `@crombolo/crombolo/headers` |

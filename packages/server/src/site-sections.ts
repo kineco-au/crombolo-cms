@@ -7,13 +7,15 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 import type { FileSystemPort } from '@crombolo/api-management/domain'
+import { typeTemplateKey } from '@crombolo/core'
 import {
   type ComponentFileStore,
-  ComponentRepository,
+  ContentTypeRepository,
   currentSchemaState,
   type Db,
   DictionaryRepository,
 } from '@crombolo/data'
+import { templatesIn } from '@crombolo/render'
 import {
   exportSchemaSet,
   fileNameFor,
@@ -31,6 +33,8 @@ export interface SiteSectionSources {
   db: Db
   /** Reads a template's view, which lives on disk rather than in the row. */
   componentFiles: ComponentFileStore
+  /** Where the components are, to find a page type's template in its folder (story 498). */
+  componentsDir?: string
   components?: FileSystemPort
   stylesheets?: FileSystemPort
   scripts?: FileSystemPort
@@ -160,16 +164,19 @@ async function componentEntries(
   keys: readonly string[],
 ): Promise<BundleFile[]> {
   if (keys.length === 0) return []
-  const templates = new ComponentRepository(sources.db, sources.componentFiles)
+  // Story 498: a template is its page type's, picked by the key made from the type's or by its name.
   const wanted = new Set(keys.map((key) => key.trim().toLowerCase()))
+  const placed = sources.componentsDir ? templatesIn(sources.componentsDir, 'page') : undefined
   const files: BundleFile[] = []
-  for (const template of await templates.all()) {
-    if (!wanted.has(template.key.toLowerCase()) && !wanted.has(template.alias.toLowerCase()))
-      continue
-    files.push({
-      path: `${BUNDLE_SECTIONS.components}/${template.alias}.tsx`,
-      text: template.content ?? '',
-    })
+  for (const type of await new ContentTypeRepository(sources.db).all()) {
+    if (type.isElement) continue
+    if (!wanted.has(typeTemplateKey(type.key)) && !wanted.has(type.alias.toLowerCase())) continue
+    const alias = placed?.get(type.alias)
+    if (!alias || !sources.componentsDir) continue
+    const text = await readFile(join(sources.componentsDir, `${alias}.tsx`), 'utf8').catch(
+      () => undefined,
+    )
+    if (text !== undefined) files.push({ path: `${BUNDLE_SECTIONS.components}/${alias}.tsx`, text })
   }
   return files
 }

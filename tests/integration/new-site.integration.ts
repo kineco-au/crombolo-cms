@@ -309,7 +309,7 @@ describe('creating a site, end to end through the CLI', () => {
     expect(first.banner).toMatch(/bundle\s+\S+: .*1 published/)
     const html = await page(first, '/')
     expect(html).toContain('Welcome to Crombolo')
-    expect(html).toContain('components/contentPage.tsx')
+    expect(html).toContain('components/pages/contentPage.tsx')
     // The logo is the page's image, and its bytes are where the page says.
     const logo = /<img[^>]* src="([^"]+)"[^>]* alt="Crombolo logo"/.exec(html)?.[1]
     expect(logo).toBeDefined()
@@ -477,9 +477,9 @@ describe('creating a site, end to end through the CLI', () => {
     expect(created.code, created.out).toBe(0)
     expect(created.out).toContain('added    the content type "Note"')
     expect(created.out).not.toContain('.toml')
-    expect(created.out).toContain('components/note.tsx')
+    expect(created.out).toContain('components/pages/note.tsx')
     expect(created.out).toContain('schema   applied')
-    expect(existsSync(join(siteDir('scaffold'), 'components', 'note.tsx'))).toBe(true)
+    expect(existsSync(join(siteDir('scaffold'), 'components', 'pages', 'note.tsx'))).toBe(true)
 
     const added = await cli(
       'scaffold',
@@ -546,18 +546,6 @@ describe('creating a site, end to end through the CLI', () => {
       expect(checked.out).toMatch(/components\/broken\.tsx:\d+/)
     } finally {
       rmSync(view, { force: true })
-    }
-
-    // And a template a type declares with no file is the other half of it.
-    const moved = join(siteDir('demo'), 'components', 'pages', 'whiskyList.tsx')
-    const kept = readFileSync(moved, 'utf8')
-    rmSync(moved)
-    try {
-      const checked = await cli('demo', 'components', 'check')
-      expect(checked.code).toBe(OUTCOMES.problems_found.code)
-      expect(checked.out).toContain('declares the component "pages/whiskyList"')
-    } finally {
-      writeFileSync(moved, kept)
     }
   }, 60_000)
 

@@ -174,9 +174,12 @@ export type SearchHit = BackofficeSearchHit
 
 export class SearchIndex {
   #db: Db
+  #hasTemplate?: (typeAlias: string) => boolean
 
-  constructor(db: Db) {
+  /** `hasTemplate` says which page types have an address: the rest stay out of site search. */
+  constructor(db: Db, options: { hasTemplate?: (typeAlias: string) => boolean } = {}) {
     this.#db = db
+    this.#hasTemplate = options.hasTemplate
   }
 
   static definition(name: string): SearchIndexDefinition | undefined {
@@ -229,7 +232,10 @@ export class SearchIndex {
           if (item && outside.backoffice)
             await outside.backoffice.write(item, await entriesFor(this.#db, nodeId))
           if (item && outside.site && item.kind === 'document')
-            await outside.site.write(item, await siteEntriesFor(this.#db, nodeId))
+            await outside.site.write(
+              item,
+              await siteEntriesFor(this.#db, nodeId, this.#hasTemplate),
+            )
         } catch (error) {
           providers.onError?.(error, { provider: outsideName(outside), key: item?.key })
           continue
@@ -248,7 +254,11 @@ export class SearchIndex {
         if (isInDatabase<SearchEntry>(providers.backoffice))
           await providers.backoffice.writeIn(tx, item, await entriesFor(tx, nodeId))
         if (isInDatabase<SiteSearchEntry>(providers.site))
-          await providers.site.writeIn(tx, item, await siteEntriesFor(tx, nodeId))
+          await providers.site.writeIn(
+            tx,
+            item,
+            await siteEntriesFor(tx, nodeId, this.#hasTemplate),
+          )
         await tx.q
           .deleteFrom('search_index_queue')
           .where('node_id', '=', nodeId)

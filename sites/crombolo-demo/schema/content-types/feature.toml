@@ -5,8 +5,6 @@ description = "One thing the product does"
 icon = "icon-lightbulb"
 varies-by-culture = true
 compositions = ["seoFields"]
-components = ["pages/feature"]
-default-component = "pages/feature"
 
 [[tab]]
 name = "Content"

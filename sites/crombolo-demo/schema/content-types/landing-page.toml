@@ -5,8 +5,6 @@ description = "A page for one audience, built from blocks like the home page"
 icon = "icon-layout"
 varies-by-culture = true
 compositions = ["seoFields"]
-components = ["pages/homePage"]
-default-component = "pages/homePage"
 
 [[tab]]
 name = "Content"

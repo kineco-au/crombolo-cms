@@ -69,8 +69,6 @@ const TYPE = (alias: string, name: string, extra: string) => `[content-type]
 alias = "${alias}"
 name = "${name}"
 ${extra}
-components = ["page"]
-default-component = "page"
 `
 
 type Item = { key: string; name: string; changed: boolean }

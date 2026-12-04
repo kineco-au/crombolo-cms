@@ -80,8 +80,6 @@ function aggregateFor(
     })),
     compositions: [],
     allowedContentTypes: [],
-    allowedComponentKeys: [],
-    defaultComponentKey: null,
     parentKey,
     formKey,
   }

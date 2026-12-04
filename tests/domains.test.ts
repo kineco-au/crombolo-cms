@@ -9,7 +9,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ComponentRepository, DomainRepository } from '@crombolo/data'
+import { DomainRepository } from '@crombolo/data'
 import {
   DOMAINS_BACKUP_FILE,
   DOMAINS_FILE,
@@ -35,8 +35,6 @@ alias = "page"
 name = "Page"
 allow-at-root = true
 allow-children = ["page"]
-components = ["page"]
-default-component = "page"
 
 [[property]]
 key = "2b6c2d1e-9b48-4a7f-8d53-4f2f0f5c2a02"
@@ -129,10 +127,10 @@ describe(`applying the domains file (${dialectUnderTest})`, () => {
     const root = mkdtempSync(join(process.cwd(), 'output', 'domains-'))
     dirs.push(root)
     mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-    mkdirSync(join(root, 'components'), { recursive: true })
+    mkdirSync(join(root, 'components', 'pages'), { recursive: true })
     writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
     writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), TYPE)
-    writeFileSync(join(root, 'components', 'page.tsx'), VIEW)
+    writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
     if (domains !== undefined) writeFileSync(join(root, DOMAINS_FILE), domains)
     const h = await signedInServer({
       config: {
@@ -143,11 +141,9 @@ describe(`applying the domains file (${dialectUnderTest})`, () => {
     })
     open.push(h)
 
-    const template = (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string
     const page = async (name: string, parent?: string) => {
       const created = await h.post(`${V1}/document`, {
         documentType: { id: TYPE_KEY },
-        template: { id: template },
         parent: parent ? { id: parent } : null,
         values: [{ alias: 'title', culture: null, segment: null, value: name }],
         variants: [{ culture: null, segment: null, name }],

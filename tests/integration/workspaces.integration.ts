@@ -32,7 +32,7 @@ const SECURITY = `${API}/security/back-office`
 const WORKSPACES = `${DEFAULT_BACKOFFICE_PATH}/crombolo/api/workspaces`
 
 const TEMPLATE = `import type { PageProps } from '@crombolo/crombolo'
-import Banner from './parts/banner.tsx'
+import Banner from '../parts/banner.tsx'
 
 export default function Page({ model }: PageProps) {
   return (
@@ -250,7 +250,7 @@ beforeAll(async () => {
   await ok('init', '--name', 'Harbour', '--empty')
   await ok('types', 'new', 'content-type', 'page', '--name', 'Page', '--at-root')
   mkdirSync(join(site(), 'components', 'parts'), { recursive: true })
-  writeFileSync(join(site(), 'components', 'page.tsx'), TEMPLATE)
+  writeFileSync(join(site(), 'components', 'pages', 'page.tsx'), TEMPLATE)
   writeFileSync(join(site(), 'components', 'parts', 'banner.tsx'), BANNER)
   await ok('content', 'new', '/Home', '--type', 'page', '--set', 'title=Home', '--publish')
   await start()

@@ -22,8 +22,6 @@ alias = "homePage"
 name = "Home Page"
 allow-at-root = true
 allow-children = ["article"]
-components = ["homePage"]
-default-component = "homePage"
 
 [[property]]
 key = "7c1f0a62-0002-4a7e-8f21-5b2c9d4e6a01"
@@ -36,8 +34,6 @@ const ARTICLE = `[content-type]
 key = "7c1f0a62-0003-4a7e-8f21-5b2c9d4e6a01"
 alias = "article"
 name = "Article"
-components = ["article"]
-default-component = "article"
 
 [[property]]
 key = "7c1f0a62-0004-4a7e-8f21-5b2c9d4e6a01"

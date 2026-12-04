@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ComponentRepository, ContentTypeRepository } from '@crombolo/data'
+import { ContentTypeRepository } from '@crombolo/data'
 import { RawHtml } from '@crombolo/render'
 import { type Child, element, Fragment, jsx, renderToString } from '@crombolo/render/jsx-runtime'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
@@ -105,8 +105,6 @@ const HOME = `[content-type]
 alias = "homePage"
 name = "Home page"
 allow-at-root = true
-components = ["homePage"]
-default-component = "homePage"
 
 [[property]]
 alias = "heading"
@@ -140,7 +138,7 @@ describe('an async page', () => {
   async function site(components: Record<string, string>, renderTimeoutMs?: number) {
     const root = mkdtempSync(join(process.cwd(), 'output', 'async-rendering-'))
     dirs.push(root)
-    for (const dir of ['schema/content-types', 'components'])
+    for (const dir of ['schema/content-types', 'components/pages'])
       mkdirSync(join(root, dir), { recursive: true })
     writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
     writeFileSync(join(root, 'schema', 'content-types', 'home.toml'), HOME)
@@ -160,11 +158,8 @@ describe('an async page', () => {
     open.push(h)
     const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('homePage'))
       ?.key as string
-    const componentKey = (await new ComponentRepository(h.server.db).byAlias('homePage'))
-      ?.key as string
     const created = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },
-      template: { id: componentKey },
       parent: null,
       values: [{ alias: 'heading', culture: null, segment: null, value: 'Hello' }],
       variants: [{ culture: null, segment: null, name: 'Home' }],
@@ -178,7 +173,7 @@ describe('an async page', () => {
 
   test('an async template and an async layout render the page', async () => {
     const h = await site({
-      'homePage.tsx': `export const layout = 'layout'
+      'pages/homePage.tsx': `export const layout = 'layout'
 const later = (value) => new Promise((resolve) => setTimeout(() => resolve(value), 5))
 async function Aside() {
   return <aside>{await later('aside')}</aside>
@@ -203,10 +198,12 @@ export default async function Home({ model }) {
   })
 
   test('a page past the time limit fails as a template error naming it, and its signal aborts', async () => {
-    const h = await site({ 'homePage.tsx': HANGS }, 100)
+    const h = await site({ 'pages/homePage.tsx': HANGS }, 100)
     const response = await h.server.fetch(new Request(`${ORIGIN}/`))
     expect(response.status).toBe(500)
-    expect(await response.text()).toContain('Rendering &#39;homePage&#39; took longer than 100ms.')
+    expect(await response.text()).toContain(
+      'Rendering &#39;pages/homePage&#39; took longer than 100ms.',
+    )
     expect((globalThis as { __renderAborted?: string }).__renderAborted).toContain(
       'took longer than 100ms',
     )
@@ -214,7 +211,7 @@ export default async function Home({ model }) {
 
   test('a finished render lets go of its signal, so nothing listening keeps the page alive', async () => {
     const h = await site({
-      'homePage.tsx': `export default function Home({ signal }) {
+      'pages/homePage.tsx': `export default function Home({ signal }) {
   globalThis.__renderSignal = signal
   signal.addEventListener('abort', () => {})
   return <p>done</p>
@@ -229,7 +226,7 @@ export default async function Home({ model }) {
   })
 
   test('a visitor who leaves stops the render, and it is not reported as a template error', async () => {
-    const h = await site({ 'homePage.tsx': HANGS }, 0)
+    const h = await site({ 'pages/homePage.tsx': HANGS }, 0)
     const state = globalThis as { __renderStarted?: boolean }
     state.__renderStarted = false
     const visitor = new AbortController()
@@ -271,7 +268,7 @@ describe('the events page in docs/adding-a-page.md', () => {
   async function eventsSite(feedUrl: string) {
     const root = mkdtempSync(join(process.cwd(), 'output', 'adding-a-page-'))
     dirs.push(root)
-    for (const dir of ['schema/content-types', 'components/shared'])
+    for (const dir of ['schema/content-types', 'components/pages', 'components/shared'])
       mkdirSync(join(root, dir), { recursive: true })
     writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
     writeFileSync(
@@ -280,8 +277,6 @@ describe('the events page in docs/adding-a-page.md', () => {
 alias = "eventsPage"
 name = "Events Page"
 allow-at-root = true
-components = ["eventsPage"]
-default-component = "eventsPage"
 
 [[tab]]
 name = "Content"
@@ -304,7 +299,10 @@ type = "textstring"
 mandatory = true
 `,
     )
-    writeFileSync(join(root, 'components', 'eventsPage.tsx'), guideComponent('eventsPage.tsx'))
+    writeFileSync(
+      join(root, 'components', 'pages', 'eventsPage.tsx'),
+      guideComponent('pages/eventsPage.tsx'),
+    )
     writeFileSync(
       join(root, 'components', 'shared', 'layout.tsx'),
       guideComponent('shared/layout.tsx'),
@@ -322,11 +320,8 @@ mandatory = true
     open.push(h)
     const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('eventsPage'))
       ?.key as string
-    const componentKey = (await new ComponentRepository(h.server.db).byAlias('eventsPage'))
-      ?.key as string
     const created = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },
-      template: { id: componentKey },
       parent: null,
       values: [
         { alias: 'title', culture: null, segment: null, value: 'Events' },

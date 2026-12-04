@@ -66,8 +66,6 @@ const PAGE = `[content-type]
 alias = "page"
 name = "Page"
 allow-at-root = true
-components = ["page"]
-default-component = "page"
 `
 
 /** A site's folders, with one page type. */
@@ -230,7 +228,6 @@ describe(`pull, change, push (${dialectUnderTest})`, () => {
     await docs.update({
       key: home,
       contentTypeKey: doc?.contentTypeKey as string,
-      componentKey: doc?.componentKey ?? null,
       parentKey: null,
       values: [],
       variants: [{ culture: null, segment: null, name: 'Home, changed locally' }],

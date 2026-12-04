@@ -9,7 +9,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { normaliseUuid } from '@crombolo/core'
-import { ComponentRepository, ContentTypeRepository, PublicAccessRepository } from '@crombolo/data'
+import { ContentTypeRepository, PublicAccessRepository } from '@crombolo/data'
 import { createSharedCheck } from '../packages/server/src/shared-check.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
@@ -43,16 +43,22 @@ async function site() {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'shared-check-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components/parts', 'css', 'scripts'])
+  for (const dir of [
+    'schema/content-types',
+    'components/pages',
+    'components/parts',
+    'css',
+    'scripts',
+  ])
     mkdirSync(join(root, dir), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   writeFileSync(
     join(root, 'schema', 'content-types', 'page.toml'),
-    '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\nallow-children = ["page"]\ncomponents = ["page"]\ndefault-component = "page"\n',
+    '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\nallow-children = ["page"]\n',
   )
   writeFileSync(
-    join(root, 'components', 'page.tsx'),
-    "import Heading from './parts/heading.tsx'\nexport default () => <main><Heading /></main>\n",
+    join(root, 'components', 'pages', 'page.tsx'),
+    "import Heading from '../parts/heading.tsx'\nexport default () => <main><Heading /></main>\n",
   )
   writeFileSync(
     join(root, 'components', 'parts', 'heading.tsx'),
@@ -65,10 +71,10 @@ async function site() {
   )
   writeFileSync(
     join(root, 'schema', 'content-types', 'members.toml'),
-    '[content-type]\nalias = "members"\nname = "Members"\nallow-at-root = true\ncomponents = ["members"]\ndefault-component = "members"\n',
+    '[content-type]\nalias = "members"\nname = "Members"\nallow-at-root = true\n',
   )
   writeFileSync(
-    join(root, 'components', 'members.tsx'),
+    join(root, 'components', 'pages', 'members.tsx'),
     'export default ({ member }) => <main>{member.roles.join()}</main>\n',
   )
   writeFileSync(join(root, 'css', 'site.css'), 'body { color: black; }\n')
@@ -97,11 +103,9 @@ async function site() {
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
   const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
   const page = async (name: string, parent: string | null) => {
     const created = await send('POST', `${V1}/document`, {
       documentType: { id: typeKey },
-      template: { id: componentKey },
       parent: parent ? { id: parent } : null,
       values: [],
       variants: [{ culture: null, segment: null, name }],
@@ -168,13 +172,11 @@ async function site() {
     const response = await send('POST', `${CHANGES}/check`, body)
     return { status: response.status, body: (await response.json()) as Checked }
   }
-  /** A page of a type, published, with its template or none (story 418). */
-  const made = async (alias: string, name: string, template: boolean) => {
+  /** A page of a type, published (story 418). */
+  const made = async (alias: string, name: string) => {
     const type = (await new ContentTypeRepository(db).byAlias(alias))?.key as string
-    const component = template ? (await new ComponentRepository(db).byAlias(alias))?.key : undefined
     const created = await send('POST', `${V1}/document`, {
       documentType: { id: type },
-      ...(component ? { template: { id: component } } : {}),
       parent: null,
       values: [],
       variants: [{ culture: null, segment: null, name }],
@@ -196,8 +198,8 @@ describe(`Shared checked since a change (${dialectUnderTest})`, () => {
     const from = await base()
     const first = await merged('Titles', (workspace) =>
       saveView(
-        '/page.tsx',
-        "import Heading from './parts/heading.tsx'\nexport default ({ model }) => <main><Heading text={model.name} /></main>\n",
+        '/pages/page.tsx',
+        "import Heading from '../parts/heading.tsx'\nexport default ({ model }) => <main><Heading text={model.name} /></main>\n",
         workspace,
       ),
     )
@@ -286,8 +288,8 @@ describe(`Shared checked since a change (${dialectUnderTest})`, () => {
 
   test('a page with nothing to render is not checked, and a members-only page renders as a member (story 418)', async () => {
     const { h, db, home, check, made } = await site()
-    const headless = await made('headless', 'Headless', false)
-    const members = await made('members', 'Staff only', true)
+    const headless = await made('headless', 'Headless')
+    const members = await made('members', 'Staff only')
     await new PublicAccessRepository(db).save({
       nodeKey: members,
       loginNodeKey: home,
@@ -309,31 +311,20 @@ describe(`Shared checked since a change (${dialectUnderTest})`, () => {
     void headless
   })
 
-  test('a page of a type with templates and none chosen fails, saying so (story 418)', async () => {
-    const { check, made } = await site()
-    await made('page', 'Bare', false)
-    const whole = await check({ all: true })
-    expect(whole.body.ok).toBe(false)
-    expect(whole.body.failures).toContainEqual(
-      expect.objectContaining({ kind: 'page', says: 'It has no template chosen.' }),
-    )
-    expect(JSON.stringify(whole.body)).not.toContain('It answered')
-  })
-
   test("a workspace's check renders a page as the workspace's rule has it (story 464)", async () => {
     const { send, made, saveView } = await site()
     for (const name of ['Staff', 'Gold'])
       expect((await send('POST', `${V1}/member-group`, { name })).status).toBe(201)
-    const signIn = await made('page', 'Sign in', false)
+    const signIn = await made('page', 'Sign in')
     const rule = (groups: string[]) => ({
       memberUserNames: [],
       memberGroupNames: groups,
       loginDocument: { id: signIn },
       errorDocument: { id: signIn },
     })
-    const access = `${V1}/document/${await made('members', 'Staff only', true)}/public-access`
+    const access = `${V1}/document/${await made('members', 'Staff only')}/public-access`
     expect((await send('POST', access, rule(['Staff']))).status).toBe(201)
-    const unruled = `${V1}/document/${await made('members', 'Open', true)}/public-access`
+    const unruled = `${V1}/document/${await made('members', 'Open')}/public-access`
     /** Who the page was rendered for, as its view, set to say so, fails with it. */
     const renderedAs = async (
       change: (workspace: string) => Promise<unknown>,
@@ -343,7 +334,7 @@ describe(`Shared checked since a change (${dialectUnderTest})`, () => {
       const { key } = (await opened.json()) as { key: string }
       await change(key)
       await saveView(
-        '/members.tsx',
+        '/pages/members.tsx',
         "export default ({ member }) => { throw new Error('for ' + (member ? member.roles.join() : 'nobody')) }\n",
         key,
       )
@@ -374,7 +365,7 @@ describe(`Shared checked since a change (${dialectUnderTest})`, () => {
 
   test('a workspace’s check passes a renamed page with no template, and notes no error (story 418)', async () => {
     const { h, send, rename, made } = await site()
-    const headless = await made('headless', 'Headless', false)
+    const headless = await made('headless', 'Headless')
     const opened = await send('POST', WORKSPACES, { name: 'Spring' })
     const { key } = (await opened.json()) as { key: string }
     await rename(headless, 'Renamed', key)

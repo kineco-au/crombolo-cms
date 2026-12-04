@@ -12,7 +12,6 @@ import {
   type PropertyTypeModel,
 } from '@crombolo/core'
 import {
-  ComponentRepository,
   ContentTypeRepository,
   DataTypeRepository,
   type Db,
@@ -52,7 +51,6 @@ import {
 export interface ExportContext {
   dataTypeAlias(key: string): string | undefined
   contentTypeAlias(key: string): string | undefined
-  componentAlias(key: string): string | undefined
 }
 
 function toSchemaProperty(p: PropertyTypeModel, ctx: ExportContext): SchemaProperty {
@@ -108,9 +106,6 @@ export function toSchemaContentType(
       .sort(byOrder)
       .map((c) => ctx.contentTypeAlias(c.contentTypeKey))
       .filter((alias): alias is string => alias !== undefined),
-    components: aggregate.allowedComponentKeys
-      .map((key) => ctx.componentAlias(key))
-      .filter((alias): alias is string => alias !== undefined),
     cleanup: { prevent: aggregate.cleanup.preventCleanup },
     properties: under(null),
     tabs: [],
@@ -119,10 +114,6 @@ export function toSchemaContentType(
   if (aggregate.siteSearch === false) type.siteSearch = false
   if (aggregate.seo && Object.keys(aggregate.seo).length > 0) type.seo = { ...aggregate.seo }
   if (aggregate.siteSettings) type.siteSettings = true
-  if (aggregate.defaultComponentKey) {
-    const alias = ctx.componentAlias(aggregate.defaultComponentKey)
-    if (alias) type.defaultComponent = alias
-  }
   if (aggregate.collectionKey) {
     const alias = ctx.dataTypeAlias(aggregate.collectionKey)
     if (alias) type.collection = alias
@@ -230,7 +221,6 @@ export async function exportSchemaSet(
   const environments = await readEnvironments(db)
   const types = new ContentTypeRepository(db, scope)
   const dataTypes = new DataTypeRepository(db, scope)
-  const templates = new ComponentRepository(db)
 
   const mediaTypeRepo = new ContentTypeRepository(db, { kind: 'media', ...scope })
   const liveTypes = async (repo: ContentTypeRepository) => {
@@ -295,9 +285,6 @@ export async function exportSchemaSet(
       exportedDataTypes.push(toSchemaDataType(model, alias, typeAliasOf))
   }
 
-  const templateAliasByKey = new Map<string, string>()
-  const templatePage = await templates.list(0, 10_000)
-  for (const template of templatePage.items) templateAliasByKey.set(template.key, template.alias)
   const contentTypeAliasByKey = new Map(
     [...aggregates, ...mediaAggregates, ...memberAggregates].map((a) => [a.key, a.alias]),
   )
@@ -323,7 +310,6 @@ export async function exportSchemaSet(
   const ctx: ExportContext = {
     dataTypeAlias: (key) => dataTypeAliasByKey.get(key.toLowerCase()),
     contentTypeAlias: (key) => contentTypeAliasByKey.get(key.toLowerCase()),
-    componentAlias: (key) => templateAliasByKey.get(key.toLowerCase()),
   }
   const languages: SchemaLanguage[] = (await new LanguageRepository(db).all()).map((l) => {
     const language: SchemaLanguage = {
@@ -354,10 +340,7 @@ export async function exportSchemaSet(
   const mediaTypes: SchemaContentType[] = []
   for (const a of mediaAggregates) {
     // Media types carry neither templates nor a cleanup policy.
-    const type = toSchemaContentType(
-      { ...a, allowedComponentKeys: [], defaultComponentKey: null },
-      ctx,
-    )
+    const type = toSchemaContentType(a, ctx)
     type.cleanup = { prevent: false }
     const folder = await folderOf(mediaTypeFolders, a.key)
     if (folder) type.folder = folder
@@ -377,10 +360,7 @@ export async function exportSchemaSet(
   const memberTypes: SchemaContentType[] = []
   for (const a of memberAggregates) {
     // Member types carry neither templates, a cleanup policy, nor children.
-    const type = toSchemaContentType(
-      { ...a, allowedComponentKeys: [], defaultComponentKey: null, allowedContentTypes: [] },
-      ctx,
-    )
+    const type = toSchemaContentType({ ...a, allowedContentTypes: [] }, ctx)
     type.cleanup = { prevent: false }
     const folder = await folderOf(memberTypeFolders, a.key)
     if (folder) type.folder = folder

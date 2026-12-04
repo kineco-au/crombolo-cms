@@ -56,7 +56,6 @@ import type { CoreTables } from '../tables.gen.ts'
 import { recordFiles } from './media-access.ts'
 import { NodeRepository, type NodeRow } from './nodes.ts'
 import { type PageAccess, PublicAccessRepository, storedAccess } from './public-access.ts'
-import { templateNodeId } from './templates.ts'
 import { WorkspaceRepository } from './workspaces.ts'
 
 export type EventKind = 'save' | 'publish' | 'rollback' | 'migrate'
@@ -130,7 +129,8 @@ interface ValueRow {
 export interface SaveDocumentInput {
   key: string
   contentTypeKey: string
-  componentKey: string | null
+  /** Taken and not kept (story 498): a page is drawn by its type's template. */
+  componentKey?: string | null
   parentKey: string | null
   values: DocumentValue[]
   variants: Array<{ culture: string | null; segment: string | null; name: string }>
@@ -151,7 +151,6 @@ export interface PublishedNodeRow {
   sortOrder: number
   name: string
   contentTypeAlias: string
-  componentAlias: string | null
   createDate: Date
   updateDate: Date
   cultures: string[]
@@ -900,7 +899,6 @@ export class DocumentRepository {
       contentTypeCollectionKey: row.content_type_collection
         ? normaliseUuid(String(row.content_type_collection))
         : null,
-      componentKey: head.template_key ? normaliseUuid(String(head.template_key)) : null,
       parentKey: parent && parent.id !== SystemNodes.Root ? parent.key : null,
       sortOrder: node.sortOrder,
       isTrashed: node.trashed,
@@ -1247,8 +1245,7 @@ export class DocumentRepository {
       const found = await this.#db.q
         .selectFrom('content_version as cv')
         .innerJoin('document_version as dv', 'dv.id', 'cv.id')
-        .leftJoin('node as tn', 'tn.id', 'dv.template_id')
-        .select(['cv.text', 'tn.unique_id as template_key'])
+        .select(['cv.text'])
         .where('cv.id', '=', eventId)
         .execute()
       const cultureNames = await this.#db.q
@@ -1258,7 +1255,7 @@ export class DocumentRepository {
         .execute()
       return {
         name: String(found[0]?.text ?? ''),
-        template: found[0]?.template_key ? normaliseUuid(String(found[0].template_key)) : null,
+        template: null,
         cultures: new Map(
           cultureNames.map((c) => [isoById.get(Number(c.language_id)) ?? '', String(c.name ?? '')]),
         ),
@@ -1824,7 +1821,6 @@ export class DocumentRepository {
       .innerJoin('document_version as dv', (join) =>
         join.onRef('dv.id', '=', 'cv.id').on('dv.published', '=', t),
       )
-      .leftJoin('template as tpl', 'tpl.node_id', 'dv.template_id')
       .select([
         'n.id',
         'n.unique_id',
@@ -1838,7 +1834,6 @@ export class DocumentRepository {
         'cv.version_date',
         'ct.alias as content_type_alias',
         'c.content_type_id',
-        'tpl.alias as template_alias',
       ])
       .where('d.published', '=', t)
       .where('n.trashed', '=', f)
@@ -1889,7 +1884,6 @@ export class DocumentRepository {
         sortOrder: Number(row.sort_order),
         name: String(row.name ?? ''),
         contentTypeAlias: String(row.content_type_alias),
-        componentAlias: (row.template_alias as string | null) ?? null,
         createDate: DbDate.fromDb(row.create_date) ?? new Date(),
         updateDate: DbDate.fromDb(row.version_date) ?? new Date(),
         cultures: cultures.map((c) => c.isoCode),
@@ -1947,8 +1941,7 @@ export class DocumentRepository {
       await this.#db.q
         .selectFrom('content_version as cv')
         .innerJoin('document_version as dv', 'dv.id', 'cv.id')
-        .leftJoin('template as tpl', 'tpl.node_id', 'dv.template_id')
-        .select(['cv.text', 'cv.version_date', 'cv.workspace_id', 'tpl.alias as template_alias'])
+        .select(['cv.text', 'cv.version_date', 'cv.workspace_id'])
         .where('cv.id', '=', eventId)
         .execute()
     )[0]
@@ -1982,7 +1975,6 @@ export class DocumentRepository {
       sortOrder: node.sortOrder,
       name: String(event.text ?? node.text ?? ''),
       contentTypeAlias: String(typeRows[0]?.alias ?? ''),
-      componentAlias: (event.template_alias as string | null) ?? null,
       createDate: node.createDate ?? new Date(),
       updateDate: DbDate.fromDb(event.version_date) ?? new Date(),
       cultures: live.map((c) => String(c.iso_code)),
@@ -2145,7 +2137,6 @@ export class DocumentRepository {
         join.onRef('head.node_id', '=', 'n.id').on('head.current', '=', t),
       )
       .innerJoin('document_version as hv', 'hv.id', 'head.id')
-      .leftJoin('template as tpl', 'tpl.node_id', 'hv.template_id')
       .select([
         'n.id',
         'n.unique_id',
@@ -2159,7 +2150,6 @@ export class DocumentRepository {
         'head.version_date',
         'ct.alias as content_type_alias',
         'c.content_type_id',
-        'tpl.alias as template_alias',
       ])
       .where('n.node_object_type', '=', this.objectType)
       .where('n.trashed', '=', this.#db.dialect.boolValue(false) as boolean)
@@ -2207,7 +2197,6 @@ export class DocumentRepository {
         sortOrder: Number(row.sort_order),
         name: String(row.draft_name ?? row.text ?? ''),
         contentTypeAlias: String(row.content_type_alias),
-        componentAlias: (row.template_alias as string | null) ?? null,
         createDate: DbDate.fromDb(row.create_date) ?? new Date(),
         updateDate: DbDate.fromDb(row.version_date) ?? DbDate.fromDb(row.create_date) ?? new Date(),
         cultures: cultures.map((c) => c.isoCode),
@@ -2278,9 +2267,7 @@ export class DocumentRepository {
           })
           .execute()
 
-        const templateId = input.componentKey
-          ? ((await templateNodeId(tx, input.componentKey)) ?? null)
-          : null
+        const templateId = null
         if (workspace !== undefined) {
           const f = tx.dialect.boolValue(false) as boolean
           await tx.q
@@ -2519,9 +2506,7 @@ export class DocumentRepository {
       if (!contentTypeNodeId) return undefined
 
       const name = input.variants[0]?.name ?? node.text ?? ''
-      const templateId = input.componentKey
-        ? ((await templateNodeId(tx, input.componentKey)) ?? null)
-        : null
+      const templateId = null
       if (repo.#workspace !== undefined) {
         // Shared's node, its tree name and its files are untouched until a merge.
         await repo.#touch(node)
@@ -2855,31 +2840,6 @@ export class DocumentRepository {
     if (actual !== expected) throw new StaleRevisionError(expected, actual)
   }
 
-  /**
-   * The template a rollback to a version gives its page: that version's, unless it has been
-   * retired since (story 474), when the page keeps the one it has.
-   */
-  async #rollbackTemplate(nodeId: number, versionId: number): Promise<number | null> {
-    const then = await this.#db.q
-      .selectFrom('document_version as dv')
-      .leftJoin('node as t', 't.id', 'dv.template_id')
-      .select(['dv.template_id', 't.trashed'])
-      .where('dv.id', '=', versionId)
-      .executeTakeFirst()
-    if (!then?.template_id) return null
-    if (!fromDbBool(then.trashed)) return Number(then.template_id)
-    const now = await this.#db.q
-      .selectFrom('document_version as dv')
-      .innerJoin('content_version as cv', 'cv.id', 'dv.id')
-      .select('dv.template_id')
-      .where('cv.node_id', '=', nodeId)
-      .where('cv.workspace_id', 'is', null)
-      .orderBy('cv.id', 'desc')
-      .limit(1)
-      .executeTakeFirst()
-    return now?.template_id ? Number(now.template_id) : null
-  }
-
   async #rollback(
     versionId: string,
     expectedRevision?: string,
@@ -2902,14 +2862,7 @@ export class DocumentRepository {
       if (!contentTypeNodeId) return undefined
 
       const name = String(target.text ?? node.text ?? '')
-      const eventId = await repo.#insertEvent(
-        node.id,
-        'rollback',
-        name,
-        undefined,
-        await repo.#rollbackTemplate(node.id, targetId),
-        false,
-      )
+      const eventId = await repo.#insertEvent(node.id, 'rollback', name, undefined, null, false)
 
       const snapshot = await repo.#valueRowsAsOf(node.id, { eventId: targetId })
       const current = await repo.#currentValueRows(node.id)
@@ -3155,7 +3108,6 @@ export class DocumentRepository {
       const created = await this.create({
         key: crypto.randomUUID(),
         contentTypeKey: from.contentTypeKey,
-        componentKey: from.componentKey,
         parentKey,
         values: from.values,
         variants,
@@ -3824,7 +3776,6 @@ export class DocumentRepository {
       contentTypeCollectionKey: row.content_type_collection
         ? normaliseUuid(String(row.content_type_collection))
         : null,
-      componentKey: row.template_key ? normaliseUuid(String(row.template_key)) : null,
       parentKey: parent && parent.id !== SystemNodes.Root ? parent.key : null,
       sortOrder: node.sortOrder,
       isTrashed: node.trashed,

@@ -123,12 +123,11 @@ describe('the commands, on a site with page types and a block list', () => {
       'schema/content-types/highlight.toml':
         '[content-type]\nalias = "highlight"\nname = "Highlight"\nis-element = true\n\n[[property]]\nalias = "heading"\nname = "Heading"\ntype = "textstring"\n\n[[property]]\nalias = "detail"\nname = "Detail"\ntype = "textarea"\n',
       'schema/content-types/page.toml':
-        '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\nallow-children = ["page"]\ncomponents = ["page"]\ndefault-component = "page"\n\n[[property]]\nalias = "title"\nname = "Title"\ntype = "textstring"\n\n[[property]]\nalias = "body"\nname = "Body"\ntype = "richtext"\n\n[[property]]\nalias = "related"\nname = "Related"\ntype = "contentPicker"\n\n[[property]]\nalias = "featured"\nname = "Featured"\ntype = "trueFalse"\n\n[[property]]\nalias = "blocks"\nname = "Blocks"\ntype = "pageBlocks"\n',
-      'schema/content-types/note.toml':
-        '[content-type]\nalias = "note"\nname = "Note"\ncomponents = ["page"]\ndefault-component = "page"\n',
+        '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\nallow-children = ["page"]\n\n[[property]]\nalias = "title"\nname = "Title"\ntype = "textstring"\n\n[[property]]\nalias = "body"\nname = "Body"\ntype = "richtext"\n\n[[property]]\nalias = "related"\nname = "Related"\ntype = "contentPicker"\n\n[[property]]\nalias = "featured"\nname = "Featured"\ntype = "trueFalse"\n\n[[property]]\nalias = "blocks"\nname = "Blocks"\ntype = "pageBlocks"\n',
+      'schema/content-types/note.toml': '[content-type]\nalias = "note"\nname = "Note"\n',
       'schema/data-types/page-blocks.toml':
         '[data-type]\nalias = "pageBlocks"\nname = "Page blocks"\neditor = "Umbraco.BlockList"\n\n[[data-type.block]]\nelement = "highlight"\n',
-      'components/page.tsx':
+      'components/pages/page.tsx':
         "export default ({ model }) => <main><h1>{model.text('title')}</h1><p>{model.value('blocks')?.byAlias?.('sourdough')?.content.text('heading')}</p></main>\n",
     }
     for (const [path, body] of Object.entries(files)) {

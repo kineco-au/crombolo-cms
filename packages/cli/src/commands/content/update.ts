@@ -8,14 +8,13 @@ import {
   pageFlags,
   savePage,
   setsOf,
-  viewKeyOf,
   withPages,
   withValuesSet,
 } from '../../support/pages.ts'
 
-/** A page's values, name and view changed from the command line (story 253). */
+/** A page's values and name changed from the command line (story 253). */
 export default class ContentUpdate extends BaseCommand {
-  static override summary = "change a page's or a Library element's values, its name or its view"
+  static override summary = "change a page's or a Library element's values or its name"
   static override description = [
     'Saved as a draft, as the back office’s Save is: what is published stays until the page is published again, which --publish does.',
     'Values are given in the shorthand content files use. A value its property cannot take is refused with the reason, and nothing is saved.',
@@ -55,17 +54,8 @@ export default class ContentUpdate extends BaseCommand {
   async run() {
     const { args, flags } = await this.parse(ContentUpdate)
     const sets = setsOf(flags.set, flags['set-file'])
-    if (
-      sets.length === 0 &&
-      !flags.unset?.length &&
-      flags.name === undefined &&
-      flags.view === undefined &&
-      !flags.publish
-    )
-      throw new CliError(
-        'usage',
-        'Say what to change: --set, --unset, --name, --view or --publish.',
-      )
+    if (sets.length === 0 && !flags.unset?.length && flags.name === undefined && !flags.publish)
+      throw new CliError('usage', 'Say what to change: --set, --unset, --name or --publish.')
     if (await refersToLibrary(args.page)) return updateElement(this, args.page, flags)
     needSection(false)
     return withPages(async (site) => {
@@ -110,8 +100,6 @@ export default class ContentUpdate extends BaseCommand {
         {
           key: doc.key,
           contentTypeKey: doc.contentTypeKey,
-          componentKey:
-            flags.view === undefined ? doc.componentKey : await viewKeyOf(site, type, flags.view),
           parentKey: doc.parentKey,
           values,
           variants,

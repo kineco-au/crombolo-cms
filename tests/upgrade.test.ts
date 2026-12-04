@@ -96,8 +96,6 @@ key = "${K(1)}"
 alias = "article"
 name = "Article"
 allow-at-root = true
-components = ["article"]
-default-component = "article"
 
 [[property]]
 key = "${K(2)}"

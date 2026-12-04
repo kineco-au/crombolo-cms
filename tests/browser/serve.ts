@@ -91,7 +91,7 @@ type = "formPicker"
 const editors = DEFAULT_DATA_TYPES.filter((d) => d.editorAlias !== 'Umbraco.ListView')
 writeFileSync(
   join(root, 'schema', 'content-types', 'every-editor.toml'),
-  `[content-type]\nalias = "everyEditor"\nname = "Every editor"\nallow-at-root = true\ncomponents = ["everyEditor"]\ndefault-component = "everyEditor"\n${editors
+  `[content-type]\nalias = "everyEditor"\nname = "Every editor"\nallow-at-root = true\n${editors
     .map((d) => `\n[[property]]\nalias = "${d.alias}"\nname = "${d.name}"\ntype = "${d.alias}"\n`)
     .join('')}`,
 )
@@ -111,8 +111,6 @@ writeFileSync(
 alias = "variantPage"
 name = "Variant page"
 allow-at-root = true
-components = ["variantPage"]
-default-component = "variantPage"
 varies-by-culture = true
 
 [[property]]
@@ -607,8 +605,6 @@ alias = "shopRoot"
 name = "Shop root"
 compositions = ["homePage"]
 allow-children = ["contentPage"]
-components = ["contentPage"]
-default-component = "contentPage"
 `,
 )
 const shopPackage = join(shopRoot, 'package-test-shop')

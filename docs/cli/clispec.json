@@ -1229,7 +1229,7 @@
     },
     {
       "name": "components check",
-      "description": "compile every component, and report one a type declares with no file",
+      "description": "compile every component, and report a template that draws no page type",
       "effects": "read_only",
       "cardinality": "single",
       "output_fields": [
@@ -3153,11 +3153,6 @@
           "description": "the language the values and name are in, for a page that varies by language"
         },
         {
-          "name": "--view",
-          "type": "string",
-          "description": "the view it is shown with"
-        },
-        {
           "name": "--publish",
           "type": "boolean",
           "description": "publish it too, as `content publish` would"
@@ -3547,7 +3542,7 @@
     },
     {
       "name": "content update",
-      "description": "change a page's or a Library element's values, its name or its view",
+      "description": "change a page's or a Library element's values or its name",
       "effects": "idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -3589,11 +3584,6 @@
           "name": "--culture",
           "type": "string",
           "description": "the language the values and name are in, for a page that varies by language"
-        },
-        {
-          "name": "--view",
-          "type": "string",
-          "description": "the view it is shown with"
         },
         {
           "name": "--publish",
@@ -15238,21 +15228,6 @@
           "name": "--decompose",
           "type": "string[]",
           "description": "types: stop composing it of this type"
-        },
-        {
-          "name": "--view",
-          "type": "string[]",
-          "description": "types: add a view it may be shown with"
-        },
-        {
-          "name": "--remove-view",
-          "type": "string[]",
-          "description": "types: take a view away"
-        },
-        {
-          "name": "--default-view",
-          "type": "string",
-          "description": "types: the view it is shown with unless another is chosen"
         },
         {
           "name": "--set",

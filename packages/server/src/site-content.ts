@@ -230,7 +230,6 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
       const result = await documents.create(actor, {
         key,
         contentTypeKey: type.key,
-        componentKey: type.defaultComponentKey,
         parentKey: input.parent,
         values: converted.values,
         variants: [
@@ -278,7 +277,6 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
         {
           key: existing.key,
           contentTypeKey: existing.contentTypeKey,
-          componentKey: existing.componentKey,
           parentKey: existing.parentKey,
           values: converted.values,
           variants,

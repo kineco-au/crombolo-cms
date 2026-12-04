@@ -169,6 +169,7 @@ export async function exportSite(
     {
       db,
       componentFiles: createTemplateFileStore(config.componentsDir),
+      componentsDir: config.componentsDir,
       components: createComponentsPort(config.componentsDir),
       stylesheets: createFileSystemPort(config.stylesheetsDir, { extension: '.css' }),
       scripts: createFileSystemPort(config.scriptsDir, { extension: '.js' }),

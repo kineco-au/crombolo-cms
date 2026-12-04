@@ -160,7 +160,7 @@ describe('the commands, on a site with a page in French and a user', () => {
       'schema/languages.toml':
         '[[language]]\niso = "en-US"\nname = "English"\ndefault = true\n\n[[language]]\niso = "fr-FR"\nname = "French"\n\n[[language]]\niso = "de-DE"\nname = "German"\n',
       'schema/content-types/page.toml':
-        '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\nvaries-by-culture = true\ncomponents = ["page"]\ndefault-component = "page"\n\n[[property]]\nalias = "title"\nname = "Title"\ntype = "textstring"\nvaries-by-culture = true\n',
+        '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\nvaries-by-culture = true\n\n[[property]]\nalias = "title"\nname = "Title"\ntype = "textstring"\nvaries-by-culture = true\n',
       'schema/user-groups/editors.toml':
         '[user-group]\nalias = "editors"\nname = "Editors"\nsections = ["content"]\npermissions = ["Umb.Document.Read"]\nlanguages = "all"\n',
       'schema/user-groups/reviewers.toml':

@@ -13,12 +13,7 @@ import {
   formTypesWith,
   settingsProblems,
 } from '@crombolo/core'
-import {
-  ComponentRepository,
-  ContentTypeRepository,
-  FormEntryRepository,
-  FormWorkflowRepository,
-} from '@crombolo/data'
+import { ContentTypeRepository, FormEntryRepository, FormWorkflowRepository } from '@crombolo/data'
 import { parseForm, validateForms } from '@crombolo/schema'
 import { collectFormTypes } from '@crombolo/server'
 import { siteDeclaring } from './support/bundles.ts'
@@ -207,8 +202,6 @@ const TYPE = `[content-type]
 alias = "page"
 name = "Page"
 allow-at-root = true
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "form"
@@ -239,12 +232,12 @@ function crm(statuses: number[] = [200]) {
 async function site(endpoint: string) {
   const root = siteDeclaring('forms-bundle-types', FORMS_PACKAGE)
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'schema/forms'])
+  for (const dir of ['schema/content-types', 'schema/forms', 'components/pages'])
     mkdirSync(join(root, dir), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), TYPE)
   writeFileSync(join(root, 'schema', 'forms', 'sign-up.toml'), formFile(endpoint))
-  writeFileSync(join(root, 'components', 'page.tsx'), VIEW)
+  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
   const h = await signedInServer({
     config: {
       siteDir: root,
@@ -255,10 +248,8 @@ async function site(endpoint: string) {
   })
   open.push(h)
   const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string
   const created = await h.post(`${V1}/document`, {
     documentType: { id: typeKey },
-    template: { id: componentKey },
     parent: null,
     values: [{ alias: 'form', culture: null, segment: null, value: FORM_KEY }],
     variants: [{ culture: null, segment: null, name: 'Home' }],

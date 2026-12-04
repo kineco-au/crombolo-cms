@@ -10,7 +10,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ComponentRepository, ContentTypeRepository, RedirectRepository } from '@crombolo/data'
+import { ContentTypeRepository, RedirectRepository } from '@crombolo/data'
 import { redirect } from '@crombolo/render'
 import type { CromboloConfig } from '@crombolo/server'
 import { REDIRECTS_BUNDLE_ID } from '@crombolo/simple-redirects'
@@ -40,8 +40,6 @@ alias = "page"
 name = "Page"
 allow-at-root = true
 allow-children = ["page"]
-components = ["page"]
-default-component = "page"
 `
 
 const VIEW = `export default function Page({ model }) {
@@ -66,10 +64,10 @@ async function site(config: Partial<CromboloConfig> = {}) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'simple-redirects-'))
   dirs.push(root)
   mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
+  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), TYPE_TOML)
-  writeFileSync(join(root, 'components', 'page.tsx'), VIEW)
+  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
   // The site depends on the package, and its config grants it, so it runs in a
   // process of its own (story 311); the workspace's copy resolves from the
   // repository root.
@@ -93,13 +91,11 @@ async function site(config: Partial<CromboloConfig> = {}) {
   open.push(h)
 
   const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string
 
   const page = async (name: string, parent: string | null = null) => {
     const created = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },
       parent: parent ? { id: parent } : null,
-      template: { id: componentKey },
       values: [],
       variants: [{ culture: null, segment: null, name }],
     })
@@ -115,7 +111,6 @@ async function site(config: Partial<CromboloConfig> = {}) {
 
   const rename = async (key: string, name: string) => {
     const response = await h.put(`${V1}/document/${key}/update-and-publish`, {
-      template: { id: componentKey },
       values: [],
       variants: [{ culture: null, segment: null, name }],
       culturesToPublish: [null],

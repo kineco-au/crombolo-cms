@@ -67,8 +67,6 @@ const type = (alias: string, name: string) => `[content-type]
 alias = "${alias}"
 name = "${name}"
 allow-at-root = true
-components = ["${alias}"]
-default-component = "${alias}"
 
 [[property]]
 alias = "title"

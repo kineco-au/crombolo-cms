@@ -23,8 +23,6 @@ alias = "page"
 name = "Page"
 allow-at-root = true
 allow-children = ["page"]
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "title"
@@ -218,7 +216,6 @@ describe('the published cache under load', () => {
     sortOrder: 0,
     name,
     contentTypeAlias: 'page',
-    componentAlias: 'page',
     createDate: new Date(0),
     updateDate: new Date(0),
     cultures: [],

@@ -211,7 +211,6 @@ export function createWorkspaceProcesses(options: WorkspaceProcessOptions) {
         culture: string | null,
         request: RenderRequest,
       ): Promise<RenderResult> => {
-        if (!content.componentAlias) return { status: 'noTemplate', content }
         const answer = await render(workspace, {
           key: content.key,
           culture,

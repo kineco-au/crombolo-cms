@@ -6,8 +6,6 @@ icon = "icon-document"
 allow-at-root = true
 allow-children = ["contentPage", "searchPage"]
 compositions = ["seoFields"]
-components = ["pages/contentPage"]
-default-component = "pages/contentPage"
 
 [[tab]]
 name = "Content"

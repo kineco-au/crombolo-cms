@@ -251,11 +251,15 @@ describe('the single-page Harbourstone (story 347)', () => {
   })
 
   test('draws only the login page itself: every other page is sent to the app', () => {
-    expect(
-      listComponents(join(dir, 'components'))
-        .map((c) => c.alias)
-        .sort(),
-    ).toEqual(['pages/appPage', 'pages/loginPage'])
+    const aliases = listComponents(join(dir, 'components')).map((c) => c.alias)
+    expect(aliases).toContain('appPage')
+    expect(aliases).toContain('pages/loginPage')
+    // A type's template is the file of its name, so each other type's hands on to the app's.
+    for (const alias of aliases.filter((a) => a.startsWith('pages/') && a !== 'pages/loginPage'))
+      expect([alias, readFileSync(join(dir, 'components', `${alias}.tsx`), 'utf8')]).toEqual([
+        alias,
+        expect.stringContaining("export { default } from '../appPage.tsx'"),
+      ])
   })
 
   test('keeps no key in the app, and reads with the delivery client alone', () => {

@@ -18,6 +18,7 @@ import {
   problemResponse,
   systemFieldViolation,
   type TreeItem,
+  typeTemplateKey,
 } from '@crombolo/core'
 import type { ContentTypeKind, ContentTypePort, FolderPort, SkipTake } from '../ports-content.ts'
 import type { ManagementApiRouter, RequestContext } from '../router.ts'
@@ -59,7 +60,12 @@ export function toTreeItemResponse(item: TreeItem) {
   }
 }
 
-export function toContentTypeResponse(aggregate: ContentTypeAggregate): DocumentTypeResponse {
+export function toContentTypeResponse(
+  aggregate: ContentTypeAggregate,
+  /** Whether the type has a template: the file of its name (story 498). */
+  hasTemplate = false,
+): DocumentTypeResponse {
+  const template = hasTemplate ? { id: typeTemplateKey(aggregate.key) } : null
   return {
     id: aggregate.key,
     alias: aggregate.alias,
@@ -114,8 +120,8 @@ export function toContentTypeResponse(aggregate: ContentTypeAggregate): Document
       documentType: { id: allowed.contentTypeKey },
       sortOrder: allowed.sortOrder,
     })),
-    allowedTemplates: aggregate.allowedComponentKeys.map((id) => ({ id })),
-    defaultTemplate: aggregate.defaultComponentKey ? { id: aggregate.defaultComponentKey } : null,
+    allowedTemplates: template ? [template] : [],
+    defaultTemplate: template,
   } as DocumentTypeResponse
 }
 
@@ -281,10 +287,6 @@ export function fromContentTypeRequest(
         sortOrder: Number(allowed.sortOrder ?? 0),
       }
     }),
-    allowedComponentKeys: (isElement ? [] : list(body.allowedTemplates))
-      .map((raw) => ref(raw))
-      .filter((id): id is string => id !== null),
-    defaultComponentKey: isElement ? null : ref(body.defaultTemplate),
     parentKey: ref(body.parent),
   }
 }
@@ -428,7 +430,7 @@ export function registerContentTypeHandlers(
   }
   const toResponse = (a: ContentTypeAggregate) =>
     kind === 'document'
-      ? toContentTypeResponse(a)
+      ? toContentTypeResponse(a, !a.isElement && port.hasTemplate?.(a.alias) === true)
       : kind === 'media'
         ? toMediaTypeResponse(a)
         : toMemberTypeResponse(a)

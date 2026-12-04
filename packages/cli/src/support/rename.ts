@@ -26,7 +26,12 @@ import {
   writeForm,
   writeWorkflow,
 } from '@crombolo/schema'
-import { type CromboloConfig, writeWebhookFile } from '@crombolo/server'
+import {
+  type CromboloConfig,
+  TemplateRenameClash,
+  templateRenameEdits,
+  writeWebhookFile,
+} from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { type Rename, type SiteReference, siteReferences } from './rename-references.ts'
@@ -68,6 +73,14 @@ function changedDefinitions(
     for (const [was, now] of pairs(before[list], after[list])) {
       const type = now as SchemaContentType
       const from = (was as SchemaContentType).alias
+      // Story 498: a renamed type's template is renamed with it.
+      if (kind === 'document')
+        try {
+          edits.push(...templateRenameEdits(config.componentsDir, type, from, type.alias))
+        } catch (error) {
+          if (!(error instanceof TemplateRenameClash)) throw error
+          throw new CliError('refused', `Nothing was changed: ${error.message}.`)
+        }
       const kept = files.get(typeFileKey(kind, from))
       if (isDefinitionFile(kept)) {
         written.push({

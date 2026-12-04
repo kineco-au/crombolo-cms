@@ -8,7 +8,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ComponentRepository, ContentTypeRepository } from '@crombolo/data'
+import { ContentTypeRepository } from '@crombolo/data'
 import {
   activeSpan,
   describeTelemetry,
@@ -109,7 +109,7 @@ afterEach(async () => {
 async function site(telemetry: Record<string, string> | undefined) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'telemetry-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components'])
+  for (const dir of ['schema/content-types', 'components/pages'])
     mkdirSync(join(root, dir), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   writeFileSync(
@@ -118,16 +118,22 @@ async function site(telemetry: Record<string, string> | undefined) {
 alias = "page"
 name = "Page"
 allow-at-root = true
-components = ["page", "broken"]
-default-component = "page"
 `,
   )
   writeFileSync(
-    join(root, 'components', 'page.tsx'),
+    join(root, 'schema', 'content-types', 'broken.toml'),
+    `[content-type]
+alias = "broken"
+name = "Broken"
+allow-at-root = true
+`,
+  )
+  writeFileSync(
+    join(root, 'components', 'pages', 'page.tsx'),
     'export default ({ model }) => <main>{model.name}</main>\n',
   )
   writeFileSync(
-    join(root, 'components', 'broken.tsx'),
+    join(root, 'components', 'pages', 'broken.tsx'),
     "export default () => { throw new Error('a@b.example is not here') }\n",
   )
   // JSON, so the stub can read what arrives; a site's default is protobuf.
@@ -144,7 +150,6 @@ default-component = "page"
   open.push(h)
   const created = await h.post(`${V1}/document`, {
     documentType: { id: (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key },
-    template: { id: (await new ComponentRepository(h.server.db).byAlias('page'))?.key },
     parent: null,
     values: [],
     variants: [{ culture: null, segment: null, name: 'Home' }],
@@ -152,8 +157,7 @@ default-component = "page"
   const key = created.headers.get('umb-generated-resource') as string
   expect((await h.put(`${V1}/document/${key}/publish`, { publishSchedules: [] })).status).toBe(200)
   const broken = await h.post(`${V1}/document`, {
-    documentType: { id: (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key },
-    template: { id: (await new ComponentRepository(h.server.db).byAlias('broken'))?.key },
+    documentType: { id: (await new ContentTypeRepository(h.server.db).byAlias('broken'))?.key },
     parent: null,
     values: [],
     variants: [{ culture: null, segment: null, name: 'Broken' }],
@@ -229,7 +233,7 @@ describe(`telemetry (${dialectUnderTest})`, () => {
     expect(attributeOf(request, 'crombolo.content.type')).toEqual({ stringValue: 'page' })
     const render = spans.find((s) => s.name === 'render' && s.traceId === request.traceId) as Span
     expect(render?.parentSpanId).toBe(request.spanId)
-    expect(attributeOf(render, 'crombolo.template')).toEqual({ stringValue: 'page' })
+    expect(attributeOf(render, 'crombolo.template')).toEqual({ stringValue: 'pages/page' })
     const statements = spans.filter(
       (s) => s.traceId === request.traceId && attributeOf(s, 'db.system.name'),
     )

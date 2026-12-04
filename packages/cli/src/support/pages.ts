@@ -16,7 +16,6 @@ import {
   validationPath,
 } from '@crombolo/core'
 import {
-  ComponentRepository,
   type Db,
   describeRefFailure,
   LanguageRepository,
@@ -252,25 +251,6 @@ export async function withValuesSet(
   return out
 }
 
-/** The view a page is shown with, by alias, or the type's own when none is named. */
-export async function viewKeyOf(
-  site: PageSite,
-  type: ContentTypeAggregate,
-  view: string | undefined,
-): Promise<string | null> {
-  if (view === undefined) return type.defaultComponentKey
-  const component = await new ComponentRepository(site.db).byAlias(view)
-  if (!component || !type.allowedComponentKeys.some((k) => normaliseUuid(k) === component.key))
-    throw new CliError(
-      'refused',
-      `Nothing was changed: "${type.alias}" is not shown with a view "${view}".`,
-      {
-        hint: `\`crombolo types show ${type.alias}\` lists its views.`,
-      },
-    )
-  return component.key
-}
-
 type Written = Awaited<ReturnType<PageSite['operations']['save']>>
 
 /** An operation's refusal as the command's failure, with each property's reasons. */
@@ -328,7 +308,6 @@ export const pageFlags = {
     summary: 'the language the values and name are in, for a page that varies by language',
     helpValue: '<iso>',
   }),
-  view: Flags.string({ summary: 'the view it is shown with', helpValue: '<view>' }),
   publish: Flags.boolean({ summary: 'publish it too, as `content publish` would' }),
   'skip-approval': Flags.boolean({
     summary: 'with --publish: publish without the approval its workflow asks for; audited',

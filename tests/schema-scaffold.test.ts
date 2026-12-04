@@ -35,8 +35,6 @@ describe('scaffolding a type', () => {
     const type = newType({ alias: 'articlePage', allowAtRoot: true, tab: 'Content' }, keys())
     expect(type.name).toBe('Article Page')
     expect(type.allowAtRoot).toBe(true)
-    expect(type.components).toEqual(['articlePage'])
-    expect(type.defaultComponent).toBe('articlePage')
     // A page with no properties cannot say anything, so it starts with one.
     expect(allProperties(type).map((p) => p.alias)).toEqual(['title'])
     expect(allProperties(type)[0]?.mandatory).toBe(true)
@@ -55,14 +53,11 @@ describe('scaffolding a type', () => {
     expect(newType({ alias: 'card', element: true, library: true }, keys()).allowInLibrary).toBe(
       true,
     )
-    expect(type.components).toEqual([])
-    expect(type.defaultComponent).toBeUndefined()
   })
 
   test('writes media and member types without the vocabulary they do not have', () => {
     for (const kind of ['media', 'member'] as const) {
       const type = newType({ alias: 'brochure', kind }, keys())
-      expect(type.components).toEqual([])
       expect(type.allowAtRoot).toBe(false)
       // Nothing is assumed about what belongs on one.
       expect(allProperties(type)).toEqual([])
@@ -81,8 +76,6 @@ describe('scaffolding a type', () => {
       name: 'Article',
       allowAtRoot: true,
       isElement: false,
-      components: ['article'],
-      defaultComponent: 'article',
     })
     expect(allProperties(parsed.value as typeof type).map((p) => p.alias)).toEqual(['title'])
 

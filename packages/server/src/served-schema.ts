@@ -5,9 +5,8 @@
  * copy does not have at all is held back from making content; a page using
  * anything not yet served names the changes it needs.
  */
-import { normaliseUuid, problemDetails, problemResponse } from '@crombolo/core'
+import { normaliseUuid, problemDetails, problemResponse, typeTemplateKey } from '@crombolo/core'
 import {
-  ComponentRepository,
   ContentTypeRepository,
   type Db,
   type FileVersion,
@@ -77,9 +76,8 @@ async function build(db: Db, served: ServedChangeRepository): Promise<ServedView
   const typeKeys = new Map(
     [...(await new ContentTypeRepository(db).aliasesByKey())].map(([key, alias]) => [alias, key]),
   )
-  const componentKeys = new Map(
-    (await new ComponentRepository(db).all()).map((c) => [c.alias, c.key]),
-  )
+  // Story 498: a template is its page type's, so it answers to a key made from the type's.
+  const componentKeys = new Map([...typeKeys].map(([alias, key]) => [alias, typeTemplateKey(key)]))
 
   const hiddenTypes = new Set<string>()
   const hiddenTemplates = new Set<string>()
@@ -118,6 +116,7 @@ function identityOf(
     const element = /^is-element\s*=\s*true/m.test(text)
     return { kind: element ? 'elementType' : 'documentType', key: normaliseUuid(key), alias }
   }
+  if (!path.startsWith(`${COMPONENT_FILES}pages/`)) return undefined
   const alias = path
     .slice(COMPONENT_FILES.length)
     .replace(/\.[a-z]+$/i, '')
@@ -135,10 +134,10 @@ const ELEMENT_KEY = /"contentTypeKey"\s*:\s*"([0-9a-f-]{36})"/gi
  */
 export function neededBy(
   view: ServedView,
-  page: { contentTypeKey: string; componentKey: string | null; values: unknown },
+  page: { contentTypeKey: string; values: unknown },
 ): NeededChange[] {
   const keys = new Set([normaliseUuid(page.contentTypeKey)])
-  if (page.componentKey) keys.add(normaliseUuid(page.componentKey))
+  keys.add(typeTemplateKey(page.contentTypeKey))
   for (const m of JSON.stringify(page.values ?? []).matchAll(ELEMENT_KEY))
     keys.add(normaliseUuid(m[1] as string))
   const out = new Map<string, NeededChange>()

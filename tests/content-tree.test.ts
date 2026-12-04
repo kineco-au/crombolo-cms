@@ -48,8 +48,6 @@ alias = "page"
 name = "Page"
 allow-at-root = true
 allow-children = ["page", "post"]
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "title"
@@ -61,8 +59,6 @@ type = "textstring"
 const POST_TOML = `[content-type]
 alias = "post"
 name = "Post"
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "title"

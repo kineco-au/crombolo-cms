@@ -18,8 +18,6 @@ key = "6d1f9a70-2c55-4a7e-9f3b-1b2c3d4e5f60"
 alias = "page"
 name = "Page"
 allow-at-root = true
-components = ["page"]
-default-component = "page"
 
 [[property]]
 key = "6d1f9a70-2c55-4a7e-9f3b-1b2c3d4e5f61"

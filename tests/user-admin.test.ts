@@ -51,8 +51,6 @@ alias = "page"
 name = "Page"
 allow-at-root = true
 allow-children = ["page"]
-components = ["page"]
-default-component = "page"
 `
 
 type Declared = Parameters<typeof createUserPorts>[1]['declaredGroups']

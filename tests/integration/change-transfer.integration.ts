@@ -347,7 +347,7 @@ beforeAll(async () => {
   databases.set(first, await siteDatabase(dir, 'made'))
   await ok(first, 'init', '--name', 'Harbour', '--empty')
   await ok(first, 'types', 'new', 'content-type', 'page', '--name', 'Page', '--at-root')
-  writeFileSync(join(first, 'components', 'page.tsx'), TEMPLATE)
+  writeFileSync(join(first, 'components', 'pages', 'page.tsx'), TEMPLATE)
   await ok(first, 'content', 'new', '/Home', '--type', 'page', '--set', 'title=Home', '--publish')
   // The second copy begins as the first, its pages and their keys alike.
   cpSync(first, join(dir, 'served'), { recursive: true })

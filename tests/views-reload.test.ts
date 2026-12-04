@@ -15,7 +15,8 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ComponentRepository, ContentTypeRepository, cacheInstructionsAfter } from '@crombolo/data'
+import { typeTemplateKey } from '@crombolo/core'
+import { ContentTypeRepository, cacheInstructionsAfter } from '@crombolo/data'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 
 const open: Harness[] = []
@@ -33,8 +34,6 @@ const HOME = `[content-type]
 alias = "homePage"
 name = "Home page"
 allow-at-root = true
-components = ["homePage"]
-default-component = "homePage"
 
 [[property]]
 alias = "heading"
@@ -43,7 +42,7 @@ type = "textstring"
 `
 
 /** A template that renders through a layout, so a component-only edit is testable. */
-const TEMPLATE = `import { Layout } from './components/layout.tsx'
+const TEMPLATE = `import { Layout } from '../components/layout.tsx'
 export default function Home({ model }) {
   return <Layout><h1>{model.value('heading')}</h1></Layout>
 }
@@ -56,11 +55,11 @@ describe('a template edited under a running node', () => {
   async function site() {
     const root = mkdtempSync(join(process.cwd(), 'output', 'views-reload-'))
     dirs.push(root)
-    for (const dir of ['schema/content-types', 'components/components'])
+    for (const dir of ['schema/content-types', 'components/components', 'components/pages'])
       mkdirSync(join(root, dir), { recursive: true })
     writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
     writeFileSync(join(root, 'schema', 'content-types', 'home.toml'), HOME)
-    writeFileSync(join(root, 'components', 'homePage.tsx'), TEMPLATE)
+    writeFileSync(join(root, 'components', 'pages', 'homePage.tsx'), TEMPLATE)
     writeFileSync(join(root, 'components', 'components', 'layout.tsx'), layout('first'))
     return {
       root,
@@ -104,11 +103,8 @@ describe('a template edited under a running node', () => {
   async function publishHome(h: Harness): Promise<void> {
     const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('homePage'))
       ?.key as string
-    const componentKey = (await new ComponentRepository(h.server.db).byAlias('homePage'))
-      ?.key as string
     const created = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },
-      template: { id: componentKey },
       parent: null,
       values: [{ alias: 'heading', culture: null, segment: null, value: 'Hello' }],
       variants: [{ culture: null, segment: null, name: 'Home' }],
@@ -121,7 +117,9 @@ describe('a template edited under a running node', () => {
 
   /** Saves a template through the Management API, as the editor does. */
   async function saveTemplate(node: Harness, content: string): Promise<void> {
-    const key = (await new ComponentRepository(node.server.db).byAlias('homePage'))?.key as string
+    const key = typeTemplateKey(
+      (await new ContentTypeRepository(node.server.db).byAlias('homePage'))?.key as string,
+    )
     const saved = await node.put(`${V1}/template/${key}`, {
       name: 'Home page',
       alias: 'homePage',
@@ -138,7 +136,7 @@ describe('a template edited under a running node', () => {
 
     await saveTemplate(
       writer,
-      `import { Layout } from './components/layout.tsx'
+      `import { Layout } from '../components/layout.tsx'
 export default function Home({ model }) {
   return <Layout><h1>changed: {model.value('heading')}</h1></Layout>
 }
@@ -164,7 +162,7 @@ export default function Home({ model }) {
     // The hash it carries is the generation the write produced, so a receiver
     // knows when it has arrived.
     expect(views[0]?.payload.hash).toBe(writer.server.health().components.hash as string)
-    expect(views[0]?.payload.alias).toBe('homePage')
+    expect(views[0]?.payload.alias).toBe('pages/homePage')
   }, 10_000)
 
   test('reaches a node that had already cached the module, once it polls', async () => {
@@ -179,7 +177,7 @@ export default function Home({ model }) {
 
     await saveTemplate(
       writer,
-      `import { Layout } from './components/layout.tsx'
+      `import { Layout } from '../components/layout.tsx'
 export default function Home({ model }) {
   return <Layout><h1>second: {model.value('heading')}</h1></Layout>
 }

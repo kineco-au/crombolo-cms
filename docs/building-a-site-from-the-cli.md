@@ -93,7 +93,7 @@ bunx crombolo components new --block highlight
 bunx crombolo generate        # the model types the views are checked against
 ```
 
-`components/homePage.tsx` was then changed to render the body and blocks:
+`components/pages/homePage.tsx` was then changed to render the body and blocks:
 
 ```tsx
 import { Blocks, type PageProps } from '@crombolo/crombolo'

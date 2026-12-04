@@ -72,6 +72,7 @@ export async function createWorker(config: CromboloConfig): Promise<WorkerHandle
     db,
     config,
     cache: core.cache,
+    hasTemplate: () => true,
     isProtected: async () => true,
     draft: async () => undefined,
   })

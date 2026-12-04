@@ -9,7 +9,6 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  ComponentRepository,
   ContentTypeRepository,
   DataTypeRepository,
   DocumentRepository,
@@ -149,8 +148,6 @@ contentElementTypeKey = "${QUOTE}"
 alias = "page"
 name = "Page"
 allow-at-root = true
-components = ["page"]
-default-component = "page"
 varies-by-culture = true
 
 [[property]]
@@ -173,7 +170,7 @@ alias = "body"
 name = "Body"
 type = "body"
 `,
-  'components/page.tsx': `export default function Page({ model }) {
+  'components/pages/page.tsx': `export default function Page({ model }) {
   return (
     <main>
       <ul>{(model.value('cards') ?? []).map((c) => <li class="card">{c.content.text('title')}</li>)}</ul>
@@ -263,11 +260,9 @@ async function site(extraLanguage = false) {
       ).status,
     ).toBe(201)
   const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string
   const cultures = extraLanguage ? ['en-US', 'da-DK'] : ['en-US']
   const body = (values: unknown[], name = 'Home') => ({
     documentType: { id: typeKey },
-    template: { id: componentKey },
     parent: null,
     values,
     variants: cultures.map((culture) => ({ culture, segment: null, name: `${name} ${culture}` })),
@@ -286,7 +281,7 @@ async function site(extraLanguage = false) {
     h.put(`${V1}/document/${key}/publish`, {
       publishSchedules: cultures.map((culture) => ({ culture })),
     })
-  return { h, body, create, problem, publish, typeKey, componentKey }
+  return { h, body, create, problem, publish, typeKey }
 }
 
 describe(`the block editors refuse what Umbraco's refuse (${dialectUnderTest})`, () => {

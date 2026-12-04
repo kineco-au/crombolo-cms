@@ -11,7 +11,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { rewrite, withCookie } from '@crombolo/common'
 import { fromNextMiddleware, type Middleware, NextResponse } from '@crombolo/crombolo/middleware'
-import { ComponentRepository, ContentTypeRepository, DocumentRepository } from '@crombolo/data'
+import { ContentTypeRepository, DocumentRepository } from '@crombolo/data'
 import { redirect } from '@crombolo/render'
 import { isSitePath, matches } from '@crombolo/server'
 import { type Harness, ORIGIN, signedInServer } from './support/harness.ts'
@@ -86,8 +86,6 @@ alias = "page"
 name = "Page"
 allow-at-root = true
 allow-children = ["page"]
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "title"
@@ -239,11 +237,11 @@ const visit = (path: string, init: RequestInit = {}) =>
 beforeAll(async () => {
   root = mkdtempSync(join(process.cwd(), 'output', 'middleware-'))
   mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
+  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
   mkdirSync(join(root, 'css'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'components', 'page.tsx'), VIEW)
+  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
   writeFileSync(join(root, 'css', 'site.css'), 'body {}')
   h = await signedInServer({
     config: {
@@ -260,13 +258,11 @@ beforeAll(async () => {
   const db = h.server.db
   const docs = new DocumentRepository(db, { nodeState: h.server.schema.nodeState })
   const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
   let home: string | null = null
   for (const name of ['Home', 'About', 'Contact', 'Slow', 'Plain']) {
     const doc = await docs.create({
       key: crypto.randomUUID(),
       contentTypeKey: typeKey,
-      componentKey,
       parentKey: home,
       variants: [{ culture: null, segment: null, name }],
       values: [{ alias: 'title', culture: null, segment: null, value: name }],

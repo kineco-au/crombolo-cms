@@ -179,7 +179,7 @@ describe('the commands, on a site with a request waiting', () => {
     const files: Record<string, string> = {
       'schema/schema.toml': '[schema]\nversion = "1.0.0"\n',
       'schema/content-types/page.toml':
-        '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\ncomponents = ["page"]\ndefault-component = "page"\n\n[[property]]\nalias = "title"\nname = "Title"\ntype = "textstring"\n',
+        '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\n\n[[property]]\nalias = "title"\nname = "Title"\ntype = "textstring"\n',
       'schema/content-types/news.toml':
         '[content-type]\nalias = "news"\nname = "News"\nallow-at-root = true\n',
       'schema/content-types/article.toml':

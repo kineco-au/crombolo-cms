@@ -25,8 +25,6 @@ alias = "news"
 name = "News page"
 allow-at-root = true
 varies-by-culture = true
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "title"

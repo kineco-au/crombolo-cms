@@ -191,8 +191,8 @@ wrote it.
   refused on save.
 - **With the header,** the partial-view, stylesheet and script operations read and write
   the workspace's copy (`createWorkspaceFilePort`); folders are made and removed in
-  Shared, and the id-addressed template writes are refused, as a workspace changes a
-  template through its file. A component that does not compile is refused on save,
+  Shared, and the template writes change the page type's template file in the
+  workspace, as any other file of it (story 498). A component that does not compile is refused on save,
   saying the line. Where the site keeps these files read-only (story 337), a workspace
   may not change them either.
 - **Its own views.** A workspace that changed a component renders with a tree of its
@@ -616,8 +616,6 @@ transaction that does it, so a host follows workspaces without polling the list.
 ## Known gaps
 
 - The item classes a merge lists come with `382`.
-- A template made in a workspace has no template row until it is merged, so a type
-  there cannot allow it yet.
 - Back-office search, the list view and a page's version history read Shared's.
 - Site search on a workspace's site reads Shared's index.
 

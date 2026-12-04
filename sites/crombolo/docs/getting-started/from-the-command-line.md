@@ -100,7 +100,7 @@ Say what a page holds: this one gets a title, and a view that shows it.
 bunx crombolo types new content-type page --name Page --at-root
 ```
 
-> You'll see `added the content type "Page"` and `created components/page.tsx`.
+> You'll see `added the content type "Page"` and `created components/pages/page.tsx`.
 
 ### Write the home page
 
@@ -180,7 +180,7 @@ bunx crombolo generate
 
 Change the two views so the page shows its blocks, and the block its heading.
 
-```tsx components/page.tsx
+```tsx components/pages/page.tsx
 import { Blocks, type PageProps } from '@crombolo/crombolo'
 
 export default function Page({ model }: PageProps) {

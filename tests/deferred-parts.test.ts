@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ComponentRepository, ContentTypeRepository, SYSTEM_MEMBER_TYPE } from '@crombolo/data'
+import { ContentTypeRepository, SYSTEM_MEMBER_TYPE } from '@crombolo/data'
 import {
   DEFERRED_LOADER_ADDRESS,
   DEFERRED_LOADER_PATH,
@@ -29,13 +29,13 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
+/** One type for each template the site has: a page is drawn by the file of its type's name. */
+const TYPES = ['page', 'greeted', 'gapped']
+const typeToml = (alias: string) => `[content-type]
+alias = "${alias}"
+name = "${alias}"
 allow-at-root = true
-allow-children = ["page"]
-components = ["page", "greeted", "gapped"]
-default-component = "page"
+allow-children = ${JSON.stringify(TYPES)}
 
 [[property]]
 alias = "title"
@@ -63,7 +63,7 @@ export default function Greeting({ where }) {
 `
 
 /** A page that names the member outside a part, as a site does before it uses one. */
-const GREETED = `import { Layout } from './shared/layout.tsx'
+const GREETED = `import { Layout } from '../shared/layout.tsx'
 export default ({ model, member }) => (
   <Layout title={model.name}><p>{member ? 'Welcome back' : 'Welcome'}</p></Layout>
 )
@@ -78,23 +78,24 @@ export default () => <Gap reason="The basket has not moved" />
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'deferred-parts-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components/shared'])
+  for (const dir of ['schema/content-types', 'components/pages', 'components/shared'])
     mkdirSync(join(root, dir), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
+  for (const alias of TYPES)
+    writeFileSync(join(root, 'schema', 'content-types', `${alias}.toml`), typeToml(alias))
   writeFileSync(join(root, 'components', 'shared', 'layout.tsx'), LAYOUT)
   writeFileSync(join(root, 'components', 'shared', 'greeting.tsx'), GREETING)
   writeFileSync(
-    join(root, 'components', 'page.tsx'),
-    `import { Layout } from './shared/layout.tsx'
+    join(root, 'components', 'pages', 'page.tsx'),
+    `import { Layout } from '../shared/layout.tsx'
 export default (props) => <Layout title={props.model.name} {...props}><h1>{props.model.text('title')}</h1></Layout>
 `,
   )
-  writeFileSync(join(root, 'components', 'greeted.tsx'), GREETED)
+  writeFileSync(join(root, 'components', 'pages', 'greeted.tsx'), GREETED)
   writeFileSync(join(root, 'components', 'shared', 'missing.tsx'), MISSING)
   writeFileSync(
-    join(root, 'components', 'gapped.tsx'),
-    `import Missing from './shared/missing.tsx'
+    join(root, 'components', 'pages', 'gapped.tsx'),
+    `import Missing from '../shared/missing.tsx'
 export default () => <html><body><Missing /></body></html>
 `,
   )
@@ -108,12 +109,10 @@ export default () => <html><body><Missing /></body></html>
     },
   })
   open.push(h)
-  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
-  const components = new ComponentRepository(h.server.db)
-  const make = async (name: string, template: string, parent: string | null = null) => {
+  const types = new ContentTypeRepository(h.server.db)
+  const make = async (name: string, type: string, parent: string | null = null) => {
     const created = await h.post(`${V1}/document`, {
-      documentType: { id: typeKey },
-      template: { id: (await components.byAlias(template))?.key },
+      documentType: { id: (await types.byAlias(type))?.key },
       parent: parent ? { id: parent } : null,
       values: [{ alias: 'title', culture: null, segment: null, value: name }],
       variants: [{ culture: null, segment: null, name }],

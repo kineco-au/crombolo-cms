@@ -5,8 +5,6 @@ description = "A contact form and some words beside it"
 icon = "icon-message"
 varies-by-culture = true
 compositions = ["seoFields"]
-components = ["pages/contactPage"]
-default-component = "pages/contactPage"
 
 [[tab]]
 name = "Content"

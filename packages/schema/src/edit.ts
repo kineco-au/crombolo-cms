@@ -36,9 +36,6 @@ export interface TypeChanges {
   disallowChild?: readonly string[]
   compose?: readonly string[]
   decompose?: readonly string[]
-  view?: readonly string[]
-  removeView?: readonly string[]
-  defaultView?: string
 }
 
 const added = (list: readonly string[], more: readonly string[] = []) => [
@@ -58,12 +55,6 @@ export function updateType(type: SchemaContentType, changes: TypeChanges): EditR
   for (const alias of changes.disallowChild ?? [])
     if (!type.allowChildren.includes(alias))
       return refuse(`"${type.alias}" does not allow "${alias}" beneath it`)
-  for (const view of changes.removeView ?? [])
-    if (!type.components.includes(view)) return refuse(`"${type.alias}" has no view "${view}"`)
-  const components = without(added(type.components, changes.view), changes.removeView)
-  const defaultView = changes.defaultView ?? type.defaultComponent
-  if (changes.defaultView && !components.includes(changes.defaultView))
-    return refuse(`"${changes.defaultView}" is not one of "${type.alias}"'s views`)
   const next: SchemaContentType = {
     ...type,
     ...(changes.name !== undefined ? { name: changes.name } : {}),
@@ -77,8 +68,6 @@ export function updateType(type: SchemaContentType, changes: TypeChanges): EditR
     ...(changes.listView !== undefined ? { collection: changes.listView ?? undefined } : {}),
     allowChildren: without(added(type.allowChildren, changes.allowChild), changes.disallowChild),
     compositions: without(added(type.compositions, changes.compose), changes.decompose),
-    components,
-    defaultComponent: defaultView && components.includes(defaultView) ? defaultView : components[0],
   }
   return { ok: true, type: next }
 }

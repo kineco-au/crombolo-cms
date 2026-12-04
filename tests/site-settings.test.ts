@@ -7,7 +7,6 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  ComponentRepository,
   ContentTypeRepository,
   DocumentRepository,
   NodeRepository,
@@ -35,8 +34,6 @@ alias = "page"
 name = "Page"
 allow-at-root = true
 allow-children = ["page", "siteSettings"]
-components = ["page"]
-default-component = "page"
 `
 
 const SETTINGS_TOML = `[content-type]
@@ -61,11 +58,11 @@ async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'site-settings-'))
   dirs.push(root)
   mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
+  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
   writeFileSync(join(root, 'schema', 'content-types', 'site-settings.toml'), SETTINGS_TOML)
-  writeFileSync(join(root, 'components', 'page.tsx'), VIEW)
+  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -79,12 +76,10 @@ async function site() {
   const types = new ContentTypeRepository(db)
   const pageType = (await types.byAlias('page'))?.key as string
   const settingsType = (await types.byAlias('siteSettings'))?.key as string
-  const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
   const make = async (name: string, parentKey: string | null, phone?: string) => {
     const doc = await docs.create({
       key: crypto.randomUUID(),
       contentTypeKey: phone === undefined ? pageType : settingsType,
-      componentKey: phone === undefined ? componentKey : null,
       parentKey,
       variants: [{ culture: null, segment: null, name }],
       values:

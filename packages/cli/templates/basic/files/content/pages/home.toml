@@ -6,4 +6,4 @@ order = 0
 [values]
 title = "Welcome to Crombolo"
 image = "/crombolo-logo.png"
-description = "Your new site is up and running. This page is a Content Page: change its title, image and description in the back office, add pages beneath it, and make its template, components/contentPage.tsx, your own."
+description = "Your new site is up and running. This page is a Content Page: change its title, image and description in the back office, add pages beneath it, and make its template, components/pages/contentPage.tsx, your own."

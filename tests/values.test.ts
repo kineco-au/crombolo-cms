@@ -60,8 +60,6 @@ async function prepared(): Promise<{ db: Db; typeKey: string }> {
     properties: [prop('title', TEXTSTRING, 0), prop('summary', TEXTSTRING, 1)],
     compositions: [],
     allowedContentTypes: [],
-    allowedComponentKeys: [],
-    defaultComponentKey: null,
     parentKey: null,
   })
   return { db, typeKey }

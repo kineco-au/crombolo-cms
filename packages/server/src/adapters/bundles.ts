@@ -73,6 +73,8 @@ export interface PackagePortOptions {
   marketplaceUrl: string
   /** Reads a template's view, which lives on disk rather than in the row. */
   componentFiles: ComponentFileStore
+  /** Where the components are, to find a page type's template in its folder (story 498). */
+  componentsDir?: string
   mediaStore: MediaStore
   components?: FileSystemPort
   stylesheets?: FileSystemPort
@@ -302,6 +304,7 @@ export function createPackagePort(db: Db, options: PackagePortOptions): PackageP
         {
           db,
           componentFiles: options.componentFiles,
+          componentsDir: options.componentsDir,
           components: options.components,
           stylesheets: options.stylesheets,
           scripts: options.scripts,
@@ -517,6 +520,7 @@ export async function buildCreatedBundle(
     nodeId: config.nodeId,
     marketplaceUrl: config.marketplaceUrl,
     componentFiles: createTemplateFileStore(config.componentsDir),
+    componentsDir: config.componentsDir,
     mediaStore: await mediaStoreFor(config),
     components: createComponentsPort(config.componentsDir),
     stylesheets: createFileSystemPort(config.stylesheetsDir, { extension: '.css' }),

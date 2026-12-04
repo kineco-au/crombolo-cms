@@ -1,6 +1,6 @@
 /**
- * Templates. The record holds the alias; the view file on disk holds the markup,
- * and the editor reads and writes it through `content`.
+ * Templates (story 498): one for each page type that has the file of its name. No
+ * record is kept of one; the editor reads and writes the file through `content`.
  */
 import type { ResponseOf } from '@crombolo/contracts'
 import type { ComponentModel } from '@crombolo/core'
@@ -33,6 +33,9 @@ const readOnly = () =>
     }),
   )
 
+const refused = (detail: string) =>
+  problemResponse(problemDetails({ title: "The template wasn't saved", detail, status: 400 }))
+
 export function registerTemplateHandlers(router: ManagementApiRouter, port: TemplatePort): void {
   // Templates are the site's components and are always on.
   router.handle('GetTemplateConfiguration', () => Response.json({ disabled: false }))
@@ -48,7 +51,7 @@ export function registerTemplateHandlers(router: ManagementApiRouter, port: Temp
     const key = typeof body.id === 'string' && body.id ? body.id : crypto.randomUUID()
     const name = String(body.name ?? '')
     const alias = String(body.alias ?? name)
-    // Story 465: its key is derived from its alias; the one asked for still finds it.
+    // Its key is made from its page type's; the alias names the type.
     const saved = await port.save(
       {
         key,
@@ -58,6 +61,7 @@ export function registerTemplateHandlers(router: ManagementApiRouter, port: Temp
       },
       ctx.principal as NonNullable<typeof ctx.principal>,
     )
+    if ('refused' in saved) return refused(saved.refused)
     ctx.notifications.push({ message: 'Template created', category: 'Template', type: 'Success' })
     return created(`${ctx.url.origin}/umbraco/management/api/v1/template/${saved.key}`, saved.key)
   })
@@ -68,7 +72,7 @@ export function registerTemplateHandlers(router: ManagementApiRouter, port: Temp
     const existing = await port.byKey(key)
     if (!existing) return problemResponse(notFound('The template could not be found'))
     const body = (await ctx.request.json()) as Record<string, unknown>
-    await port.save(
+    const saved = await port.save(
       {
         key,
         name: String(body.name ?? existing.name),
@@ -77,25 +81,17 @@ export function registerTemplateHandlers(router: ManagementApiRouter, port: Temp
       },
       ctx.principal as NonNullable<typeof ctx.principal>,
     )
+    if ('refused' in saved) return refused(saved.refused)
     ctx.notifications.push({ message: 'Template saved', category: 'Template', type: 'Success' })
     return new Response(null, { status: 200 })
   })
 
   router.handle('DeleteTemplateById', async (ctx) => {
     if (port.readOnly) return readOnly()
-    const removed = await port.remove(ctx.params.id as string)
-    if (typeof removed === 'object') {
-      const names = removed.usedBy.slice(0, 5).map((name) => `"${name}"`)
-      const more = removed.usedBy.length - names.length
-      return problemResponse(
-        problemDetails({
-          title: 'This template is in use',
-          status: 409,
-          detail: `Pages use it: ${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}. Give them another template first.`,
-          operationStatus: 'InUse',
-        }),
-      )
-    }
+    const removed = await port.remove(
+      ctx.params.id as string,
+      ctx.principal as NonNullable<typeof ctx.principal>,
+    )
     if (!removed) return problemResponse(notFound('The template could not be found'))
     return new Response(null, { status: 200 })
   })

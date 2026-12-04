@@ -22,8 +22,6 @@ alias = "${alias}"
 name = "${name}"
 allow-at-root = true
 ${extra}
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "title"

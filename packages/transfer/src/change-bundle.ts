@@ -50,8 +50,8 @@ export interface ChangePageState {
    */
   access?: BundleAccess | null
   /**
-   * Story 464: its template, by alias, the same on every site; `null` for none. Absent in a
-   * bundle from before, which leaves the page's template as the target has it.
+   * Story 464: its template, by alias. Carried by bundles from before story 498 and no
+   * longer read: a page is drawn by its type's template.
    */
   template?: string | null
 }
@@ -79,7 +79,6 @@ export interface ChangeBundlePage {
   siblings?: string[]
   contentTypeKey: string
   contentTypeAlias: string
-  componentKey: string | null
   before: ChangePageState | null
   after: ChangePageState | null
   /** The change that last touched it at the source before this one. */

@@ -20,6 +20,7 @@ import {
   problemDetails,
   problemResponse,
   ROOT_ACCESS,
+  typeTemplateKey,
   validationPath,
 } from '@crombolo/core'
 import { deniedChildren } from '../authorization.ts'
@@ -55,7 +56,11 @@ function toVariantResponse(aggregate: DocumentAggregate) {
   }))
 }
 
-export function toDocumentResponse(aggregate: DocumentAggregate) {
+export function toDocumentResponse(
+  aggregate: DocumentAggregate,
+  /** Whether its type has a template: a page is answered with its type's (story 498). */
+  hasTemplate = false,
+) {
   return {
     id: aggregate.key,
     isTrashed: aggregate.isTrashed,
@@ -66,7 +71,7 @@ export function toDocumentResponse(aggregate: DocumentAggregate) {
         ? { id: aggregate.contentTypeCollectionKey }
         : null,
     },
-    template: aggregate.componentKey ? { id: aggregate.componentKey } : null,
+    template: hasTemplate ? { id: typeTemplateKey(aggregate.contentTypeKey) } : null,
     flags: itemFlags(aggregate.variants),
     // The editor edits the shared value; each environment's is edited beside it (story 387).
     values: aggregate.values
@@ -306,6 +311,7 @@ export function registerDocumentHandlers(
   operations: DocumentOperations,
   preview?: PreviewPort,
 ): void {
+  const templated = (page: DocumentAggregate) => port.hasTemplate?.(page.contentTypeAlias) === true
   /** A page a workflow covers goes through it: the gate's refusal, as a problem. */
   const needsApproval = (title: string, detail: string) =>
     problemResponse(
@@ -360,7 +366,7 @@ export function registerDocumentHandlers(
   router.handle('GetDocumentById', async ({ params }) => {
     const aggregate = await port.byKey(params.id as string)
     if (!aggregate) return problemResponse(notFound('The document could not be found'))
-    return Response.json(toDocumentResponse(aggregate), {
+    return Response.json(toDocumentResponse(aggregate, templated(aggregate)), {
       headers: aggregate.revision ? { ETag: etag(aggregate.revision) } : {},
     })
   })
@@ -368,7 +374,7 @@ export function registerDocumentHandlers(
   router.handle('GetDocumentByIdPublished', async ({ params }) => {
     const aggregate = await port.byKeyPublished(params.id as string)
     if (!aggregate) return problemResponse(notFound('The document is not published'))
-    return Response.json(toDocumentResponse(aggregate))
+    return Response.json(toDocumentResponse(aggregate, templated(aggregate)))
   })
 
   router.handle('GetDocumentConfiguration', () =>
@@ -590,7 +596,7 @@ export function registerDocumentHandlers(
     if (!Array.isArray(operations) || operations.length === 0)
       return invalid('A patch needs at least one operation.')
     const current = {
-      template: existing.componentKey ? { id: existing.componentKey } : null,
+      template: templated(existing) ? { id: typeTemplateKey(existing.contentTypeKey) } : null,
       values: existing.values
         .filter((v) => !v.environment)
         .map(({ alias, culture, segment, value }) => ({
@@ -977,7 +983,7 @@ export function registerDocumentHandlers(
   router.handle('GetDocumentVersionById', async (ctx) => {
     const found = await port.atVersion(ctx.params.id as string)
     if (!found) return problemResponse(notFound('The version could not be found'))
-    const document = toDocumentResponse(found.document)
+    const document = toDocumentResponse(found.document, templated(found.document))
     return Response.json({
       id: found.versionId,
       document: { id: found.document.key },
@@ -1113,7 +1119,7 @@ export function registerDocumentHandlers(
     return Response.json({
       total: result.total,
       items: result.items.map((aggregate) => ({
-        ...toDocumentResponse(aggregate),
+        ...toDocumentResponse(aggregate, templated(aggregate)),
         creator: aggregate.creator,
         sortOrder: aggregate.sortOrder,
         hasChildren: aggregate.hasChildren,

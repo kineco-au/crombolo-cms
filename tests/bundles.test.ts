@@ -572,9 +572,14 @@ describe('the files half of a package', () => {
   async function fileSite() {
     const root = mkdtempSync(join(tmpdir(), 'crombolo-package-files-'))
     temporary.push(root)
-    mkdirSync(join(root, 'schema'), { recursive: true })
+    mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
     mkdirSync(join(root, 'components'), { recursive: true })
     writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+    // A template is a page type's: the one a test makes draws this type.
+    writeFileSync(
+      join(root, 'schema', 'content-types', 'home-page.toml'),
+      '[content-type]\nalias = "homePage"\nname = "Home Page"\nallow-at-root = true\n',
+    )
     const h = await signedInServer({
       config: {
         schemaDir: join(root, 'schema'),
@@ -651,7 +656,7 @@ describe('the files half of a package', () => {
     const id = await create({ name: 'Templates', templates: [key] })
     const entries = await downloadPackage(h, id)
     // An extension's components are its code, declared by its factory (story 312).
-    expect(text(entries, 'src/server/components/homePage.tsx')).toContain('<h1>Home</h1>')
+    expect(text(entries, 'src/server/components/pages/homePage.tsx')).toContain('<h1>Home</h1>')
     expect(text(entries, 'src/server/index.ts')).toContain(`"homePage": c0`)
     expect(JSON.parse(text(entries, 'package.json'))).toMatchObject({
       exports: { '.': './src/server/index.ts' },
@@ -670,7 +675,7 @@ describe('the files half of a package', () => {
     })
     expect(kind.status).toBe(200)
     const site = await downloadPackage(h, id)
-    expect(text(site, 'components/homePage.tsx')).toContain('<h1>Home</h1>')
+    expect(text(site, 'components/pages/homePage.tsx')).toContain('<h1>Home</h1>')
     expect(site.has('src/server/index.ts')).toBe(false)
     expect(JSON.parse(text(site, 'package.json'))).toMatchObject({
       private: true,

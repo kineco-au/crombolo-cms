@@ -9,7 +9,6 @@ import { join } from 'node:path'
 import { accessTo } from '@crombolo/api-delivery'
 import { branchAccess, memberMayOpen } from '@crombolo/core'
 import {
-  ComponentRepository,
   ContentTypeRepository,
   NodeRepository,
   PublicAccessRepository,
@@ -36,8 +35,6 @@ alias = "page"
 name = "Page"
 allow-at-root = true
 allow-children = ["page", "hidden", "settings"]
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "title"
@@ -73,8 +70,6 @@ const HIDDEN = `[content-type]
 alias = "hidden"
 name = "Hidden"
 allow-at-root = true
-components = ["page"]
-default-component = "page"
 site-search = false
 
 [[property]]
@@ -99,8 +94,6 @@ alias = "story"
 name = "Story"
 allow-at-root = true
 varies-by-culture = true
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "bodyText"
@@ -113,7 +106,7 @@ async function site(extraTypes: Record<string, string> = {}) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'site-search-'))
   dirs.push(root)
   mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
+  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   for (const [file, toml] of Object.entries({
     page: PAGE,
@@ -122,10 +115,12 @@ async function site(extraTypes: Record<string, string> = {}) {
     ...extraTypes,
   }))
     writeFileSync(join(root, 'schema', 'content-types', `${file}.toml`), toml)
-  writeFileSync(
-    join(root, 'components', 'page.tsx'),
-    'export default function Page({ model }) { return <h1>{model.name}</h1> }\n',
-  )
+  // `settings` has no template, so no address.
+  for (const type of ['page', 'hidden', ...Object.keys(extraTypes)])
+    writeFileSync(
+      join(root, 'components', 'pages', `${type}.tsx`),
+      'export default function Page({ model }) { return <h1>{model.name}</h1> }\n',
+    )
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
@@ -133,7 +128,6 @@ async function site(extraTypes: Record<string, string> = {}) {
   // The tests run the indexer themselves, so nothing indexes behind their back.
   h.server.jobs.stop()
   const types = new ContentTypeRepository(h.server.db)
-  const componentKey = (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string
 
   const create = async (
     type: string,
@@ -144,7 +138,6 @@ async function site(extraTypes: Record<string, string> = {}) {
     const typeKey = (await types.byAlias(type))?.key as string
     const response = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },
-      template: { id: componentKey },
       parent: parent ? { id: parent } : null,
       values: Object.entries(values).map(([alias, value]) => {
         const [name, culture] = alias.split('@')
@@ -494,8 +487,6 @@ alias = "page"
 name = "Page"
 allow-at-root = true
 allow-children = ["page"]
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "bodyText"
@@ -508,10 +499,10 @@ async function protectedSite() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'site-search-access-'))
   dirs.push(root)
   mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
+  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), SIMPLE_PAGE)
-  writeFileSync(join(root, 'components', 'page.tsx'), RESULTS_VIEW)
+  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), RESULTS_VIEW)
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -533,11 +524,9 @@ async function protectedSite() {
   open.push(h)
   h.server.jobs.stop()
   const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string
   const page = async (name: string, parent: string | null, bodyText = '') => {
     const response = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },
-      template: { id: componentKey },
       parent: parent ? { id: parent } : null,
       values: bodyText
         ? [{ alias: 'bodyText', value: bodyText, culture: null, segment: null }]
@@ -663,17 +652,14 @@ describe(`the starter's search page (${process.env.CROMBOLO_DB ?? 'sqlite'})`, (
     open.push(h)
     h.server.jobs.stop()
     const types = new ContentTypeRepository(h.server.db)
-    const components = new ComponentRepository(h.server.db)
     const page = async (
       type: string,
-      component: string,
       name: string,
       values: Record<string, unknown>,
       parent: string | null = null,
     ) => {
       const response = await h.post(`${V1}/document`, {
         documentType: { id: (await types.byAlias(type))?.key },
-        template: { id: (await components.byAlias(component))?.key },
         parent: parent ? { id: parent } : null,
         values: Object.entries(values).map(([alias, value]) => ({
           alias,
@@ -688,15 +674,14 @@ describe(`the starter's search page (${process.env.CROMBOLO_DB ?? 'sqlite'})`, (
       await h.put(`${V1}/document/${key}/publish`, { publishSchedules: [] })
       return key
     }
-    const home = await page('contentPage', 'pages/contentPage', 'Home', { title: 'Welcome' })
+    const home = await page('contentPage', 'Home', { title: 'Welcome' })
     await page(
       'contentPage',
-      'pages/contentPage',
       'About',
       { title: 'About us', bodyText: { markup: '<p>We roast coffee daily.</p>', blocks: null } },
       home,
     )
-    await page('searchPage', 'pages/searchPage', 'Search', { title: 'Search' }, home)
+    await page('searchPage', 'Search', { title: 'Search' }, home)
     await h.server.jobs.runSearchIndexing()
     h.server.cache.invalidate()
     const visit = async (path: string) =>

@@ -37,7 +37,6 @@ import type { NodeSchemaState } from '../schema-state.ts'
 import { queueContentTypesForSearch, queueEverythingForSearch } from '../search.ts'
 import { type WorkspaceScope, workspaceRowKey } from '../workspace-keys.ts'
 import { NodeRepository } from './nodes.ts'
-import { templateNodeId } from './templates.ts'
 
 const GROUP_TYPE_NAMES = ['Group', 'Tab'] as const
 
@@ -1123,23 +1122,6 @@ export class ContentTypeRepository {
             })
             .execute()
       }
-      await tx.q
-        .deleteFrom('content_type_template')
-        .where('content_type_node_id', '=', nodeId)
-        .execute()
-      for (const componentKey of aggregate.allowedComponentKeys) {
-        const template = await templateNodeId(tx, componentKey)
-        if (template !== undefined)
-          await tx.q
-            .insertInto('content_type_template')
-            .values({
-              content_type_node_id: nodeId,
-              template_node_id: template,
-              is_default: bool(componentKey === aggregate.defaultComponentKey),
-            })
-            .execute()
-      }
-
       if (existing && propertiesBefore !== (await propertySignature(tx, nodeId))) {
         if (aggregate.isElement) await queueEverythingForSearch(tx)
         else await queueContentTypesForSearch(tx, [nodeId])
@@ -1626,12 +1608,6 @@ export class ContentTypeRepository {
       .where('ac.content_type_id', '=', nodeId)
       .orderBy('ac.sort_order')
       .execute()
-    const templateRows = await this.#db.q
-      .selectFrom('content_type_template as ctt')
-      .innerJoin('node as tn', 'tn.id', 'ctt.template_node_id')
-      .select(['tn.unique_id', 'ctt.is_default'])
-      .where('ctt.content_type_node_id', '=', nodeId)
-      .execute()
     const parentNode = parentId > 0 ? await this.#nodes.byId(parentId) : undefined
     const flags = Number(type.variations ?? ContentVariation.Nothing)
     const num = (value: unknown) => (value === null || value === undefined ? null : Number(value))
@@ -1669,11 +1645,6 @@ export class ContentTypeRepository {
         contentTypeKey: normaliseUuid(String(row.unique_id)),
         sortOrder: Number(row.sort_order),
       })),
-      allowedComponentKeys: templateRows.map((row) => normaliseUuid(String(row.unique_id))),
-      defaultComponentKey:
-        templateRows
-          .filter((row) => fromDbBool(row.is_default))
-          .map((row) => normaliseUuid(String(row.unique_id)))[0] ?? null,
       parentKey: parentNode?.key ?? null,
     }
   }

@@ -61,7 +61,6 @@ export interface PublishedContentInit {
   sortOrder: number
   createDate: Date
   updateDate: Date
-  componentAlias: string | null
   cultures: string[]
   properties: PublishedProperty[]
   /** The culture in scope for this request; null for an invariant site. */
@@ -93,7 +92,6 @@ export class PublishedContent<Properties = any> {
   readonly sortOrder: number
   readonly createDate: Date
   readonly updateDate: Date
-  readonly componentAlias: string | null
   readonly cultures: string[]
   readonly properties: PublishedProperty[]
   #culture: string | null
@@ -113,7 +111,6 @@ export class PublishedContent<Properties = any> {
     this.sortOrder = init.sortOrder
     this.createDate = init.createDate
     this.updateDate = init.updateDate
-    this.componentAlias = init.componentAlias
     this.cultures = init.cultures
     this.properties = init.properties
     this.#culture = init.variationCulture

@@ -7,7 +7,7 @@
  * API's `menus/{alias}`; once published, both follow the new order and nesting.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import { currentSchemaState, DocumentRepository } from '@crombolo/data'
@@ -82,7 +82,8 @@ describe('content menu', () => {
   beforeAll(async () => {
     here = localSite('menu-cli')
     writeTreeSchema(here.dir)
-    writeFileSync(join(here.dir, 'components', 'page.tsx'), VIEW)
+    mkdirSync(join(here.dir, 'components', 'pages'), { recursive: true })
+    writeFileSync(join(here.dir, 'components', 'pages', 'page.tsx'), VIEW)
     for (const args of [
       ['types', 'sync'],
       ['content', 'new', '/Home', '--type', 'page'],

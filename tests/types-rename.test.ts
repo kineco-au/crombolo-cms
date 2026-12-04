@@ -44,7 +44,6 @@ const type = (alias: string, more: Partial<SchemaContentType> = {}): SchemaConte
   variesBySegment: false,
   compositions: [],
   allowChildren: [],
-  components: [],
   cleanup: { prevent: false },
   properties: [],
   tabs: [],
@@ -229,10 +228,10 @@ describe('the commands, on a site with a page, a block and a view', () => {
       'schema/content-types/quote.toml':
         '[content-type]\nalias = "quote"\nname = "Quote"\nis-element = true\n\n[[property]]\nalias = "text"\nname = "Text"\ntype = "textarea"\n',
       'schema/content-types/page.toml':
-        '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\ncomponents = ["page"]\ndefault-component = "page"\n\n[[property]]\nalias = "title"\nname = "Title"\ntype = "textstring"\n\n[[property]]\nalias = "blocks"\nname = "Blocks"\ntype = "pageBlocks"\n',
+        '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\n\n[[property]]\nalias = "title"\nname = "Title"\ntype = "textstring"\n\n[[property]]\nalias = "blocks"\nname = "Blocks"\ntype = "pageBlocks"\n',
       'schema/data-types/page-blocks.toml':
         '[data-type]\nalias = "pageBlocks"\nname = "Page blocks"\neditor = "Umbraco.BlockList"\n\n[[data-type.block]]\nelement = "quote"\n',
-      'components/page.tsx':
+      'components/pages/page.tsx':
         "export default ({ model }) => <main class={model.contentType.alias === 'page' ? 'page' : ''}>{model.text('title')}</main>\n",
       'content/pages/home.toml':
         'type = "page"\nname = "Home"\n\n[values]\ntitle = "Welcome"\nblocks = [\n  { type = "quote", values = { text = "Hello" } },\n]\n',
@@ -253,7 +252,7 @@ describe('the commands, on a site with a page, a block and a view', () => {
       usedInViews: string[]
     }
     expect(shown.usedInContentFiles).toEqual(['page /home'])
-    expect(shown.usedInViews).toEqual(['components/page.tsx: tests for it, reads title'])
+    expect(shown.usedInViews).toEqual(['components/pages/page.tsx: tests for it, reads title'])
   })
 
   test('refused while anything names it, listing each, with nothing written', () => {
@@ -261,7 +260,7 @@ describe('the commands, on a site with a page, a block and a view', () => {
     const refused = cli('types', 'property', 'rename', 'page', 'title', 'headline')
     expect(refused.code, refused.out).toBe(ERROR_KINDS.refused.exitCode)
     expect(refused.out).toContain('page /home')
-    expect(refused.out).toContain('view components/page.tsx')
+    expect(refused.out).toContain('view components/pages/page.tsx')
     expect(refused.out).toContain('--everywhere')
     expect(read('schema/content-types/page.toml')).toBe(before)
   })
@@ -274,7 +273,7 @@ describe('the commands, on a site with a page, a block and a view', () => {
     )
     expect(read('schema/content-types/page.toml')).toContain('alias = "headline"')
     expect(read('content/pages/home.toml')).toContain('headline = "Welcome"')
-    expect(read('components/page.tsx')).toContain("model.text('headline')")
+    expect(read('components/pages/page.tsx')).toContain("model.text('headline')")
     expect(await values('headline')).toEqual(['Welcome'])
     expect(await values('title')).toEqual([])
   })
@@ -308,7 +307,7 @@ describe('the commands, on a site with a page, a block and a view', () => {
     expect(dry.code, dry.out).toBe(0)
     expect(dry.out).toContain('Nothing was changed (--dry-run)')
     expect(read('schema/content-types/page.toml')).toBe(before)
-    expect(read('components/page.tsx')).toContain("=== 'page'")
+    expect(read('components/pages/page.tsx')).toContain("=== 'page'")
     expect(dry.out).not.toMatch(/\.toml|schema\//i)
   })
 })

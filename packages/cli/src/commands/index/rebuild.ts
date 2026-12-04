@@ -1,5 +1,5 @@
 import { SEARCH_INDEXES, SearchIndex } from '@crombolo/data'
-import { bootstrapDatabase } from '@crombolo/server'
+import { bootstrapDatabase, templatesIn } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { siteConfig } from '../../support/site.ts'
@@ -43,9 +43,11 @@ export default class IndexRebuild extends BaseCommand {
     const { args, flags } = await this.parse(IndexRebuild)
     const chosen = SEARCH_INDEXES.filter((index) => !args.index || index.name === args.index)
     this.auditKey = args.index
-    const { db } = await bootstrapDatabase(await siteConfig())
+    const config = await siteConfig()
+    const { db } = await bootstrapDatabase(config)
     try {
-      const search = new SearchIndex(db)
+      const templates = templatesIn(config.componentsDir, 'page')
+      const search = new SearchIndex(db, { hasTemplate: (type) => templates.has(type) })
       for (const index of chosen) await search.rebuild(index)
       const names = chosen.map((index) => index.name)
       if (flags['queue-only']) {

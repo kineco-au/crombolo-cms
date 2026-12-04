@@ -6,6 +6,7 @@
  * on the write response.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
+import { typeTemplateKey } from '@crombolo/core'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { notShipped, SHIPPED_IN_LIBRARY } from './support/shipped.ts'
 
@@ -583,11 +584,21 @@ describe('content types', () => {
 })
 
 describe('templates', () => {
+  /** A page type, which a template is the file of. */
+  const pageType = async (h: Harness, alias: string, name: string) =>
+    (await h.post(`${V1}/document-type`, contentType({ alias, name }))).headers.get(
+      'umb-generated-resource',
+    ) as string
+
   test('creates one, writes a view file, and reads it back', async () => {
     const h = await harness()
+    const typeKey = await pageType(h, 'homePage', 'Home Page')
     const response = await h.post(`${V1}/template`, { name: 'Home Page', alias: 'homePage' })
     expect(response.status).toBe(201)
     const key = response.headers.get('umb-generated-resource') as string
+    expect(key).toBe(typeTemplateKey(typeKey))
+    // A template is a page type's: a name no page type has is refused.
+    expect((await h.post(`${V1}/template`, { name: 'Stray', alias: 'stray' })).status).toBe(400)
 
     const loaded = await h.json<{ name: string; alias: string; content: string }>(
       `${V1}/template/${key}`,
@@ -599,6 +610,7 @@ describe('templates', () => {
 
   test('saves edited content back to the view file', async () => {
     const h = await harness()
+    await pageType(h, 'textPage', 'Text Page')
     const created = await h.post(`${V1}/template`, { name: 'Text Page', alias: 'textPage' })
     const key = created.headers.get('umb-generated-resource') as string
 
@@ -617,13 +629,15 @@ describe('templates', () => {
     // Exactly what the template editor sends for a new template
     const razor =
       '@using Umbraco.Cms.Web.Common.PublishedModels;\n@inherits Umbraco.Cms.Web.Common.Views.UmbracoViewPage\n@{\n\tLayout = null;\n}'
+    await pageType(h, 'master', 'Master')
+    await pageType(h, 'childPage', 'Child Page')
     const master = await h.post(`${V1}/template`, {
       name: 'Master',
       alias: 'master',
       content: razor,
     })
     const masterKey = master.headers.get('umb-generated-resource') as string
-    type Template = { content: string; masterTemplate: { id: string } | null }
+    type Template = { content: string }
     const masterView = await h.json<Template>(`${V1}/template/${masterKey}`)
     expect(masterView.content).not.toMatch(/@(?:using|inherits|\{)/)
     expect(masterView.content).toContain("import type { PageProps } from '@crombolo/crombolo'")
@@ -642,7 +656,6 @@ describe('templates', () => {
         "import type { PageProps } from '@crombolo/crombolo'\n\nexport const layout = 'master'\n",
       ),
     ).toBe(true)
-    expect(created.masterTemplate).toEqual({ id: masterKey })
 
     // Picking a master on a TSX view prepends a layout block, which replaces any layout it had
     const edited = `@{\n\tLayout = "master.cshtml";\n}\n${created.content.replace("export const layout = 'master'\n\n", "export const layout = 'old'\n\n")}`
@@ -665,33 +678,29 @@ describe('templates', () => {
     const unlinked = await h.json<Template>(`${V1}/template/${childKey}`)
     expect(unlinked.content).not.toContain('layout')
     expect(unlinked.content).not.toContain('Layout')
-    expect(unlinked.masterTemplate).toBeNull()
   })
 
-  test('can be attached to a content type as its default', async () => {
+  test("is its page type's one template, whatever a save names", async () => {
     const h = await harness()
-    const template = await h.post(`${V1}/template`, { name: 'Home Page', alias: 'homePage' })
-    const componentKey = template.headers.get('umb-generated-resource') as string
-
+    const stray = crypto.randomUUID()
     const created = await h.post(
       `${V1}/document-type`,
-      contentType({
-        allowedTemplates: [{ id: componentKey }],
-        defaultTemplate: { id: componentKey },
-      }),
+      contentType({ allowedTemplates: [{ id: stray }], defaultTemplate: { id: stray } }),
     )
     const key = created.headers.get('umb-generated-resource') as string
+    await h.post(`${V1}/template`, { name: 'Home Page', alias: 'homePage' })
 
     const loaded = await h.json<{
       allowedTemplates: Array<{ id: string }>
       defaultTemplate: { id: string } | null
     }>(`${V1}/document-type/${key}`)
-    expect(loaded.allowedTemplates.map((t) => t.id)).toEqual([componentKey])
-    expect(loaded.defaultTemplate?.id).toBe(componentKey)
+    expect(loaded.allowedTemplates.map((t) => t.id)).toEqual([typeTemplateKey(key)])
+    expect(loaded.defaultTemplate?.id).toBe(typeTemplateKey(key))
   })
 
   test('appears in the template tree', async () => {
     const h = await harness()
+    await pageType(h, 'homePage', 'Home Page')
     await h.post(`${V1}/template`, { name: 'Home Page', alias: 'homePage' })
     const tree = await h.json<{ total: number; items: Array<{ name: string }> }>(
       `${V1}/tree/template/root?skip=0&take=100`,
@@ -701,6 +710,7 @@ describe('templates', () => {
 
   test('deletes one', async () => {
     const h = await harness()
+    await pageType(h, 'gone', 'Gone')
     const created = await h.post(`${V1}/template`, { name: 'Gone', alias: 'gone' })
     const key = created.headers.get('umb-generated-resource') as string
     expect((await h.del(`${V1}/template/${key}`)).status).toBe(200)

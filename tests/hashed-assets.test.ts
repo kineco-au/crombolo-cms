@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ComponentRepository, ContentTypeRepository } from '@crombolo/data'
+import { ContentTypeRepository } from '@crombolo/data'
 import {
   contentHash,
   FORM_SCRIPT,
@@ -33,8 +33,6 @@ const PAGE_TOML = `[content-type]
 alias = "page"
 name = "Page"
 allow-at-root = true
-components = ["page"]
-default-component = "page"
 `
 
 const PAGE = `import { asset } from '@crombolo/crombolo'
@@ -50,11 +48,11 @@ export default () => (
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'hashed-assets-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components', 'css/parts', 'scripts'])
+  for (const dir of ['schema/content-types', 'components/pages', 'css/parts', 'scripts'])
     mkdirSync(join(root, dir), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'components', 'page.tsx'), PAGE)
+  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), PAGE)
   writeFileSync(join(root, 'css', 'site.css'), 'body { color: red }\n')
   writeFileSync(join(root, 'css', 'parts', 'nav.css'), 'nav { color: blue }\n')
   writeFileSync(join(root, 'scripts', 'site.js'), 'console.log(1)\n')
@@ -77,7 +75,6 @@ async function site() {
 async function publishHome(h: Harness) {
   const created = await h.post(`${V1}/document`, {
     documentType: { id: (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key },
-    template: { id: (await new ComponentRepository(h.server.db).byAlias('page'))?.key },
     parent: null,
     values: [],
     variants: [{ culture: null, segment: null, name: 'Home' }],

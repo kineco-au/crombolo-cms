@@ -577,7 +577,6 @@ export function createPublishedContentSource(
         sortOrder: row.sortOrder,
         name: row.name,
         contentTypeAlias: row.contentTypeAlias,
-        componentAlias: row.componentAlias,
         createDate: row.createDate,
         updateDate: row.updateDate,
         cultures: row.cultures,
@@ -746,16 +745,6 @@ export async function loadDraftNode(
   if (!node || node.objectType !== repo.objectType) return undefined
   const draft = await repo.load(node)
   if (!draft) return undefined
-  const template = draft.componentKey ? await repo.nodes.byKey(draft.componentKey) : undefined
-  const componentAlias = template
-    ? ((
-        await db.q
-          .selectFrom('template')
-          .select('alias')
-          .where('node_id', '=', template.id)
-          .execute()
-      )[0]?.alias ?? null)
-    : null
   const invariant = draft.variants.find((v) => v.culture === null) ?? draft.variants[0]
   return {
     key: node.key,
@@ -766,7 +755,6 @@ export async function loadDraftNode(
     sortOrder: node.sortOrder,
     name: invariant?.name ?? node.text ?? '',
     contentTypeAlias: draft.contentTypeAlias,
-    componentAlias: componentAlias ? String(componentAlias) : null,
     createDate: node.createDate ?? new Date(),
     updateDate: invariant?.updateDate ?? new Date(),
     cultures: draft.variants.flatMap((v) => (v.culture ? [v.culture] : [])),

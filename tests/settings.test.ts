@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { SYSTEM_CONTENT_TYPE_KEYS } from '@crombolo/core'
+import { SYSTEM_CONTENT_TYPE_KEYS, typeTemplateKey } from '@crombolo/core'
 import { Locks, SYSTEM_MEMBER_TYPE } from '@crombolo/data'
 import { parseContentType, parseDataType } from '@crombolo/schema'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
@@ -347,7 +347,7 @@ describe('story 021 content types', () => {
     expect(ancestors.map((a) => a.name)).toEqual(['Content', 'Editorial'])
   })
 
-  test('copy, and "create template" writes the view and attaches it', async () => {
+  test('copy, and "create template" writes the type’s template file', async () => {
     const { h, componentsDir, schemaDir } = await site()
     const key = await createType(
       h,
@@ -372,7 +372,8 @@ describe('story 021 content types', () => {
     })
     expect(template.status).toBe(201)
     const componentKey = template.headers.get('umb-generated-resource') as string
-    expect(readFileSync(join(componentsDir, 'article.tsx'), 'utf8')).toContain(
+    expect(componentKey).toBe(typeTemplateKey(key))
+    expect(readFileSync(join(componentsDir, 'pages', 'article.tsx'), 'utf8')).toContain(
       'export default function Article',
     )
     const type = await h.json<{
@@ -381,8 +382,9 @@ describe('story 021 content types', () => {
     }>(`${V1}/document-type/${key}`)
     expect(type.allowedTemplates).toEqual([{ id: componentKey }])
     expect(type.defaultTemplate).toEqual({ id: componentKey })
-    expect(readFileSync(join(schemaDir, 'content-types', 'article.toml'), 'utf8')).toContain(
-      'components = ["article"]',
+    // The type names no template: the file of its name is the one.
+    expect(readFileSync(join(schemaDir, 'content-types', 'article.toml'), 'utf8')).not.toContain(
+      'component',
     )
   })
 })
@@ -518,62 +520,64 @@ describe('story 021 data types', () => {
 })
 
 describe('story 021 templates and languages', () => {
-  test('the template tree hangs children under the layout their view names', async () => {
-    const { h } = await site()
-    const layout = await h.post(`${V1}/template`, {
-      name: 'Site Layout',
-      alias: 'siteLayout',
-      content: 'export default function L({ children }) { return <html>{children}</html> }\n',
-    })
-    const layoutKey = layout.headers.get('umb-generated-resource') as string
+  test('the template tree lists each page type’s template, by its type’s key (story 498)', async () => {
+    const { h, componentsDir } = await site()
+    const pageType = await createType(h, contentType('page'))
+    const looseType = await createType(h, contentType('loose'))
     const page = await h.post(`${V1}/template`, {
       name: 'Page',
       alias: 'page',
-      content: "export const layout = 'siteLayout'\nexport default function P() { return <p /> }\n",
+      content: 'export default function P() { return <p /> }\n',
     })
+    expect(page.status).toBe(201)
     const pageKey = page.headers.get('umb-generated-resource') as string
+    expect(pageKey).toBe(typeTemplateKey(pageType))
+    expect(readFileSync(join(componentsDir, 'pages', 'page.tsx'), 'utf8')).toContain('function P()')
     const loose = await h.post(`${V1}/template`, {
       name: 'Loose',
       alias: 'loose',
       content: 'export default function X() { return <p /> }\n',
     })
     const looseKey = loose.headers.get('umb-generated-resource') as string
+    expect(looseKey).toBe(typeTemplateKey(looseType))
+    // A template draws the page type of its name, and there is no other kind.
+    const stray = await h.post(`${V1}/template`, {
+      name: 'Site Layout',
+      alias: 'siteLayout',
+      content: 'export default function L({ children }) { return <html>{children}</html> }\n',
+    })
+    expect(stray.status).toBe(400)
 
     const root = await h.json<{ items: Array<{ id: string; hasChildren: boolean }> }>(
       `${V1}/tree/template/root?skip=0&take=10`,
     )
     expect(root.items.map((i) => [i.id, i.hasChildren])).toEqual([
-      [layoutKey, true],
       [looseKey, false],
+      [pageKey, false],
     ])
-    const children = await h.json<{ items: Array<{ id: string; parent: { id: string } }> }>(
-      `${V1}/tree/template/children?parentId=${layoutKey}&skip=0&take=10`,
+    const children = await h.json<{ items: unknown[] }>(
+      `${V1}/tree/template/children?parentId=${pageKey}&skip=0&take=10`,
     )
-    expect(children.items.map((i) => [i.id, i.parent.id])).toEqual([[pageKey, layoutKey]])
+    expect(children.items).toEqual([])
     expect(
-      (
-        await h.json<Array<{ id: string }>>(`${V1}/tree/template/ancestors?descendantId=${pageKey}`)
-      ).map((a) => a.id),
-    ).toEqual([layoutKey])
+      await h.json<unknown[]>(`${V1}/tree/template/ancestors?descendantId=${pageKey}`),
+    ).toEqual([])
     const siblings = await h.json<{ items: Array<{ id: string }>; totalAfter: number }>(
-      `${V1}/tree/template/siblings?target=${layoutKey}&before=0&after=1`,
+      `${V1}/tree/template/siblings?target=${looseKey}&before=0&after=1`,
     )
-    expect(siblings.items.map((i) => i.id)).toEqual([layoutKey, looseKey])
+    expect(siblings.items.map((i) => i.id)).toEqual([looseKey, pageKey])
     const read = await h.json<{
+      alias: string
       layoutTemplate: { id: string } | null
       masterTemplate: { id: string } | null
     }>(`${V1}/template/${pageKey}`)
-    expect([read.layoutTemplate, read.masterTemplate]).toEqual([
-      { id: layoutKey },
-      { id: layoutKey },
-    ])
+    expect(read).toMatchObject({ alias: 'page', layoutTemplate: null, masterTemplate: null })
     const search = await h.json<{ items: Array<{ alias: string }> }>(
-      `${V1}/item/template/search?query=lay&skip=0&take=10`,
+      `${V1}/item/template/search?query=loo&skip=0&take=10`,
     )
-    expect(search.items.map((i) => i.alias)).toEqual(['siteLayout'])
-    // The template editor writes the master's alias into the view it is editing
-    expect(await h.json<unknown>(`${V1}/item/template?id=${layoutKey}`)).toEqual<unknown>([
-      { id: layoutKey, name: 'Site Layout', alias: 'siteLayout', flags: [] },
+    expect(search.items.map((i) => i.alias)).toEqual(['loose'])
+    expect(await h.json<unknown>(`${V1}/item/template?id=${looseKey}`)).toEqual<unknown>([
+      { id: looseKey, name: 'Loose', alias: 'loose', flags: [] },
     ])
   })
 

@@ -8,7 +8,6 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  ComponentRepository,
   ContentTypeRepository,
   type Db,
   WorkspaceErrorRepository,
@@ -36,15 +35,15 @@ async function site() {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'workspace-errors-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components'])
+  for (const dir of ['schema/content-types', 'components/pages'])
     mkdirSync(join(root, dir), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   writeFileSync(
     join(root, 'schema', 'content-types', 'page.toml'),
-    '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\ncomponents = ["page"]\ndefault-component = "page"\n\n[[property]]\nalias = "title"\nname = "Title"\ntype = "textstring"\n',
+    '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\n\n[[property]]\nalias = "title"\nname = "Title"\ntype = "textstring"\n',
   )
   writeFileSync(
-    join(root, 'components', 'page.tsx'),
+    join(root, 'components', 'pages', 'page.tsx'),
     "export default ({ model }) => {\n  if (model.text('title') === 'Boom') throw new Error('boom went the page')\n  return <main />\n}\n",
   )
   const h = await signedInServer({
@@ -57,7 +56,6 @@ async function site() {
   open.push(h)
   const db = h.server.db
   const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
   const send = (method: string, path: string, body?: unknown, workspace?: string) =>
     h.call(path, {
       method,
@@ -69,7 +67,6 @@ async function site() {
     })
   const created = await send('POST', `${V1}/document`, {
     documentType: { id: typeKey },
-    template: { id: componentKey },
     parent: null,
     values: [{ alias: 'title', culture: null, segment: null, value: 'Welcome' }],
     variants: [{ culture: null, segment: null, name: 'Home' }],

@@ -46,3 +46,9 @@ export const derivedKey = (...parts: readonly string[]): string =>
  */
 export const templateKeyFor = (alias: string): string =>
   uuidV5(`template\0${alias}`, SCHEMA_NAMESPACE)
+
+/**
+ * The key a page type's template answers to (story 498): there is no record of
+ * one, so it is made from its type's key. Pure.
+ */
+export const typeTemplateKey = (typeKey: string): string => derivedKey('template-of', typeKey)

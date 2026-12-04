@@ -51,7 +51,6 @@ export function builtInMediaTypeSchema(
     variesBySegment: false,
     compositions: [],
     allowChildren: def.allowChildren.filter((a) => present.has(a)),
-    components: [],
     cleanup: { prevent: false },
     properties: [],
     tabs: [],
@@ -103,7 +102,6 @@ export function builtInContentTypeSchema(def: BuiltInContentType): SchemaContent
     variesBySegment: false,
     compositions: [],
     allowChildren: [],
-    components: [],
     cleanup: { prevent: false },
     properties: [],
     tabs: !def.tab

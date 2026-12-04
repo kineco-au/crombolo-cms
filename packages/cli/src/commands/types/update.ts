@@ -40,9 +40,6 @@ const TYPE_FLAGS = [
   'disallow-child',
   'compose',
   'decompose',
-  'view',
-  'remove-view',
-  'default-view',
 ] as const
 const DATA_FLAGS = [
   'set',
@@ -55,11 +52,11 @@ const DATA_FLAGS = [
   'start-at',
 ] as const
 
-/** A type's settings, children, compositions and views (story 248), or a data type's settings and blocks (249). */
+/** A type's settings, children, compositions (story 248), or a data type's settings and blocks (249). */
 export default class TypesUpdate extends BaseCommand {
   static override summary = "change a type's or a data type's settings"
   static override description = [
-    "A type: its settings, allowed children, compositions and views. A data type: any setting, stored as given with --set (it takes effect when the editor uses that name), the named settings `types new data-type` takes, a block list's blocks, and a picker's allowed types and start node.",
+    "A type: its settings, allowed children and compositions. A data type: any setting, stored as given with --set (it takes effect when the editor uses that name), the named settings `types new data-type` takes, a block list's blocks, and a picker's allowed types and start node.",
     'Checked against the site first: a change its content cannot take is refused with the reason, and nothing is written. Then applied, unless --no-apply. Built-in data types are not changed: make the site its own with `types new data-type`.',
     'Each --no- form turns a setting off: --no-at-root, --no-library. `--list-view none` and `--start-at none` take one away.',
   ].join('\n\n')
@@ -90,12 +87,6 @@ export default class TypesUpdate extends BaseCommand {
     'disallow-child': many('types: stop allowing this type beneath it', '<type>'),
     compose: many('types: compose it of this type too', '<type>'),
     decompose: many('types: stop composing it of this type', '<type>'),
-    view: many('types: add a view it may be shown with', '<view>'),
-    'remove-view': many('types: take a view away', '<view>'),
-    'default-view': Flags.string({
-      summary: 'types: the view it is shown with unless another is chosen',
-      helpValue: '<view>',
-    }),
     set: many('data types: store a setting as given; JSON when it parses', '<setting>=<value>'),
     unset: many('data types: take a setting away', '<setting>'),
     ...dataTypeFlags(true),
@@ -167,9 +158,6 @@ export default class TypesUpdate extends BaseCommand {
       disallowChild: flags['disallow-child'],
       compose: flags.compose,
       decompose: flags.decompose,
-      view: flags.view,
-      removeView: flags['remove-view'],
-      defaultView: flags['default-view'],
     })
     const noun = KIND_NOUNS[found.described]
     const said = (flag: boolean | undefined, yes: string, no: string) =>
@@ -193,9 +181,6 @@ export default class TypesUpdate extends BaseCommand {
       ...(flags['disallow-child'] ?? []).map((t) => `  no longer allows ${t} beneath it`),
       ...(flags.compose ?? []).map((t) => `  composed of ${t}`),
       ...(flags.decompose ?? []).map((t) => `  no longer composed of ${t}`),
-      ...(flags.view ?? []).map((v) => `  may be shown with ${v}`),
-      ...(flags['remove-view'] ?? []).map((v) => `  no longer shown with ${v}`),
-      ...(flags['default-view'] ? [`  shown with ${flags['default-view']} by default`] : []),
     ]
     return commitTypeEdit(this, found, result, change, flags)
   }

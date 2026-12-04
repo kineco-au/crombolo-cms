@@ -3,8 +3,6 @@ alias = "expression"
 name = "Expression"
 description = "One bottling in the range"
 icon = "icon-wine-glass"
-components = ["pages/expression"]
-default-component = "pages/expression"
 
 [[tab]]
 name = "Content"

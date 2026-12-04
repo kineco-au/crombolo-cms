@@ -12,7 +12,6 @@ import { dirname, join } from 'node:path'
 import { type SchemaForm, withFormWords } from '@crombolo/core'
 import {
   AuditLog,
-  ComponentRepository,
   ContentTypeRepository,
   FormEntryRepository,
   FormWorkflowRepository,
@@ -83,8 +82,6 @@ const TYPE = `[content-type]
 alias = "page"
 name = "Page"
 allow-at-root = true
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "contactForm"
@@ -141,7 +138,7 @@ async function site(
 ) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'forms-wf-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'schema/forms', 'components'])
+  for (const dir of ['schema/content-types', 'schema/forms', 'components/pages'])
     mkdirSync(join(root, dir), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), TYPE)
@@ -151,7 +148,7 @@ async function site(
     join(root, 'schema', 'forms', 'contact-us.toml'),
     options.form ?? definition(EMAIL_WORKFLOW),
   )
-  writeFileSync(join(root, 'components', 'page.tsx'), VIEW)
+  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
   for (const [alias, source] of Object.entries(options.components ?? {})) {
     mkdirSync(dirname(join(root, 'components', alias)), { recursive: true })
     writeFileSync(join(root, 'components', `${alias}.tsx`), source)
@@ -168,10 +165,8 @@ async function site(
   open.push(h)
 
   const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string
   const created = await h.post(`${V1}/document`, {
     documentType: { id: typeKey },
-    template: { id: componentKey },
     parent: null,
     values: [{ alias: 'contactForm', culture: null, segment: null, value: FORM_KEY }],
     variants: [{ culture: null, segment: null, name: 'Home' }],

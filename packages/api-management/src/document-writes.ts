@@ -165,6 +165,12 @@ export const WORKSPACE_OPERATIONS: ReadonlySet<string> = new Set([
   'GetTreeElementAncestors',
   'GetTreeElementSiblings',
   // Story 377: its components, stylesheets and scripts, read and written in its own copy.
+  // Story 498: a page type's template is its file, written where its components are.
+  'PostTemplate',
+  'GetTemplateById',
+  'PutTemplateById',
+  'DeleteTemplateById',
+  'GetTreeTemplateRoot',
   'PostPartialView',
   'GetPartialViewByPath',
   'PutPartialViewByPath',
@@ -356,18 +362,6 @@ export const WORKSPACE_REFUSALS: ReadonlyMap<string, string> = new Map([
   ['DeleteScriptFolderByPath', 'Folders are the site’s, and are changed in Shared.'],
   ['PostStylesheetFolder', 'Folders are the site’s, and are changed in Shared.'],
   ['DeleteStylesheetFolderByPath', 'Folders are the site’s, and are changed in Shared.'],
-  [
-    'PostTemplate',
-    'A template is changed through its file in a workspace: the components, by path.',
-  ],
-  [
-    'PutTemplateById',
-    'A template is changed through its file in a workspace: the components, by path.',
-  ],
-  [
-    'DeleteTemplateById',
-    'A template is changed through its file in a workspace: the components, by path.',
-  ],
   ['PostDocumentTypeByIdCopy', 'Copying a definition is done in Shared only, for now.'],
   ['PutDocumentTypeByIdMove', 'Moving a definition in its tree is done in Shared only, for now.'],
   ['PutDocumentTypeByIdImport', 'Importing a definition is done in Shared only, for now.'],

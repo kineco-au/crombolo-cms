@@ -26,8 +26,6 @@ alias = "page"
 name = "Page"
 allow-at-root = true
 allow-children = ["page"]
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "title"
@@ -86,7 +84,6 @@ if (args[0] === 'tree') {
   await docs.update({
     key: args[1],
     contentTypeKey: existing.contentTypeKey,
-    componentKey: existing.componentKey,
     parentKey: existing.parentKey,
     values: [{ alias: 'title', culture: null, segment: null, value: args[2] }],
     variants: existing.variants.map((v) => ({ culture: v.culture, segment: v.segment, name: v.name })),
@@ -220,10 +217,10 @@ describe('content transfer, end to end through the CLI', () => {
     dir = mkdtempSync(join(ROOT, 'output', 'integration-'))
     site = join(dir, 'site')
     mkdirSync(join(site, 'schema', 'content-types'), { recursive: true })
-    mkdirSync(join(site, 'components'), { recursive: true })
+    mkdirSync(join(site, 'components', 'pages'), { recursive: true })
     writeFileSync(join(site, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
     writeFileSync(join(site, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-    writeFileSync(join(site, 'components', 'page.tsx'), VIEW)
+    writeFileSync(join(site, 'components', 'pages', 'page.tsx'), VIEW)
     writeFileSync(join(site, 'seed.ts'), SEED)
 
     // Both environments get the same schema, which is what a deploy guarantees.

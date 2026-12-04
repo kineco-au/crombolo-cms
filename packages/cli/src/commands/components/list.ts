@@ -1,6 +1,6 @@
 import { listComponents } from '@crombolo/server'
 import { BaseCommand } from '../../base.ts'
-import { declaredTypes } from '../../support/components.ts'
+import { typeTemplates } from '../../support/components.ts'
 import { here } from '../../support/describe.ts'
 import { siteConfig } from '../../support/site.ts'
 
@@ -22,15 +22,14 @@ export default class ComponentsList extends BaseCommand {
   async run() {
     await this.parse(ComponentsList)
     const config = await siteConfig()
-    const types = declaredTypes(config)
+    const templates = typeTemplates(config)
     const found = listComponents(config.componentsDir)
     if (found.length === 0) this.say(`Nothing in ${here(config.componentsDir)}.`)
     const items = found.map((component) => {
       // A component is a template because a content type names it, not
       // because of where it sits — so the label is read off the schema.
-      const declaredBy = types
-        .filter((type) => type.components.includes(component.alias))
-        .map((type) => type.alias)
+      const draws = templates.get(component.alias)
+      const declaredBy = draws ? [draws] : []
       const kind = declaredBy.length > 0 ? ('template' as const) : ('component' as const)
       const note = declaredBy.length > 0 ? `  ← ${declaredBy.join(', ')}` : ''
       this.say(`  ${kind.padEnd(9)} ${here(component.path)}${note}`)

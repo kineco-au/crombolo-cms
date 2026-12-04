@@ -34,6 +34,7 @@ import { type PublishedCache, translate, urlsIn } from './published-cache.ts'
 import type { SiteSearchPort } from './search.ts'
 import { absoluteUrl, type Metadata, type SeoSiteDefaults } from './seo.ts'
 import type { ViewSnapshots } from './snapshots.ts'
+import { type TemplateKind, templatesIn } from './templates.ts'
 
 export interface ComponentModule {
   default: (props: PageProps) => Child | Promise<Child>
@@ -78,7 +79,11 @@ export interface RenderOptions {
    * `blocks/<alias>`, where the site has none of its own. Each renders in the
    * extension's process.
    */
-  extensionComponents?: { module(alias: string): ComponentModule | undefined }
+  extensionComponents?: {
+    module(alias: string): ComponentModule | undefined
+    /** The alias of the component an extension offers under a page type's name (story 498). */
+    pageAlias?(type: string): string | undefined
+  }
   /** The stylesheet every page links in its head (story 452): the server's Tailwind, hashed. */
   stylesheet?: () => string | undefined
 }
@@ -231,6 +236,7 @@ export class Renderer {
   #snapshots: ViewSnapshots | undefined
   /** Keyed by the generation that holds the view, so one swap retires them all. */
   #modules = new Map<string, ComponentModule>()
+  #templatesBy = new Map<TemplateKind, Map<string, string>>()
   #importedFrom: string | undefined
   /** Per view file in the current generation: the files it or its imports have that mention `member`. */
   #memberFiles = new Map<string, string[]>()
@@ -277,6 +283,7 @@ export class Renderer {
     const dir = this.#snapshots?.directory() ?? this.#componentsDir
     if (dir !== this.#importedFrom) {
       this.#modules.clear()
+      this.#templatesBy.clear()
       this.#memberFiles.clear()
       this.#importedFrom = dir
     }
@@ -369,9 +376,10 @@ export class Renderer {
     const permitted = await this.#permitted(resolved.content, culture, request)
     if (!permitted) return { status: 'notFound' }
     const content = permitted
-    if (!content.componentAlias) return { status: 'noTemplate', content }
+    const template = this.templateOf(content.contentType.alias)
+    if (!template) return { status: 'noTemplate', content }
 
-    return this.#renderPage(content, content.componentAlias, culture, request)
+    return this.#renderPage(content, template, culture, request)
   }
 
   /**
@@ -406,8 +414,9 @@ export class Renderer {
     culture: string | null,
     request: RenderRequest = {},
   ): Promise<RenderResult> {
-    if (!content.componentAlias) return { status: 'noTemplate', content }
-    return this.#renderPage(content, content.componentAlias, culture, request)
+    const template = this.templateOf(content.contentType.alias)
+    if (!template) return { status: 'noTemplate', content }
+    return this.#renderPage(content, template, culture, request)
   }
 
   async #renderPage(
@@ -670,13 +679,34 @@ export class Renderer {
   }
 
   /**
-   * A block's component (story 184): `components/blocks/<alias>.tsx` and
-   * nowhere else. The alias is one plain segment, so an element type alias can
+   * The template that draws a page type (story 498): the site's file of the
+   * type's name under `pages/`, else an extension's component of that name.
+   * Undefined for a type with no page of its own.
+   */
+  templateOf(type: string): string | undefined {
+    return this.#templates('page').get(type) ?? this.#extensionComponents?.pageAlias?.(type)
+  }
+
+  #templates(kind: TemplateKind): Map<string, string> {
+    const dir = this.#importDir()
+    // A snapshot never changes; the site's own folder may, under a test or a watch.
+    if (!this.#snapshots) return templatesIn(dir, kind)
+    let found = this.#templatesBy.get(kind)
+    if (!found) {
+      found = templatesIn(dir, kind)
+      this.#templatesBy.set(kind, found)
+    }
+    return found
+  }
+
+  /**
+   * A block's component (story 184): the file of its alias under
+   * `components/blocks/`, in any sub-folder, and nowhere else. The alias is one plain segment, so an element type alias can
    * never reach outside `blocks/`.
    */
   async blockComponent(alias: string, used?: Set<string>) {
     if (!/^[A-Za-z0-9_-]+$/.test(alias)) return undefined
-    const module = await this.#load(`blocks/${alias}`, used)
+    const module = await this.#load(this.#templates('block').get(alias) ?? `blocks/${alias}`, used)
     return module?.default as ((props: never) => Child | Promise<Child>) | undefined
   }
 

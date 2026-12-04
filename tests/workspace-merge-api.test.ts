@@ -10,7 +10,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { WorkspacePermissions } from '@crombolo/core'
-import { ComponentRepository, ContentTypeRepository, DocumentRepository } from '@crombolo/data'
+import { ContentTypeRepository, DocumentRepository } from '@crombolo/data'
 import { type CromboloConfig, REMOTE_API_PATH, REMOTE_DISCOVERY_PATH } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import {
@@ -38,8 +38,6 @@ alias = "page"
 name = "Page"
 allow-at-root = true
 allow-children = ["page"]
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "title"
@@ -53,12 +51,11 @@ async function site(extra: Partial<CromboloConfig> = {}, toml = PAGE_TOML) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'workspace-merge-api-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components'])
+  for (const dir of ['schema/content-types', 'components/pages'])
     mkdirSync(join(root, dir), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), toml)
-  for (const component of ['page', 'alt'])
-    writeFileSync(join(root, 'components', `${component}.tsx`), 'export default () => <main />\n')
+  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), 'export default () => <main />\n')
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -70,7 +67,6 @@ async function site(extra: Partial<CromboloConfig> = {}, toml = PAGE_TOML) {
   open.push(h)
   const db = h.server.db
   const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
   const send = (who: Harness, method: string, path: string, body?: unknown, headers = {}) =>
     who.call(path, {
       method,
@@ -80,7 +76,6 @@ async function site(extra: Partial<CromboloConfig> = {}, toml = PAGE_TOML) {
   const page = async (name: string, title: string, parent: string | null = null) => {
     const created = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },
-      template: { id: componentKey },
       parent: parent ? { id: parent } : null,
       values: [{ alias: 'title', culture: null, segment: null, value: title }],
       variants: [{ culture: null, segment: null, name }],
@@ -136,7 +131,7 @@ async function site(extra: Partial<CromboloConfig> = {}, toml = PAGE_TOML) {
           .execute()
       )[0]?.n,
     )
-  return { h, db, send, page, opened, inside, read, titleOf, save, count, typeKey, componentKey }
+  return { h, db, send, page, opened, inside, read, titleOf, save, count, typeKey }
 }
 
 describe(`merging a workspace over HTTP (${dialectUnderTest})`, () => {
@@ -388,13 +383,11 @@ describe(`a host merges a workspace through the remote (${dialectUnderTest})`, (
   })
 })
 
-// Story 463: a page with three fields, and a second template, for what Shared changed alone.
+// Story 463: a page with three fields, for what Shared changed alone.
 const THREE_FIELDS = `[content-type]
 alias = "page"
 name = "Page"
 allow-at-root = true
-components = ["page", "alt"]
-default-component = "page"
 
 [[property]]
 alias = "title"
@@ -416,22 +409,20 @@ describe(`answering a page's conflicts keeps what Shared changed without one (${
   type Values = Partial<Record<'title' | 'summary' | 'intro', string>>
   async function twoSides() {
     const s = await site({}, THREE_FIELDS)
-    const alt = (await new ComponentRepository(s.db).byAlias('alt'))?.key as string
     /** Home as it is read, in a workspace when one is named. */
     const home = async (key: string, workspace?: string) => {
       const doc = (await (await s.read(s.h, key, workspace)).json()) as {
         values: Array<{ alias: string; value: unknown }>
         variants: Array<{ name: string }>
-        template: { id: string } | null
       }
       const values: Values = {}
       for (const v of doc.values) values[v.alias as keyof Values] = String(v.value ?? '')
-      return { name: doc.variants[0]?.name, template: doc.template?.id, values }
+      return { name: doc.variants[0]?.name, values }
     }
-    /** Saves every field, as the back office does, with the name and template given. */
+    /** Saves every field, as the back office does, with the name given. */
     const put = async (
       key: string,
-      change: { name?: string; template?: string; values: Values },
+      change: { name?: string; values: Values },
       workspace?: string,
     ) => {
       const copy = await s.read(s.h, key, workspace)
@@ -447,7 +438,6 @@ describe(`answering a page's conflicts keeps what Shared changed without one (${
         `${V1}/document/${key}`,
         {
           ...doc,
-          ...(change.template ? { template: { id: change.template } } : {}),
           values: Object.entries(values).map(([alias, value]) => ({
             alias,
             culture: null,
@@ -468,10 +458,9 @@ describe(`answering a page's conflicts keeps what Shared changed without one (${
     const work = await s.opened(s.h, 'Second')
     // The workspace changes the title and the intro, saving every field.
     await put(key, { values: { title: 'Mine', intro: 'Mine too' } }, work.key)
-    // Shared, meanwhile, renames it, takes the other template, and changes the title and summary.
+    // Shared, meanwhile, renames it, and changes the title and summary.
     await put(key, {
       name: 'Home renamed',
-      template: alt,
       values: { title: 'Theirs', summary: 'Longer' },
     })
     const merge = () => s.send(s.h, 'POST', `${WORKSPACES}/${work.key}/merge`, {})
@@ -490,100 +479,27 @@ describe(`answering a page's conflicts keeps what Shared changed without one (${
       expect(answered.status).toBe(200)
       expect(((await answered.json()) as { conflicts: unknown[] }).conflicts).toEqual([])
     }
-    return { s, key, work, alt, home, merge, answer }
+    return { s, key, work, home, merge, answer }
   }
 
   test('answered mine: the workspace keeps its title and intro, and takes what Shared changed alone', async () => {
-    const { key, work, alt, home, merge, answer } = await twoSides()
+    const { key, work, home, merge, answer } = await twoSides()
     await answer('mine')
     const inWorkspace = await home(key, work.key)
-    expect(inWorkspace).toMatchObject({ name: 'Home renamed', template: alt })
+    expect(inWorkspace).toMatchObject({ name: 'Home renamed' })
     expect(inWorkspace.values).toEqual({ title: 'Mine', summary: 'Longer', intro: 'Mine too' })
     expect((await merge()).status).toBe(200)
     const shared = await home(key)
-    expect(shared).toMatchObject({ name: 'Home renamed', template: alt })
+    expect(shared).toMatchObject({ name: 'Home renamed' })
     expect(shared.values).toEqual({ title: 'Mine', summary: 'Longer', intro: 'Mine too' })
   }, 30_000)
 
   test("answered theirs: Shared's title, and still the workspace's own intro", async () => {
-    const { key, alt, home, merge, answer } = await twoSides()
+    const { key, home, merge, answer } = await twoSides()
     await answer('theirs')
     expect((await merge()).status).toBe(200)
     const shared = await home(key)
-    expect(shared).toMatchObject({ name: 'Home renamed', template: alt })
+    expect(shared).toMatchObject({ name: 'Home renamed' })
     expect(shared.values).toEqual({ title: 'Theirs', summary: 'Longer', intro: 'Mine too' })
   }, 30_000)
-})
-
-describe(`a template a workspace page uses (${dialectUnderTest})`, () => {
-  test('deleted in Shared, is refused naming the pages that use it, never a database error', async () => {
-    const { h, send, page, opened, read, inside } = await site()
-    const made = await h.post(`${V1}/template`, { name: 'Sale', alias: 'sale' })
-    expect(made.status).toBe(201)
-    const sale = made.headers.get('umb-generated-resource') as string
-    const home = await page('Home', 'Welcome')
-    const work = await opened(h, 'Spring sale')
-    const copy = await read(h, home, work.key)
-    const document = (await copy.json()) as Record<string, unknown>
-    const saved = await send(
-      h,
-      'PUT',
-      `${V1}/document/${home}`,
-      { ...document, template: { id: sale } },
-      { 'if-match': copy.headers.get('etag') as string, ...inside(work.key) },
-    )
-    expect(saved.status, await saved.clone().text()).toBe(200)
-
-    const answered = (response: Promise<Response>) =>
-      response.catch((error: unknown) => new Response(String(error), { status: 500 }))
-    const deleted = await answered(send(h, 'DELETE', `${V1}/template/${sale}`))
-    expect(deleted.status, await deleted.clone().text()).toBe(409)
-    expect(((await deleted.json()) as { detail: string }).detail).toContain('"Home"')
-    expect((await send(h, 'GET', `${V1}/template/${sale}`)).status).toBe(200)
-  })
-})
-
-describe(`a template retired (${dialectUnderTest})`, () => {
-  test('leaves history as it was: a rollback keeps the page’s template until it is made again', async () => {
-    const { h, send, page, read, componentKey } = await site()
-    const made = await h.post(`${V1}/template`, { name: 'Sale', alias: 'sale' })
-    expect(made.status).toBe(201)
-    const sale = made.headers.get('umb-generated-resource') as string
-    const home = await page('Home', 'Welcome')
-    const withTemplate = async (template: string) => {
-      const copy = await read(h, home)
-      const document = (await copy.json()) as Record<string, unknown>
-      const saved = await send(
-        h,
-        'PUT',
-        `${V1}/document/${home}`,
-        { ...document, template: { id: template } },
-        { 'if-match': copy.headers.get('etag') as string },
-      )
-      expect(saved.status, await saved.clone().text()).toBe(200)
-    }
-    const templateOf = async () =>
-      ((await (await read(h, home)).json()) as { template: { id: string } | null }).template?.id
-    await withTemplate(sale)
-    const versions = await h.json<{ items: Array<{ id: string }> }>(
-      `${V1}/document-version?documentId=${home}`,
-    )
-    const onSale = versions.items[0]?.id as string
-    await withTemplate(componentKey)
-
-    const deleted = await send(h, 'DELETE', `${V1}/template/${sale}`)
-    expect(deleted.status, await deleted.clone().text()).toBe(200)
-    expect((await send(h, 'GET', `${V1}/template/${sale}`)).status).toBe(404)
-
-    const back = await h.call(`${V1}/document-version/${onSale}/rollback`, { method: 'POST' })
-    expect(back.status, await back.clone().text()).toBe(200)
-    expect(await templateOf()).toBe(componentKey)
-
-    const again = await h.post(`${V1}/template`, { name: 'Sale', alias: 'sale' })
-    expect(again.status, await again.clone().text()).toBe(201)
-    expect(again.headers.get('umb-generated-resource')).toBe(sale)
-    const returned = await h.call(`${V1}/document-version/${onSale}/rollback`, { method: 'POST' })
-    expect(returned.status, await returned.clone().text()).toBe(200)
-    expect(await templateOf()).toBe(sale)
-  })
 })

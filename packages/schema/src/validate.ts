@@ -124,14 +124,6 @@ export function validateSchemaSet(set: SchemaSet, options: ValidateOptions = {})
       // Silently ignoring them is worse: the file says one thing and the editor
       // another.
       if (t.isElement) {
-        if (t.components.length > 0)
-          add(file, `${header}.components`, 'an element type has no component: it is never routed')
-        if (t.defaultComponent)
-          add(
-            file,
-            `${header}.default-component`,
-            'an element type has no template: it is never routed',
-          )
         if (t.allowAtRoot)
           add(
             file,
@@ -144,13 +136,6 @@ export function validateSchemaSet(set: SchemaSet, options: ValidateOptions = {})
             `${header}.allow-children`,
             'an element type has no children: it is not in the content tree',
           )
-      }
-      if (t.defaultComponent && !t.components.includes(t.defaultComponent))
-        add(file, `${header}.default-component`, `"${t.defaultComponent}" is not in components`)
-      if (options.componentAliases) {
-        for (const alias of t.components)
-          if (!options.componentAliases.has(alias))
-            add(file, `${header}.components`, `no components/${alias}.tsx`)
       }
     }
 

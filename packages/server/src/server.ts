@@ -1799,6 +1799,7 @@ export async function createServer(
     cache,
     isProtected: async (content) => (await members.decide(content, undefined)).status !== 'allowed',
     draft: draftModel,
+    hasTemplate: (type) => renderer.templateOf(type) !== undefined,
   })
   const seoPath = `${paths.pluginPath}/api/seo`
 
@@ -1979,6 +1980,7 @@ export async function createServer(
     // This node looks again at once; the others are told to. The write has
     // already landed wherever `componentsDir` points, so there is nothing to
     // distribute — only the fact that it happened.
+    hasTemplate: (type) => sharedRenderer.templateOf(type) !== undefined,
     onViewsChange: async (alias) => {
       // The snapshot first, and awaited: the hash announced is then the one
       // this write produced rather than the generation it replaced, and the
@@ -2261,8 +2263,7 @@ export async function createServer(
       if (result.status === 'ok') return { status: 'ok', html: result.html, views }
       if (result.status === 'error') return { status: 'error', error: result.error.message, views }
       // Story 418: whether a page with no template is meant to have none.
-      if (result.status === 'noTemplate')
-        return { status: 'noTemplate', templates: await typeAllowsTemplates(result.content), views }
+      if (result.status === 'noTemplate') return { status: 'noTemplate', templates: false, views }
       return { status: result.status, views }
     },
     // Story 416: the page at a path, to hold a reader not in the workspace to their access.
@@ -2318,21 +2319,8 @@ export async function createServer(
       })
     if (result.status === 'ok') return { status: 'ok', html: result.html }
     if (result.status === 'error') return { status: 'error', error: result.error.message }
-    if (result.status === 'noTemplate')
-      return { status: 'noTemplate', templates: await typeAllowsTemplates(result.content) }
+    if (result.status === 'noTemplate') return { status: 'noTemplate', templates: false }
     return { status: result.status }
-  }
-
-  /** Whether a page's type allows any template: none, and the page is meant to have none. */
-  async function typeAllowsTemplates(content: { contentType: { alias: string } }) {
-    const rows = await db.q
-      .selectFrom('content_type_template as ctt')
-      .innerJoin('content_type as ct', 'ct.node_id', 'ctt.content_type_node_id')
-      .select('ctt.template_node_id')
-      .where('ct.alias', '=', content.contentType.alias)
-      .limit(1)
-      .execute()
-    return rows.length > 0
   }
 
   const workspaceChecks = createWorkspaceChecks({
@@ -6271,7 +6259,7 @@ export async function createServer(
           ...(await pageRequest(request)),
         })
         if ('content' in rendered) {
-          const template = rendered.content.componentAlias ?? ''
+          const template = renderer.templateOf(rendered.content.contentType.alias) ?? ''
           span.setAttributes({
             'crombolo.template': template,
             'crombolo.content.type': rendered.content.contentType.alias,
@@ -6328,12 +6316,21 @@ export async function createServer(
           status: 302,
           headers: { location: withQuery(result.location, request.url), ...cleared },
         })
-      case 'noTemplate':
-        // Content exists but renders nothing, which Umbraco also treats as a 404.
-        return new Response(`No template is assigned to '${result.content.name}'.`, {
+      case 'noTemplate': {
+        // A type with no template has no page of its own (story 498): not found, as any other.
+        if (config.pages?.notFound !== undefined)
+          return statusResponse(request, pathname, host, member, {
+            status: 404,
+            name: 'notFound',
+            errors: [],
+          })
+        const page = await renderNotFoundPage(request, pathname, host, member)
+        if (page) return page
+        return new Response('Not Found', {
           status: 404,
           headers: { 'content-type': 'text/plain; charset=utf-8' },
         })
+      }
       case 'outcome': {
         const { outcome } = result
         const shared = !(personal || result.personal)

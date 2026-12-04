@@ -14,7 +14,6 @@
 import type { DocumentAggregate, DocumentValue, MediaItemAccess } from '@crombolo/core'
 import { FILE_BODY_EDITOR_ALIAS, isSystemContentType, ObjectTypes } from '@crombolo/core'
 import {
-  ComponentRepository,
   type ContentKind,
   currentSchemaState,
   type Db,
@@ -223,7 +222,6 @@ export async function exportBundle(db: Db, options: ExportOptions): Promise<Expo
   }
 
   const nodes = new DocumentRepository(db).nodes
-  const templateRepo = new ComponentRepository(db)
   const keyOfNodeId = new Map<number, string>()
   for (const { node } of chosen) keyOfNodeId.set(node.id, node.key)
 
@@ -267,18 +265,14 @@ export async function exportBundle(db: Db, options: ExportOptions): Promise<Expo
       for (const key of keys) referenced.add(key)
     }
 
-    // A template's definition is its file, so the alias travels and the key does
-    // not: the same view has a different key in every environment.
-    const componentAlias = aggregate.componentKey
-      ? ((await templateRepo.byKey(aggregate.componentKey))?.alias ?? null)
-      : null
+    // A page is drawn by its type's template (story 498), so it carries none.
+    const componentAlias = null
 
     bundleNodes.push(
       toBundleNode(node, kind, aggregate, () => parentKey, componentAlias, candidates),
     )
     counts[kind] = (counts[kind] ?? 0) + 1
     contentTypes.set(aggregate.contentTypeAlias, aggregate.contentTypeKey)
-    if (componentAlias) templates.add(componentAlias)
     for (const variant of aggregate.variants) if (variant.culture) languages.add(variant.culture)
     if (kind === 'media' || kind === 'document')
       for (const key of blobKeysOf(

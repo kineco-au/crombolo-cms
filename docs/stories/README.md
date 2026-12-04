@@ -284,15 +284,14 @@ locked where the code is locked. The stories record decisions to settle before e
 
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
-| `498` | A page type has exactly one template, found by its name | should | M | ready | 496 |
-| `499` | A template is typed from its type's file | should | M | backlog | 496, 498 |
-| `500` | Types listed by kind, in folders that are the folders on disk | should | M | backlog | 496, 497, 498 |
+| `499` | A template is typed from its type's file | should | M | ready | 496, 498 |
+| `500` | Types listed by kind, in folders that are the folders on disk | should | M | ready | 496, 497, 498 |
 | `501` | A type's template and source are tabs on the type | should | L | backlog | 497, 498, 499, 500 |
 | `502` | A site's set-up in TypeScript | should | M | ready | 496, 497 |
 | `503` | Forms and workflows in TypeScript, with typed entries | should | L | ready | 496, 497 |
 | `504` | Content files in TypeScript, checked against their types | should | L | ready | 496 |
 | `505` | Workspaces, changes and bundles carry the new files | should | L | backlog | 496, 497, 498, 502, 503, 504 |
-| `506` | A type imported with several templates keeps one | should | S | backlog | 498 |
+| `506` | A type imported with several templates keeps one | should | S | ready | 498 |
 | `507` | A site converted with one command | should | L | backlog | 496, 498, 499, 502, 503, 504, 505 |
 | `508` | The public package writes the new files | should | M | backlog | 496, 499, 502, 503, 504 |
 | `509` | No TOML left, and a page's stored template dropped | should | M | backlog | 496, 497, 498, 499, 500, 501, 502, 503, 504, 505, 506, 507, 508 |

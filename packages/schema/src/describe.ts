@@ -77,8 +77,6 @@ export interface TypeDetail {
   allowAtRoot: boolean
   allowChildren: string[]
   compositions: string[]
-  views: string[]
-  defaultView: string | null
   variesByCulture: boolean
   variesBySegment: boolean
   library: boolean
@@ -297,8 +295,6 @@ export function describeType(set: SchemaSet, alias: string, kind?: DescribedKind
         allowAtRoot: type.allowAtRoot,
         allowChildren: [...type.allowChildren],
         compositions: [...type.compositions],
-        views: [...type.components],
-        defaultView: type.defaultComponent ?? null,
         variesByCulture: type.variesByCulture,
         variesBySegment: type.variesBySegment,
         library: type.allowInLibrary,

@@ -3,8 +3,6 @@ alias = "searchPage"
 name = "Search Page"
 description = "Lists the pages matching what a visitor searched for"
 icon = "icon-search"
-components = ["pages/searchPage"]
-default-component = "pages/searchPage"
 site-search = false
 
 [[tab]]

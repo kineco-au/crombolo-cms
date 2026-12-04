@@ -7,8 +7,6 @@ description = "The range: a parent for the bottlings"
 icon = "icon-bulleted-list"
 allow-children = ["expression"]
 collection = "listViewContent"
-components = ["pages/whiskyList"]
-default-component = "pages/whiskyList"
 
 [[tab]]
 name = "Content"

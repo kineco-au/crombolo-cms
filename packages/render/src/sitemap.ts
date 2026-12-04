@@ -30,7 +30,7 @@ const hidden = (content: PublishedContent): boolean => {
  */
 export function sitemapEntries(
   snapshot: CacheSnapshot,
-  options: { host: string; origin: string },
+  options: { host: string; origin: string; hasTemplate(type: string): boolean },
 ): SitemapEntry[] {
   const host = options.host.toLowerCase()
   const bare = host.replace(/:\d+$/, '')
@@ -51,7 +51,12 @@ export function sitemapEntries(
   const seen = new Set<string>()
   for (const view of snapshot.views.values())
     for (const content of view.byId.values()) {
-      if (!content.componentAlias || !belongs(content.url) || hidden(content)) continue
+      if (
+        !options.hasTemplate(content.contentType.alias) ||
+        !belongs(content.url) ||
+        hidden(content)
+      )
+        continue
       const url = absoluteUrl(content.url, options.origin)
       if (!url || seen.has(url)) continue
       seen.add(url)

@@ -7,7 +7,6 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  ComponentRepository,
   ContentTypeRepository,
   DocumentRepository,
   parseUrlOptions,
@@ -85,7 +84,6 @@ describe('routes', () => {
     sortOrder,
     name: names['en-US'] ?? Object.values(names)[0] ?? '',
     contentTypeAlias: 'page',
-    componentAlias: 'page',
     createDate: new Date(0),
     updateDate: new Date(0),
     cultures: Object.keys(names),
@@ -141,8 +139,6 @@ alias = "page"
 name = "Page"
 allow-at-root = true
 allow-children = ["page"]
-components = ["page"]
-default-component = "page"
 `
 
 const open: Harness[] = []
@@ -164,14 +160,14 @@ async function served(options: { urls?: string; writable?: boolean } = {}) {
   dirs.push(root)
   const schemaDir = join(root, 'schema')
   mkdirSync(join(schemaDir, 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
+  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
   writeFileSync(
     join(schemaDir, 'schema.toml'),
     `[schema]\nversion = "1.0.0"\n${options.urls ?? ''}`,
   )
   writeFileSync(join(schemaDir, 'content-types', 'page.toml'), PAGE_TOML)
   writeFileSync(
-    join(root, 'components', 'page.tsx'),
+    join(root, 'components', 'pages', 'page.tsx'),
     'export default function Page({ model }) { return <main>{model.name}</main> }\n',
   )
   const h = await signedInServer({
@@ -185,12 +181,10 @@ async function served(options: { urls?: string; writable?: boolean } = {}) {
   const db = h.server.db
   const docs = new DocumentRepository(db, { nodeState: h.server.schema.nodeState })
   const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
   const page = async (name: string, parentKey: string | null) => {
     const doc = await docs.create({
       key: crypto.randomUUID(),
       contentTypeKey: typeKey,
-      componentKey,
       parentKey,
       variants: [{ culture: null, segment: null, name }],
       values: [],

@@ -25,6 +25,7 @@ The back office is at <http://localhost:8080/crombolo>, and the start prints how
 ```text
 ├── actions/            code the pages call on the server
 ├── components/         the views that draw the site
+│   ├── pages/          one for each type of page
 │   └── blocks/         one for each type of block
 ├── content/            the starting content, as files
 │   ├── library/        shared content
@@ -55,4 +56,4 @@ The first start adds the database, unless it is on Postgres, with `media/`, `log
 
 ## Where to look first
 
-Open `components/contentPage.tsx` and change what the page shows.
+Open `components/pages/contentPage.tsx` and change what the page shows.

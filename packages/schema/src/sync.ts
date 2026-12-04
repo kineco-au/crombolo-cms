@@ -9,13 +9,11 @@ import {
   derivedKey,
   ObjectTypes,
   type PropertyTypeModel,
-  templateKeyFor,
 } from '@crombolo/core'
 import {
   appendCacheInstruction,
   appendSchemaState,
   BUILT_IN_MEDIA_TYPES,
-  ComponentRepository,
   ContentTypeRepository,
   compareStates,
   currentSchemaState,
@@ -255,7 +253,6 @@ export async function syncSchema(
               )
             : Promise.resolve(null)
         const types = new ContentTypeRepository(tx, workspace ? { workspace } : {})
-        const templates = new ComponentRepository(tx)
         const languages = new LanguageRepository(tx)
 
         // Content types, then media types: one table, two kinds, the same rules.
@@ -418,17 +415,6 @@ export async function syncSchema(
           // it starts and who is in it stay this environment's.
           const groups = await new UserGroupRepository(tx).syncDeclared(set.userGroups ?? [])
           if (groups.created.length > 0 || groups.updated.length > 0) report.userGroups = groups
-        }
-
-        // ---- templates referenced by types must have a row
-        const componentKeyByAlias = new Map<string, string>()
-        for (const alias of new Set(set.contentTypes.flatMap((t) => t.components))) {
-          const existing = await templates.byAlias(alias)
-          // A workspace makes no template row: its components are its own (story 377).
-          if (!existing && workspace) continue
-          const key = existing?.key ?? templateKeyFor(alias)
-          if (!existing) await templates.save({ key, name: alias, alias, content: null })
-          componentKeyByAlias.set(alias, key)
         }
 
         // Umbraco's fixed keys for the built-in media types' groups, so a site's
@@ -626,13 +612,6 @@ export async function syncSchema(
                   compositionType: 'Composition' as const,
                 })),
                 allowedContentTypes: [],
-                allowedComponentKeys: t.components.flatMap((alias) => {
-                  const known = componentKeyByAlias.get(alias)
-                  return known ? [known] : workspace ? [] : ['']
-                }),
-                defaultComponentKey: t.defaultComponent
-                  ? (componentKeyByAlias.get(t.defaultComponent) ?? null)
-                  : null,
                 parentKey:
                   t.folder !== undefined
                     ? await folderKey(kind.folders, t.folder)

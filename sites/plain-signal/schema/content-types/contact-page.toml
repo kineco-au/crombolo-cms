@@ -3,8 +3,6 @@ alias = "contactPage"
 name = "Contact Page"
 description = "The form readers write to the desk with"
 icon = "icon-message"
-components = ["pages/contactPage"]
-default-component = "pages/contactPage"
 
 [[property]]
 alias = "title"

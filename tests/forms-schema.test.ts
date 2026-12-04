@@ -778,7 +778,6 @@ describe('the form picker data type', () => {
           variesBySegment: false,
           compositions: [],
           allowChildren: [],
-          components: [],
           cleanup: { prevent: false },
           properties: [
             {

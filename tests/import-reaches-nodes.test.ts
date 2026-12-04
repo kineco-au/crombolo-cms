@@ -8,7 +8,6 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { dirname, join } from 'node:path'
 import {
   appendCacheInstruction,
-  ComponentRepository,
   ContentTypeRepository,
   cacheInstructionsAfter,
   type Db,
@@ -62,8 +61,6 @@ const PAGE_TOML = `[content-type]
 alias = "page"
 name = "Page"
 allow-at-root = true
-components = ["page"]
-default-component = "page"
 `
 
 const view = (words: string) =>
@@ -84,7 +81,7 @@ async function cluster() {
   const root = temp('site')
   write(root, {
     ...STRUCTURE,
-    'components/page.tsx': view('The old view'),
+    'components/pages/page.tsx': view('The old view'),
     'css/site.css': 'body { color: red }\n',
     'scripts/site.js': 'console.log("old")\n',
     'public/kept.txt': 'kept\n',
@@ -113,7 +110,6 @@ async function cluster() {
   servers.push(b)
   const created = await h.post(`${V1}/document`, {
     documentType: { id: (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key },
-    template: { id: (await new ComponentRepository(h.server.db).byAlias('page'))?.key },
     parent: null,
     values: [],
     variants: [{ culture: null, segment: null, name: 'Home' }],
@@ -147,7 +143,7 @@ function crombolo(cwd: string, args: string[], env: Record<string, string> = {})
 
 function bundleOf(files: Record<string, string>) {
   const source = temp('source')
-  write(source, { ...STRUCTURE, 'components/page.tsx': view('The old view'), ...files })
+  write(source, { ...STRUCTURE, 'components/pages/page.tsx': view('The old view'), ...files })
   const out = join(temp('bundle'), 'bundle')
   // A database of its own: on Postgres the run's database is the site the bundle goes into.
   crombolo(source, ['site', 'build', source, '--out', out], { CROMBOLO_DB: 'sqlite' })
@@ -174,7 +170,7 @@ describe(`an import in its own process (${dialectUnderTest})`, () => {
     const before = await latestCacheInstructionId(h.server.db)
 
     const bundle = bundleOf({
-      'components/page.tsx': view('The new view'),
+      'components/pages/page.tsx': view('The new view'),
       'css/site.css': sheet,
       'scripts/site.js': 'console.log("new")\n',
       'public/kept.txt': 'kept\n',
@@ -211,7 +207,10 @@ describe(`an import in its own process (${dialectUnderTest})`, () => {
   test('that changes nothing tells nobody', async () => {
     const { h, root } = await cluster()
     const same = {
-      'components/page.tsx': readFileSync(join(root, 'components', 'page.tsx'), 'utf8'),
+      'components/pages/page.tsx': readFileSync(
+        join(root, 'components', 'pages', 'page.tsx'),
+        'utf8',
+      ),
       'css/site.css': 'body { color: red }\n',
       'scripts/site.js': 'console.log("old")\n',
       'public/kept.txt': 'kept\n',
@@ -258,7 +257,7 @@ describe(`a revert, and an import inside a node (${dialectUnderTest})`, () => {
   test('an import run by a node reaches that node, with no watcher', async () => {
     const { h, visit, nodes } = await cluster()
     const bundle = bundleOf({
-      'components/page.tsx': view('The new view'),
+      'components/pages/page.tsx': view('The new view'),
       'public/new.txt': 'new\n',
     })
     const result = await installBundleContent(h.server.db, h.server.config, {
@@ -286,7 +285,7 @@ describe(`the schema an import moves (${dialectUnderTest})`, () => {
         backupTaken: true,
         replaceFiles: true,
       })
-    const viewOnly = await install({ 'components/page.tsx': view('A view') })
+    const viewOnly = await install({ 'components/pages/page.tsx': view('A view') })
     expect(viewOnly.schema?.before).toBeNumber()
     expect(viewOnly.schema?.after).toBe(viewOnly.schema?.before as number)
     const typed = await install({

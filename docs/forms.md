@@ -631,7 +631,7 @@ resolves the stored key to the definition — so a view gets the form, not a UUI
 
 The demo template is the worked example:
 `sites/harbourstone/schema/forms/contact.toml` is pointed at by the
-Contact page's `enquiryForm` property and rendered by `components/contactPage.tsx`. It
+Contact page's `enquiryForm` property and rendered by `components/pages/contactPage.tsx`. It
 is also where the conditional-field rule is exercised: `company` appears only for
 a trade enquiry, and the server discards its value when the condition does not
 hold.

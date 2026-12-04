@@ -313,8 +313,6 @@ export function builtInMediaTypeAggregate(
       contentTypeKey,
       sortOrder,
     })),
-    allowedComponentKeys: [],
-    defaultComponentKey: null,
     parentKey: null,
   }
 }

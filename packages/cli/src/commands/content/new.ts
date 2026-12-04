@@ -13,7 +13,6 @@ import {
   pageFlags,
   refusedPage,
   setsOf,
-  viewKeyOf,
   withValuesSet,
 } from '../../support/pages.ts'
 
@@ -157,7 +156,6 @@ export default class ContentNew extends BaseCommand {
       const input = {
         key,
         contentTypeKey: type.key,
-        componentKey: await viewKeyOf(site, type, flags.view),
         parentKey: parent?.doc.key ?? null,
         values,
         variants: variantsOf(start?.variants ?? [], culture, name),

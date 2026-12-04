@@ -18,8 +18,6 @@ const POLICY = `[content-type]
 alias = "policy"
 name = "Policy"
 allow-at-root = true
-components = ["policy"]
-default-component = "policy"
 `
 
 const WORKFLOW = `[workflow]

@@ -9,7 +9,6 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ComponentRepository } from '@crombolo/data'
 import { signedInServer, V1 } from './support/harness.ts'
 
 const TYPE = `[content-type]
@@ -17,8 +16,6 @@ key = "0f74e1c2-5a16-4d9c-9c70-9a2a6c3a1f10"
 alias = "page"
 name = "Page"
 allow-at-root = true
-components = ["page"]
-default-component = "page"
 
 [[property]]
 key = "0f74e1c2-5a16-4d9c-9c70-9a2a6c3a1f11"
@@ -46,10 +43,10 @@ describe('a site with nothing published', () => {
     const root = mkdtempSync(join(process.cwd(), 'output', 'no-nodes-'))
     dirs.push(root)
     mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-    mkdirSync(join(root, 'components'), { recursive: true })
+    mkdirSync(join(root, 'components', 'pages'), { recursive: true })
     writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
     writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), TYPE)
-    writeFileSync(join(root, 'components', 'page.tsx'), VIEW)
+    writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
     const h = await signedInServer({
       config: {
         siteName: 'Fresh Site',
@@ -105,10 +102,8 @@ describe('a site with nothing published', () => {
 
   test('and stops once a page is published, leaving a missing path a plain 404', async () => {
     const h = await site()
-    const template = (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string
     const created = await h.post(`${V1}/document`, {
       documentType: { id: '0f74e1c2-5a16-4d9c-9c70-9a2a6c3a1f10' },
-      template: { id: template },
       parent: null,
       values: [{ alias: 'title', culture: null, segment: null, value: 'Home' }],
       variants: [{ culture: null, segment: null, name: 'Home' }],

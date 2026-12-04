@@ -34,8 +34,6 @@ alias = "page"
 name = "Page"
 allow-at-root = true
 allow-children = ["page"]
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "title"
@@ -122,7 +120,6 @@ const ARTICLE_TOML = `[content-type]
 alias = "article"
 name = "Article"
 allow-at-root = true
-components = ["page"]
 
 [[property]]
 alias = "body"

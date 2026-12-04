@@ -6,8 +6,6 @@ icon = "icon-home"
 allow-at-root = true
 allow-children = ["developerPage", "docsSection"]
 compositions = ["seoFields"]
-components = ["pages/homePage"]
-default-component = "pages/homePage"
 
 [[tab]]
 name = "Hero"

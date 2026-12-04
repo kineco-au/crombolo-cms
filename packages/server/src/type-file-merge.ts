@@ -36,7 +36,6 @@ const SCALARS = [
   'allowInLibrary',
   'variesByCulture',
   'variesBySegment',
-  'defaultComponent',
   'collection',
   'folder',
   'since',
@@ -46,7 +45,7 @@ const SCALARS = [
   'seo',
 ] as const satisfies ReadonlyArray<keyof SchemaContentType>
 
-const LISTS = ['compositions', 'allowChildren', 'components'] as const satisfies ReadonlyArray<
+const LISTS = ['compositions', 'allowChildren'] as const satisfies ReadonlyArray<
   keyof SchemaContentType
 >
 

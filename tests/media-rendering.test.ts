@@ -7,7 +7,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
-import { ComponentRepository, ContentTypeRepository, queryFor } from '@crombolo/data'
+import { ContentTypeRepository, queryFor } from '@crombolo/data'
 import { PublishedCache } from '@crombolo/render'
 import { siteMediaTypeFiles } from '@crombolo/schema'
 import { createPublishedContentSource, decodePng, encodePng } from '@crombolo/server'
@@ -29,8 +29,6 @@ alias = "article"
 name = "Article"
 allow-at-root = true
 allow-children = ["article"]
-components = ["article"]
-default-component = "article"
 
 [[property]]
 alias = "hero"
@@ -95,7 +93,7 @@ async function site() {
     'schema/content-types',
     'schema/data-types',
     'schema/media-types',
-    'components',
+    'components/pages',
   ])
     mkdirSync(join(root, dir), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
@@ -103,7 +101,7 @@ async function site() {
     writeFileSync(join(root, path), content)
   writeFileSync(join(root, 'schema', 'content-types', 'article.toml'), ARTICLE)
   writeFileSync(join(root, 'schema', 'data-types', 'cover-cropper.toml'), COVER_CROPPER)
-  writeFileSync(join(root, 'components', 'article.tsx'), VIEW)
+  writeFileSync(join(root, 'components', 'pages', 'article.tsx'), VIEW)
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -113,8 +111,6 @@ async function site() {
   })
   open.push(h)
   const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('article'))?.key as string
-  const componentKey = (await new ComponentRepository(h.server.db).byAlias('article'))
-    ?.key as string
 
   const upload = async (name: string) => {
     const id = crypto.randomUUID()
@@ -147,7 +143,6 @@ async function site() {
   const page = async (name: string, values: Record<string, unknown>) => {
     const response = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },
-      template: { id: componentKey },
       parent: null,
       values: Object.entries(values).map(([alias, value]) => ({
         alias,

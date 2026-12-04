@@ -28,8 +28,6 @@ const TYPE = (alias: string) => `[content-type]
 alias = "${alias}"
 name = "${alias}"
 allow-at-root = true
-components = ["${alias}"]
-default-component = "${alias}"
 
 [[property]]
 alias = "body"

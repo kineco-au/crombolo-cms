@@ -14,7 +14,6 @@ import {
   searchProviderConformance,
 } from '@crombolo/core'
 import {
-  ComponentRepository,
   ContentTypeRepository,
   NodeRepository,
   SYSTEM_MEMBER_TYPE,
@@ -40,8 +39,6 @@ alias = "${alias}"
 name = "${alias}"
 allow-at-root = true
 allow-children = ["article", "news"]
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "bodyText"
@@ -63,11 +60,12 @@ async function site(config: Record<string, unknown> = {}) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'search-providers-'))
   dirs.push(root)
   mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
+  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   for (const alias of ['article', 'news'])
     writeFileSync(join(root, 'schema', 'content-types', `${alias}.toml`), type(alias))
-  writeFileSync(join(root, 'components', 'page.tsx'), RESULTS)
+  for (const alias of ['article', 'news'])
+    writeFileSync(join(root, 'components', 'pages', `${alias}.tsx`), RESULTS)
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -80,7 +78,6 @@ async function site(config: Record<string, unknown> = {}) {
   // The tests run the indexer themselves.
   h.server.jobs.stop()
   const types = new ContentTypeRepository(h.server.db)
-  const componentKey = (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string
   const page = async (
     name: string,
     options: { alias?: string; parent?: string | null; body?: string; publish?: boolean } = {},
@@ -88,7 +85,6 @@ async function site(config: Record<string, unknown> = {}) {
     const typeKey = (await types.byAlias(options.alias ?? 'article'))?.key as string
     const response = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },
-      template: { id: componentKey },
       parent: options.parent ? { id: options.parent } : null,
       values: options.body
         ? [{ alias: 'bodyText', value: options.body, culture: null, segment: null }]

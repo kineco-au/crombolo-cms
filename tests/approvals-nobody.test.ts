@@ -25,8 +25,6 @@ const POLICY_TOML = `[content-type]
 alias = "policy"
 name = "Policy"
 allow-at-root = true
-components = ["policy"]
-default-component = "policy"
 `
 
 const WORKFLOW = (approvers: string, self = 'refused') => `[workflow]

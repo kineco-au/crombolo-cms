@@ -6,8 +6,6 @@ icon = "icon-thumbnail-list"
 allow-children = ["feature"]
 varies-by-culture = true
 compositions = ["seoFields"]
-components = ["pages/featureList"]
-default-component = "pages/featureList"
 
 [[tab]]
 name = "Content"

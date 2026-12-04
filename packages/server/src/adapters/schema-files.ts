@@ -48,6 +48,7 @@ import { formTypesFor } from '../form-types.ts'
 import { logger } from '../logging.ts'
 import { componentAliasesIn } from '../schema.ts'
 import { publishSchema } from '../schema-store.ts'
+import { templateRenameEdits } from '../type-template-rename.ts'
 
 export interface SchemaFiles {
   schemaDir: string
@@ -229,6 +230,9 @@ export function createSchemaFileWriter(
       // follows the database.
       const loaded = load()
       const change = { kind, model: type, previousAlias }
+      // Story 498: a renamed type's template is renamed with it.
+      if (kind === 'document' && previousAlias && files.componentsDir)
+        write(templateRenameEdits(files.componentsDir, type, previousAlias, type.alias))
       // A definition in TypeScript is changed where it differs; a new type is one too
       // on a site that keeps them so, unless it names something still in TOML.
       const edits =

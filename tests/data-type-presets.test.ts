@@ -9,7 +9,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ComponentRepository, ContentTypeRepository } from '@crombolo/data'
+import { ContentTypeRepository } from '@crombolo/data'
 import {
   DATA_TYPE_PRESETS,
   fileNameFor,
@@ -158,7 +158,7 @@ describe('every data type preset, from the command line', () => {
   const site = (name: string) => {
     const dir = mkdtempSync(join(process.cwd(), 'output', `data-type-presets-${name}-`))
     mkdirSync(join(dir, 'schema', 'content-types'), { recursive: true })
-    mkdirSync(join(dir, 'components'), { recursive: true })
+    mkdirSync(join(dir, 'components', 'pages'), { recursive: true })
     writeFileSync(join(dir, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
     writeFileSync(join(dir, 'schema', 'content-types', 'article.toml'), ARTICLE)
     return dir
@@ -280,7 +280,7 @@ describe('every data type preset, from the command line', () => {
   }, 30_000)
 
   test("each new editor's value is saved, read back as sent, and rendered", async () => {
-    const type = `[content-type]\nalias = "everyPreset"\nname = "Every preset"\nallow-at-root = true\ncomponents = ["everyPreset"]\ndefault-component = "everyPreset"\n${NEW.map((preset) => `\n[[property]]\nalias = "${aliasOf(preset)}"\nname = "${preset}"\ntype = "${aliasOf(preset)}"\n`).join('')}`
+    const type = `[content-type]\nalias = "everyPreset"\nname = "Every preset"\nallow-at-root = true\n${NEW.map((preset) => `\n[[property]]\nalias = "${aliasOf(preset)}"\nname = "${preset}"\ntype = "${aliasOf(preset)}"\n`).join('')}`
     const page = site('page')
     groups.push({ name: page, full: page })
     for (const preset of NEW)
@@ -290,7 +290,7 @@ describe('every data type preset, from the command line', () => {
       )
     writeFileSync(join(page, 'schema', 'content-types', 'every-preset.toml'), type)
     writeFileSync(
-      join(page, 'components', 'everyPreset.tsx'),
+      join(page, 'components', 'pages', 'everyPreset.tsx'),
       `export default async function EveryPreset({ model }) {
   const show = (v) => (v === null || v === undefined ? 'null' : typeof v === 'object' ? JSON.stringify(v) : String(v))
   const values = await Promise.all(model.properties.map((p) => model.value(p.alias)))
@@ -307,8 +307,6 @@ describe('every data type preset, from the command line', () => {
     })
     try {
       const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('everyPreset'))
-        ?.key as string
-      const componentKey = (await new ComponentRepository(h.server.db).byAlias('everyPreset'))
         ?.key as string
       expect(typeKey).toBeDefined()
       const upload = async (name: string, body: BlobPart) => {
@@ -339,7 +337,6 @@ describe('every data type preset, from the command line', () => {
       }
       const created = await h.post(`${V1}/document`, {
         documentType: { id: typeKey },
-        template: { id: componentKey },
         parent: null,
         values: Object.entries({ ...sent, ...uploads }).map(([alias, value]) => ({
           alias,

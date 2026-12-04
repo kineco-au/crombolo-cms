@@ -5,8 +5,6 @@ description = "A post with an author, a date and tags"
 icon = "icon-edit"
 varies-by-culture = true
 compositions = ["seoFields"]
-components = ["pages/blogPost"]
-default-component = "pages/blogPost"
 
 [[tab]]
 name = "Content"

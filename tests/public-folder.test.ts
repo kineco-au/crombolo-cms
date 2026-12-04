@@ -8,7 +8,7 @@ import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import fs, { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { ok, route } from '@crombolo/common'
-import { ComponentRepository, ContentTypeRepository } from '@crombolo/data'
+import { ContentTypeRepository } from '@crombolo/data'
 import { contentHash, hashedAddress } from '@crombolo/render'
 import type { CromboloConfig, ServerHandle } from '@crombolo/server'
 import { isReservedPublicPath, PublicFiles, publicClashes } from '@crombolo/server'
@@ -39,8 +39,6 @@ const PAGE_TOML = `[content-type]
 alias = "page"
 name = "Page"
 allow-at-root = true
-components = ["page"]
-default-component = "page"
 `
 
 const LOGO = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0xff, 0xfe, 0x00, 0x80])
@@ -49,7 +47,7 @@ function folder() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'public-folder-'))
   dirs.push(root)
   mkdirSync(join(root, 'schema'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
+  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   return root
 }
@@ -226,7 +224,7 @@ describe('a page at the same address', () => {
     const root = folder()
     mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
     write(root, 'schema/content-types/page.toml', PAGE_TOML)
-    write(root, 'components/page.tsx', 'export default () => <h1>The page</h1>\n')
+    write(root, 'components/pages/page.tsx', 'export default () => <h1>The page</h1>\n')
     const h = await signedInServer({
       config: {
         siteDir: root,
@@ -240,7 +238,6 @@ describe('a page at the same address', () => {
     const page = async (name: string) => {
       const created = await h.post(`${V1}/document`, {
         documentType: { id: (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key },
-        template: { id: (await new ComponentRepository(h.server.db).byAlias('page'))?.key },
         parent: null,
         values: [],
         variants: [{ culture: null, segment: null, name }],

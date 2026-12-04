@@ -6,8 +6,6 @@ alias = "comparisonPage"
 name = "Comparison Page"
 description = "The bottlings side by side, chosen by the visitor"
 icon = "icon-split-alt"
-components = ["pages/comparisonPage"]
-default-component = "pages/comparisonPage"
 
 [[tab]]
 name = "Header"

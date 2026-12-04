@@ -4,8 +4,6 @@ name = "Section"
 description = "A section of the magazine, holding its articles"
 icon = "icon-folder"
 allow-children = ["article"]
-components = ["pages/sectionPage"]
-default-component = "pages/sectionPage"
 
 [[property]]
 alias = "title"

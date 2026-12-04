@@ -14,6 +14,7 @@ import {
   presetDataType,
   type SchemaTypeKind,
   TYPE_KIND_FILES,
+  templateAliasFor,
   viewScaffold,
   writeContentType,
   writeDataType,
@@ -176,7 +177,6 @@ export default class TypesNew extends BaseCommand {
       icon: flags.icon,
       allowAtRoot: flags['at-root'],
       element,
-      template: !flags['no-view'],
       // A content type with nothing in it cannot be published, so it starts with
       // the one property every page has; the other kinds get what they are given.
       tab: title ? (flags.tab ?? 'Content') : undefined,
@@ -224,8 +224,8 @@ export default class TypesNew extends BaseCommand {
         )
     }
 
-    if (type.components.length > 0) {
-      const view = join(config.componentsDir, `${args.alias}.tsx`)
+    if (kind === 'document' && !element && !flags['no-view']) {
+      const view = join(config.componentsDir, `${templateAliasFor(loaded, type)}.tsx`)
       if (existsSync(view)) this.say(`  exists   ${here(view)}`)
       else {
         await mkdir(join(view, '..'), { recursive: true })

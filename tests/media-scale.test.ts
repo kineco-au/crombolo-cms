@@ -12,7 +12,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ObjectTypes, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
-  ComponentRepository,
   ContentTypeRepository,
   type Db,
   DocumentRepository,
@@ -37,8 +36,6 @@ const PAGE = `[content-type]
 alias = "page"
 name = "Page"
 allow-at-root = true
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "photos"
@@ -100,11 +97,11 @@ async function fullScans(db: Db, sql: string, params: unknown[]): Promise<string
 beforeAll(async () => {
   root = mkdtempSync(join(process.cwd(), 'output', 'media-scale-'))
   mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
+  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
   mkdirSync(join(root, 'media', 'generated'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE)
-  writeFileSync(join(root, 'components', 'page.tsx'), VIEW)
+  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
   h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -150,11 +147,9 @@ describe(`a library of ${ITEMS.toLocaleString('en')} media items (${dialectUnder
 
   test('a page renders the items it picks, and a file is served, by indexed lookups', async () => {
     const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
-    const componentKey = (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string
     const picked = library.samples.slice(0, 3)
     const created = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },
-      template: { id: componentKey },
       parent: null,
       values: [
         {

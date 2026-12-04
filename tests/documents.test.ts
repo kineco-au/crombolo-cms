@@ -6,12 +6,8 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import {
-  ComponentRepository,
-  ContentTypeRepository,
-  cacheInstructionsAfter,
-  DocumentRepository,
-} from '@crombolo/data'
+import { typeTemplateKey } from '@crombolo/core'
+import { ContentTypeRepository, cacheInstructionsAfter, DocumentRepository } from '@crombolo/data'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 
 const open: Harness[] = []
@@ -58,8 +54,6 @@ name = "Home Page"
 icon = "icon-home"
 allow-at-root = true
 allow-children = ["homePage"]
-components = ["homePage"]
-default-component = "homePage"
 
 [[property]]
 alias = "title"
@@ -74,26 +68,30 @@ type = "textarea"
 
 /**
  * A signed-in server whose only content type comes from `schema/*.toml`, with
- * its view on disk before boot so the template reference validates.
+ * its template on disk before boot: `view: null` leaves the type without one.
  */
-async function scaffold(options: { view?: string; toml?: string } = {}) {
+async function scaffold(
+  options: { view?: string | null; toml?: string; files?: Record<string, string> } = {},
+) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'crombolo-docs-'))
   dirs.push(root)
   mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
+  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   writeFileSync(
     join(root, 'schema', 'content-types', 'home-page.toml'),
     options.toml ?? HOME_PAGE_TOML,
   )
-  writeFileSync(join(root, 'components', 'homePage.tsx'), options.view ?? VIEW)
+  if (options.view !== null)
+    writeFileSync(join(root, 'components', 'pages', 'homePage.tsx'), options.view ?? VIEW)
+  for (const [file, content] of Object.entries(options.files ?? {}))
+    writeFileSync(join(root, 'components', file), content)
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
   open.push(h)
   const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('homePage'))?.key as string
-  const componentKey = (await new ComponentRepository(h.server.db).byAlias('homePage'))
-    ?.key as string
+  const componentKey = typeTemplateKey(typeKey)
   return { h, typeKey, componentKey }
 }
 
@@ -546,20 +544,10 @@ describe('rendering', () => {
   })
 
   test('routes a child below its parent, and applies the layout', async () => {
-    const { h, typeKey, componentKey } = await scaffold()
-    const layout = await h.post(`${V1}/template`, {
-      name: 'Site Layout',
-      alias: 'siteLayout',
-      content: LAYOUT_VIEW,
+    const { h, typeKey, componentKey } = await scaffold({
+      view: CHILD_VIEW,
+      files: { 'siteLayout.tsx': LAYOUT_VIEW },
     })
-    expect(layout.status).toBe(201)
-
-    const child = await h.post(`${V1}/template`, {
-      name: 'Child Page',
-      alias: 'childPage',
-      content: CHILD_VIEW,
-    })
-    const childTemplateKey = child.headers.get('umb-generated-resource') as string
 
     const parentKey = await createPage(h, typeKey, componentKey, 'Parent', [
       { alias: 'title', value: 'Parent title' },
@@ -569,7 +557,7 @@ describe('rendering', () => {
     const childKey = await createPage(
       h,
       typeKey,
-      childTemplateKey,
+      componentKey,
       'Child',
       [{ alias: 'title', value: 'Child title' }],
       parentKey,
@@ -625,18 +613,12 @@ describe('rendering', () => {
     expect((await h.call('/other-site/about-us')).status).toBe(404)
   })
 
-  test('a page with no template is not rendered', async () => {
-    const { h, typeKey } = await scaffold()
-    const response = await h.post(`${V1}/document`, {
-      documentType: { id: typeKey },
-      template: null,
-      parent: null,
-      values: [],
-      variants: [{ culture: null, segment: null, name: 'Templateless' }],
-    })
-    const key = response.headers.get('umb-generated-resource') as string
+  test('a page whose type has no template is not rendered, whatever template it names', async () => {
+    const { h, typeKey, componentKey } = await scaffold({ view: null })
+    const key = await createPage(h, typeKey, componentKey, 'Templateless')
     await h.put(`${V1}/document/${key}/publish`, { publishSchedules: [] })
     expect((await h.call('/')).status).toBe(404)
+    expect((await h.json<{ template: unknown }>(`${V1}/document/${key}`)).template).toBeNull()
   })
 })
 
@@ -651,8 +633,6 @@ name = "Home Page"
 icon = "icon-home"
 allow-at-root = true
 allow-children = ["homePage"]
-components = ["homePage"]
-default-component = "homePage"
 
 [[property]]
 alias = "title"
@@ -678,17 +658,16 @@ async function strictScaffold() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'crombolo-docs-'))
   dirs.push(root)
   mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
+  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   writeFileSync(join(root, 'schema', 'content-types', 'home-page.toml'), STRICT_TOML)
-  writeFileSync(join(root, 'components', 'homePage.tsx'), VIEW)
+  writeFileSync(join(root, 'components', 'pages', 'homePage.tsx'), VIEW)
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
   open.push(h)
   const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('homePage'))?.key as string
-  const componentKey = (await new ComponentRepository(h.server.db).byAlias('homePage'))
-    ?.key as string
+  const componentKey = typeTemplateKey(typeKey)
   return { h, typeKey, componentKey }
 }
 

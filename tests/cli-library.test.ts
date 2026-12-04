@@ -84,7 +84,7 @@ describe('in a site folder', () => {
   }, 120_000)
   afterAll(() => rmSync(here.dir, { recursive: true, force: true }))
 
-  test('new makes an element in a folder, and refuses a page type, a missing folder and a view', async () => {
+  test('new makes an element in a folder, and refuses a page type and a missing folder', async () => {
     const made = json<{ key: string; path: string; changed: boolean }>(
       run(
         'content',
@@ -109,9 +109,6 @@ describe('in a site folder', () => {
     const missing = run('content', 'new', 'library:/Nowhere/Footer', '--type', 'menu')
     expect(missing.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(missing.err).toContain('no folder library:/Nowhere')
-    const view = run('content', 'new', 'library:/Menus/Other', '--type', 'menu', '--view', 'page')
-    expect(view.code).toBe(ERROR_KINDS.usage.exitCode)
-    expect(view.err).toContain('no view')
 
     const entries = await audited(here, made.key)
     expect(entries).toEqual([

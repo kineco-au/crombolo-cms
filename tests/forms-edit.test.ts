@@ -196,7 +196,7 @@ describe('the commands, on a site with a page using a form', () => {
     const files: Record<string, string> = {
       'schema/schema.toml': '[schema]\nversion = "1.0.0"\n',
       'schema/content-types/page.toml':
-        '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\nallow-children = ["page"]\ncomponents = ["page"]\ndefault-component = "page"\n\n[[property]]\nalias = "form"\nname = "Form"\ntype = "formPicker"\n',
+        '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\nallow-children = ["page"]\n\n[[property]]\nalias = "form"\nname = "Form"\ntype = "formPicker"\n',
       [`schema/forms/${fileNameFor('contact')}`]: writeForm(newForm('contact', 'Contact')),
       [`schema/forms/${fileNameFor('survey')}`]: writeForm(newForm('survey', 'Survey')),
       'components/page.tsx': 'export default () => <main />\n',

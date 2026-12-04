@@ -105,7 +105,7 @@ export function writeBlockSite(root: string): void {
     ],
     [
       'schema/content-types/blocks-page.toml',
-      `[content-type]\nalias = "blocksPage"\nname = "${BLOCKS_PAGE}"\nallow-at-root = true\ncomponents = ["blocksPage"]\ndefault-component = "blocksPage"\n\n[[group]]\nname = "Blocks"\n\n[[group.property]]\nalias = "cards"\nname = "Cards"\ntype = "blockCards"\n\n[[group.property]]\nalias = "notes"\nname = "Notes"\ntype = "blockNotes"\n\n[[group.property]]\nalias = "layout"\nname = "Layout"\ntype = "blockLayout"\n\n[[group.property]]\nalias = "hero"\nname = "Hero"\ntype = "blockHero"\n\n[[group.property]]\nalias = "body"\nname = "Body"\ntype = "blockRichText"\n`,
+      `[content-type]\nalias = "blocksPage"\nname = "${BLOCKS_PAGE}"\nallow-at-root = true\n\n[[group]]\nname = "Blocks"\n\n[[group.property]]\nalias = "cards"\nname = "Cards"\ntype = "blockCards"\n\n[[group.property]]\nalias = "notes"\nname = "Notes"\ntype = "blockNotes"\n\n[[group.property]]\nalias = "layout"\nname = "Layout"\ntype = "blockLayout"\n\n[[group.property]]\nalias = "hero"\nname = "Hero"\ntype = "blockHero"\n\n[[group.property]]\nalias = "body"\nname = "Body"\ntype = "blockRichText"\n`,
     ],
     [
       'schema/content-types/blocks-holder.toml',
@@ -113,7 +113,7 @@ export function writeBlockSite(root: string): void {
     ],
     [
       'schema/content-types/blocks-variant-page.toml',
-      `[content-type]\nalias = "blocksVariantPage"\nname = "${BLOCKS_VARIANT_PAGE}"\nallow-at-root = true\ncomponents = ["blocksVariantPage"]\ndefault-component = "blocksVariantPage"\nvaries-by-culture = true\n\n[[group]]\nname = "Blocks"\n\n[[group.property]]\nalias = "captions"\nname = "Captions"\ntype = "blockCaptions"\n`,
+      `[content-type]\nalias = "blocksVariantPage"\nname = "${BLOCKS_VARIANT_PAGE}"\nallow-at-root = true\nvaries-by-culture = true\n\n[[group]]\nname = "Blocks"\n\n[[group.property]]\nalias = "captions"\nname = "Captions"\ntype = "blockCaptions"\n`,
     ],
     [
       'components/blocksPage.tsx',

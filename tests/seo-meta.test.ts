@@ -48,7 +48,6 @@ function content(properties: PublishedProperty[] = [], url = '/about'): Publishe
     sortOrder: 0,
     createDate: new Date('2026-01-01'),
     updateDate: new Date('2026-02-01'),
-    componentAlias: 'page',
     cultures: [],
     properties,
     variationCulture: null,
@@ -67,7 +66,6 @@ function node(name: string, parentId = -1, properties: PublishedProperty[] = [])
     sortOrder: id,
     name,
     contentTypeAlias: 'page',
-    componentAlias: 'page',
     createDate: new Date('2026-01-01'),
     updateDate: new Date('2026-03-04T05:06:07Z'),
     cultures: [],
@@ -325,9 +323,13 @@ describe('the sitemap and robots file', () => {
     const home = node('Home')
     const about = node('About', home.id)
     const secret = node('Secret', home.id, [flag('seoSitemapHide', true)])
-    const folder = { ...node('Folder', home.id), componentAlias: null }
+    const folder = { ...node('Folder', home.id), contentTypeAlias: 'folder' }
     const cache = new PublishedCache({ loadPublished: async () => [home, about, secret, folder] })
-    const entries = sitemapEntries(await cache.snapshot(), { host: 'acme.test', origin: ORIGIN })
+    const entries = sitemapEntries(await cache.snapshot(), {
+      host: 'acme.test',
+      origin: ORIGIN,
+      hasTemplate: (type) => type === 'page',
+    })
     expect(entries.map((e) => e.url)).toEqual(['https://acme.test/', 'https://acme.test/about'])
     const xml = renderSitemap(entries)
     expect(xml).toContain('<loc>https://acme.test/about</loc>')
@@ -344,9 +346,17 @@ describe('the sitemap and robots file', () => {
       ],
     })
     const snapshot = await cache.snapshot()
-    const onDk = sitemapEntries(snapshot, { host: 'acme.dk', origin: 'https://acme.dk' })
+    const onDk = sitemapEntries(snapshot, {
+      host: 'acme.dk',
+      origin: 'https://acme.dk',
+      hasTemplate: () => true,
+    })
     expect(onDk.map((e) => e.content.name)).toEqual(['Danish'])
-    const onDefault = sitemapEntries(snapshot, { host: 'acme.test', origin: ORIGIN })
+    const onDefault = sitemapEntries(snapshot, {
+      host: 'acme.test',
+      origin: ORIGIN,
+      hasTemplate: () => true,
+    })
     expect(onDefault.map((e) => e.content.name)).toEqual(['English'])
   })
 

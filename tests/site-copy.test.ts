@@ -62,8 +62,6 @@ const PAGE = `[content-type]
 alias = "page"
 name = "Page"
 allow-at-root = true
-components = ["page"]
-default-component = "page"
 `
 
 function siteFolders(root: string) {

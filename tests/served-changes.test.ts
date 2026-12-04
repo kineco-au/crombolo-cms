@@ -12,7 +12,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   ChangeRepository,
-  ComponentRepository,
   ContentTypeRepository,
   DocumentRepository,
   ExternalLoginRepository,
@@ -51,8 +50,6 @@ const PAGE_TOML = `[content-type]
 alias = "page"
 name = "Page"
 allow-at-root = true
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "title"
@@ -96,7 +93,7 @@ afterEach(async () => {
 /** The signed-in session's own access token, as a host's tool would send it. */
 const tokenOf = (h: Harness) => /umbAccessToken[^=]*=([^;]+)/.exec(h.cookie())?.[1] as string
 
-const newType = (alias: string, templates: string[] = []) => ({
+const newType = (alias: string) => ({
   alias,
   name: alias,
   icon: 'icon-document',
@@ -116,8 +113,8 @@ const newType = (alias: string, templates: string[] = []) => ({
   containers: [],
   compositions: [],
   allowedDocumentTypes: [],
-  allowedTemplates: templates.map((id) => ({ id })),
-  defaultTemplate: templates[0] ? { id: templates[0] } : null,
+  allowedTemplates: [],
+  defaultTemplate: null,
   parent: null,
 })
 
@@ -125,11 +122,11 @@ async function site(config: Partial<CromboloConfig> = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'served-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components'])
+  for (const dir of ['schema/content-types', 'components/pages'])
     mkdirSync(join(root, dir), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
+  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), 'export default () => <main />\n')
   const h = await signedInServer({
     config: {
       siteDir: root,
@@ -144,7 +141,6 @@ async function site(config: Partial<CromboloConfig> = {}) {
   open.push(h)
   const db = h.server.db
   const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
   const send = (method: string, path: string, body?: unknown, headers = {}, as = h) =>
     as.call(path, {
       method,
@@ -167,7 +163,6 @@ async function site(config: Partial<CromboloConfig> = {}) {
   const created = await send('POST', `${V1}/document`, {
     id: HOME,
     documentType: { id: typeKey },
-    template: { id: componentKey },
     parent: null,
     values: [{ alias: 'title', culture: null, segment: null, value: 'Welcome' }],
     variants: [{ culture: null, segment: null, name: 'Home' }],
@@ -217,7 +212,6 @@ async function site(config: Partial<CromboloConfig> = {}) {
     h,
     db,
     typeKey,
-    componentKey,
     send,
     bearer,
     report,
@@ -230,26 +224,24 @@ async function site(config: Partial<CromboloConfig> = {}) {
   }
 }
 
-/** A new type and template made straight in Shared, and Page allowed to use the template. */
+/** A new type and its template made straight in Shared, and Page changed with them. */
 async function madeEvent(s: Awaited<ReturnType<typeof site>>) {
-  const view = await s.send('POST', `${V1}/partial-view`, {
-    name: 'event.tsx',
-    parent: null,
+  const type = await s.send('POST', `${V1}/document-type`, newType('event'))
+  expect(type.status, await type.clone().text()).toBe(201)
+  const made = await s.send('POST', `${V1}/template`, {
+    name: 'event',
+    alias: 'event',
     content: 'export default () => <article />\n',
   })
-  expect(view.status, await view.clone().text()).toBe(201)
-  const registered = await s.send('POST', `${PLUGIN}/templates`, { alias: 'event' })
-  expect(registered.status, await registered.clone().text()).toBe(201)
-  const template = ((await registered.json()) as { id: string }).id
-  const type = await s.send('POST', `${V1}/document-type`, newType('event', [template]))
-  expect(type.status, await type.clone().text()).toBe(201)
+  expect(made.status, await made.clone().text()).toBe(201)
+  const template = made.headers.get('umb-generated-resource') as string
   const page = (await (await s.send('GET', `${V1}/document-type/${s.typeKey}`)).json()) as Record<
     string,
     unknown
-  > & { allowedTemplates: Array<{ id: string }> }
+  >
   const saved = await s.send('PUT', `${V1}/document-type/${s.typeKey}`, {
     ...page,
-    allowedTemplates: [...page.allowedTemplates, { id: template }],
+    description: 'Changed with the event',
   })
   expect(saved.status, await saved.clone().text()).toBe(200)
   return {
@@ -284,12 +276,12 @@ describe(`what is live, where a site is made (${dialectUnderTest})`, () => {
     const s = await site()
     const made = await madeEvent(s)
     expect(await s.offeredAtRoot()).toContain(made.type)
-    const page = (await (
-      await s.send('GET', `${V1}/document-type/${s.typeKey}`, undefined, {
+    const event = (await (
+      await s.send('GET', `${V1}/document-type/${made.type}`, undefined, {
         'crombolo-purpose': 'content',
       })
     ).json()) as { allowedTemplates: Array<{ id: string }> }
-    expect(page.allowedTemplates.map((t) => t.id)).toContain(made.template)
+    expect(event.allowedTemplates.map((t) => t.id)).toEqual([made.template])
   }, 30_000)
 
   test('once reported, schema outside a named workspace is refused; in one it is made', async () => {
@@ -345,19 +337,19 @@ describe(`what is live, where a site is made (${dialectUnderTest})`, () => {
     const templates = async (headers: Record<string, string>) =>
       (
         (await (
-          await s.send('GET', `${V1}/document-type/${s.typeKey}`, undefined, headers)
+          await s.send('GET', `${V1}/document-type/${made.type}`, undefined, headers)
         ).json()) as {
           allowedTemplates: Array<{ id: string }>
         }
       ).allowedTemplates.map((t) => t.id)
-    expect(await templates({ 'crombolo-purpose': 'content' })).toEqual([s.componentKey])
-    expect(await templates({})).toContain(made.template)
+    expect(await templates({ 'crombolo-purpose': 'content' })).toEqual([])
+    expect(await templates({})).toEqual([made.template])
 
     const status = (await (await s.bearer(tokenOf(s.h), SERVED)).json()) as { waiting: number }
     expect(status.waiting).toBe(1)
     expect((await s.report(made.change)).status).toBe(200)
     expect(await s.offeredAtRoot()).toContain(made.type)
-    expect(await templates({ 'crombolo-purpose': 'content' })).toContain(made.template)
+    expect(await templates({ 'crombolo-purpose': 'content' })).toEqual([made.template])
   }, 30_000)
 
   test('a publish using something past the mark goes ahead, and its event names what it needs', async () => {

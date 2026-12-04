@@ -294,7 +294,7 @@ Every result is read back before anything is written. A save that would leave a 
 outside the form, or that names something still kept in TOML, is refused and no file
 changes.
 
-Still to come: a type's template follows a rename in story 498; a workspace, a change and
+A type's template is renamed with it (story 498). Still to come: a workspace, a change and
 a bundle carry types as TOML until story 505, so a TypeScript type is changed outside a
 workspace, and `--to` another site does not carry one.
 
@@ -468,8 +468,6 @@ allow-at-root = true
 varies-by-culture = false
 compositions = ["seoFields"]
 allow-children = ["textPage", "newsPage"]
-components = ["homePage"]
-default-component = "homePage"
 
 [[tab]]
 name = "Content"
@@ -509,7 +507,6 @@ Reference:
 | `varies-by-culture`, `varies-by-segment` | Variance flags on the type | `false` |
 | `compositions` | Aliases of types whose properties are inherited | `[]` |
 | `allow-children` | Aliases permitted beneath this type | `[]` |
-| `components`, `default-component` | Component aliases — the path under `components/`, so `pages/homePage` is `components/pages/homePage.tsx` | `[]` |
 | `collection` | Alias of a data type used as the list view | none |
 | `cleanup.prevent`, `cleanup.keep-all-newer-than-days`, `cleanup.keep-latest-per-day-for-days` | Version cleanup policy | global |
 | `since` | The schema version this type goes live in; pending until then — see below | stamped by tooling |
@@ -573,7 +570,7 @@ against the framework version. `until` is the symmetric marker for the contract
 side — *removed in 3.0* — and belongs to the same mechanism.
 
 `schema/media-types/*.toml` defines media types with the same vocabulary
-under `[media-type]`, minus `components`, `default-component` and `cleanup`.
+under `[media-type]`, minus `cleanup`.
 Aliases are unique across document and media types together (Umbraco's
 `content_type.alias` is), and compositions and allowed children stay within
 a kind.
@@ -586,7 +583,7 @@ A group outside any tab is a top-level `[[group]]` with `[[group.property]]`
 entries; Umbraco's built-in media types each carry one.
 
 `schema/member-types/*.toml` defines member types under `[member-type]`: no
-`components`, `default-component`, `cleanup` or `allow-children`, and three
+`cleanup` or `allow-children`, and three
 property keys no other kind accepts — `member-can-view`, `member-can-edit`
 and `sensitive`.
 
@@ -635,8 +632,8 @@ and would only clutter the Library. That is why `is-element` does not imply
 real information. `apps/site` has one of each: `quote.toml` carries both,
 `bullet-list.toml` only the first.
 
-**The keys a route needs are refused on an element type.** `templates`,
-`default-component`, `allow-at-root` and `allow-children` all belong to a type that is
+**The keys a route needs are refused on an element type.** `allow-at-root` and
+`allow-children` both belong to a type that is
 addressed by a URL and lives in the content tree; an element type is neither.
 Declaring them is a validation problem naming the file and the key, rather than
 something silently dropped, because a file that says one thing while the editor shows
@@ -645,7 +642,7 @@ parse, since they are not in its vocabulary at all; here they are valid keys mad
 invalid by a flag, so the rule lives in `validateSchemaSet`.
 
 The save path normalises to match: ticking *Is Element Type* on a type that already
-had a template drops the template, the default, allow-at-root and allowed children,
+was a page type drops allow-at-root and allowed children,
 so the file the backoffice writes cannot be one the next boot refuses. Pinned by
 `tests/content-types.test.ts` and `tests/elements.test.ts`.
 
@@ -749,11 +746,11 @@ fallback = "en-US"
 
 ## Templates
 
-A template's definition *is* its file: `components/<alias>.tsx`. No TOML. The display
-name comes from an optional `export const name = 'Home Page'`; the layout chain
-from `export const layout = 'siteLayout'`, as today. The database row is derived
-and exists only so the backoffice's template tree and document-type template
-picker have something to list.
+A page type's template is the file of its name, `components/pages/**/<alias>.tsx`
+(story 498, [`rendering.md`](rendering.md), "A type's template is the file of its
+name"). No type names one: `components` and `default-component` are refused in a type
+file, with the line to take out. The layout chain comes from
+`export const layout = 'siteLayout'`. No database row is kept for it.
 
 ## Synchronisation
 

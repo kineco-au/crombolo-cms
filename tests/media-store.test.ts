@@ -94,8 +94,6 @@ const ARTICLE = `[content-type]
 alias = "article"
 name = "Article"
 allow-at-root = true
-components = ["article"]
-default-component = "article"
 `
 
 const VIEW = `export default function Article({ model }) {

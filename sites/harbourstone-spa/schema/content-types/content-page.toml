@@ -4,8 +4,6 @@ name = "Content Page"
 description = "A page of prose with an image section and a band of highlights"
 icon = "icon-document"
 allow-children = ["contentPage"]
-components = ["pages/appPage"]
-default-component = "pages/appPage"
 
 [[tab]]
 name = "Header"

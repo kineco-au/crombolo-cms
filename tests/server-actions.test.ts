@@ -7,7 +7,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isOk, isOutcome, reviveActions } from '@crombolo/common'
-import { ComponentRepository, ContentTypeRepository, DocumentRepository } from '@crombolo/data'
+import { ContentTypeRepository, DocumentRepository } from '@crombolo/data'
 import { IslandPropsError, renderScope, serializeProps } from '@crombolo/render'
 import {
   actionRegistry,
@@ -33,8 +33,6 @@ const PAGE_TOML = `[content-type]
 alias = "page"
 name = "Page"
 allow-at-root = true
-components = ["page"]
-default-component = "page"
 `
 
 const ACTIONS = `import { Outcome, ok } from '@crombolo/common'
@@ -75,7 +73,7 @@ async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'actions-'))
   dirs.push(root)
   mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
+  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
   mkdirSync(join(root, 'actions'), { recursive: true })
   writeFileSync(
     join(root, 'package.json'),
@@ -87,7 +85,7 @@ async function site() {
   )
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
   writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'components', 'page.tsx'), VIEW)
+  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
   writeFileSync(join(root, 'actions', 'notes.ts'), ACTIONS)
   const notes = await import(join(root, 'actions', 'notes.ts'))
   const h = await signedInServer({
@@ -106,7 +104,6 @@ async function site() {
   const doc = await docs.create({
     key: crypto.randomUUID(),
     contentTypeKey: (await new ContentTypeRepository(db).byAlias('page'))?.key as string,
-    componentKey: (await new ComponentRepository(db).byAlias('page'))?.key as string,
     parentKey: null,
     variants: [{ culture: null, segment: null, name: 'Home' }],
     values: [],

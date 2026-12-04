@@ -4,8 +4,6 @@ name = "Search Page"
 description = "Lists the pages matching what a visitor searched for"
 icon = "icon-search"
 site-search = false
-components = ["pages/appPage"]
-default-component = "pages/appPage"
 
 [[tab]]
 name = "Header"

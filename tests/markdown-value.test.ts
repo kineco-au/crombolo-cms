@@ -7,7 +7,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { markdownToHtml, toPublishedValue } from '@crombolo/core'
-import { ComponentRepository, ContentTypeRepository, SiteSearch } from '@crombolo/data'
+import { ContentTypeRepository, SiteSearch } from '@crombolo/data'
 import { presetDataType, writeDataType } from '@crombolo/schema'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 
@@ -58,8 +58,6 @@ const PAGE = `[content-type]
 alias = "page"
 name = "Page"
 allow-at-root = true
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "notes"
@@ -94,7 +92,7 @@ describe('a Markdown property on a page', () => {
     const schema = join(root, 'schema')
     for (const dir of ['content-types', 'data-types'])
       mkdirSync(join(schema, dir), { recursive: true })
-    mkdirSync(join(root, 'components'), { recursive: true })
+    mkdirSync(join(root, 'components', 'pages'), { recursive: true })
     writeFileSync(join(schema, 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
     writeFileSync(join(schema, 'content-types', 'page.toml'), PAGE)
     writeFileSync(join(schema, 'content-types', 'aside.toml'), ASIDE)
@@ -107,7 +105,7 @@ describe('a Markdown property on a page', () => {
       if (!built.ok) throw new Error(built.reason)
       writeFileSync(join(schema, 'data-types', `${alias}.toml`), writeDataType(built.dataType))
     }
-    writeFileSync(join(root, 'components', 'page.tsx'), VIEW)
+    writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
     const h = await signedInServer({
       config: {
         schemaDir: schema,
@@ -120,11 +118,9 @@ describe('a Markdown property on a page', () => {
     const types = new ContentTypeRepository(h.server.db)
     const typeKey = (await types.byAlias('page'))?.key as string
     const asideKey = (await types.byAlias('aside'))?.key as string
-    const componentKey = (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string
     const block = crypto.randomUUID()
     const created = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },
-      template: { id: componentKey },
       parent: null,
       values: [
         { alias: 'notes', culture: null, segment: null, value: MARKDOWN },

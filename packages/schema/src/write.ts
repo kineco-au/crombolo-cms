@@ -122,8 +122,6 @@ export function writeContentType(t: SchemaContentType, kind: SchemaTypeKind = 'd
   line(out, 'varies-by-segment', true, t.variesBySegment)
   line(out, 'compositions', t.compositions, t.compositions.length > 0)
   line(out, 'allow-children', t.allowChildren, t.allowChildren.length > 0)
-  line(out, 'components', t.components, t.components.length > 0)
-  line(out, 'default-component', t.defaultComponent)
   line(out, 'collection', t.collection)
   line(out, 'folder', t.folder)
   line(out, 'since', t.since)

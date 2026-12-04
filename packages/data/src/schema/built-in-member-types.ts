@@ -43,8 +43,6 @@ export function systemMemberTypeAggregate(): ContentTypeAggregate {
     properties: [],
     compositions: [],
     allowedContentTypes: [],
-    allowedComponentKeys: [],
-    defaultComponentKey: null,
     parentKey: null,
   }
 }

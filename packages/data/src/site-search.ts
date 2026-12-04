@@ -33,18 +33,22 @@ const folded = (texts: readonly string[]) => texts.flatMap(searchWords).join(' '
 /**
  * What the site-search index holds for a page: a row per published culture,
  * or one invariant row, from the values that culture shows visitors. Nothing
- * for a page that is unpublished or trashed, whose type has no component (it
- * has no address) or is left out of site search, or for anything not a page.
+ * for a page that is unpublished or trashed, whose type `hasTemplate` says has
+ * no template (it has no address) or is left out of site search, or for anything not a page.
  * A property marked `site-search = false` or `searchable = false` is left out,
  * here and inside blocks.
  */
-export async function siteEntriesFor(db: Db, nodeId: number): Promise<SiteSearchEntry[]> {
+export async function siteEntriesFor(
+  db: Db,
+  nodeId: number,
+  hasTemplate?: (typeAlias: string) => boolean,
+): Promise<SiteSearchEntry[]> {
   const node = await db.q
     .selectFrom('node as n')
     .innerJoin('content as c', 'c.node_id', 'n.id')
     .innerJoin('content_type as ct', 'ct.node_id', 'c.content_type_id')
     .innerJoin('document as d', 'd.node_id', 'n.id')
-    .select((eb) => [
+    .select([
       'n.node_object_type',
       'n.trashed',
       'c.content_type_id',
@@ -52,11 +56,7 @@ export async function siteEntriesFor(db: Db, nodeId: number): Promise<SiteSearch
       'ct.site_settings',
       'ct.is_element',
       'd.published',
-      eb
-        .selectFrom('content_type_template as t')
-        .select((sub) => sub.fn.countAll().as('n'))
-        .whereRef('t.content_type_node_id', '=', 'ct.node_id')
-        .as('components'),
+      'ct.alias',
     ])
     .where('n.id', '=', nodeId)
     .executeTakeFirst()
@@ -68,7 +68,7 @@ export async function siteEntriesFor(db: Db, nodeId: number): Promise<SiteSearch
     !fromDbBool(node.site_search) ||
     fromDbBool(node.site_settings) ||
     fromDbBool(node.is_element) ||
-    Number(node.components) === 0
+    hasTemplate?.(node.alias) === false
   )
     return []
 

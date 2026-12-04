@@ -9,7 +9,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { forEnvironment, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
-import { ComponentRepository, ContentTypeRepository, readEnvironments } from '@crombolo/data'
+import { ContentTypeRepository, readEnvironments } from '@crombolo/data'
 import { describeFileChange } from '@crombolo/schema'
 import { encodePng, REMOTE_API_PATH } from '@crombolo/server'
 import { rowsFor } from '../packages/backoffice-host/plugin/environment-values.js'
@@ -35,8 +35,6 @@ alias = "page"
 name = "Page"
 allow-at-root = true
 allow-children = ["page"]
-components = ["page"]
-default-component = "page"
 
 [[property]]
 alias = "title"
@@ -63,12 +61,12 @@ async function site(extra: Record<string, unknown> = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'environment-values-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components'])
+  for (const dir of ['schema/content-types', 'components/pages'])
     mkdirSync(join(root, dir), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), SCHEMA_TOML)
   writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
   writeFileSync(
-    join(root, 'components', 'page.tsx'),
+    join(root, 'components', 'pages', 'page.tsx'),
     "export default ({ model }) => <main><h1>{model.text('title')}</h1></main>\n",
   )
   const h = await signedInServer({
@@ -94,7 +92,6 @@ async function site(extra: Record<string, unknown> = {}) {
   open.push(h)
   const db = h.server.db
   const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
   const send = (method: string, path: string, body?: unknown, headers = {}) =>
     h.call(path, {
       method,
@@ -119,7 +116,6 @@ async function site(extra: Record<string, unknown> = {}) {
       {
         ...(options.key ? { id: options.key } : {}),
         documentType: { id: typeKey },
-        template: { id: componentKey },
         parent: options.parent ? { id: options.parent } : null,
         values: Object.entries(values).map(([alias, value]) => ({
           alias,

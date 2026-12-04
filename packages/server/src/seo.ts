@@ -188,6 +188,8 @@ export interface SeoHostOptions {
   cache: PublishedCache
   /** Whether a visitor who is not signed in would be turned away from a page. */
   isProtected(content: PublishedContent): Promise<boolean>
+  /** Whether a page type has a template: one with none has no page (story 498). */
+  hasTemplate(type: string): boolean
   /** A document's latest saved version, as the preview renders it, if `principal` may read it. */
   draft(key: string, culture: string | null, principal: Principal): Promise<DraftModel | undefined>
 }
@@ -350,7 +352,11 @@ export function createSeoHost(options: SeoHostOptions): SeoHost {
   /** The pages a hostname offers search engines, members-only ones left out. */
   const openEntries = async (request: Request, host: string) => {
     const snapshot = await cache.snapshot()
-    const entries = sitemapEntries(snapshot, { host, origin: publicOrigin(request, config) })
+    const entries = sitemapEntries(snapshot, {
+      host,
+      origin: publicOrigin(request, config),
+      hasTemplate: options.hasTemplate,
+    })
     const open: typeof entries = []
     for (const entry of entries) if (!(await options.isProtected(entry.content))) open.push(entry)
     return open

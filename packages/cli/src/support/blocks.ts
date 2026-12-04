@@ -203,7 +203,6 @@ export async function saveBlockList(
     {
       key: doc.key,
       contentTypeKey: doc.contentTypeKey,
-      componentKey: doc.componentKey,
       parentKey: doc.parentKey,
       values,
       variants: doc.variants.map(({ culture, segment, name }) => ({ culture, segment, name })),

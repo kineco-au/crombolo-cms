@@ -140,9 +140,6 @@ export default class TypesShow extends BaseCommand {
     if (traits.length > 0) this.say(`  ${traits.join(' · ')}`)
     if (t.kind === 'content') {
       this.say(`  children   ${listed(t.allowChildren)}`)
-      this.say(
-        `  views      ${t.views.length > 0 ? t.views.map((v) => (v === t.defaultView ? `${v} (default)` : v)).join(', ') : 'none'}`,
-      )
     }
     this.say(`  composed of ${listed(t.compositions)}`)
     let place: string | undefined

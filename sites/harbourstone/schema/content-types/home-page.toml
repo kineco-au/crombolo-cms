@@ -5,8 +5,6 @@ description = "The site's landing page"
 icon = "icon-home"
 allow-at-root = true
 allow-children = ["contentPage", "whiskyList", "comparisonPage", "contactPage", "searchPage", "siteSettings"]
-components = ["pages/homePage"]
-default-component = "pages/homePage"
 
 [[tab]]
 name = "Hero"
