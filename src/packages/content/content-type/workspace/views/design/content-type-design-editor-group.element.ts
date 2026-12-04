@@ -36,6 +36,10 @@ export class UmbContentTypeWorkspaceViewEditGroupElement extends UmbLitElement {
 	@property({ type: Boolean, attribute: 'sort-mode-active', reflect: true })
 	sortModeActive = false;
 
+	/** Crombolo: the type opens read-only. */
+	@property({ type: Boolean, attribute: 'read-only', reflect: true })
+	readOnly = false;
+
 	@property({ attribute: false })
 	editContentTypePath?: string;
 
@@ -161,6 +165,7 @@ export class UmbContentTypeWorkspaceViewEditGroupElement extends UmbLitElement {
 						placeholder=${this.localize.term('placeholders_entername')}
 						.value=${this._group!.name}
 						?disabled=${!this._hasOwnerContainer}
+						?readonly=${this.readOnly}
 						@blur=${this.#blurGroup}
 						@change=${this.#renameGroup}
 						${this._group!.name === '' ? umbFocus() : nothing}
@@ -187,7 +192,7 @@ export class UmbContentTypeWorkspaceViewEditGroupElement extends UmbLitElement {
 					`,
 				)}
 				${when(
-					!this._inherited && !this.sortModeActive,
+					!this._inherited && !this.sortModeActive && !this.readOnly,
 					() => html`
 						<uui-button compact label=${this.localize.term('actions_delete')} @click=${this.#requestRemove}>
 							<uui-icon name="delete"></uui-icon>

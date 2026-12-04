@@ -134,6 +134,10 @@ export class UmbContentTypeDesignEditorElement extends UmbLitElement implements 
 	@state()
 	private _sortModeActive?: boolean;
 
+	/** Crombolo: a type that cannot be changed here offers nothing that changes it. */
+	@state()
+	private _readOnly = false;
+
 	constructor() {
 		super();
 
@@ -176,6 +180,14 @@ export class UmbContentTypeDesignEditorElement extends UmbLitElement implements 
 		this.consumeContext(UMB_CONTENT_TYPE_WORKSPACE_CONTEXT, async (workspaceContext) => {
 			this.#workspaceContext = workspaceContext;
 			if (!workspaceContext) return;
+			this.observe(
+				workspaceContext.isReadOnly,
+				(readOnly) => {
+					this._readOnly = readOnly;
+					if (readOnly) this.#designContext?.setIsSorting(false);
+				},
+				'_observeReadOnly',
+			);
 
 			// The router-slot does not re-match the URL when its routes are replaced, so the
 			// initial route set must reflect real data. Awaiting the structure load here ensures
@@ -513,7 +525,7 @@ export class UmbContentTypeDesignEditorElement extends UmbLitElement implements 
 	}
 
 	#renderAddButton() {
-		if (this._sortModeActive) return;
+		if (this._sortModeActive || this._readOnly) return;
 		return html`
 			<uui-button
 				id="add-tab"
@@ -527,6 +539,7 @@ export class UmbContentTypeDesignEditorElement extends UmbLitElement implements 
 	}
 
 	#renderActions() {
+		if (this._readOnly) return nothing;
 		const sortButtonText = this._sortModeActive
 			? this.localize.term('general_reorderDone')
 			: this.localize.term('general_reorder');
@@ -635,7 +648,7 @@ export class UmbContentTypeDesignEditorElement extends UmbLitElement implements 
 			</div>`;
 		}
 
-		if (tabActive && ownedTab) {
+		if (tabActive && ownedTab && !this._readOnly) {
 			return html`<div class="tab-inner">
 				<uui-input
 					data-mark="tab:name-input"
@@ -656,7 +669,7 @@ export class UmbContentTypeDesignEditorElement extends UmbLitElement implements 
 		if (ownedTab) {
 			return html`<div class="not-active">
 				<span class=${hasTabName ? '' : 'invalid'}>${this.localize.string(tabName)}</span>
-				${this.renderDeleteFor(tab)}
+				${this._readOnly ? nothing : this.renderDeleteFor(tab)}
 			</div>`;
 		} else {
 			return html`<div class="not-active">

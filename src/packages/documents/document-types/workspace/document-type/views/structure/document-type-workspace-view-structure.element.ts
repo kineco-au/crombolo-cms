@@ -41,6 +41,9 @@ export class UmbDocumentTypeWorkspaceViewStructureElement extends UmbLitElement 
 	private _observeDocumentType() {
 		if (!this.#workspaceContext) return;
 
+		// Crombolo: a type that cannot be changed here shows its settings and takes no change.
+		this.observe(this.#workspaceContext.isReadOnly, (readOnly) => (this.inert = readOnly), '_observeReadOnly');
+
 		this.observe(
 			this.#workspaceContext.allowedAtRoot,
 			(allowedAtRoot) => (this._allowedAtRoot = allowedAtRoot),

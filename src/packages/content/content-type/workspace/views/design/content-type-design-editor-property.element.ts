@@ -58,6 +58,10 @@ export class UmbContentTypeDesignEditorPropertyElement extends UmbLitElement {
 	@property({ type: Boolean, reflect: true, attribute: 'sort-mode-active' })
 	public sortModeActive = false;
 
+	/** Crombolo: the type opens read-only, so a property is shown as an inherited one is. */
+	@property({ type: Boolean, reflect: true, attribute: 'read-only' })
+	public readOnly = false;
+
 	@property({ attribute: false })
 	public editContentTypePath?: string;
 
@@ -154,7 +158,7 @@ export class UmbContentTypeDesignEditorPropertyElement extends UmbLitElement {
 
 	override render() {
 		// TODO: Only show alias on label if user has access to DocumentType within settings: [NL]
-		return this._inherited ? this.#renderInheritedProperty() : this.#renderEditableProperty();
+		return this._inherited || this.readOnly ? this.#renderInheritedProperty() : this.#renderEditableProperty();
 	}
 
 	#renderInheritedProperty() {

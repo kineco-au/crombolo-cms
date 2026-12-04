@@ -2,6 +2,7 @@ import { UmbContentTypeStructureManager } from '../structure/index.js';
 import type { UmbContentTypeCompositionModel, UmbContentTypeDetailModel, UmbContentTypeSortModel } from '../types.js';
 import type { UmbContentTypeWorkspaceContext } from './content-type-workspace-context.interface.js';
 import { UmbEntityDetailWorkspaceContextBase } from '@umbraco-cms/backoffice/workspace';
+import { UmbReadOnlyGuardManager } from '@umbraco-cms/backoffice/utils';
 import {
 	UmbEntityUpdatedEvent,
 	UmbRequestReloadChildrenOfEntityEvent,
@@ -51,6 +52,17 @@ export abstract class UmbContentTypeWorkspaceContextBase<
 	public readonly collection: Observable<UmbReferenceByUnique | null | undefined>;
 
 	public readonly structure: UmbContentTypeStructureManager<DetailModelType>;
+
+	/**
+	 * Crombolo: a type that cannot be changed here opens read-only. A rule that is
+	 * permitted makes every view of the type show it and offer nothing that changes it.
+	 */
+	public readonly readOnlyGuard = new UmbReadOnlyGuardManager(this);
+	public readonly isReadOnly: Observable<boolean> = this.readOnlyGuard.permitted;
+
+	getIsReadOnly(): boolean {
+		return this.readOnlyGuard.getPermitted();
+	}
 
 	constructor(host: UmbControllerHost, args: UmbContentTypeWorkspaceContextArgs) {
 		super(host, args);

@@ -65,6 +65,9 @@ export class UmbDocumentTypeWorkspaceViewSettingsElement extends UmbLitElement i
 
 	#observeDocumentType() {
 		if (!this.#workspaceContext) return;
+
+		// Crombolo: a type that cannot be changed here shows its settings and takes no change.
+		this.observe(this.#workspaceContext.isReadOnly, (readOnly) => (this.inert = readOnly), '_observeReadOnly');
 		this.observe(
 			this.#workspaceContext.variesByCulture,
 			(variesByCulture) => (this._variesByCulture = variesByCulture),

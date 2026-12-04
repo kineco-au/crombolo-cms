@@ -196,6 +196,9 @@ export class UmbContentTypeDesignEditorPropertiesElement extends UmbLitElement {
 	@state()
 	private _sortModeActive?: boolean;
 
+	@state()
+	private _readOnly = false;
+
 	constructor() {
 		super();
 
@@ -215,6 +218,13 @@ export class UmbContentTypeDesignEditorPropertiesElement extends UmbLitElement {
 			if (workspaceContext) {
 				this.#propertyStructureHelper.setStructureManager(workspaceContext.structure);
 			}
+			this.observe(
+				workspaceContext?.isReadOnly,
+				(readOnly) => {
+					this._readOnly = readOnly ?? false;
+				},
+				'_observeReadOnly',
+			);
 
 			this._ownerContentTypeUnique = workspaceContext?.structure.getOwnerContentTypeUnique();
 			this.#createPropertyTypeWorkspaceRoutes();
@@ -346,6 +356,7 @@ export class UmbContentTypeDesignEditorPropertiesElement extends UmbLitElement {
 										.editContentTypePath=${this.editContentTypePath}
 										.editPropertyTypePath=${this._editPropertyTypePath}
 										?sort-mode-active=${this._sortModeActive}
+										?read-only=${this._readOnly}
 										.propertyStructureHelper=${this.#propertyStructureHelper}
 										.property=${property}
 										.ownerVariesByCulture=${this._ownerContentTypeVariesByCulture}
@@ -357,7 +368,7 @@ export class UmbContentTypeDesignEditorPropertiesElement extends UmbLitElement {
 					</div>
 
 					${when(
-						!this._sortModeActive,
+						!this._sortModeActive && !this._readOnly,
 						() => html`
 							<uui-button
 								id="btn-add"

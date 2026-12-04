@@ -195,6 +195,9 @@ export class UmbContentTypeDesignEditorTabElement extends UmbLitElement {
 	private _sortModeActive?: boolean;
 
 	@state()
+	private _readOnly = false;
+
+	@state()
 	private _editContentTypePath?: string;
 
 	#groupStructureHelper = new UmbContentTypeContainerStructureHelper<UmbContentTypeModel>(this);
@@ -206,6 +209,13 @@ export class UmbContentTypeDesignEditorTabElement extends UmbLitElement {
 		this.consumeContext(UMB_CONTENT_TYPE_WORKSPACE_CONTEXT, (context) => {
 			this.#contentTypeWorkspaceContext = context;
 			this.#groupStructureHelper.setStructureManager(context?.structure);
+			this.observe(
+				context?.isReadOnly,
+				(readOnly) => {
+					this._readOnly = readOnly ?? false;
+				},
+				'_observeReadOnly',
+			);
 
 			const entityType = context?.getEntityType();
 
@@ -277,6 +287,7 @@ export class UmbContentTypeDesignEditorTabElement extends UmbLitElement {
 						(group) => html`
 							<umb-content-type-design-editor-group
 								?sort-mode-active=${this._sortModeActive}
+								?read-only=${this._readOnly}
 								.editContentTypePath=${this._editContentTypePath}
 								.group=${group}
 								.groupStructureHelper=${this.#groupStructureHelper as any}
@@ -292,7 +303,7 @@ export class UmbContentTypeDesignEditorTabElement extends UmbLitElement {
 	}
 
 	#renderAddGroupButton() {
-		if (this._sortModeActive) return;
+		if (this._sortModeActive || this._readOnly) return;
 		return html`
 			<uui-button
 				id="btn-add"

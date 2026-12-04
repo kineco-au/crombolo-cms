@@ -24,6 +24,9 @@ export class UmbContentTypeWorkspaceEditorHeaderElement extends UmbLitElement {
 	@state()
 	private _isNew?: boolean;
 
+	@state()
+	private _readOnly = false;
+
 	#workspaceContext?: typeof UMB_CONTENT_TYPE_WORKSPACE_CONTEXT.TYPE;
 
 	constructor() {
@@ -46,6 +49,7 @@ export class UmbContentTypeWorkspaceEditorHeaderElement extends UmbLitElement {
 		);
 		this.observe(this.#workspaceContext.icon, (icon) => (this._icon = icon), '_observeIcon');
 		this.observe(this.#workspaceContext.isNew, (isNew) => (this._isNew = isNew), '_observeIsNew');
+		this.observe(this.#workspaceContext.isReadOnly, (readOnly) => (this._readOnly = readOnly), '_observeReadOnly');
 	}
 
 	private async _handleIconClick() {
@@ -95,6 +99,7 @@ export class UmbContentTypeWorkspaceEditorHeaderElement extends UmbLitElement {
 					label=${this.#iconTitle ?? 'icon'}
 					look="outline"
 					title=${ifDefined(this.#iconTitle)}
+					?disabled=${this._readOnly}
 					@click=${this._handleIconClick}>
 					<umb-icon aria-hidden="true" name=${ifDefined(this._icon)}></umb-icon>
 				</uui-button>
@@ -106,6 +111,7 @@ export class UmbContentTypeWorkspaceEditorHeaderElement extends UmbLitElement {
 						.value=${this._name}
 						.alias=${this._alias}
 						?auto-generate-alias=${this._isNew}
+						?readonly=${this._readOnly}
 						.autocomplete=${'off'}
 						@change=${this.#onNameAndAliasChange}
 						required
@@ -118,6 +124,7 @@ export class UmbContentTypeWorkspaceEditorHeaderElement extends UmbLitElement {
 						.label=${this.localize.term('placeholders_enterDescription')}
 						.value=${this._description}
 						.placeholder=${this.localize.term('placeholders_enterDescription')}
+						?readonly=${this._readOnly}
 						@input=${this.#onDescriptionChange}></uui-input>
 				</div>
 			</div>

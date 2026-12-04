@@ -20,6 +20,10 @@ export interface UmbContentTypeWorkspaceContext<ContentTypeType extends UmbConte
 
 	readonly structure: UmbContentTypeStructureManager<ContentTypeType>;
 
+	/** Crombolo: whether the type opens read-only, offering nothing that changes it. */
+	readonly isReadOnly: Observable<boolean>;
+	getIsReadOnly(): boolean;
+
 	getAlias(): string | undefined;
 	setAlias(alias: string): void;
 
