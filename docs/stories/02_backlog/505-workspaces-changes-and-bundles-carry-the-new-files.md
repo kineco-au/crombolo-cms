@@ -1,7 +1,7 @@
 # 505 — Workspaces, changes and bundles carry the new files
 
 **Epic:** T — Types and templates · **Priority:** should · **Size:** L
-**Depends on:** 496, 497, 498, 502, 503, 504
+**Depends on:** 496, 497, 498, 500, 502, 503, 504
 
 ## Story
 
@@ -22,6 +22,8 @@ sits beside its template under `components/` (decided 2026-12-04), so "under
 - **Everything under `components/` is code** (decided 2026-12-04), a type's definition
   included. A change or a bundle carrying one needs "Install code on this site", as one
   carrying a template does. Today a change that only alters types does not.
+- **A folder made, renamed or deleted and a type moved in a workspace** are the
+  workspace's until merged (from 500, which leaves the tree read-only in a workspace).
 - **Where the code is locked** (`CROMBOLO_CODE=locked`), a workspace's change to a type is
   refused as its change to a template is (377).
 - **Every path that names a schema file moves:** a bundle's `carries`, a change's keys,
