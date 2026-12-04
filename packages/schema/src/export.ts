@@ -27,6 +27,7 @@ import {
 import { decompileBlocks } from './blocks.ts'
 import { BUILTIN_DATA_TYPES, builtInContentTypeSchema, builtInMediaTypeSchema } from './builtin.ts'
 import { aliasConfig } from './config-references.ts'
+import { type DefinitionChange, definitionEdits } from './definition-edit.ts'
 import { isDefinitionFile, type LoadedSchema } from './load.ts'
 import type {
   SchemaContentType,
@@ -428,8 +429,6 @@ export function writeSchemaFiles(schemaDir: string, set: SchemaSet): string[] {
 export function writeKeysBack(loaded: LoadedSchema, assigned: readonly AssignedKey[]): string[] {
   const touched = new Set<string>()
   for (const a of assigned) {
-    // A definition in TypeScript keeps the key it was given by hand, until 497 can write one.
-    if (isDefinitionFile(a.file)) continue
     const allTypes = [
       ...loaded.set.contentTypes,
       ...(loaded.set.mediaTypes ?? []),
@@ -448,7 +447,30 @@ export function writeKeysBack(loaded: LoadedSchema, assigned: readonly AssignedK
     if (a.file) touched.add(a.file)
   }
   const written: string[] = []
+  const inPlace = (change: DefinitionChange, file: string) => {
+    for (const edit of definitionEdits(loaded, loaded.dirs, change) ?? [])
+      if (edit.next !== null) writeFileSync(edit.file, edit.next)
+    written.push(file)
+  }
   for (const file of touched) {
+    if (isDefinitionFile(file)) {
+      // A definition in TypeScript is given its keys where they go, and is otherwise left.
+      const alias = loaded.definitions.get(file)?.alias
+      const kind = loaded.definitions.get(file)?.kind
+      const among = (list: readonly SchemaContentType[] = []) => list.find((t) => t.alias === alias)
+      const dataType = loaded.set.dataTypes.find((d) => d.alias === alias)
+      if (kind === 'data' && dataType) inPlace({ kind: 'data', model: dataType }, file)
+      const media = kind === 'media' ? among(loaded.set.mediaTypes) : undefined
+      if (media) inPlace({ kind: 'media', model: media }, file)
+      const member = kind === 'member' ? among(loaded.set.memberTypes) : undefined
+      if (member) inPlace({ kind: 'member', model: member }, file)
+      const type =
+        kind === 'page' || kind === 'block' || kind === 'composition'
+          ? among(loaded.set.contentTypes)
+          : undefined
+      if (type) inPlace({ kind: 'document', model: type }, file)
+      continue
+    }
     const type = loaded.set.contentTypes.find((t) => loaded.files.get(t.alias) === file)
     if (type) {
       writeFileSync(file, writeContentType(type))

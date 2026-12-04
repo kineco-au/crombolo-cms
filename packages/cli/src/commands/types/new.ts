@@ -4,17 +4,20 @@ import { join } from 'node:path'
 import {
   compositionType,
   DATA_TYPE_PRESETS,
+  type DefinitionChange,
   effectiveProperties,
   fileNameFor,
+  type LoadedSchema,
+  newDefinitionEdit,
   newType,
   type PresetOptions,
   presetDataType,
-  type SchemaSet,
   type SchemaTypeKind,
   TYPE_KIND_FILES,
   viewScaffold,
   writeContentType,
   writeDataType,
+  writesDefinitions,
 } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
@@ -143,7 +146,7 @@ export default class TypesNew extends BaseCommand {
     const config = await siteConfig()
     needSchemaDir(config)
     const loaded = loadTypes(config)
-    if (args.kind === 'data-type') return this.newDataType(args.alias, flags, config, loaded.set)
+    if (args.kind === 'data-type') return this.newDataType(args.alias, flags, config, loaded)
     if (flags.editor) this.fail('refused', '--editor is for data types.')
     if (flags.set) this.fail('refused', '--set is for data types.')
     const kind = TYPE_KINDS[args.kind] as SchemaTypeKind
@@ -197,8 +200,10 @@ export default class TypesNew extends BaseCommand {
     )
 
     const created: string[] = []
-    const file = join(config.schemaDir, TYPE_KIND_FILES[kind].dir, fileNameFor(args.alias))
-    const text = writeContentType(type, kind)
+    const inCode = flags.to ? undefined : newDefinition(loaded, { kind, model: type })
+    const file =
+      inCode?.file ?? join(config.schemaDir, TYPE_KIND_FILES[kind].dir, fileNameFor(args.alias))
+    const text = inCode?.next ?? writeContentType(type, kind)
     const hosted = await toHosted(this, config, file, text, flags)
     await mkdir(join(file, '..'), { recursive: true })
     await writeFile(file, text)
@@ -237,8 +242,9 @@ export default class TypesNew extends BaseCommand {
     alias: string,
     flags: Awaited<ReturnType<TypesNew['parse']>>['flags'],
     config: Awaited<ReturnType<typeof siteConfig>>,
-    set: SchemaSet,
+    loaded: LoadedSchema,
   ) {
+    const { set } = loaded
     const typeFlags = TYPE_ONLY.filter((flag) => flags[flag] !== undefined && flags[flag] !== false)
     if (typeFlags.length > 0)
       this.fail(
@@ -266,8 +272,11 @@ export default class TypesNew extends BaseCommand {
       `schema/data-types/${alias}`,
       config.schemaDir,
     )
-    const file = join(config.schemaDir, 'data-types', fileNameFor(alias))
-    const text = writeDataType(built.dataType)
+    const inCode = (flags as ToFlags).to
+      ? undefined
+      : newDefinition(loaded, { kind: 'data', model: built.dataType })
+    const file = inCode?.file ?? join(config.schemaDir, 'data-types', fileNameFor(alias))
+    const text = inCode?.next ?? writeDataType(built.dataType)
     const hosted = await toHosted(this, config, file, text, flags as ToFlags)
     await mkdir(join(file, '..'), { recursive: true })
     await writeFile(file, text)
@@ -276,6 +285,19 @@ export default class TypesNew extends BaseCommand {
     )
     return { created: [here(file)], ...(await applyBoth(this, config, hosted)) }
   }
+}
+
+/**
+ * A new definition as TypeScript, on a site that keeps its definitions so
+ * (story 497); undefined where it is kept in TOML, or names something that is.
+ */
+function newDefinition(
+  loaded: LoadedSchema,
+  change: DefinitionChange,
+): { file: string; next: string } | undefined {
+  if (!writesDefinitions(loaded)) return undefined
+  const edit = newDefinitionEdit(loaded, loaded.dirs, change)
+  return edit?.next ? { file: edit.file, next: edit.next } : undefined
 }
 
 /** With --to, the new definition checked on that site before its file is written. */

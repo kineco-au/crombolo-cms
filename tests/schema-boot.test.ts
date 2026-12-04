@@ -311,21 +311,25 @@ export const article = pageType({
     const type = await new ContentTypeRepository(h.server.db).byAlias('article')
     expect(type?.properties.map((p) => p.alias)).toEqual(['title'])
     expect(type?.allowedAsRoot).toBe(true)
-    // No key is written into it: nothing writes a definition yet (497).
+    // No key is written into it: the one it has is the one its alias gives (497).
     expect(readFileSync(file, 'utf8')).toBe(text)
 
+    // A save from the back office changes the line that differs, and no other (497).
     const writer = createSchemaFileWriter(h.server.db, schemaFiles(h.server.config))
-    expect(writer.refuse({ alias: 'article' })).toMatchObject({
-      status: 409,
-      reason: expect.stringContaining('pages/news/article.ts'),
-    })
-    expect(writer.refuse({ alias: 'another' })).toBeUndefined()
+    expect(writer.refuse({ alias: 'article' })).toBeUndefined()
+    await writer.rewriteAll()
+    expect(readFileSync(file, 'utf8')).toBe(text)
+    const types = new ContentTypeRepository(h.server.db)
+    const saved = await types.save({ ...(type as NonNullable<typeof type>), name: 'News article' })
+    await writer.write(saved)
+    const edited = text.replace("name: 'Article',", "name: 'News article',")
+    expect(readFileSync(file, 'utf8')).toBe(edited)
     await h.db.close()
     open.pop()
 
     const again = await boot(s, { keepDatabase: true })
     expect(again.server.schema.report?.action).not.toBe('applied')
-    expect(readFileSync(file, 'utf8')).toBe(text)
+    expect(readFileSync(file, 'utf8')).toBe(edited)
   })
 
   test('a definition outside the form refuses to boot, with its file and its line (496)', async () => {

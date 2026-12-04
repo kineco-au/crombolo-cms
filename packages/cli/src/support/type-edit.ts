@@ -14,7 +14,10 @@ import { ObjectTypes } from '@crombolo/core'
 import { connect, resolveNodeRef } from '@crombolo/data'
 import {
   BUILTIN_DATA_TYPES,
+  COMPONENT_DEFINITION_DIRS,
+  DefinitionWriteError,
   type DescribedKind,
+  definitionEdits,
   type EditResult,
   fileNameFor,
   isDefinitionFile,
@@ -24,6 +27,7 @@ import {
   TYPE_KIND_FILES,
   typeFileKey,
   validateSchemaSet,
+  type DefinitionChange as WrittenChange,
   writeContentType,
   writeDataType,
 } from '@crombolo/schema'
@@ -60,13 +64,51 @@ export interface FoundType {
   file: string
 }
 
-/** A definition written in TypeScript is edited by hand until a command can write one (story 497). */
-export function refuseDefinition(alias: string, file: string | undefined): void {
-  if (!isDefinitionFile(file)) return
-  throw new CliError(
-    'refused',
-    `Nothing was changed: "${alias}" is written in TypeScript, which this command cannot change yet.`,
-    { hint: `Edit ${relative(process.cwd(), file as string)}.` },
+/**
+ * The files a change to a definition kept in TypeScript writes (story 497): its
+ * own changed in place, and those that import it when it moves. Undefined for
+ * one kept in TOML.
+ */
+export function definitionFileEdits(
+  config: CromboloConfig,
+  change: WrittenChange,
+  moved?: ReadonlyMap<string, string>,
+): FileEdit[] | undefined {
+  const loaded = loadTypes(config)
+  try {
+    return definitionEdits(loaded, loaded.dirs, change, moved)
+  } catch (error) {
+    if (!(error instanceof DefinitionWriteError)) throw error
+    throw new CliError('refused', `Nothing was changed: ${error.message}`)
+  }
+}
+
+/** A definition's change as files: one in TypeScript in place, one in TOML whole. */
+function commitEdits(
+  io: Io,
+  definition: { config: CromboloConfig; alias: string; file: string },
+  edits: FileEdit[] | undefined,
+  whole: () => { current: string; next: string | null },
+  change: string[],
+  flags: EditFlags & { retire?: boolean },
+): Promise<EditOutcome> {
+  if (!edits) return commitDefinitionEdit(io, { ...definition, ...whole() }, change, flags)
+  if (edits.length === 0) {
+    io.say(`  ${definition.alias} is already so: nothing to change.`)
+    return Promise.resolve({
+      type: definition.alias,
+      changed: false,
+      applied: false,
+      findings: [],
+      schema: null,
+      hosted: null,
+    })
+  }
+  return commitFileEdits(
+    io,
+    { config: definition.config, alias: definition.alias, edits },
+    change,
+    flags,
   )
 }
 
@@ -102,7 +144,6 @@ export async function findType(alias: string, kind?: string): Promise<FoundType>
     })
   const { described, schemaKind, type } = match
   const file = loaded.files.get(typeFileKey(schemaKind, type.alias))
-  refuseDefinition(type.alias, file)
   return {
     config,
     kind: schemaKind,
@@ -295,15 +336,20 @@ export function commitTypeEdit(
 ): Promise<EditOutcome> {
   if (!result.ok) throw new CliError('refused', `Nothing was changed: ${result.reason}.`)
   const { config, kind, type, file } = found
-  return commitDefinitionEdit(
+  const next = result.type
+  const edits = !isDefinitionFile(file)
+    ? undefined
+    : next
+      ? definitionFileEdits(config, { kind, model: next })
+      : [{ file, next: null }]
+  return commitEdits(
     io,
-    {
-      config,
-      alias: type.alias,
-      file,
+    { config, alias: type.alias, file },
+    edits,
+    () => ({
       current: writeContentType(type, kind),
-      next: result.type ? writeContentType(result.type, kind) : null,
-    },
+      next: next ? writeContentType(next, kind) : null,
+    }),
     change,
     flags,
   )
@@ -338,7 +384,6 @@ export async function findDataType(alias: string): Promise<FoundDataType> {
     })
   }
   const file = loaded.files.get(`data-type:${dataType.alias}`)
-  refuseDefinition(dataType.alias, file)
   return {
     config,
     dataType,
@@ -354,15 +399,16 @@ export function commitDataTypeEdit(
   change: string[],
   flags: EditFlags,
 ): Promise<EditOutcome> {
-  return commitDefinitionEdit(
+  const edits = !isDefinitionFile(found.file)
+    ? undefined
+    : next
+      ? definitionFileEdits(found.config, { kind: 'data', model: next })
+      : [{ file: found.file, next: null }]
+  return commitEdits(
     io,
-    {
-      config: found.config,
-      alias: found.dataType.alias,
-      file: found.file,
-      current: writeDataType(found.dataType),
-      next: next ? writeDataType(next) : null,
-    },
+    { config: found.config, alias: found.dataType.alias, file: found.file },
+    edits,
+    () => ({ current: writeDataType(found.dataType), next: next ? writeDataType(next) : null }),
     change,
     flags,
   )
@@ -376,19 +422,34 @@ async function checkAgainstCopy(
 ): Promise<string[]> {
   const copy = mkdtempSync(join(tmpdir(), 'crombolo-type-edit-'))
   try {
-    cpSync(config.schemaDir, copy, { recursive: true })
+    const schemaCopy = join(copy, 'schema')
+    const componentsCopy = join(copy, 'components')
+    cpSync(config.schemaDir, schemaCopy, { recursive: true })
+    // The definitions kept beside their templates are part of what is checked (story 496).
+    if (existsSync(config.componentsDir))
+      cpSync(config.componentsDir, componentsCopy, { recursive: true })
+    const places: Array<[string, string]> = [
+      [config.schemaDir, schemaCopy],
+      ...Object.keys(COMPONENT_DEFINITION_DIRS).map((dir): [string, string] => [
+        join(config.componentsDir, dir),
+        join(componentsCopy, dir),
+      ]),
+    ]
     for (const { file, next } of edits) {
-      const within = relative(config.schemaDir, file)
       // Content files and views are not definitions: the check is of the definitions alone.
-      if (within.startsWith('..') || isAbsolute(within)) continue
-      const inCopy = join(copy, within)
+      const place = places.find(([from]) => {
+        const within = relative(from, file)
+        return !within.startsWith('..') && !isAbsolute(within)
+      })
+      if (!place) continue
+      const inCopy = join(place[1], relative(place[0], file))
       if (next === null) rmSync(inCopy, { force: true })
       else {
         mkdirSync(dirname(inCopy), { recursive: true })
         writeFileSync(inCopy, next)
       }
     }
-    const overlay = { ...config, schemaDir: copy }
+    const overlay = { ...config, schemaDir: schemaCopy, componentsDir: componentsCopy }
     const loaded = loadTypes(overlay)
     const problems = [
       ...loaded.problems,

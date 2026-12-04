@@ -52,6 +52,10 @@ export interface LoadedSchema {
   problems: SchemaProblem[]
   /** Which file each type or data type came from, by alias. */
   files: Map<string, string>
+  /** Each definition written in TypeScript, as it was read, by its file. */
+  definitions: Map<string, DefinitionFile>
+  /** Where it was read from. */
+  dirs: { schemaDir: string; componentsDir: string }
 }
 
 function tomlFiles(dir: string): string[] {
@@ -326,6 +330,8 @@ export function loadSchemaDirectory(
     },
     problems,
     files,
+    definitions: index.byFile,
+    dirs: { schemaDir, componentsDir },
   }
 }
 

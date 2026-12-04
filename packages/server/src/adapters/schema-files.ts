@@ -6,7 +6,7 @@
  */
 
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import type { PortFailure } from '@crombolo/api-management/domain'
 import type { ContentTypeAggregate, DataTypeModel, FormTypes } from '@crombolo/core'
 import {
@@ -18,12 +18,19 @@ import {
 } from '@crombolo/data'
 import {
   type ChangeClass,
+  type DefinitionChange,
+  type DefinitionFileEdit,
+  DefinitionWriteError,
+  definitionEdits,
+  definitionFileOf,
   exportSchemaSet,
   fileNameFor,
   hashSchemaSet,
   isDefinitionFile,
   loadSchemaDirectory,
+  newDefinitionEdit,
   nextSchemaVersion,
+  type SchemaSet,
   type SchemaTypeKind,
   type SchemaUrls,
   TYPE_KIND_FILES,
@@ -34,6 +41,7 @@ import {
   writeLanguages,
   writeSchemaFiles,
   writeSchemaVersion,
+  writesDefinitions,
 } from '@crombolo/schema'
 import type { CromboloConfig } from '../config.ts'
 import { formTypesFor } from '../form-types.ts'
@@ -43,6 +51,8 @@ import { publishSchema } from '../schema-store.ts'
 
 export interface SchemaFiles {
   schemaDir: string
+  /** Where the definitions kept beside their templates are; `components` beside `schemaDir` when not said. */
+  componentsDir?: string
   writable: boolean
   componentAliases(): ReadonlySet<string>
   /** The form types the site's wired bundles add. */
@@ -57,7 +67,7 @@ export interface SchemaFiles {
 export interface SchemaFileWriter {
   /** A read-only directory refuses the save before the database changes. */
   refuse(aggregate: { alias: string }): PortFailure | undefined
-  /** A data type written in TypeScript is not changed here until its file can be written (497). */
+  /** A workspace does not carry a data type written in TypeScript yet (story 505). */
   refuseDataType(alias: string): PortFailure | undefined
   /**
    * Moves the site's schema version on by what the change costs the content,
@@ -89,14 +99,62 @@ export interface SchemaFileWriter {
  */
 export async function schemaProblems(db: Db, files: SchemaFiles): Promise<string[]> {
   if (!existsSync(files.schemaDir) || !files.writable) return []
-  const set = await exportSchemaSet(
-    db,
-    loadSchemaDirectory(files.schemaDir, { formTypes: files.formTypes }).set.version,
-  )
-  return validateSchemaSet(set, {
-    componentAliases: files.componentAliases(),
-    types: files.formTypes,
-  }).map((p) => `${p.file}${p.path ? ` (${p.path})` : ''}: ${p.message}`)
+  const set = await exportSchemaSet(db, loadSite(files).set.version)
+  return [
+    ...validateSchemaSet(set, {
+      componentAliases: files.componentAliases(),
+      types: files.formTypes,
+    }).map((p) => `${p.file}${p.path ? ` (${p.path})` : ''}: ${p.message}`),
+    ...definitionWriteProblems(files, set),
+  ]
+}
+
+/** The site's definitions as its files give them, from both folders. */
+const loadSite = (files: SchemaFiles) =>
+  loadSchemaDirectory(files.schemaDir, {
+    formTypes: files.formTypes,
+    componentsDir: files.componentsDir,
+  })
+
+/** Every type and data type of a set, as the change that would write it. */
+function definitionChanges(set: SchemaSet): DefinitionChange[] {
+  return [
+    ...set.contentTypes.map((model) => ({ kind: 'document' as const, model })),
+    ...(set.mediaTypes ?? []).map((model) => ({ kind: 'media' as const, model })),
+    ...(set.memberTypes ?? []).map((model) => ({ kind: 'member' as const, model })),
+    ...set.dataTypes.map((model) => ({ kind: 'data' as const, model })),
+  ]
+}
+
+/** A workspace carries types as TOML until story 505, so one written in TypeScript is Shared's to change. */
+function inCodeRefusal(files: SchemaFiles, key: string): PortFailure | undefined {
+  if (!existsSync(files.schemaDir)) return undefined
+  const file = loadSite(files).files.get(key)
+  if (!isDefinitionFile(file)) return undefined
+  return {
+    ok: false,
+    status: 409,
+    reason: `This is kept in ${relative(process.cwd(), file as string)}, which can't be changed in a workspace yet. Change it outside the workspace.`,
+  }
+}
+
+/**
+ * What would stop a definition in TypeScript being written as the database has
+ * it: a reference to something still in TOML, a setting its kind cannot hold.
+ */
+function definitionWriteProblems(files: SchemaFiles, set: SchemaSet): string[] {
+  const loaded = loadSite(files)
+  if (loaded.definitions.size === 0) return []
+  const problems: string[] = []
+  for (const change of definitionChanges(set)) {
+    try {
+      definitionEdits(loaded, loaded.dirs, change)
+    } catch (error) {
+      if (!(error instanceof DefinitionWriteError)) throw error
+      problems.push(error.message)
+    }
+  }
+  return problems
 }
 
 export function createSchemaFileWriter(
@@ -115,32 +173,25 @@ export function createSchemaFileWriter(
    */
   const settle = async () => {
     const state = await currentSchemaState(db)
-    await updateSchemaStateHash(
-      db,
-      state.id,
-      hashSchemaSet(loadSchemaDirectory(files.schemaDir, { formTypes: files.formTypes }).set),
-    )
+    await updateSchemaStateHash(db, state.id, hashSchemaSet(loadSite(files).set))
     await files.onChanged?.()
   }
 
-  /** Nothing writes a definition in TypeScript yet (story 497), so a save of one is refused. */
-  const inCode = (key: string): PortFailure | undefined => {
-    if (!managed()) return undefined
-    const file = loadSchemaDirectory(files.schemaDir, { formTypes: files.formTypes }).files.get(key)
-    if (!isDefinitionFile(file)) return undefined
-    return {
-      ok: false,
-      status: 409,
-      reason: `This is kept in ${relative(process.cwd(), file as string)} and can't be changed here yet. Edit that file instead.`,
+  const load = () => loadSite(files)
+  const write = (edits: readonly DefinitionFileEdit[]) => {
+    for (const edit of edits) {
+      if (edit.next === null) rmSync(edit.file, { force: true })
+      else {
+        mkdirSync(dirname(edit.file), { recursive: true })
+        writeFileSync(edit.file, edit.next)
+      }
     }
   }
 
   return {
-    refuseDataType: (alias) => inCode(`data-type:${alias}`),
+    refuseDataType: () => undefined,
 
     refuse(aggregate) {
-      const written = inCode(typeFileKey(kind, aggregate.alias))
-      if (written) return written
       if (!managed() || files.writable) return undefined
       const shown = relative(process.cwd(), fileFor(aggregate.alias))
       return {
@@ -152,7 +203,7 @@ export function createSchemaFileWriter(
 
     async bumpVersion(classification) {
       if (!managed() || !files.writable || classification === 'none') return
-      const loaded = loadSchemaDirectory(files.schemaDir, { formTypes: files.formTypes })
+      const loaded = loadSite(files)
       const next = nextSchemaVersion(loaded.set.version, classification)
       if (next === loaded.set.version) return
       writeFileSync(join(files.schemaDir, 'schema.toml'), writeSchemaVersion(next, loaded.set.urls))
@@ -165,10 +216,7 @@ export function createSchemaFileWriter(
 
     async write(aggregate, previousAlias) {
       if (!managed() || !files.writable) return
-      const set = await exportSchemaSet(
-        db,
-        loadSchemaDirectory(files.schemaDir, { formTypes: files.formTypes }).set.version,
-      )
+      const set = await exportSchemaSet(db, loadSite(files).set.version)
       const list =
         kind === 'document'
           ? set.contentTypes
@@ -179,6 +227,21 @@ export function createSchemaFileWriter(
       if (!type) return
       // Checked before the save, which `schemaProblems` refuses, so the file always
       // follows the database.
+      const loaded = load()
+      const change = { kind, model: type, previousAlias }
+      // A definition in TypeScript is changed where it differs; a new type is one too
+      // on a site that keeps them so, unless it names something still in TOML.
+      const edits =
+        definitionEdits(loaded, loaded.dirs, change) ??
+        (writesDefinitions(loaded) &&
+        !loaded.files.has(typeFileKey(kind, previousAlias ?? type.alias))
+          ? [newDefinitionEdit(loaded, loaded.dirs, change)].flatMap((e) => (e ? [e] : []))
+          : [])
+      if (edits.length > 0 || definitionFileOf(loaded, kind, previousAlias ?? type.alias)) {
+        write(edits)
+        await settle()
+        return
+      }
       mkdirSync(dir, { recursive: true })
       if (previousAlias && previousAlias !== aggregate.alias)
         rmSync(fileFor(previousAlias), { force: true })
@@ -188,20 +251,32 @@ export function createSchemaFileWriter(
 
     async remove(alias) {
       if (!managed() || !files.writable) return
-      rmSync(fileFor(alias), { force: true })
+      rmSync(definitionFileOf(load(), kind, alias) ?? fileFor(alias), { force: true })
       await settle()
     },
 
     async writeDataType(model) {
       if (!managed() || !files.writable || !model.alias) return
-      const set = await exportSchemaSet(
-        db,
-        loadSchemaDirectory(files.schemaDir, { formTypes: files.formTypes }).set.version,
-      )
+      const set = await exportSchemaSet(db, loadSite(files).set.version)
       const dataType = set.dataTypes.find((d) => d.key === model.key)
+      const loaded = load()
+      const written = definitionFileOf(loaded, 'data', model.alias)
       // An unchanged built-in has no file; a changed one does.
       if (!dataType) {
-        rmSync(join(files.schemaDir, 'data-types', fileNameFor(model.alias)), { force: true })
+        rmSync(written ?? join(files.schemaDir, 'data-types', fileNameFor(model.alias)), {
+          force: true,
+        })
+        await settle()
+        return
+      }
+      const change = { kind: 'data' as const, model: dataType }
+      const edits =
+        definitionEdits(loaded, loaded.dirs, change) ??
+        (writesDefinitions(loaded) && !loaded.files.has(`data-type:${dataType.alias}`)
+          ? [newDefinitionEdit(loaded, loaded.dirs, change)].flatMap((e) => (e ? [e] : []))
+          : [])
+      if (edits.length > 0 || written) {
+        write(edits)
         await settle()
         return
       }
@@ -215,30 +290,31 @@ export function createSchemaFileWriter(
 
     async removeDataType(alias) {
       if (!managed() || !files.writable) return
-      rmSync(join(files.schemaDir, 'data-types', fileNameFor(alias)), { force: true })
+      rmSync(
+        definitionFileOf(load(), 'data', alias) ??
+          join(files.schemaDir, 'data-types', fileNameFor(alias)),
+        { force: true },
+      )
       await settle()
     },
 
     async writeLanguages() {
       if (!managed() || !files.writable) return
-      const set = await exportSchemaSet(
-        db,
-        loadSchemaDirectory(files.schemaDir, { formTypes: files.formTypes }).set.version,
-      )
+      const set = await exportSchemaSet(db, loadSite(files).set.version)
       writeFileSync(join(files.schemaDir, 'languages.toml'), writeLanguages(set.languages))
       await settle()
     },
 
     async writeUrlOptions(urls) {
       if (!managed() || !files.writable) return
-      const { version } = loadSchemaDirectory(files.schemaDir, { formTypes: files.formTypes }).set
+      const { version } = loadSite(files).set
       writeFileSync(join(files.schemaDir, 'schema.toml'), writeSchemaVersion(version, urls))
       await settle()
     },
 
     async rewriteAll() {
       if (!managed() || !files.writable) return
-      const loaded = loadSchemaDirectory(files.schemaDir, { formTypes: files.formTypes })
+      const loaded = loadSite(files)
       const set = await exportSchemaSet(db, loaded.set.version)
       const problems = validateSchemaSet(set, {
         componentAliases: files.componentAliases(),
@@ -249,7 +325,11 @@ export function createSchemaFileWriter(
         logger('schema').error('Not rewriting the schema files: {detail}', { detail })
         return
       }
-      // What is written in TypeScript stays as it is: nothing writes those files yet (497).
+      // What is written in TypeScript is changed where it differs, and is not written as TOML.
+      for (const change of definitionChanges(set)) {
+        const edits = definitionEdits(load(), loaded.dirs, change)
+        if (edits) write(edits)
+      }
       const kept = (key: string) => !isDefinitionFile(loaded.files.get(key))
       writeSchemaFiles(files.schemaDir, {
         ...set,
@@ -299,8 +379,9 @@ export function createWorkspaceSchemaFileWriter(
   let changeClass: ChangeClass = 'none'
   const exported = () => exportSchemaSet(db, '1.0.0', { workspace })
   return {
-    refuse: (aggregate) => shared.refuse(aggregate),
-    refuseDataType: (alias) => shared.refuseDataType(alias),
+    refuse: (aggregate) =>
+      inCodeRefusal(files, typeFileKey(kind, aggregate.alias)) ?? shared.refuse(aggregate),
+    refuseDataType: (alias) => inCodeRefusal(files, `data-type:${alias}`),
     async bumpVersion(classification) {
       changeClass = classification
     },
@@ -351,6 +432,7 @@ export function schemaFiles(config: CromboloConfig): SchemaFiles {
   const store = config.schemaStore
   return {
     schemaDir: config.schemaDir,
+    componentsDir: config.componentsDir,
     writable: config.schemaWritable,
     componentAliases: () => componentAliasesIn(config.componentsDir),
     formTypes: formTypesFor(config),

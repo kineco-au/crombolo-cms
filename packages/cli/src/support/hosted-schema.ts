@@ -162,7 +162,8 @@ export function schemaWritesOf(
   const outside: string[] = []
   for (const { file, next } of edits) {
     const within = relative(config.schemaDir, file)
-    if (within.startsWith('..') || isAbsolute(within)) {
+    // A definition in TypeScript reaches another site with a deploy, until a change carries one (505).
+    if (within.startsWith('..') || isAbsolute(within) || file.endsWith('.ts')) {
       outside.push(here(file))
       continue
     }

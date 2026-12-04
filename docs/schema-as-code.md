@@ -263,15 +263,40 @@ components/pages/home.ts, line 5: not a definition: a call is not allowed: a val
 string, a number, true, false, null, a list, an object or an imported name
 ```
 
-### Until the writer (story 497)
+### What a save keeps (story 497)
 
-Nothing writes a TypeScript definition yet, so:
+The back office, `crombolo types` and the sync's keys all write a TypeScript definition
+through one writer. It compares the file as written with the type as saved and changes
+only where they differ:
 
-- the back office and `crombolo types update`, `rename`, `remove`, `property` and `tab`
-  refuse to change one, and name its file;
-- a key the sync assigns is not written into the file. Give a type a `key` by hand
-  where it must be the same on every site;
-- a workspace, a change and a bundle still carry types as TOML (story 505).
+- **A changed value changes its own line.** Comments, blank lines and the order of
+  everything else stay as they were written.
+- **A property added** lands in its tab, after the one it follows. **A property removed**
+  takes its own comments with it.
+- **Properties put in another order, or moved to another tab,** are moved as written,
+  comments included.
+- **A renamed property** keeps its place and comments, and gains a `key` line so its
+  stored values follow. A property under a new name with another key is one removed and
+  one added.
+- **A list or object written on one line** is written again when what it holds changes
+  shape, on one line where it fits.
+- **Imports follow.** What the type no longer names is no longer imported; what it now
+  names is.
+- **A renamed type** takes its file, its export and every import of it, and keeps its key.
+  **A type moved to another folder** takes its file, and the paths in its imports and in
+  those that import it are worked out again.
+- **A setting left at its default** is not added; one written by hand stays written. A
+  `key` is written only when it is not the one the alias gives.
+- **A new type** is a TypeScript file in its kind's folder on a site that already keeps
+  definitions so, unless it names something still kept in TOML.
+
+Every result is read back before anything is written. A save that would leave a file
+outside the form, or that names something still kept in TOML, is refused and no file
+changes.
+
+Still to come: a type's template follows a rename in story 498; a workspace, a change and
+a bundle carry types as TOML until story 505, so a TypeScript type is changed outside a
+workspace, and `--to` another site does not carry one.
 
 ## Layout
 

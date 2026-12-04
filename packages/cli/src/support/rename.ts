@@ -8,8 +8,13 @@ import { existsSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import {
+  type DefinitionChange,
+  definitionFileKey,
+  definitionPath,
   fileNameFor,
   generateTypes,
+  isDefinitionFile,
+  type LoadedSchema,
   type RenameResult,
   type SchemaContentType,
   type SchemaSet,
@@ -28,10 +33,10 @@ import { type Rename, type SiteReference, siteReferences } from './rename-refere
 import type { Io } from './site.ts'
 import {
   commitFileEdits,
+  definitionFileEdits,
   type EditFlags,
   type EditOutcome,
   type FileEdit,
-  refuseDefinition,
 } from './type-edit.ts'
 import { loadTypes, needSchemaDir, refuseProblems } from './types.ts'
 import { fileWebhooks } from './webhooks.ts'
@@ -45,10 +50,10 @@ export const renameFlags = {
 /** A definition the rename changed, with the file it is kept in and how it is written. */
 function changedDefinitions(
   config: CromboloConfig,
-  files: ReadonlyMap<string, string>,
-  before: SchemaSet,
+  loaded: LoadedSchema,
   after: SchemaSet,
 ): FileEdit[] {
+  const { files, set: before } = loaded
   const edits: FileEdit[] = []
   const pairs = <T>(a: readonly T[] | undefined, b: readonly T[] | undefined) =>
     (b ?? []).flatMap((item, i) => (item !== a?.[i] ? [[a?.[i], item] as const] : []))
@@ -57,21 +62,61 @@ function changedDefinitions(
     ['media', 'mediaTypes'],
     ['member', 'memberTypes'],
   ]
+  /** Those kept in TypeScript: changed in place, and moved with every import of them (story 497). */
+  const written: Array<{ change: DefinitionChange; from: string; file: string }> = []
   for (const [kind, list] of kinds)
     for (const [was, now] of pairs(before[list], after[list])) {
       const type = now as SchemaContentType
+      const from = (was as SchemaContentType).alias
+      const kept = files.get(typeFileKey(kind, from))
+      if (isDefinitionFile(kept)) {
+        written.push({
+          change: { kind, model: type, previousAlias: from },
+          from,
+          file: kept as string,
+        })
+        continue
+      }
       const file =
-        files.get(typeFileKey(kind, (was as SchemaContentType).alias)) ??
-        join(config.schemaDir, TYPE_KIND_FILES[kind].dir, fileNameFor(type.alias))
-      edits.push(
-        ...moved(file, (was as SchemaContentType).alias, type.alias, writeContentType(type, kind)),
-      )
+        kept ?? join(config.schemaDir, TYPE_KIND_FILES[kind].dir, fileNameFor(type.alias))
+      edits.push(...moved(file, from, type.alias, writeContentType(type, kind)))
     }
   for (const [was, now] of pairs(before.dataTypes, after.dataTypes)) {
-    const file =
-      files.get(`data-type:${was?.alias}`) ??
-      join(config.schemaDir, 'data-types', fileNameFor(now.alias))
+    const kept = files.get(`data-type:${was?.alias}`)
+    if (isDefinitionFile(kept)) {
+      written.push({
+        change: { kind: 'data', model: now, previousAlias: was?.alias },
+        from: was?.alias ?? now.alias,
+        file: kept as string,
+      })
+      continue
+    }
+    const file = kept ?? join(config.schemaDir, 'data-types', fileNameFor(now.alias))
     edits.push(...moved(file, was?.alias ?? now.alias, now.alias, writeDataType(now)))
+  }
+  // The renamed one first: what imports it follows it, and is not then written a second way.
+  const renamed = written.filter((w) => w.from !== w.change.model.alias)
+  const going = new Map(
+    renamed.flatMap((w): Array<[string, string]> => {
+      const def = loaded.definitions.get(w.file)
+      return def
+        ? [
+            [
+              definitionFileKey(w.change.kind, w.change.model.alias),
+              definitionPath(loaded.dirs, def.kind, w.change.model.alias, def.folder),
+            ],
+          ]
+        : []
+    }),
+  )
+  const touched = new Set<string>()
+  for (const w of [...renamed, ...written.filter((x) => !renamed.includes(x))]) {
+    if (touched.has(w.file)) continue
+    for (const e of definitionFileEdits(config, w.change, going) ?? []) {
+      if (touched.has(e.file)) continue
+      touched.add(e.file)
+      edits.push(e)
+    }
   }
   for (const [was, now] of pairs(before.forms, after.forms)) {
     const file = files.get(`form:${was?.alias}`)
@@ -171,11 +216,9 @@ export async function commitRename(
       },
     )
   const edits = [
-    ...changedDefinitions(config, loaded.files, loaded.set, result.set),
+    ...changedDefinitions(config, loaded, result.set),
     ...elsewhere.flatMap((r) => ('file' in r.rewrite && r.rewrite.file ? [r.rewrite] : [])),
   ]
-  for (const [alias, file] of loaded.files)
-    if (edits.some((e) => e.file === file)) refuseDefinition(alias.replace(/^.*:/, ''), file)
   const lines = [
     change,
     ...elsewhere.map((r) => `  also in ${said(r)}`),

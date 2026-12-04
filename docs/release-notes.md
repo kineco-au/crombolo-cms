@@ -12,9 +12,13 @@ point at `docs/stories/`.
   composition is written beside its template under `components/pages/`, `blocks/` and
   `compositions/`; data, media and member types under `schema/`. A reference to another
   type is an import, so a wrong one is an error in the editor, and comments stay. The
-  CMS reads the file and never runs it. TOML files are still read. Nothing writes a
-  TypeScript definition yet: the back office and the `types` commands refuse to change
-  one. See `docs/schema-as-code.md`, "Definitions in TypeScript".
+  CMS reads the file and never runs it. TOML files are still read. See
+  `docs/schema-as-code.md`, "Definitions in TypeScript".
+- **A save changes only what changed (497).** The back office and the `types` commands
+  edit a TypeScript definition in place: comments, blank lines and the order you chose
+  stay. A rename takes the file, the export and every import of it; a move to another
+  folder takes the file. A save that would leave a file unreadable is refused. See
+  "What a save keeps".
 
 ### Fixes
 
