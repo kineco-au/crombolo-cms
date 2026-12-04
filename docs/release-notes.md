@@ -6,6 +6,16 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### Fixes
+
+- **A check looks for a page's member groups where the members are (494).** On a site
+  whose members another site holds (`members.source`), checking a site file or a bundle
+  said of every protected page that there was no member group for it and nobody could see
+  it, because the check read the site's own groups and it keeps none. It now asks the
+  site that holds the members, and names that site when a group is truly missing. When
+  that site isn't answering, the check, a change's check and the merge view say once that
+  the groups could not be looked up (`access-groups-unchecked`), and hold nothing up.
+
 ## v0.92.0 — 2026-12-02
 
 ### Security

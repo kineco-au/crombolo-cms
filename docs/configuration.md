@@ -649,6 +649,12 @@ no path, or a source with no client, refuses to boot, saying which.
   registration and the rest answer 404 here at any time, as above. `/health` reports it
   and stays 200: see docs/operations.md, "`/health` on a site whose members another site
   holds".
+- **A check looks for a rule's groups there** (story 494). Checking a bundle or a site
+  file, a change before it is staged, and a workspace's merge view each say when a page's
+  rule names a member group that does not exist. With `members.source` set the group is
+  looked for on the serving site, and what is said names that site as where to add it.
+  While it isn't answering they say so once, naming the pages whose groups could not be
+  looked up, and hold nothing up.
 
 **Who acted.** Each write carries `Crombolo-Acting-For: <id>|<name>`, each part
 URI-encoded: the back-office user, or the site's code or job that wrote. The serving site

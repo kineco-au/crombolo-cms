@@ -272,6 +272,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `478` | A site file carries no members or users | should | L | done | 104, 105, 477, 479 |
 | `492` | An applied bundle's change carries the files it wrote | should | M | done | 381, 383, 399, 493 |
 | `493` | The site's files are listed by hash, as a workspace's are | should | L | done | 376, 381 |
+| `494` | A check knows a page's member group where another site holds the members | could | S | done | 444, 460, 461 |
 
 ### Epic L — Routing
 

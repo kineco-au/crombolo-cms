@@ -2242,6 +2242,7 @@ export async function createServer(
     enabled: () => workspacesOn(config),
     // Story 460: the groups a rule may name, for the merge view to say which it lacks.
     memberGroups: async () => (await memberGroupsNamed()).map((g) => g.name),
+    membersHeldAt: () => membersSource?.source,
     // Story 458: a staged workspace sent back to where its changes were made.
     changes: () => (workspacesOn(config) ? changeTransfer : undefined),
     mayPull: (principal) => may(principal, RemotePermissions.Pull),
@@ -2359,6 +2360,7 @@ export async function createServer(
     groupsManaged: () => groupsManaged(config),
     locked: () => contentLocked(config),
     memberGroups: async () => (await memberGroupsNamed()).map((g) => g.name),
+    membersHeldAt: () => membersSource?.source,
     installed: () => installedExtensions(config.siteDir),
   })
   // Story 394: the remote's change routes, on the Management API for a bearer token.

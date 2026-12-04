@@ -46,6 +46,7 @@ import {
 import { recordAudit } from './adapters/audit.ts'
 import { vouchedWorkspaceOf } from './bundle-api.ts'
 import type { ChangeTransfer } from './change-transfer.ts'
+import { groupLackingAt, groupsNotLookedUp } from './members-remote.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
 import { packChange } from './remote-changes.ts'
 import { originOf } from './seo.ts'
@@ -782,6 +783,7 @@ export function fileRefusals(principal: Principal, writes: Record<string, unknow
 async function groupNotes(
   plan: MergePlan,
   memberGroups: (() => Promise<readonly string[]>) | undefined,
+  heldAt?: string,
 ): Promise<Array<{ key: string; name: string; group: string; says: string }>> {
   const rules = plan.pages.flatMap((p) => {
     const rule = p.take.find((f) => f.field === '@access')?.mine as
@@ -792,7 +794,23 @@ async function groupNotes(
   })
   if (rules.length === 0 || !memberGroups) return []
   const known = await memberGroups().catch(() => undefined)
-  if (!known) return []
+  // Story 494: the site holding the members did not answer: said once, for every such page.
+  if (!known) {
+    const first = rules[0]
+    return heldAt && first
+      ? [
+          {
+            key: first.page.page.key,
+            name: first.page.name,
+            group: first.groups[0] ?? '',
+            says: groupsNotLookedUp(
+              heldAt,
+              rules.map((r) => r.page.name),
+            ),
+          },
+        ]
+      : []
+  }
   const here = new Set(known)
   return rules.flatMap(({ page, groups }) =>
     groups
@@ -801,7 +819,9 @@ async function groupNotes(
         key: page.page.key,
         name: page.name,
         group,
-        says: `"${page.name}" is for members of "${group}", a group this site does not have: nobody here is in it until someone is.`,
+        says: heldAt
+          ? groupLackingAt(heldAt, page.name, group)
+          : `"${page.name}" is for members of "${group}", a group this site does not have: nobody here is in it until someone is.`,
       })),
   )
 }
@@ -848,6 +868,8 @@ export function createWorkspacesApi(
     required?: () => boolean
     /** Story 460: the member groups a rule may name here. */
     memberGroups?: () => Promise<readonly string[]>
+    /** Story 494: the site that holds the members, where another does. */
+    membersHeldAt?: () => string | undefined
     /** Story 388: the site takes its content only by a change; where it is edited. */
     locked?: () => boolean
     /** Story 386: the diff, conflicts and checks a command line asks for. */
@@ -1651,7 +1673,7 @@ export function createWorkspacesApi(
             ? await options.changes?.()?.lastChanges(found)
             : undefined
           const view = planView(plan)
-          const notes = await groupNotes(plan, options.memberGroups)
+          const notes = await groupNotes(plan, options.memberGroups, options.membersHeldAt?.())
           // Story 462: a staged change waiting for this site to run the extension version it names.
           const waiting = found.stagedChanges ? ((await merging.waiting?.(found)) ?? []) : []
           return answer({

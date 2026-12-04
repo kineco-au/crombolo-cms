@@ -22,10 +22,13 @@ import {
 } from '@crombolo/data'
 import {
   actingForValue,
+  checkBundleContent,
   createMembersClient,
   createMembersSource,
   createRemoteSiteMembers,
   exportMembers,
+  exportSite,
+  extractTarball,
   loadConfig,
   MEMBERS_PROBE_MS,
   MEMBERS_TIMEOUT_MS,
@@ -119,6 +122,8 @@ interface Options {
   managedBy?: string[]
   /** Story 461: the content site's `members.timeoutMs`. */
   timeoutMs?: number
+  /** Story 494: the content site takes work in workspaces. */
+  workspaces?: boolean
 }
 
 /** Story 461: what the address the content site calls does: pass to the holding site, hang or fail. */
@@ -177,6 +182,13 @@ async function sites(options: Options = {}) {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
       mediaDir: join(root, 'media'),
+      ...(options.workspaces
+        ? {
+            workspaces: true,
+            schemaWritable: true,
+            componentsCacheDir: join(root, '.cache', 'components'),
+          }
+        : {}),
       members: {
         source,
         client: CLIENT,
@@ -1031,6 +1043,145 @@ describe('the members entry (461)', () => {
     expect((failed as MembersSourceDown).address).toBe('http://members.example.test')
     expect((failed as MembersSourceDown).message).toBe(notAnswering('http://members.example.test'))
   })
+})
+
+describe(`a check looks for a rule's groups where the members are (494, ${dialectUnderTest})`, () => {
+  const protectedFor = async (h: Harness, page: string, groups: string[], workspace?: string) => {
+    const login = await made(await h.post(`${V1}/document`, pageBody(h, 'Login')))
+    const denied = await made(await h.post(`${V1}/document`, pageBody(h, 'Denied')))
+    const set = await h.call(`${V1}/document/${page}/public-access`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(workspace ? { 'crombolo-workspace': workspace } : {}),
+      },
+      body: JSON.stringify({
+        memberUserNames: [],
+        memberGroupNames: groups,
+        loginDocument: { id: login },
+        errorDocument: { id: denied },
+      }),
+    })
+    expect(set.status, await set.clone().text()).toBe(201)
+  }
+  const keys = new WeakMap<Harness, { type: string; component: string }>()
+  const pageBody = (h: Harness, name: string) => ({
+    documentType: { id: keys.get(h)?.type },
+    template: { id: keys.get(h)?.component },
+    parent: null,
+    values: [],
+    variants: [{ culture: null, segment: null, name }],
+  })
+  const made = async (response: Response) => {
+    expect(response.status, await response.clone().text()).toBe(201)
+    return response.headers.get('umb-generated-resource') as string
+  }
+  const known = async (h: Harness) =>
+    keys.set(h, {
+      type: (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string,
+      component: (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string,
+    })
+  /** The site's own site file, unpacked, as a bundle to check. */
+  const siteFile = async (h: Harness) => {
+    const out = mkdtempSync(join(process.cwd(), 'output', 'members-elsewhere-'))
+    const dir = mkdtempSync(join(process.cwd(), 'output', 'members-elsewhere-'))
+    dirs.push(out, dir)
+    const result = await exportSite(h.server.db, h.server.config, { out: join(out, 'site.tgz') })
+    await extractTarball(result.out, dir)
+    return dir
+  }
+  const groupFindings = async (h: Harness, bundle: string) => {
+    const checked = await checkBundleContent(h.server.db, h.server.config, { bundle })
+    return {
+      outstanding: checked.check.outstanding.length,
+      found: checked.check.findings.filter((f) => f.code.startsWith('access-group')),
+    }
+  }
+
+  test('a group the other site holds raises nothing; one it lacks names that site; unreachable is said once', async () => {
+    const { holding, content, front, source, page } = await sites()
+    await known(content)
+    const home = await page('Home')
+    const offers = await page('Offers')
+    const gold = await made(await content.post(`${V1}/member-group`, { name: 'Gold' }))
+    await protectedFor(content, home, ['Gold'])
+    await protectedFor(content, offers, ['Gold'])
+    const bundle = await siteFile(content)
+
+    expect(await groupFindings(content, bundle)).toEqual({ outstanding: 0, found: [] })
+
+    expect((await holding.del(`${V1}/member-group/${gold}`)).status).toBe(200)
+    const lacking = await groupFindings(content, bundle)
+    expect(lacking.outstanding).toBe(0)
+    expect(lacking.found.map((f) => [f.kind, f.code, f.subjectName]).sort()).toEqual([
+      ['auto', 'access-group-missing', 'Home'],
+      ['auto', 'access-group-missing', 'Offers'],
+    ])
+    for (const finding of lacking.found) {
+      expect(finding.message).toContain(source)
+      expect(finding.message).toContain('added there')
+      expect(finding.message).not.toContain('here yet')
+    }
+
+    front.mode = 'fail'
+    const unread = await groupFindings(content, bundle)
+    expect(unread.outstanding).toBe(0)
+    expect(unread.found.map((f) => [f.kind, f.code])).toEqual([['auto', 'access-groups-unchecked']])
+    expect(unread.found[0]?.message).toContain(notAnswering(source))
+    expect(unread.found[0]?.message).toContain('"Home"')
+    expect(unread.found[0]?.message).toContain('"Offers"')
+    expect(unread.found[0]?.message).toContain('could not be looked up')
+  }, 60_000)
+
+  test('a site that holds its own members says what it said before', async () => {
+    const { content } = await sites()
+    await known(content)
+    const own = await signedInServer({
+      config: {
+        siteDir: content.server.config.siteDir,
+        schemaDir: content.server.config.schemaDir,
+        componentsDir: content.server.config.componentsDir,
+        dialect: 'sqlite',
+        sqliteFile: ':memory:',
+      },
+    })
+    open.push(own)
+    await known(own)
+    const home = await made(await own.post(`${V1}/document`, pageBody(own, 'Home')))
+    const gold = await made(await own.post(`${V1}/member-group`, { name: 'Gold' }))
+    await protectedFor(own, home, ['Gold'])
+    const bundle = await siteFile(own)
+    expect((await groupFindings(own, bundle)).found).toEqual([])
+    expect((await own.del(`${V1}/member-group/${gold}`)).status).toBe(200)
+    const lacking = await groupFindings(own, bundle)
+    expect(lacking.found.map((f) => f.code)).toEqual(['access-group-missing'])
+    expect(lacking.found[0]?.message).toContain('there is no member group for here yet')
+  }, 60_000)
+
+  test('the merge view says the same, and once when the other site is away', async () => {
+    const { content, front, source, page } = await sites({ workspaces: true })
+    await known(content)
+    const home = await page('Home')
+    const opened = await content.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Platinum' })
+    expect(opened.status, await opened.clone().text()).toBe(201)
+    const work = ((await opened.json()) as { key: string }).key
+    await protectedFor(content, home, ['Platinum'], work)
+    const view = () =>
+      content.json<{ notes?: Array<{ key: string; group: string; says: string }> }>(
+        `${BACKOFFICE}/crombolo/api/workspaces/${work}/merge`,
+      )
+    const lacking = await view()
+    expect(lacking.notes?.map((n) => [n.key, n.group])).toEqual([[home, 'Platinum']])
+    expect(lacking.notes?.[0]?.says).toContain(source)
+    expect(lacking.notes?.[0]?.says).toContain('added there')
+    // A group made from here forgets the groups kept, so the next view asks again.
+    expect((await content.post(`${V1}/member-group`, { name: 'Silver' })).status).toBe(201)
+    front.mode = 'fail'
+    const unread = await view()
+    expect(unread.notes).toHaveLength(1)
+    expect(unread.notes?.[0]?.says).toContain(notAnswering(source))
+    expect(unread.notes?.[0]?.says).toContain('could not be looked up')
+  }, 60_000)
 })
 
 describe(`without the setting (${dialectUnderTest})`, () => {

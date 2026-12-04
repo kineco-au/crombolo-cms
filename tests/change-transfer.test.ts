@@ -111,6 +111,8 @@ async function site(
     pageToml?: string
     files?: Record<string, string>
     maxUpload?: number
+    /** Story 494: another site that holds this one's members. */
+    members?: { source: string; client: { id: string; secret: string } }
   } = {},
 ) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
@@ -141,6 +143,7 @@ async function site(
       mediaDir: join(root, 'media'),
       schemaWritable: true,
       workspaces: true,
+      ...(options.members ? { members: options.members } : {}),
       remote: {
         enabled: true,
         environment: 'production',
@@ -1394,12 +1397,12 @@ afterAll(async () => {
  * Story 458: a second site running beside the first. On Postgres each test's site resets the
  * run's one database, so the second is given a database of its own on the same server.
  */
-async function siteBeside(options: { styles?: string } = {}) {
+async function siteBeside(options: Parameters<typeof site>[0] = {}) {
   return dialectUnderTest === 'postgres' ? postgresBeside(options) : site(options)
 }
 
 /** The second site on a database of its own beside the run's, on the same Postgres server. */
-async function postgresBeside(options: { styles?: string }) {
+async function postgresBeside(options: Parameters<typeof site>[0]) {
   const url = new URL(Bun.env.CROMBOLO_POSTGRES_URL ?? Bun.env.DATABASE_URL ?? '')
   const beside = `${url.pathname.slice(1)}_beside`
   const admin = new Bun.SQL({ url: url.toString(), max: 1 })
@@ -2015,6 +2018,55 @@ describe(`who may see a page moves with its changes (${dialectUnderTest}, story 
     await target.merge(workspace)
     expect(await homeGroups(target)).toEqual([])
   }, 60_000)
+
+  test('story 494: where another site holds the members, a staged rule is asked of that site', async () => {
+    const client = { id: 'crombolo-back-office-content-site', secret: 'a-content-site-secret-1' }
+    const holding = await signedInServer({
+      config: { dialect: 'sqlite', sqliteFile: ':memory:', apiClient: client },
+    })
+    open.push(holding)
+    let up = true
+    const front = Bun.serve({
+      port: 0,
+      hostname: '127.0.0.1',
+      fetch: (request) =>
+        up ? holding.server.fetch(request) : new Response('Service Unavailable', { status: 503 }),
+    })
+    try {
+      const held = `http://127.0.0.1:${front.port}`
+      expect((await holding.post(`${V1}/member-group`, { name: 'Gold' })).status).toBe(201)
+      const source = await site()
+      await membersArea(source, ['Gold', 'Platinum'])
+      const work = await source.opened('Gold and Platinum')
+      expect(await protect(source, ['Gold', 'Platinum'], work.key)).toBe(201)
+      await source.merge(work.key)
+      const a = await newest(source)
+      const target = await siteBeside({ members: { source: held, client } })
+      await membersArea(target, [])
+      const checked = await target.put(a.bundle, '?check=true')
+      expect(checked.status, await checked.clone().text()).toBe(200)
+      const said = (await checked.json()) as { notes?: Array<{ item: string; says: string }> }
+      // Gold is where the members are; Platinum is not, and the note says where to add it.
+      expect(said.notes?.map((n) => n.item)).toEqual([HOME])
+      expect(said.notes?.[0]?.says).toContain('"Platinum"')
+      expect(said.notes?.[0]?.says).toContain(held)
+      expect(said.notes?.[0]?.says).toContain('added there')
+      expect(said.notes?.[0]?.says).not.toContain('"Gold"')
+      // A group made from here forgets the groups kept, so the next check asks again.
+      expect((await target.send('POST', `${V1}/member-group`, { name: 'Silver' })).status).toBe(201)
+      up = false
+      const down = await target.put(a.bundle, '?check=true')
+      expect(down.status, await down.clone().text()).toBe(200)
+      const unread = (await down.json()) as { notes?: Array<{ says: string }> }
+      expect(unread.notes).toHaveLength(1)
+      expect(unread.notes?.[0]?.says).toContain(
+        `Members are kept at ${held}, which isn't answering.`,
+      )
+      expect(unread.notes?.[0]?.says).toContain('could not be looked up')
+    } finally {
+      front.stop(true)
+    }
+  }, 90_000)
 
   test('a change that did not touch the rule leaves the target’s as it is', async () => {
     const made = await madeThere((s, w) => s.edit(HOME, { title: 'Spring sale' }, w))

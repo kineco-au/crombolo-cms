@@ -98,6 +98,18 @@ export class MembersSourceDown extends MembersSourceError {
 export const notAnswering = (source: string) =>
   `Members are kept at ${source}, which isn't answering.`
 
+/** Story 494: a group a rule names that the site holding the members has not got. Pure. */
+export const groupLackingAt = (source: string, page: string, group: string) =>
+  `"${page}" is for members of "${group}", a group there is none of at ${source}, where this site's members are kept: nobody is in it until it is added there.`
+
+/** Story 494: the rules' groups that could not be looked up, the other site not answering. Pure. */
+export function groupsNotLookedUp(source: string, pages: readonly string[], few = 5): string {
+  const shown = pages.slice(0, few).map((n) => `"${n}"`)
+  const more = pages.length - shown.length
+  const named = more > 0 ? `${shown.join(', ')} and ${more} more` : shown.join(', ')
+  return `${notAnswering(source)} The member groups of ${named} could not be looked up.`
+}
+
 /** The Management API's answer to a request the other site couldn't serve; undefined for anything else. */
 export function membersSourceResponse(error: unknown): Response | undefined {
   if (!(error instanceof MembersSourceError)) return undefined

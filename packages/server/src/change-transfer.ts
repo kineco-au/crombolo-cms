@@ -76,6 +76,7 @@ import {
 } from './extension-versions.ts'
 import { GROUPS_NEED_ADMINISTRATOR, mayChangeGroups } from './group-files.ts'
 import type { MediaFileStore } from './media-files.ts'
+import { groupLackingAt, groupsNotLookedUp } from './members-remote.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
 import { readUdt, type UdtItem } from './udt.ts'
 
@@ -304,6 +305,8 @@ export interface ChangeTransferOptions {
   groupsManaged?: () => boolean
   /** Story 460: the member groups a rule here may name; by default the site's own. */
   memberGroups?: () => Promise<readonly string[]>
+  /** Story 494: the site that holds the members, where another does. */
+  membersHeldAt?: () => string | undefined
   /** Story 462: the extensions installed here, by id; none when not given. */
   installed?: () => ReadonlyMap<string, InstalledExtension>
 }
@@ -1327,8 +1330,25 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     )
     if (!named.some((n) => n.groups.length > 0)) return []
     // Members another site holds may not answer: the rule is staged all the same.
+    const heldAt = options.membersHeldAt?.()
     const known = await memberGroupNames().catch(() => undefined)
-    if (!known) return []
+    // Story 494: the site holding the members did not answer: said once, for every such page.
+    if (!known) {
+      const asked = named.filter((n) => n.groups.length > 0)
+      const first = asked[0]
+      return heldAt && first
+        ? [
+            {
+              change: first.change.key,
+              item: first.page.key,
+              says: groupsNotLookedUp(
+                heldAt,
+                asked.map((n) => n.page.after?.name ?? n.page.key),
+              ),
+            },
+          ]
+        : []
+    }
     const here = new Set(known)
     return named.flatMap(({ change, page, groups }) =>
       groups
@@ -1336,7 +1356,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         .map((group) => ({
           change: change.key,
           item: page.key,
-          says: `"${change.name ?? change.key}": "${page.after?.name ?? page.key}" is for members of "${group}", a group this site does not have: nobody here is in it until someone is.`,
+          says: heldAt
+            ? `"${change.name ?? change.key}": ${groupLackingAt(heldAt, page.after?.name ?? page.key, group)}`
+            : `"${change.name ?? change.key}": "${page.after?.name ?? page.key}" is for members of "${group}", a group this site does not have: nobody here is in it until someone is.`,
         })),
     )
   }

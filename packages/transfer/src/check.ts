@@ -229,6 +229,23 @@ export interface CheckOptions {
    * one in the recycle bin here is taken back out of it rather than refused (story 476).
    */
   replace?: boolean
+  /**
+   * Story 494: the member groups a rule here may name, where another site holds the
+   * members: its groups and its address, or that it did not answer. Absent, the site's own.
+   */
+  memberGroups?: MemberGroupsElsewhere
+}
+
+/** The member groups of the site that holds this site's members, or why they are not known. */
+export type MemberGroupsElsewhere =
+  | { heldAt: string; names: readonly string[] }
+  | { heldAt: string; unread: string }
+
+/** The first few of a list, by name, and how many more. Pure. */
+const firstFew = (names: readonly string[], few = 5): string => {
+  const shown = names.slice(0, few).map((n) => `"${n}"`)
+  const more = names.length - shown.length
+  return more > 0 ? `${shown.join(', ')} and ${more} more` : shown.join(', ')
 }
 
 /** What the import would do to one node. */
@@ -1063,15 +1080,22 @@ export async function checkBundle(
 
   // The rules a node carries: a protected page needs its login and error
   // pages, and names groups that may not exist here yet.
-  const groupsHere = new Set(
-    (
-      await db.q
-        .selectFrom('node')
-        .select('text')
-        .where('node_object_type', '=', ObjectTypes.MemberGroup)
-        .execute()
-    ).map((row) => String(row.text)),
-  )
+  const elsewhere = options.memberGroups
+  const groupsHere =
+    elsewhere && 'unread' in elsewhere
+      ? undefined
+      : new Set(
+          elsewhere
+            ? elsewhere.names
+            : (
+                await db.q
+                  .selectFrom('node')
+                  .select('text')
+                  .where('node_object_type', '=', ObjectTypes.MemberGroup)
+                  .execute()
+              ).map((row) => String(row.text)),
+        )
+  const unchecked: string[] = []
   const skipped = new Set(plan.filter((p) => p.action === 'skip').map((p) => p.key))
   for (const node of set.nodes) {
     if (!node.access || skipped.has(node.key)) continue
@@ -1091,6 +1115,10 @@ export async function checkBundle(
         message: `"${name}" is protected, and its sign-in or no-access page is neither in the bundle nor here`,
         link: link(node.key),
       })
+    if (!groupsHere) {
+      if (node.access.memberGroups.length > 0) unchecked.push(name)
+      continue
+    }
     const unknown = node.access.memberGroups.filter((group) => !groupsHere.has(group))
     if (unknown.length > 0)
       findings.push({
@@ -1101,10 +1129,20 @@ export async function checkBundle(
         subjectName: name,
         propertyAlias: null,
         culture: null,
-        message: `"${name}" is protected for ${unknown.join(', ')}, which there is no member group for here yet: nobody can see it until there is`,
+        message: elsewhere
+          ? `"${name}" is protected for ${unknown.join(', ')}, which there is no member group for at ${elsewhere.heldAt}, where this site's members are kept: nobody can see it until one is added there`
+          : `"${name}" is protected for ${unknown.join(', ')}, which there is no member group for here yet: nobody can see it until there is`,
         link: link(node.key),
       })
   }
+  if (elsewhere && 'unread' in elsewhere && unchecked.length > 0)
+    findings.push(
+      bundleFinding(
+        'auto',
+        'access-groups-unchecked',
+        `${elsewhere.unread} The member groups of ${firstFew(unchecked)} could not be looked up.`,
+      ),
+    )
 
   return {
     bundleId: set.manifest.id,

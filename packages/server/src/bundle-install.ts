@@ -116,6 +116,7 @@ import {
   typePathsOf,
 } from './extension-root.ts'
 import { mediaStoreFor, placeBlobs } from './media-files.ts'
+import { type MembersSource, MembersSourceError, membersSourceFor } from './members-remote.ts'
 import { type ProvenanceResult, provenanceProblem, verifyProvenance } from './provenance.ts'
 import { componentAliasesIn, syncSchemaDirectory } from './schema.ts'
 import { publishSchema } from './schema-store.ts'
@@ -431,6 +432,24 @@ async function bundleProvenance(bundle: ResolvedBundle, vouch?: Vouch): Promise<
  * The options `check` and `import` share: the bundle's saved decisions, then
  * those given in the backoffice, then the caller's; then placement.
  */
+/**
+ * Story 494: where another site holds the members, its groups for the check, or that it
+ * did not answer: a rule's groups are looked for where the members are.
+ */
+export async function memberGroupsElsewhere(
+  config: CromboloConfig,
+  source: MembersSource | undefined = membersSourceFor(config),
+): Promise<Pick<CheckOptions, 'memberGroups'>> {
+  if (!source) return {}
+  try {
+    const names = (await source.groups()).map((group) => group.name)
+    return { memberGroups: { heldAt: source.source, names } }
+  } catch (error) {
+    if (!(error instanceof MembersSourceError)) throw error
+    return { memberGroups: { heldAt: source.source, unread: error.message } }
+  }
+}
+
 export async function transferOptions(
   db: Db,
   config: CromboloConfig,
@@ -470,6 +489,7 @@ export async function transferOptions(
       backOfficePath: config.backOfficePath,
       ...(input.replace ? { replace: true } : {}),
       ...typesAfter(config, bundle.carried, input),
+      ...(await memberGroupsElsewhere(config)),
     },
     under,
     problems: saved.problems,
