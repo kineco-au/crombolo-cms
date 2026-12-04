@@ -60,6 +60,10 @@ export class UmbDocumentWorkspaceViewInfoElement extends UmbLitElement {
 	@state()
 	private _routeBuilder?: UmbModalRouteBuilder;
 
+	/** Crombolo: where "Edit template" opens the page's type's template, for those who may. */
+	@state()
+	private _typeTemplateHref?: string;
+
 	constructor() {
 		super();
 
@@ -76,6 +80,10 @@ export class UmbDocumentWorkspaceViewInfoElement extends UmbLitElement {
 			this.#workspaceContext = context;
 			this._documentTypeUnique = this.#workspaceContext?.getContentTypeUnique();
 			this.#observeContent();
+			const type = this._documentTypeUnique;
+			umbCromboloHooks.typeTemplateHref?.(type ?? '').then((href) => {
+				if (type === this._documentTypeUnique) this._typeTemplateHref = href;
+			});
 		});
 
 		this.consumeContext(UMB_DOCUMENT_PROPERTY_DATASET_CONTEXT, (context) => {
@@ -235,7 +243,22 @@ export class UmbDocumentWorkspaceViewInfoElement extends UmbLitElement {
 		`;
 	}
 
+	#renderTypeTemplate() {
+		if (!this._templateUnique && !this._typeTemplateHref) return nothing;
+		return html`
+			<div class="general-item">
+				<strong><umb-localize key="template_template">Template</umb-localize></strong>
+				${this._templateUnique ? html`<span>${this._templateName}</span>` : nothing}
+				${this._typeTemplateHref && !this._isTrashed
+					? html`<uui-button look="secondary" label="Edit template" href=${this._typeTemplateHref}></uui-button>`
+					: nothing}
+			</div>
+		`;
+	}
+
 	#renderTemplateInput() {
+		// Crombolo: a page's template is its type's, named here and edited on the type.
+		if (umbCromboloHooks.typeTemplateHref) return this.#renderTypeTemplate();
 		if (this._allowedTemplates?.length === 0 && !this._templateUnique) return nothing;
 
 		const editTemplatePath = this._routeBuilder?.({ entityType: 'template' }) ?? '';
@@ -257,7 +280,7 @@ export class UmbDocumentWorkspaceViewInfoElement extends UmbLitElement {
 								<uui-icon slot="icon" name=${!this.#isTemplateAllowed ? 'icon-alert' : 'icon-document-html'}></uui-icon>
 								${!this._isTrashed
 									? html` <uui-action-bar slot="actions">
-											${this._allowedTemplates?.length || umbCromboloHooks.pickTemplate
+											${this._allowedTemplates?.length
 												? html`<uui-button
 														label=${this.localize.term('general_choose')}
 														@click=${this.#openTemplatePicker}></uui-button>`
@@ -326,19 +349,6 @@ export class UmbDocumentWorkspaceViewInfoElement extends UmbLitElement {
 	}
 
 	async #openTemplatePicker() {
-		// Crombolo: the components in their folders, and one not allowed can be allowed there.
-		if (umbCromboloHooks.pickTemplate) {
-			const picked = await umbCromboloHooks.pickTemplate(this, {
-				documentTypeUnique: this._documentTypeUnique ?? '',
-				documentTypeName: this._documentTypeName ?? '',
-				allowedTemplateIds: (this._allowedTemplates ?? []).map((allowed) => allowed.id),
-				selected: this._templateUnique || undefined,
-			});
-			if (!picked) return;
-			this._allowedTemplates = picked.allowedTemplateIds.map((id) => ({ id }));
-			this.#workspaceContext?.setTemplate(picked.unique);
-			return;
-		}
 		const result = await umbOpenModal(this, UMB_TEMPLATE_PICKER_MODAL, {
 			data: {
 				multiple: false,
