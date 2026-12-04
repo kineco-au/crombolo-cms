@@ -290,7 +290,7 @@ describe(`schema at boot (${dialectUnderTest})`, () => {
   test('a site whose types are TypeScript boots, and its files are left as they were written (496)', async () => {
     const s = site('1.0.0')
     mkdirSync(join(s.componentsDir, 'pages', 'news'), { recursive: true })
-    const file = join(s.componentsDir, 'pages', 'news', 'article.ts')
+    const file = join(s.componentsDir, 'pages', 'news', 'article.type.ts')
     const text = `// An article, read and never run.
 import { pageType, textstring } from '@crombolo/crombolo/schema'
 
@@ -334,7 +334,7 @@ export const article = pageType({
     const s = site('1.0.0')
     mkdirSync(join(s.componentsDir, 'pages'), { recursive: true })
     writeFileSync(
-      join(s.componentsDir, 'pages', 'article.ts'),
+      join(s.componentsDir, 'pages', 'article.type.ts'),
       "import { pageType } from '@crombolo/crombolo/schema'\n\nexport const article = pageType({\n  name: 'Article',\n  icon: pickIcon(),\n})\n",
     )
     let failure: unknown
@@ -352,7 +352,7 @@ export const article = pageType({
     }
     expect(failure).toBeInstanceOf(SchemaBootError)
     expect((failure as Error).message).toContain(
-      'components/pages/article.ts, line 5: not a definition',
+      'components/pages/article.type.ts, line 5: not a definition',
     )
     expect((failure as Error).message).toContain('a call is not allowed')
   })

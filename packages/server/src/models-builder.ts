@@ -17,7 +17,12 @@ import type {
   OutOfDateStatus,
 } from '@crombolo/api-management/domain'
 import type { FormTypes } from '@crombolo/core'
-import { generateTypes, loadSchemaDirectory, validateSchemaSet } from '@crombolo/schema'
+import {
+  definedInTypeScript,
+  generateTypes,
+  loadSchemaDirectory,
+  validateSchemaSet,
+} from '@crombolo/schema'
 import type { CromboloConfig } from './config.ts'
 import { VERSION } from './config.ts'
 import { formTypesFor } from './form-types.ts'
@@ -37,7 +42,7 @@ export function intendedTypes(schemaDir: string, formTypes?: FormTypes): Intende
     return {
       problems: problems.map((p) => `${p.file}${p.path ? ` (${p.path})` : ''}: ${p.message}`),
     }
-  return { types: generateTypes(loaded.set) }
+  return { types: generateTypes(loaded.set, { leaveOut: definedInTypeScript(loaded.files) }) }
 }
 
 /** Undefined when the schema does not generate, so staleness is unknowable. */
@@ -48,6 +53,8 @@ export async function compareModels(
   const intended = intendedTypes(schemaDir, formTypes)
   if ('problems' in intended) return undefined
   const target = join(schemaDir, GENERATED_FILE)
+  // Nothing to generate (story 499): a file left from before is the only thing out of date.
+  if (intended.types === '') return { outOfDate: existsSync(target) }
   if (!existsSync(target)) return { outOfDate: true }
   const current = await readFile(target, 'utf8').catch(() => undefined)
   return { outOfDate: current !== intended.types }

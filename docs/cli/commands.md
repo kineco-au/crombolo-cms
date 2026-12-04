@@ -252,6 +252,7 @@ crombolo schema check [--static] [--against <against>] [--env <env>]
 - `problems` (array of object)
 - `classification` (string)
 - `findings` (array of object)
+- `types` (array of string)
 - `against` (object)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`, `auth`.
@@ -433,6 +434,7 @@ crombolo types check [--static] [--against <against>] [--env <env>]
 - `problems` (array of object)
 - `classification` (string)
 - `findings` (array of object)
+- `types` (array of string)
 - `against` (object)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`, `auth`.

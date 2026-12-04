@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative, resolve, sep } from 'node:path'
+import { createRequire } from 'node:module'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { isClientModule } from '@crombolo/render'
 import { isServerOnly } from './islands.ts'
 
@@ -26,6 +27,18 @@ const SOURCE = /\.(tsx|jsx)$/
 
 /** Folders whose files are one component each, where a `page.tsx` is just a component named page. */
 const FLAT_FOLDERS = new Set(['blocks', 'emails'])
+
+/** Whether a file under `components/` is a page type's, a block type's or a composition's definition. */
+function isDefinitionFile(componentsDir: string, file: string): boolean {
+  const [folder] = relative(componentsDir, file).split(sep)
+  if (!file.endsWith('.type.ts') || !['pages', 'blocks', 'compositions'].includes(folder ?? ''))
+    return false
+  try {
+    return /=\s*(pageType|blockType|composition)\s*\(/.test(readFileSync(file, 'utf8'))
+  } catch {
+    return false
+  }
+}
 
 /** An alias that stays inside the root: no climbing, no absolute path, no drive. */
 export function isSafeAlias(alias: string): boolean {
@@ -128,6 +141,14 @@ export async function checkComponents(options: {
     for (const specifier of transpiler.scanImports(source)) {
       if (!specifier.path.startsWith('.')) continue
       const target = resolve(join(component.path, '..'), specifier.path)
+      // A type's definition is read and never run (story 499): only its type is imported.
+      if (isDefinitionFile(options.componentsDir, target))
+        problems.push({
+          file: where,
+          message:
+            `imports "${specifier.path}", a type's definition, which is read and never run: ` +
+            'import its type alone, as `import type { … }`.',
+        })
       if (!relative(options.componentsDir, target).startsWith('..')) continue
       problems.push({
         file: where,
@@ -340,18 +361,26 @@ export function withAwaitHint(line: string): string {
     : line
 }
 
-/**
- * `tsc --noEmit` with the site's own tsconfig, when the site has the compiler.
- *
- * `typescript` is not a dependency of crombolo — a site that has not installed
- * it is told so rather than being made to carry one.
- */
+/** The compiler to run: the site's own where it has one, else the one the CLI ships (story 499). */
+function compilerFor(siteDir: string): string | undefined {
+  const own = join(siteDir, 'node_modules', 'typescript', 'bin', 'tsc')
+  if (existsSync(own)) return own
+  try {
+    const shipped = createRequire(import.meta.url).resolve('typescript/package.json')
+    const tsc = join(dirname(shipped), 'bin', 'tsc')
+    return existsSync(tsc) ? tsc : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** `tsc --noEmit` with the site's own tsconfig: its templates against its types' definitions. */
 export async function checkTypes(
   siteDir: string,
   options: { signal?: AbortSignal } = {},
 ): Promise<ComponentCheckReport['types']> {
-  const tsc = join(siteDir, 'node_modules', 'typescript', 'bin', 'tsc')
-  if (!existsSync(tsc))
+  const tsc = compilerFor(siteDir)
+  if (!tsc)
     return {
       checked: false,
       problems: [],

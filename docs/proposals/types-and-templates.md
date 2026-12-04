@@ -104,6 +104,11 @@ Decided 2026-12-04, replacing the two mirrored folders decided two days earlier.
 type's definition and its template sit side by side under `components/`, with the
 same name:
 
+> Changed 2026-12-04, building 499: the definition is `blogPost.type.ts`. TypeScript
+> leaves `blogPost.tsx` out of a project that also holds `blogPost.ts`, so a template
+> beside a definition of the same file name was never type-checked. The paths below are
+> as first decided.
+
 ```
 components/pages/blog/blogPost.ts      the definition
 components/pages/blog/blogPost.tsx     its template

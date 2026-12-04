@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { blockScaffold, templateAliasFor, viewScaffold } from '@crombolo/schema'
+import { blockScaffold, definedBeside, templateAliasFor, viewScaffold } from '@crombolo/schema'
 import {
   componentFileFor,
   componentScaffold,
@@ -12,7 +12,7 @@ import {
 } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
-import { declaredTypes, formsNamingEmailTemplate } from '../../support/components.ts'
+import { formsNamingEmailTemplate } from '../../support/components.ts'
 import { here } from '../../support/describe.ts'
 import { siteConfig } from '../../support/site.ts'
 import { loadTypes } from '../../support/types.ts'
@@ -89,7 +89,11 @@ export default class ComponentsNew extends BaseCommand {
     await mkdir(join(file, '..'), { recursive: true })
     await writeFile(
       file,
-      type ? viewScaffold(type) : email ? emailScaffold(args.alias) : componentScaffold(args.alias),
+      type
+        ? viewScaffold(type, { beside: loaded ? definedBeside(loaded, type) : false })
+        : email
+          ? emailScaffold(args.alias)
+          : componentScaffold(args.alias),
     )
     this.say(`  created  ${here(file)}`)
     return { created: here(file), template: Boolean(type), email, block: false }
@@ -102,13 +106,17 @@ export default class ComponentsNew extends BaseCommand {
     config: Awaited<ReturnType<typeof siteConfig>>,
   ) {
     if (extra) this.fail('usage', 'Give either a component alias or --block, not both.')
-    const type = declaredTypes(config).find((candidate) => candidate.alias === alias)
+    const loaded = loadTypes(config)
+    const type = loaded.set.contentTypes.find((candidate) => candidate.alias === alias)
     if (!type) this.fail('usage', `There is no element type "${alias}".`)
     if (!type.isElement) this.fail('usage', `"${alias}" is a page type, not an element type.`)
-    const file = componentFileFor(config.componentsDir, `blocks/${alias}`)
+    const present = templatesIn(config.componentsDir, 'block').get(alias)
+    if (present)
+      this.fail('conflict', `${here(join(config.componentsDir, `${present}.tsx`))} already exists.`)
+    const file = componentFileFor(config.componentsDir, templateAliasFor(loaded, type))
     if (existsSync(file)) this.fail('conflict', `${here(file)} already exists.`)
     await mkdir(join(file, '..'), { recursive: true })
-    await writeFile(file, blockScaffold(type))
+    await writeFile(file, blockScaffold(type, { beside: definedBeside(loaded, type) }))
     this.say(`  created  ${here(file)}`)
     return { created: here(file), template: false, email: false, block: true }
   }

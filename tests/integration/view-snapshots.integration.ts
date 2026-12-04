@@ -170,12 +170,12 @@ describe('view snapshots, across processes', () => {
     mkdirSync(join(componentsDir(), 'components'), { recursive: true })
     writeFileSync(
       join(componentsDir(), 'components', 'layout.tsx'),
-      'export const Layout = ({ children }) => <main data-layout="first">{children}</main>\n',
+      'export const Layout = ({ children }: { children?: any }) => <main data-layout="first">{children}</main>\n',
     )
     writeFileSync(
       join(componentsDir(), 'pages', 'contentPage.tsx'),
       `import { Layout } from '../components/layout.tsx'
-export default function Home({ model }) {
+export default function Home({ model }: any) {
   return <Layout><h1>{model.value('title')}</h1></Layout>
 }
 `,
@@ -204,7 +204,7 @@ export default function Home({ model }) {
     const before = (await health(web)).components.hash
     writeFileSync(
       join(componentsDir(), 'components', 'layout.tsx'),
-      'export const Layout = ({ children }) => <main data-layout="second">{children}</main>\n',
+      'export const Layout = ({ children }: { children?: any }) => <main data-layout="second">{children}</main>\n',
     )
 
     await until('the renderer to pick up the new layout', async () =>
@@ -240,7 +240,7 @@ export default function Home({ model }) {
     const first = (await health(web)).components.hash
     writeFileSync(
       join(componentsDir(), 'components', 'layout.tsx'),
-      'export const Layout = ({ children }) => <main data-layout="third">{children}</main>\n',
+      'export const Layout = ({ children }: { children?: any }) => <main data-layout="third">{children}</main>\n',
     )
     await until('the third layout', async () => (await page(web)).includes('data-layout="third"'))
     const third = (await health(web)).components.hash
@@ -248,7 +248,7 @@ export default function Home({ model }) {
 
     writeFileSync(
       join(componentsDir(), 'components', 'layout.tsx'),
-      'export const Layout = ({ children }) => <main data-layout="second">{children}</main>\n',
+      'export const Layout = ({ children }: { children?: any }) => <main data-layout="second">{children}</main>\n',
     )
     await until('the second layout again', async () =>
       (await page(web)).includes('data-layout="second"'),
@@ -294,7 +294,7 @@ export default function Home({ model }) {
       for (let i = 0; i < 40; i++) {
         writeFileSync(
           join(componentsDir(), 'components', 'layout.tsx'),
-          `export const Layout = ({ children }) => <main data-layout="v${i}">{children}</main>\n`,
+          `export const Layout = ({ children }: { children?: any }) => <main data-layout="v${i}">{children}</main>\n`,
         )
         // Every write is a render, as traffic would be.
         const body = await page(bounded)

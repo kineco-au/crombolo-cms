@@ -17,6 +17,7 @@ import {
   definitionModel,
   readDefinition,
 } from './definition.ts'
+import { DEFINITION_EXTENSION } from './definition-parse.ts'
 import type { SchemaForm } from './forms.ts'
 import type {
   SchemaContentType,
@@ -86,7 +87,7 @@ export interface LoadSchemaOptions {
   componentsDir?: string
 }
 
-/** The folders under `components/` whose `.ts` files are definitions, and what each holds. */
+/** The folders under `components/` whose `.type.ts` files are definitions, and what each holds. */
 export const COMPONENT_DEFINITION_DIRS: Record<string, DefinedKind> = {
   pages: 'page',
   blocks: 'block',
@@ -101,7 +102,8 @@ const SCHEMA_DEFINITION_DIRS: Record<string, DefinedKind> = {
 }
 
 /** True for a type's file written in TypeScript, which nothing writes yet (story 497). */
-export const isDefinitionFile = (file: string | undefined): boolean => !!file?.endsWith('.ts')
+export const isDefinitionFile = (file: string | undefined): boolean =>
+  !!file?.endsWith(DEFINITION_EXTENSION)
 
 /** What a definition imports from the package instead of a file: the types that ship. */
 export function builtInDefinitions(): Map<string, DefinedKind> {
@@ -133,7 +135,7 @@ function definitionFiles(dir: string, deep: boolean): { file: string; folder?: s
       .flatMap((entry) => {
         const path = join(at, entry.name)
         if (entry.isDirectory()) return deep ? walk(path, [...folder, entry.name]) : []
-        if (!entry.name.endsWith('.ts')) return []
+        if (!entry.name.endsWith(DEFINITION_EXTENSION)) return []
         return [{ file: path, ...(folder.length > 0 ? { folder: folder.join('/') } : {}) }]
       })
   return walk(dir, [])
@@ -149,7 +151,7 @@ function findDefinitions(schemaDir: string, componentsDir: string): FoundDefinit
         shown: `components/${relative(componentsDir, file).split(sep).join('/')}`,
         kind,
         ...(folder ? { folder } : {}),
-        hint: `In components/${dir}/ a .ts file is a type's definition; a helper goes in components/shared/`,
+        hint: `In components/${dir}/ a .type.ts file is a type's definition`,
       })
   for (const [dir, kind] of Object.entries(SCHEMA_DEFINITION_DIRS))
     for (const { file } of definitionFiles(join(schemaDir, dir), false))

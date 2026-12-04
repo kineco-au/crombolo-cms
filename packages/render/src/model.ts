@@ -8,6 +8,7 @@
  */
 
 import { type FieldError, type FormSubmissionState, isFileTreeAlias } from '@crombolo/core'
+import type { PropertiesFor } from './definitions.ts'
 import type { RawHtml } from './html.ts'
 import type { MediaWithCrops } from './media.ts'
 import type { MenuItem } from './menus.ts'
@@ -31,13 +32,13 @@ export interface ValueOptions {
   default?: unknown
 }
 
-/** The property aliases a page's interface names; any string for an untyped page. */
-export type AliasOf<Properties> = keyof Properties & string
+/** The property aliases a page's type names; any string for an untyped page. */
+export type AliasOf<Type> = keyof PropertiesFor<Type> & string
 
-/** A property's type from the page's interface; `unknown` for an untyped page. */
-export type ValueOf<Properties, Alias extends keyof Properties> = 0 extends 1 & Properties
+/** A property's type from the page's type; `unknown` for an untyped page. */
+export type ValueOf<Type, Alias extends keyof PropertiesFor<Type>> = 0 extends 1 & Type
   ? unknown
-  : Properties[Alias]
+  : PropertiesFor<Type>[Alias]
 
 export interface PublishedProperty {
   alias: string
@@ -70,7 +71,8 @@ export interface PublishedContentInit {
 }
 
 /**
- * A published page. `Properties` is the page's interface from `crombolo generate`;
+ * A published page. `Properties` is the page's type: its definition
+ * (`typeof blogPost`, story 499) or an interface of its properties;
  * given one, `value()` and its siblings accept only that type's aliases and
  * `value()` returns the property's type. Without one, any alias is accepted and
  * `value()` returns `unknown`.
@@ -299,11 +301,15 @@ export interface PageOutcome {
 }
 
 /**
- * What a template receives. Name the page's interface from `crombolo generate`
- * to have its properties checked: `PageProps<HomePage>`.
+ * What a template receives. Name the page's type to have its properties
+ * checked: `PageProps<typeof homePage>`, or an interface of properties.
  */
 // biome-ignore lint/suspicious/noExplicitAny: an untyped page, as `PublishedContent` defaults to.
-export interface PageProps<Properties = any> {
+export type PageProps<Type = any> = PagePropsOf<PropertiesFor<Type>>
+
+/** `PageProps`, by the page's properties. */
+// biome-ignore lint/suspicious/noExplicitAny: as `PageProps`.
+export interface PagePropsOf<Properties = any> {
   model: PublishedContent<Properties>
   /** Navigation, kept out of the model exactly as Umbraco does. */
   nav: Navigation

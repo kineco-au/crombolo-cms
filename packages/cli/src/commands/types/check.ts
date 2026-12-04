@@ -1,5 +1,5 @@
 import { loadValueMigrations, validateSchemaSet } from '@crombolo/schema'
-import { componentAliasesIn, formTypesFor, schemaFilesIn } from '@crombolo/server'
+import { checkTypes, componentAliasesIn, formTypesFor, schemaFilesIn } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { findingsOf, type ProblemOut, problemsOf } from '../../support/describe.ts'
@@ -54,6 +54,7 @@ export default class TypesCheck extends BaseCommand {
       { name: 'problems', type: 'array', items: { type: 'object' } },
       { name: 'classification', type: 'string', nullable: true },
       { name: 'findings', type: 'array', items: { type: 'object' } },
+      { name: 'types', type: 'array', items: { type: 'string' } },
       {
         name: 'against',
         type: 'object',
@@ -83,6 +84,7 @@ export default class TypesCheck extends BaseCommand {
       classification: null as string | null,
       findings: [] as ReturnType<typeof findingsOf>,
       against: null as Against | null,
+      types: [] as string[],
     }
     result.problems = problemsOf(
       [
@@ -109,6 +111,12 @@ export default class TypesCheck extends BaseCommand {
         this.outcome = 'problems_found'
       return result
     }
+    // The templates against the definitions they import (story 499).
+    const typed = await checkTypes(config.siteDir)
+    result.types = typed.problems
+    if (typed.note) this.say(`  types    ${typed.note}`)
+    for (const problem of typed.problems) this.say(`  [types]  ${problem}`)
+    if (typed.problems.length > 0) this.outcome = 'problems_found'
     if (flags.static) {
       result.problems = staticProblems(loaded, await loadValueMigrations(config.schemaDir)).map(
         (text) => ({ text, message: text }),
@@ -117,6 +125,7 @@ export default class TypesCheck extends BaseCommand {
       if (result.problems.length > 0) this.outcome = 'problems_found'
       return result
     }
+    if (typed.problems.length > 0) return result
     // The same check an upgrade runs, over the site's own diff.
     const report = await upgradeCheck(this, config, {})
     result.classification = report.classification

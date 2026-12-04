@@ -16,6 +16,7 @@ import {
   type SchemaForm,
   SINGLE_BLOCK_EDITOR_ALIAS,
 } from '@crombolo/core'
+import type { PropertiesFor } from './definitions.ts'
 import { RawHtml } from './html.ts'
 import { ImageCropperValue, MediaWithCrops, PublishedMedia } from './media.ts'
 import type { PublishedProperty } from './model.ts'
@@ -217,9 +218,9 @@ export function picksOf(value: unknown): MediaWithCrops[] {
   return value instanceof MediaWithCrops ? [value] : []
 }
 
-/** An element whose `value()` knows its properties, as `crombolo generate` types block content. */
-export interface TypedElement<Properties> extends PublishedElement {
-  value<Alias extends keyof Properties & string>(alias: Alias): Properties[Alias]
+/** An element whose `value()` knows its properties, from its definition or an interface of them. */
+export interface TypedElement<Type> extends PublishedElement {
+  value<Alias extends keyof PropertiesFor<Type> & string>(alias: Alias): PropertiesFor<Type>[Alias]
 }
 
 const sameCulture = (a: string | null | undefined, b: string | null | undefined) =>

@@ -6,6 +6,7 @@
  * default stylesheet and CSS written for it apply unchanged.
  */
 import { blockComponentLoader, isPreview } from './context.ts'
+import type { PropertiesFor } from './definitions.ts'
 import { escapeHtml, RawHtml } from './html.ts'
 import { type Child, renderToString } from './jsx-runtime.ts'
 import type {
@@ -18,7 +19,14 @@ import type {
 
 /** What a block's component is given. */
 // biome-ignore lint/suspicious/noExplicitAny: an untyped block, as `TypedElement` defaults to.
-export interface BlockProps<Content = any, Settings = any> {
+export type BlockProps<Content = any, Settings = any> = BlockPropsOf<
+  PropertiesFor<Content>,
+  PropertiesFor<Settings>
+>
+
+/** `BlockProps`, by the block's properties. */
+// biome-ignore lint/suspicious/noExplicitAny: as `BlockProps`.
+export interface BlockPropsOf<Content = any, Settings = any> {
   content: TypedElement<Content>
   settings: TypedElement<Settings> | null
   /** The block itself: its keys, and in a grid its spans and areas. */

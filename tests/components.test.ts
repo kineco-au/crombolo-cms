@@ -197,11 +197,11 @@ describe('checking the components', () => {
     expect(report.problems).toEqual([])
   })
 
-  test('says types were not checked when the site has no compiler', async () => {
+  test('says types were not checked when the site has no tsconfig.json: the compiler ships (499)', async () => {
     const { root, componentsDir } = site({ 'components/homePage.tsx': GOOD })
     const report = await checkComponents({ componentsDir, siteDir: root })
     expect(report.types.checked).toBe(false)
-    expect(report.types.note).toContain('typescript')
+    expect(report.types.note).toBe('types were not checked: no tsconfig.json here')
     expect(report.types.problems).toEqual([])
   })
 })

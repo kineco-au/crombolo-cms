@@ -5,8 +5,20 @@
  * what they are given. See docs/schema-as-code.md, "Definitions in TypeScript".
  */
 
+import type {
+  BlockGridItem,
+  BlockItem,
+  BlockListValue,
+  TypeDefinition as Definition,
+  ImageCropperValue,
+  Link,
+  MediaWithCrops,
+  PublishedContent,
+  PublishedElement,
+  TypedElement,
+} from '@crombolo/render'
+
 declare const VALUE: unique symbol
-declare const PROPERTIES: unique symbol
 
 /** A data type; `Value` is what a property of it holds. */
 export interface DataType<Value = unknown> {
@@ -14,14 +26,14 @@ export interface DataType<Value = unknown> {
   readonly [VALUE]?: Value
 }
 
-/** A page type, block type, composition, media type or member type, with its properties. */
-export interface ContentType<
+/**
+ * A page type, block type, composition, media type or member type. `Properties`
+ * is what a template reads from one: each property's alias and the value it holds.
+ */
+export type ContentType<
   Kind extends 'page' | 'block' | 'composition' | 'media' | 'member',
   Properties = unknown,
-> {
-  readonly kind: Kind
-  readonly [PROPERTIES]?: Properties
-}
+> = Definition<Kind, Properties>
 
 export type PageType<Properties = unknown> = ContentType<'page', Properties>
 export type BlockType<Properties = unknown> = ContentType<'block', Properties>
@@ -181,7 +193,15 @@ export interface DataTypeDefinition {
 type Intersect<U> = (U extends unknown ? (x: U) => void : never) extends (x: infer I) => void
   ? I
   : never
-type Own<D> = D extends { readonly properties: infer P } ? P : unknown
+type ValueOfProperty<P> = P extends { readonly type: DataType<infer V> } ? V : unknown
+type MandatoryIn<Ps> = {
+  [K in keyof Ps]: Ps[K] extends { readonly mandatory: true } ? K : never
+}[keyof Ps]
+/** Each property's value; one not mandatory may be missing. */
+type ValuesOf<Ps> = { [K in MandatoryIn<Ps>]: ValueOfProperty<Ps[K]> } & {
+  [K in Exclude<keyof Ps, MandatoryIn<Ps>>]?: ValueOfProperty<Ps[K]>
+}
+type Own<D> = D extends { readonly properties: infer P } ? ValuesOf<P> : unknown
 type InGroups<D> = D extends { readonly groups: readonly (infer G)[] } ? Intersect<Own<G>> : unknown
 type InTabs<D> = D extends { readonly tabs: readonly (infer T)[] }
   ? Intersect<Own<T>> & Intersect<InGroups<T>>
@@ -190,7 +210,7 @@ type Composed<D> = D extends { readonly compositions: readonly (infer C)[] }
   ? Intersect<C extends ContentType<infer _Kind, infer P> ? P : unknown>
   : unknown
 
-/** Every property a definition has: its own, its groups', its tabs' and its compositions'. */
+/** The value of every property a definition has: its own, its groups', its tabs' and its compositions'. */
 export type PropertiesOf<D> = Own<D> & InGroups<D> & InTabs<D> & Composed<D>
 
 /** The properties of a type made by one of the functions here. */
@@ -231,78 +251,147 @@ export function memberType<const D extends MemberTypeDefinition>(
   return made(definition)
 }
 
-export function dataType(definition: DataTypeDefinition): DataType {
+type BlocksOf<D> = D extends { readonly blocks: readonly (infer B)[] } ? B : never
+type ContentOf<B> = B extends { readonly element: ContentType<'block', infer P> }
+  ? TypedElement<P>
+  : PublishedElement
+type SettingsOf<B> = B extends { readonly settings: ContentType<'block', infer P> }
+  ? TypedElement<P>
+  : never
+type BlockContent<D> = [BlocksOf<D>] extends [never] ? PublishedElement : ContentOf<BlocksOf<D>>
+type BlockSettings<D> =
+  | ([SettingsOf<BlocksOf<D>>] extends [never] ? PublishedElement : SettingsOf<BlocksOf<D>>)
+  | null
+type BlockOf<D> = BlockItem & { content: BlockContent<D>; settings: BlockSettings<D> }
+
+/** What a template reads from a property, by the editor its data type names. */
+export interface EditorValues {
+  'Umbraco.TrueFalse': boolean
+  'Umbraco.ContentPicker': PublishedContent | null
+  'Umbraco.MultiNodeTreePicker': Promise<PublishedContent[]>
+  'Umbraco.MultiUrlPicker': Promise<Link[]>
+  'Umbraco.RichText': string | Promise<string>
+  'Umbraco.ElementPicker': Array<PublishedElement>
+  'Umbraco.Tags': string[]
+  'Umbraco.CheckBoxList': string[]
+  'Umbraco.DropDown.Flexible': string[]
+  'Umbraco.MultipleTextstring': string[]
+  'Umbraco.UploadField': string
+  'Umbraco.MarkdownEditor': string
+  'Umbraco.Plain.String': string
+  'Umbraco.EmailAddress': string
+  'Umbraco.ColorPicker.EyeDropper': string
+  'Umbraco.RadioButtonList': string
+  'Umbraco.MemberPicker': string
+  'Umbraco.Decimal': number
+  'Umbraco.Slider': { from: number; to: number }
+  'Umbraco.ColorPicker': { value: string; label: string } | null
+  'Umbraco.ImageCropper': ImageCropperValue
+  'Umbraco.TextBox': string
+  'Umbraco.TextArea': string
+  'Umbraco.Integer': number
+  'Umbraco.DateTime': string
+  'Crombolo.FormPicker': string
+}
+
+/** The value a data type holds, worked out from its editor and what it is set to. */
+export type ValueOfEditor<D> = D extends { readonly editor: infer E }
+  ? E extends 'Umbraco.MediaPicker3'
+    ? D extends { readonly config: { readonly multiple: false } }
+      ? Promise<MediaWithCrops | null>
+      : Promise<MediaWithCrops[]>
+    : E extends 'Umbraco.BlockList'
+      ? BlockListValue<BlockOf<D>>
+      : E extends 'Umbraco.BlockGrid'
+        ? BlockListValue<BlockGridItem & { content: BlockContent<D> }>
+        : E extends 'Umbraco.SingleBlock'
+          ? BlockOf<D> | null
+          : E extends keyof EditorValues
+            ? EditorValues[E]
+            : unknown
+  : unknown
+
+/**
+ * A data type. Its value is worked out from its editor; for an editor that is
+ * not known here, say it: `dataType<MyValue>({ … })`.
+ */
+export function dataType<Value = never, const D extends DataTypeDefinition = DataTypeDefinition>(
+  definition: Only<D, DataTypeDefinition>,
+): DataType<[Value] extends [never] ? ValueOfEditor<D> : Value> {
   return made(definition)
 }
 
-const builtIn: DataType = { kind: 'data' }
+const builtIn = <Value = unknown>() => ({ kind: 'data' }) as DataType<Value>
+type Media = Promise<MediaWithCrops | null>
+type MediaList = Promise<MediaWithCrops[]>
+type MenuItems = BlockListValue<
+  BlockItem & { content: PublishedElement; settings: PublishedElement | null }
+>
 
-export const label = builtIn
-export const labelInt = builtIn
-export const labelBigInt = builtIn
-export const labelDateTime = builtIn
-export const labelTime = builtIn
-export const labelDecimal = builtIn
-export const labelBytes = builtIn
-export const labelPixels = builtIn
-export const upload = builtIn
-export const uploadVideo = builtIn
-export const uploadAudio = builtIn
-export const uploadArticle = builtIn
-export const uploadVectorGraphics = builtIn
-export const textarea = builtIn
-export const textstring = builtIn
-export const richtext = builtIn
-export const numeric = builtIn
-export const trueFalse = builtIn
-export const checkboxList = builtIn
-export const dropdown = builtIn
-export const datePicker = builtIn
-export const radiobox = builtIn
-export const dropdownMultiple = builtIn
-export const approvedColor = builtIn
-export const datePickerWithTime = builtIn
-export const listViewContent = builtIn
-export const listViewMedia = builtIn
-export const tags = builtIn
-export const imageCropper = builtIn
-export const contentPicker = builtIn
-export const memberPicker = builtIn
-export const multiUrlPicker = builtIn
-export const mediaPicker = builtIn
-export const multipleMediaPicker = builtIn
-export const imageMediaPicker = builtIn
-export const multipleImageMediaPicker = builtIn
-export const dateTimeWithTimeZone = builtIn
-export const menuItems = builtIn
-export const menuLink = builtIn
-export const keepCopiesFor = builtIn
-export const formPicker = builtIn
-export const fileBody = builtIn
+export const label = builtIn()
+export const labelInt = builtIn()
+export const labelBigInt = builtIn()
+export const labelDateTime = builtIn()
+export const labelTime = builtIn()
+export const labelDecimal = builtIn()
+export const labelBytes = builtIn()
+export const labelPixels = builtIn()
+export const upload = builtIn<string>()
+export const uploadVideo = builtIn<string>()
+export const uploadAudio = builtIn<string>()
+export const uploadArticle = builtIn<string>()
+export const uploadVectorGraphics = builtIn<string>()
+export const textarea = builtIn<string>()
+export const textstring = builtIn<string>()
+export const richtext = builtIn<string | Promise<string>>()
+export const numeric = builtIn<number>()
+export const trueFalse = builtIn<boolean>()
+export const checkboxList = builtIn<string[]>()
+export const dropdown = builtIn<string[]>()
+export const datePicker = builtIn<string>()
+export const radiobox = builtIn<string>()
+export const dropdownMultiple = builtIn<string[]>()
+export const approvedColor = builtIn<{ value: string; label: string } | null>()
+export const datePickerWithTime = builtIn<string>()
+export const listViewContent = builtIn()
+export const listViewMedia = builtIn()
+export const tags = builtIn<string[]>()
+export const imageCropper = builtIn<ImageCropperValue>()
+export const contentPicker = builtIn<PublishedContent | null>()
+export const memberPicker = builtIn<string>()
+export const multiUrlPicker = builtIn<Promise<Link[]>>()
+export const mediaPicker = builtIn<Media>()
+export const multipleMediaPicker = builtIn<MediaList>()
+export const imageMediaPicker = builtIn<Media>()
+export const multipleImageMediaPicker = builtIn<MediaList>()
+export const dateTimeWithTimeZone = builtIn()
+export const menuItems = builtIn<MenuItems>()
+export const menuLink = builtIn<Promise<Link[]>>()
+export const keepCopiesFor = builtIn<string[]>()
+export const formPicker = builtIn<string>()
+export const fileBody = builtIn()
 
-type Shipped<Aliases extends string> = Readonly<Record<Aliases, PropertyDefinition>>
 const shipped = <T>(kind: string) => ({ kind }) as T
 
 /** "Search & sharing": how a page appears in search results and when shared. */
 export const seoFields =
   shipped<
-    Composition<
-      Shipped<
-        | 'seoTitle'
-        | 'seoDescription'
-        | 'seoImage'
-        | 'seoCanonical'
-        | 'seoNoindex'
-        | 'seoSitemapHide'
-      >
-    >
+    Composition<{
+      seoTitle?: string
+      seoDescription?: string
+      seoImage?: Media
+      seoCanonical?: string
+      seoNoindex?: boolean
+      seoSitemapHide?: boolean
+    }>
   >('composition')
 /** "Caching": how long copies of a page may be kept. */
-export const cacheFields = shipped<Composition<Shipped<'cacheKeepFor'>>>('composition')
-export const menu = shipped<BlockType<Shipped<'alias' | 'items'>>>('block')
-export const menuItem = shipped<BlockType<Shipped<'link' | 'label' | 'children'>>>('block')
+export const cacheFields = shipped<Composition<{ cacheKeepFor?: string[] }>>('composition')
+export const menu = shipped<BlockType<{ alias?: string; items?: MenuItems }>>('block')
+export const menuItem =
+  shipped<BlockType<{ link?: Promise<Link[]>; label?: string; children?: MenuItems }>>('block')
 /** A content file, served at its name. */
-export const fileItem = shipped<PageType<Shipped<'body'>>>('page')
+export const fileItem = shipped<PageType<{ body?: unknown }>>('page')
 /** A folder of content files. */
 export const fileFolder = shipped<PageType>('page')
 

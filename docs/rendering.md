@@ -13,7 +13,7 @@ depth suits it. A **template** is the file named for a page type, under
 ### A type's template is the file of its name (story 498)
 
 ```
-components/pages/blog/blogPost.ts     the type's definition
+components/pages/blog/blogPost.type.ts     the type's definition
 components/pages/blog/blogPost.tsx    its template
 components/blocks/heroBlock.tsx       a block type's, found the same way
 components/shared/layout.tsx          a component: imported, never routed to
@@ -39,7 +39,7 @@ components/shared/layout.tsx          a component: imported, never routed to
   the type.
 - **A renamed type's template is renamed with it,** from the back office and from
   `crombolo types rename`. What it imports from its definition keeps the name the
-  template uses: `import { article as blogPost } from './article.ts'`.
+  template uses: `import { article as blogPost } from './article.type.ts'`.
 - **An extension's page type** is drawn by the component the extension offers under the
   type's name. The site's own `components/pages/<alias>.tsx` wins over it.
 
@@ -456,33 +456,55 @@ every call site has to thread a culture through.
 
 ### Typed pages
 
-`crombolo generate` writes `schema/content-types.d.ts`, an interface per document
-type with every property it carries, compositions included, the built-in
-`seoFields` among them. Naming one in `PageProps` types the page:
+A template imports its type's file and is typed from it (story 499):
 
 ```tsx
 import type { PageProps } from '@crombolo/crombolo'
-import type { HomePage } from '../schema/content-types'
+import type { blogPost } from './blogPost.type.ts'
 
-export default function Home({ model }: PageProps<HomePage>) {
-  const title = model.value('title')   // string, because the type makes it mandatory
-  return <h1>{model.text('titel')}</h1> // a compile error: HomePage has no 'titel'
+export default function BlogPost({ model }: PageProps<typeof blogPost>) {
+  const title = model.value('title')    // string, because the type makes it mandatory
+  const tags = model.value('tags')      // string[] | undefined, with no cast
+  return <h1>{model.text('titel')}</h1>  // a compile error: blogPost has no 'titel'
 }
 ```
 
-`value()` returns the property's type, and `value()`, `text()`, `html()`,
-`media()`, `hasValue()` and `getProperty()` accept only the type's aliases. A
-property that is not mandatory is typed as possibly undefined, though a missing
-value reads as `null` at run time, so test it for being empty rather than for
-`undefined`.
+- **The value comes from the definition.** Each built-in data type is declared with
+  the value it holds; a site's own (`dataType({ editor: 'Umbraco.BlockList', … })`)
+  has it worked out from its editor and what it is set to, by the same table
+  `generate` uses: a picker that can name media is a promise, a single-pick media
+  picker one or null, a block list its blocks with each allowed block type's content.
+  A property from a composition, a tab or a group is typed on the page that takes it.
+  An editor that is not known (an extension's) is `unknown`, unless the definition
+  says: `dataType<Stars>({ name: 'Stars', editor: 'Acme.Stars' })`.
+- **`value()`, `text()`, `html()`, `media()`, `hasValue()` and `getProperty()`** accept
+  only the type's aliases. A property that is not mandatory is typed as possibly
+  undefined, though a missing value reads as `null` at run time, so test it for being
+  empty rather than for `undefined`.
+- **The import is type-only,** erased when the template is compiled, so the type's
+  file is still never run. `crombolo components check` refuses a template that imports
+  a definition as a value.
+- **A block's component** takes `BlockProps<typeof heroBlock>`, with its settings type
+  second.
+- **A partial asks for properties, not a type:** `PageProps<{ title: string }>` takes
+  any page whose type has a title, and a typed page fits anywhere a page is accepted
+  (`nav.children(model)`, `<SeoHead {...props} />`, a component's own
+  `page: PublishedContent` prop). Without a type argument `PageProps` takes any alias
+  and `value()` returns `unknown`.
+- **`crombolo types check` type-checks the templates,** with `--static` too, and exits
+  20 naming the file and the line: a template that reads a property its type lost
+  fails the check and not the page. The compiler ships with the command line; a site
+  that has its own `typescript` has that one used, so the check agrees with its
+  editor. A site with no `tsconfig.json` is told its types were not checked.
+- **Why the definition is `blogPost.type.ts`.** TypeScript leaves `blogPost.tsx` out of
+  a project that also holds `blogPost.ts`, whatever `include` says, so a definition
+  named for its alias alone would leave its template unchecked.
 
-Without a type argument, `PageProps` and `PublishedContent` take any alias and
-`value()` returns `unknown`, as before. A typed page still fits anywhere a page is
-accepted, such as `nav.children(model)`, `<SeoHead {...props} />` or a component's
-own `page: PublishedContent` prop. The import is type-only and erased when the
-component is compiled, so reaching outside `components/` for it is allowed. Run
-`generate` again after changing a type; the interfaces are not updated on their
-own.
+**A type still in TOML** has no file to import. `crombolo generate` writes
+`schema/content-types.d.ts` for those types alone, an interface each
+(`PageProps<HomePage>`), as before; a TypeScript type is left out of it unless a TOML
+type's blocks name it. With no TOML type left it writes nothing and removes the file.
+Story 509 takes it away with TOML. `generate --delivery` is unchanged.
 
 ### Value conversion
 

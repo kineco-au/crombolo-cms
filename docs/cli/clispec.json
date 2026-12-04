@@ -11274,6 +11274,13 @@
           }
         },
         {
+          "name": "types",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "against",
           "type": "object",
           "nullable": true,
@@ -13241,6 +13248,13 @@
           "type": "array",
           "items": {
             "type": "object"
+          }
+        },
+        {
+          "name": "types",
+          "type": "array",
+          "items": {
+            "type": "string"
           }
         },
         {

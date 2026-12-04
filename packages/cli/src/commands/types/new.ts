@@ -225,11 +225,14 @@ export default class TypesNew extends BaseCommand {
     }
 
     if (kind === 'document' && !element && !flags['no-view']) {
-      const view = join(config.componentsDir, `${templateAliasFor(loaded, type)}.tsx`)
+      // Beside a definition just written in TypeScript, which it is typed from (story 499).
+      const view = inCode
+        ? inCode.file.replace(/\.type\.ts$/, '.tsx')
+        : join(config.componentsDir, `${templateAliasFor(loaded, type)}.tsx`)
       if (existsSync(view)) this.say(`  exists   ${here(view)}`)
       else {
         await mkdir(join(view, '..'), { recursive: true })
-        await writeFile(view, viewScaffold(type))
+        await writeFile(view, viewScaffold(type, { beside: Boolean(inCode) }))
         created.push(here(view))
         this.say(`  created  ${here(view)}`)
         if (flags.to) this.say(`  note     the view reaches ${flags.to} with a deploy`)

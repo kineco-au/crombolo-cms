@@ -27,6 +27,14 @@ point at `docs/stories/`.
   renamed type's template is renamed with it. An extension's page type is drawn by the
   extension's component of the type's name, unless the site has its own file. See
   `docs/rendering.md`, "A type's template is the file of its name".
+- **A template is typed from its type's file (499).** A template imports its type
+  (`import type { blogPost } from './blogPost.type.ts'`) and takes
+  `PageProps<typeof blogPost>`: `model.value('tags')` has the property's type with no
+  cast, compositions and blocks included. `crombolo types check` type-checks the
+  templates, with the compiler the command line now ships, and fails naming the file
+  and line where a template reads a property its type has not got. `generate` writes
+  `content-types.d.ts` only for types still in TOML. A TypeScript definition's file is
+  named `<alias>.type.ts`. See `docs/rendering.md`, "Typed pages".
 
   **Upgrade notes (498):**
   - Take `components = [...]` and `default-component = "..."` out of every type file:

@@ -32,14 +32,14 @@ says so until the page renders.
 
 ## Acceptance criteria
 
-- [ ] `model.value('tags')` in a template has the property's type with no cast.
-- [ ] A template reading a property its type does not have fails `types check`, naming the
+- [x] `model.value('tags')` in a template has the property's type with no cast.
+- [x] A template reading a property its type does not have fails `types check`, naming the
       file and the line.
-- [ ] A property that comes from a composition is typed on the page that takes it.
-- [ ] A template compiles and renders with its type's file never imported at run time.
-- [ ] `generate` writes no `content-types.d.ts`, and `generate --delivery` still writes
+- [x] A property that comes from a composition is typed on the page that takes it.
+- [x] A template compiles and renders with its type's file never imported at run time.
+- [x] `generate` writes no `content-types.d.ts`, and `generate --delivery` still writes
       its types.
-- [ ] `docs/rendering.md`, "Typed pages", describes this.
+- [x] `docs/rendering.md`, "Typed pages", describes this.
 
 ## Decided when planning (2026-12-04)
 
@@ -84,3 +84,48 @@ Found when planning:
   second argument, as today.
 - A test holds the editor-to-value table in step with `generate`'s, for as long as both
   exist.
+- **The definition's file is `<alias>.type.ts`** (asked while building, 2026-12-04).
+  TypeScript leaves `blogPost.tsx` out of a project that also holds `blogPost.ts`,
+  whatever `include` says, so a template beside a definition of its own file name was
+  never type-checked, and an editor would open it outside the project. Every definition
+  is named so, those under `schema/` too, for one rule.
+
+## Built
+
+- **Values in the definition** (`packages/crombolo/src/schema.ts`): each built-in data
+  type is declared with its value; `dataType` works a site's own out from its editor
+  (`EditorValues`, `ValueOfEditor`), a block list from the block types it allows, with
+  `dataType<Value>` to say it; `PropertiesOf` gives each property's value, possibly
+  undefined unless mandatory, compositions, tabs and groups included. The shipped
+  compositions and types carry theirs.
+- **A model takes either** (`packages/render/src/definitions.ts`): `PropertiesFor`
+  reads the properties from a definition or takes an interface as it is. `PageProps`
+  and `BlockProps` resolve it once, so a typed page still fits a partial that asks for
+  `PageProps<{ title: string }>`.
+- **The reader** skips the type after `dataType`; no other call takes one.
+- **`types check`** runs the compiler step `components check` has (`checkTypes`), with
+  `--static` too, prints each error as `[types]` and exits 20. `typescript` is a
+  dependency of `@crombolo/cli`; the site's own is used where it has one.
+- **`generate`** leaves a TypeScript type out (`definedInTypeScript`), unless a TOML
+  type's blocks name it, and removes the file when nothing is left; the rename command
+  and the back office's "out of date" notice follow.
+- **Scaffolds:** `types new`, `components new` and `components new --block` write a
+  template that imports its type, beside a TypeScript definition.
+- **`components check`** refuses a template that imports a definition as a value.
+- Tests: `tests/typed-templates.types.tsx` (what the compiler makes of a typed template,
+  checked by `tsc` in `bun run check`), `tests/typed-templates.test.ts`.
+
+## Not as planned
+
+- **An element picker is `PublishedElement[]`.** Its allowed types are keys in its
+  settings, which the compiler cannot follow to their definitions; `dataType<…>` says it.
+- **The compiler is found from the server package,** so it relies on `typescript`
+  sitting beside the command line in the site's `node_modules`. Where it is not found
+  the check says the types were not checked.
+- **A site with no `tsconfig.json`** is told its types were not checked, and passes.
+- **Sites that never installed `typescript` are now type-checked** by `components check`
+  and `types check`: a template with a type error it always had fails the check. The
+  walkthrough in the docs site had one.
+- **A plain `.ts` under `pages/`, `blocks/` or `compositions/` is no longer read as a
+  definition,** so one still named `blogPost.ts` is ignored without a word. Nothing
+  released wrote that name.

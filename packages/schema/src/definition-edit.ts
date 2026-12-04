@@ -7,6 +7,7 @@
 import { existsSync } from 'node:fs'
 import { relative, sep } from 'node:path'
 import type { DefinedKind } from './definition.ts'
+import { DEFINITION_EXTENSION } from './definition-parse.ts'
 import {
   assertReadable,
   type DefinitionPlaces,
@@ -184,6 +185,17 @@ export function newDefinitionEdit(
 
 class NotImportable extends Error {}
 
+/** Whether a type is a TypeScript definition, which its template sits beside and imports. */
+export function definedBeside(
+  loaded: LoadedSchema,
+  type: { alias: string; isElement: boolean },
+): boolean {
+  const kind = type.isElement ? 'block' : 'page'
+  return [...loaded.definitions.values()].some(
+    (definition) => definition.alias === type.alias && definition.kind === kind,
+  )
+}
+
 /**
  * Where a type's template goes (story 498), as the alias a component is loaded
  * by: beside its definition, or straight under its kind's folder for a type
@@ -196,6 +208,9 @@ export function templateAliasFor(
   const kind = type.isElement ? 'block' : 'page'
   for (const [file, definition] of loaded.definitions)
     if (definition.alias === type.alias && definition.kind === kind)
-      return relative(loaded.dirs.componentsDir, file).split(sep).join('/').replace(/\.ts$/, '')
+      return relative(loaded.dirs.componentsDir, file)
+        .split(sep)
+        .join('/')
+        .slice(0, -DEFINITION_EXTENSION.length)
   return `${type.isElement ? 'blocks' : 'pages'}/${type.alias}`
 }

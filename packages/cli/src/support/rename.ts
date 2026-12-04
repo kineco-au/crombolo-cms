@@ -5,10 +5,11 @@
  * --everywhere, rewritten in the same step. Nothing is half renamed.
  */
 import { existsSync } from 'node:fs'
-import { writeFile } from 'node:fs/promises'
+import { rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import {
   type DefinitionChange,
+  definedInTypeScript,
   definitionFileKey,
   definitionPath,
   fileNameFor,
@@ -246,7 +247,10 @@ export async function commitRename(
 async function regenerateModelTypes(io: Io, config: CromboloConfig) {
   const target = join(config.schemaDir, 'content-types.d.ts')
   if (!existsSync(target)) return
-  await writeFile(target, generateTypes(loadTypes(config).set))
+  const loaded = loadTypes(config)
+  const text = generateTypes(loaded.set, { leaveOut: definedInTypeScript(loaded.files) })
+  if (text === '') return rm(target)
+  await writeFile(target, text)
   io.say('  The views’ model types are written again.')
 }
 

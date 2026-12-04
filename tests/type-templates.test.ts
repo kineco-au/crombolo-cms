@@ -144,7 +144,7 @@ describe('a type file that names a template', () => {
       const source = `import { pageType } from '@crombolo/crombolo/schema'\nexport const home = pageType({ name: 'Home', ${line} })\n`
       const root = files({
         'schema/schema.toml': '[schema]\nversion = "1.0.0"\n',
-        'components/pages/home.ts': source,
+        'components/pages/home.type.ts': source,
       })
       const problems = loadSchemaDirectory(join(root, 'schema')).problems
       expect(problems.map((problem) => problem.message)).toEqual([
@@ -157,14 +157,14 @@ describe('a renamed type', () => {
   test('takes its template, whose import of the definition keeps its name', () => {
     const root = files({
       'pages/blog/article.tsx':
-        "import { article, type Other } from './article.ts'\nexport default () => article.name\n",
+        "import { article, type Other } from './article.type.ts'\nexport default () => article.name\n",
     })
     const edits = templateRenameEdits(root, { isElement: false }, 'article', 'blogPost')
     expect(edits).toEqual([
       { file: join(root, 'pages/blog/article.tsx'), next: null },
       {
         file: join(root, 'pages/blog/blogPost.tsx'),
-        next: "import { blogPost as article, type Other } from './blogPost.ts'\nexport default () => article.name\n",
+        next: "import { blogPost as article, type Other } from './blogPost.type.ts'\nexport default () => article.name\n",
       },
     ])
   })
@@ -175,8 +175,8 @@ describe('a renamed type', () => {
     expect(() => templateRenameEdits(root, { isElement: false }, 'a', 'b')).toThrow(
       'there is already a template named "b"',
     )
-    expect(followTypeRename("import { x } from './other.ts'\n", 'a', 'b')).toBe(
-      "import { x } from './other.ts'\n",
+    expect(followTypeRename("import { x } from './other.type.ts'\n", 'a', 'b')).toBe(
+      "import { x } from './other.type.ts'\n",
     )
   })
 })

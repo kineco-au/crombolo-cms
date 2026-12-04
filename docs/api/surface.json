@@ -26,6 +26,7 @@
       "type BlockItem",
       "type BlockListValue",
       "type BlockProps",
+      "type BlockPropsOf",
       "Blocks",
       "type BlocksProps",
       "type BundleCapability",
@@ -120,10 +121,12 @@
       "type PackageJson",
       "type PageOutcome",
       "type PageProps",
+      "type PagePropsOf",
       "peerRangeProblem",
       "postmarkEmail",
       "type PostmarkOptions",
       "type Principal",
+      "type PropertiesFor",
       "type ProviderProps",
       "type PublishedContent",
       "type PublishedElement",
@@ -306,6 +309,7 @@
       "dateTimeWithTimeZone",
       "dropdown",
       "dropdownMultiple",
+      "type EditorValues",
       "File",
       "fileBody",
       "fileFolder",
@@ -363,7 +367,8 @@
       "uploadArticle",
       "uploadAudio",
       "uploadVectorGraphics",
-      "uploadVideo"
+      "uploadVideo",
+      "type ValueOfEditor"
     ],
     "deprecated": []
   },

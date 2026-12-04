@@ -182,8 +182,9 @@ Change the two views so the page shows its blocks, and the block its heading.
 
 ```tsx components/pages/page.tsx
 import { Blocks, type PageProps } from '@crombolo/crombolo'
+import type { Page as PageType } from '../../schema/content-types'
 
-export default function Page({ model }: PageProps) {
+export default function Page({ model }: PageProps<PageType>) {
   return (
     <html lang="en">
       <body>

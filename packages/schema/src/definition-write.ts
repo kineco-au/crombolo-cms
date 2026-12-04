@@ -21,6 +21,7 @@ import type {
   Span,
   ValueNode,
 } from './definition-parse.ts'
+import { DEFINITION_EXTENSION } from './definition-parse.ts'
 import {
   dataTypeKeyFor,
   isDerived,
@@ -1028,7 +1029,7 @@ export function definitionPath(
   alias: string,
   folder?: string,
 ): string {
-  const file = `${alias}.ts`
+  const file = `${alias}${DEFINITION_EXTENSION}`
   if (kind === 'data') return join(places.schemaDir, 'data-types', file)
   if (kind === 'media') return join(places.schemaDir, 'media-types', file)
   if (kind === 'member') return join(places.schemaDir, 'member-types', file)

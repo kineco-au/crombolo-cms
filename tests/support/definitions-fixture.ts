@@ -162,7 +162,7 @@ sensitive = true
 }
 
 export const TS: Record<string, string> = {
-  'components/compositions/pageMeta.ts': `import { composition, textarea } from '@crombolo/crombolo/schema'
+  'components/compositions/pageMeta.type.ts': `import { composition, textarea } from '@crombolo/crombolo/schema'
 
 export const pageMeta = composition({
   name: 'Page meta',
@@ -170,7 +170,7 @@ export const pageMeta = composition({
   properties: { summary: { type: textarea, name: 'Summary' } },
 })
 `,
-  'components/pages/contentPage.ts': `// A page of text, and the type most pages are.
+  'components/pages/contentPage.type.ts': `// A page of text, and the type most pages are.
 import {
   listViewContent,
   numeric,
@@ -179,9 +179,9 @@ import {
   textstring,
   trueFalse,
 } from '@crombolo/crombolo/schema'
-import { pageBlocks } from '../../schema/data-types/pageBlocks.ts'
-import { pageMeta } from '../compositions/pageMeta.ts'
-import { blogPost } from './blog/posts/blogPost.ts'
+import { pageBlocks } from '../../schema/data-types/pageBlocks.type.ts'
+import { pageMeta } from '../compositions/pageMeta.type.ts'
+import { blogPost } from './blog/posts/blogPost.type.ts'
 
 export const contentPage = pageType({
   key: '0b5f3a52-7c1d-4e7a-9a0e-3c6d1f2b8a41',
@@ -229,7 +229,7 @@ export const contentPage = pageType({
   ],
 })
 `,
-  'components/pages/blog/posts/blogPost.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
+  'components/pages/blog/posts/blogPost.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
 export const blogPost = pageType({
   name: 'Blog Post',
@@ -237,11 +237,11 @@ export const blogPost = pageType({
   tabs: [{ name: 'Content', properties: { title: { type: textstring, name: 'Title' } } }],
 })
 `,
-  'components/pages/siteSettings.ts': `import { pageType } from '@crombolo/crombolo/schema'
+  'components/pages/siteSettings.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
 
 export const siteSettings = pageType({ name: 'Site Settings', siteSettings: true })
 `,
-  'components/blocks/heroBlock.ts': `import { blockType, textstring } from "@crombolo/crombolo/schema";
+  'components/blocks/heroBlock.type.ts': `import { blockType, textstring } from "@crombolo/crombolo/schema";
 
 export const heroBlock = blockType({
   name: "Hero",
@@ -249,8 +249,8 @@ export const heroBlock = blockType({
   properties: { heading: { type: textstring, name: \`Heading\` } },
 });
 `,
-  'schema/data-types/pageBlocks.ts': `import { dataType } from '@crombolo/crombolo/schema'
-import { heroBlock } from '../../components/blocks/heroBlock.ts'
+  'schema/data-types/pageBlocks.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+import { heroBlock } from '../../components/blocks/heroBlock.type.ts'
 
 export const pageBlocks = dataType({
   name: 'Page Blocks',
@@ -277,7 +277,7 @@ export const pageBlocks = dataType({
   ],
 })
 `,
-  'schema/media-types/diagram.ts': `import { Image, mediaType, textstring } from '@crombolo/crombolo/schema'
+  'schema/media-types/diagram.type.ts': `import { Image, mediaType, textstring } from '@crombolo/crombolo/schema'
 
 export const diagram = mediaType({
   name: 'Diagram',
@@ -289,7 +289,7 @@ export const diagram = mediaType({
   properties: { caption: { type: textstring, name: 'Caption' } },
 })
 `,
-  'schema/member-types/subscriber.ts': `import { memberType, textstring } from '@crombolo/crombolo/schema'
+  'schema/member-types/subscriber.type.ts': `import { memberType, textstring } from '@crombolo/crombolo/schema'
 
 export const subscriber = memberType({
   name: 'Subscriber',

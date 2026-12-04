@@ -177,12 +177,12 @@ is in the epic's stories (`497`–`509`); why is in
 ### Where a definition lives
 
 ```
-components/pages/blog/blogPost.ts     a page type, in the folder "blog"
-components/blocks/heroBlock.ts        a block type (an element type)
-components/compositions/pageMeta.ts   a composition
-schema/data-types/pageBlocks.ts       a data type
-schema/media-types/diagram.ts         a media type
-schema/member-types/subscriber.ts     a member type
+components/pages/blog/blogPost.type.ts     a page type, in the folder "blog"
+components/blocks/heroBlock.type.ts        a block type (an element type)
+components/compositions/pageMeta.type.ts   a composition
+schema/data-types/pageBlocks.type.ts       a data type
+schema/media-types/diagram.type.ts         a media type
+schema/member-types/subscriber.type.ts     a member type
 ```
 
 - **The folder says the kind.** `is-element` is not written: a file under
@@ -191,18 +191,20 @@ schema/member-types/subscriber.ts     a member type
   `alias` line.
 - **Sub-folders under the three `components/` folders are the type's folder.** There is no
   `folder` line for those; data, media and member types keep theirs.
-- **In those three folders a `.ts` file is a definition** and a `.tsx` file a template. A
-  `.ts` there that is not a definition is refused. Helpers go in `components/shared/`.
+- **In those three folders a `.type.ts` file is a definition** and a `.tsx` file a
+  template: `blogPost.type.ts` beside `blogPost.tsx`. The file is named for its alias,
+  with `.type` so that TypeScript keeps both in the site's project (story 499). A
+  `.type.ts` there that is not a definition is refused.
 - **An alias is one type's,** across all three folders and the TOML files.
 - **The components folder** is `components` beside `schema/`, or `CROMBOLO_COMPONENTS_DIR`.
 
 ### The form
 
 ```ts
-// components/pages/contentPage.ts
+// components/pages/contentPage.type.ts
 import { pageType, seoFields, textstring } from '@crombolo/crombolo/schema'
-import { pageBlocks } from '../../schema/data-types/pageBlocks.ts'
-import { blogPost } from './blog/blogPost.ts'
+import { pageBlocks } from '../../schema/data-types/pageBlocks.type.ts'
+import { blogPost } from './blog/blogPost.type.ts'
 
 export const contentPage = pageType({
   name: 'Content Page',
@@ -244,6 +246,9 @@ export const contentPage = pageType({
   exists; that each is a page type is checked by `types check` and at boot.
 - **Each kind takes only its own keys.** `allowAtRoot` on a block type does not compile
   and is refused by the check.
+- **A data type may say what it holds:** `dataType<Stars>({ … })`, for the compiler
+  alone, where its editor is one the CMS cannot work the value out from (story 499,
+  [`rendering.md`](rendering.md), "Typed pages"). No other call takes a type.
 - **Comments and layout are free.** They change neither the model nor the hash.
 
 ### Read, never run
@@ -259,7 +264,7 @@ A file outside the form is refused by `crombolo types check --static` and at boo
 its file, its line and what may stand there:
 
 ```
-components/pages/home.ts, line 5: not a definition: a call is not allowed: a value is a
+components/pages/home.type.ts, line 5: not a definition: a call is not allowed: a value is a
 string, a number, true, false, null, a list, an object or an imported name
 ```
 

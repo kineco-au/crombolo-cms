@@ -226,28 +226,40 @@ export function newWorkflow(options: NewWorkflowOptions): SchemaWorkflow {
   }
 }
 
+export interface ViewScaffoldOptions {
+  /** The type is a TypeScript definition beside the template, which is typed from it (story 499). */
+  beside?: boolean
+}
+
 /**
  * A block's component (story 184): `components/blocks/<alias>.tsx`, which
  * `<Blocks>` renders an element type's blocks with, typed by the interface
  * `crombolo generate` writes for it.
  */
-export function blockScaffold(type: SchemaContentType): string {
+export function blockScaffold(type: SchemaContentType, options: ViewScaffoldOptions = {}): string {
   const name = pascal(type.alias)
   const shown = allProperties(type).find(
     (property) => property.type === 'textstring' || property.type === 'textarea',
   )
   const body = shown ? `{content.text('${shown.alias}')}` : `{content.contentType.alias}`
+  const [from, typed] = options.beside
+    ? [`import type { ${type.alias} } from './${type.alias}.type.ts'`, `typeof ${type.alias}`]
+    : [`import type { ${name} } from '../../schema/content-types'`, name]
   return `import type { BlockProps } from '@crombolo/crombolo'
-import type { ${name} } from '../../schema/content-types'
+${from}
 
-export default function ${name}Block({ content }: BlockProps<${name}>) {
+export default function ${name}Block({ content }: BlockProps<${typed}>) {
   return <div class="block-${type.alias}">${body}</div>
 }
 `
 }
 
 /** The view a scaffolded content type points at, if it has not got one yet. */
-export function viewScaffold(type: SchemaContentType): string {
+export function viewScaffold(type: SchemaContentType, options: ViewScaffoldOptions = {}): string {
+  const from = options.beside
+    ? `import type { ${type.alias} } from './${type.alias}.type.ts'\n`
+    : ''
+  const props = options.beside ? `PageProps<typeof ${type.alias}>` : 'PageProps'
   const rendered = allProperties(type)
     .filter((property) => property.type === 'textstring' || property.type === 'textarea')
     .slice(0, 2)
@@ -259,8 +271,8 @@ export function viewScaffold(type: SchemaContentType): string {
     )
     .join('\n')
   return `import type { PageProps } from '@crombolo/crombolo'
-
-export default function ${nameFor(type.alias).replace(/\s+/g, '')}({ model }: PageProps) {
+${from}
+export default function ${nameFor(type.alias).replace(/\s+/g, '')}({ model }: ${props}) {
   return (
     <html lang="en">
       <body>

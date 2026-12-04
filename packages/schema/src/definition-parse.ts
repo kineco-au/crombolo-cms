@@ -95,6 +95,9 @@ export interface DefinitionSyntax {
   trailing: Comment[]
 }
 
+/** What a definition's file is named after its alias: beside `blogPost.tsx`, `blogPost.type.ts`. */
+export const DEFINITION_EXTENSION = '.type.ts'
+
 export class DefinitionSyntaxError extends Error {
   constructor(
     message: string,
@@ -336,6 +339,18 @@ class Parser {
     if (this.is(':')) this.fail('a definition takes its type from the function it calls')
     this.expect('=')
     const helper = this.name('the function that makes the definition, such as `pageType`')
+    // `dataType<Value>({ … })` says what the data type holds (story 499): for the compiler alone.
+    if (this.is('<')) {
+      if (helper.text !== 'dataType')
+        this.fail(`\`${helper.text}\` takes no type: only \`dataType<Value>({ … })\` does`)
+      let depth = 0
+      do {
+        if (this.is('<')) depth += 1
+        else if (this.is('>')) depth -= 1
+        else if (this.token.kind === 'end') this.fail('the type after `dataType` is not closed')
+        this.advance()
+      } while (depth > 0)
+    }
     if (!this.is('('))
       this.fail(
         `expected \`(\`, found ${this.shown()}: a definition is one call, as \`${helper.text}({ … })\``,

@@ -1,7 +1,12 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { isAllowedContentType, resolveDeliveryApiSettings } from '@crombolo/api-delivery'
-import { generateDeliveryTypes, generateTypes, validateSchemaSet } from '@crombolo/schema'
+import {
+  definedInTypeScript,
+  generateDeliveryTypes,
+  generateTypes,
+  validateSchemaSet,
+} from '@crombolo/schema'
 import { formTypesFor } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../base.ts'
@@ -54,7 +59,14 @@ export default class Generate extends BaseCommand {
       ? generateDeliveryTypes(loaded.set, {
           serves: (alias) => isAllowedContentType(settings, alias),
         })
-      : generateTypes(loaded.set)
+      : generateTypes(loaded.set, { leaveOut: definedInTypeScript(loaded.files) })
+    // Story 499: a TypeScript type's template imports the type's own file, so with no
+    // type left in TOML there is nothing to write, and a file from before goes.
+    if (text === '') {
+      if (!flags.out) await rm(target, { force: true })
+      this.say('  nothing to write: a template imports its type from the type’s own file')
+      return { wrote: '' }
+    }
     await mkdir(dirname(target), { recursive: true })
     await writeFile(target, text)
     this.say(`  wrote  ${here(target)}`)

@@ -147,6 +147,7 @@
         "@crombolo/server": "workspace:*",
         "@crombolo/transfer": "workspace:*",
         "@oclif/core": "^5.1.8",
+        "typescript": "^7.0.2",
       },
     },
     "packages/common": {

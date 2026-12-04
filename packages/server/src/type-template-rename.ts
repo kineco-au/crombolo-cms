@@ -22,7 +22,7 @@ export class TemplateRenameClash extends Error {}
 export function followTypeRename(text: string, from: string, to: string): string {
   const escaped = from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const importOf = new RegExp(
-    `(import\\s+(?:type\\s+)?\\{)([^}]*)(\\}\\s+from\\s+['"])(\\.\\/)${escaped}(\\.ts)?(['"])`,
+    `(import\\s+(?:type\\s+)?\\{)([^}]*)(\\}\\s+from\\s+['"])(\\.\\/)${escaped}(\\.type\\.ts)?(['"])`,
     'g',
   )
   return text.replace(importOf, (_all, open, names: string, mid, dot, ext, quote) => {

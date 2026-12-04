@@ -511,7 +511,7 @@ describe('a type written in TypeScript (story 496)', () => {
     mkdirSync(join(dir, 'schema'), { recursive: true })
     mkdirSync(join(dir, 'components', 'pages'), { recursive: true })
     writeFileSync(join(dir, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-    const file = join(dir, 'components', 'pages', 'landing.ts')
+    const file = join(dir, 'components', 'pages', 'landing.type.ts')
     const text =
       "// The front door.\nimport { pageType } from '@crombolo/crombolo/schema'\n\nexport const landing = pageType({\n  name: 'Landing', // as editors see it\n})\n"
     writeFileSync(file, text)
@@ -529,21 +529,21 @@ describe('a type written in TypeScript (story 496)', () => {
 
     // A new type is written the way the site's others are, and a rename takes the file.
     expect(cli('types', 'new', 'content-type', 'promo', '--name', 'Promo').code).toBe(0)
-    expect(readFileSync(join(dir, 'components', 'pages', 'promo.ts'), 'utf8')).toContain(
+    expect(readFileSync(join(dir, 'components', 'pages', 'promo.type.ts'), 'utf8')).toContain(
       'export const promo = pageType({',
     )
     expect(cli('types', 'rename', 'promo', 'offer').code).toBe(0)
-    expect(existsSync(join(dir, 'components', 'pages', 'promo.ts'))).toBe(false)
-    expect(readFileSync(join(dir, 'components', 'pages', 'offer.ts'), 'utf8')).toContain(
+    expect(existsSync(join(dir, 'components', 'pages', 'promo.type.ts'))).toBe(false)
+    expect(readFileSync(join(dir, 'components', 'pages', 'offer.type.ts'), 'utf8')).toContain(
       'export const offer = pageType({',
     )
     expect(cli('types', 'remove', 'offer').code).toBe(0)
-    expect(existsSync(join(dir, 'components', 'pages', 'offer.ts'))).toBe(false)
+    expect(existsSync(join(dir, 'components', 'pages', 'offer.type.ts'))).toBe(false)
 
     writeFileSync(file, text.replace("'Landing',", "'Landing' + 1,"))
     const broken = cli('types', 'check', '--static')
     expect(broken.code).not.toBe(0)
-    expect(`${broken.out}${broken.err}`).toContain('components/pages/landing.ts')
+    expect(`${broken.out}${broken.err}`).toContain('components/pages/landing.type.ts')
     expect(`${broken.out}${broken.err}`).toContain('`+` is not allowed')
   }, 60_000)
 })

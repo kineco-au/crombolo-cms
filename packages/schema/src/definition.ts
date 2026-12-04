@@ -5,6 +5,7 @@
  */
 import { basename, dirname, resolve } from 'node:path'
 import {
+  DEFINITION_EXTENSION,
   type DefinitionSyntax,
   DefinitionSyntaxError,
   type ObjectNode,
@@ -60,7 +61,7 @@ const NOUN: Record<DefinedKind, { one: string; many: string }> = {
 export interface DefinitionFile {
   /** Where it is on disk. */
   file: string
-  /** How it is named in a problem: `components/pages/blog/blogPost.ts`. */
+  /** How it is named in a problem: `components/pages/blog/blogPost.type.ts`. */
   shown: string
   source: string
   syntax: DefinitionSyntax
@@ -195,7 +196,7 @@ export function readDefinition(
   const from = syntax.imports.find((i) => i.names.some((n) => n.name === syntax.helper))
   if (kind && from?.from !== DEFINITIONS_MODULE)
     at(syntax.helperSpan, `\`${syntax.helper}\` is imported from '${DEFINITIONS_MODULE}'`)
-  const named = basename(file).replace(/\.ts$/, '')
+  const named = basename(file).slice(0, -DEFINITION_EXTENSION.length)
   if (syntax.name !== named)
     at(
       syntax.nameSpan,

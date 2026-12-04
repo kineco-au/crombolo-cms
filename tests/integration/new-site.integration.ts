@@ -533,8 +533,8 @@ describe('creating a site, end to end through the CLI', () => {
     const checked = await cli('demo', 'components', 'check')
     expect(checked.code, checked.out).toBe(0)
     expect(checked.out).toContain('template(s)')
-    // No typescript in a site nothing has installed into, said rather than skipped.
-    expect(checked.out).toContain('bun add -d typescript')
+    // The compiler ships with the command line (story 499), so the types are checked.
+    expect(checked.out).toContain('tsc --noEmit over')
   }, 60_000)
 
   test('catches a view that would be a 500, before a visitor finds it', async () => {
