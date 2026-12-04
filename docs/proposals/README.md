@@ -24,5 +24,4 @@ until a proposal is accepted.
 
 | Proposal | Status | Date |
 |---|---|---|
-| [Definitions in TypeScript](definitions-in-typescript.md) | proposed | 2026-11-21 |
-| [One template per type](one-template-per-type.md) | proposed | 2026-12-02 |
+| [Types and templates: one template per type, definitions in TypeScript](types-and-templates.md) | accepted, stories `496`–`509` | 2026-12-04 |

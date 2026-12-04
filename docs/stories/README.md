@@ -140,6 +140,7 @@ requests, only server-side and build-time front ends can call it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `100` | Clone an environment, anonymised | should | L | ready | 108 |
+| `495` | A template made through the API is a workspace's, where workspaces are required | should | S | abandoned | superseded by 498 |
 
 ### Epic L — Routing
 
@@ -258,3 +259,42 @@ it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
+
+### Epic T — Types and templates
+
+Planned on 2026-12-04, from the proposal [`types-and-templates.md`](../proposals/types-and-templates.md).
+Every page type gets exactly one template, found by its name, and everything a site holds
+in TOML becomes a TypeScript file in a restricted form, read and never run, that a
+template imports for its types.
+
+- `496` and `497` are the format: reading it and writing it;
+- `498` and `499` are the template: one per type, typed from its type;
+- `500` and `501` are the back office: the tree by kind, and the Template and Source tabs;
+- `502`–`504` are the rest of what a site holds: set-up, forms and workflows, content;
+- `505`, `506` and `508` are what moves: workspaces, changes and bundles, imports, and the
+  public package;
+- `507` converts a site, and `509` removes the old format.
+
+**Built in one pass, on a branch of its own in a separate worktree, and merged when `509`
+is done.** The release that carries it is a hard cut-over: no release reads both formats.
+On the branch both are read until `509`, so its own sites keep working while they are
+converted. A type's definition sits beside its template under `components/`, and
+everything there is code: edited with the Code grant, carried with "Install code", and
+locked where the code is locked. The stories record decisions to settle before each starts.
+
+| # | Story | Priority | Size | State | Depends on |
+|---|---|---|---|---|---|
+| `496` | A content type is a TypeScript file, read and never run | should | L | ready | — |
+| `497` | A save edits a type's file in place and keeps its comments | should | L | backlog | 496 |
+| `498` | A page type has exactly one template, found by its name | should | M | backlog | 496 |
+| `499` | A template is typed from its type's file | should | M | backlog | 496, 498 |
+| `500` | Types listed by kind, in folders that are the folders on disk | should | M | backlog | 496, 497, 498 |
+| `501` | A type's template and source are tabs on the type | should | L | backlog | 497, 498, 499, 500 |
+| `502` | A site's set-up in TypeScript | should | M | backlog | 496, 497 |
+| `503` | Forms and workflows in TypeScript, with typed entries | should | L | backlog | 496, 497 |
+| `504` | Content files in TypeScript, checked against their types | should | L | backlog | 496 |
+| `505` | Workspaces, changes and bundles carry the new files | should | L | backlog | 496, 497, 498, 502, 503, 504 |
+| `506` | A type imported with several templates keeps one | should | S | backlog | 498 |
+| `507` | A site converted with one command | should | L | backlog | 496, 498, 499, 502, 503, 504, 505 |
+| `508` | The public package writes the new files | should | M | backlog | 496, 499, 502, 503, 504 |
+| `509` | No TOML left, and a page's stored template dropped | should | M | backlog | 496, 497, 498, 499, 500, 501, 502, 503, 504, 505, 506, 507, 508 |
