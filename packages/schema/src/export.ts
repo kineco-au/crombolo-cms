@@ -27,7 +27,7 @@ import {
 import { decompileBlocks } from './blocks.ts'
 import { BUILTIN_DATA_TYPES, builtInContentTypeSchema, builtInMediaTypeSchema } from './builtin.ts'
 import { aliasConfig } from './config-references.ts'
-import type { LoadedSchema } from './load.ts'
+import { isDefinitionFile, type LoadedSchema } from './load.ts'
 import type {
   SchemaContentType,
   SchemaDataType,
@@ -428,6 +428,8 @@ export function writeSchemaFiles(schemaDir: string, set: SchemaSet): string[] {
 export function writeKeysBack(loaded: LoadedSchema, assigned: readonly AssignedKey[]): string[] {
   const touched = new Set<string>()
   for (const a of assigned) {
+    // A definition in TypeScript keeps the key it was given by hand, until 497 can write one.
+    if (isDefinitionFile(a.file)) continue
     const allTypes = [
       ...loaded.set.contentTypes,
       ...(loaded.set.mediaTypes ?? []),

@@ -739,6 +739,8 @@ export function createDataTypePort(
       },
       async save(model: DataTypeModel, principal: Principal) {
         const fileBefore = workspace ? undefined : await dataTypeFile(db, model.key)
+        const written = model.alias ? files?.refuseDataType(model.alias) : undefined
+        if (written) return written
         if (workspace && schemaFiles) {
           const refused = files?.refuse({ alias: model.alias ?? model.name })
           if (refused) return refused

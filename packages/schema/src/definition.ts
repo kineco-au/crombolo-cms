@@ -1,0 +1,600 @@
+/**
+ * A definition file's syntax → the tables the model is built from, so a type
+ * written in TypeScript and the same type in TOML give one model. A reference
+ * is an imported name, followed to the file it names and checked by kind.
+ */
+import { basename, dirname, resolve } from 'node:path'
+import {
+  type DefinitionSyntax,
+  DefinitionSyntaxError,
+  type ObjectNode,
+  parseDefinition,
+  positionAt,
+  type Span,
+  type ValueNode,
+} from './definition-parse.ts'
+import type { SchemaContentType, SchemaDataType, SchemaProblem, SchemaTypeKind } from './model.ts'
+import { TYPE_KIND_FILES } from './model.ts'
+import {
+  AREA_KEYS,
+  BLOCK_KEYS,
+  CLEANUP_KEYS,
+  contentTypeFromTable,
+  DATA_TYPE_KEYS,
+  dataTypeFromTable,
+  GROUP_KEYS,
+  MEDIA_TYPE_KEYS,
+  MEMBER_TYPE_KEYS,
+  type ParseResult,
+  PROPERTY_KEYS,
+  TAB_KEYS,
+  TYPE_KEYS,
+} from './parse.ts'
+import { Reader, type Toml } from './reader.ts'
+
+export type DefinedKind = 'page' | 'block' | 'composition' | 'data' | 'media' | 'member'
+
+/** Where the helpers and the built-in data types are imported from. */
+export const DEFINITIONS_MODULE = '@crombolo/crombolo/schema'
+
+/** The function a definition calls, by what it defines. */
+export const DEFINITION_HELPERS: Record<DefinedKind, string> = {
+  page: 'pageType',
+  block: 'blockType',
+  composition: 'composition',
+  data: 'dataType',
+  media: 'mediaType',
+  member: 'memberType',
+}
+
+const NOUN: Record<DefinedKind, { one: string; many: string }> = {
+  page: { one: 'a page type', many: 'page types' },
+  block: { one: 'a block type', many: 'block types' },
+  composition: { one: 'a composition', many: 'compositions' },
+  data: { one: 'a data type', many: 'data types' },
+  media: { one: 'a media type', many: 'media types' },
+  member: { one: 'a member type', many: 'member types' },
+}
+
+/** One definition file, read and not yet turned into the model. */
+export interface DefinitionFile {
+  /** Where it is on disk. */
+  file: string
+  /** How it is named in a problem: `components/pages/blog/blogPost.ts`. */
+  shown: string
+  source: string
+  syntax: DefinitionSyntax
+  kind: DefinedKind
+  alias: string
+  /** The folders between the kind's folder and the file, `A/B`. */
+  folder?: string
+}
+
+const kebab = (key: string) => key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)
+const camel = (key: string) => key.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase())
+
+/** The TOML's `property`, `tab`, `block` are lists here, so they are plural. */
+const PLURAL: Record<string, string> = {
+  property: 'properties',
+  group: 'groups',
+  tab: 'tabs',
+  block: 'blocks',
+  area: 'areas',
+}
+const written = (keys: readonly string[], without: readonly string[] = []) =>
+  keys.filter((k) => !without.includes(k)).map((k) => PLURAL[k] ?? camel(k))
+
+/** What the file's name and its folder already say. */
+const SAID_ELSEWHERE: Record<string, string> = {
+  alias: 'the name the definition is exported as is its alias',
+  isElement: 'the folder says it: a block type is one under components/blocks/',
+  components: "a type's template is the file of its name beside it",
+  defaultComponent: "a type's template is the file of its name beside it",
+}
+const FOLDER_SAID = 'the folder the file is in is its folder'
+
+const PAGE_ONLY = [
+  'allowAtRoot',
+  'allowChildren',
+  'collection',
+  'cleanup',
+  'siteSearch',
+  'siteSettings',
+  'seo',
+]
+const SHAPE = ['properties', 'groups', 'tabs']
+const DROPPED = ['alias', 'is-element', 'components', 'default-component']
+const COMMON = written(TYPE_KEYS, [...DROPPED, 'folder', 'allow-in-library']).filter(
+  (k) => !PAGE_ONLY.includes(k),
+)
+
+const TYPE_KEYS_FOR: Record<Exclude<DefinedKind, 'data'>, string[]> = {
+  page: [...COMMON, ...PAGE_ONLY, ...SHAPE],
+  block: [...COMMON, 'allowInLibrary', ...SHAPE],
+  composition: [...COMMON, ...SHAPE],
+  media: [...written(MEDIA_TYPE_KEYS, DROPPED), ...SHAPE],
+  member: [...written(MEMBER_TYPE_KEYS, DROPPED), ...SHAPE],
+}
+const PROPERTY = written(PROPERTY_KEYS, ['alias'])
+const GROUP = written(GROUP_KEYS)
+const TAB = written(TAB_KEYS)
+const CLEANUP = written(CLEANUP_KEYS)
+const DATA_TYPE = written(DATA_TYPE_KEYS, ['alias'])
+const BLOCK = written(BLOCK_KEYS)
+const AREA = written(AREA_KEYS)
+/** Written as a getter, always: the one place a definition may name itself. */
+const GETTERS = ['allowChildren']
+const ALLOWANCE = ['element', 'group', 'min', 'max']
+
+const SCHEMA_KIND: Record<Exclude<DefinedKind, 'data'>, SchemaTypeKind> = {
+  page: 'document',
+  block: 'document',
+  composition: 'document',
+  media: 'media',
+  member: 'member',
+}
+
+/** What a type's `compositions` and `allowChildren` take, by its kind. */
+const COMPOSES: Record<Exclude<DefinedKind, 'data'>, DefinedKind> = {
+  page: 'composition',
+  block: 'composition',
+  composition: 'composition',
+  media: 'media',
+  member: 'member',
+}
+
+export interface ReadDefinition {
+  definition?: DefinitionFile
+  problems: SchemaProblem[]
+}
+
+/**
+ * Reads one file as a definition of the kind its folder holds. `hint` is said
+ * after a file that is not one at all.
+ */
+export function readDefinition(
+  file: string,
+  shown: string,
+  source: string,
+  expects: DefinedKind,
+  options: { folder?: string; hint?: string } = {},
+): ReadDefinition {
+  let syntax: DefinitionSyntax
+  try {
+    syntax = parseDefinition(source)
+  } catch (error) {
+    if (!(error instanceof DefinitionSyntaxError)) throw error
+    return {
+      problems: [
+        {
+          file: shown,
+          path: '',
+          message: `not a definition: ${error.message}${options.hint ? `. ${options.hint}` : ''}`,
+          line: error.line,
+        },
+      ],
+    }
+  }
+  const problems: SchemaProblem[] = []
+  const at = (span: Span, message: string) =>
+    problems.push({ file: shown, path: '', message, line: positionAt(source, span.start).line })
+  const kind = (Object.keys(DEFINITION_HELPERS) as DefinedKind[]).find(
+    (k) => DEFINITION_HELPERS[k] === syntax.helper,
+  )
+  const helper = DEFINITION_HELPERS[expects]
+  if (!kind)
+    at(
+      syntax.helperSpan,
+      `\`${syntax.helper}\` does not make a definition: ${NOUN[expects].one} is made with \`${helper}\``,
+    )
+  else if (kind !== expects)
+    at(
+      syntax.helperSpan,
+      `\`${syntax.helper}\` makes ${NOUN[kind].one}, and this folder holds ${NOUN[expects].many}: use \`${helper}\`, or move the file`,
+    )
+  const from = syntax.imports.find((i) => i.names.some((n) => n.name === syntax.helper))
+  if (kind && from?.from !== DEFINITIONS_MODULE)
+    at(syntax.helperSpan, `\`${syntax.helper}\` is imported from '${DEFINITIONS_MODULE}'`)
+  const named = basename(file).replace(/\.ts$/, '')
+  if (syntax.name !== named)
+    at(
+      syntax.nameSpan,
+      `exports \`${syntax.name}\` from a file named ${basename(file)}: a definition's file is named for it`,
+    )
+  if (problems.length > 0) return { problems }
+  return {
+    definition: {
+      file,
+      shown,
+      source,
+      syntax,
+      kind: expects,
+      alias: syntax.name,
+      ...(options.folder ? { folder: options.folder } : {}),
+    },
+    problems,
+  }
+}
+
+/** What a reference is looked up in. */
+export interface DefinitionIndex {
+  /** Every definition that was read, by its path on disk. */
+  byFile: ReadonlyMap<string, DefinitionFile>
+  /** Files that are there and could not be read, which have their own problem. */
+  unread: ReadonlySet<string>
+  /** What needs no file and is imported from the package, with the kind of each. */
+  builtIns: ReadonlyMap<string, DefinedKind>
+}
+
+class Shaper {
+  readonly problems: SchemaProblem[] = []
+  /** Each table path given to the model's builder, with where it was written. */
+  private readonly places = new Map<string, { span: Span; shown: string }>()
+  private readonly imports = new Map<string, string>()
+
+  constructor(
+    private readonly def: DefinitionFile,
+    private readonly index: DefinitionIndex,
+  ) {
+    for (const statement of def.syntax.imports)
+      for (const name of statement.names) this.imports.set(name.name, statement.from)
+  }
+
+  problem(span: Span, shown: string, message: string): void {
+    this.problems.push({
+      file: this.def.shown,
+      path: shown,
+      message,
+      line: positionAt(this.def.source, span.start).line,
+    })
+  }
+
+  place(path: string, span: Span, shown: string): void {
+    this.places.set(path, { span, shown })
+  }
+
+  /** A problem the model's builder found, said where the file says it. */
+  located(problem: SchemaProblem): SchemaProblem {
+    let path = problem.path
+    for (;;) {
+      const found = this.places.get(path)
+      if (found) {
+        const rest = problem.path
+          .slice(path.length)
+          .replace(/^\./, '')
+          .split('.')
+          .map((part) => PLURAL[part] ?? camel(part))
+          .join('.')
+        return {
+          file: this.def.shown,
+          path: rest.startsWith('[')
+            ? `${found.shown}${rest}`
+            : [found.shown, rest].filter(Boolean).join('.'),
+          message: problem.message,
+          line: positionAt(this.def.source, found.span.start).line,
+        }
+      }
+      const cut = Math.max(path.lastIndexOf('.'), path.lastIndexOf('['))
+      if (cut <= 0) return { ...problem, file: this.def.shown }
+      path = path.slice(0, cut)
+    }
+  }
+
+  object(node: ValueNode, shown: string): ObjectNode | undefined {
+    if (node.kind === 'object') return node
+    this.problem(node, shown, 'expected an object, `{ … }`')
+    return undefined
+  }
+
+  list(node: ValueNode, shown: string): ValueNode[] {
+    if (node.kind === 'array') return node.items
+    this.problem(node, shown, 'expected a list, `[ … ]`')
+    return []
+  }
+
+  /** A value with no reference in it, as plain data. */
+  plain(node: ValueNode, shown: string): unknown {
+    switch (node.kind) {
+      case 'string':
+      case 'number':
+      case 'boolean':
+        return node.value
+      case 'null':
+        return null
+      case 'name':
+        this.problem(
+          node,
+          shown,
+          `\`${node.name}\` is a name, and this takes a value: a name stands only where a type is referred to`,
+        )
+        return undefined
+      case 'array':
+        return node.items.map((item, i) => this.plain(item, `${shown}[${i}]`))
+      case 'object':
+        return Object.fromEntries(
+          node.entries.map((e) => [e.key, this.plain(e.value, `${shown}.${e.key}`)]),
+        )
+    }
+  }
+
+  /** The alias an imported name stands for, checked to be of the kind this place takes. */
+  reference(
+    node: ValueNode,
+    shown: string,
+    takes: DefinedKind,
+    options: { self?: boolean } = {},
+  ): string | undefined {
+    if (node.kind !== 'name') {
+      this.problem(
+        node,
+        shown,
+        `expected ${NOUN[takes].one} by name, imported at the top of the file`,
+      )
+      return undefined
+    }
+    const from = this.imports.get(node.name)
+    if (from === undefined && options.self && node.name === this.def.alias) return this.def.alias
+    if (from === undefined) {
+      this.problem(node, shown, `\`${node.name}\` is not imported`)
+      return undefined
+    }
+    if (from === DEFINITIONS_MODULE) {
+      if (this.index.builtIns.get(node.name) === takes) return node.name
+      this.problem(node, shown, `\`${node.name}\` is not ${NOUN[takes].one}`)
+      return undefined
+    }
+    if (!from.startsWith('.')) {
+      this.problem(
+        node,
+        shown,
+        `\`${node.name}\` comes from '${from}': a definition is imported by its file's path, and a built-in from '${DEFINITIONS_MODULE}'`,
+      )
+      return undefined
+    }
+    const target = resolve(dirname(this.def.file), from)
+    if (this.index.unread.has(target)) return node.name
+    const other = this.index.byFile.get(target)
+    if (!other) {
+      this.problem(node, shown, `\`${node.name}\` comes from ${from}, which is not a definition`)
+      return undefined
+    }
+    if (other.alias !== node.name) {
+      this.problem(node, shown, `${from} exports \`${other.alias}\`, not \`${node.name}\``)
+      return undefined
+    }
+    if (other.kind !== takes) {
+      this.problem(
+        node,
+        shown,
+        `\`${node.name}\` is ${NOUN[other.kind].one}, and this takes ${NOUN[takes].many}`,
+      )
+      return undefined
+    }
+    return other.alias
+  }
+
+  references(
+    node: ValueNode,
+    shown: string,
+    takes: DefinedKind,
+    options: { self?: boolean } = {},
+  ): string[] {
+    return this.list(node, shown).flatMap((item, i) => {
+      const alias = this.reference(item, `${shown}[${i}]`, takes, options)
+      return alias === undefined ? [] : [alias]
+    })
+  }
+
+  /**
+   * An object's lines into a table, key by key. `special` handles the keys
+   * that are not plain values; the rest are copied under their TOML names.
+   */
+  table(
+    node: ObjectNode,
+    allowed: readonly string[],
+    path: string,
+    shown: string,
+    special: Record<string, (value: ValueNode, at: string, to: string) => unknown> = {},
+    said: Record<string, string> = {},
+  ): Toml {
+    const out: Toml = {}
+    this.place(path, node, shown)
+    for (const entry of node.entries) {
+      const at = shown ? `${shown}.${entry.key}` : entry.key
+      if (!allowed.includes(entry.key)) {
+        this.problem(
+          entry.keySpan,
+          at,
+          said[entry.key] ?? `unknown key; expected one of ${allowed.join(', ')}`,
+        )
+        continue
+      }
+      if (!!entry.getter !== GETTERS.includes(entry.key)) {
+        this.problem(
+          entry.keySpan,
+          at,
+          entry.getter
+            ? `only ${GETTERS.map((k) => `\`${k}\``).join(' and ')} is written as a getter: write \`${entry.key}: …\``
+            : `\`${entry.key}\` is written as a getter, so that a type may allow itself: \`get ${entry.key}() { return [ … ] }\``,
+        )
+        continue
+      }
+      const name = Object.entries(PLURAL).find(([, many]) => many === entry.key)?.[0]
+      const key = name ?? kebab(entry.key)
+      const to = path ? `${path}.${key}` : key
+      this.place(to, entry.value, at)
+      const handler = special[entry.key]
+      const value = handler ? handler(entry.value, at, to) : this.plain(entry.value, at)
+      if (value !== undefined) out[key] = value
+    }
+    return out
+  }
+
+  tables(
+    node: ValueNode,
+    path: string,
+    shown: string,
+    each: (item: ObjectNode, path: string, shown: string) => Toml,
+  ): Toml[] {
+    return this.list(node, shown).flatMap((item, i) => {
+      const object = this.object(item, `${shown}[${i}]`)
+      return object ? [each(object, `${path}[${i}]`, `${shown}[${i}]`)] : []
+    })
+  }
+
+  /** `properties: { title: { … } }`: each key is a property's alias, in the order written. */
+  properties(node: ValueNode, path: string, shown: string): Toml[] {
+    const object = this.object(node, shown)
+    if (!object) return []
+    return object.entries.flatMap((entry, i) => {
+      const at = `${shown}.${entry.key}`
+      const body = this.object(entry.value, at)
+      if (!body) return []
+      const to = `${path}[${i}]`
+      const table = this.table(
+        body,
+        PROPERTY,
+        to,
+        at,
+        { type: (value, where) => this.reference(value, where, 'data') },
+        { alias: "a property's alias is the key it is written under" },
+      )
+      this.place(`${to}.alias`, entry.keySpan, at)
+      return [{ alias: entry.key, ...table }]
+    })
+  }
+
+  group = (node: ObjectNode, path: string, shown: string): Toml =>
+    this.table(node, GROUP, path, shown, {
+      properties: (value, at, to) => this.properties(value, to, at),
+    })
+
+  tab = (node: ObjectNode, path: string, shown: string): Toml =>
+    this.table(node, TAB, path, shown, {
+      properties: (value, at, to) => this.properties(value, to, at),
+      groups: (value, at, to) => this.tables(value, to, at, this.group),
+    })
+
+  contentType(kind: Exclude<DefinedKind, 'data'>): Toml {
+    const header = TYPE_KIND_FILES[SCHEMA_KIND[kind]].header
+    const root: Toml = {}
+    const placed = kind === 'page' || kind === 'block' || kind === 'composition'
+    const allowed = TYPE_KEYS_FOR[kind]
+    const said: Record<string, string> = { ...SAID_ELSEWHERE }
+    if (placed) said.folder = FOLDER_SAID
+    for (const other of ['page', 'block'] as const)
+      for (const key of TYPE_KEYS_FOR[other])
+        if (placed && !allowed.includes(key)) said[key] ??= `\`${key}\` is for ${NOUN[other].one}`
+    const table = this.table(
+      this.def.syntax.argument,
+      allowed,
+      header,
+      '',
+      {
+        compositions: (value, at) => this.references(value, at, COMPOSES[kind]),
+        allowChildren: (value, at) =>
+          this.references(value, at, kind === 'media' ? 'media' : 'page', { self: true }),
+        collection: (value, at) => this.reference(value, at, 'data'),
+        cleanup: (value, at, to) => {
+          const object = this.object(value, at)
+          return object ? this.table(object, CLEANUP, to, at) : undefined
+        },
+        properties: (value, at) => {
+          root.property = this.properties(value, 'property', at)
+          return undefined
+        },
+        groups: (value, at) => {
+          root.group = this.tables(value, 'group', at, this.group)
+          return undefined
+        },
+        tabs: (value, at) => {
+          root.tab = this.tables(value, 'tab', at, this.tab)
+          return undefined
+        },
+        seo: (value, at) => {
+          const object = this.object(value, at)
+          if (object) {
+            this.place('seo', object, at)
+            root.seo = this.plain(object, at)
+          }
+          return undefined
+        },
+      },
+      said,
+    )
+    root[header] = {
+      alias: this.def.alias,
+      ...(kind === 'block' ? { 'is-element': true } : {}),
+      ...(placed && this.def.folder ? { folder: this.def.folder } : {}),
+      ...table,
+    }
+    return root
+  }
+
+  private block = (node: ObjectNode, path: string, shown: string): Toml =>
+    this.table(node, BLOCK, path, shown, {
+      element: (value, at) => this.reference(value, at, 'block'),
+      settings: (value, at) => this.reference(value, at, 'block'),
+      areas: (value, at, to) => this.tables(value, to, at, this.area),
+    })
+
+  private area = (node: ObjectNode, path: string, shown: string): Toml =>
+    this.table(node, AREA, path, shown, {
+      allow: (value, at, to) =>
+        this.list(value, at).flatMap((item, i): (string | Toml)[] => {
+          const where = `${at}[${i}]`
+          if (item.kind === 'name') {
+            const alias = this.reference(item, where, 'block')
+            return alias === undefined ? [] : [alias]
+          }
+          const object = this.object(item, where)
+          return object
+            ? [
+                this.table(object, ALLOWANCE, `${to}[${i}]`, where, {
+                  element: (element, here) => this.reference(element, here, 'block'),
+                }),
+              ]
+            : []
+        }),
+    })
+
+  dataType(): Toml {
+    const table = this.table(
+      this.def.syntax.argument,
+      DATA_TYPE,
+      'data-type',
+      '',
+      { blocks: (value, at, to) => this.tables(value, to, at, this.block) },
+      { alias: SAID_ELSEWHERE.alias as string },
+    )
+    return { 'data-type': { alias: this.def.alias, ...table } }
+  }
+}
+
+/** A definition's model: the one the same type written in TOML gives. */
+export function definitionModel(
+  def: DefinitionFile & { kind: 'data' },
+  index: DefinitionIndex,
+): ParseResult<SchemaDataType>
+export function definitionModel(
+  def: DefinitionFile,
+  index: DefinitionIndex,
+): ParseResult<SchemaContentType | SchemaDataType>
+export function definitionModel(
+  def: DefinitionFile,
+  index: DefinitionIndex,
+): ParseResult<SchemaContentType | SchemaDataType> {
+  const shaper = new Shaper(def, index)
+  const reader = new Reader(def.shown)
+  const built =
+    def.kind === 'data'
+      ? dataTypeFromTable(reader, shaper.dataType())
+      : contentTypeFromTable(reader, shaper.contentType(def.kind), SCHEMA_KIND[def.kind])
+  // A line already refused is not then also said to be missing.
+  const refused = new Set(shaper.problems.map((p) => p.path))
+  const problems = [
+    ...shaper.problems,
+    ...reader.problems.map((p) => shaper.located(p)).filter((p) => !refused.has(p.path)),
+  ]
+  return { value: problems.length === 0 ? built.value : undefined, problems }
+}

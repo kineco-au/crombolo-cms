@@ -28,7 +28,10 @@ import type { Io } from './site.ts'
 import { withExisting } from './site-definitions.ts'
 
 export const loadTypes = (config: CromboloConfig) =>
-  loadSchemaDirectory(config.schemaDir, { formTypes: formTypesFor(config) })
+  loadSchemaDirectory(config.schemaDir, {
+    formTypes: formTypesFor(config),
+    componentsDir: config.componentsDir,
+  })
 
 export function needSchemaDir(config: CromboloConfig): void {
   if (!existsSync(config.schemaDir))

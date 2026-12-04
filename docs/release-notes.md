@@ -6,6 +6,16 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### Types and templates (Epic T, in progress on its branch)
+
+- **A content type can be a TypeScript file (496).** A page type, block type or
+  composition is written beside its template under `components/pages/`, `blocks/` and
+  `compositions/`; data, media and member types under `schema/`. A reference to another
+  type is an import, so a wrong one is an error in the editor, and comments stay. The
+  CMS reads the file and never runs it. TOML files are still read. Nothing writes a
+  TypeScript definition yet: the back office and the `types` commands refuse to change
+  one. See `docs/schema-as-code.md`, "Definitions in TypeScript".
+
 ### Fixes
 
 - **A check looks for a page's member groups where the members are (494).** On a site

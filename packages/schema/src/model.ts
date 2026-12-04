@@ -188,7 +188,7 @@ export interface SchemaProblem {
   /** A dotted path into the file, e.g. `tab[1].property[0].type`. */
   path: string
   message: string
-  /** The line, when the file could not be read as TOML at all. */
+  /** The line: of a definition in TypeScript always, of a TOML file only when it could not be read. */
   line?: number
 }
 
@@ -211,7 +211,12 @@ export class SchemaError extends Error {
   constructor(readonly problems: SchemaProblem[]) {
     super(
       `${problems.length} schema problem${problems.length === 1 ? '' : 's'}:\n` +
-        problems.map((p) => `  ${p.file}: ${p.path ? `${p.path}: ` : ''}${p.message}`).join('\n'),
+        problems
+          .map(
+            (p) =>
+              `  ${p.file}${p.line ? `, line ${p.line}` : ''}: ${p.path ? `${p.path}: ` : ''}${p.message}`,
+          )
+          .join('\n'),
     )
   }
 }

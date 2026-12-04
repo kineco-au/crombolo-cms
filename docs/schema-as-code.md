@@ -166,6 +166,113 @@ Two consequences shape the format:
    the construct non-developers get wrong, so the vocabulary is designed to need
    at most two levels, and the canonical writer always lays them out the same way.
 
+## Definitions in TypeScript
+
+Story 496, the first of Epic T. A type may be written as a TypeScript file instead of a
+TOML one, and gives the same model: sync, validation, the hash, versions and keys do not
+know which it was. Both are read until story 509 removes the TOML. What is still to come
+is in the epic's stories (`497`–`509`); why is in
+[`proposals/types-and-templates.md`](proposals/types-and-templates.md).
+
+### Where a definition lives
+
+```
+components/pages/blog/blogPost.ts     a page type, in the folder "blog"
+components/blocks/heroBlock.ts        a block type (an element type)
+components/compositions/pageMeta.ts   a composition
+schema/data-types/pageBlocks.ts       a data type
+schema/media-types/diagram.ts         a media type
+schema/member-types/subscriber.ts     a member type
+```
+
+- **The folder says the kind.** `is-element` is not written: a file under
+  `components/blocks/` is an element type.
+- **The file is named for its alias,** and the exported name is the alias. There is no
+  `alias` line.
+- **Sub-folders under the three `components/` folders are the type's folder.** There is no
+  `folder` line for those; data, media and member types keep theirs.
+- **In those three folders a `.ts` file is a definition** and a `.tsx` file a template. A
+  `.ts` there that is not a definition is refused. Helpers go in `components/shared/`.
+- **An alias is one type's,** across all three folders and the TOML files.
+- **The components folder** is `components` beside `schema/`, or `CROMBOLO_COMPONENTS_DIR`.
+
+### The form
+
+```ts
+// components/pages/contentPage.ts
+import { pageType, seoFields, textstring } from '@crombolo/crombolo/schema'
+import { pageBlocks } from '../../schema/data-types/pageBlocks.ts'
+import { blogPost } from './blog/blogPost.ts'
+
+export const contentPage = pageType({
+  name: 'Content Page',
+  allowAtRoot: true,
+  compositions: [seoFields],
+  get allowChildren() {
+    return [contentPage, blogPost]
+  },
+  tabs: [
+    {
+      name: 'Content',
+      properties: {
+        // Shown as the page heading
+        title: { type: textstring, name: 'Title', mandatory: true },
+        blocks: { type: pageBlocks, name: 'Blocks' },
+      },
+    },
+  ],
+})
+```
+
+- **Imports, and one exported call.** The call is to `pageType`, `blockType`,
+  `composition`, `dataType`, `mediaType` or `memberType`, and must agree with the folder.
+- **Its argument is values written out:** strings, numbers, `true`, `false`, `null`,
+  lists, objects and imported names. No functions, calls, operators, spreads, computed
+  keys or `${}`.
+- **The vocabulary is the TOML's in camelCase:** `allow-at-root` is `allowAtRoot`.
+  `[[tab]]`, `[[group]]` and `[[data-type.block]]` are the lists `tabs`, `groups` and
+  `blocks`; `[content-type.cleanup]` and `[seo]` are the objects `cleanup` and `seo`.
+- **Properties are an object keyed by alias,** in the order written.
+- **A reference is an import:** a property's `type`, `compositions`, `collection`, a
+  block's `element` and `settings`, an area's `allow`. It is followed to its file and
+  held to the kind the place takes. What ships (the built-in data types, `seoFields`,
+  `cacheFields`, the menu and file types, `Image`, `File`, `Folder`) is imported from
+  `@crombolo/crombolo/schema`.
+- **`allowChildren` is a getter, always.** A type that allows itself, or two that allow
+  each other, cannot be written as a plain list: TypeScript refuses a definition that
+  names itself. The getter may only return a list. The compiler checks that each name
+  exists; that each is a page type is checked by `types check` and at boot.
+- **Each kind takes only its own keys.** `allowAtRoot` on a block type does not compile
+  and is refused by the check.
+- **Comments and layout are free.** They change neither the model nor the hash.
+
+### Read, never run
+
+The CMS reads a definition's text with a parser of its own
+(`packages/schema/src/definition-parse.ts`) that knows this form and nothing else. It
+never imports the file, so a type that arrives from elsewhere cannot run code by being
+read, and every type that loads can be shown and edited as a list. The functions in
+`@crombolo/crombolo/schema` exist for the compiler and the editor: they hand back what
+they are given.
+
+A file outside the form is refused by `crombolo types check --static` and at boot, with
+its file, its line and what may stand there:
+
+```
+components/pages/home.ts, line 5: not a definition: a call is not allowed: a value is a
+string, a number, true, false, null, a list, an object or an imported name
+```
+
+### Until the writer (story 497)
+
+Nothing writes a TypeScript definition yet, so:
+
+- the back office and `crombolo types update`, `rename`, `remove`, `property` and `tab`
+  refuse to change one, and name its file;
+- a key the sync assigns is not written into the file. Give a type a `key` by hand
+  where it must be the same on every site;
+- a workspace, a change and a bundle still carry types as TOML (story 505).
+
 ## Layout
 
 ```

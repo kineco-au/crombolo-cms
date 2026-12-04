@@ -21,11 +21,13 @@ import {
   exportSchemaSet,
   fileNameFor,
   hashSchemaSet,
+  isDefinitionFile,
   loadSchemaDirectory,
   nextSchemaVersion,
   type SchemaTypeKind,
   type SchemaUrls,
   TYPE_KIND_FILES,
+  typeFileKey,
   validateSchemaSet,
   writeContentType,
   writeDataType,
@@ -55,6 +57,8 @@ export interface SchemaFiles {
 export interface SchemaFileWriter {
   /** A read-only directory refuses the save before the database changes. */
   refuse(aggregate: { alias: string }): PortFailure | undefined
+  /** A data type written in TypeScript is not changed here until its file can be written (497). */
+  refuseDataType(alias: string): PortFailure | undefined
   /**
    * Moves the site's schema version on by what the change costs the content,
    * before the database is written and while the two can still be compared.
@@ -119,8 +123,24 @@ export function createSchemaFileWriter(
     await files.onChanged?.()
   }
 
+  /** Nothing writes a definition in TypeScript yet (story 497), so a save of one is refused. */
+  const inCode = (key: string): PortFailure | undefined => {
+    if (!managed()) return undefined
+    const file = loadSchemaDirectory(files.schemaDir, { formTypes: files.formTypes }).files.get(key)
+    if (!isDefinitionFile(file)) return undefined
+    return {
+      ok: false,
+      status: 409,
+      reason: `This is kept in ${relative(process.cwd(), file as string)} and can't be changed here yet. Edit that file instead.`,
+    }
+  }
+
   return {
+    refuseDataType: (alias) => inCode(`data-type:${alias}`),
+
     refuse(aggregate) {
+      const written = inCode(typeFileKey(kind, aggregate.alias))
+      if (written) return written
       if (!managed() || files.writable) return undefined
       const shown = relative(process.cwd(), fileFor(aggregate.alias))
       return {
@@ -229,7 +249,15 @@ export function createSchemaFileWriter(
         logger('schema').error('Not rewriting the schema files: {detail}', { detail })
         return
       }
-      writeSchemaFiles(files.schemaDir, set)
+      // What is written in TypeScript stays as it is: nothing writes those files yet (497).
+      const kept = (key: string) => !isDefinitionFile(loaded.files.get(key))
+      writeSchemaFiles(files.schemaDir, {
+        ...set,
+        contentTypes: set.contentTypes.filter((t) => kept(t.alias)),
+        mediaTypes: set.mediaTypes?.filter((t) => kept(typeFileKey('media', t.alias))),
+        memberTypes: set.memberTypes?.filter((t) => kept(typeFileKey('member', t.alias))),
+        dataTypes: set.dataTypes.filter((d) => kept(`data-type:${d.alias}`)),
+      })
       await settle()
     },
   }
@@ -272,6 +300,7 @@ export function createWorkspaceSchemaFileWriter(
   const exported = () => exportSchemaSet(db, '1.0.0', { workspace })
   return {
     refuse: (aggregate) => shared.refuse(aggregate),
+    refuseDataType: (alias) => shared.refuseDataType(alias),
     async bumpVersion(classification) {
       changeClass = classification
     },

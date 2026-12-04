@@ -3,6 +3,8 @@ export * from './builtin.ts'
 export * from './check.ts'
 export * from './compositions.ts'
 export * from './config-references.ts'
+export * from './definition.ts'
+export * from './definition-parse.ts'
 export * from './describe.ts'
 export * from './describe-changes.ts'
 export {

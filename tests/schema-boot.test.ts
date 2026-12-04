@@ -10,6 +10,10 @@ import { join } from 'node:path'
 import { ComponentRepository, ContentTypeRepository } from '@crombolo/data'
 import { parseContentType, typeKeyFor } from '@crombolo/schema'
 import { createServer, loadConfig, SchemaBootError } from '@crombolo/server'
+import {
+  createSchemaFileWriter,
+  schemaFiles,
+} from '../packages/server/src/adapters/schema-files.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 
@@ -283,6 +287,72 @@ describe(`schema at boot (${dialectUnderTest})`, () => {
     expect(failure).toBeInstanceOf(SchemaBootError)
     expect((failure as Error).message).toContain('content-types/article')
     expect((failure as Error).message).toContain('unknown data type "nope"')
+  })
+
+  test('a site whose types are TypeScript boots, and its files are left as they were written (496)', async () => {
+    const s = site('1.0.0')
+    mkdirSync(join(s.componentsDir, 'pages', 'news'), { recursive: true })
+    const file = join(s.componentsDir, 'pages', 'news', 'article.ts')
+    const text = `// An article, read and never run.
+import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const article = pageType({
+  name: 'Article',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [article]
+  },
+  properties: { title: { type: textstring, name: 'Title' } },
+})
+`
+    writeFileSync(file, text)
+    const h = await boot(s)
+    expect(h.server.schema.report?.action).toBe('applied')
+    const type = await new ContentTypeRepository(h.server.db).byAlias('article')
+    expect(type?.properties.map((p) => p.alias)).toEqual(['title'])
+    expect(type?.allowedAsRoot).toBe(true)
+    // No key is written into it: nothing writes a definition yet (497).
+    expect(readFileSync(file, 'utf8')).toBe(text)
+
+    const writer = createSchemaFileWriter(h.server.db, schemaFiles(h.server.config))
+    expect(writer.refuse({ alias: 'article' })).toMatchObject({
+      status: 409,
+      reason: expect.stringContaining('pages/news/article.ts'),
+    })
+    expect(writer.refuse({ alias: 'another' })).toBeUndefined()
+    await h.db.close()
+    open.pop()
+
+    const again = await boot(s, { keepDatabase: true })
+    expect(again.server.schema.report?.action).not.toBe('applied')
+    expect(readFileSync(file, 'utf8')).toBe(text)
+  })
+
+  test('a definition outside the form refuses to boot, with its file and its line (496)', async () => {
+    const s = site('1.0.0')
+    mkdirSync(join(s.componentsDir, 'pages'), { recursive: true })
+    writeFileSync(
+      join(s.componentsDir, 'pages', 'article.ts'),
+      "import { pageType } from '@crombolo/crombolo/schema'\n\nexport const article = pageType({\n  name: 'Article',\n  icon: pickIcon(),\n})\n",
+    )
+    let failure: unknown
+    try {
+      const server = await createServer(
+        loadConfig({
+          schemaDir: s.schemaDir,
+          componentsDir: s.componentsDir,
+          sqliteFile: s.sqliteFile,
+        }),
+      )
+      await server.close()
+    } catch (error) {
+      failure = error
+    }
+    expect(failure).toBeInstanceOf(SchemaBootError)
+    expect((failure as Error).message).toContain(
+      'components/pages/article.ts, line 5: not a definition',
+    )
+    expect((failure as Error).message).toContain('a call is not allowed')
   })
 
   test.skipIf(dialectUnderTest !== 'postgres')(

@@ -84,7 +84,10 @@ export async function checkSchemaDirectory(
     migrationsDir?: string
   } = {},
 ): Promise<CheckReport> {
-  const loaded = loadSchemaDirectory(config.schemaDir, { formTypes: formTypesFor(config) })
+  const loaded = loadSchemaDirectory(config.schemaDir, {
+    formTypes: formTypesFor(config),
+    componentsDir: config.componentsDir,
+  })
   return runCheck(
     db,
     loaded,
@@ -102,7 +105,7 @@ export class SchemaBootError extends Error {
   constructor(readonly report: SyncReport) {
     super(
       report.problems.length > 0
-        ? `schema/ has problems:\n${report.problems.map((p) => `  ${p.file}: ${p.path ? `${p.path}: ` : ''}${p.message}`).join('\n')}`
+        ? `schema/ has problems:\n${report.problems.map((p) => `  ${p.file}${p.line ? `, line ${p.line}` : ''}: ${p.path ? `${p.path}: ` : ''}${p.message}`).join('\n')}`
         : `schema sync refused: ${report.reason ?? 'unknown reason'}`,
     )
   }
@@ -160,7 +163,10 @@ export async function syncSchemaDirectory(
   // The files are read under the lock the backoffice's schema writes hold, so a
   // sync never applies a snapshot that a later backoffice change has overtaken.
   return db.locks.withLock(Locks.Schema, async () => {
-    const loaded = loadSchemaDirectory(config.schemaDir, { formTypes: formTypesFor(config) })
+    const loaded = loadSchemaDirectory(config.schemaDir, {
+      formTypes: formTypesFor(config),
+      componentsDir: config.componentsDir,
+    })
     // The types made from forms follow the forms whether or not the files changed.
     // Before the sync, not after: nothing may come between the sync recording a
     // new schema state and its caller moving the node to it, or the poller can
@@ -195,7 +201,10 @@ export async function bootSchema(db: Db, config: CromboloConfig): Promise<Schema
     await ensureFormLibraryTypes(db, [])
     return { nodeState, nodeId, report: undefined, compatibilityMode: false }
   }
-  const loaded = loadSchemaDirectory(config.schemaDir, { formTypes: formTypesFor(config) })
+  const loaded = loadSchemaDirectory(config.schemaDir, {
+    formTypes: formTypesFor(config),
+    componentsDir: config.componentsDir,
+  })
   const nodeState = { version: loaded.set.version, revision: config.schemaRevision }
   await touchServer(db, { nodeId, ...nodeState, role: config.role, cromboloVersion: VERSION })
   if (!config.syncSchemaAtBoot)

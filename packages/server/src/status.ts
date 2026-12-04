@@ -135,7 +135,10 @@ export function backofficeVersion(): string | undefined {
 
 export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
   const loaded = existsSync(config.schemaDir)
-    ? loadSchemaDirectory(config.schemaDir, { formTypes: formTypesFor(config) })
+    ? loadSchemaDirectory(config.schemaDir, {
+        formTypes: formTypesFor(config),
+        componentsDir: config.componentsDir,
+      })
     : undefined
   const status: SiteStatus = {
     site: {

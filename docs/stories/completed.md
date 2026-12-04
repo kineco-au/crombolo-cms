@@ -483,3 +483,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `472` | A change reverted where it was applied can be applied again | must | S | done | 439, 457 |
 | `473` | A merge names what Shared's definitions no longer fit | must | M | done | 439, 456, 457 |
 | `475` | The merge view names a page in languages | must | S | done | 470 |
+
+### Epic T — Types and templates
+
+| # | Story | Priority | Size | State | Depends on |
+|---|---|---|---|---|---|
+| `496` | A content type is a TypeScript file, read and never run | should | L | done | — |

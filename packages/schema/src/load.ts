@@ -7,8 +7,16 @@
 
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative, resolve, sep } from 'node:path'
 import type { FormTypes, SchemaWorkflow } from '@crombolo/core'
+import { SYSTEM_CONTENT_TYPES, SYSTEM_MEDIA_TYPES } from '@crombolo/data'
+import { BUILTIN_DATA_TYPES } from './builtin.ts'
+import {
+  type DefinedKind,
+  type DefinitionFile,
+  definitionModel,
+  readDefinition,
+} from './definition.ts'
 import type { SchemaForm } from './forms.ts'
 import type {
   SchemaContentType,
@@ -70,6 +78,83 @@ function tomlFilesDeep(dir: string): string[] {
 export interface LoadSchemaOptions {
   /** The field and workflow types forms may use: the built-ins, and the wired bundles'. */
   formTypes?: FormTypes
+  /** Where the site's components are; `components` beside the schema folder when not said. */
+  componentsDir?: string
+}
+
+/** The folders under `components/` whose `.ts` files are definitions, and what each holds. */
+export const COMPONENT_DEFINITION_DIRS: Record<string, DefinedKind> = {
+  pages: 'page',
+  blocks: 'block',
+  compositions: 'composition',
+}
+
+/** The folders under `schema/` that may hold definitions in TypeScript. */
+const SCHEMA_DEFINITION_DIRS: Record<string, DefinedKind> = {
+  'data-types': 'data',
+  'media-types': 'media',
+  'member-types': 'member',
+}
+
+/** True for a type's file written in TypeScript, which nothing writes yet (story 497). */
+export const isDefinitionFile = (file: string | undefined): boolean => !!file?.endsWith('.ts')
+
+/** What a definition imports from the package instead of a file: the types that ship. */
+export function builtInDefinitions(): Map<string, DefinedKind> {
+  const kinds = new Map<string, DefinedKind>()
+  for (const d of BUILTIN_DATA_TYPES) kinds.set(d.alias, 'data')
+  for (const t of SYSTEM_CONTENT_TYPES)
+    kinds.set(
+      t.alias,
+      t.isElement ? 'block' : t.tab && t.alias.endsWith('Fields') ? 'composition' : 'page',
+    )
+  for (const t of SYSTEM_MEDIA_TYPES) kinds.set(t.alias, 'media')
+  return kinds
+}
+
+interface FoundDefinition {
+  file: string
+  shown: string
+  kind: DefinedKind
+  folder?: string
+  hint?: string
+}
+
+function definitionFiles(dir: string, deep: boolean): { file: string; folder?: string }[] {
+  if (!existsSync(dir)) return []
+  const walk = (at: string, folder: string[]): { file: string; folder?: string }[] =>
+    readdirSync(at, { withFileTypes: true })
+      .filter((entry) => !entry.name.startsWith('.') && entry.name !== 'node_modules')
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .flatMap((entry) => {
+        const path = join(at, entry.name)
+        if (entry.isDirectory()) return deep ? walk(path, [...folder, entry.name]) : []
+        if (!entry.name.endsWith('.ts')) return []
+        return [{ file: path, ...(folder.length > 0 ? { folder: folder.join('/') } : {}) }]
+      })
+  return walk(dir, [])
+}
+
+/** Every definition file of a site, with the kind its folder holds. */
+function findDefinitions(schemaDir: string, componentsDir: string): FoundDefinition[] {
+  const found: FoundDefinition[] = []
+  for (const [dir, kind] of Object.entries(COMPONENT_DEFINITION_DIRS))
+    for (const { file, folder } of definitionFiles(join(componentsDir, dir), true))
+      found.push({
+        file,
+        shown: `components/${relative(componentsDir, file).split(sep).join('/')}`,
+        kind,
+        ...(folder ? { folder } : {}),
+        hint: `In components/${dir}/ a .ts file is a type's definition; a helper goes in components/shared/`,
+      })
+  for (const [dir, kind] of Object.entries(SCHEMA_DEFINITION_DIRS))
+    for (const { file } of definitionFiles(join(schemaDir, dir), false))
+      found.push({
+        file,
+        shown: `schema/${dir}/${file.slice(join(schemaDir, dir).length + 1)}`,
+        kind,
+      })
+  return found
 }
 
 export function loadSchemaDirectory(
@@ -85,8 +170,11 @@ export function loadSchemaDirectory(
   let urls: SchemaUrls | undefined
   let environments: string[] | undefined
 
+  const componentsDir = resolve(options.componentsDir ?? join(schemaDir, '..', 'components'))
+  const shownAs = new Map<string, string>()
   const rel = (file: string) =>
-    file.startsWith(schemaDir) ? `schema${file.slice(schemaDir.length)}` : file
+    shownAs.get(file) ??
+    (file.startsWith(schemaDir) ? `schema${file.slice(schemaDir.length)}` : file)
 
   const versionFile = join(schemaDir, 'schema.toml')
   if (existsSync(versionFile)) {
@@ -131,6 +219,52 @@ export function loadSchemaDirectory(
       dataTypes.push(parsed.value)
       files.set(`data-type:${parsed.value.alias}`, file)
     }
+  }
+  const definitions: DefinitionFile[] = []
+  const unread = new Set<string>()
+  for (const found of findDefinitions(schemaDir, componentsDir)) {
+    shownAs.set(found.file, found.shown)
+    const read = readDefinition(
+      found.file,
+      found.shown,
+      readFileSync(found.file, 'utf8'),
+      found.kind,
+      { folder: found.folder, hint: found.hint },
+    )
+    problems.push(...read.problems)
+    if (read.definition) definitions.push(read.definition)
+    else unread.add(found.file)
+  }
+  const index = {
+    byFile: new Map(definitions.map((d) => [d.file, d])),
+    unread,
+    builtIns: builtInDefinitions(),
+  }
+  for (const def of definitions) {
+    const key =
+      def.kind === 'data'
+        ? `data-type:${def.alias}`
+        : typeFileKey(
+            def.kind === 'media' || def.kind === 'member' ? def.kind : 'document',
+            def.alias,
+          )
+    const other = files.get(key)
+    if (other) {
+      problems.push({
+        file: def.shown,
+        path: '',
+        message: `"${def.alias}" is also the alias in ${rel(other)}: an alias is one type's, wherever its file is`,
+      })
+      continue
+    }
+    files.set(key, def.file)
+    const built = definitionModel(def, index)
+    problems.push(...built.problems)
+    if (!built.value) continue
+    if (def.kind === 'data') dataTypes.push(built.value as SchemaDataType)
+    else if (def.kind === 'media') mediaTypes.push(built.value as SchemaContentType)
+    else if (def.kind === 'member') memberTypes.push(built.value as SchemaContentType)
+    else contentTypes.push(built.value as SchemaContentType)
   }
   const forms: SchemaForm[] = []
   /** Two files in different folders can claim one alias, which only their paths can show. */

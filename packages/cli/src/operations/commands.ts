@@ -541,7 +541,11 @@ async function upgradeContext(config: CromboloConfig, set: Record<string, unknow
   const chains = chainsFor(config)
   const db = await connect({ file: config.sqliteFile })
   const node = { nodeId: config.nodeId, revision: config.schemaRevision }
-  const loaded = () => loadSchemaDirectory(config.schemaDir, { formTypes: formTypesFor(config) })
+  const loaded = () =>
+    loadSchemaDirectory(config.schemaDir, {
+      formTypes: formTypesFor(config),
+      componentsDir: config.componentsDir,
+    })
   const syncNode = () => ({ ...node, version: loaded().set.version })
   const checkOptions = async () => ({
     ...syncOptionsFor(config),

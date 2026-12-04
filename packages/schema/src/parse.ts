@@ -26,7 +26,7 @@ import { type ParseResult, Reader, type Toml, toml } from './reader.ts'
 
 export type { ParseResult }
 
-const PROPERTY_KEYS = [
+export const PROPERTY_KEYS = [
   'member-can-view',
   'member-can-edit',
   'sensitive',
@@ -49,9 +49,9 @@ const PROPERTY_KEYS = [
   'default',
   'since',
 ] as const
-const GROUP_KEYS = ['name', 'alias', 'property'] as const
-const TAB_KEYS = ['name', 'alias', 'property', 'group'] as const
-const TYPE_KEYS = [
+export const GROUP_KEYS = ['name', 'alias', 'property'] as const
+export const TAB_KEYS = ['name', 'alias', 'property', 'group'] as const
+export const TYPE_KEYS = [
   'key',
   'alias',
   'name',
@@ -74,12 +74,12 @@ const TYPE_KEYS = [
   'site-search',
   'site-settings',
 ] as const
-const CLEANUP_KEYS = [
+export const CLEANUP_KEYS = [
   'prevent',
   'keep-all-newer-than-days',
   'keep-latest-per-day-for-days',
 ] as const
-const DATA_TYPE_KEYS = [
+export const DATA_TYPE_KEYS = [
   'key',
   'alias',
   'name',
@@ -92,7 +92,7 @@ const DATA_TYPE_KEYS = [
   'since',
 ] as const
 
-const BLOCK_KEYS = [
+export const BLOCK_KEYS = [
   'element',
   'settings',
   'label',
@@ -109,7 +109,7 @@ const BLOCK_KEYS = [
   'area',
 ] as const
 
-const AREA_KEYS = [
+export const AREA_KEYS = [
   'alias',
   'column-span',
   'row-span',
@@ -253,11 +253,11 @@ function tab(r: Reader, t: Toml, path: string): SchemaTab {
 }
 
 /** Media types have no templates, no version cleanup policy, and are not pages to search. */
-const MEDIA_TYPE_KEYS = TYPE_KEYS.filter(
+export const MEDIA_TYPE_KEYS = TYPE_KEYS.filter(
   (k) => k !== 'components' && k !== 'default-component' && k !== 'cleanup' && k !== 'site-search',
 )
 /** Member types, besides, allow no children: members are not a tree. */
-const MEMBER_TYPE_KEYS = MEDIA_TYPE_KEYS.filter((k) => k !== 'allow-children')
+export const MEMBER_TYPE_KEYS = MEDIA_TYPE_KEYS.filter((k) => k !== 'allow-children')
 
 export function parseContentType(
   file: string,
@@ -267,6 +267,15 @@ export function parseContentType(
   const r = new Reader(file)
   const root = toml(source, r)
   if (!root) return { value: undefined, problems: r.problems }
+  return contentTypeFromTable(r, root, kind)
+}
+
+/** A content type from the tables of its file, however the file was written. */
+export function contentTypeFromTable(
+  r: Reader,
+  root: Toml,
+  kind: SchemaTypeKind = 'document',
+): ParseResult<SchemaContentType> {
   const header = TYPE_KIND_FILES[kind].header
   r.unknown(root, [header, 'tab', 'group', 'property', ...(kind === 'document' ? ['seo'] : [])], '')
   const t = r.table(root[header], header)
@@ -360,6 +369,11 @@ export function parseDataType(file: string, source: string): ParseResult<SchemaD
   const r = new Reader(file)
   const root = toml(source, r)
   if (!root) return { value: undefined, problems: r.problems }
+  return dataTypeFromTable(r, root)
+}
+
+/** A data type from the tables of its file, however the file was written. */
+export function dataTypeFromTable(r: Reader, root: Toml): ParseResult<SchemaDataType> {
   r.unknown(root, ['data-type'], '')
   const t = r.table(root['data-type'], 'data-type')
   if (!t) {

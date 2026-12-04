@@ -38,7 +38,7 @@ it.
 - **A file is named for its alias,** and the exported name is the alias. An alias is
   unique across all three kinds, wherever the file sits.
 - **A reference is an import:** data type, composition, allowed child, block element,
-  checked by kind.
+  checked by kind. Allowed children are written as a getter (decided when built, below).
 - **Read, never run.** The CMS reads the file's syntax and never imports it, so a type
   arriving from elsewhere stays data.
 - **Outside the form is refused,** naming the file, the line and what is allowed, by
@@ -118,16 +118,76 @@ it.
 
 ## Acceptance criteria
 
-- [ ] A site whose types are TypeScript files in the new folders boots, and its schema
+- [x] A site whose types are TypeScript files in the new folders boots, and its schema
       hash equals that of the same types in TOML.
-- [ ] A file outside the form is refused at boot and by `types check --static`, with its
+- [x] A file outside the form is refused at boot and by `types check --static`, with its
       file, its line and what is allowed.
-- [ ] `pageType` under `components/blocks/` is refused, named.
-- [ ] A helper `.ts` file under `components/pages/` is refused, named; the same file under
+- [x] `pageType` under `components/blocks/` is refused, named.
+- [x] A helper `.ts` file under `components/pages/` is refused, named; the same file under
       `components/shared/` is not read as a definition.
-- [ ] Two types with one alias in different folders are refused together.
-- [ ] `allowAtRoot` on a block type, and a page type in `compositions`, do not compile.
-- [ ] A composition's properties are typed on a type that takes it.
-- [ ] A type file that would run code when imported is read without running it.
-- [ ] A comment or a reordering in a file leaves the hash as it was.
-- [ ] `docs/schema-as-code.md` describes the format.
+- [x] Two types with one alias in different folders are refused together.
+- [x] `allowAtRoot` on a block type, and a page type in `compositions`, do not compile.
+- [x] A composition's properties are typed on a type that takes it.
+- [x] A type file that would run code when imported is read without running it.
+- [x] A comment or a reordering in a file leaves the hash as it was.
+- [x] `docs/schema-as-code.md` describes the format.
+
+## Decided when built (2026-12-04)
+
+- **`allowChildren` is a getter, always:** `get allowChildren() { return [contentPage] }`.
+  A page type that allows itself, or two that allow each other, do not compile as a plain
+  list: TypeScript refuses a definition that names itself in its own call, and nearly every
+  site has a `contentPage` that allows `contentPage`. A getter, with the helper typed
+  loosely in that one place, compiles, as zod 4 does for a schema that holds itself. The
+  compiler still refuses a name that does not exist; that each is a page type is the
+  check's. Not chosen: names as strings, one file for the site's tree, and returning zod
+  objects, which have the same limit and would need the file run.
+
+## What was built (2026-12-04)
+
+- **The parser** (`packages/schema/src/definition-parse.ts`): imports and one exported
+  call, values with their places, comments on the entry or item they sit on. Anything
+  else stops it with the line, the column and what may stand there.
+- **Definition to model** (`definition.ts`): the file's object becomes the tables the TOML
+  gives, and the TOML's own builder makes the model from them (`contentTypeFromTable`,
+  `dataTypeFromTable` in `parse.ts`), so the two cannot drift. A reference is followed to
+  its file and held to its kind. A problem the builder finds is said at the file's line,
+  under the name the file uses (`tabs[0].properties.title.name`).
+- **The loader** reads both: `components/pages/`, `blocks/`, `compositions/` at any depth,
+  and `schema/data-types/`, `media-types/`, `member-types/`. The helper agrees with the
+  folder, the file is named for its export, an alias is one type's across both formats.
+- **The helpers** are `@crombolo/crombolo/schema` (`packages/crombolo/src/schema.ts`), with
+  what ships by alias: the built-in data types, `seoFields`, `cacheFields`, the menu and
+  file types, and the system media types.
+- **A line number** in a boot error and in `SchemaError`, where a problem has one.
+- **Tests:** `tests/definitions.test.ts` (the two formats give one model and one hash;
+  comments and order; never run; the refusals), `tests/definitions-types.test.ts` (what
+  does not compile; a type that allows itself), and a boot and a command-line test.
+- **Docs:** `docs/schema-as-code.md`, "Definitions in TypeScript"; `docs/api.md`.
+
+## Not as planned
+
+- **Nothing writes over a definition until 497.** The back office and the `types` commands
+  refuse to change one and name its file, a rewrite of every file leaves them out, and a
+  key the sync assigns is not written into one. Without this a save wrote TOML over the
+  `.ts` file, or a second file of the same alias.
+- **`template: false` is gone,** as decided when planned; nothing was built for it.
+- **A TypeScript page type has no template until 498:** `components` is not a key here.
+- **The components folder** is passed to the loader by boot, status and the `types`
+  commands. The other callers take `components` beside `schema/`, which is wrong only
+  for a site with `CROMBOLO_COMPONENTS_DIR` set elsewhere. For 505.
+- **A data type deleted in the back office** comes back at the next boot while its `.ts`
+  file is there: the delete has no way to refuse. For 497.
+- **Postgres was not run:** nothing in the data layer changed.
+
+## Confirmed when built
+
+- **A property's alias that is a whole number** is no trouble for the reader, which keeps
+  the order written; the model's own rule on aliases still applies.
+- **The helpers' types carry a composition's properties through**
+  (`tests/definitions-types.test.ts`).
+- **`generate` and `content-types.d.ts`** work from the model, so a TypeScript type is in
+  them as a TOML one is.
+- **For 499:** a block type and a block list's data type may name each other today only
+  because `dataType` gives a fixed type. Typing a data type by its value may bring the
+  circle back there.

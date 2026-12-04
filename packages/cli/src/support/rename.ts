@@ -26,7 +26,13 @@ import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { type Rename, type SiteReference, siteReferences } from './rename-references.ts'
 import type { Io } from './site.ts'
-import { commitFileEdits, type EditFlags, type EditOutcome, type FileEdit } from './type-edit.ts'
+import {
+  commitFileEdits,
+  type EditFlags,
+  type EditOutcome,
+  type FileEdit,
+  refuseDefinition,
+} from './type-edit.ts'
 import { loadTypes, needSchemaDir, refuseProblems } from './types.ts'
 import { fileWebhooks } from './webhooks.ts'
 
@@ -168,6 +174,8 @@ export async function commitRename(
     ...changedDefinitions(config, loaded.files, loaded.set, result.set),
     ...elsewhere.flatMap((r) => ('file' in r.rewrite && r.rewrite.file ? [r.rewrite] : [])),
   ]
+  for (const [alias, file] of loaded.files)
+    if (edits.some((e) => e.file === file)) refuseDefinition(alias.replace(/^.*:/, ''), file)
   const lines = [
     change,
     ...elsewhere.map((r) => `  also in ${said(r)}`),

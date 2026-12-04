@@ -254,7 +254,8 @@ interface TypeBase<Tabs> {
 interface PageOptions {
   variesByCulture?: boolean
   allowAtRoot?: boolean
-  allowChildren?: readonly PageType[]
+  /** A getter, always (496): `get allowChildren() { return [contentPage] }`. */
+  allowChildren?: any
   siteSettings?: boolean
 }
 
@@ -278,7 +279,9 @@ export declare function composition<const Tabs>(def: TypeBase<Tabs>): Compositio
 - **Each helper refuses what does not apply.** `allowAtRoot` on a block does not
   compile.
 - **A reference is checked by kind.** `compositions` takes compositions, a block list's
-  elements take block types, a page's `allowChildren` page types.
+  elements take block types. A page's `allowChildren` is a getter, always (decided
+  2026-12-04, story 496): a type that allows itself does not compile as a plain list.
+  The compiler holds each name to existing, and the check to being a page type.
 - **The helper and the folder agree,** or the check refuses the file: `pageType` under
   `components/blocks/` is a mistake, named.
 

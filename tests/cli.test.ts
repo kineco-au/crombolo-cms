@@ -506,6 +506,37 @@ describe('writing schema from the command line (story 161)', () => {
   }, 120_000)
 })
 
+describe('a type written in TypeScript (story 496)', () => {
+  test('is checked with its file and line, and is not written over by a command', () => {
+    mkdirSync(join(dir, 'schema'), { recursive: true })
+    mkdirSync(join(dir, 'components', 'pages'), { recursive: true })
+    writeFileSync(join(dir, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+    const file = join(dir, 'components', 'pages', 'landing.ts')
+    const text =
+      "import { pageType } from '@crombolo/crombolo/schema'\n\nexport const landing = pageType({\n  name: 'Landing',\n})\n"
+    writeFileSync(file, text)
+    // The suite keeps its components elsewhere; this site's are beside its schema.
+    const env = {
+      CROMBOLO_DB: 'sqlite',
+      CROMBOLO_SQLITE_FILE: join(dir, 'site.db'),
+      CROMBOLO_COMPONENTS_DIR: 'components',
+    }
+    const cli = (...args: string[]) => run([...args, '-o', 'json'], undefined, env)
+
+    expect(cli('types', 'check', '--static').code).toBe(0)
+    const refused = cli('types', 'update', 'landing', '--name', 'Landing page')
+    expect(refused.envelope()).toMatchObject({ kind: 'refused' })
+    expect(refused.err).toContain('written in TypeScript')
+    expect(readFileSync(file, 'utf8')).toBe(text)
+
+    writeFileSync(file, text.replace("'Landing',", "'Landing' + 1,"))
+    const broken = cli('types', 'check', '--static')
+    expect(broken.code).not.toBe(0)
+    expect(`${broken.out}${broken.err}`).toContain('components/pages/landing.ts')
+    expect(`${broken.out}${broken.err}`).toContain('`+` is not allowed')
+  }, 60_000)
+})
+
 describe('block components (story 184)', () => {
   test('components new --block writes a typed block component for an element type only', () => {
     mkdirSync(join(dir, 'schema', 'content-types'), { recursive: true })

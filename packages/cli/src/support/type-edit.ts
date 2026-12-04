@@ -17,6 +17,7 @@ import {
   type DescribedKind,
   type EditResult,
   fileNameFor,
+  isDefinitionFile,
   type SchemaContentType,
   type SchemaDataType,
   type SchemaTypeKind,
@@ -59,6 +60,16 @@ export interface FoundType {
   file: string
 }
 
+/** A definition written in TypeScript is edited by hand until a command can write one (story 497). */
+export function refuseDefinition(alias: string, file: string | undefined): void {
+  if (!isDefinitionFile(file)) return
+  throw new CliError(
+    'refused',
+    `Nothing was changed: "${alias}" is written in TypeScript, which this command cannot change yet.`,
+    { hint: `Edit ${relative(process.cwd(), file as string)}.` },
+  )
+}
+
 /** The type an alias names, among content, element, media and member types; never a guess. */
 export async function findType(alias: string, kind?: string): Promise<FoundType> {
   const config = await siteConfig()
@@ -90,14 +101,14 @@ export async function findType(alias: string, kind?: string): Promise<FoundType>
       hint: '`crombolo types list` lists them.',
     })
   const { described, schemaKind, type } = match
+  const file = loaded.files.get(typeFileKey(schemaKind, type.alias))
+  refuseDefinition(type.alias, file)
   return {
     config,
     kind: schemaKind,
     described,
     type,
-    file:
-      loaded.files.get(typeFileKey(schemaKind, type.alias)) ??
-      join(config.schemaDir, TYPE_KIND_FILES[schemaKind].dir, fileNameFor(type.alias)),
+    file: file ?? join(config.schemaDir, TYPE_KIND_FILES[schemaKind].dir, fileNameFor(type.alias)),
   }
 }
 
@@ -326,12 +337,12 @@ export async function findDataType(alias: string): Promise<FoundDataType> {
       hint: '`crombolo types list --kind data` lists them.',
     })
   }
+  const file = loaded.files.get(`data-type:${dataType.alias}`)
+  refuseDefinition(dataType.alias, file)
   return {
     config,
     dataType,
-    file:
-      loaded.files.get(`data-type:${dataType.alias}`) ??
-      join(config.schemaDir, 'data-types', fileNameFor(dataType.alias)),
+    file: file ?? join(config.schemaDir, 'data-types', fileNameFor(dataType.alias)),
   }
 }
 
