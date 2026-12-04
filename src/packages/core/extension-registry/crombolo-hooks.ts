@@ -64,18 +64,10 @@ export interface UmbCromboloHooks {
 	/** A dictionary item's words, for a label's `{#name}` that names no term of the back office's own. */
 	dictionaryWord?(name: string): Promise<string | undefined>;
 	/**
-	 * A page's template, picked in place of Umbraco's picker: the template chosen,
-	 * and the content type's allowed templates after any were allowed there; undefined when cancelled.
+	 * A page's template is its type's: where "Edit template" opens it, for those who may
+	 * change it, or undefined. Set, the page's Info offers nothing to choose or remove.
 	 */
-	pickTemplate?(
-		host: HTMLElement,
-		args: {
-			documentTypeUnique: string;
-			documentTypeName: string;
-			allowedTemplateIds: Array<string>;
-			selected: string | undefined;
-		},
-	): Promise<{ unique: string; allowedTemplateIds: Array<string> } | undefined>;
+	typeTemplateHref?(documentTypeUnique: string): Promise<string | undefined>;
 }
 
 export const umbCromboloHooks: UmbCromboloHooks = {};
