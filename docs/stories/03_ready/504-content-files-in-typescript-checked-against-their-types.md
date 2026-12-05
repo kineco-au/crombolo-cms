@@ -15,8 +15,8 @@ scope has to shrink, this is the story to leave out: the proposal says so.
 
 ## What to build
 
-- **Pages, Library items, media sidecars and the dictionary** in the restricted form,
-  each typed by its content type:
+- **Pages, Library items, media sidecars, a Library folder's `.folder.toml` and the
+  dictionary** in the restricted form, each typed by its content type:
 
   ```ts
   import { page } from '@crombolo/crombolo/content'

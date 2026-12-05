@@ -15,9 +15,20 @@ branch reads both formats so its own sites keep working; no release is cut from 
 
 ## What to build
 
-- **The TOML readers and writers go,** with every mention in code, tests and docs.
-  `bunfig.toml`, Bun's own file, is the exception, and the TOML reader inside
-  `crombolo upgrade definitions`.
+- **Nothing in the CMS mentions TOML** (confirmed 2026-12-05): no reader, writer,
+  dependency, file name, comment, message, test or doc says it, in the packages, the
+  back office, `tests/`, `scripts/` or the docs at the root of `docs/`. Two exceptions
+  only: `bunfig.toml`, Bun's own file, and the TOML reader inside
+  `crombolo upgrade definitions` (507), the one way a site converts before it upgrades
+  (kept there rather than in a package of its own, decided 2026-12-05). The records of
+  what was, the release notes, `docs/stories/`, `docs/proposals/` and `docs/scans/`,
+  are left as written.
+- **Found 2026-12-05, beyond the readers:** the TOML library in `packages/cli` and
+  `packages/schema`'s dependencies (the converter's only); `remotes.toml`, which the
+  command line still warns of and `crombolo profile import` copies; the site files'
+  `.toml` extension (`site-files.ts`) and the schema upload's `.zip,.toml`; Source's
+  `toml` language (`type-tabs.js`); `ship.toml` in `crombolo audit stream`'s example;
+  and about twenty files whose comments name a `.toml` file.
 - **A site, bundle or change still holding TOML is refused,** naming the files and the
   last release that converts them.
 - **A check keeps TOML out** of the repository.
@@ -36,11 +47,12 @@ branch reads both formats so its own sites keep working; no release is cut from 
 
 ## Acceptance criteria
 
-- [ ] No TOML file is read by the server, and a test fails if one is added to the
-      repository outside the two exceptions.
+- [ ] No TOML file is read by the server.
+- [ ] A test fails on any mention of TOML, case ignored, in the packages, `tests/`,
+      `scripts/` or the docs at the root of `docs/`, or on a `.toml` file in the
+      repository, outside the two exceptions and the records of what was.
 - [ ] A site holding TOML is refused at boot with the files and the release that converts
       them.
 - [ ] The migration runs on SQLite and Postgres, and every test rewind undoes it.
 - [ ] The full suite, the integration suite and the browser suite pass on the branch.
-- [ ] No doc at the root of `docs/` describes TOML as the format.
 - [ ] The release notes list the migration and the upgrade steps.
