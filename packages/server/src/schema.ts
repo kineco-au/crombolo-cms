@@ -37,6 +37,7 @@ import {
   type ChangeClass,
   type CheckReport,
   hashSchemaSet,
+  type LoadedSchema,
   loadSchemaDirectory,
   loadValueMigrations,
   runCheck,
@@ -82,12 +83,16 @@ export async function checkSchemaDirectory(
     set?: Record<string, unknown>
     /** Where the value migrations are loaded from: the schema's own, unless a check says otherwise. */
     migrationsDir?: string
+    /** The definitions to check, where they are not the site's own folders (story 505). */
+    loaded?: LoadedSchema
   } = {},
 ): Promise<CheckReport> {
-  const loaded = loadSchemaDirectory(config.schemaDir, {
-    formTypes: formTypesFor(config),
-    componentsDir: config.componentsDir,
-  })
+  const loaded =
+    options.loaded ??
+    loadSchemaDirectory(config.schemaDir, {
+      formTypes: formTypesFor(config),
+      componentsDir: config.componentsDir,
+    })
   return runCheck(
     db,
     loaded,

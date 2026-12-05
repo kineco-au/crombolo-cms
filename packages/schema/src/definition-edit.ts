@@ -5,7 +5,8 @@
  * it should now be.
  */
 import { existsSync } from 'node:fs'
-import { relative, sep } from 'node:path'
+import { join, relative, sep } from 'node:path'
+import { followingContent } from './content-write.ts'
 import type { DefinedKind } from './definition.ts'
 import { DEFINITION_EXTENSION } from './definition-parse.ts'
 import {
@@ -134,6 +135,15 @@ export function definitionEdits(
     assertReadable(other.file, other.shown, followed, other.kind)
     edits.push({ file: other.file, next: followed })
   }
+  // A content file in TypeScript imports the type it is written against (story 504).
+  if (placed || def.kind === 'media')
+    edits.push(
+      ...followingContent(
+        join(dirs.schemaDir, '..', 'content'),
+        { file, alias: def.alias },
+        { file: target, alias: change.model.alias },
+      ),
+    )
   // A webhook in TypeScript imports the types it names (story 502).
   if (placed)
     edits.push(

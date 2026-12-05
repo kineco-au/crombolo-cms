@@ -9,7 +9,7 @@
  * source first, takes its change as bytes, and then the target.
  */
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SYSTEM_MEDIA_TYPE_KEYS, typeTemplateKey } from '@crombolo/core'
 import { ContentTypeRepository, DataTypeRepository, NodeRepository } from '@crombolo/data'
@@ -91,6 +91,16 @@ contentElementTypeKey = "${TAG}"
 
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
 const HOME = '6b2f1f0e-3c1d-4a8e-9f00-000000000383'
+
+const POST_TS = `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+// Kept by every save.
+export const post = pageType({
+  name: 'Post',
+  allowAtRoot: true,
+  properties: { heading: { type: textstring, name: 'Heading' } },
+})
+`
 
 interface Bytes {
   bytes: Uint8Array
@@ -339,6 +349,7 @@ async function site(
     ).content
   await page('Home', { title: 'Welcome', intro: 'Hello' }, { key: HOME })
   return {
+    root,
     styles,
     stylesheet,
     image,
@@ -1018,6 +1029,43 @@ describe(`a change moved between sites (${dialectUnderTest})`, () => {
     )
   }, 20_000)
 
+  test('story 505: a type in TypeScript changed in a workspace travels with its change, as code', async () => {
+    const files = {
+      'components/pages/post.type.ts': POST_TS,
+      'components/pages/post.tsx': 'export default () => <article />\n',
+    }
+    const source = await site({ files })
+    const workspace = await source.opened('Rename')
+    const id = (await new ContentTypeRepository(source.h.server.db).byAlias('post'))?.key as string
+    const model = (await (await source.send('GET', `${V1}/document-type/${id}`)).json()) as object
+    const saved = await source.send(
+      'PUT',
+      `${V1}/document-type/${id}`,
+      { ...model, name: 'Article' },
+      { 'crombolo-workspace': workspace.key },
+    )
+    expect(saved.status, await saved.clone().text()).toBe(200)
+    await source.merge(workspace.key)
+    const made = await newest(source)
+    await source.close()
+    const file = carried(made.bundle).files?.find((f) => f.path === 'components/pages/post.type.ts')
+    expect(file?.after).toBe(POST_TS.replace("name: 'Post'", "name: 'Article'"))
+
+    const target = await site({ files })
+    const refused = await target.put(made.bundle)
+    expect(refused.status).toBe(403)
+    expect(await refused.text()).toContain('components/pages/post.type.ts')
+    await giveAdminsInstallCode(target.h)
+    const applied = await target.put(made.bundle)
+    expect(applied.status, await applied.clone().text()).toBe(200)
+    expect(readFileSync(join(target.root, 'components/pages/post.type.ts'), 'utf8')).toContain(
+      "// Kept by every save.\nexport const post = pageType({\n  name: 'Article',",
+    )
+    expect((await new ContentTypeRepository(target.h.server.db).byAlias('post'))?.name).toBe(
+      'Article',
+    )
+  }, 60_000)
+
   test('applying needs Apply changes; discovery says changes', async () => {
     const target = await site()
     const discovery = (await (
@@ -1424,6 +1472,7 @@ function carried(bundle: Bytes) {
     key: string
     kind: string
     includes?: string[]
+    files?: Array<{ path: string; after: string | null }>
   }
 }
 

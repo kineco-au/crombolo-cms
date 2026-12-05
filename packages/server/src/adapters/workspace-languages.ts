@@ -1,15 +1,43 @@
 /**
- * The languages a workspace holds (story 392): its copy of `schema/languages.toml`,
- * read and written as the localization port in that workspace. The merge brings the
- * file into Shared with the other definitions. docs/workspaces.md.
+ * The languages a workspace holds (story 392): its copy of `schema/languages.toml`, or
+ * of `schema/languages.ts` where the site keeps them in TypeScript (story 505), read and
+ * written as the localization port in that workspace. The merge brings the file into
+ * Shared with the other definitions. docs/workspaces.md.
  */
 import type { LanguageInput, LocalizationPort } from '@crombolo/api-management/domain'
 import { type Db, WorkspaceFileRepository } from '@crombolo/data'
-import { parseLanguages, type SchemaLanguage, writeLanguages } from '@crombolo/schema'
+import { parseLanguages, type SchemaLanguage, setupText, writeLanguages } from '@crombolo/schema'
+import { withDefinitionTree } from '../definition-tree.ts'
 import { WORKSPACE_SCHEMA_PREFIX } from './schema-files.ts'
 
-/** Where a workspace keeps its languages among its files. */
+/** Where a workspace keeps its languages among its files, in TOML. */
 export const WORKSPACE_LANGUAGES = `${WORKSPACE_SCHEMA_PREFIX}languages.toml`
+/** And in TypeScript. */
+const WORKSPACE_LANGUAGES_TS = `${WORKSPACE_SCHEMA_PREFIX}languages.ts`
+
+/** Where a languages file in TypeScript is read and written: it imports nothing of the site's. */
+const PLACE = { siteDir: '/site', schemaDir: '/site/schema', componentsDir: '/site/components' }
+
+/** A languages file's languages, in either form; undefined where it does not read. */
+function languagesIn(key: string, text: string): SchemaLanguage[] | undefined {
+  if (key === WORKSPACE_LANGUAGES) return parseLanguages('languages.toml', text).value
+  return withDefinitionTree(new Map([[key, text]]), PLACE, {}, (tree) =>
+    tree.loaded.problems.length > 0 ? undefined : tree.loaded.set.languages,
+  )
+}
+
+/** The workspace's languages file, the TypeScript one where it holds that. */
+async function languagesFileOf(
+  store: WorkspaceFileRepository,
+  workspaceId: number,
+): Promise<{ key: string; text: string } | undefined> {
+  const files = await store.files(workspaceId, `${WORKSPACE_SCHEMA_PREFIX}languages.`)
+  for (const key of [WORKSPACE_LANGUAGES_TS, WORKSPACE_LANGUAGES]) {
+    const text = files.get(key)
+    if (text !== undefined) return { key, text }
+  }
+  return undefined
+}
 
 const toInput = (l: SchemaLanguage): LanguageInput => ({
   isoCode: l.iso,
@@ -38,21 +66,31 @@ export function workspaceLocalizationPort(
   db: Db,
   shared: LocalizationPort,
   workspaceId: number,
-  /** Why the languages cannot be changed here: Shared's are in TypeScript until story 505. */
+  /** Why the languages cannot be changed here, where something says so. */
   readOnly: () => string | undefined = () => undefined,
 ): LocalizationPort {
   const store = new WorkspaceFileRepository(db)
-  const own = async () =>
-    (await store.files(workspaceId, WORKSPACE_LANGUAGES)).get(WORKSPACE_LANGUAGES)
   const load = async (): Promise<LanguageInput[]> => {
-    const text = await own()
-    const parsed = text === undefined ? undefined : parseLanguages('languages.toml', text).value
+    const own = await languagesFileOf(store, workspaceId)
+    const parsed = own === undefined ? undefined : languagesIn(own.key, own.text)
     return parsed ? parsed.map(toInput) : shared.allLanguages()
   }
   const save = async (languages: LanguageInput[]) => {
-    const text = writeLanguages(languages.map(toSchema))
+    const own = await languagesFileOf(store, workspaceId)
+    const schema = languages.map(toSchema)
+    if (own?.key === WORKSPACE_LANGUAGES_TS) {
+      const text = setupText(
+        `${PLACE.schemaDir}/languages.ts`,
+        own.text,
+        { kind: 'languages', languages: schema },
+        { schemaDir: PLACE.schemaDir },
+      )
+      await store.write(workspaceId, own.key, text)
+      return
+    }
+    const text = writeLanguages(schema)
     // The workspace took every file Shared had as it opened: without one, Shared had none.
-    if ((await own()) !== undefined) await store.write(workspaceId, WORKSPACE_LANGUAGES, text)
+    if (own !== undefined) await store.write(workspaceId, WORKSPACE_LANGUAGES, text)
     else await store.rebase(workspaceId, WORKSPACE_LANGUAGES, null, text)
   }
   return {
@@ -93,8 +131,6 @@ export async function workspaceLanguages(
   db: Db,
   workspaceId: number,
 ): Promise<LanguageInput[] | undefined> {
-  const text = (await new WorkspaceFileRepository(db).files(workspaceId, WORKSPACE_LANGUAGES)).get(
-    WORKSPACE_LANGUAGES,
-  )
-  return text === undefined ? undefined : parseLanguages('languages.toml', text).value?.map(toInput)
+  const own = await languagesFileOf(new WorkspaceFileRepository(db), workspaceId)
+  return own === undefined ? undefined : languagesIn(own.key, own.text)?.map(toInput)
 }

@@ -33,7 +33,7 @@ export interface TypeFilesOptions {
   templates: TypeTemplateFiles
   /** Who may change what, worked out by the route from the site and the person. */
   may: { template: boolean; type: boolean; source: boolean }
-  /** A type defined in TypeScript is read-only in a workspace until 505, and so is every file's source. */
+  /** In a workspace a file's source is read-only; its type is changed in Design (story 505). */
   inWorkspace: boolean
   /** Applies the files to the database; a refusal is answered with what stopped it. */
   apply: () => Promise<{ applied: boolean; reason?: string; problems: SchemaProblem[] }>
@@ -259,7 +259,7 @@ export async function readTypeFiles(
     ...(kind === 'pages' ? { pages: await recentPages(options.db, key) } : {}),
     editable: {
       template: options.may.template && kind !== 'compositions',
-      type: options.may.type && !(options.inWorkspace && isDefinitionFile(file)),
+      type: options.may.type,
       source: options.may.source && !options.inWorkspace && Boolean(file),
     },
   }

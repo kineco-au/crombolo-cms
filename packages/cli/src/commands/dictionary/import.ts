@@ -3,7 +3,7 @@ import {
   applyDictionaryEntries,
   bootstrapDatabase,
   importDictionaryUdt,
-  readDictionaryToml,
+  readDictionaryFile,
   writingDictionary,
 } from '@crombolo/server'
 import { Args } from '@oclif/core'
@@ -12,15 +12,15 @@ import { dryRun } from '../../support/flags.ts'
 import { siteConfig } from '../../support/site.ts'
 
 export default class DictionaryImport extends BaseCommand {
-  static override summary = 'apply a .udt or .toml file: items upsert, and none is deleted'
+  static override summary = 'apply a .udt, .ts or .toml file: items upsert, and none is deleted'
   static override description = [
-    'A .toml file is written by hand: a table for each item, a string for each translation, a table inside it for each child. Its items are matched by name, and one the file places under another parent moves.',
+    'A .ts or .toml file is written by hand: an object or table for each item, a string for each translation, an object or table inside it for each child. Its items are matched by name, and one the file places under another parent moves. A .ts file is read, never run.',
     "A .udt file is Umbraco's, and its items are matched by key.",
     'A translation for a language this site has not got is skipped, and said so. A language the file does not name is kept.',
   ].join('\n\n')
   static override examples = ['<%= config.bin %> dictionary import dictionary.toml --dry-run']
   static override args = {
-    file: Args.string({ required: true, description: 'the .udt or .toml file' }),
+    file: Args.string({ required: true, description: 'the .udt, .ts or .toml file' }),
   }
   static override flags = { 'dry-run': dryRun }
   static override audit = {
@@ -52,7 +52,7 @@ export default class DictionaryImport extends BaseCommand {
         name: 'moved',
         type: 'array',
         items: { type: 'string' },
-        description: 'from a .toml file: the items placed under another parent',
+        description: 'from a .ts or .toml file: the items placed under another parent',
       },
       { name: 'changed', type: 'boolean' },
     ],
@@ -69,7 +69,8 @@ export default class DictionaryImport extends BaseCommand {
     const text = await Bun.file(args.file).text()
     const { db } = await bootstrapDatabase(config)
     try {
-      if (!args.file.toLowerCase().endsWith('.toml')) {
+      const lower = args.file.toLowerCase()
+      if (!lower.endsWith('.toml') && !lower.endsWith('.ts')) {
         const outcome = await writingDictionary(
           db,
           { dryRun: dry, by },
@@ -88,7 +89,7 @@ export default class DictionaryImport extends BaseCommand {
           changed: !dry && outcome.imported > 0,
         }
       }
-      const { entries, problems } = readDictionaryToml(text)
+      const { entries, problems } = readDictionaryFile(args.file, text)
       if (problems.length > 0)
         this.fail(
           'refused',

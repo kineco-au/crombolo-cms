@@ -29,6 +29,11 @@ branch reads both formats so its own sites keep working; no release is cut from 
   `.toml` extension (`site-files.ts`) and the schema upload's `.zip,.toml`; Source's
   `toml` language (`type-tabs.js`); `ship.toml` in `crombolo audit stream`'s example;
   and about twenty files whose comments name a `.toml` file.
+- **The public package's TOML writers go** (decided planning 508, 2026-12-05):
+  `writeContentType`, `writeDataType`, `writeMediaType`, `writeMemberType`,
+  `writeLanguages`, `writeSchemaVersion`, `fileNameFor` and `writeDomainsFile` leave
+  `@crombolo/crombolo/transfer`, an exception to the deprecation promise recorded in
+  `docs/api.md`; `siteFiles` replaces them.
 - **A site, bundle or change still holding TOML is refused,** naming the files and the
   last release that converts them.
 - **A check keeps TOML out** of the repository.

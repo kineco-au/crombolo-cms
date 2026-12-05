@@ -8,7 +8,12 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { allProperties, type SchemaSet, type SchemaTypeKind } from '@crombolo/schema'
+import {
+  allProperties,
+  renamedContentProperty,
+  type SchemaSet,
+  type SchemaTypeKind,
+} from '@crombolo/schema'
 import type { CromboloConfig } from '@crombolo/server'
 
 export type Rename =
@@ -171,10 +176,19 @@ function contentReferences(config: CromboloConfig, rename: Rename): SiteReferenc
   return CONTENT_DIRS.flatMap(({ dir, noun, kinds }) => {
     if (!(kinds as readonly string[]).includes(rename.kind)) return []
     const root = join(config.siteDir, 'content', dir)
-    return filesUnder(root, ['.toml']).flatMap((file): SiteReference[] => {
-      const rewrite = rewriteContentFile(readFileSync(file, 'utf8'), rename)
+    return filesUnder(root, ['.toml', '.ts']).flatMap((file): SiteReference[] => {
+      const text = readFileSync(file, 'utf8')
+      // A file in TypeScript imports its type, which the type's own edit follows (story 504).
+      const rewrite = !file.endsWith('.ts')
+        ? rewriteContentFile(text, rename)
+        : rename.what === 'property'
+          ? (() => {
+              const next = renamedContentProperty(text, rename)
+              return next === undefined ? undefined : { next }
+            })()
+          : undefined
       if (!rewrite) return []
-      const path = relative(root, file).replace(/\.toml$/, '')
+      const path = relative(root, file).replace(/\.(toml|ts)$/, '')
       return [
         {
           in: `${noun} /${path}`,

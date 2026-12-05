@@ -182,6 +182,30 @@ wrote it.
 - **Discarding or merging** removes the workspace's copies, its file list, and every
   kept text no list names.
 
+## Definitions in TypeScript (story 505)
+
+A workspace holds the site's definitions in whichever form the site keeps them:
+`schema/` in TOML or TypeScript, and each page type, block type and composition as its
+`.type.ts` under `components/`, beside its template.
+
+- **Its rows are built from both folders,** laid out as the site has them, so a
+  definition finds what it imports. Shared's are read the same way for a merge's check.
+- **A type saved there is written into its copy of the type's file,** in place, its
+  comments kept; a renamed page type's template is renamed with it. Languages, forms and
+  workflows in TypeScript are changed in its copy, as in TOML. A file's Source is
+  read-only in a workspace.
+- **A move is the workspace's** until its merge: the type's file and its template leave
+  one folder and arrive in another, and the files that import it follow. A folder is
+  made there by moving a type into it.
+- **A type in TypeScript merges as a type:** the three sides are read against Shared's
+  definitions, merged as a TOML type is (story 474), and the result is written into
+  Shared's file in place. A side that does not read there is left to the line merge.
+- **Every other definition merges by line,** and one the lines leave unreadable is a
+  conflict, never a broken Shared.
+- **The version** moves in the site's own settings file, `schema.ts` where it has one.
+- **Where the code is locked,** a type kept in `components/` is code and is not
+  changed, in Shared or a workspace.
+
 ## Components, stylesheets and scripts (story 377)
 
 - **A full copy, frozen at open,** in the same file list as the definitions:

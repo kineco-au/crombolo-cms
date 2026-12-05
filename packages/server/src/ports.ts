@@ -252,27 +252,26 @@ function localizationIn(
   schemaDir: string,
 ): LocalizationPort {
   if (!db) return shared
-  const text = async () => writeLanguagesFile(await shared.allLanguages())
+  // Story 505: a site's languages in TypeScript are recorded as that file's change.
+  const ts = join(schemaDir, 'languages.ts')
+  const file = () => (existsSync(ts) ? 'schema/languages.ts' : 'schema/languages.toml')
+  const text = async () =>
+    existsSync(ts) ? readFileSync(ts, 'utf8') : writeLanguagesFile(await shared.allLanguages())
   const recorded: LocalizationPort = {
     ...shared,
     async saveLanguage(language, by) {
       const before = by ? await text() : ''
       await shared.saveLanguage(language)
-      if (by) await recordEdit(db, by, 'schema/languages.toml', before, await text())
+      if (by) await recordEdit(db, by, file(), before, await text())
     },
     async deleteLanguage(isoCode, by) {
       const before = by ? await text() : ''
       const result = await shared.deleteLanguage(isoCode)
-      if (by && result === 'deleted')
-        await recordEdit(db, by, 'schema/languages.toml', before, await text())
+      if (by && result === 'deleted') await recordEdit(db, by, file(), before, await text())
       return result
     },
   }
-  const readOnly = () =>
-    existsSync(join(schemaDir, 'languages.ts'))
-      ? "The site's languages are kept in TypeScript, so they can't be changed in a workspace yet."
-      : undefined
-  return inWorkspaces(recorded, (w) => workspaceLocalizationPort(db, shared, w.id, readOnly))
+  return inWorkspaces(recorded, (w) => workspaceLocalizationPort(db, shared, w.id))
 }
 
 function createCurrentUserPort(

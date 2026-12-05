@@ -296,7 +296,9 @@ export const articleApproval = workflow({
   the workflow and every approver group exists. `crombolo workflows new` and the
   `workflows` edits do the same.
 - **A type moved or renamed** is followed into the workflows that import it.
-- **In a workspace** a workflow kept in TypeScript cannot be changed until story 505.
+- **In a workspace** a workflow kept in TypeScript is changed in the workspace's copy,
+  as one in TOML is, and merged by line; a merge that leaves it unreadable is a
+  conflict (story 505).
 
 ## Where it lives
 

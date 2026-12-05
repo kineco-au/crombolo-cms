@@ -136,6 +136,20 @@ export function mergeTypeFile(
   const m = read(mine)
   const t = read(theirs)
   if (!m || !t || (base !== null && !b)) return undefined
+  const merged = mergeTypeModels(b, m, t, options)
+  return 'model' in merged ? { text: writeContentType(merged.model, kind) } : merged
+}
+
+/**
+ * The model merge of `mergeTypeFile`, for a type in either form: `theirs` is Shared's,
+ * `base` what the workspace started from, undefined where it made the type.
+ */
+export function mergeTypeModels(
+  b: SchemaContentType | undefined,
+  m: SchemaContentType,
+  t: SchemaContentType,
+  options: { otherType: boolean },
+): { model: SchemaContentType } | Exclude<TypeFileMerge, { text: string }> {
   const otherType = !same(m.key, t.key)
   if (otherType && !options.otherType) return { conflict: 'other-type' }
   // Merging two different types: the workspace's is new to Shared's, with nothing in common.
@@ -189,5 +203,5 @@ export function mergeTypeFile(
     if (!same(definition(then.p), definition(p))) return { conflict: 'contradiction' }
     remove(out, alias)
   }
-  return { text: writeContentType(out, kind) }
+  return { model: out }
 }

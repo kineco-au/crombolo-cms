@@ -8,7 +8,7 @@
  * the truth, as for forms, and a read-only schema directory refuses the save.
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join, relative } from 'node:path'
+import { dirname, join } from 'node:path'
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import type { SchemaWorkflow } from '@crombolo/core'
 import {
@@ -44,22 +44,6 @@ export interface ApprovalsApiContext {
   onChanged?: () => Promise<void>
   /** Story 392: `schemaDir` is a workspace's copy, so nothing is synced from it. */
   inWorkspace?: boolean
-  /** Shared's schema folder, where a workflow kept in TypeScript is (story 503). */
-  sharedSchemaDir?: string
-}
-
-/** A workspace carries workflows as TOML until story 505: one in TypeScript is Shared's to change. */
-function keptInCode(ctx: ApprovalsApiContext, alias: string): Response | undefined {
-  if (!ctx.inWorkspace || !ctx.sharedSchemaDir || !existsSync(ctx.sharedSchemaDir)) return undefined
-  const file = loadSchemaDirectory(ctx.sharedSchemaDir).files.get(`workflow:${alias}`)
-  if (!file?.endsWith('.ts')) return undefined
-  return json(
-    {
-      ok: false,
-      message: `This workflow is kept in ${relative(dirname(ctx.sharedSchemaDir), file)}, which can't be changed in a workspace yet. Change it outside the workspace.`,
-    },
-    409,
-  )
 }
 
 const json = (body: unknown, status = 200) => Response.json(body, { status })
@@ -243,8 +227,6 @@ export async function handleApprovalsApi(
       if (!mayDesignWorkflows(principal))
         return json({ ok: false, message: 'You do not have access to set up workflows.' }, 403)
       const alias = decodeURIComponent(match[1] as string)
-      const inCode = request.method === 'GET' || match[2] ? undefined : keptInCode(ctx, alias)
-      if (inCode) return inCode
       const here = loadSchemaDirectory(ctx.schemaDir).files.get(`workflow:${alias}`)
       const file = here ?? join(ctx.schemaDir, 'workflows', fileNameFor(alias))
       if (request.method === 'DELETE') {

@@ -15,17 +15,7 @@
  * expects there, and is applied at once, as a type saved in the back office is.
  */
 import { createHash } from 'node:crypto'
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 import {
   type Db,
@@ -38,16 +28,27 @@ import {
   writeReport,
 } from '@crombolo/data'
 import {
+  DEFINITION_EXTENSION,
+  isSetupFile,
   loadSchemaDirectory,
   nextSchemaVersion,
   parseSchemaSettings,
+  parseSettingsFile,
+  type SchemaUrls,
   type SyncReport,
+  setupText,
   TYPE_KIND_FILES,
   validateSchemaSet,
   writeSchemaVersion,
 } from '@crombolo/schema'
 import { recordAudit } from './adapters/audit.ts'
 import type { CromboloConfig } from './config.ts'
+import {
+  componentDefinitionFiles,
+  openDefinitionTree,
+  shownProblems,
+  withDefinitionTree,
+} from './definition-tree.ts'
 import { formTypesFor } from './form-types.ts'
 import { checkSchemaDirectory, importSchema } from './schema.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
@@ -76,7 +77,11 @@ const FLAT: Record<string, string> = {
 }
 /** Forms and workflows may sit in folders of their own (story 289). */
 const DEEP: Record<string, string> = { forms: 'form', workflows: 'workflow' }
-const TOP = ['schema.toml', 'languages.toml']
+const TOP = ['schema.toml', 'languages.toml', 'schema.ts', 'languages.ts']
+/** Folders whose types may be written in TypeScript (story 497). */
+const TYPED = new Set([TYPE_KIND_FILES.media.dir, TYPE_KIND_FILES.member.dir, 'data-types'])
+/** Folders whose set-up may be written in TypeScript (stories 502, 503). */
+const SET_UP = new Set(['user-groups', 'webhooks', 'forms', 'workflows'])
 
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 
@@ -86,9 +91,12 @@ export function schemaPathOf(path: string): string | undefined {
   if (parts[0] === 'schema') parts.shift()
   if (parts.length === 0 || !parts.every((part) => SEGMENT.test(part))) return undefined
   const name = parts.at(-1) as string
-  if (!name.endsWith('.toml')) return undefined
   if (parts.length === 1) return TOP.includes(name) ? name : undefined
   const [folder = ''] = parts
+  if (!name.endsWith('.toml')) {
+    const typed = TYPED.has(folder) && name.endsWith(DEFINITION_EXTENSION)
+    if (!typed && !(SET_UP.has(folder) && isSetupFile(name))) return undefined
+  }
   if (folder in FLAT && parts.length === 2) return parts.join('/')
   if (folder in DEEP) return parts.join('/')
   return undefined
@@ -252,12 +260,36 @@ export function createSchemaTransfer(
         .execute()
   }
 
-  /** The site's schema version and its `schema.toml` as it stands. */
+  const layout = {
+    siteDir: config.siteDir,
+    schemaDir: config.schemaDir,
+    componentsDir: config.componentsDir,
+  }
+
+  /**
+   * The site's settings as they stand: its version, and the file that says it, `schema.ts`
+   * where the site keeps them in TypeScript (story 502), else `schema.toml`.
+   */
   function currentSettings() {
+    const ts = join(config.schemaDir, 'schema.ts')
+    if (existsSync(ts)) {
+      const { set } = loadSchemaDirectory(config.schemaDir, {
+        formTypes: formTypesFor(config),
+        componentsDir: config.componentsDir,
+      })
+      return {
+        path: 'schema.ts',
+        text: readFileSync(ts, 'utf8') as string | undefined,
+        version: set.version,
+        urls: set.urls,
+        environments: set.environments,
+      }
+    }
     const file = join(config.schemaDir, 'schema.toml')
     const text = existsSync(file) ? readFileSync(file, 'utf8') : undefined
     const parsed = text ? parseSchemaSettings('schema.toml', text).value : undefined
     return {
+      path: 'schema.toml',
       text,
       version: parsed?.version ?? '1.0.0',
       urls: parsed?.urls,
@@ -265,81 +297,134 @@ export function createSchemaTransfer(
     }
   }
 
-  /**
-   * An uploaded `schema.toml` brings its URL settings, never its version: another
-   * site's number says nothing about this one. Undefined when it changes nothing.
-   */
-  function settingsFrom(text: string): string | undefined {
-    const current = currentSettings()
-    const parsed = parseSchemaSettings('schema.toml', text)
-    if (!parsed.value) return text
-    const written = writeSchemaVersion(
-      current.version,
-      parsed.value.urls,
-      parsed.value.environments,
+  /** The settings written in the form and file the site keeps them in. */
+  function settingsText(
+    current: ReturnType<typeof currentSettings>,
+    version: string,
+    urls: SchemaUrls | undefined,
+    environments: string[] | undefined,
+  ): string {
+    if (current.path === 'schema.toml') return writeSchemaVersion(version, urls, environments)
+    return setupText(
+      join(config.schemaDir, 'schema.ts'),
+      current.text,
+      {
+        kind: 'site',
+        settings: {
+          version,
+          ...(urls ? { urls } : {}),
+          ...(environments ? { environments } : {}),
+        },
+      },
+      { schemaDir: config.schemaDir },
     )
-    return written === writeSchemaVersion(current.version, current.urls, current.environments)
+  }
+
+  /** What a settings file sent from elsewhere says, in either form; undefined where it does not read. */
+  const settingsOf = (path: string, text: string) => parseSettingsFile(path, text).value
+
+  /**
+   * A settings file sent from elsewhere, in either form, brings its URL settings, never
+   * its version: another site's number says nothing about this one. Written to the
+   * site's own settings file; undefined when it changes nothing.
+   */
+  function settingsFrom(
+    path: string,
+    text: string,
+  ): { path: string; text: string } | undefined | 'unread' {
+    const current = currentSettings()
+    const parsed = settingsOf(path, text)
+    if (!parsed) return 'unread'
+    const written = settingsText(current, current.version, parsed.urls, parsed.environments)
+    return written === settingsText(current, current.version, current.urls, current.environments)
       ? undefined
-      : written
+      : { path: current.path, text: written }
+  }
+
+  /** The site's definitions by key, `schema/` laid over with `files`, by their path in it. */
+  function definitionsWith(files: SchemaWrites): Map<string, string> {
+    const out = new Map<string, string>()
+    for (const [path, text] of schemaFilesIn(config.schemaDir)) out.set(`schema/${path}`, text)
+    for (const [key, text] of componentDefinitionFiles(config.componentsDir)) out.set(key, text)
+    for (const [path, text] of Object.entries(files)) {
+      if (text === null) out.delete(`schema/${path}`)
+      else out.set(`schema/${path}`, text)
+    }
+    return out
+  }
+
+  /** The settings files sent, made the site's own: their URLs taken, never their version. */
+  function ownSettings(files: SchemaWrites): SchemaWrites | 'unread' {
+    const out: SchemaWrites = {}
+    for (const [path, text] of Object.entries(files)) {
+      if (path !== 'schema.toml' && path !== 'schema.ts') {
+        out[path] = text
+        continue
+      }
+      if (text === null) continue
+      const settings = settingsFrom(path, text)
+      if (settings === 'unread') return 'unread'
+      if (settings) out[settings.path] = settings.text
+    }
+    return out
   }
 
   /**
    * The upload's files laid over a copy of `schema/`, checked as a deploy would
    * check them. A change needs a new version, so the version is raised as far as
    * the change needs, as the back office raises it for a type it saves, and
-   * `schemaToml` is the file to write with it.
+   * `settings` is the file to write with it, in the form the site keeps it.
    */
-  async function check(files: SchemaWrites) {
-    const dir = mkdtempSync(join(tmpdir(), 'crombolo-import-'))
-    try {
-      if (existsSync(config.schemaDir)) cpSync(config.schemaDir, dir, { recursive: true })
-      for (const [path, text] of Object.entries(files)) {
-        if (text === null) {
-          rmSync(join(dir, path), { force: true })
-          continue
-        }
-        mkdirSync(dirname(join(dir, path)), { recursive: true })
-        writeFileSync(join(dir, path), text)
-      }
-      const formTypes = formTypesFor(config)
-      const loaded = loadSchemaDirectory(dir, { formTypes })
-      const problems = [...loaded.problems, ...validateSchemaSet(loaded.set, { types: formTypes })]
-        .map((p) => `${p.file}${p.path ? ` (${p.path})` : ''}: ${p.message}`)
-        .map((line) => line.replaceAll(dir, 'schema'))
-      for (const [path, text] of Object.entries(files))
-        if (path.startsWith('webhooks/') && text !== null)
-          problems.push(...parseWebhookFile(path, text).problems.map((p) => `${path}: ${p}`))
-      if (problems.length > 0) return { problems, findings: [] as Finding[], schemaToml: undefined }
-      const run = () =>
-        checkSchemaDirectory(
-          db,
-          { ...config, schemaDir: dir },
-          { nodeId: options.boot.nodeId, revision: config.schemaRevision },
-          { migrationsDir: config.schemaDir },
-        )
-      // The sync refuses a change that keeps its version, and then says nothing of
-      // how big it is, so the first pass is under a provisional raise.
-      const current = currentSettings()
-      const settings = (version: string) => {
-        const text = writeSchemaVersion(version, loaded.set.urls)
-        writeFileSync(join(dir, 'schema.toml'), text)
-        return text
-      }
-      settings(nextSchemaVersion(current.version, 'additive'))
-      const first = await run()
-      const next = nextSchemaVersion(current.version, first.classification)
-      const schemaToml = settings(next)
-      const findings =
-        next === nextSchemaVersion(current.version, 'additive')
-          ? first.findings
-          : (await run()).findings
-      return {
-        problems: [] as string[],
-        findings,
-        schemaToml: schemaToml === current.text ? undefined : schemaToml,
-      }
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
+  async function check(files: SchemaWrites): Promise<{
+    problems: string[]
+    findings: Finding[]
+    settings?: { path: string; text: string }
+  }> {
+    const formTypes = formTypesFor(config)
+    const definitions = definitionsWith(files)
+    const current = currentSettings()
+    const problems = withDefinitionTree(definitions, layout, { formTypes }, (tree) =>
+      shownProblems(
+        tree,
+        [...tree.loaded.problems, ...validateSchemaSet(tree.loaded.set, { types: formTypes })].map(
+          (p) => `${p.file}${p.path ? ` (${p.path})` : ''}: ${p.message}`,
+        ),
+      ),
+    )
+    for (const [path, text] of Object.entries(files))
+      if (path.startsWith('webhooks/') && path.endsWith('.toml') && text !== null)
+        problems.push(...parseWebhookFile(path, text).problems.map((p) => `${path}: ${p}`))
+    if (problems.length > 0) return { problems, findings: [] }
+    const set = withDefinitionTree(definitions, layout, { formTypes }, (tree) => tree.loaded.set)
+    const settingsAt = (version: string) => ({
+      path: current.path,
+      text: settingsText(current, version, set.urls, set.environments),
+    })
+    // The sync refuses a change that keeps its version, and then says nothing of
+    // how big it is, so the first pass is under a provisional raise.
+    const run = (version: string) => {
+      const settings = settingsAt(version)
+      const tree = openDefinitionTree(
+        new Map([...definitions, [`schema/${settings.path}`, settings.text]]),
+        layout,
+        { formTypes },
+      )
+      return checkSchemaDirectory(
+        db,
+        config,
+        { nodeId: options.boot.nodeId, revision: config.schemaRevision },
+        { migrationsDir: config.schemaDir, loaded: tree.loaded },
+      ).finally(() => tree.close())
+    }
+    const provisional = nextSchemaVersion(current.version, 'additive')
+    const first = await run(provisional)
+    const next = nextSchemaVersion(current.version, first.classification)
+    const findings = next === provisional ? first.findings : (await run(next)).findings
+    const settings = settingsAt(next)
+    return {
+      problems: [],
+      findings,
+      ...(settings.text === current.text ? {} : { settings }),
     }
   }
 
@@ -473,11 +558,10 @@ export function createSchemaTransfer(
           outside.slice(0, 20).map((path) => `${path}: not a schema file`),
         )
 
-      if ('schema.toml' in files) {
-        const settings = settingsFrom(files['schema.toml'] as string)
-        if (settings === undefined) delete files['schema.toml']
-        else files['schema.toml'] = settings
-      }
+      const own = ownSettings(files)
+      if (own === 'unread') return refused(400, "The site's settings in it do not read.")
+      for (const key of Object.keys(files)) delete files[key]
+      Object.assign(files, own)
       const current = schemaFilesIn(config.schemaDir)
       const added = Object.keys(files).filter((path) => !current.has(path))
       const changed = Object.keys(files).filter(
@@ -520,7 +604,7 @@ export function createSchemaTransfer(
           "This site's schema changes only with a deploy, so it can't be imported here.",
         )
       // Checked again: the site may have changed since the upload.
-      const { problems, findings, schemaToml } = await check(pending.files)
+      const { problems, findings, settings } = await check(pending.files)
       if (problems.length > 0)
         return refused(409, 'The site has changed, and these files no longer fit it.', problems)
       await writeReport(db, findings, { source: 'import', scope: SCOPE })
@@ -530,7 +614,10 @@ export function createSchemaTransfer(
           'Something on the Changes dashboard stops this import. Discard it, or fix the files and upload them again.',
         )
 
-      const writes = { ...pending.files, ...(schemaToml ? { 'schema.toml': schemaToml } : {}) }
+      const writes = {
+        ...pending.files,
+        ...(settings ? { [settings.path]: settings.text } : {}),
+      }
       const committed = await commit(writes, { what: 'import' })
       if (!committed.ok) return committed
       await write(undefined)
@@ -581,8 +668,8 @@ export function createSchemaTransfer(
         texts.reduce((sum, text) => sum + text.length, 0) > UPLOAD_LIMITS.maxTotalBytes
       )
         return refused(413, 'That is too large to be a schema.')
-      if (asked.edits['schema.toml'] === null)
-        return refused(400, 'schema.toml is kept: it can be changed, not removed.')
+      if (asked.edits['schema.toml'] === null || asked.edits['schema.ts'] === null)
+        return refused(400, "The site's settings are kept: they can be changed, not removed.")
       if (asked.base) {
         const moved = movedOn(asked.base)
         if (moved.length > 0) return changedHere(moved)
@@ -590,13 +677,10 @@ export function createSchemaTransfer(
 
       const current = schemaFilesIn(config.schemaDir)
       const edits: SchemaWrites = {}
-      for (const [path, text] of Object.entries(asked.edits)) {
-        if (path === 'schema.toml') {
-          const settings = settingsFrom(text as string)
-          if (settings !== undefined) edits[path] = settings
-        } else if (text === null ? current.has(path) : current.get(path) !== text)
-          edits[path] = text
-      }
+      const owned = ownSettings(asked.edits)
+      if (owned === 'unread') return refused(400, "The site's settings sent do not read.")
+      for (const [path, text] of Object.entries(owned))
+        if (text === null ? current.has(path) : current.get(path) !== text) edits[path] = text
       const version = currentSettings().version
       if (Object.keys(edits).length === 0)
         return { ok: true, changed: false, version, findings: [] }
@@ -616,7 +700,7 @@ export function createSchemaTransfer(
             'in-workspace',
           )
       }
-      const { problems, findings, schemaToml } = await check(edits)
+      const { problems, findings, settings } = await check(edits)
       if (problems.length > 0)
         return refused(400, 'The site would not accept it.', problems.slice(0, 50), 'problems')
       const stopping = findings.filter(
@@ -634,13 +718,13 @@ export function createSchemaTransfer(
       const notes = findings
         .filter((f) => f.kind === 'auto' || f.kind === 'person')
         .map((f) => f.message)
-      const next = schemaToml
-        ? (parseSchemaSettings('schema.toml', schemaToml).value?.version ?? version)
+      const next = settings
+        ? (settingsOf(settings.path, settings.text)?.version ?? version)
         : version
       if (asked.dryRun) return { ok: true, changed: false, version: next, findings: notes }
 
       const committed = await commit(
-        { ...edits, ...(schemaToml ? { 'schema.toml': schemaToml } : {}) },
+        { ...edits, ...(settings ? { [settings.path]: settings.text } : {}) },
         { retire: asked.retire, base: asked.base },
       )
       if (!committed.ok) return committed

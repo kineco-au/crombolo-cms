@@ -275,6 +275,7 @@ template imports for its types.
   public package;
 - `507` converts a site, and `509` removes the old format.
 - `511` calls a form's workflows its handlers, before `503` gives them a TypeScript key.
+- `512` measures the compiler over a large site's content, once TypeScript 7.1 is stable.
 
 **Built in one pass, on a branch of its own in a separate worktree, and merged when `509`
 is done.** The release that carries it is a hard cut-over: no release reads both formats.
@@ -285,10 +286,9 @@ locked where the code is locked. The stories record decisions to settle before e
 
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
-| `504` | Content files in TypeScript, checked against their types | should | L | ready | 496 |
-| `505` | Workspaces, changes and bundles carry the new files | should | L | backlog | 496, 497, 498, 500, 502, 503, 504 |
 | `506` | A type imported with several templates keeps one | should | S | ready | 498 |
-| `507` | A site converted with one command | should | L | backlog | 496, 498, 499, 502, 503, 504, 505 |
-| `508` | The public package writes the new files | should | M | backlog | 496, 499, 502, 503, 504 |
+| `507` | A site converted with one command | should | L | ready | 496, 498, 499, 502, 503, 504, 505 |
+| `508` | The public package writes the new files | should | M | ready | 496, 499, 502, 503, 504 |
 | `509` | No TOML left, and a page's stored template dropped | should | M | backlog | 496, 497, 498, 499, 500, 501, 502, 503, 504, 505, 506, 507, 508 |
 | `510` | A type's kind changed from the back office | could | M | ready | 500 |
+| `512` | A big site's content checked by the compiler | could | M | backlog | 504, 373 |

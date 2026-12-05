@@ -19,27 +19,53 @@ import type {
 } from '@crombolo/render'
 
 declare const VALUE: unique symbol
+declare const WRITTEN: unique symbol
 
-/** A data type; `Value` is what a property of it holds. */
-export interface DataType<Value = unknown> {
+/**
+ * A data type; `Value` is what a property of it holds, and `Written` what a content
+ * file writes for it (story 504).
+ */
+export interface DataType<Value = unknown, Written = unknown> {
   readonly kind: 'data'
   readonly [VALUE]?: Value
+  readonly [WRITTEN]?: Written
 }
 
 /**
  * A page type, block type, composition, media type or member type. `Properties`
  * is what a template reads from one: each property's alias and the value it holds.
+ * `Written` is what a content file writes for each (story 504).
  */
 export type ContentType<
   Kind extends 'page' | 'block' | 'composition' | 'media' | 'member',
   Properties = unknown,
-> = Definition<Kind, Properties>
+  Written = unknown,
+> = Definition<Kind, Properties> & { readonly [WRITTEN]?: Written }
 
-export type PageType<Properties = unknown> = ContentType<'page', Properties>
-export type BlockType<Properties = unknown> = ContentType<'block', Properties>
-export type Composition<Properties = unknown> = ContentType<'composition', Properties>
-export type MediaType<Properties = unknown> = ContentType<'media', Properties>
+export type PageType<Properties = unknown, Written = unknown> = ContentType<
+  'page',
+  Properties,
+  Written
+>
+export type BlockType<Properties = unknown, Written = unknown> = ContentType<
+  'block',
+  Properties,
+  Written
+>
+export type Composition<Properties = unknown, Written = unknown> = ContentType<
+  'composition',
+  Properties,
+  Written
+>
+export type MediaType<Properties = unknown, Written = unknown> = ContentType<
+  'media',
+  Properties,
+  Written
+>
 export type MemberType<Properties = unknown> = ContentType<'member', Properties>
+
+/** What a content file writes for each property of a type (story 504). */
+export type WrittenOfType<T> = T extends { readonly [WRITTEN]?: infer W } ? W : unknown
 
 export interface PropertyDefinition {
   type: DataType
@@ -213,6 +239,25 @@ type Composed<D> = D extends { readonly compositions: readonly (infer C)[] }
 /** The value of every property a definition has: its own, its groups', its tabs' and its compositions'. */
 export type PropertiesOf<D> = Own<D> & InGroups<D> & InTabs<D> & Composed<D>
 
+type WrittenOfProperty<P> = P extends { readonly type: DataType<infer _Value, infer W> }
+  ? W
+  : unknown
+/** Every property may be left out of a content file: a draft need not have it. */
+type WrittenValues<Ps> = { [K in keyof Ps]?: WrittenOfProperty<Ps[K]> }
+type WOwn<D> = D extends { readonly properties: infer P } ? WrittenValues<P> : unknown
+type WInGroups<D> = D extends { readonly groups: readonly (infer G)[] }
+  ? Intersect<WOwn<G>>
+  : unknown
+type WInTabs<D> = D extends { readonly tabs: readonly (infer T)[] }
+  ? Intersect<WOwn<T>> & Intersect<WInGroups<T>>
+  : unknown
+type WComposed<D> = D extends { readonly compositions: readonly (infer C)[] }
+  ? Intersect<WrittenOfType<C>>
+  : unknown
+
+/** What a content file writes for every property a definition has (story 504). */
+export type WrittenOf<D> = WOwn<D> & WInGroups<D> & WInTabs<D> & WComposed<D>
+
 /** The properties of a type made by one of the functions here. */
 export type PropertiesOfType<T> = T extends ContentType<infer _Kind, infer P> ? P : never
 
@@ -223,25 +268,25 @@ const made = <T>(definition: unknown) => definition as T
 
 export function pageType<const D extends PageTypeDefinition>(
   definition: Only<D, PageTypeDefinition>,
-): PageType<PropertiesOf<D>> {
+): PageType<PropertiesOf<D>, WrittenOf<D>> {
   return made(definition)
 }
 
 export function blockType<const D extends BlockTypeDefinition>(
   definition: Only<D, BlockTypeDefinition>,
-): BlockType<PropertiesOf<D>> {
+): BlockType<PropertiesOf<D>, WrittenOf<D>> {
   return made(definition)
 }
 
 export function composition<const D extends CompositionDefinition>(
   definition: Only<D, CompositionDefinition>,
-): Composition<PropertiesOf<D>> {
+): Composition<PropertiesOf<D>, WrittenOf<D>> {
   return made(definition)
 }
 
 export function mediaType<const D extends MediaTypeDefinition>(
   definition: Only<D, MediaTypeDefinition>,
-): MediaType<PropertiesOf<D>> {
+): MediaType<PropertiesOf<D>, WrittenOf<D>> {
   return made(definition)
 }
 
@@ -311,17 +356,127 @@ export type ValueOfEditor<D> = D extends { readonly editor: infer E }
             : unknown
   : unknown
 
+/** Rich text written as HTML, taken exactly as written: `` html`<p>…</p>` ``. */
+export interface Html {
+  readonly html: string
+}
+
+/** A value in the shape its editor stores it, which a content file may always write. */
+type Stored = { readonly [key: string]: unknown }
+
+/** A link: a path, a URL, or a path or URL with a name and a target. */
+export type WrittenLink =
+  | string
+  | {
+      readonly path?: string
+      readonly url?: string
+      readonly name?: string
+      readonly target?: string
+    }
+
+/** What a content file writes for a property, by the editor its data type names (story 504). */
+export interface WrittenEditors {
+  'Umbraco.TextBox': string
+  'Umbraco.TextArea': string
+  'Umbraco.Plain.String': string
+  'Umbraco.EmailAddress': string
+  'Umbraco.MarkdownEditor': string
+  'Umbraco.RadioButtonList': string
+  'Umbraco.RichText': string | Html | { readonly markdown: string } | { readonly markup: string }
+  'Umbraco.TrueFalse': boolean
+  'Umbraco.Integer': number
+  'Umbraco.Decimal': number
+  'Umbraco.Slider': number
+  'Umbraco.DateTime': string
+  'Umbraco.DateTimeWithTimeZone': string
+  'Umbraco.Tags': string | readonly string[]
+  'Umbraco.CheckBoxList': readonly string[]
+  'Umbraco.DropDown.Flexible': readonly string[]
+  'Umbraco.ContentPicker': string
+  'Umbraco.MediaPicker3': string | readonly string[] | Stored | readonly Stored[]
+  'Umbraco.ElementPicker': string | readonly string[]
+  'Crombolo.FormPicker': string
+  'Umbraco.MultiUrlPicker': WrittenLink | readonly (WrittenLink | Stored)[]
+}
+
+type ElementOf<B> = B extends { readonly element: infer E } ? E : never
+type SettingsTypeOf<B> = B extends { readonly settings: infer S } ? S : never
+/** Values inside a block: its element's properties, with no language of their own. */
+type BlockValues<T> =
+  unknown extends WrittenOfType<T> ? Readonly<Record<string, unknown>> : WrittenOfType<T>
+type GridPart<Grid, All> = Grid extends true
+  ? {
+      readonly columns?: number
+      readonly rows?: number
+      readonly areas?: readonly { readonly key: string; readonly blocks: readonly All[] }[]
+    }
+  : unknown
+/** One block of each kind a block editor offers, its type imported. */
+type WrittenBlockEach<B, Grid, All> = B extends unknown
+  ? {
+      readonly type: ElementOf<B>
+      readonly key?: string
+      readonly alias?: string
+      readonly values?: BlockValues<ElementOf<B>>
+      readonly settings?: [SettingsTypeOf<B>] extends [never]
+        ? never
+        : {
+            readonly type: SettingsTypeOf<B>
+            readonly key?: string
+            readonly values?: BlockValues<SettingsTypeOf<B>>
+          }
+    } & GridPart<Grid, All>
+  : never
+type AnyBlock = {
+  readonly type: BlockType
+  readonly key?: string
+  readonly alias?: string
+  readonly values?: Readonly<Record<string, unknown>>
+  readonly settings?: {
+    readonly type: BlockType
+    readonly key?: string
+    readonly values?: Readonly<Record<string, unknown>>
+  }
+  readonly columns?: number
+  readonly rows?: number
+  readonly areas?: readonly { readonly key: string; readonly blocks: readonly AnyBlock[] }[]
+}
+type WrittenBlock<D, Grid> = [BlocksOf<D>] extends [never]
+  ? AnyBlock
+  : WrittenBlockEach<BlocksOf<D>, Grid, WrittenBlockEach<BlocksOf<D>, Grid, AnyBlock>>
+type StoredBlocks = { readonly layout: unknown }
+
+/** What a content file writes for a data type, worked out from its editor (story 504). */
+export type WrittenOfEditor<D> = D extends { readonly editor: infer E }
+  ? E extends 'Umbraco.BlockList'
+    ? readonly WrittenBlock<D, false>[] | StoredBlocks
+    : E extends 'Umbraco.BlockGrid'
+      ? readonly WrittenBlock<D, true>[] | StoredBlocks
+      : E extends 'Umbraco.SingleBlock'
+        ? WrittenBlock<D, false> | null | StoredBlocks
+        : E extends keyof WrittenEditors
+          ? WrittenEditors[E]
+          : unknown
+  : unknown
+
 /**
  * A data type. Its value is worked out from its editor; for an editor that is
  * not known here, say it: `dataType<MyValue>({ … })`.
  */
 export function dataType<Value = never, const D extends DataTypeDefinition = DataTypeDefinition>(
   definition: Only<D, DataTypeDefinition>,
-): DataType<[Value] extends [never] ? ValueOfEditor<D> : Value> {
+): DataType<
+  [Value] extends [never] ? ValueOfEditor<D> : Value,
+  [Value] extends [never] ? WrittenOfEditor<D> : unknown
+> {
   return made(definition)
 }
 
-const builtIn = <Value = unknown>() => ({ kind: 'data' }) as DataType<Value>
+const builtIn = <Value = unknown, Editor extends keyof WrittenEditors | '' = ''>() =>
+  ({ kind: 'data' }) as DataType<
+    Value,
+    Editor extends keyof WrittenEditors ? WrittenEditors[Editor] : unknown
+  >
 type Media = Promise<MediaWithCrops | null>
 type MediaList = Promise<MediaWithCrops[]>
 type MenuItems = BlockListValue<
@@ -341,34 +496,34 @@ export const uploadVideo = builtIn<string>()
 export const uploadAudio = builtIn<string>()
 export const uploadArticle = builtIn<string>()
 export const uploadVectorGraphics = builtIn<string>()
-export const textarea = builtIn<string>()
-export const textstring = builtIn<string>()
-export const richtext = builtIn<string | Promise<string>>()
-export const numeric = builtIn<number>()
-export const trueFalse = builtIn<boolean>()
-export const checkboxList = builtIn<string[]>()
-export const dropdown = builtIn<string[]>()
-export const datePicker = builtIn<string>()
-export const radiobox = builtIn<string>()
-export const dropdownMultiple = builtIn<string[]>()
+export const textarea = builtIn<string, 'Umbraco.TextArea'>()
+export const textstring = builtIn<string, 'Umbraco.TextBox'>()
+export const richtext = builtIn<string | Promise<string>, 'Umbraco.RichText'>()
+export const numeric = builtIn<number, 'Umbraco.Integer'>()
+export const trueFalse = builtIn<boolean, 'Umbraco.TrueFalse'>()
+export const checkboxList = builtIn<string[], 'Umbraco.CheckBoxList'>()
+export const dropdown = builtIn<string[], 'Umbraco.DropDown.Flexible'>()
+export const datePicker = builtIn<string, 'Umbraco.DateTime'>()
+export const radiobox = builtIn<string, 'Umbraco.RadioButtonList'>()
+export const dropdownMultiple = builtIn<string[], 'Umbraco.DropDown.Flexible'>()
 export const approvedColor = builtIn<{ value: string; label: string } | null>()
-export const datePickerWithTime = builtIn<string>()
+export const datePickerWithTime = builtIn<string, 'Umbraco.DateTime'>()
 export const listViewContent = builtIn()
 export const listViewMedia = builtIn()
-export const tags = builtIn<string[]>()
+export const tags = builtIn<string[], 'Umbraco.Tags'>()
 export const imageCropper = builtIn<ImageCropperValue>()
-export const contentPicker = builtIn<PublishedContent | null>()
+export const contentPicker = builtIn<PublishedContent | null, 'Umbraco.ContentPicker'>()
 export const memberPicker = builtIn<string>()
-export const multiUrlPicker = builtIn<Promise<Link[]>>()
-export const mediaPicker = builtIn<Media>()
-export const multipleMediaPicker = builtIn<MediaList>()
-export const imageMediaPicker = builtIn<Media>()
-export const multipleImageMediaPicker = builtIn<MediaList>()
-export const dateTimeWithTimeZone = builtIn()
+export const multiUrlPicker = builtIn<Promise<Link[]>, 'Umbraco.MultiUrlPicker'>()
+export const mediaPicker = builtIn<Media, 'Umbraco.MediaPicker3'>()
+export const multipleMediaPicker = builtIn<MediaList, 'Umbraco.MediaPicker3'>()
+export const imageMediaPicker = builtIn<Media, 'Umbraco.MediaPicker3'>()
+export const multipleImageMediaPicker = builtIn<MediaList, 'Umbraco.MediaPicker3'>()
+export const dateTimeWithTimeZone = builtIn<unknown, 'Umbraco.DateTimeWithTimeZone'>()
 export const menuItems = builtIn<MenuItems>()
-export const menuLink = builtIn<Promise<Link[]>>()
-export const keepCopiesFor = builtIn<string[]>()
-export const formPicker = builtIn<string>()
+export const menuLink = builtIn<Promise<Link[]>, 'Umbraco.MultiUrlPicker'>()
+export const keepCopiesFor = builtIn<string[], 'Umbraco.DropDown.Flexible'>()
+export const formPicker = builtIn<string, 'Crombolo.FormPicker'>()
 export const fileBody = builtIn()
 
 const shipped = <T>(kind: string) => ({ kind }) as T
@@ -376,17 +531,30 @@ const shipped = <T>(kind: string) => ({ kind }) as T
 /** "Search & sharing": how a page appears in search results and when shared. */
 export const seoFields =
   shipped<
-    Composition<{
-      seoTitle?: string
-      seoDescription?: string
-      seoImage?: Media
-      seoCanonical?: string
-      seoNoindex?: boolean
-      seoSitemapHide?: boolean
-    }>
+    Composition<
+      {
+        seoTitle?: string
+        seoDescription?: string
+        seoImage?: Media
+        seoCanonical?: string
+        seoNoindex?: boolean
+        seoSitemapHide?: boolean
+      },
+      {
+        seoTitle?: string
+        seoDescription?: string
+        seoImage?: WrittenEditors['Umbraco.MediaPicker3']
+        seoCanonical?: string
+        seoNoindex?: boolean
+        seoSitemapHide?: boolean
+      }
+    >
   >('composition')
 /** "Caching": how long copies of a page may be kept. */
-export const cacheFields = shipped<Composition<{ cacheKeepFor?: string[] }>>('composition')
+export const cacheFields =
+  shipped<Composition<{ cacheKeepFor?: string[] }, { cacheKeepFor?: readonly string[] }>>(
+    'composition',
+  )
 export const menu = shipped<BlockType<{ alias?: string; items?: MenuItems }>>('block')
 export const menuItem =
   shipped<BlockType<{ link?: Promise<Link[]>; label?: string; children?: MenuItems }>>('block')

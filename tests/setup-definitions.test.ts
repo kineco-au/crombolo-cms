@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { LocalizationPort } from '@crombolo/api-management/domain'
-import type { Db } from '@crombolo/data'
+import { WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
 import {
   followingSetup,
   hashSchemaSet,
@@ -22,6 +22,7 @@ import {
   resolvePlaceholders,
 } from '@crombolo/server'
 import { workspaceLocalizationPort } from '../packages/server/src/adapters/workspace-languages.ts'
+import { migratedDb } from './support/db.ts'
 import { cli, localSite } from './support/local-site.ts'
 
 const made: string[] = []
@@ -643,17 +644,34 @@ describe('a type moved or renamed', () => {
 })
 
 describe('in a workspace', () => {
-  test('languages in TypeScript are not changed until 505', async () => {
-    const shared = { allLanguages: async () => [] } as unknown as LocalizationPort
-    const port = workspaceLocalizationPort({} as Db, shared, 1, () => 'kept in TypeScript')
-    const language = {
-      isoCode: 'da-DK',
-      name: 'Danish',
-      isDefault: false,
-      isMandatory: false,
-      fallbackIsoCode: null,
+  test('languages in TypeScript are changed in its own copy, comments kept (story 505)', async () => {
+    const db = await migratedDb()
+    try {
+      const workspace = await new WorkspaceRepository(db).open({
+        name: 'Danish',
+        ownerKey: crypto.randomUUID(),
+      })
+      const store = new WorkspaceFileRepository(db)
+      const before = SETUP_TS['schema/languages.ts'] as string
+      await store.rebase(workspace.id, 'schema/languages.ts', before, before)
+      const shared = { allLanguages: async () => [] } as unknown as LocalizationPort
+      const port = workspaceLocalizationPort(db, shared, workspace.id)
+      expect((await port.allLanguages()).map((l) => l.isoCode)).toEqual(['en-US', 'en-GB'])
+      await port.saveLanguage({
+        isoCode: 'da-DK',
+        name: 'Danish',
+        isDefault: false,
+        isMandatory: false,
+        fallbackIsoCode: null,
+      })
+      const files = await store.files(workspace.id, 'schema/languages.')
+      expect([...files.keys()]).toEqual(['schema/languages.ts'])
+      const text = files.get('schema/languages.ts') as string
+      expect(text).toContain('// Falls back to American English.')
+      expect(text).toContain("export const daDK = language({ iso: 'da-DK', name: 'Danish' })")
+      expect((await port.allLanguages()).map((l) => l.isoCode)).toEqual(['en-US', 'en-GB', 'da-DK'])
+    } finally {
+      await db.close()
     }
-    expect(await port.saveLanguage(language)).toEqual({ refused: 'kept in TypeScript' })
-    expect(await port.deleteLanguage('da-DK')).toEqual({ refused: 'kept in TypeScript' })
   })
 })

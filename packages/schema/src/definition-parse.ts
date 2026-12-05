@@ -26,6 +26,8 @@ interface NodeBase extends Span {
 export interface StringNode extends NodeBase {
   kind: 'string'
   value: string
+  /** `` html`…` ``: text taken as HTML, in a content file (story 504). */
+  tag?: 'html'
 }
 export interface NumberNode extends NodeBase {
   kind: 'number'
@@ -110,6 +112,19 @@ export interface DefinitionStatement {
 export interface DefinitionModule {
   imports: ImportNode[]
   definitions: DefinitionStatement[]
+  trailing: Comment[]
+}
+
+/** A content file (story 504): imports, then `export default helper(type, { … })`. */
+export interface ContentModule {
+  imports: ImportNode[]
+  helper: string
+  helperSpan: Span
+  /** The type it is written against, where the helper takes one. */
+  subject?: NameNode
+  argument: ObjectNode
+  statement: Span
+  leading: Comment[]
   trailing: Comment[]
 }
 
@@ -293,7 +308,10 @@ class Parser {
   private readonly lexer: Lexer
   private token: Token
 
-  constructor(source: string) {
+  constructor(
+    source: string,
+    private readonly content = false,
+  ) {
     this.lexer = new Lexer(source)
     this.token = this.lexer.next()
   }
@@ -391,6 +409,50 @@ class Parser {
           trailing: [...(after.trailing ? [after.trailing] : []), ...after.leading],
         }
       leading = after.leading
+    }
+  }
+
+  contentModule(): ContentModule {
+    const { imports, leading } = this.importsOf()
+    if (!this.is('export', 'name'))
+      this.fail(
+        this.token.kind === 'end'
+          ? 'nothing is exported: write `export default page(type, { … })`'
+          : `expected \`export default\`, found ${this.shown()}: this file is imports and one exported call`,
+      )
+    const start = this.advance().start
+    if (!this.is('default', 'name'))
+      this.fail('a content file exports its item as `export default page(type, { … })`')
+    this.advance()
+    const helper = this.name('the function that makes the item, such as `page`')
+    this.expect('(')
+    let subject: NameNode | undefined
+    if (this.token.kind === 'name') {
+      const t = this.advance()
+      subject = { kind: 'name', name: t.text, start: t.start, end: t.end, leading: [] }
+      if (!this.is(','))
+        this.fail(
+          `expected \`,\` and the item, found ${this.shown()}: \`${helper.text}(type, { … })\``,
+        )
+      this.advance()
+    }
+    if (!this.is('{')) this.fail(`expected an object, found ${this.shown()}`)
+    const argument = this.object()
+    if (this.is(',')) this.advance()
+    let end = this.expect(')').end
+    if (this.is(';')) end = this.advance().end
+    const after = this.take()
+    if (this.token.kind !== 'end')
+      this.fail(`expected the end of the file, found ${this.shown()}: a content file is one item`)
+    return {
+      imports,
+      helper: helper.text,
+      helperSpan: { start: helper.start, end: helper.end },
+      ...(subject ? { subject } : {}),
+      argument,
+      statement: { start, end },
+      leading,
+      trailing: [...(after.trailing ? [after.trailing] : []), ...after.leading],
     }
   }
 
@@ -495,6 +557,12 @@ class Parser {
     if (this.is('[')) return { ...this.array(), leading }
     if (t.kind === 'name') {
       this.advance()
+      if (this.content && t.text === 'html' && this.token.kind === 'string') {
+        const text = this.advance()
+        if (!text.text.startsWith('`'))
+          this.fail('`html` tags a backtick string: html`<p>…</p>`', text)
+        return { ...base, end: text.end, kind: 'string', value: String(text.value), tag: 'html' }
+      }
       if (t.text === 'true' || t.text === 'false')
         return { ...base, kind: 'boolean', value: t.text === 'true' }
       if (t.text === 'null') return { ...base, kind: 'null' }
@@ -644,6 +712,11 @@ class Parser {
 /** The file's syntax, or a `DefinitionSyntaxError` naming where it leaves the form. */
 export function parseDefinition(source: string): DefinitionSyntax {
   return new Parser(source).file()
+}
+
+/** A content file: imports, then one `export default` call (story 504). */
+export function parseContentModule(source: string): ContentModule {
+  return new Parser(source, true).contentModule()
 }
 
 /** A file of one or more exported calls, each taking an object or a list. */

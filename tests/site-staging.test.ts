@@ -521,7 +521,6 @@ describe('a site bundle, read as a change', () => {
         contentType: { key: 't', alias: 'page' },
         parent: null,
         sortOrder: 0,
-        template: 'page',
         variants: [
           { culture: 'en-US', segment: null, name: 'Home', published: true },
           { culture: 'da-DK', segment: null, name: 'Hjem', published: false },

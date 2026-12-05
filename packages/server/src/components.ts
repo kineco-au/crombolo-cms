@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { isClientModule } from '@crombolo/render'
@@ -374,6 +374,23 @@ function compilerFor(siteDir: string): string | undefined {
   }
 }
 
+/**
+ * A config beside the site's that compiles all it does but its content files, which the
+ * CMS's own reader checks at any size (story 504). Anything the site's config already
+ * leaves out stays out.
+ */
+function withoutContent(siteDir: string): string {
+  const own = readFileSync(join(siteDir, 'tsconfig.json'), 'utf8')
+  const listed = /"exclude"\s*:\s*\[([^\]]*)\]/.exec(own)?.[1] ?? '"node_modules"'
+  const excluded = [...listed.matchAll(/"([^"]+)"/g)].map((m) => m[1] as string)
+  const file = join(siteDir, `.tsconfig.check-${crypto.randomUUID().slice(0, 8)}.json`)
+  writeFileSync(
+    file,
+    JSON.stringify({ extends: './tsconfig.json', exclude: [...excluded, 'content'] }),
+  )
+  return file
+}
+
 /** `tsc --noEmit` with the site's own tsconfig: its templates against its types' definitions. */
 export async function checkTypes(
   siteDir: string,
@@ -389,18 +406,25 @@ export async function checkTypes(
   if (!existsSync(join(siteDir, 'tsconfig.json')))
     return { checked: false, problems: [], note: 'types were not checked: no tsconfig.json here' }
 
-  const proc = Bun.spawn(['bun', tsc, '--noEmit', '-p', siteDir], {
-    cwd: siteDir,
-    stdout: 'pipe',
-    stderr: 'pipe',
-  })
-  // A newer change has made this check's answer stale (story 214).
-  options.signal?.addEventListener('abort', () => proc.kill(), { once: true })
-  const [out, err] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-  ])
-  await proc.exited
+  const config = withoutContent(siteDir)
+  let out: string
+  let err: string
+  try {
+    const proc = Bun.spawn(['bun', tsc, '--noEmit', '-p', config], {
+      cwd: siteDir,
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    // A newer change has made this check's answer stale (story 214).
+    options.signal?.addEventListener('abort', () => proc.kill(), { once: true })
+    ;[out, err] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+    ])
+    await proc.exited
+  } finally {
+    rmSync(config, { force: true })
+  }
   const lines = `${out}${err}`
     .split('\n')
     .map((line) => line.trim())

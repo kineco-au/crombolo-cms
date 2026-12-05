@@ -14,6 +14,8 @@ import {
   FolderRepository,
   Locks,
   updateSchemaStateHash,
+  WorkspaceFileRepository,
+  type WorkspaceScope,
 } from '@crombolo/data'
 import { templatesIn } from '@crombolo/render'
 import {
@@ -34,6 +36,7 @@ import {
   folderPath,
   foldersIn,
 } from './definition-folders.ts'
+import { COMPONENTS_PREFIX, openDefinitionTree, SCHEMA_PREFIX } from './definition-tree.ts'
 import { type MovedFile, moveFiles, movesUnder } from './file-moves.ts'
 
 export interface TypeTreeItem {
@@ -75,10 +78,17 @@ const SHIPPED: Record<string, TypeKind | undefined> = {
   composition: 'compositions',
 }
 
-export async function typeTree(db: Db, files: SchemaFiles): Promise<TypeTree> {
+export async function typeTree(
+  db: Db,
+  files: SchemaFiles,
+  /** A workspace's tree: its own rows, with `files` its own copy (story 505). */
+  workspace?: WorkspaceScope,
+): Promise<TypeTree> {
   const componentsDir = componentsDirOf(files)
   const loaded = existsSync(files.schemaDir) ? load(files) : undefined
-  const types = (await new ContentTypeRepository(db).all()).filter((type) => !type.formKey)
+  const types = (await new ContentTypeRepository(db, workspace ? { workspace } : {}).all()).filter(
+    (type) => !type.formKey,
+  )
   const keys = new Set(types.map((type) => type.key))
   const composed = new Set(
     types.flatMap((type) =>
@@ -115,6 +125,11 @@ export interface TypeTreeChange {
   files: SchemaFiles
   /** Who asks, so that what moves is recorded as theirs. */
   by?: string
+  /**
+   * In a workspace `files` are its own copy, and what moves is kept there: its rows are
+   * built again from them, so nothing here touches the database (story 505).
+   */
+  inWorkspace?: boolean
 }
 
 const refused = (status: 'invalid' | 'notFound' | 'conflict', message: string): FolderResult => ({
@@ -125,6 +140,7 @@ const refused = (status: 'invalid' | 'notFound' | 'conflict', message: string): 
 
 /** The database follows the files: each type sits in the folder its file is in, and the hash is the files'. */
 async function settle(change: TypeTreeChange, moved: readonly MovedFile[]): Promise<void> {
+  if (change.inWorkspace) return
   const { db, files } = change
   const componentsDir = componentsDirOf(files)
   const loaded = load(files)
@@ -227,8 +243,59 @@ export async function typeTreeAction(
     writable: true,
     onChanged: change.files.onChanged?.bind(change.files),
   }
-  if (request.method === 'POST') return createFolder(body.kind, body.path, place)
+  if (request.method === 'POST')
+    return change.inWorkspace
+      ? refused('invalid', 'In a workspace, a folder is made by moving a type into it.')
+      : createFolder(body.kind, body.path, place)
   if (request.method === 'PUT') return renameTypeFolder(change, body.kind, body.from, body.to)
   if (request.method === 'DELETE') return deleteFolder(body.kind, body.path, place)
   return undefined
+}
+
+/**
+ * Story 505: runs `use` against a workspace's own copy of its definitions and components,
+ * laid out as the site has them; each file it changes there becomes the workspace's, and
+ * `changed` is called once when any did.
+ */
+export async function inWorkspaceTypes<T>(
+  db: Db,
+  workspace: WorkspaceScope,
+  files: SchemaFiles,
+  siteDir: string,
+  use: (own: SchemaFiles) => Promise<T>,
+  changed: () => Promise<void>,
+): Promise<T> {
+  const store = new WorkspaceFileRepository(db)
+  const own = new Map(
+    [...(await store.files(workspace.id))].filter(
+      ([key]) => key.startsWith(SCHEMA_PREFIX) || key.startsWith(COMPONENTS_PREFIX),
+    ),
+  )
+  const tree = openDefinitionTree(
+    own,
+    { siteDir, schemaDir: files.schemaDir, componentsDir: componentsDirOf(files) },
+    { formTypes: files.formTypes },
+  )
+  try {
+    const result = await use({
+      ...files,
+      schemaDir: tree.dirs.schemaDir,
+      componentsDir: tree.dirs.componentsDir,
+      writable: true,
+      codeLocked: false,
+      onChanged: undefined,
+    })
+    const after = tree.files()
+    let any = false
+    for (const key of new Set([...own.keys(), ...after.keys()])) {
+      const text = after.get(key) ?? null
+      if ((own.get(key) ?? null) === text) continue
+      await store.write(workspace.id, key, text, 'none')
+      any = true
+    }
+    if (any) await changed()
+    return result
+  } finally {
+    tree.close()
+  }
 }

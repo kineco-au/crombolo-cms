@@ -6,7 +6,7 @@
  */
 import { writeFileSync } from 'node:fs'
 import { isAbsolute, join, relative, sep } from 'node:path'
-import { parseSchemaSettings, writeSchemaVersion } from '@crombolo/schema'
+import { parseSettingsFile, setupText, writeSchemaVersion } from '@crombolo/schema'
 import {
   type CromboloConfig,
   type SchemaEdit,
@@ -73,17 +73,22 @@ export interface SchemaDifference {
   change: 'only-here' | 'only-there' | 'differs'
 }
 
-/** `schema.toml` as far as it is a definition: its settings, never its version. */
-const settingsOf = (text: string | undefined): string | undefined => {
+/** The settings file, in either form, as far as it is a definition: its settings, never its version. */
+const settingsOf = (name: string, text: string | undefined): string | undefined => {
   if (text === undefined) return undefined
-  const parsed = parseSchemaSettings('schema.toml', text).value
+  const parsed = parseSettingsFile(name, text).value
   return parsed ? writeSchemaVersion('0', parsed.urls, parsed.environments) : text
 }
 
+const SETTINGS = new Set(['schema.toml', 'schema.ts'])
+
 /** The version a schema's `schema.toml` names; `1.0.0` without one. */
 export function versionIn(files: ReadonlyMap<string, string>): string {
-  const text = files.get('schema.toml')
-  return (text && parseSchemaSettings('schema.toml', text).value?.version) || '1.0.0'
+  for (const name of ['schema.ts', 'schema.toml']) {
+    const text = files.get(name)
+    if (text) return parseSettingsFile(name, text).value?.version || '1.0.0'
+  }
+  return '1.0.0'
 }
 
 /** Each file here and there that is not the same, by path. Pure. */
@@ -95,7 +100,10 @@ export function schemaDiff(
   for (const path of new Set([...here.keys(), ...there.keys()])) {
     const mine = here.get(path)
     const theirs = there.get(path)
-    if (path === 'schema.toml' ? settingsOf(mine) === settingsOf(theirs) : mine === theirs) continue
+    const same = SETTINGS.has(path)
+      ? settingsOf(path, mine) === settingsOf(path, theirs)
+      : mine === theirs
+    if (same) continue
     differences.push({
       path,
       change: theirs === undefined ? 'only-here' : mine === undefined ? 'only-there' : 'differs',
@@ -162,8 +170,8 @@ export function schemaWritesOf(
   const outside: string[] = []
   for (const { file, next } of edits) {
     const within = relative(config.schemaDir, file)
-    // A definition in TypeScript reaches another site with a deploy, until a change carries one (505).
-    if (within.startsWith('..') || isAbsolute(within) || file.endsWith('.ts')) {
+    // A type kept in `components/` is code, and reaches another site with a deploy.
+    if (within.startsWith('..') || isAbsolute(within)) {
       outside.push(here(file))
       continue
     }
@@ -300,20 +308,39 @@ export class HostedChange {
   }
 }
 
-/** The site's version written to `schema.toml` when it is later than the files'. */
+/** The site's version written to its settings file when it is later than the files'. */
 async function bringVersion(
   io: Io,
   config: CromboloConfig,
   version: string | undefined,
 ): Promise<boolean> {
   if (!version) return false
-  const file = join(config.schemaDir, 'schema.toml')
   const mine = schemaFilesIn(config.schemaDir)
   const current = versionIn(mine)
   if (!laterVersion(version, current)) return false
-  const text = mine.get('schema.toml')
-  const settings = text ? parseSchemaSettings('schema.toml', text).value : undefined
-  writeFileSync(file, writeSchemaVersion(version, settings?.urls, settings?.environments))
+  const ts = mine.get('schema.ts')
+  const name = ts === undefined ? 'schema.toml' : 'schema.ts'
+  const text = mine.get(name)
+  const settings = text ? parseSettingsFile(name, text).value : undefined
+  const file = join(config.schemaDir, name)
+  writeFileSync(
+    file,
+    ts === undefined
+      ? writeSchemaVersion(version, settings?.urls, settings?.environments)
+      : setupText(
+          file,
+          ts,
+          {
+            kind: 'site',
+            settings: {
+              version,
+              ...(settings?.urls ? { urls: settings.urls } : {}),
+              ...(settings?.environments ? { environments: settings.environments } : {}),
+            },
+          },
+          { schemaDir: config.schemaDir },
+        ),
+  )
   io.say(`  version  ${current} → ${version}: the site's, so the files are never older`)
   return true
 }

@@ -429,3 +429,12 @@ export function hashSchemaSet(set: SchemaSet): string {
   ]
   return createHash('sha256').update(parts.join('\n---\n')).digest('hex')
 }
+
+/** A site's settings file by its name in `schema/`: `schema.toml`, or `schema.ts` (story 502). */
+export function parseSettingsFile(
+  name: string,
+  text: string,
+): ReturnType<typeof parseSchemaSettings> {
+  if (!name.endsWith('.ts')) return parseSchemaSettings(name, text)
+  return setupModel(readSetupDefinition(name, name, text, 'site'), name, schemaSettingsFromTable)
+}

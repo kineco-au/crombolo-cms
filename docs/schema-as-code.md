@@ -216,9 +216,10 @@ tree of the plugin's own (`type-tree.js`, fed by `<backoffice>/crombolo/api/type
   is a block type; a type another composes, with no template, is a composition;
   anything else is a page type. A type that ships has the kind it ships as.
 - **Nothing is offered where nothing can change:** types kept with the site's files,
-  code locked, someone without Code (a move writes a template), or a named workspace,
-  which holds none of this until story 505. In a person's own workspace a folder or a
-  move is made in Shared.
+  code locked, or someone without Code (a move writes a template). In a named
+  workspace a move is the workspace's, until its merge (story 505), and a folder is
+  made there by moving a type into it; in a person's own a folder or a move is made
+  in Shared.
 - **Code lists "Shared components":** `components/` without `pages/`, `blocks/` and
   `compositions/`, whose files are listed with their types.
 - Changing a type's kind is story 510.
@@ -324,9 +325,9 @@ Every result is read back before anything is written. A save that would leave a 
 outside the form, or that names something still kept in TOML, is refused and no file
 changes.
 
-A type's template is renamed with it (story 498). Still to come: a workspace, a change and
-a bundle carry types as TOML until story 505, so a TypeScript type is changed outside a
-workspace, and `--to` another site does not carry one.
+A type's template is renamed with it (story 498). A workspace, a change and `--to`
+another site carry definitions in TypeScript (story 505): a type kept in `components/`
+is code, so `--to` leaves it to a deploy, and one in `schema/` goes.
 
 ### Set-up in TypeScript (story 502)
 
@@ -393,8 +394,8 @@ export const subEditors = userGroup({
   type's does. A new file is written in the form the site's types are in. A webhook in
   TypeScript cannot name a type still in TOML, which is refused naming it.
 - **A type moved or renamed** is followed into the webhooks that import it.
-- **In a workspace,** languages in TypeScript are not changed until story 505, which
-  also carries these files in changes and bundles.
+- **In a workspace,** languages, forms and workflows in TypeScript are changed in the
+  workspace's copy, and changes carry them (story 505).
 
 ## Layout
 

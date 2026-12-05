@@ -39,6 +39,7 @@ describe('the supported surface', () => {
         '.',
         './bundle',
         './schema',
+        './content',
         './transfer',
         './host',
         './branding',

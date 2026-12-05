@@ -359,23 +359,6 @@ describe(`checking a bundle (${dialectUnderTest})`, () => {
     expect(check.findings.find((f) => f.code === 'name-collision')?.kind).toBe('person')
   })
 
-  test('a template with no view here is automatic, not a blocker', async () => {
-    const templated = withNode((node) => ({
-      ...node,
-      key: crypto.randomUUID(),
-      template: 'absent',
-    }))
-    const check = await checkBundle(h.server.db, templated, {
-      componentAliases: new Set(['page']),
-    })
-    const missing = check.findings.find((f) => f.code === 'missing-template')
-    expect(missing?.kind).toBe('auto')
-    expect(missing?.message).toContain('components/absent.tsx')
-    // With the view present, nothing is reported.
-    const fine = await checkBundle(h.server.db, own, { componentAliases: new Set(['page']) })
-    expect(codes(fine.findings)).not.toContain('missing-template')
-  })
-
   test('media whose file is absent needs a person, unless it is allowed', async () => {
     const withMedia: ContentSet = {
       manifest: {

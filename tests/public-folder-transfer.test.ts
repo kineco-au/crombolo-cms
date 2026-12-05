@@ -220,6 +220,10 @@ describe('reading one', () => {
       JSON.stringify({ ...manifest, formatVersion: OLDEST_BUNDLE_FORMAT_VERSION - 1 }),
     )
     expect(problemsOf(dir).join()).toContain('build it again')
+    expect(problemsOf(dir).join()).toContain('0.92')
+    writeFileSync(join(dir, 'bundle.json'), JSON.stringify({ ...manifest, formatVersion: 7 }))
+    expect(problemsOf(dir).join()).toContain('build it again')
+    expect(problemsOf(dir).join()).not.toContain('0.92')
     writeFileSync(
       join(dir, 'bundle.json'),
       JSON.stringify({ ...manifest, formatVersion: BUNDLE_FORMAT_VERSION + 1 }),

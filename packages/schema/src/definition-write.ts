@@ -65,6 +65,8 @@ export type Desired =
       match?: (item: Desired) => string[]
     }
   | { kind: 'object'; entries: DesiredEntry[]; ordered?: true }
+  /** Written as it is: a content file's `` html`…` `` or backtick text (story 504). */
+  | { kind: 'text'; text: string }
 
 export interface DesiredEntry {
   key: string
@@ -437,6 +439,8 @@ function inline(d: Desired): string | undefined {
       return typeof d.value === 'string' ? quoted(d.value) : String(d.value)
     case 'name':
       return d.name
+    case 'text':
+      return d.text.includes('\n') ? undefined : d.text
     case 'list': {
       const items = d.items.map(inline)
       return items.some((i) => i === undefined) ? undefined : `[${items.join(', ')}]`
@@ -478,6 +482,7 @@ function print(d: Desired, indent: string, before = 0, expand = false): string {
     return `{\n${said(d.entries)
       .map((e) => `${inner}${printEntry(e, inner)},\n`)
       .join('')}${indent}}`
+  if (d.kind === 'text') return d.text
   return flat as string
 }
 
@@ -662,6 +667,8 @@ class Patcher {
               node.value === d.value
       case 'name':
         return node.kind === 'name' && node.name === d.name
+      case 'text':
+        return false
       case 'list':
         return (
           node.kind === 'array' &&
@@ -1099,6 +1106,7 @@ export function assertReadable(file: string, shown: string, text: string, kind: 
 /** The patcher's parts, for the writer of a site's set-up in TypeScript (story 502). */
 export const definitionWriting = {
   value,
+  keyText,
   held,
   plain,
   print,

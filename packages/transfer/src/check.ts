@@ -650,22 +650,6 @@ export async function checkBundle(
         })
     }
 
-    // A template's definition is its file, so the alias travels and the view
-    // has to be there. Missing one is not fatal — the page imports without a
-    // template and renders nothing until the view is deployed.
-    if (node.template && options.componentAliases && !options.componentAliases.has(node.template))
-      findings.push({
-        kind: 'auto',
-        code: 'missing-template',
-        subjectType: 'document',
-        subjectKey: node.key,
-        subjectName: name,
-        propertyAlias: null,
-        culture: null,
-        message: `no view components/${node.template}.tsx here, so "${name}" arrives without a template`,
-        link: link(node.key),
-      })
-
     // Properties the destination type no longer has, and editors that changed
     // under them. A retired property is a value the import drops; a changed
     // editor is a value it would store in the wrong shape, so that one blocks.

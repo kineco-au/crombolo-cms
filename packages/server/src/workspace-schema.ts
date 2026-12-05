@@ -21,7 +21,6 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { dirname, join, relative, sep } from 'node:path'
 import { costlier } from '@crombolo/core'
 import {
@@ -40,11 +39,10 @@ import {
   type ChangeItem,
   describeFileChange,
   exportSchemaSet,
-  type LoadedSchema,
-  loadSchemaDirectory,
   nextSchemaVersion,
   type SyncReport,
   schemaSetFiles,
+  setupText,
   syncSchema,
   validateSchemaSet,
   writeSchemaVersion,
@@ -61,6 +59,17 @@ import {
 import { WORKSPACE_FILE_LIMIT } from './adapters/workspace-file-port.ts'
 import { aliasOf, checkComponents } from './components.ts'
 import type { CromboloConfig } from './config.ts'
+import {
+  canonicalOf,
+  componentDefinitionFiles,
+  type DefinitionTree,
+  definedKindOfKey,
+  isDefinitionKey,
+  mergeTypeDefinition,
+  openDefinitionTree,
+  shownProblems,
+  unreadable,
+} from './definition-tree.ts'
 import { formTypesFor } from './form-types.ts'
 import { componentAliasesIn, syncOptionsFor } from './schema.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
@@ -216,8 +225,6 @@ export function createWorkspaceSchema(
 ) {
   const formTypes = formTypesFor(config)
   const areas = fileAreasOf(config)
-  const unprefixed = (files: ReadonlyMap<string, string>) =>
-    new Map([...files].map(([path, text]) => [path.slice(WORKSPACE_SCHEMA_PREFIX.length), text]))
   const areaOf = (key: string) => areas.find((a) => key.startsWith(a.prefix))
   /** A path as people read it: a definition by its place in the schema folder. */
   const shown = (key: string) =>
@@ -234,10 +241,54 @@ export function createWorkspaceSchema(
     return schemaSetFiles(await exportSchemaSet(handle, boot.nodeState.version))
   }
 
-  /** The dictionary merges by item (story 392); every other file by line. */
+  const layout = {
+    siteDir: config.siteDir,
+    schemaDir: config.schemaDir,
+    componentsDir: config.componentsDir,
+  }
+  /** Definitions by key, laid out and loaded; the caller closes it. */
+  const treeOf = (files: ReadonlyMap<string, string>) =>
+    openDefinitionTree(files, layout, { formTypes })
+  /** Runs `use` on a tree of `files`, removing it after. */
+  const inTree = async <T>(
+    files: ReadonlyMap<string, string>,
+    use: (tree: DefinitionTree) => Promise<T> | T,
+  ): Promise<T> => {
+    const tree = treeOf(files)
+    try {
+      return await use(tree)
+    } finally {
+      tree.close()
+    }
+  }
+
+  /** Shared's definitions now, by key: its schema files, and its types' files in `components/`. */
+  async function sharedDefinitions(handle: Db = db): Promise<Map<string, string>> {
+    const out = new Map<string, string>()
+    for (const [path, text] of await sharedFiles(handle))
+      out.set(`${WORKSPACE_SCHEMA_PREFIX}${path}`, text)
+    for (const [key, text] of componentDefinitionFiles(config.componentsDir)) out.set(key, text)
+    return out
+  }
+
+  /** Shared's definitions as a tree, opened once when first asked for; `close` when done. */
+  const lazyTree = (files: () => Promise<Map<string, string>>) => {
+    let tree: DefinitionTree | undefined
+    return {
+      async get() {
+        tree ??= treeOf(await files())
+        return tree
+      },
+      close: () => tree?.close(),
+    }
+  }
+
   /**
-   * Three ways for one file. A type's file the lines cannot merge is merged as a type
-   * (story 474); `update` joins two types made under one alias, as a merge does not.
+   * Three ways for one file. The dictionary merges by item (story 392). A type written in
+   * TypeScript merges as a type against Shared's definitions (story 505); any other file by
+   * line, and a definition the lines leave unreadable is a conflict. A TOML type the lines
+   * cannot merge is merged as a type (story 474); `update` joins two types made under one
+   * alias, as a merge does not.
    */
   const mergeOf = (
     key: string,
@@ -245,9 +296,26 @@ export function createWorkspaceSchema(
     mine: string | null,
     now: string | null,
     direction: 'merge' | 'update' = 'merge',
+    shared?: DefinitionTree,
   ): { text: string | null } | undefined => {
     if (key === WORKSPACE_DICTIONARY) return mergeDictionaryLines(base, mine, now) ?? undefined
+    const typedKind = definedKindOfKey(key)
+    if (
+      shared &&
+      typedKind &&
+      typedKind !== 'data' &&
+      mine !== null &&
+      now !== null &&
+      mine !== now
+    ) {
+      const typed = mergeTypeDefinition(shared, key, base, mine, now, {
+        otherType: direction === 'update',
+      })
+      if (typed) return 'text' in typed ? { text: typed.text } : undefined
+    }
     const lines = mergeFile(base, mine, now)
+    if (lines && lines.text !== null && isDefinitionKey(key) && unreadable(key, lines.text))
+      return undefined
     if (lines || mine === null || now === null || !key.startsWith(WORKSPACE_SCHEMA_PREFIX))
       return lines
     const typed = mergeTypeFile(key.slice(WORKSPACE_SCHEMA_PREFIX.length), base, mine, now, {
@@ -262,8 +330,14 @@ export function createWorkspaceSchema(
     base: string | null,
     mine: string | null,
     now: string | null,
+    shared?: DefinitionTree,
   ) => {
-    if (mine === null || now === null || !key.startsWith(WORKSPACE_SCHEMA_PREFIX)) return false
+    if (mine === null || now === null) return false
+    if (shared && definedKindOfKey(key)) {
+      const typed = mergeTypeDefinition(shared, key, base, mine, now, { otherType: false })
+      return typed !== undefined && 'conflict' in typed && typed.conflict === 'other-type'
+    }
+    if (!key.startsWith(WORKSPACE_SCHEMA_PREFIX)) return false
     const typed = mergeTypeFile(key.slice(WORKSPACE_SCHEMA_PREFIX.length), base, mine, now, {
       otherType: false,
     })
@@ -288,20 +362,6 @@ export function createWorkspaceSchema(
     if (!area || !isPlainFilePath(key)) return null
     const file = join(area.dir, ...key.slice(area.prefix.length).split('/'))
     return existsSync(file) ? readFileSync(file, 'utf8') : null
-  }
-
-  /** Files loaded as a sync reads them, from a folder made for them and then removed. */
-  function loaded(files: ReadonlyMap<string, string>): LoadedSchema {
-    const dir = mkdtempSync(join(tmpdir(), 'crombolo-workspace-schema-'))
-    try {
-      for (const [path, text] of files) {
-        mkdirSync(dirname(join(dir, path)), { recursive: true })
-        writeFileSync(join(dir, path), text)
-      }
-      return loadSchemaDirectory(dir, { formTypes })
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
   }
 
   /**
@@ -371,7 +431,7 @@ export function createWorkspaceSchema(
   function aliasesWith(files: Iterable<readonly [string, string | null]>): ReadonlySet<string> {
     const aliases = new Set(componentAliasesIn(config.componentsDir))
     for (const [key, text] of files) {
-      if (!key.startsWith('components/')) continue
+      if (!key.startsWith('components/') || isDefinitionKey(key)) continue
       const alias = aliasOf('', key.slice('components/'.length))
       if (text === null) aliases.delete(alias)
       else aliases.add(alias)
@@ -381,45 +441,137 @@ export function createWorkspaceSchema(
 
   /** Writes the workspace's rows from its files, as a sync of its own. */
   async function build(workspace: WorkspaceScope, handle: Db = db): Promise<void> {
-    const files = unprefixed(
-      await new WorkspaceFileRepository(handle).files(workspace.id, WORKSPACE_SCHEMA_PREFIX),
-    )
-    const report = await syncSchema(
-      handle,
-      loaded(files),
-      { nodeId: boot.nodeId, version: boot.nodeState.version, revision: boot.nodeState.revision },
-      {
-        ...syncOptionsFor(config),
-        componentAliases: aliasesWith(
-          await new WorkspaceFileRepository(handle).files(workspace.id, 'components/'),
-        ),
-        workspace,
-      },
+    const all = await new WorkspaceFileRepository(handle).files(workspace.id)
+    const report = await inTree(new Map([...all].filter(([key]) => isDefinitionKey(key))), (tree) =>
+      syncSchema(
+        handle,
+        tree.loaded,
+        {
+          nodeId: boot.nodeId,
+          version: boot.nodeState.version,
+          revision: boot.nodeState.revision,
+        },
+        {
+          ...syncOptionsFor(config),
+          componentAliases: aliasesWith([...all].filter(([key]) => key.startsWith('components/'))),
+          workspace,
+        },
+      ),
     )
     if (report.action === 'refused')
       throw new Error(`The workspace's definitions cannot be used: ${report.reason ?? ''}`)
     await new WorkspaceRepository(handle).setSchemaBuilt(workspace.id, true)
   }
 
-  /** Shared's definitions with the merge's laid over them, at the version it moves them to. */
+  /**
+   * Shared's definitions with the merge's laid over them, by key, at the version it moves
+   * them to; `settings` is the key of the file that says it, in the form Shared keeps it.
+   */
   async function mergedDefinitions(
     handle: Db,
     definitions: ReadonlyArray<[string, string | null]>,
     change: ChangeClass,
-  ): Promise<{ files: Map<string, string>; next: string }> {
-    const files = await sharedFiles(handle)
+  ): Promise<{ files: Map<string, string>; next: string; settings: string }> {
+    const files = await sharedDefinitions(handle)
     for (const [key, text] of definitions) {
-      const path = key.slice(WORKSPACE_SCHEMA_PREFIX.length)
-      if (text === null) files.delete(path)
-      else files.set(path, text)
+      if (text === null) files.delete(key)
+      else files.set(key, text)
     }
-    const next = nextSchemaVersion(
-      loaded(files).set.version,
-      change === 'none' ? 'additive' : change,
+    const set = await inTree(files, (tree) => tree.loaded.set)
+    const next = nextSchemaVersion(set.version, change === 'none' ? 'additive' : change)
+    const settings = {
+      version: next,
+      ...(set.urls ? { urls: set.urls } : {}),
+      ...(set.environments ? { environments: set.environments } : {}),
+    }
+    const ts = `${WORKSPACE_SCHEMA_PREFIX}schema.ts`
+    if (files.has(ts)) {
+      files.set(
+        ts,
+        setupText(
+          join(config.schemaDir, 'schema.ts'),
+          files.get(ts),
+          { kind: 'site', settings },
+          { schemaDir: config.schemaDir },
+        ),
+      )
+      return { files, next, settings: ts }
+    }
+    const toml = `${WORKSPACE_SCHEMA_PREFIX}schema.toml`
+    files.set(toml, writeSchemaVersion(next, set.urls, set.environments))
+    return { files, next, settings: toml }
+  }
+
+  /**
+   * Each written file's change against Shared before it: a definition by what it says,
+   * whichever form it is in (story 505), and any other file as a file.
+   */
+  async function describeWrites(
+    handle: Db,
+    writes: Record<string, string | null>,
+    beforeOf: (key: string) => string | null,
+  ): Promise<Map<string, ChangeItem[]>> {
+    const out = new Map<string, ChangeItem[]>()
+    const typed = Object.keys(writes).filter((key) => isDefinitionKey(key) && key.endsWith('.ts'))
+    const asFiles = (key: string, text: string | null, from = key) =>
+      describeFileChange(shown(key), beforeOf(from), text, {
+        definition: key.startsWith(WORKSPACE_SCHEMA_PREFIX),
+      })
+    // A file moved (story 505): taken from one folder and put in another of its area, by name.
+    const moved = new Map<string, string>()
+    const area = (key: string) => key.split('/')[0]
+    const name = (key: string) => key.split('/').at(-1)
+    const gone = Object.keys(writes).filter((k) => writes[k] === null && beforeOf(k) !== null)
+    const come = Object.keys(writes).filter((k) => writes[k] !== null && beforeOf(k) === null)
+    for (const to of come) {
+      const from = gone.filter((k) => area(k) === area(to) && name(k) === name(to))
+      if (
+        from.length === 1 &&
+        come.filter((k) => area(k) === area(to) && name(k) === name(to)).length === 1
+      )
+        moved.set(to, from[0] as string)
+    }
+    const movedFrom = new Set(moved.values())
+    if (typed.length === 0 && moved.size === 0) {
+      for (const [key, text] of Object.entries(writes)) out.set(key, asFiles(key, text))
+      return out
+    }
+    const shared = await sharedDefinitions(handle)
+    const merged = new Map(shared)
+    for (const [key, text] of Object.entries(writes))
+      if (isDefinitionKey(key)) {
+        if (text === null) merged.delete(key)
+        else merged.set(key, text)
+      }
+    await inTree(shared, (was) =>
+      inTree(merged, (now) => {
+        for (const [key, text] of Object.entries(writes)) {
+          if (movedFrom.has(key)) {
+            out.set(key, [])
+            continue
+          }
+          const from = moved.get(key) ?? key
+          if (!typed.includes(key)) {
+            out.set(key, asFiles(key, text, from))
+            continue
+          }
+          const before = beforeOf(from) === null ? null : canonicalOf(was, from)
+          const after = text === null ? null : canonicalOf(now, key)
+          if (before === undefined || after === undefined || (!before && !after)) {
+            out.set(key, asFiles(key, text, from))
+            continue
+          }
+          const path = (after ?? before)?.path as string
+          out.set(
+            key,
+            describeFileChange(path, before?.text ?? null, after?.text ?? null, {
+              definition: true,
+            }),
+          )
+        }
+      }),
     )
-    const set = loaded(files).set
-    files.set('schema.toml', writeSchemaVersion(next, set.urls, set.environments))
-    return { files, next }
+    return out
   }
 
   /** Writes files where they live, returning how to put them back. */
@@ -518,38 +670,41 @@ export function createWorkspaceSchema(
       // Story 481: a key that names no one place inside the site is never read or written.
       const misplaced = changes.filter((c) => !isPlainFilePath(c.path)).map((c) => c.path)
       let change: ChangeClass = 'none'
-      for (const c of changes) {
-        if (misplaced.includes(c.path)) continue
-        const now = nowOf(c.path)
-        const merged = mergeOf(c.path, c.base, c.now, now)
-        const definition = c.path.startsWith(WORKSPACE_SCHEMA_PREFIX)
-        if (!merged) {
-          conflicts.push({
-            path: shown(c.path),
-            definition,
-            base: c.base,
-            mine: c.now,
-            theirs: now,
-            ...(otherTypeOf(c.path, c.base, c.now, now) ? { otherType: true } : {}),
-          })
-          continue
+      const shared = lazyTree(() => sharedDefinitions(handle))
+      try {
+        for (const c of changes) {
+          if (misplaced.includes(c.path)) continue
+          const now = nowOf(c.path)
+          const definition = isDefinitionKey(c.path)
+          const tree = definedKindOfKey(c.path) ? await shared.get() : undefined
+          const merged = mergeOf(c.path, c.base, c.now, now, 'merge', tree)
+          if (!merged) {
+            conflicts.push({
+              path: shown(c.path),
+              definition,
+              base: c.base,
+              mine: c.now,
+              theirs: now,
+              ...(otherTypeOf(c.path, c.base, c.now, now, tree) ? { otherType: true } : {}),
+            })
+            continue
+          }
+          if (merged.text !== now) writes[c.path] = merged.text
+          if (!definition) continue
+          const own = (c.class ?? 'additive') as ChangeClass
+          if (RANK[own] > RANK[change]) change = own
         }
-        if (merged.text !== now) writes[c.path] = merged.text
-        if (!definition) continue
-        const own = (c.class ?? 'additive') as ChangeClass
-        if (RANK[own] > RANK[change]) change = own
+      } finally {
+        shared.close()
       }
       // What each written file's change is, against Shared now, and what a lossy one costs.
       const items: FileMergePlan['items'] = []
-      for (const [key, text] of Object.entries(writes))
-        for (const found of describeFileChange(shown(key), nowOf(key), text, {
-          definition: key.startsWith(WORKSPACE_SCHEMA_PREFIX),
-        }))
-          items.push(
-            found.class === 'breaking' && found.type && found.property
-              ? { ...found, pages: await pagesHolding(handle, found.type, found.property) }
-              : found,
-          )
+      for (const found of [...(await describeWrites(handle, writes, nowOf)).values()].flat())
+        items.push(
+          found.class === 'breaking' && found.type && found.property
+            ? { ...found, pages: await pagesHolding(handle, found.type, found.property) }
+            : found,
+        )
       const befores: Record<string, string | null> = {}
       for (const key of Object.keys(writes)) befores[key] = nowOf(key)
       const costed = await withLosses(handle, items)
@@ -576,20 +731,23 @@ export function createWorkspaceSchema(
               `The type "${found.type}" is removed, but ${names.length} item(s) are made of it: ${shownNames(names)}. Change or delete them first, or keep the type.`,
             )
         }
-      if (definitions.length > 0 && conflicts.length === 0) {
-        const merged = loaded((await mergedDefinitions(handle, definitions, change)).files)
+      if (definitions.length > 0 && conflicts.length === 0)
         refusals.push(
-          ...refusalWords({
-            problems: [
-              ...merged.problems,
-              ...validateSchemaSet(merged.set, {
-                componentAliases: aliasesWith(Object.entries(writes)),
-                types: formTypes,
+          ...(await inTree((await mergedDefinitions(handle, definitions, change)).files, (tree) =>
+            shownProblems(
+              tree,
+              refusalWords({
+                problems: [
+                  ...tree.loaded.problems,
+                  ...validateSchemaSet(tree.loaded.set, {
+                    componentAliases: aliasesWith(Object.entries(writes)),
+                    types: formTypes,
+                  }),
+                ],
               }),
-            ],
-          }),
+            ),
+          )),
         )
-      }
       return {
         writes,
         conflicts,
@@ -617,11 +775,10 @@ export function createWorkspaceSchema(
           `${JSON.stringify(misplaced)} is not written as one place inside the site, so nothing is merged.`,
         )
       // Each file as the change records it (story 381): its text before and after.
+      const described = await describeWrites(tx, plan.writes, (key) => plan.befores[key] ?? null)
       const items: ChangeItemInput[] = Object.entries(plan.writes).map(([key, text]) => {
         const before = plan.befores[key] ?? null
-        const own = describeFileChange(shown(key), before, text, {
-          definition: key.startsWith(WORKSPACE_SCHEMA_PREFIX),
-        })
+        const own = described.get(key) ?? []
         return {
           path: key,
           kind: before === null ? 'file-added' : text === null ? 'file-removed' : 'file-changed',
@@ -633,19 +790,21 @@ export function createWorkspaceSchema(
       const definitions = definitionWrites(plan.writes)
       let publish = false
       if (definitions.length > 0) {
-        const { files, next } = await mergedDefinitions(tx, definitions, plan.change)
-        // Story 392: the Library's types made from forms follow them, as a sync's do.
-        if (definitions.some(([key]) => key.startsWith(`${WORKSPACE_SCHEMA_PREFIX}forms/`)))
-          await ensureFormLibraryTypes(tx, loaded(files).set.forms ?? [])
-        const report = await syncSchema(
-          tx,
-          loaded(files),
-          { nodeId: boot.nodeId, version: next, revision: config.schemaRevision },
-          {
-            ...syncOptionsFor(config),
-            componentAliases: aliasesWith(Object.entries(plan.writes)),
-          },
-        )
+        const { files, next, settings } = await mergedDefinitions(tx, definitions, plan.change)
+        const report = await inTree(files, async (tree) => {
+          // Story 392: the Library's types made from forms follow them, as a sync's do.
+          if (definitions.some(([key]) => key.startsWith(`${WORKSPACE_SCHEMA_PREFIX}forms/`)))
+            await ensureFormLibraryTypes(tx, tree.loaded.set.forms ?? [])
+          return syncSchema(
+            tx,
+            tree.loaded,
+            { nodeId: boot.nodeId, version: next, revision: config.schemaRevision },
+            {
+              ...syncOptionsFor(config),
+              componentAliases: aliasesWith(Object.entries(plan.writes)),
+            },
+          )
+        })
         if (report.action !== 'applied')
           throw new FileMergeRefused(
             `Shared's definitions would not take the workspace's: ${refusalWords(report).join(' ')}`,
@@ -660,17 +819,19 @@ export function createWorkspaceSchema(
           boot.nodeState.revision = was.revision
         })
         if (existsSync(config.schemaDir) && config.schemaWritable) {
+          // A type's file under `components/` is written with the other components.
           restores.push(
-            writeOut([
-              ...definitions.map(
-                ([key, text]) =>
-                  [join(config.schemaDir, ...shown(key).split('/')), text] as [
-                    string,
-                    string | null,
-                  ],
-              ),
-              [join(config.schemaDir, 'schema.toml'), files.get('schema.toml') ?? null],
-            ]),
+            writeOut(
+              [...definitions, [settings, files.get(settings) ?? null] as [string, string | null]]
+                .filter(([key]) => key.startsWith(WORKSPACE_SCHEMA_PREFIX))
+                .map(
+                  ([key, text]) =>
+                    [join(config.schemaDir, ...shown(key).split('/')), text] as [
+                      string,
+                      string | null,
+                    ],
+                ),
+            ),
           )
           publish = true
         }
@@ -730,28 +891,34 @@ export function createWorkspaceSchema(
       for (const c of await store.changes(workspace.id)) bases.set(c.path, c.base)
       const updated: string[] = []
       const conflicts: FileConflict[] = []
-      for (const key of new Set([...theirs.keys(), ...own.keys(), ...bases.keys()])) {
-        if (key.startsWith('site/')) continue
-        const mine = own.get(key) ?? null
-        const base = bases.has(key) ? (bases.get(key) ?? null) : mine
-        const now = theirs.get(key) ?? null
-        if (now === base) continue
-        const merged = mergeOf(key, base, mine, now, 'update')
-        if (!merged) {
-          conflicts.push({
-            path: shown(key),
-            definition: key.startsWith(WORKSPACE_SCHEMA_PREFIX),
-            base,
-            mine,
-            theirs: now,
-          })
-          continue
+      const shared = lazyTree(() => sharedDefinitions())
+      try {
+        for (const key of new Set([...theirs.keys(), ...own.keys(), ...bases.keys()])) {
+          if (key.startsWith('site/')) continue
+          const mine = own.get(key) ?? null
+          const base = bases.has(key) ? (bases.get(key) ?? null) : mine
+          const now = theirs.get(key) ?? null
+          if (now === base) continue
+          const tree = definedKindOfKey(key) ? await shared.get() : undefined
+          const merged = mergeOf(key, base, mine, now, 'update', tree)
+          if (!merged) {
+            conflicts.push({
+              path: shown(key),
+              definition: isDefinitionKey(key),
+              base,
+              mine,
+              theirs: now,
+            })
+            continue
+          }
+          await store.rebase(workspace.id, key, now, merged.text)
+          updated.push(shown(key))
         }
-        await store.rebase(workspace.id, key, now, merged.text)
-        updated.push(shown(key))
+      } finally {
+        shared.close()
       }
       if (
-        updated.some((path) => keyFor(path).startsWith(WORKSPACE_SCHEMA_PREFIX)) &&
+        updated.some((path) => isDefinitionKey(keyFor(path))) &&
         (await new WorkspaceRepository(db).schemaBuilt(workspace.id))
       )
         await build(workspace)
@@ -774,10 +941,7 @@ export function createWorkspaceSchema(
       const text = 'text' in answer ? answer.text : answer.side === 'mine' ? mine : theirs
       if ('text' in answer && /^(<{7}|={7}|>{7})/m.test(answer.text)) return false
       await store.rebase(workspace.id, key, theirs, text)
-      if (
-        key.startsWith(WORKSPACE_SCHEMA_PREFIX) &&
-        (await new WorkspaceRepository(db).schemaBuilt(workspace.id))
-      )
+      if (isDefinitionKey(key) && (await new WorkspaceRepository(db).schemaBuilt(workspace.id)))
         await build(workspace)
       return true
     },
@@ -789,9 +953,9 @@ export type WorkspaceSchema = ReturnType<typeof createWorkspaceSchema>
 /** Shared's definitions refused the workspace's: the merge is undone. */
 export class FileMergeRefused extends Error {}
 
-/** The definitions among a merge's writes. */
+/** The definitions among a merge's writes: `schema/`, and the types' files in `components/`. */
 const definitionWrites = (writes: Record<string, string | null>) =>
-  Object.entries(writes).filter(([key]) => key.startsWith(WORKSPACE_SCHEMA_PREFIX))
+  Object.entries(writes).filter(([key]) => isDefinitionKey(key))
 
 /** Names quoted, the first few, and how many more. */
 const shownNames = (names: readonly string[], most = 5) =>

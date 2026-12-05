@@ -86,7 +86,7 @@ passphrase apart from a damaged file. The key is never written anywhere.
 | Readable | Sealed |
 |---|---|
 | The manifest, with the seal's salt and cost and the counts of people | Property values (`values/`) |
-| Each node's key, kind, type, parent, order and template | Media files (`media/`) |
+| Each node's key, kind, type, parent and order | Media files (`media/`) |
 | Names, cultures and whether each was published | Usernames on a protected page's rules |
 | Each value's property, culture, editor and the keys it refers to | `people/` |
 | Schema, components, styles, scripts and dictionary | |
@@ -114,8 +114,8 @@ whose sign-in page is in neither the bundle nor the site is blocking; a member
 group that does not exist here is reported, and nobody can see the page until
 it does. A change moved between sites carries a page's rule the same way where the change
 set it (story `460`), with the usernames readable, as a change's values are
-([`changes.md`](changes.md)). It carries a page's template by alias too, as this
-bundle does (story `464`).
+([`changes.md`](changes.md)). Neither carries a page's template: a page is drawn by
+its type's (stories `498`, `505`).
 
 A media node carries `mediaAccess` when it sets anything (story 196): `rule`
 (whether anyone may see it, its member groups with whether each may see and
@@ -382,7 +382,6 @@ skipped — and findings in three kinds:
 | `missing-blob` | person | the media file is not in this environment's store |
 | `unresolved-reference` | person | a value points at something that is neither here nor carried |
 | `missing-property` | auto | retired here, so that value is not imported |
-| `missing-template` | auto | no view for the alias, so the page arrives without a template |
 | `new-node` | auto | created — a draft for documents, live for media |
 | `misplaced` | auto | a new page placed where its type is not allowed, by the types as the import leaves them: it is placed as the bundle has it (story 492) |
 | `access-group-missing` | auto | a rule on who may see a page names a member group there is none of: the rule goes in, and nobody can see the page until the group exists. Where another site holds the members (`members.source`), the group is looked for there and the finding names that site (story 494) |
@@ -693,6 +692,20 @@ reports exactly what would happen.
 `content/dictionary.toml` is the same format among a site's content files
 (`docs/bundles.md`, "Content files"). A language the site has not got is a
 finding there.
+
+**In TypeScript** (story 504), `dictionary.ts` says the same, read and never run: an
+object is an item, a string a translation, an object inside it a child.
+
+```ts
+import { dictionary } from '@crombolo/crombolo/content'
+
+export default dictionary({
+  Nav: { 'en-US': 'Navigation', 'Nav.Home': { 'en-US': 'Home', 'fr-FR': 'Accueil' } },
+})
+```
+
+`crombolo dictionary import` takes either, by its extension, and so does a checkout's
+`dictionary.ts` or `dictionary.toml`.
 
 ## Findings
 

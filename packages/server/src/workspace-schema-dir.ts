@@ -4,20 +4,12 @@
  * workspace's copy; what a request changes there becomes the workspace's files, for
  * its merge. In Shared, what it changes is recorded as the person's. docs/workspaces.md.
  */
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join, relative, sep } from 'node:path'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join, relative, sep } from 'node:path'
 import { type Db, WorkspaceFileRepository } from '@crombolo/data'
 import { recordEdit } from './adapters/change-recording.ts'
 import { WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
+import { isDefinitionKey, openDefinitionTree } from './definition-tree.ts'
 import { currentWorkspace } from './workspaces.ts'
 
 /** Where a route reads and writes `schema/`, and whether that is a workspace's. */
@@ -47,7 +39,7 @@ const filesUnder = (dir: string): Map<string, string> => {
  */
 export async function inSchemaPlace(
   db: Db,
-  shared: Omit<SchemaPlace, 'inWorkspace'>,
+  shared: Omit<SchemaPlace, 'inWorkspace'> & { siteDir: string; componentsDir: string },
   request: Request,
   run: (place: SchemaPlace) => Promise<Response>,
   /** Who asks: a change to Shared's files is recorded as theirs (story 392). */
@@ -71,19 +63,23 @@ export async function inSchemaPlace(
       )
     return response
   }
+  // Story 505: beside the workspace's types, so a definition in TypeScript finds what it imports.
   const store = new WorkspaceFileRepository(db)
-  const before = new Map(
-    [...(await store.files(workspace.id, WORKSPACE_SCHEMA_PREFIX))].map(([key, text]) => [
-      key.slice(WORKSPACE_SCHEMA_PREFIX.length),
-      text,
-    ]),
+  const own = new Map(
+    [...(await store.files(workspace.id))].filter(([key]) => isDefinitionKey(key)),
   )
-  const dir = mkdtempSync(join(tmpdir(), 'crombolo-workspace-designer-'))
+  const before = new Map(
+    [...own]
+      .filter(([key]) => key.startsWith(WORKSPACE_SCHEMA_PREFIX))
+      .map(([key, text]) => [key.slice(WORKSPACE_SCHEMA_PREFIX.length), text]),
+  )
+  const tree = openDefinitionTree(own, {
+    siteDir: shared.siteDir,
+    schemaDir: shared.schemaDir,
+    componentsDir: shared.componentsDir,
+  })
   try {
-    for (const [path, text] of before) {
-      mkdirSync(dirname(join(dir, path)), { recursive: true })
-      writeFileSync(join(dir, path), text)
-    }
+    const dir = tree.dirs.schemaDir
     const response = await run({ schemaDir: dir, writable: true, inWorkspace: true })
     if (request.method === 'GET' || !response.ok) return response
     const after = filesUnder(dir)
@@ -95,6 +91,6 @@ export async function inSchemaPlace(
         await store.write(workspace.id, `${WORKSPACE_SCHEMA_PREFIX}${path}`, null, 'breaking')
     return response
   } finally {
-    rmSync(dir, { recursive: true, force: true })
+    tree.close()
   }
 }

@@ -3723,7 +3723,7 @@ crombolo dictionary export --out <out> [--key <key>]
 
 ### `crombolo dictionary import`
 
-Apply a .udt or .toml file: items upsert, and none is deleted. Safe to run again: a second run changes nothing more.
+Apply a .udt, .ts or .toml file: items upsert, and none is deleted. Safe to run again: a second run changes nothing more.
 
 ```
 crombolo dictionary import <file> [--dry-run]
@@ -3731,7 +3731,7 @@ crombolo dictionary import <file> [--dry-run]
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `file` | string | The .udt or .toml file. Required. |
+| `file` | string | The .udt, .ts or .toml file. Required. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
 
 **Output** (single, with `-o json`):

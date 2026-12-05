@@ -225,7 +225,6 @@ export function parseNode(
     contentType: { key: typeKey ?? '', alias: typeAlias },
     parent,
     sortOrder: typeof raw.sortOrder === 'number' ? raw.sortOrder : 0,
-    template: nullableStr(raw.template) ?? null,
     variants,
     values,
     ...(access ? { access } : {}),
@@ -331,7 +330,10 @@ function parseManifest(text: string, problems: BundleProblem[]): BundleManifest 
     return undefined
   }
   if (formatVersion < OLDEST_BUNDLE_FORMAT_VERSION) {
-    problems.push({ file: MANIFEST_FILE, message: OLD_LAYOUT })
+    problems.push({
+      file: MANIFEST_FILE,
+      message: formatVersion >= 8 ? TEMPLATES_CARRIED : OLD_LAYOUT,
+    })
     return undefined
   }
   if (!isBundleType(raw.bundleType)) {
@@ -453,6 +455,10 @@ function parseCarries(
 }
 
 /** Why a bundle in the layout before format 4 is refused, and what to do about it. */
+/** Story 505: formats 8 and 9, whose pages carry a template, which 0.92 was the last to read. */
+export const TEMPLATES_CARRIED =
+  "this bundle was written by crombolo 0.92 or earlier, whose pages carry a template; apply it on a site running 0.92, or build it again with the command that made it: site build, site export, or the Bundle Editor's download"
+
 export const OLD_LAYOUT =
   "this bundle was written by an older crombolo, in a layout no longer read; build it again with the command that made it: site build, site export, or the Bundle Editor's download"
 

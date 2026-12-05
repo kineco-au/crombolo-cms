@@ -9,7 +9,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { timingSafeEqual } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
-import { basename, join, relative } from 'node:path'
+import { basename, join } from 'node:path'
 import {
   apiForm,
   corsPolicy,
@@ -132,6 +132,7 @@ import {
   WorkspaceLinkRepository,
   WorkspaceProcessRepository,
   WorkspaceRepository,
+  type WorkspaceScope,
   type WritesPaused,
   withAuditContext,
 } from '@crombolo/data'
@@ -197,7 +198,7 @@ import {
   writeSchemaPicks,
 } from './adapters/bundles.ts'
 import { createPublishedContentSource, loadDraftNode } from './adapters/documents.ts'
-import { schemaFiles } from './adapters/schema-files.ts'
+import { type SchemaFiles, schemaFiles } from './adapters/schema-files.ts'
 import { createTypeTemplateFiles } from './adapters/type-templates.ts'
 import type { Approvals } from './approvals.ts'
 import { handleApprovalsApi } from './approvals-api.ts'
@@ -353,7 +354,7 @@ import {
   saveTypeTemplate,
   type TypeFilesOptions,
 } from './type-files.ts'
-import { typeTree, typeTreeAction } from './type-tree.ts'
+import { inWorkspaceTypes, typeTree, typeTreeAction } from './type-tree.ts'
 import { changeUrlOptions, urlSettingEditable } from './url-settings.ts'
 import type { JobsStatus } from './worker-watch.ts'
 import { inSchemaPlace, type SchemaPlace } from './workspace-schema-dir.ts'
@@ -492,6 +493,7 @@ import { createWorkspaceSites } from './workspace-sites.ts'
 import {
   createWorkspaceScope,
   createWorkspacesApi,
+  currentWorkspace,
   mayUse,
   OWN_WORKSPACE,
   onOrigin,
@@ -2032,7 +2034,14 @@ export async function createServer(
   ): Promise<Response> => {
     const scope = await workspaceScope(request, principal, { operationId })
     if (scope instanceof Response) return scope
-    const go = () => inSchemaPlace(db, shared, request, run, principal.id)
+    const go = () =>
+      inSchemaPlace(
+        db,
+        { ...shared, siteDir: config.siteDir, componentsDir: config.componentsDir },
+        request,
+        run,
+        principal.id,
+      )
     return scope ? scope.run(go) : go()
   }
   const api = createManagementApiRouter({
@@ -3860,17 +3869,43 @@ export async function createServer(
       const action = pathname.slice(`${paths.pluginPath}/api/types`.length).replace(/^\//, '')
       const files = schemaFiles(config)
       const named = workspaceHeaderOf(request)
-      // A move writes a template, which is Code's; a workspace holds none of this until 505.
+      // A move writes a template, which is Code's.
       const creatable =
         config.schemaWritable &&
         !contentFilesLocked(config) &&
         existsSync(config.schemaDir) &&
         hasSection(principal, 'components')
-      const editable = creatable && !(named && named.toLowerCase() !== OWN_WORKSPACE)
+      const editable = creatable
+      /**
+       * Story 505: in a named workspace the tree and its moves are the workspace's own copy,
+       * its rows built again from what moved; in a person's own they are Shared's.
+       */
+      const inOwnCopy = async (
+        use: (own: SchemaFiles, workspace?: WorkspaceScope) => Promise<Response>,
+      ): Promise<Response> => {
+        if (!named || named.toLowerCase() === OWN_WORKSPACE) return use(files)
+        const scope = await workspaceScope(request, principal, { operationId: 'CromboloTypeFiles' })
+        if (scope instanceof Response) return scope
+        const run = async () => {
+          const workspace = currentWorkspace()
+          if (!workspace) return use(files)
+          return inWorkspaceTypes(
+            db,
+            workspace,
+            files,
+            config.siteDir,
+            (own) => use(own, workspace),
+            () => workspaceSchema.build(workspace),
+          )
+        }
+        return scope ? scope.run(run) : run()
+      }
       if (action === '' && request.method === 'GET')
-        return Response.json(
-          { kinds: await typeTree(db, files), editable, creatable },
-          { headers: { 'cache-control': 'no-store' } },
+        return inOwnCopy(async (own, workspace) =>
+          Response.json(
+            { kinds: await typeTree(db, own, workspace), editable, creatable },
+            { headers: { 'cache-control': 'no-store' } },
+          ),
         )
       // Story 501: a type's template and the file it is defined in, by its key.
       const own =
@@ -3943,8 +3978,15 @@ export async function createServer(
       }
       if (action === 'tree-folders' || action === 'tree-move') {
         if (!editable) return new Response('Forbidden', { status: 403 })
-        const result = await typeTreeAction(action, request, { db, files, by: principal.id })
-        if (result) return folderResponse(result)
+        return inOwnCopy(async (own, workspace) => {
+          const result = await typeTreeAction(action, request, {
+            db,
+            files: own,
+            by: principal.id,
+            inWorkspace: workspace !== undefined,
+          })
+          return result ? folderResponse(result) : new Response('Not Found', { status: 404 })
+        })
       }
       return new Response('Not Found', { status: 404 })
     }
@@ -4970,26 +5012,6 @@ export async function createServer(
               : undefined,
         }
         const loadForms = () => loadSchemaDirectory(place.schemaDir, { formTypes: formTypes.types })
-        // A workspace carries forms as TOML until story 505: one in TypeScript is Shared's to change.
-        const keptInCode = (alias: string) => {
-          if (!place.inWorkspace) return undefined
-          const file = loadSchemaDirectory(config.schemaDir, {
-            formTypes: formTypes.types,
-          }).files.get(`form:${alias}`)
-          if (!file?.endsWith('.ts')) return undefined
-          return Response.json(
-            {
-              status: 'readOnly',
-              problems: [
-                {
-                  path: '',
-                  message: `This form is kept in ${relative(config.siteDir, file)}, which can't be changed in a workspace yet. Change it outside the workspace.`,
-                },
-              ],
-            },
-            { status: 409 },
-          )
-        }
         // The form's Source tab saves its file (story 503).
         const sourceOf = /^([^/]+)\/source$/.exec(action)
         if (sourceOf && request.method === 'PUT') {
@@ -5284,8 +5306,6 @@ export async function createServer(
           if (!may(FormPermissions.Manage)) return new Response('Forbidden', { status: 403 })
           const body = await request.json().catch(() => ({}))
           const folder = url.searchParams.get('folder') ?? undefined
-          const inCode = keptInCode(coerceForm(body).alias)
-          if (inCode) return inCode
           const refused = await refusedSendAddresses(coerceForm(body), config.allowPrivateAddresses)
           if (refused.length > 0)
             return Response.json({ status: 'invalid', problems: refused }, { status: 400 })
@@ -5324,8 +5344,6 @@ export async function createServer(
           if (!may(FormPermissions.Manage)) return new Response('Forbidden', { status: 403 })
           const form = byKey.get(decodeURIComponent(action))
           if (!form) return new Response('Not Found', { status: 404 })
-          const inCode = keptInCode(form.alias)
-          if (inCode) return inCode
           const removed = await deleteForm(form.alias, formFiles)
           if (!removed.ok)
             return Response.json(
@@ -5492,7 +5510,6 @@ export async function createServer(
           schemaDir: place.schemaDir,
           writable: place.writable,
           inWorkspace: place.inWorkspace,
-          sharedSchemaDir: config.schemaDir,
           onChanged:
             config.schemaStore && !place.inWorkspace
               ? async () => {

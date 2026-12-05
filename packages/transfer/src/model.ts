@@ -27,14 +27,15 @@ import type { SiteDataBlock, SiteDataTable } from './site-data.ts'
  * hash covers `bundle.json` and the package's identity too (story 306).
  * 9: only a members or users file carries `people/` (stories 477-479); a site
  * package or extension of 8 that carries people is refused, one without is read.
+ * 10: a node carries no template: a page is drawn by its type's (stories 498, 505).
  *
  * An older version is refused rather than read (no older layout is kept up),
  * with a message saying to rebuild it.
  */
-export const BUNDLE_FORMAT_VERSION = 9
+export const BUNDLE_FORMAT_VERSION = 10
 
-/** The oldest version this reader reads: the first that says what kind of bundle it is. */
-export const OLDEST_BUNDLE_FORMAT_VERSION = 8
+/** The oldest version this reader reads: the first whose nodes carry no template (story 505). */
+export const OLDEST_BUNDLE_FORMAT_VERSION = 10
 
 /**
  * What a bundle is (story 306). A site package is a site, or part of one, made to
@@ -180,8 +181,6 @@ export interface BundleNode {
   /** The parent's key, or null for a node at the tree root. */
   parent: string | null
   sortOrder: number
-  /** A component alias — the path under `components/`, so aliases travel, not keys. */
-  template: string | null
   variants: BundleVariant[]
   values: BundleValue[]
   access?: BundleAccess

@@ -228,7 +228,7 @@ describe('a data type’s value', () => {
 
   test('each built-in data type is declared with the value `generate` gives it', () => {
     const declared = new Map(
-      [...HELPERS.matchAll(/^export const (\w+) = builtIn(?:<(.+)>)?\(\)$/gm)].map(
+      [...HELPERS.matchAll(/^export const (\w+) = builtIn(?:<(.+?)(?:, '[\w.]+')?>)?\(\)$/gm)].map(
         (m) => [m[1], m[2] ? (SHORT[m[2]] ?? m[2]) : 'unknown'] as const,
       ),
     )

@@ -5,9 +5,11 @@
  */
 import { ObjectTypes } from '@crombolo/core'
 import { describeRefFailure, NodeRepository, resolveNodeRef } from '@crombolo/data'
+import { definitionPlaces } from '@crombolo/schema'
 import { bootstrapDatabase, exportSeed, MediaFileStore, mediaStoreFor } from '@crombolo/server'
 import { CliError } from '../errors.ts'
 import { type Io, siteConfig } from './site.ts'
+import { loadTypes } from './types.ts'
 
 export async function exportContentFiles(
   io: Io,
@@ -37,7 +39,17 @@ export async function exportContentFiles(
         if (!resolved.ok) throw new CliError('not_found', describeRefFailure(ref, resolved))
         pages.push(resolved.node)
       }
+    // A site whose types are in TypeScript has its content written that way too (story 504).
+    const loaded = loadTypes(config)
+    const typescript =
+      loaded.definitions.size > 0
+        ? definitionPlaces(loaded, {
+            schemaDir: config.schemaDir,
+            componentsDir: config.componentsDir,
+          })
+        : undefined
     const result = await exportSeed(db, config.siteDir, {
+      ...(typescript ? { typescript } : {}),
       pages,
       library: all,
       media: all,

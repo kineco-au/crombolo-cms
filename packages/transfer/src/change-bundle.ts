@@ -22,7 +22,8 @@ import {
 } from './write.ts'
 
 export const CHANGE_FILE = 'change.json'
-const CHANGE_FORMAT = 1
+/** 2: a page carries no template (story 505); a change of 1 is refused. */
+const CHANGE_FORMAT = 2
 const MEDIA_DIR = 'media'
 
 /** A value as a page holds it: one property, language and segment. */
@@ -49,11 +50,6 @@ export interface ChangePageState {
    * the groups and members by name; `null` for none. Absent, the change did not touch it.
    */
   access?: BundleAccess | null
-  /**
-   * Story 464: its template, by alias. Carried by bundles from before story 498 and no
-   * longer read: a page is drawn by its type's template.
-   */
-  template?: string | null
 }
 
 /** A page's schedule: per language, when it is published and unpublished, or none. */
@@ -207,9 +203,21 @@ export function readChangeBundle(dir: string): {
   if (!existsSync(manifestFile) || !existsSync(changeFile))
     throw new ChangeBundleError('It is not a change: it has no bundle.json and change.json.')
   const manifestText = readFileSync(manifestFile, 'utf8')
-  const manifest = JSON.parse(manifestText) as { bundleType?: string; integrity?: string }
+  const manifest = JSON.parse(manifestText) as {
+    bundleType?: string
+    integrity?: string
+    formatVersion?: unknown
+  }
   if (manifest.bundleType !== 'change')
     throw new ChangeBundleError(`It is a ${manifest.bundleType ?? 'untyped'} bundle, not a change.`)
+  if (typeof manifest.formatVersion !== 'number' || manifest.formatVersion < CHANGE_FORMAT)
+    throw new ChangeBundleError(
+      'It was made by crombolo 0.92 or earlier, whose pages carry a template: apply it on a site running 0.92, or make it again.',
+    )
+  if (manifest.formatVersion > CHANGE_FORMAT)
+    throw new ChangeBundleError(
+      'It was made by a newer crombolo than this one: upgrade crombolo to apply it.',
+    )
   const pkgFile = join(dir, PACKAGE_FILE)
   const pkg = existsSync(pkgFile)
     ? (JSON.parse(readFileSync(pkgFile, 'utf8')) as Record<string, unknown>)

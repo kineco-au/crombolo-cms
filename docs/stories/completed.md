@@ -497,3 +497,5 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `502` | A site's set-up in TypeScript | should | L | done | 496, 497 |
 | `511` | A form's workflows are its handlers | should | M | done | none |
 | `503` | Forms and workflows in TypeScript, with typed entries | should | XL | done | 496, 497, 511 |
+| `504` | Content files in TypeScript, checked against their types | should | L | done | 496 |
+| `505` | Workspaces, changes and bundles carry the new files | should | L | done | 496, 497, 498, 500, 502, 503, 504 |

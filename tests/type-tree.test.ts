@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { SECTION_ALIASES } from '@crombolo/core'
-import { ContentTypeRepository } from '@crombolo/data'
+import { ContentTypeRepository, WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
 import { kindByUse, loadSchemaDirectory } from '@crombolo/schema'
 import type { CromboloConfig } from '@crombolo/server'
 import { followMoves } from '../packages/server/src/file-moves.ts'
@@ -400,22 +400,43 @@ describe('where nothing may change, the tree lists and offers nothing', () => {
     expect((await send(await signInAsGroup(h, 'readers'), 'GET', '')).status).toBe(403)
   })
 
-  test('in a workspace, until workspaces carry these files (505); a person’s own goes to Shared', async () => {
-    const { h, send, listed, at } = await site({ workspaces: true })
+  test('in a workspace a move is its own, until the merge; a person’s own goes to Shared', async () => {
+    const { h, send, listed, at, problems } = await site({ workspaces: true })
     const made = await h.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Sale' })
     const workspace = ((await made.json()) as { key: string }).key
-    expect((await listed(h, workspace)).editable).toBe(false)
-    const refused = await send(
+    expect((await listed(h, workspace)).editable).toBe(true)
+    // An empty folder has no file to hold it in a workspace: one is made by moving a type in.
+    const empty = await send(h, 'POST', '/tree-folders', { kind: 'pages', path: 'blog' }, workspace)
+    expect(empty.status).toBe(400)
+    const moved = await send(
       h,
       'POST',
-      '/tree-folders',
-      { kind: 'pages', path: 'blog' },
+      '/tree-move',
+      { alias: 'blogPost', folder: 'blog' },
       workspace,
     )
-    expect(refused.status).toBe(403)
+    expect(moved.status, await moved.clone().text()).toBe(200)
+    expect(existsSync(at('components/pages/blogPost.type.ts'))).toBe(true)
+    expect(names((await listed(h, workspace)).kinds.pages)).toContain('blog/blogPost')
+    expect(names((await listed()).kinds.pages)).toContain('blogPost')
+    const id = (await new WorkspaceRepository(h.server.db).byKey(workspace))?.id as number
+    const own = await new WorkspaceFileRepository(h.server.db).files(id)
+    expect(own.has('components/pages/blogPost.type.ts')).toBe(false)
+    expect(own.get('components/pages/blog/blogPost.type.ts')).toBe(
+      BLOG_POST.replace("'../compositions/byline.type.ts'", "'../../compositions/byline.type.ts'"),
+    )
+    expect(own.get('components/pages/homePage.type.ts')).toContain("from './blog/blogPost.type.ts'")
+
+    const merged = await h.post(`${BACKOFFICE}/crombolo/api/workspaces/${workspace}/merge`, {})
+    expect(merged.status, await merged.clone().text()).toBe(200)
+    expect(existsSync(at('components/pages/blogPost.type.ts'))).toBe(false)
+    expect(existsSync(at('components/pages/blog/blogPost.type.ts'))).toBe(true)
+    expect(existsSync(at('components/pages/blog/blogPost.tsx'))).toBe(true)
+    expect(problems()).toEqual([])
+
     expect((await listed(h, 'mine')).editable).toBe(true)
-    const own = await send(h, 'POST', '/tree-folders', { kind: 'pages', path: 'blog' }, 'mine')
-    expect(own.status).toBe(200)
-    expect(existsSync(at('components/pages/blog'))).toBe(true)
-  })
+    const mine = await send(h, 'POST', '/tree-folders', { kind: 'pages', path: 'news' }, 'mine')
+    expect(mine.status).toBe(200)
+    expect(existsSync(at('components/pages/news'))).toBe(true)
+  }, 30_000)
 })

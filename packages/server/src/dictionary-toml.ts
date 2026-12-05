@@ -10,6 +10,8 @@ export interface DictionaryFileProblem {
   /** The tables leading to it, for a seed finding's line. */
   path: string[]
   message: string
+  /** Where a file written in TypeScript put it, when its path cannot say. */
+  line?: number
 }
 
 const isTable = (value: unknown): value is Record<string, unknown> =>
@@ -27,6 +29,14 @@ export function readDictionaryToml(text: string): {
     const message = `not valid TOML: ${error instanceof Error ? error.message : String(error)}`
     return { entries: [], problems: [{ path: [], message }] }
   }
+  return dictionaryEntries(root as Record<string, unknown>)
+}
+
+/** The items a file's tables hold, whichever form it was written in (story 504). */
+export function dictionaryEntries(root: Record<string, unknown>): {
+  entries: DictionaryEntry[]
+  problems: DictionaryFileProblem[]
+} {
   const problems: DictionaryFileProblem[] = []
   const seen = new Set<string>()
   const item = (name: string, table: Record<string, unknown>, path: string[]): DictionaryEntry => {
@@ -46,7 +56,7 @@ export function readDictionaryToml(text: string): {
     return entry
   }
   const entries: DictionaryEntry[] = []
-  for (const [name, value] of Object.entries(root as Record<string, unknown>)) {
+  for (const [name, value] of Object.entries(root)) {
     if (isTable(value)) entries.push(item(name, value, [name]))
     else problems.push({ path: [name], message: `"${name}" belongs to no item: give it a table` })
   }

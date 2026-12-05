@@ -34,7 +34,6 @@ function node(overrides: Partial<BundleNode> = {}): BundleNode {
     contentType: { key: '0b1c8e3a-4444-4a5b-9c1d-000000000001', alias: 'campaignPage' },
     parent: null,
     sortOrder: 0,
-    template: 'campaignPage',
     variants: [{ culture: null, segment: null, name: 'Landing', published: true }],
     values: [
       {
@@ -503,7 +502,7 @@ describe('story 490: a media file belongs to an item the bundle carries', () => 
       },
     }
   }
-  const nodeOf = (values: BundleNode['values']) => node({ kind: 'media', template: null, values })
+  const nodeOf = (values: BundleNode['values']) => node({ kind: 'media', values })
   const upload = (src: string): BundleNode['values'] => [
     {
       property: 'umbracoFile',

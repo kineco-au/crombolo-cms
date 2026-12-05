@@ -180,7 +180,9 @@ export const contactUs = form({
   site's types are in. The designer's Source tab shows the file, and saves it when it
   still reads and still defines the form.
 - **A type moved or renamed** is followed into the forms that import it.
-- **In a workspace** a form kept in TypeScript cannot be changed until story 505.
+- **In a workspace** a form kept in TypeScript is changed in the workspace's copy, as one
+  in TOML is, and merged by line; a merge that leaves it unreadable is a conflict
+  (story 505).
 
 A form in TOML cannot name the site's code: `run` and `validator` are refused there.
 

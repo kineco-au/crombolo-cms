@@ -46,7 +46,8 @@ import {
   writeSetup,
   writesDefinitions,
 } from '@crombolo/schema'
-import type { CromboloConfig } from '../config.ts'
+import { type CromboloConfig, contentFilesLocked } from '../config.ts'
+import { COMPONENTS_PREFIX, type DefinitionTree, withDefinitionTree } from '../definition-tree.ts'
 import { formTypesFor } from '../form-types.ts'
 import { logger } from '../logging.ts'
 import { componentAliasesIn } from '../schema.ts'
@@ -61,6 +62,8 @@ export interface SchemaFiles {
   componentAliases(): ReadonlySet<string>
   /** The form types the site's wired bundles add. */
   formTypes?: FormTypes
+  /** Whether the site's code is locked: a type kept in `components/` is code (story 505). */
+  codeLocked?: boolean
   /**
    * Called after any write, so a shared schema store outlives this container.
    * Absent when the schema is a directory on disk, which needs no publishing.
@@ -71,7 +74,7 @@ export interface SchemaFiles {
 export interface SchemaFileWriter {
   /** A read-only directory refuses the save before the database changes. */
   refuse(aggregate: { alias: string }): PortFailure | undefined
-  /** A workspace does not carry a data type written in TypeScript yet (story 505). */
+  /** Why a data type cannot be changed here; nothing refuses one today. */
   refuseDataType(alias: string): PortFailure | undefined
   /**
    * Moves the site's schema version on by what the change costs the content,
@@ -130,15 +133,29 @@ function definitionChanges(set: SchemaSet): DefinitionChange[] {
   ]
 }
 
-/** A workspace carries types as TOML until story 505, so one written in TypeScript is Shared's to change. */
-function inCodeRefusal(files: SchemaFiles, key: string): PortFailure | undefined {
-  if (!existsSync(files.schemaDir)) return undefined
-  const file = loadSite(files).files.get(key)
-  if (!isDefinitionFile(file)) return undefined
+const componentsDirOf = (files: SchemaFiles) =>
+  files.componentsDir ?? join(dirname(files.schemaDir), 'components')
+
+/**
+ * Where the site's code is locked, a type kept beside its template in `components/` is
+ * code and is not changed, nor is a new one written there (story 505).
+ */
+function codeLockedRefusal(
+  files: SchemaFiles,
+  kind: SchemaTypeKind,
+  alias: string,
+): PortFailure | undefined {
+  if (!files.codeLocked || !existsSync(files.schemaDir)) return undefined
+  const loaded = loadSite(files)
+  const file = loaded.files.get(typeFileKey(kind, alias))
+  const inCode = file
+    ? file.startsWith(componentsDirOf(files))
+    : kind === 'document' && writesDefinitions(loaded)
+  if (!inCode) return undefined
   return {
     ok: false,
     status: 409,
-    reason: `This is kept in ${relative(process.cwd(), file as string)}, which can't be changed in a workspace yet. Change it outside the workspace.`,
+    reason: "This type is kept with the site's code, which can't be changed on this site.",
   }
 }
 
@@ -196,7 +213,8 @@ export function createSchemaFileWriter(
     refuseDataType: () => undefined,
 
     refuse(aggregate) {
-      if (!managed() || files.writable) return undefined
+      if (!managed()) return undefined
+      if (files.writable) return codeLockedRefusal(files, kind, aggregate.alias)
       const shown = relative(process.cwd(), fileFor(aggregate.alias))
       return {
         ok: false,
@@ -409,10 +427,57 @@ export function createWorkspaceSchemaFileWriter(
   const typePath = (alias: string) => pathFor(TYPE_KIND_FILES[kind].dir, alias)
   let changeClass: ChangeClass = 'none'
   const exported = () => exportSchemaSet(db, '1.0.0', { workspace })
+  const layout = {
+    siteDir: dirname(files.schemaDir),
+    schemaDir: files.schemaDir,
+    componentsDir: componentsDirOf(files),
+  }
+  /**
+   * Story 505: the workspace's definitions, laid out as the site has them, for `use` to
+   * work out a change in TypeScript; what it returns is written into the workspace's files.
+   */
+  const inWorkspaceTree = async (
+    use: (tree: DefinitionTree) => ReadonlyArray<{ file: string; next: string | null }> | undefined,
+    changeClassOf: (next: string | null) => ChangeClass,
+  ): Promise<boolean> => {
+    const own = await store.files(workspace.id)
+    const edits = withDefinitionTree(
+      new Map(
+        [...own].filter(
+          ([key]) => key.startsWith(WORKSPACE_SCHEMA_PREFIX) || key.startsWith(COMPONENTS_PREFIX),
+        ),
+      ),
+      layout,
+      { formTypes: files.formTypes },
+      (tree) =>
+        use(tree)?.flatMap((edit) => {
+          const key = tree.keyOf(edit.file)
+          return key ? [{ key, next: edit.next }] : []
+        }),
+    )
+    if (!edits) return false
+    for (const edit of edits)
+      await store.write(workspace.id, edit.key, edit.next, changeClassOf(edit.next))
+    return true
+  }
+  /** A type's or data type's change in TypeScript: undefined where the workspace keeps it in TOML. */
+  const typedEdits = (
+    tree: DefinitionTree,
+    change: DefinitionChange,
+    fileKey: string,
+  ): DefinitionFileEdit[] | undefined => {
+    const { loaded } = tree
+    const was = change.previousAlias ?? change.model.alias
+    const typed = definitionFileOf(loaded, change.kind, was)
+    if (!typed && (!writesDefinitions(loaded) || loaded.files.has(fileKey))) return undefined
+    return (
+      definitionEdits(loaded, loaded.dirs, change) ??
+      [newDefinitionEdit(loaded, loaded.dirs, change)].flatMap((e) => (e ? [e] : []))
+    )
+  }
   return {
-    refuse: (aggregate) =>
-      inCodeRefusal(files, typeFileKey(kind, aggregate.alias)) ?? shared.refuse(aggregate),
-    refuseDataType: (alias) => inCodeRefusal(files, `data-type:${alias}`),
+    refuse: (aggregate) => shared.refuse(aggregate),
+    refuseDataType: () => undefined,
     async bumpVersion(classification) {
       changeClass = classification
     },
@@ -426,6 +491,28 @@ export function createWorkspaceSchemaFileWriter(
             : (set.memberTypes ?? [])
       const type = list.find((t) => t.key === aggregate.key)
       if (!type) return
+      const cls = changeClass
+      const typed = await inWorkspaceTree(
+        (tree) => {
+          const edits = typedEdits(
+            tree,
+            { kind, model: type, previousAlias },
+            typeFileKey(kind, previousAlias ?? type.alias),
+          )
+          // Story 498: a renamed type's template is renamed with it, in the workspace's copy.
+          return edits && kind === 'document' && previousAlias
+            ? [
+                ...templateRenameEdits(tree.dirs.componentsDir, type, previousAlias, type.alias),
+                ...edits,
+              ]
+            : edits
+        },
+        () => cls,
+      )
+      if (typed) {
+        changeClass = 'none'
+        return
+      }
       if (previousAlias && previousAlias !== aggregate.alias)
         await store.write(workspace.id, typePath(previousAlias), null, changeClass)
       await store.write(
@@ -437,11 +524,28 @@ export function createWorkspaceSchemaFileWriter(
       changeClass = 'none'
     },
     async remove(alias) {
-      await store.write(workspace.id, typePath(alias), null, 'breaking')
+      const typed = await inWorkspaceTree(
+        (tree) => {
+          const file = definitionFileOf(tree.loaded, kind, alias)
+          return file ? [{ file, next: null }] : undefined
+        },
+        () => 'breaking',
+      )
+      if (!typed) await store.write(workspace.id, typePath(alias), null, 'breaking')
     },
     async writeDataType(model) {
       if (!model.alias) return
       const dataType = (await exported()).dataTypes.find((d) => d.key === model.key)
+      const alias = model.alias
+      const typed = await inWorkspaceTree(
+        (tree) => {
+          const file = definitionFileOf(tree.loaded, 'data', alias)
+          if (!dataType) return file ? [{ file, next: null }] : undefined
+          return typedEdits(tree, { kind: 'data', model: dataType }, `data-type:${alias}`)
+        },
+        () => 'additive',
+      )
+      if (typed) return
       await store.write(
         workspace.id,
         pathFor('data-types', model.alias),
@@ -450,7 +554,14 @@ export function createWorkspaceSchemaFileWriter(
       )
     },
     async removeDataType(alias) {
-      await store.write(workspace.id, pathFor('data-types', alias), null, 'breaking')
+      const typed = await inWorkspaceTree(
+        (tree) => {
+          const file = definitionFileOf(tree.loaded, 'data', alias)
+          return file ? [{ file, next: null }] : undefined
+        },
+        () => 'breaking',
+      )
+      if (!typed) await store.write(workspace.id, pathFor('data-types', alias), null, 'breaking')
     },
     async writeLanguages() {},
     async writeUrlOptions() {},
@@ -467,6 +578,7 @@ export function schemaFiles(config: CromboloConfig): SchemaFiles {
     writable: config.schemaWritable,
     componentAliases: () => componentAliasesIn(config.componentsDir),
     formTypes: formTypesFor(config),
+    codeLocked: contentFilesLocked(config),
     // Only when a store is configured: a schema directory in a repository is
     // already where the files durably live.
     onChanged: store

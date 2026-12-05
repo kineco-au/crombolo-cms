@@ -3645,7 +3645,7 @@
     },
     {
       "name": "dictionary import",
-      "description": "apply a .udt or .toml file: items upsert, and none is deleted",
+      "description": "apply a .udt, .ts or .toml file: items upsert, and none is deleted",
       "effects": "idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -3679,7 +3679,7 @@
         {
           "name": "moved",
           "type": "array",
-          "description": "from a .toml file: the items placed under another parent",
+          "description": "from a .ts or .toml file: the items placed under another parent",
           "items": {
             "type": "string"
           }
@@ -3694,7 +3694,7 @@
           "name": "file",
           "type": "string",
           "required": true,
-          "description": "the .udt or .toml file"
+          "description": "the .udt, .ts or .toml file"
         },
         {
           "name": "--dry-run",

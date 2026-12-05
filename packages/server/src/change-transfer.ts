@@ -12,13 +12,7 @@
 import type { Principal } from '@crombolo/api-management/domain'
 import { REMOVED_PAGE_PREFIX } from '@crombolo/content'
 import type { DocumentAggregate } from '@crombolo/core'
-import {
-  isFileObjectKey,
-  normaliseUuid,
-  ObjectTypes,
-  templateKeyFor,
-  validationPath,
-} from '@crombolo/core'
+import { isFileObjectKey, normaliseUuid, ObjectTypes, validationPath } from '@crombolo/core'
 import {
   ACCESS_PREFIX,
   appliedWith,
@@ -370,16 +364,9 @@ function fieldsOf(state: ChangePageState | null): Map<string, unknown> {
 /** Story 460: who may see a page, as a field of its state. */
 const ACCESS_FIELD = '@access'
 
-/** Story 464: a page's template, as a field of its state: its alias, or `null` for none. */
-const TEMPLATE_FIELD = '@template'
-
 /** A field as a conflict names it to a person. */
 const fieldSaid = (field: string) =>
-  field === ACCESS_FIELD
-    ? 'who may see it'
-    : field === TEMPLATE_FIELD
-      ? 'its template'
-      : (field.split('|')[0] as string)
+  field === ACCESS_FIELD ? 'who may see it' : (field.split('|')[0] as string)
 
 /** A File's upload (story 450), carried beside the media files under its own key. */
 const FILE_OBJECT = /files\/[0-9a-f-]{36}\/\d+\/[^"'\s?#\\]+/g
@@ -519,7 +506,6 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     after: DocumentAggregate | null,
     lastChange: string | null,
   ): ChangeBundlePage => {
-    const templated = (doc: DocumentAggregate): ChangePageState => stateOf(doc)
     return {
       key: normaliseUuid(key),
       kind,
@@ -530,8 +516,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         : {}),
       contentTypeKey: shape.contentTypeKey,
       contentTypeAlias: shape.contentTypeAlias,
-      before: before ? templated(before) : null,
-      after: after ? templated(after) : null,
+      before: before ? stateOf(before) : null,
+      after: after ? stateOf(after) : null,
       lastChange,
     }
   }
@@ -877,7 +863,6 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
     // Story 403: what a page needs that neither this site, the workspace nor the change has.
     const lacking = await lackingIn(todo, into)
-    // Story 464: a template a page takes that this site lacks.
     // Story 462: an extension it names newer here or missing, or an item only this site's owns.
     const waiting: ChangeConflict[] = []
     for (const { change } of todo) {
@@ -1106,8 +1091,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
 
   /**
    * Story 403: each type and block element type a change's new pages use that this site does
-   * not have, the workspace does not hold, and the change does not carry. A template is not
-   * refused: a page whose template key is unknown here is staged as one is today.
+   * not have, the workspace does not hold, and the change does not carry.
    */
   async function lackingIn(
     todo: ReadonlyArray<{ change: ChangeBundle }>,
@@ -1404,12 +1388,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         // A change this site lacks is named too, as the likely reason it differs.
         moved(label)
         taken.set(field, a)
-        // Story 464: the merge compares templates by key, derived from the alias (story 465).
-        held(
-          page.key,
-          mergeFieldOf(field),
-          field === TEMPLATE_FIELD && typeof b === 'string' ? templateKeyFor(b) : b,
-        )
+        held(page.key, mergeFieldOf(field), b)
         conflict(
           label,
           `${label}: ${fieldSaid(field)} was changed here since. Choose which to keep in the workspace's conflicts.`,

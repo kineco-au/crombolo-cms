@@ -20,6 +20,7 @@ import {
   NodeRepository,
   type NodeRow,
 } from '@crombolo/data'
+import { type ContentFileKind, type DefinitionPlaces, printContentFile } from '@crombolo/schema'
 import type { MediaFileStore } from '../media-files.ts'
 import { seedKey } from './keys.ts'
 import {
@@ -27,6 +28,7 @@ import {
   KIND_DIRS,
   kindDir,
   LIBRARY_FOLDER_FILE,
+  LIBRARY_FOLDER_TS,
   nameFromSegment,
   type SeedKind,
 } from './read.ts'
@@ -91,6 +93,11 @@ export interface SeedExportOptions {
   media?: boolean
   /** Where media files are read from; media is exported without files when absent. */
   files?: MediaFileStore
+  /**
+   * Where a site whose types are in TypeScript keeps each type, so the files are
+   * written in TypeScript importing them (story 504); TOML without.
+   */
+  typescript?: Pick<DefinitionPlaces, 'fileOf' | 'builtIns'>
 }
 
 export interface SeedExportResult {
@@ -230,6 +237,33 @@ export async function exportSeed(
     writeFileSync(file, text)
     written.push(`${CONTENT_FILES_DIR}/${placed(relative)}`)
   }
+  const ts = options.typescript
+  const writeTs = (relative: string, kind: ContentFileKind, data: Record<string, unknown>) =>
+    write(relative, printContentFile(under(relative), kind, data, ts as NonNullable<typeof ts>))
+  /** The values as a TypeScript file holds them: a language's own under its code. */
+  const valueData = async (
+    values: ReadonlyArray<{
+      alias: string
+      culture: string | null
+      segment: string | null
+      value: unknown
+    }>,
+    editors: ReadonlyMap<string, string>,
+  ) => {
+    const out: Record<string, unknown> = {}
+    for (const v of values) {
+      if (v.segment !== null || v.value === null || v.value === undefined) continue
+      const value = await shorthand(editors.get(v.alias) ?? '', v.value)
+      if (v.culture === null) out[v.alias] = value
+      else {
+        const own = (out[v.culture] as Record<string, unknown> | undefined) ?? {}
+        own[v.alias] = value
+        out[v.culture] = own
+      }
+    }
+    return Object.keys(out).length > 0 ? { values: out } : {}
+  }
+
   const valueLines = async (
     values: ReadonlyArray<{
       alias: string
@@ -274,7 +308,13 @@ export async function exportSeed(
       const segment = path.split('/').at(-1) as string
       if ((node.text ?? '') !== nameFromSegment(segment))
         own.push(`name = ${JSON.stringify(node.text ?? '')}`)
-      if (own.length > 0) write(`library/${path}/${LIBRARY_FOLDER_FILE}`, `${own.join('\n')}\n`)
+      if (own.length > 0 && ts)
+        writeTs(`library/${path}/${LIBRARY_FOLDER_TS}`, 'folder', {
+          ...(normaliseUuid(node.key) !== derived ? { key: node.key } : {}),
+          ...((node.text ?? '') !== nameFromSegment(segment) ? { name: node.text ?? '' } : {}),
+        })
+      else if (own.length > 0)
+        write(`library/${path}/${LIBRARY_FOLDER_FILE}`, `${own.join('\n')}\n`)
       continue
     }
     const doc = await repos[kind].byKey(node.key)
@@ -301,6 +341,22 @@ export async function exportSeed(
       const file = doc?.values.find((v) => v.alias === 'umbracoFile')?.value
       if (isRecord(file) && isRecord(file.focalPoint))
         lines.push(`focalPoint = ${tomlValue(file.focalPoint)}`)
+      if (ts) {
+        const own = doc
+          ? await valueData(
+              doc.values.filter((v) => !FILE_PROPERTIES.has(v.alias)),
+              await editorsOf(doc.contentTypeKey, true),
+            )
+          : {}
+        writeTs(`media/${path}.ts`, 'media', {
+          ...(normaliseUuid(node.key) !== derived ? { key: node.key } : {}),
+          order,
+          ...(name && name !== path.split('/').at(-1) ? { name } : {}),
+          ...(isRecord(file) && isRecord(file.focalPoint) ? { focalPoint: file.focalPoint } : {}),
+          ...own,
+        })
+        continue
+      }
       if (doc) {
         const editors = await editorsOf(doc.contentTypeKey, true)
         lines.push(
@@ -315,6 +371,23 @@ export async function exportSeed(
     }
 
     if (!doc) continue
+    const published = doc.variants.some(
+      (v) => v.state === 'Published' || v.state === 'PublishedPendingChanges',
+    )
+    if (ts) {
+      const invariantName = doc.variants.find((v) => v.culture === null)
+      writeTs(`${kind}/${path}.ts`, kind === 'content' ? 'page' : 'element', {
+        type: await aliasOf(doc.contentTypeKey),
+        ...(normaliseUuid(node.key) !== derived ? { key: node.key } : {}),
+        name: invariantName
+          ? invariantName.name
+          : Object.fromEntries(doc.variants.map((v) => [v.culture as string, v.name])),
+        order,
+        ...(published ? {} : { published: false }),
+        ...(await valueData(doc.values, await editorsOf(doc.contentTypeKey))),
+      })
+      continue
+    }
     lines.push(`type = ${JSON.stringify(await aliasOf(doc.contentTypeKey))}`)
     if (normaliseUuid(node.key) !== derived) lines.push(`key = ${JSON.stringify(node.key)}`)
     const invariant = doc.variants.find((v) => v.culture === null)
@@ -324,8 +397,7 @@ export async function exportSeed(
         `name = ${tomlValue(Object.fromEntries(doc.variants.map((v) => [v.culture as string, v.name])))}`,
       )
     lines.push(`order = ${order}`)
-    if (!doc.variants.some((v) => v.state === 'Published' || v.state === 'PublishedPendingChanges'))
-      lines.push('published = false')
+    if (!published) lines.push('published = false')
     lines.push(...(await valueLines(doc.values, await editorsOf(doc.contentTypeKey))))
     write(`${kind}/${path}.toml`, `${lines.join('\n')}\n`)
   }

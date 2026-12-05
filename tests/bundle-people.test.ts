@@ -85,7 +85,6 @@ const PAGE: BundleNode = {
   contentType: { key: '', alias: 'staffPage' },
   parent: null,
   sortOrder: 0,
-  template: null,
   variants: [{ culture: null, segment: null, name: 'Our team', published: true }],
   values: [
     {

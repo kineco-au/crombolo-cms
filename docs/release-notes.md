@@ -82,12 +82,48 @@ point at `docs/stories/`.
   `docs/forms.md`, "A form in TypeScript" and "The site's own handlers", and
   `docs/workflows.md`, "The file in TypeScript".
 
+- **Content files in TypeScript (504).** A page, a Library element, a media sidecar, a
+  Library folder's file and the dictionary may be `.ts`, typed by the type they are
+  written against: `export default page(homePage, { values: { … } })` from
+  `@crombolo/crombolo/content`. A property the type has not got, or a value its editor
+  cannot take, is an error in the editor; a block imports its element type, so its
+  values are checked too. The CMS reads the file and never runs it, and `site build
+  --check` finds the same mistakes as in TOML, with lines. `content export` writes
+  TypeScript for a site whose types are. A renamed type or property is followed into
+  them. See `docs/bundles.md`, "An item in TypeScript".
+
+- **Workspaces, changes and bundles carry definitions in TypeScript (505).** A type,
+  languages, a form or a workflow in TypeScript is changed in a workspace's own copy,
+  moved there between folders, and merged into Shared: a type as a type, written in
+  place so its comments stay, and any other file by line, a merge that leaves it
+  unreadable being a conflict. A change and the command line's `--to` carry `schema/`'s
+  TypeScript files; a type kept in `components/` is code, so it needs *Install code* in a
+  change and goes with a deploy under `--to`. A change and a bundle carry no page
+  template. Where the code is locked, a type kept beside its template is not changed.
+  See `docs/workspaces.md`, "Definitions in TypeScript".
+
+  **Upgrade notes (505):**
+  - A bundle is format 10 and a change format 2, carrying no page's template. A bundle
+    of format 8 or 9 and a change of format 1, made by 0.92 or earlier, are refused:
+    apply them on a site running 0.92, or build them again with this release. Upgrade a
+    remote before pushing to it: one on 0.92 reads formats 8 to 9.
+  - A bundle check no longer reports `missing-template`.
+  - A site with `CROMBOLO_CODE=locked` now refuses a change to a page type, block type
+    or composition kept in `components/`, as it refuses a change to its template.
+
+  **Upgrade notes (504):**
+  - Nothing to do: TOML content files are still read. Keep one form of each item.
+  - `crombolo types check --static` no longer compiles `content/`: the CMS checks it.
+  - A data type's and a content type's TypeScript types carry a second, written form
+    (`DataType<Value, Written>`, `PageType<Properties, Written>`); code that names them
+    with one parameter is unaffected.
+
   **Upgrade notes (503):**
   - Nothing to do: TOML forms and workflows are still read. Keep one form of each file.
   - A form in TypeScript writes `handlers` as a getter, `get handlers() { return [ … ] }`,
     so that the form's type does not follow its handlers'.
   - A change now carries `handlers/` with the site's other start-up code.
-  - In a workspace, a form or workflow kept in TypeScript cannot be changed until 505.
+  - In a workspace, a form or workflow kept in TypeScript is changed there too (505).
   - A bundle can no longer add a handler type called `site`: it is the site's own.
   - The TypeScript writer quotes a text with an apostrophe in double quotes, as the
     formatter does, so a written file passes `biome check` untouched.
@@ -106,7 +142,7 @@ point at `docs/stories/`.
   - Nothing to do: TOML is still read. Keep one form of each file; both is refused.
   - The back office's save of the URL option and its version bump no longer drop
     `[environments]` from `schema.toml`.
-  - In a workspace, languages kept in TypeScript cannot be changed until 505.
+  - In a workspace, languages kept in TypeScript are changed there too (505).
 
   **Upgrade notes (501):**
   - Changing a page or block type now needs **Code** as well as Structure. A group with

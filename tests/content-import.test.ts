@@ -84,7 +84,6 @@ const make = async (
 ) => {
   const created = await h.post(`${V1}/document`, {
     documentType: { id: typeKey },
-    template: null,
     parent: parent ? { id: parent } : null,
     values,
     variants: [{ culture: null, segment: null, name }],
@@ -174,7 +173,6 @@ describe(`importing a bundle (${dialectUnderTest})`, () => {
           contentType: { key: target.typeKey, alias: 'page' },
           parent: null,
           sortOrder: 0,
-          template: null,
           variants: [{ culture: null, segment: null, name: 'Page', published: false }],
           values: [
             {
@@ -273,7 +271,6 @@ describe(`importing a bundle (${dialectUnderTest})`, () => {
         (
           await source.h.put(`${V1}/document/${from}`, {
             documentType: { id: source.typeKey },
-            template: null,
             values: [
               {
                 alias: 'related',

@@ -327,6 +327,7 @@
       "type FormPageDefinition",
       "formPicker",
       "type GroupDefinition",
+      "type Html",
       "Image",
       "imageCropper",
       "imageMediaPicker",
@@ -395,7 +396,33 @@
       "workflow",
       "type WorkflowDefinition",
       "type WorkflowStageDefinition",
-      "writer"
+      "writer",
+      "type WrittenEditors",
+      "type WrittenLink",
+      "type WrittenOf",
+      "type WrittenOfEditor",
+      "type WrittenOfType"
+    ],
+    "deprecated": []
+  },
+  "@crombolo/crombolo/content": {
+    "names": [
+      "type ContentItem",
+      "type ContentValues",
+      "dictionary",
+      "type DictionaryItem",
+      "element",
+      "type ElementItem",
+      "folder",
+      "type FolderItem",
+      "html",
+      "type Html",
+      "type ItemName",
+      "media",
+      "type MediaItem",
+      "page",
+      "type PageItem",
+      "type WrittenLink"
     ],
     "deprecated": []
   },

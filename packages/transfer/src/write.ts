@@ -84,7 +84,6 @@ export function writeNode(node: BundleNode, sealed = false): string {
     contentType: { key: node.contentType.key, alias: node.contentType.alias },
     parent: node.parent,
     sortOrder: node.sortOrder,
-    template: node.template,
     variants: variants.map(variant),
     values: values.map((v) => value(v, !sealed)),
     // Absent when there is none, so an older node's bundle is unchanged.

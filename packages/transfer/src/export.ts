@@ -124,7 +124,6 @@ function toBundleNode(
   kind: BundleKind,
   aggregate: DocumentAggregate,
   parentKeyByNodeId: (id: number) => string | null,
-  componentAlias: string | null,
   candidates: Map<DocumentValue, string[]>,
 ): BundleNode {
   return {
@@ -133,7 +132,6 @@ function toBundleNode(
     contentType: { key: aggregate.contentTypeKey, alias: aggregate.contentTypeAlias },
     parent: parentKeyByNodeId(node.parentId),
     sortOrder: node.sortOrder,
-    template: componentAlias,
     variants: aggregate.variants.map((v) => ({
       culture: v.culture,
       segment: v.segment,
@@ -152,7 +150,6 @@ function toFolderNode(node: NodeRow, parent: string | null): BundleNode {
     contentType: { ...ELEMENT_FOLDER_TYPE },
     parent,
     sortOrder: node.sortOrder,
-    template: null,
     variants: [{ culture: null, segment: null, name: node.text ?? '', published: false }],
     values: [],
   }
@@ -265,12 +262,8 @@ export async function exportBundle(db: Db, options: ExportOptions): Promise<Expo
       for (const key of keys) referenced.add(key)
     }
 
-    // A page is drawn by its type's template (story 498), so it carries none.
-    const componentAlias = null
-
-    bundleNodes.push(
-      toBundleNode(node, kind, aggregate, () => parentKey, componentAlias, candidates),
-    )
+    // A page is drawn by its type's template (stories 498, 505), so it carries none.
+    bundleNodes.push(toBundleNode(node, kind, aggregate, () => parentKey, candidates))
     counts[kind] = (counts[kind] ?? 0) + 1
     contentTypes.set(aggregate.contentTypeAlias, aggregate.contentTypeKey)
     for (const variant of aggregate.variants) if (variant.culture) languages.add(variant.culture)

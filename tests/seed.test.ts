@@ -316,7 +316,6 @@ describe(`compiling a seed (${dialectUnderTest})`, () => {
     expect(nodeAt(build, 'content/home/contact').sortOrder).toBe(0)
     expect(nodeAt(build, 'content/home/about').sortOrder).toBe(1)
     expect(nodeAt(build, 'content/home/contact').variants[0]?.published).toBe(false)
-    expect(nodeAt(build, 'content/home').template).toBeNull()
 
     const mark = nodeAt(build, 'media/logos/mark.png')
     const folder = nodeAt(build, 'media/logos')

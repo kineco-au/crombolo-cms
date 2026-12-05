@@ -101,9 +101,8 @@ Umbraco's, then **Template** and **Source**. A composition has no Template.
   has none.
 - **Changing a type needs Code as well as Structure,** Design included. With Structure
   alone, or where the site's code is locked, a type opens read-only, with no Save. In a
-  workspace, Template shows and saves the workspace's copy; a type written in
-  TypeScript opens read-only there until story 505, and Source is read-only in any
-  workspace.
+  workspace, Template and the type are the workspace's copies (story 505), and Source
+  is read-only.
 - **A page's Info** names its type's template and, for those who may change it, offers
   "Edit template", which opens the type's Template tab. There is nothing to choose.
 - **Media, member and data types** have Source too, saved by their own Save.

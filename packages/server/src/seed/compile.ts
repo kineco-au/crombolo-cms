@@ -79,10 +79,13 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
   for (const item of tree.items) counts[item.kind] += 1
 
   const dictionary = readSeedDictionary(config.siteDir)
+  const dictionaryFile = dictionary?.file ?? DICTIONARY_FILE
+  const dictionaryLine = (path: readonly string[]) =>
+    dictionary?.locate ? dictionary.locate(path) : lineOf(dictionary?.text ?? '', path)
   for (const problem of dictionary?.problems ?? [])
     findings.push({
-      file: DICTIONARY_FILE,
-      line: problem.path.length > 0 ? lineOf(dictionary?.text ?? '', problem.path) : 1,
+      file: dictionaryFile,
+      line: problem.line ?? (problem.path.length > 0 ? dictionaryLine(problem.path) : 1),
       code: 'bad-dictionary',
       message: problem.message,
     })
@@ -106,7 +109,7 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
             file,
             line: 1,
             code: 'unknown-dictionary-item',
-            message: `the form "${form.alias}" names {#${name}}, which is not in ${DICTIONARY_FILE}`,
+            message: `the form "${form.alias}" names {#${name}}, which is not in ${dictionaryFile}`,
           })
       // Forms wrote `#key` before story 297; the server rewrites it when it starts.
       for (const name of bareFormWords(form))
@@ -134,7 +137,7 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
   const find = (item: SeedItem, path: readonly string[], code: string, message: string) =>
     findings.push({
       file: item.file ?? `${kindDir(item.kind)}/${item.path}`,
-      line: item.text ? lineOf(item.text, path) : 1,
+      line: item.locate ? item.locate(path) : item.text ? lineOf(item.text, path) : 1,
       code,
       message,
     })
@@ -144,8 +147,8 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
       for (const { isoCode } of entry.translations)
         if (!languages.has(isoCode.toLowerCase()))
           findings.push({
-            file: DICTIONARY_FILE,
-            line: lineOf(dictionary?.text ?? '', [...path, entry.name, isoCode]),
+            file: dictionaryFile,
+            line: dictionaryLine([...path, entry.name, isoCode]),
             code: 'unknown-language',
             message: `"${entry.name}" has a translation for ${isoCode}, a language this site has not got`,
           })
@@ -334,7 +337,6 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
           ? (keyOf.get(libraryByPath.get(item.parent.toLowerCase()) as SeedItem) ?? null)
           : null,
         sortOrder: 0,
-        template: null,
         variants: [
           {
             culture: null,
@@ -500,8 +502,6 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
       })
     }
 
-    // A page is drawn by its type's template (story 498): one a seed names is not kept.
-    const template: string | null = null
     // Media has no published state: it is live as soon as it lands.
     const published = item.kind !== 'media' && item.data.published !== false
     const parent = !item.parent
@@ -540,7 +540,6 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
       contentType: { key: type.key, alias: type.alias },
       parent,
       sortOrder: 0,
-      template,
       variants: names.map((v) => ({ ...v, segment: null, published })),
       values,
     })

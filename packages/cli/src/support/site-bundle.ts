@@ -9,7 +9,7 @@ import { join, relative, sep } from 'node:path'
 import {
   type DictionaryEntry,
   dictionaryKey,
-  readDictionaryToml,
+  readDictionaryFile,
   type UdtItem,
   writeNpmTarball,
   writeUdtAll,
@@ -58,21 +58,24 @@ export function checkoutSections(dir: string): BundleFile[] {
       break
     }
   // Story 402: the dictionary a person keeps by hand, carried as a whole site's is.
-  const toml = join(dir, 'dictionary.toml')
-  if (existsSync(toml))
-    out.push({ path: 'dictionary.udt', text: dictionaryUdtOf(readFileSync(toml, 'utf8')) })
+  const kept = ['dictionary.ts', 'dictionary.toml'].find((name) => existsSync(join(dir, name)))
+  if (kept)
+    out.push({
+      path: 'dictionary.udt',
+      text: dictionaryUdtOf(readFileSync(join(dir, kept), 'utf8'), kept),
+    })
   return out
 }
 
 /**
- * A checkout's `dictionary.toml` as a bundle carries a dictionary: each item keyed as
- * every site keys an item of that name, which the site matches to its own by name.
+ * A checkout's `dictionary.ts` or `dictionary.toml` as a bundle carries a dictionary: each
+ * item keyed as every site keys an item of that name, which the site matches to its own by name.
  */
-export function dictionaryUdtOf(text: string): string {
-  const { entries, problems } = readDictionaryToml(text)
+export function dictionaryUdtOf(text: string, file = 'dictionary.toml'): string {
+  const { entries, problems } = readDictionaryFile(file, text)
   if (problems.length > 0)
     throw new Error(
-      `dictionary.toml cannot be read: ${problems.map((p) => `${p.path.join('.')}: ${p.message}`).join('; ')}`,
+      `${file} cannot be read: ${problems.map((p) => `${p.path.join('.')}: ${p.message}`).join('; ')}`,
     )
   const udt = (entry: DictionaryEntry): UdtItem => ({
     key: dictionaryKey(entry.name),

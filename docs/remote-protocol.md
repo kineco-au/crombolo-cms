@@ -31,7 +31,7 @@ down notices (story 365).
 {
   "protocol": "crombolo-remote",
   "versions": ["1"],
-  "bundleFormats": [8, 8],
+  "bundleFormats": [10, 10],
   "name": "Harbourstone Distillery",
   "api": "https://example.com/crombolo/remote/v1",
   "auth": {
@@ -934,15 +934,16 @@ the same.
 
 | | |
 | --- | --- |
-| `GET <api>/environments/{id}/schema` | `{ version, files }`: every TOML file in the schema folder's layout, by its `/`-separated path |
+| `GET <api>/environments/{id}/schema` | `{ version, files }`: every file in the schema folder's layout, TOML or TypeScript (story 505), by its `/`-separated path |
 | `POST <api>/environments/{id}/schema/edits` `{ edits, base?, retire?, force?, dryRun? }` | writes each file `edits` gives text for and removes each it gives `null` for; answers `{ changed, action?, version, findings }` |
 
 - **The level and permissions:** reading needs `read` and the pull permission;
   changing needs `content`, the push permission (and PushProtected on a
   protected environment) and ApplyStructure (403 `forbidden-structure`).
 - **Only schema files:** a path outside the layout, such as `migrations/`, is
-  400; `schema.toml` can be changed, never removed, and brings only its
-  settings, never its version.
+  400; the settings file, `schema.toml` or `schema.ts`, can be changed, never
+  removed, and brings only its settings, never its version, written in the form
+  the site keeps them.
 - **`base`** names what each file is expected to hold now, by the SHA-256 of its
   text, or `null` for no file. One that has moved on is 409 `changed-here`,
   naming it in `items`, and nothing is written. It is checked again under the
@@ -998,12 +999,14 @@ in the environment's listing says whether the caller may.
 joined by `/`, none empty, `.` or `..`, no backslash. It is a template (`components/`,
 `.tsx` or `.ts`), a stylesheet (`stylesheets/`, `.css`), a script (`scripts/`, `.js`), a
 file the site reads as it starts (`site/`: `package.json`, the lock file,
-`crombolo.config.ts`, and `routes/`, `jobs/` or `middleware/`), a definition in `schema/`
-where the layout has a place for it (`.toml` only, so never a value migration), or the
-dictionary. Any other path refuses the whole change with 400 `not-a-change`, naming it;
+`crombolo.config.ts`, and `routes/`, `jobs/`, `middleware/` or `handlers/`), a definition
+in `schema/` where the layout has a place for it, in TOML or TypeScript (story 505), so
+never a value migration, or the dictionary. A change is format 2; one of format 1,
+whose pages carried their template, is refused with 400 `not-a-change`, naming 0.92. Any other path refuses the whole change with 400 `not-a-change`, naming it;
 no file is skipped.
 
-**Which of them are code.** A template; a file under `site/`; a stylesheet with an
+**Which of them are code.** A file under `components/`, a type's `.type.ts` beside its
+template included (story 505); a file under `site/`; a stylesheet with an
 `@plugin` or `@config` line, since the stylesheet compiler imports the module it names;
 and a file that such a line names, in the site's stylesheets or the change's own. An
 ordinary stylesheet or script is not.

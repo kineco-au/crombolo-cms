@@ -319,7 +319,7 @@ describe(`a whole-site export (${dialectUnderTest})`, () => {
     const { h } = await site()
     const { loaded } = await exported(h, { out: join(temp('out'), 'site.tgz') })
     expect(loaded.set?.manifest.people).toBeUndefined()
-    expect(loaded.set?.manifest.formatVersion).toBe(9)
+    expect(loaded.set?.manifest.formatVersion).toBe(10)
 
     // An older site file with people: a members file relabelled a site package, re-hashed.
     const out = join(temp('out'), 'members.tgz')

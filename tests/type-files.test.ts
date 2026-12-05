@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { SECTION_ALIASES } from '@crombolo/core'
-import { ContentTypeRepository } from '@crombolo/data'
+import { ContentTypeRepository, WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
 import type { CromboloConfig } from '@crombolo/server'
 import { sectionRequirements } from '../packages/api-management/src/authorization.ts'
 import {
@@ -443,15 +443,30 @@ describe('who may change a type, and where', () => {
     expect(readFileSync(at('components/pages/blogPost.tsx'), 'utf8')).toBe(TEMPLATE('Post'))
   })
 
-  test('in a workspace the template is its own; a TypeScript type and every file’s source wait for 505', async () => {
-    const { h, send, read, at } = await site({ workspaces: true })
+  test('in a workspace the template and the type are its own; a file’s source is not changed there', async () => {
+    const { h, send, read, at, keyOf } = await site({ workspaces: true })
     const opened = await h.post(WORKSPACES, { name: 'Sale' })
     const sale = ((await opened.json()) as { key: string }).key
     expect((await read('blogPost', { workspace: sale })).editable).toEqual({
       template: true,
-      type: false,
+      type: true,
       source: false,
     })
+    // Story 505: a type in TypeScript saved there is the workspace's copy, its comments kept.
+    const id = await keyOf('blogPost')
+    const model = await h.json<Record<string, unknown>>(`${V1}/document-type/${id}`)
+    const renamed = await h.call(`${V1}/document-type/${id}`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', 'crombolo-workspace': sale },
+      body: JSON.stringify({ ...model, name: 'Sale Post' }),
+    })
+    expect(renamed.status, await renamed.clone().text()).toBe(200)
+    expect(readFileSync(at('components/pages/blogPost.type.ts'), 'utf8')).toBe(BLOG_POST)
+    const workspace = await new WorkspaceRepository(h.server.db).byKey(sale)
+    const own = await new WorkspaceFileRepository(h.server.db).files(workspace?.id as number)
+    expect(own.get('components/pages/blogPost.type.ts')).toBe(
+      BLOG_POST.replace("name: 'Blog Post'", "name: 'Sale Post'"),
+    )
     expect((await read('legacy', { workspace: sale })).editable.type).toBe(true)
     const saved = await send(
       'PUT',
