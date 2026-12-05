@@ -30,3 +30,12 @@ lets an editor choose between templates for one type; this CMS no longer does (4
 - [ ] A type with three imports with its default, and the report names the other two.
 - [ ] A page that used a template other than the default is named in the report.
 - [ ] The import docs say what happens to extra templates.
+
+## Abandoned (2026-12-05)
+
+Superseded by 498 and 508. The importer from Umbraco left this repository in 279, and
+nothing here takes several templates for a type any more: since 498 the Management API
+ignores a type's allowed and default templates, and 508's `siteFiles` takes one template
+for each type, by its alias. The choice it was to make, keeping the default template and
+reporting the others and the pages that used them, or refusing the import, belongs to the
+converter, and is made in its own backlog.

@@ -57,8 +57,9 @@ The Umbraco converter left this repository in 279 and writes through
    not give gets `viewScaffold` or `blockScaffold` with `beside`. It refuses a set
    `validateSchemaSet` refuses. Exported from `@crombolo/crombolo/transfer` with its
    options' type.
-2. **`scaffoldFiles`** writes `schema/schema.ts`, no `schema/content-types`, and the Next
-   webhook as `schema/webhooks/nextRevalidate.ts`.
+2. ~~**`scaffoldFiles`** writes `schema/schema.ts`, no `schema/content-types`, and the Next
+   webhook as `schema/webhooks/nextRevalidate.ts`.~~ Moved to 509 (2026-12-05): see
+   "Decided while building".
 3. **The old writers** marked `@deprecated`, naming `siteFiles`.
 4. **A converter-shaped fixture** in `tests/fixtures/`: a schema set as a converter builds
    one (types with tabs and groups, compositions, block lists, pickers, a media type, a
@@ -69,6 +70,15 @@ The Umbraco converter left this repository in 279 and writes through
 5. **Docs:** `docs/api.md`'s row and its exception, the release note listing what changes
    for a caller, and the API snapshot.
 
+## Decided while building (2026-12-05)
+
+- **`crombolo init` stays TOML until 509.** Writing a new site's settings and media types
+  in TypeScript now meant that every shipped bundle and template, still TOML, arrives
+  beside them, and a site holding both forms is refused. Bridging that, by letting a
+  bundle's file replace the site's file of the other form, would be code for a form
+  509 removes. `siteFiles` takes a `fileText` hook down to the set-up writer and reader
+  (`SetupPlaces.fileText`, `SetupOptions.fileText`), so files not yet on disk are found.
+
 ## Not in this story
 
 - The converter's own change, which is made where it lives.
@@ -76,7 +86,21 @@ The Umbraco converter left this repository in 279 and writes through
 
 ## Acceptance criteria
 
-- [ ] A site written through the public package loads on the new format.
-- [ ] A template it scaffolds passes `types check`.
-- [ ] The converter-shaped fixture is written and loaded in the suite.
-- [ ] The API snapshot and the release notes show what changed.
+- [x] A site written through the public package loads on the new format.
+- [x] A template it scaffolds passes `types check`.
+- [x] The converter-shaped fixture is written and loaded in the suite.
+- [x] The API snapshot and the release notes show what changed.
+
+## Built
+
+- `siteFiles` and `SiteFilesError` (`packages/schema/src/site-files.ts`), exported from
+  `@crombolo/crombolo/transfer` with `SiteFile`, `SiteFilesOptions`, `SetupDomain` and
+  `SetupWebhook`. Each definition's place is worked out first; types print with
+  `printDefinition`, set-up with `setupText`, which finds the files written before it
+  through `fileText`. A document type's kind is its use (`kindByUse`), or a composition
+  where `options.compositions` says so.
+- The TOML writers carry `@deprecated`, naming `siteFiles`.
+- `tests/fixtures/consumers/converter.ts`, inside the import boundary, and
+  `tests/site-files.test.ts`: the written site loads with no problems, passes
+  `types check --static`, takes the bundle, renders its home page, and holds the article
+  for its converted workflow's approval.

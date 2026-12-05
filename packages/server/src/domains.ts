@@ -104,7 +104,10 @@ export function domainsFromTable(raw: Record<string, unknown>): DomainsFileResul
   return { declarations, problems }
 }
 
-/** Model → canonical TOML, so a rewrite by the CLI reads as a hand-written file. */
+/**
+ * Model → canonical TOML, so a rewrite by the CLI reads as a hand-written file.
+ * @deprecated The TOML form goes in 509: write a site with `siteFiles`.
+ */
 export function writeDomainsFile(declarations: readonly DomainDeclaration[]): string {
   const quote = (value: string) => JSON.stringify(value)
   const lines: string[] = [

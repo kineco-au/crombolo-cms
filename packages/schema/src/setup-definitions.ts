@@ -99,16 +99,26 @@ export interface SetupOptions {
   builtInTypes?: ReadonlySet<string>
   /** `handlers/`, where a form's code is (story 503). */
   handlersDir?: string
+  /** A file's text where it is not yet on disk, as for a site being written (story 508). */
+  fileText?: (file: string) => string | undefined
 }
+
+const textOf = (file: string, options: SetupOptions): string | undefined =>
+  options.fileText?.(file) ?? (existsSync(file) ? readFileSync(file, 'utf8') : undefined)
 
 /** The helpers a form's code is made with, and what each is called. */
 const CODE_HELPERS = { formHandler: 'a handler', formValidator: 'a validator' } as const
 
-function readModule(file: string, cache: ModuleCache): DefinitionModule | null {
+function readModule(
+  file: string,
+  options: SetupOptions & { cache: ModuleCache },
+): DefinitionModule | null {
+  const cache = options.cache
   if (cache.has(file)) return cache.get(file) ?? null
   let read: DefinitionModule | null = null
   try {
-    if (existsSync(file)) read = parseDefinitionModule(readFileSync(file, 'utf8'))
+    const text = textOf(file, options)
+    if (text !== undefined) read = parseDefinitionModule(text)
   } catch (error) {
     if (!(error instanceof DefinitionSyntaxError)) throw error
   }
@@ -132,6 +142,7 @@ class SetupShaper extends TableShaper {
       cache: ModuleCache
       builtInTypes: ReadonlySet<string>
       handlersDir?: string
+      fileText?: (file: string) => string | undefined
     },
     getters: readonly string[] = [],
   ) {
@@ -177,7 +188,7 @@ class SetupShaper extends TableShaper {
       )
       return undefined
     }
-    const source = existsSync(file) ? readFileSync(file, 'utf8') : ''
+    const source = textOf(file, this.options) ?? ''
     const made = new RegExp(`export\\s+const\\s+${name}\\b[^=]*=\\s*${helper}\\s*[<(]`).test(source)
     if (!made) {
       this.problem(
@@ -211,7 +222,7 @@ class SetupShaper extends TableShaper {
         )
         return undefined
       }
-      const module = readModule(this.target(from), this.options.cache)
+      const module = readModule(this.target(from), this.options)
       statement = module?.definitions.find((d) => d.name === name)
       if (!statement || statement.helper !== SETUP_HELPERS.languages) {
         this.problem(node, shown, `\`${name}\` is not a language ${from} exports`)
@@ -241,7 +252,7 @@ class SetupShaper extends TableShaper {
       this.problem(node, shown, `\`${name}\` is not a user group`)
       return undefined
     }
-    const module = from.startsWith('.') ? readModule(this.target(from), this.options.cache) : null
+    const module = from.startsWith('.') ? readModule(this.target(from), this.options) : null
     const statement = module?.definitions[0]
     if (statement?.helper !== SETUP_HELPERS.userGroup || statement.name !== name) {
       this.problem(node, shown, `\`${name}\` is not a user group ${from} exports`)
@@ -267,9 +278,10 @@ class SetupShaper extends TableShaper {
     const file = from.startsWith('.') ? this.target(from) : undefined
     let helper: string | undefined
     let exported: string | undefined
-    if (file && existsSync(file))
+    const text = file ? textOf(file, this.options) : undefined
+    if (text !== undefined)
       try {
-        const syntax = parseDefinition(readFileSync(file, 'utf8'))
+        const syntax = parseDefinition(text)
         helper = syntax.helper
         exported = syntax.name
       } catch (error) {
@@ -472,6 +484,7 @@ export function readSetupDefinition(
       cache: options.cache ?? new Map(),
       builtInTypes: options.builtInTypes ?? new Set(),
       handlersDir: options.handlersDir,
+      fileText: options.fileText,
     },
     kind === 'userGroup' ? ['owners'] : kind === 'form' ? ['handlers', 'validator'] : [],
   )

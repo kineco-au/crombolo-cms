@@ -102,6 +102,10 @@ function writeProperty(
   line(out, 'since', p.since)
 }
 
+/**
+ * A content type as TOML.
+ * @deprecated The TOML form goes in 509: write a site with `siteFiles`.
+ */
 export function writeContentType(t: SchemaContentType, kind: SchemaTypeKind = 'document'): string {
   const out: string[] = [`[${TYPE_KIND_FILES[kind].header}]`]
   const expected = typeKeyFor(kind, t.alias)
@@ -163,14 +167,26 @@ export function writeContentType(t: SchemaContentType, kind: SchemaTypeKind = 'd
   return `${out.join('\n')}\n`
 }
 
+/**
+ * A media type as TOML.
+ * @deprecated The TOML form goes in 509: write a site with `siteFiles`.
+ */
 export function writeMediaType(t: SchemaContentType): string {
   return writeContentType(t, 'media')
 }
 
+/**
+ * A member type as TOML.
+ * @deprecated The TOML form goes in 509: write a site with `siteFiles`.
+ */
 export function writeMemberType(t: SchemaContentType): string {
   return writeContentType(t, 'member')
 }
 
+/**
+ * A data type as TOML.
+ * @deprecated The TOML form goes in 509: write a site with `siteFiles`.
+ */
 export function writeDataType(d: SchemaDataType): string {
   const out: string[] = ['[data-type]']
   line(out, 'key', d.key, !isDerived(d.key, dataTypeKeyFor(d.alias)))
@@ -223,6 +239,10 @@ export function writeDataType(d: SchemaDataType): string {
   return `${out.join('\n')}\n`
 }
 
+/**
+ * `schema/languages.toml`.
+ * @deprecated The TOML form goes in 509: write a site with `siteFiles`.
+ */
 export function writeLanguages(languages: readonly SchemaLanguage[]): string {
   const out: string[] = []
   for (const l of languages) {
@@ -240,6 +260,7 @@ export function writeLanguages(languages: readonly SchemaLanguage[]): string {
 /**
  * `schema/schema.toml`. `[urls]` is written only when it differs from Umbraco's
  * defaults; `[environments]` only when the site names some (story 387).
+ * @deprecated The TOML form goes in 509: write a site with `siteFiles`.
  */
 export function writeSchemaVersion(
   version: string,
@@ -253,7 +274,10 @@ export function writeSchemaVersion(
   return out
 }
 
-/** The canonical filename for an alias: kebab-case. */
+/**
+ * The canonical TOML filename for an alias: kebab-case.
+ * @deprecated The TOML form goes in 509: write a site with `siteFiles`.
+ */
 export function fileNameFor(alias: string): string {
   const kebab = alias
     .replace(/([a-z0-9])([A-Z])/g, '$1-$2')

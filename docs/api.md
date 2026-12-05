@@ -20,7 +20,7 @@ Everything supported comes from `@crombolo/crombolo`, split by who is using it:
 | `@crombolo/crombolo/routes` | a site's route handlers | the route contract bound to crombolo's types (`route`, `RouteHandler`, `RouteContext`, `SiteRoute`, `RouteOptions`, `RouteMethod`, `ROUTE_METHODS`), `Outcome`, `ok`, `FieldError`, `CookieOptions` and `fromRouteModule` (story 211) |
 | `@crombolo/crombolo/middleware` | a site's middleware | the middleware contract bound to crombolo's types (`Middleware`, `MiddlewareHandler`, `MiddlewareContext`), `rewrite`, `withCookie`, `NextResponse` and `fromNextMiddleware` (story 210) |
 | `@crombolo/crombolo/islands-react` | the browser | `mount`, which renders a `'use client'` island with React; Crombolo's island build includes it, and a Vite build lists it as an input (story 209) |
-| `@crombolo/crombolo/transfer` | a tool that writes a site | what schema files and a content bundle are written with: the schema writers and `validateSchemaSet`, the built-in types, `writeBundle`, `writeBundlePackage`, `newSeal`, `loadBundle`, `openBundle`, `scaffoldFiles` and the bundle's types (story 278); the CMS's own lists a writer translates into, `SECTION_ALIASES`, `RETIRED_SECTIONS`, `KNOWN_PERMISSIONS`, `PRUNED_PERMISSIONS`, `PAGE_LEVELS`, `MEDIA_LEVELS`, `FORM_LEVELS` and `levelVerbs` (story 393) |
+| `@crombolo/crombolo/transfer` | a tool that writes a site | what a site's files and a content bundle are written with: `siteFiles`, which writes a whole site's definitions in TypeScript (story 508), the deprecated TOML writers and `validateSchemaSet`, the built-in types, `writeBundle`, `writeBundlePackage`, `newSeal`, `loadBundle`, `openBundle`, `scaffoldFiles` and the bundle's types (story 278); the CMS's own lists a writer translates into, `SECTION_ALIASES`, `RETIRED_SECTIONS`, `KNOWN_PERMISSIONS`, `PRUNED_PERMISSIONS`, `PAGE_LEVELS`, `MEDIA_LEVELS`, `FORM_LEVELS` and `levelVerbs` (story 393) |
 | `@crombolo/crombolo/host` | whoever runs sites | `createServer`, `loadConfig`, `cromboloServer` and `ServerHandle`; `createWorker`, `WorkerHandle` and `WorkerHealth`, a node that runs only the jobs (story 223); the media and schema stores; `liveNodes`; the bundle checks (`validateBundlePackage`, `peerRangeProblem`, `checkBundleCode`, `installBundleCode`); the extension roots (`installExtension`, `removeExtension`, `readRecord`, `recordProblems`, `rootOf`, `grantHashOf`, `ROOTS_DIR`, `RECORD_FILE`, `INSTALLED_AS_DEPENDENCY`, with `RecordedExtension` and `ExtensionRecord`, story 332); the signature check (`verifyPackage`, `verifyProvenance`, `provenanceProblem`, `describeProvenance`, story 244); and the operations a deploy runs (`upgradePlan`, `upgradeFix`, `contentCheck`, `contentImport`, `siteExport`, `findTemplate`; a site's members in a file of their own: `membersExport`, `membersImport`, `membersRuns`, `membersRevert`, story 477, and its users in theirs: `usersExport`, `usersImport`, `usersRuns`, `usersRevert`, story 479; with `TransferInput`, `ContentImportInput` and `Vouch`); and `ownerSetup`, with `OwnerSetup` and `OwnerSetupInput`, the role and schema a custom-table owner needs, for a host that makes them itself (story 321) |
 
 `@crombolo/crombolo/branding` (the marks and the palette) and the JSX runtimes
@@ -277,3 +277,29 @@ await contentImport(config, { bundle: dir, backupTaken: true }, { vouchedBy: 'ho
 
 `content-transfer.md`, "Hosting", says what it skips and what it keeps. A host
 that passed `provenance: 'local'` passes `{ vouchedBy: 'host' }` instead.
+
+## A site is written in TypeScript (unreleased)
+
+`siteFiles(set, options)` from `@crombolo/crombolo/transfer` answers every file of a
+schema set, `{ path, text }` from the site's folder (story 508): page types, block types
+and compositions under `components/`, each page and block type with a template typed from
+it unless `options.templates` gives one; data, media and member types, `schema.ts`,
+`languages.ts`, user groups, webhooks, forms and workflows under `schema/`; `domains.ts`
+beside it. A definition names another by importing its file, so the whole site is written
+at once. A set `validateSchemaSet` refuses throws `SiteFilesError`, with its problems.
+`scaffoldFiles` still writes a new site in TOML until story 509, so a site made from it
+takes any bundle while bundles may still be TOML.
+
+**An exception to the promise above.** `writeContentType`, `writeDataType`,
+`writeMediaType`, `writeMemberType`, `writeLanguages`, `writeSchemaVersion`, `fileNameFor`
+and `writeDomainsFile` are deprecated now and removed with the TOML reader in story 509,
+after one release rather than the usual two minors: once the reader is gone, what they
+write is a site that does not start.
+
+| Was | Now |
+| --- | --- |
+| `writeContentType(type)` to `schema/content-types/<file>` | `siteFiles(set)`: `components/pages/<alias>.type.ts`, `blocks/` or `compositions/` |
+| `writeDataType`, `writeMediaType`, `writeMemberType` | `siteFiles(set)`: `schema/<kind>-types/<alias>.type.ts` |
+| `writeLanguages`, `writeSchemaVersion` | `siteFiles(set)`: `schema/languages.ts`, `schema/schema.ts` |
+| `writeDomainsFile(domains)` | `siteFiles(set, { domains })`: `domains.ts` |
+| A template written by the tool, untyped | `options.templates`, or the scaffold, typed from its type |

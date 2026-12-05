@@ -1,7 +1,7 @@
 # 509 — No TOML left, and a page's stored template dropped
 
 **Epic:** T — Types and templates · **Priority:** should · **Size:** M
-**Depends on:** 496, 497, 498, 499, 500, 501, 502, 503, 504, 505, 506, 507, 508
+**Depends on:** 496, 497, 498, 499, 500, 501, 502, 503, 504, 505, 507, 508
 
 ## Story
 
@@ -34,6 +34,16 @@ branch reads both formats so its own sites keep working; no release is cut from 
   `writeLanguages`, `writeSchemaVersion`, `fileNameFor` and `writeDomainsFile` leave
   `@crombolo/crombolo/transfer`, an exception to the deprecation promise recorded in
   `docs/api.md`; `siteFiles` replaces them.
+- **`crombolo init` writes TypeScript** (moved here from 508, 2026-12-05): `scaffoldFiles`
+  writes `schema/schema.ts`, the four media types a new site owns
+  (`siteMediaTypeFiles`) as `.type.ts`, a Next site's webhook as
+  `schema/webhooks/nextRevalidate.ts`, and no `schema/content-types/` folder. Not
+  before: while bundles may be TOML, a TypeScript `init` started with one holds both
+  forms of its settings and media types and is refused, and bridging that would be code
+  for a form about to go. 508's attempt broke `init` + `start --bundle`, `site build`,
+  `pull`, `bundle deploy`, the hostnames, walkthrough and workspace integration tests,
+  and the `templates`, `sites`, `built-in-media-types` and `crombolo-demo` tests, which
+  move with it.
 - **A site, bundle or change still holding TOML is refused,** naming the files and the
   last release that converts them.
 - **A check keeps TOML out** of the repository.

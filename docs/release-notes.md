@@ -92,6 +92,17 @@ point at `docs/stories/`.
   TypeScript for a site whose types are. A renamed type or property is followed into
   them. See `docs/bundles.md`, "An item in TypeScript".
 
+- **The public package writes a site in TypeScript (508).** `siteFiles(set, options)`
+  from `@crombolo/crombolo/transfer` answers every file of a schema set, each definition
+  in its folder and importing the others, with a typed template for each page and block
+  type the caller does not write. See `docs/api.md`, "A site is written in TypeScript".
+
+  **Upgrade notes (508):**
+  - A tool that writes a site, such as a converter, moves to `siteFiles`: the TOML writers
+    (`writeContentType`, `writeDataType`, `writeMediaType`, `writeMemberType`,
+    `writeLanguages`, `writeSchemaVersion`, `fileNameFor`, `writeDomainsFile`) are
+    deprecated and go in the next release, with the TOML reader (509).
+
 - **Workspaces, changes and bundles carry definitions in TypeScript (505).** A type,
   languages, a form or a workflow in TypeScript is changed in a workspace's own copy,
   moved there between folders, and merged into Shared: a type as a type, written in

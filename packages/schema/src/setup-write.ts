@@ -83,6 +83,8 @@ export interface SetupPlaces {
   schemaDir: string
   /** The TypeScript file that defines a page type, block type or composition, when there is one. */
   typeFile?: (alias: string) => string | undefined
+  /** A file's text where it is not yet on disk, as for a site being written (story 508). */
+  fileText?: (file: string) => string | undefined
 }
 
 /** Where each set-up file is: its TOML name and its TypeScript one. */
@@ -145,10 +147,12 @@ const setupName = (name: string): Desired => ({ kind: 'name', name })
 const names = (list: readonly string[]): Desired => ({ kind: 'list', items: list.map(setupName) })
 const values = (list: readonly string[]): Desired => W.plain([...list])
 
-function readModule(file: string): DefinitionModule | undefined {
-  if (!existsSync(file)) return undefined
+function readModule(file: string, places: SetupPlaces): DefinitionModule | undefined {
+  const text =
+    places.fileText?.(file) ?? (existsSync(file) ? readFileSync(file, 'utf8') : undefined)
+  if (text === undefined) return undefined
   try {
-    return parseDefinitionModule(readFileSync(file, 'utf8'))
+    return parseDefinitionModule(text)
   } catch (error) {
     if (error instanceof DefinitionSyntaxError) return undefined
     throw error
@@ -161,9 +165,9 @@ const isoOf = (statement: DefinitionStatement): string | undefined => {
 }
 
 /** The site's languages by ISO code, with the name each is exported as from `languages.ts`. */
-function languageNames(schemaDir: string): { file: string; byIso: Map<string, string> } {
-  const file = join(schemaDir, 'languages.ts')
-  const module = readModule(file)
+function languageNames(places: SetupPlaces): { file: string; byIso: Map<string, string> } {
+  const file = join(places.schemaDir, 'languages.ts')
+  const module = readModule(file, places)
   if (!module)
     throw new DefinitionWriteError(
       "The site's languages are not in schema/languages.ts, and a file in TypeScript names a language by importing it from there.",
@@ -195,7 +199,7 @@ function language(
   imports: Imports,
   cache: { names?: ReturnType<typeof languageNames> },
 ) {
-  cache.names ??= languageNames(places.schemaDir)
+  cache.names ??= languageNames(places)
   const name = cache.names.byIso.get(iso.toLowerCase())
   if (!name) throw new DefinitionWriteError(`schema/languages.ts has no language ${iso} to import.`)
   return imports.add(name, cache.names.file)
@@ -205,7 +209,7 @@ function language(
 function groupName(alias: string, by: string, as: string, places: SetupPlaces, imports: Imports) {
   if (BUILT_IN_GROUPS.includes(alias)) return imports.add(alias, DEFINITIONS_MODULE)
   const file = join(places.schemaDir, 'user-groups', `${alias}.ts`)
-  if (!existsSync(file))
+  if (places.fileText?.(file) === undefined && !existsSync(file))
     throw new DefinitionWriteError(
       `"${by}" cannot name "${alias}" as ${as}: it is not kept as a TypeScript file, and a group is named by importing its file.`,
     )
@@ -632,6 +636,7 @@ export function setupText(
   const read = readSetupDefinition(file, shown, text, value.kind, {
     builtInTypes,
     handlersDir: join(places.schemaDir, '..', 'handlers'),
+    fileText: places.fileText,
   })
   if (read.problems.length > 0)
     throw new DefinitionWriteError(

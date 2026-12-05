@@ -1,6 +1,7 @@
 /**
  * The supported API for a tool that writes a site from outside this repository:
- * schema files and a content bundle, in the formats `crombolo export` writes.
+ * a site's definitions as files (`siteFiles`) and a content bundle, in the formats
+ * `crombolo export` writes.
  * `docs/api.md`.
  */
 
@@ -33,6 +34,12 @@ export {
   type SchemaProperty,
   type SchemaSet,
   type SchemaTypeKind,
+  type SetupDomain,
+  type SetupWebhook,
+  type SiteFile,
+  SiteFilesError,
+  type SiteFilesOptions,
+  siteFiles,
   validateSchemaSet,
   writeContentType,
   writeDataType,
