@@ -15,7 +15,7 @@ import {
   SECTION_ALIASES,
   withoutPrunedPermissions,
 } from '@crombolo/core'
-import { type ParseResult, Reader, toml } from './reader.ts'
+import { type ParseResult, Reader, type Toml, toml } from './reader.ts'
 
 export interface SchemaUserGroup {
   alias: string
@@ -46,6 +46,11 @@ export function parseUserGroup(file: string, source: string): ParseResult<Schema
   const r = new Reader(file)
   const root = toml(source, r)
   if (!root) return { value: undefined, problems: r.problems }
+  return userGroupFromTable(r, root)
+}
+
+/** A group from its file's tables, TOML or `userGroup({ … })`. */
+export function userGroupFromTable(r: Reader, root: Toml): ParseResult<SchemaUserGroup> {
   r.unknown(root, ['user-group'], '')
   const t = r.table(root['user-group'], 'user-group')
   if (!t) {

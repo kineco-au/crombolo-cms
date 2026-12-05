@@ -320,7 +320,7 @@ describe('a definition is held to its folder, its name and its kind (496)', () =
       })
     expect(home('get allowChildren() { return [home] },')).toEqual([])
     expect(home('allowChildren: [home],')).toEqual([
-      'components/pages/home.type.ts:4 allowChildren: `allowChildren` is written as a getter, so that a type may allow itself: `get allowChildren() { return [ … ] }`',
+      'components/pages/home.type.ts:4 allowChildren: `allowChildren` is written as a getter, so that a definition may name itself: `get allowChildren() { return [ … ] }`',
     ])
     expect(home('get compositions() { return [] },')).toEqual([
       'components/pages/home.type.ts:4 compositions: only `allowChildren` is written as a getter: write `compositions: …`',

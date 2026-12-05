@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
+import { DefinitionWriteError, setupPlacesOf, setupText } from '@crombolo/schema'
 import {
   parseWebhookFile,
+  setupWebhookOf,
   updateWebhook,
   webhookProblems,
   writeWebhookFile,
@@ -67,22 +70,45 @@ export default class WebhooksUpdate extends BaseCommand {
       removeHeaders: flags['remove-header'],
     })
     if (!result.ok) this.fail('refused', `Nothing was changed: ${result.reason}.`)
-    const known = new Set(loadTypes(found.config).set.contentTypes.map((t) => t.alias))
-    const source = writeWebhookFile(result.webhook)
+    const loaded = loadTypes(found.config)
+    const known = new Set(loaded.set.contentTypes.map((t) => t.alias))
     const rules = webhookProblems(result.webhook, 'files')
     const problems = [
       ...(flags['content-type'] ?? [])
         .filter((alias) => !known.has(alias))
         .map((alias) => `There is no content type "${alias}".`),
       ...rules,
-      ...parseWebhookFile(found.alias, source).problems.filter(
-        (problem) => !rules.some((rule) => problem.endsWith(rule)),
-      ),
     ]
+    // A webhook in TypeScript is changed where it differs (story 502).
+    const typescript = !found.file.endsWith('.toml')
+    const before = typescript ? readFileSync(found.file, 'utf8') : writeWebhookFile(found.webhook)
+    let source = before
+    if (!typescript) {
+      source = writeWebhookFile(result.webhook)
+      problems.push(
+        ...parseWebhookFile(found.alias, source).problems.filter(
+          (problem) => !rules.some((rule) => problem.endsWith(rule)),
+        ),
+      )
+    } else if (problems.length === 0)
+      try {
+        source = setupText(
+          found.file,
+          before,
+          {
+            kind: 'webhook',
+            webhook: setupWebhookOf(result.webhook, result.webhook.contentTypeKeys),
+          },
+          setupPlacesOf(loaded),
+        )
+      } catch (error) {
+        if (!(error instanceof DefinitionWriteError)) throw error
+        problems.push(error.message)
+      }
     if (problems.length > 0)
       this.fail('refused', `The webhook "${found.alias}" was not changed.`, undefined, problems)
     const name = `"${result.webhook.name ?? found.alias}"`
-    if (source === writeWebhookFile(found.webhook)) {
+    if (source === before) {
       this.say(`  ${found.alias} is already so: nothing to change.`)
       this.changedNothing = true
       return { webhook: found.alias, changed: false }

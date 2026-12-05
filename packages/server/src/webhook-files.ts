@@ -1,14 +1,23 @@
 /**
- * A webhook as a file, `schema/webhooks/<alias>.toml`, and the rules every
- * webhook is held to. Pure: reading and writing the directory is `webhooks.ts`'s
- * job. docs/webhooks.md.
+ * A webhook as a file, `schema/webhooks/<alias>.toml` or `<alias>.ts` (story 502),
+ * and the rules every webhook is held to. Listing and writing the directory is
+ * `webhooks.ts`'s job. docs/webhooks.md.
  *
  * Since story 161 a webhook file names itself by alias, carries no key unless
  * one differs from the one its alias derives, and names its content types by
  * alias. A legacy `<key>.toml` with keys still reads.
  */
+
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { eventNameProblem } from '@crombolo/api-management/domain'
 import { derivedKey } from '@crombolo/core'
+import {
+  builtInDefinitions,
+  isSetupFile,
+  readSetupDefinition,
+  type SetupWebhook,
+} from '@crombolo/schema'
 
 export type WebhookStore = 'files' | 'database'
 
@@ -151,6 +160,54 @@ export function parseWebhookFile(
   } catch (error) {
     return { problems: [`${file}: ${error instanceof Error ? error.message : String(error)}`] }
   }
+  return webhookFromTable(file, root)
+}
+
+/** The page types, block types and compositions that ship, which a webhook imports from the package. */
+const shippedTypes = () =>
+  new Set(
+    [...builtInDefinitions()]
+      .filter(([, kind]) => kind === 'page' || kind === 'block' || kind === 'composition')
+      .map(([alias]) => alias),
+  )
+
+/** `schema/webhooks/<alias>.ts`: `webhook({ … })`, its types imported from their files (story 502). */
+export function parseWebhookDefinition(
+  path: string,
+  file: string,
+  source: string,
+): { webhook?: WebhookDefinition; problems: string[] } {
+  const read = readSetupDefinition(path, file, source, 'webhook', { builtInTypes: shippedTypes() })
+  if (!read.root || read.problems.length > 0)
+    return {
+      problems: read.problems.map(
+        (p) =>
+          `${file}${p.line !== undefined ? `:${p.line}` : ''}: ${p.path ? `${p.path}: ` : ''}${p.message}`,
+      ),
+    }
+  return webhookFromTable(file, read.root)
+}
+
+/** Whether a file in `schema/webhooks/` holds a webhook: `<alias>.toml` or `<alias>.ts`. */
+export const isWebhookFile = (name: string): boolean => name.endsWith('.toml') || isSetupFile(name)
+
+/** One file of `schema/webhooks/`, in either form; `shown` is how a problem names it. */
+export function readWebhookFile(
+  dir: string,
+  name: string,
+  shown = `schema/webhooks/${name}`,
+): { webhook?: WebhookDefinition; problems: string[] } {
+  const source = readFileSync(join(dir, name), 'utf8')
+  return name.endsWith('.toml')
+    ? parseWebhookFile(shown, source)
+    : parseWebhookDefinition(join(dir, name), shown, source)
+}
+
+/** A webhook from its file's tables, TOML or TypeScript. */
+export function webhookFromTable(
+  file: string,
+  root: Record<string, unknown>,
+): { webhook?: WebhookDefinition; problems: string[] } {
   const t = root.webhook
   if (!t || typeof t !== 'object' || Array.isArray(t))
     return { problems: [`${file}: a [webhook] table is required`] }
@@ -195,4 +252,25 @@ export function parseWebhookFile(
   }
   problems.push(...webhookProblems(webhook, 'files').map((message) => `${file}: ${message}`))
   return problems.length > 0 ? { problems } : { webhook, problems }
+}
+
+/** A webhook as its TypeScript file says it: its types by alias, a key only where not derived. */
+export function setupWebhookOf(
+  webhook: WebhookDefinition,
+  contentTypes: readonly string[],
+): SetupWebhook {
+  const alias = webhook.alias ?? webhookAliasFor(webhook.name, webhook.key)
+  return {
+    alias,
+    ...(webhook.key.toLowerCase() !== webhookKeyFor(alias) ? { key: webhook.key } : {}),
+    name: webhook.name,
+    description: webhook.description,
+    url: webhook.url,
+    enabled: webhook.enabled,
+    events: webhook.events,
+    contentTypes,
+    ...(webhook.workflows?.length ? { workflows: webhook.workflows } : {}),
+    headers: webhook.headers,
+    ...(webhook.payload ? { payload: webhook.payload } : {}),
+  }
 }

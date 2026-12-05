@@ -8,6 +8,7 @@ import {
   DEFINITION_EXTENSION,
   type DefinitionSyntax,
   DefinitionSyntaxError,
+  type ImportNode,
   type ObjectNode,
   parseDefinition,
   positionAt,
@@ -227,15 +228,28 @@ export interface DefinitionIndex {
   builtIns: ReadonlyMap<string, DefinedKind>
 }
 
-class Shaper {
+/** What a shaper needs of the file it reads: where it is, its text and its imports. */
+export interface ShapedFile {
+  file: string
+  shown: string
+  source: string
+  /** The name the file exports, which may name itself. */
+  alias: string
+  syntax: { imports: readonly ImportNode[] }
+}
+
+/** Turns a file's objects into the tables the TOML gives, keeping where each line was written. */
+export class TableShaper {
   readonly problems: SchemaProblem[] = []
   /** Each table path given to the model's builder, with where it was written. */
   private readonly places = new Map<string, { span: Span; shown: string }>()
-  private readonly imports = new Map<string, string>()
+  /** Each imported name, with the path it is imported from. */
+  protected readonly imports = new Map<string, string>()
 
   constructor(
-    private readonly def: DefinitionFile,
-    private readonly index: DefinitionIndex,
+    protected readonly def: ShapedFile,
+    /** The keys written as getters, so that a definition may name itself. */
+    private readonly getters: readonly string[] = GETTERS,
   ) {
     for (const statement of def.syntax.imports)
       for (const name of statement.names) this.imports.set(name.name, statement.from)
@@ -318,6 +332,72 @@ class Shaper {
     }
   }
 
+  /**
+   * An object's lines into a table, key by key. `special` handles the keys
+   * that are not plain values; the rest are copied under their TOML names.
+   */
+  table(
+    node: ObjectNode,
+    allowed: readonly string[],
+    path: string,
+    shown: string,
+    special: Record<string, (value: ValueNode, at: string, to: string) => unknown> = {},
+    said: Record<string, string> = {},
+  ): Toml {
+    const out: Toml = {}
+    this.place(path, node, shown)
+    for (const entry of node.entries) {
+      const at = shown ? `${shown}.${entry.key}` : entry.key
+      if (!allowed.includes(entry.key)) {
+        this.problem(
+          entry.keySpan,
+          at,
+          said[entry.key] ?? `unknown key; expected one of ${allowed.join(', ')}`,
+        )
+        continue
+      }
+      if (!!entry.getter !== this.getters.includes(entry.key)) {
+        this.problem(
+          entry.keySpan,
+          at,
+          entry.getter
+            ? `only ${this.getters.map((k) => `\`${k}\``).join(' and ')} is written as a getter: write \`${entry.key}: …\``
+            : `\`${entry.key}\` is written as a getter, so that a definition may name itself: \`get ${entry.key}() { return [ … ] }\``,
+        )
+        continue
+      }
+      const name = Object.entries(PLURAL).find(([, many]) => many === entry.key)?.[0]
+      const key = name ?? kebab(entry.key)
+      const to = path ? `${path}.${key}` : key
+      this.place(to, entry.value, at)
+      const handler = special[entry.key]
+      const value = handler ? handler(entry.value, at, to) : this.plain(entry.value, at)
+      if (value !== undefined) out[key] = value
+    }
+    return out
+  }
+
+  tables(
+    node: ValueNode,
+    path: string,
+    shown: string,
+    each: (item: ObjectNode, path: string, shown: string) => Toml,
+  ): Toml[] {
+    return this.list(node, shown).flatMap((item, i) => {
+      const object = this.object(item, `${shown}[${i}]`)
+      return object ? [each(object, `${path}[${i}]`, `${shown}[${i}]`)] : []
+    })
+  }
+}
+
+class Shaper extends TableShaper {
+  constructor(
+    private readonly type: DefinitionFile,
+    private readonly index: DefinitionIndex,
+  ) {
+    super(type)
+  }
+
   /** The alias an imported name stands for, checked to be of the kind this place takes. */
   reference(
     node: ValueNode,
@@ -386,63 +466,6 @@ class Shaper {
     })
   }
 
-  /**
-   * An object's lines into a table, key by key. `special` handles the keys
-   * that are not plain values; the rest are copied under their TOML names.
-   */
-  table(
-    node: ObjectNode,
-    allowed: readonly string[],
-    path: string,
-    shown: string,
-    special: Record<string, (value: ValueNode, at: string, to: string) => unknown> = {},
-    said: Record<string, string> = {},
-  ): Toml {
-    const out: Toml = {}
-    this.place(path, node, shown)
-    for (const entry of node.entries) {
-      const at = shown ? `${shown}.${entry.key}` : entry.key
-      if (!allowed.includes(entry.key)) {
-        this.problem(
-          entry.keySpan,
-          at,
-          said[entry.key] ?? `unknown key; expected one of ${allowed.join(', ')}`,
-        )
-        continue
-      }
-      if (!!entry.getter !== GETTERS.includes(entry.key)) {
-        this.problem(
-          entry.keySpan,
-          at,
-          entry.getter
-            ? `only ${GETTERS.map((k) => `\`${k}\``).join(' and ')} is written as a getter: write \`${entry.key}: …\``
-            : `\`${entry.key}\` is written as a getter, so that a type may allow itself: \`get ${entry.key}() { return [ … ] }\``,
-        )
-        continue
-      }
-      const name = Object.entries(PLURAL).find(([, many]) => many === entry.key)?.[0]
-      const key = name ?? kebab(entry.key)
-      const to = path ? `${path}.${key}` : key
-      this.place(to, entry.value, at)
-      const handler = special[entry.key]
-      const value = handler ? handler(entry.value, at, to) : this.plain(entry.value, at)
-      if (value !== undefined) out[key] = value
-    }
-    return out
-  }
-
-  tables(
-    node: ValueNode,
-    path: string,
-    shown: string,
-    each: (item: ObjectNode, path: string, shown: string) => Toml,
-  ): Toml[] {
-    return this.list(node, shown).flatMap((item, i) => {
-      const object = this.object(item, `${shown}[${i}]`)
-      return object ? [each(object, `${path}[${i}]`, `${shown}[${i}]`)] : []
-    })
-  }
-
   /** `properties: { title: { … } }`: each key is a property's alias, in the order written. */
   properties(node: ValueNode, path: string, shown: string): Toml[] {
     const object = this.object(node, shown)
@@ -487,7 +510,7 @@ class Shaper {
       for (const key of TYPE_KEYS_FOR[other])
         if (placed && !allowed.includes(key)) said[key] ??= `\`${key}\` is for ${NOUN[other].one}`
     const table = this.table(
-      this.def.syntax.argument,
+      this.type.syntax.argument,
       allowed,
       header,
       '',
@@ -526,7 +549,7 @@ class Shaper {
     root[header] = {
       alias: this.def.alias,
       ...(kind === 'block' ? { 'is-element': true } : {}),
-      ...(placed && this.def.folder ? { folder: this.def.folder } : {}),
+      ...(placed && this.type.folder ? { folder: this.type.folder } : {}),
       ...table,
     }
     return root
@@ -561,7 +584,7 @@ class Shaper {
 
   dataType(): Toml {
     const table = this.table(
-      this.def.syntax.argument,
+      this.type.syntax.argument,
       DATA_TYPE,
       'data-type',
       '',

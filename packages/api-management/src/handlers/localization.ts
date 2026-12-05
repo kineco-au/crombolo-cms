@@ -71,7 +71,8 @@ export function registerLocalizationHandlers(
           operationStatus: 'DuplicateIsoCode',
         }),
       )
-    await localization.saveLanguage(readLanguage(isoCode, body), ctx.principal?.id)
+    const created = await localization.saveLanguage(readLanguage(isoCode, body), ctx.principal?.id)
+    if (created) return refusedResponse(created.refused)
     ctx.notifications.push({ message: 'Language created', category: 'Language', type: 'Success' })
     return new Response(null, {
       status: 201,
@@ -83,7 +84,11 @@ export function registerLocalizationHandlers(
     const existing = await localization.language(isoCode)
     if (!existing) return problemResponse(notFound('The language could not be found'))
     const body = (await ctx.request.json()) as Record<string, unknown>
-    await localization.saveLanguage(readLanguage(existing.isoCode, body), ctx.principal?.id)
+    const saved = await localization.saveLanguage(
+      readLanguage(existing.isoCode, body),
+      ctx.principal?.id,
+    )
+    if (saved) return refusedResponse(saved.refused)
     ctx.notifications.push({ message: 'Language saved', category: 'Language', type: 'Success' })
     return new Response(null, { status: 200 })
   })
@@ -93,6 +98,7 @@ export function registerLocalizationHandlers(
       ctx.principal?.id,
     )
     if (result === 'not-found') return problemResponse(notFound('The language could not be found'))
+    if (typeof result === 'object') return refusedResponse(result.refused)
     if (result !== 'deleted')
       return problemResponse(
         problemDetails({
@@ -107,6 +113,8 @@ export function registerLocalizationHandlers(
     return new Response(null, { status: 200 })
   })
 }
+
+const refusedResponse = (title: string) => problemResponse(problemDetails({ title, status: 409 }))
 
 function readLanguage(isoCode: string, body: Record<string, unknown>): LanguageInput {
   return {

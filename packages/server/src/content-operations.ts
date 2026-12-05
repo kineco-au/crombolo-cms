@@ -49,6 +49,7 @@ export async function siteDocumentOperations(
   const webhooks = createWebhookService({
     db,
     schemaDir: config.schemaDir,
+    componentsDir: config.componentsDir,
     filesWritable: config.schemaWritable,
     secretKey: config.secretKey,
     bundles: config.bundles,
@@ -101,6 +102,7 @@ export async function siteMediaOperations(
   const webhooks = createWebhookService({
     db,
     schemaDir: config.schemaDir,
+    componentsDir: config.componentsDir,
     filesWritable: config.schemaWritable,
     secretKey: config.secretKey,
     bundles: config.bundles,

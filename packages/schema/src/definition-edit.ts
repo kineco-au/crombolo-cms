@@ -24,6 +24,7 @@ import {
   type SchemaTypeKind,
   typeFileKey,
 } from './model.ts'
+import { followingSetup } from './setup-write.ts'
 
 export interface DefinitionDirs {
   schemaDir: string
@@ -133,6 +134,15 @@ export function definitionEdits(
     assertReadable(other.file, other.shown, followed, other.kind)
     edits.push({ file: other.file, next: followed })
   }
+  // A webhook in TypeScript imports the types it names (story 502).
+  if (placed)
+    edits.push(
+      ...followingSetup(
+        dirs.schemaDir,
+        { file, alias: def.alias },
+        { file: target, alias: change.model.alias },
+      ),
+    )
   return edits
 }
 

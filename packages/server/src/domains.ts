@@ -13,7 +13,7 @@
  * converge onto means the backoffice stays the only way, as it was before.
  */
 import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { ObjectTypes } from '@crombolo/core'
 import {
   appendCacheInstruction,
@@ -27,9 +27,12 @@ import {
   type NodeRow,
   resolveNodeRef,
 } from '@crombolo/data'
+import { readSetupDefinition, type SchemaProblem, setupText } from '@crombolo/schema'
 import { writeFileAtomic } from './atomic-write.ts'
 
 export const DOMAINS_FILE = 'domains.toml'
+/** The same, written in TypeScript (story 502). */
+export const DOMAINS_TS_FILE = 'domains.ts'
 
 /** One hostname bound to one node, as the file declares it. */
 export interface DomainDeclaration {
@@ -52,13 +55,29 @@ const str = (value: unknown): string | undefined =>
   typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined
 
 export function parseDomainsFile(source: string): DomainsFileResult {
-  const problems: string[] = []
   let raw: Record<string, unknown>
   try {
     raw = Bun.TOML.parse(source) as Record<string, unknown>
   } catch (error) {
     return { declarations: [], problems: [`invalid TOML: ${(error as Error).message}`] }
   }
+  return domainsFromTable(raw)
+}
+
+const said = (problem: SchemaProblem) =>
+  `${problem.line !== undefined ? `line ${problem.line}: ` : ''}${problem.path ? `${problem.path}: ` : ''}${problem.message}`
+
+/** `domains.ts`: `siteDomains([ … ])`, its languages imported from `schema/languages.ts`. */
+export function parseDomainsDefinition(file: string, source: string): DomainsFileResult {
+  const read = readSetupDefinition(file, DOMAINS_TS_FILE, source, 'domains')
+  if (!read.root || read.problems.length > 0)
+    return { declarations: [], problems: read.problems.map(said) }
+  return domainsFromTable(read.root)
+}
+
+/** The declarations from the file's tables, TOML or TypeScript. */
+export function domainsFromTable(raw: Record<string, unknown>): DomainsFileResult {
+  const problems: string[] = []
   const entries = Array.isArray(raw.domain) ? (raw.domain as Record<string, unknown>[]) : []
   if (raw.domain !== undefined && entries.length === 0)
     problems.push('`domain` must be a list of `[[domain]]` entries')
@@ -133,8 +152,10 @@ export interface DomainsSyncReport {
   problems: string[]
 }
 
+/** The site's domains file: `domains.ts` where there is one, else `domains.toml`. */
 export function domainsFilePath(siteDir: string): string {
-  return join(siteDir, DOMAINS_FILE)
+  const ts = join(siteDir, DOMAINS_TS_FILE)
+  return existsSync(ts) ? ts : join(siteDir, DOMAINS_FILE)
 }
 
 /** What `domains undo` restores: the file as it was before the last write. */
@@ -151,23 +172,52 @@ export const DOMAINS_BACKUP_FILE = `${DOMAINS_FILE}.bak`
 export async function writeDomains(
   siteDir: string,
   declarations: readonly DomainDeclaration[],
+  options: {
+    /** Where `languages.ts` is, which `domains.ts` imports its languages from. */
+    schemaDir?: string
+    /** A site whose types are in TypeScript starts `domains.ts` rather than `domains.toml`. */
+    typesInTypeScript?: boolean
+  } = {},
 ): Promise<{ file: string; backup: string | undefined }> {
-  const file = domainsFilePath(siteDir)
-  const backup = join(siteDir, DOMAINS_BACKUP_FILE)
+  const there = domainsFilePath(siteDir)
+  const file =
+    !existsSync(there) && options.typesInTypeScript ? join(siteDir, DOMAINS_TS_FILE) : there
+  const backup = backupOf(file)
   const kept = existsSync(file) ? readFileSync(file, 'utf8') : undefined
+  // Worked out before anything is written, so a refusal leaves both files as they were.
+  const text = file.endsWith(DOMAINS_TS_FILE)
+    ? setupText(
+        file,
+        kept,
+        {
+          kind: 'domains',
+          domains: declarations.map((d) => ({
+            node: d.node,
+            host: d.host,
+            ...(d.culture ? { culture: d.culture } : {}),
+            ...(d.defaultCulture ? { defaultCulture: d.defaultCulture } : {}),
+          })),
+        },
+        { schemaDir: options.schemaDir ?? join(siteDir, 'schema') },
+        DOMAINS_TS_FILE,
+      )
+    : writeDomainsFile(declarations)
   if (kept !== undefined) writeFileAtomic(backup, kept)
-  writeFileAtomic(file, writeDomainsFile(declarations))
+  writeFileAtomic(file, text)
   return { file, backup: kept === undefined ? undefined : backup }
 }
+
+/** Where the text a write replaced is kept: `domains.toml.bak`, or `domains.ts.bak`. */
+const backupOf = (file: string) => `${file}.bak`
 
 /** Puts back what the last write replaced; the current file becomes the backup. */
 export async function undoDomainsFile(
   siteDir: string,
 ): Promise<{ ok: boolean; file: string; message?: string }> {
   const file = domainsFilePath(siteDir)
-  const backup = join(siteDir, DOMAINS_BACKUP_FILE)
+  const backup = backupOf(file)
   if (!existsSync(backup))
-    return { ok: false, file, message: `there is no ${DOMAINS_BACKUP_FILE} to go back to` }
+    return { ok: false, file, message: `there is no ${basename(backup)} to go back to` }
   const previous = readFileSync(backup, 'utf8')
   const current = existsSync(file) ? readFileSync(file, 'utf8') : undefined
   writeFileAtomic(file, previous)
@@ -273,7 +323,13 @@ export async function resolveDomainNode(
 
 export function readDomainsFile(siteDir: string): DomainsFileResult | undefined {
   const file = domainsFilePath(siteDir)
-  return existsSync(file) ? parseDomainsFile(readFileSync(file, 'utf8')) : undefined
+  if (!existsSync(file)) return undefined
+  const source = readFileSync(file, 'utf8')
+  if (!file.endsWith(DOMAINS_TS_FILE)) return parseDomainsFile(source)
+  const read = parseDomainsDefinition(file, source)
+  if (existsSync(join(siteDir, DOMAINS_FILE)))
+    read.problems.unshift(`${DOMAINS_FILE} is there too, and is not read: keep one of the two`)
+  return read
 }
 
 /**
@@ -420,7 +476,7 @@ export async function writeDomainsFor(
 ): Promise<string | undefined> {
   const declarations = siteDir ? readDomainsFile(siteDir) : undefined
   if (!siteDir || !declarations) return undefined
-  await writeDomains(
+  const written = await writeDomains(
     siteDir,
     replaceNodeDeclarations(
       declarations.declarations,
@@ -432,5 +488,5 @@ export async function writeDomainsFor(
       assignment.defaultIsoCode ?? undefined,
     ),
   )
-  return DOMAINS_FILE
+  return basename(written.file)
 }

@@ -328,6 +328,74 @@ A type's template is renamed with it (story 498). Still to come: a workspace, a 
 a bundle carry types as TOML until story 505, so a TypeScript type is changed outside a
 workspace, and `--to` another site does not carry one.
 
+### Set-up in TypeScript (story 502)
+
+The rest of a site's set-up is written in the same form as its types: imports and
+exported calls, read and never run. Each file may be TOML or TypeScript; both forms of
+one file is refused, naming the two.
+
+| What | TypeScript | TOML |
+|---|---|---|
+| The schema's version, URLs, environments | `schema/schema.ts` | `schema/schema.toml` |
+| Languages | `schema/languages.ts` | `schema/languages.toml` |
+| A user group | `schema/user-groups/<alias>.ts` | `schema/user-groups/<alias>.toml` |
+| A webhook | `schema/webhooks/<alias>.ts` | `schema/webhooks/<alias>.toml` |
+| Hostnames | `domains.ts` at the site's root | `domains.toml` |
+
+```ts
+// schema/schema.ts
+import { siteSettings } from '@crombolo/crombolo/schema'
+
+export const settings = siteSettings({
+  version: '1.2.0',
+  urls: { hideTopLevel: false },
+  environments: ['staging', 'production'],
+})
+```
+
+```ts
+// schema/languages.ts: one export a language
+import { language } from '@crombolo/crombolo/schema'
+
+export const enUS = language({ iso: 'en-US', name: 'English (US)', default: true, mandatory: true })
+export const enGB = language({ iso: 'en-GB', name: 'English (UK)', fallback: enUS })
+```
+
+```ts
+// schema/user-groups/subEditors.ts
+import { editor, userGroup } from '@crombolo/crombolo/schema'
+import { enGB } from '../languages.ts'
+
+export const subEditors = userGroup({
+  name: 'Sub-editors',
+  sections: ['content', 'pages', 'media'],
+  permissions: ['Umb.Document.Read', 'Umb.Document.Update'],
+  languages: [enGB], // or 'all'
+  get owners() {
+    return [subEditors, editor]
+  },
+})
+```
+
+- **A reference is an import.** A group's languages and a domain's culture are imported
+  from `languages.ts`; a group's owners from their files, or `admin`, `editor`, `writer`,
+  `translator` and `sensitiveData` from the package; a webhook's types from their
+  definitions. One that is not there is an error in the editor and in `types check`.
+- **`owners` is a getter, always,** as `allowChildren` is, so a group may own itself.
+- **A language's export name** is any name; a new one is written from its ISO code,
+  `en-GB` as `enGB`. Taking a language out leaves the imports of it, which then fail as a
+  group naming a language the site has not got does in TOML.
+- **Sections, permissions and events are strings,** checked when the site starts as in
+  TOML.
+- **What is read from the environment stays a string:** `env:NAME` in a webhook's header,
+  `${VAR}` in a domain's host.
+- **A save keeps the file's comments,** from the back office and the command line, as a
+  type's does. A new file is written in the form the site's types are in. A webhook in
+  TypeScript cannot name a type still in TOML, which is refused naming it.
+- **A type moved or renamed** is followed into the webhooks that import it.
+- **In a workspace,** languages in TypeScript are not changed until story 505, which
+  also carries these files in changes and bundles.
+
 ## Layout
 
 ```

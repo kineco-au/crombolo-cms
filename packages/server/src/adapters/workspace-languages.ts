@@ -38,6 +38,8 @@ export function workspaceLocalizationPort(
   db: Db,
   shared: LocalizationPort,
   workspaceId: number,
+  /** Why the languages cannot be changed here: Shared's are in TypeScript until story 505. */
+  readOnly: () => string | undefined = () => undefined,
 ): LocalizationPort {
   const store = new WorkspaceFileRepository(db)
   const own = async () =>
@@ -60,6 +62,8 @@ export function workspaceLocalizationPort(
       return (await load()).find((l) => same(l.isoCode, isoCode))
     },
     async saveLanguage(language) {
+      const refused = readOnly()
+      if (refused) return { refused }
       const languages = await load()
       const rest = languages
         .filter((l) => !same(l.isoCode, language.isoCode))
@@ -70,6 +74,8 @@ export function workspaceLocalizationPort(
       await save(next)
     },
     async deleteLanguage(isoCode) {
+      const refused = readOnly()
+      if (refused) return { refused }
       const languages = await load()
       const found = languages.find((l) => same(l.isoCode, isoCode))
       if (!found) return 'not-found'

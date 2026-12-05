@@ -11,7 +11,7 @@ import {
   textstring,
 } from '@crombolo/crombolo/schema'
 import { ALL_SEEDED_DATA_TYPES } from '@crombolo/data'
-import { builtInDefinitions } from '@crombolo/schema'
+import { BUILT_IN_GROUPS, builtInDefinitions, SETUP_HELPERS } from '@crombolo/schema'
 
 /**
  * Story 496: what the helpers a definition calls let through and refuse. Most of
@@ -85,11 +85,23 @@ test('each helper takes only what its kind may say', () => {
 })
 
 test('everything that ships has a name to import, of the kind the reader takes it for', () => {
-  const functions = ['pageType', 'blockType', 'composition', 'mediaType', 'memberType', 'dataType']
+  const functions = [
+    'pageType',
+    'blockType',
+    'composition',
+    'mediaType',
+    'memberType',
+    'dataType',
+    ...Object.values(SETUP_HELPERS),
+  ]
   const exported = Object.entries(helpers)
     .filter(([name]) => !functions.includes(name))
     .map(([name, value]) => [name, (value as { kind: string }).kind])
-    .sort()
-  expect(exported).toEqual([...builtInDefinitions()].sort())
+  expect(exported.filter(([, kind]) => kind !== 'userGroup').sort()).toEqual(
+    [...builtInDefinitions()].sort(),
+  )
+  expect(exported.filter(([, kind]) => kind === 'userGroup').map(([name]) => name)).toEqual(
+    [...BUILT_IN_GROUPS].sort(),
+  )
   expect(ALL_SEEDED_DATA_TYPES.every((d) => d.alias in helpers)).toBe(true)
 })

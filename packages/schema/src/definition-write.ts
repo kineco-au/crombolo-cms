@@ -54,9 +54,10 @@ export interface DefinitionPlaces {
 
 const WIDTH = 100
 
-type Desired =
+export type Desired =
   | { kind: 'value'; value: string | number | boolean | null }
-  | { kind: 'name'; name: string; takes: DefinedKind }
+  /** `takes` is the kind of definition the name must be; a set-up file's names say none. */
+  | { kind: 'name'; name: string; takes?: DefinedKind }
   | {
       kind: 'list'
       items: Desired[]
@@ -65,7 +66,7 @@ type Desired =
     }
   | { kind: 'object'; entries: DesiredEntry[]; ordered?: true }
 
-interface DesiredEntry {
+export interface DesiredEntry {
   key: string
   value: Desired
   /** The value a missing line means: kept where it is written, never added. */
@@ -91,7 +92,7 @@ function plain(v: unknown): Desired {
   return value((v ?? null) as string | number | boolean | null)
 }
 
-class Entries {
+export class Entries {
   readonly entries: DesiredEntry[] = []
 
   /** A line that is there when it has a value. */
@@ -472,8 +473,9 @@ function importPath(from: string, to: string): string {
 }
 
 function references(d: Desired, into: Map<string, DefinedKind>): void {
-  if (d.kind === 'name') into.set(d.name, d.takes)
-  else if (d.kind === 'list') for (const item of d.items) references(item, into)
+  if (d.kind === 'name') {
+    if (d.takes) into.set(d.name, d.takes)
+  } else if (d.kind === 'list') for (const item of d.items) references(item, into)
   else if (d.kind === 'object') for (const e of said(d.entries)) references(e.value, into)
 }
 
@@ -539,7 +541,7 @@ export function printDefinition(
 
 // ── Changing a file that is there ───────────────────────────────────────────
 
-interface Edit {
+export interface Edit {
   start: number
   end: number
   text: string
@@ -566,7 +568,7 @@ class Patcher {
     private readonly source: string,
     /** The key a property written in the file has, said or derived. */
     private readonly keyOf: (alias: string, entry: ObjectEntry) => string,
-    root: ObjectNode,
+    root: ObjectNode | ArrayNode,
   ) {
     this.index(root, false)
   }
@@ -752,7 +754,7 @@ class Patcher {
     const pairs = new Map<Desired, ValueNode>()
     const wantedTokens = d.items.map((item) => match(item))
     // By alias, then by name, then by what it holds: the first that tells one apart.
-    for (const prefix of ['alias:', 'element:', 'name:', '']) {
+    for (const prefix of ['alias:', 'element:', 'name:', 'host:', 'node:', '']) {
       d.items.forEach((wanted, i) => {
         if (pairs.has(wanted)) return
         const mine = (wantedTokens[i] as string[]).filter((t) =>
@@ -787,6 +789,9 @@ class Patcher {
       if ((entry.key === 'alias' || entry.key === 'name') && v.kind === 'string')
         out.push(`${entry.key}:${v.value}`)
       if (entry.key === 'element' && v.kind === 'name') out.push(`element:${v.name}`)
+      // A domain is known by its host, then by its page.
+      if ((entry.key === 'host' || entry.key === 'node') && v.kind === 'string')
+        out.push(`${entry.key}:${v.value}`)
       if (entry.key === 'properties' && v.kind === 'object')
         out.push(...v.entries.map((p) => `property:${p.key}`))
     }
@@ -1044,4 +1049,18 @@ export function assertReadable(file: string, shown: string, text: string, kind: 
     throw new DefinitionWriteError(
       `Nothing was written: ${shown} would not read back. ${read.problems.map((p) => p.message).join('; ')}`,
     )
+}
+
+/** The patcher's parts, for the writer of a site's set-up in TypeScript (story 502). */
+export const definitionWriting = {
+  value,
+  plain,
+  print,
+  quoted,
+  importPath,
+  importEdits,
+  importLines,
+  applied,
+  /** A patcher for a file with no properties, which matches nothing by key. */
+  patcher: (source: string, root: ObjectNode | ArrayNode) => new Patcher(source, () => '', root),
 }

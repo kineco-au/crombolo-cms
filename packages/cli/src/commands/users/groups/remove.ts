@@ -1,10 +1,9 @@
-import { writeUserGroup } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
 import { CliError } from '../../../errors.ts'
 import {
   databaseGroups,
-  groupFile,
+  groupEdit,
   moveUsersAndRemove,
   ownGroup,
   siteDefinitions,
@@ -55,9 +54,7 @@ export default class UsersGroupsRemove extends BaseCommand {
       {
         config,
         alias: group.alias,
-        file: groupFile(config, loaded.files, group.alias),
-        current: writeUserGroup(group),
-        next: null,
+        ...groupEdit(config, loaded, group.alias, group, null),
       },
       [
         `The user group "${group.name}" (${group.alias}) is removed${users > 0 ? `, its ${users} user(s) moving to ${target}` : ''}.`,

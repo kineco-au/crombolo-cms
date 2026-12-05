@@ -50,6 +50,8 @@ export {
 } from './rename.ts'
 export * from './scaffold.ts'
 export * from './seo-mapping.ts'
+export * from './setup-definitions.ts'
+export * from './setup-write.ts'
 export * from './site-edit.ts'
 export * from './sync.ts'
 export * from './type-kind.ts'

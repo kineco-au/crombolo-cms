@@ -1,9 +1,9 @@
-import { join } from 'node:path'
 import { LanguageRepository } from '@crombolo/data'
 import { removeLanguage, writeLanguages } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
+import { setupFileEdit } from '../../support/setup-edit.ts'
 import {
   pagesIn,
   siteDefinitions,
@@ -49,9 +49,12 @@ export default class LanguagesRemove extends BaseCommand {
       {
         config,
         alias: args.iso,
-        file: join(config.schemaDir, 'languages.toml'),
-        current: writeLanguages(languages),
-        next: writeLanguages(result.languages),
+        ...setupFileEdit(
+          config,
+          loaded,
+          { kind: 'languages', languages: result.languages },
+          { current: writeLanguages(languages), next: writeLanguages(result.languages) },
+        ),
       },
       [`The language ${args.iso} is removed.`],
       flags,

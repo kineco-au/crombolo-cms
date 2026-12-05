@@ -1,4 +1,5 @@
 /** Adapters binding the document repository to the API port and the renderer. */
+import { basename } from 'node:path'
 import type {
   DocumentCollectionItem,
   DocumentPort,
@@ -46,7 +47,6 @@ import type {
   PublishedNode,
 } from '@crombolo/render'
 import {
-  DOMAINS_FILE,
   nodeReferenceFor,
   readDomainsFile,
   replaceNodeDeclarations,
@@ -420,7 +420,7 @@ export function createDocumentPort(
       // this page's entries are rewritten, so `${VAR}` in the others survives.
       const declarations = siteDir ? readDomainsFile(siteDir) : undefined
       if (!declarations) return result
-      await writeDomains(
+      const written = await writeDomains(
         siteDir as string,
         replaceNodeDeclarations(
           declarations.declarations,
@@ -432,7 +432,7 @@ export function createDocumentPort(
           assignment.defaultIsoCode ?? undefined,
         ),
       )
-      return { status: 'ok' as const, file: DOMAINS_FILE }
+      return { status: 'ok' as const, file: basename(written.file) }
     },
 
     async notifications(key, principal) {

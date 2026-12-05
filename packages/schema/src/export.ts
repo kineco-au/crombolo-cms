@@ -3,7 +3,7 @@
  * schema model; `writeSchemaFiles` lays them out canonically; `writeKeysBack`
  * records the keys a sync minted so the next deploy carries them.
  */
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   type ContentTypeAggregate,
@@ -36,6 +36,7 @@ import type {
   SchemaSet,
 } from './model.ts'
 import { TYPE_KIND_FILES, typeFileKey } from './model.ts'
+import { type SetupValue, setupText } from './setup-write.ts'
 import type { AssignedKey } from './sync.ts'
 import {
   fileNameFor,
@@ -396,8 +397,27 @@ export function schemaSetFiles(set: SchemaSet): Map<string, string> {
 /** Writes a set as canonical files; returns the paths written. Never deletes. */
 export function writeSchemaFiles(schemaDir: string, set: SchemaSet): string[] {
   const written: string[] = []
+  // The settings and languages written in TypeScript are changed there (story 502).
+  const inTypeScript: Record<string, SetupValue> = {
+    'schema.toml': {
+      kind: 'site',
+      settings: {
+        version: set.version,
+        ...(set.urls ? { urls: set.urls } : {}),
+        ...(set.environments ? { environments: set.environments } : {}),
+      },
+    },
+    'languages.toml': { kind: 'languages', languages: set.languages },
+  }
   for (const [relative, content] of schemaSetFiles(set)) {
     const file = join(schemaDir, ...relative.split('/'))
+    const ts = file.replace(/\.toml$/, '.ts')
+    const value = inTypeScript[relative]
+    if (value && existsSync(ts)) {
+      writeFileSync(ts, setupText(ts, readFileSync(ts, 'utf8'), value, { schemaDir }))
+      written.push(ts)
+      continue
+    }
     mkdirSync(join(file, '..'), { recursive: true })
     writeFileSync(file, content)
     written.push(file)

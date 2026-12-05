@@ -540,6 +540,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   const webhooks = createWebhookService({
     db,
     schemaDir: config.schemaDir,
+    componentsDir: config.componentsDir,
     filesWritable: config.schemaWritable,
     secretKey: config.secretKey,
     bundles: config.bundles,

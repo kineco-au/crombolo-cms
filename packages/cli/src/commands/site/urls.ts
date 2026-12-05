@@ -1,8 +1,8 @@
-import { join } from 'node:path'
 import { updateUrls, writeSchemaVersion } from '@crombolo/schema'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
+import { setupFileEdit } from '../../support/setup-edit.ts'
 import { siteDefinitions } from '../../support/site-definitions.ts'
 import { commitDefinitionEdit, editSpec } from '../../support/type-edit.ts'
 
@@ -41,12 +41,29 @@ export default class SiteUrls extends BaseCommand {
       {
         config,
         alias: 'URLs',
-        file: join(config.schemaDir, 'schema.toml'),
-        current: writeSchemaVersion(loaded.set.version, loaded.set.urls, loaded.set.environments),
-        next: writeSchemaVersion(
-          loaded.set.version,
-          updateUrls(loaded.set.urls, hide),
-          loaded.set.environments,
+        ...setupFileEdit(
+          config,
+          loaded,
+          {
+            kind: 'site',
+            settings: {
+              version: loaded.set.version,
+              urls: updateUrls(loaded.set.urls, hide),
+              ...(loaded.set.environments ? { environments: loaded.set.environments } : {}),
+            },
+          },
+          {
+            current: writeSchemaVersion(
+              loaded.set.version,
+              loaded.set.urls,
+              loaded.set.environments,
+            ),
+            next: writeSchemaVersion(
+              loaded.set.version,
+              updateUrls(loaded.set.urls, hide),
+              loaded.set.environments,
+            ),
+          },
         ),
       },
       [

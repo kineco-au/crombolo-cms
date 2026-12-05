@@ -494,3 +494,4 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `499` | A template is typed from its type's file | should | M | done | 496, 498 |
 | `500` | Types listed by kind, in folders that are the folders on disk | should | M | done | 496, 497, 498 |
 | `501` | A type's template and source are tabs on the type | should | XL | done | 497, 498, 499, 500 |
+| `502` | A site's set-up in TypeScript | should | L | done | 496, 497 |

@@ -61,12 +61,16 @@ export interface LocalizationPort {
   /** Languages live in the database (and `schema/languages.toml`); cultures are the fixed list. */
   allLanguages(): Promise<LanguageInput[]>
   language(isoCode: string): Promise<LanguageInput | undefined>
-  /** `by`: who made the write, for the change it is recorded as (story 392). */
-  saveLanguage(language: LanguageInput, by?: string): Promise<void>
+  /**
+   * `by`: who made the write, for the change it is recorded as (story 392). A
+   * `refused` says why it was not saved, as a workspace says of a file it cannot change.
+   */
+  // biome-ignore lint/suspicious/noConfusingVoidType: a save that is made answers nothing
+  saveLanguage(language: LanguageInput, by?: string): Promise<void | { refused: string }>
   deleteLanguage(
     isoCode: string,
     by?: string,
-  ): Promise<'deleted' | 'default' | 'in-use' | 'not-found'>
+  ): Promise<'deleted' | 'default' | 'in-use' | 'not-found' | { refused: string }>
   cultures(): ResponseOf<'GetCulture'>['items']
 }
 

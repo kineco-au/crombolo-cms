@@ -3,6 +3,8 @@
  * database follows it, so `set` and `clear` write the file and then apply it —
  * one command, rather than an edit here and a deploy to make it real.
  */
+
+import { setupPlacesOf } from '@crombolo/schema'
 import {
   bootstrapDatabase,
   type CromboloConfig,
@@ -17,6 +19,7 @@ import {
 import { CliError } from '../errors.ts'
 import { here } from './describe.ts'
 import type { Io } from './site.ts'
+import { loadTypes } from './types.ts'
 
 /** The file's declarations, saying what is wrong with it as it goes. */
 export function readDeclarations(io: Io, config: CromboloConfig) {
@@ -76,7 +79,10 @@ export async function rewriteDomains(
   } finally {
     await db.close()
   }
-  const written = await writeDomains(config.siteDir, [...kept, ...add])
+  const written = await writeDomains(config.siteDir, [...kept, ...add], {
+    schemaDir: config.schemaDir,
+    typesInTypeScript: setupPlacesOf(loadTypes(config)).typesInTypeScript,
+  })
   io.say(
     `  wrote    ${here(written.file)}${written.backup ? '  (previous kept; `crombolo domains undo` puts it back)' : ''}`,
   )

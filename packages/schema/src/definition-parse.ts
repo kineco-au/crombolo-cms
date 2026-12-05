@@ -95,6 +95,24 @@ export interface DefinitionSyntax {
   trailing: Comment[]
 }
 
+/** One `export const name = helper(…)` of a file that holds several, or whose call takes a list. */
+export interface DefinitionStatement {
+  name: string
+  nameSpan: Span
+  helper: string
+  helperSpan: Span
+  argument: ObjectNode | ArrayNode
+  statement: Span
+  leading: Comment[]
+}
+
+/** A file of imports and one or more exported calls: `languages.ts`, `domains.ts`. */
+export interface DefinitionModule {
+  imports: ImportNode[]
+  definitions: DefinitionStatement[]
+  trailing: Comment[]
+}
+
 /** What a definition's file is named after its alias: beside `blogPost.tsx`, `blogPost.type.ts`. */
 export const DEFINITION_EXTENSION = '.type.ts'
 
@@ -318,19 +336,65 @@ class Parser {
     return { leading: waiting.map((c) => c.comment) }
   }
 
-  file(): DefinitionSyntax {
+  private importsOf(): { imports: ImportNode[]; leading: Comment[] } {
     const imports: ImportNode[] = []
     let leading = this.take().leading
     while (this.is('import', 'name')) {
       imports.push(this.importStatement(leading))
       leading = this.take().leading
     }
+    return { imports, leading }
+  }
+
+  file(): DefinitionSyntax {
+    const { imports, leading } = this.importsOf()
     if (!this.is('export', 'name'))
       this.fail(
         this.token.kind === 'end'
           ? 'a definition exports one thing: `export const name = pageType({ … })`'
           : `expected an import or \`export const\`, found ${this.shown()}: a definition is imports and one exported call`,
       )
+    const statement = this.statement(leading, false)
+    const after = this.take()
+    if (this.token.kind !== 'end')
+      this.fail(
+        `found ${this.shown()} after the definition: a file holds one definition and nothing else`,
+      )
+    return {
+      imports,
+      ...statement,
+      argument: statement.argument as ObjectNode,
+      trailing: [...(after.trailing ? [after.trailing] : []), ...after.leading],
+    }
+  }
+
+  module(): DefinitionModule {
+    const { imports, leading: first } = this.importsOf()
+    const definitions: DefinitionStatement[] = []
+    let leading = first
+    for (;;) {
+      if (!this.is('export', 'name'))
+        this.fail(
+          this.token.kind === 'end'
+            ? 'nothing is exported: write `export const name = …(…)`'
+            : `expected \`export const\`, found ${this.shown()}: this file is imports and exported calls`,
+        )
+      const statement = this.statement(leading, true)
+      if (definitions.some((d) => d.name === statement.name))
+        this.lexer.fail(`\`${statement.name}\` is exported twice`, statement.nameSpan.start)
+      definitions.push(statement)
+      const after = this.take()
+      if (this.token.kind === 'end')
+        return {
+          imports,
+          definitions,
+          trailing: [...(after.trailing ? [after.trailing] : []), ...after.leading],
+        }
+      leading = after.leading
+    }
+  }
+
+  private statement(leading: Comment[], lists: boolean): DefinitionStatement {
     const start = this.advance().start
     if (this.is('default', 'name'))
       this.fail('a definition is exported by name, as `export const name = …`')
@@ -356,18 +420,14 @@ class Parser {
         `expected \`(\`, found ${this.shown()}: a definition is one call, as \`${helper.text}({ … })\``,
       )
     this.advance()
-    if (!this.is('{')) this.fail(`expected an object, found ${this.shown()}`)
-    const argument = this.object()
+    let argument: ObjectNode | ArrayNode
+    if (this.is('{')) argument = this.object()
+    else if (lists && this.is('[')) argument = this.array()
+    else this.fail(`expected ${lists ? 'an object or a list' : 'an object'}, found ${this.shown()}`)
     if (this.is(',')) this.advance()
     let end = this.expect(')').end
     if (this.is(';')) end = this.advance().end
-    const after = this.take()
-    if (this.token.kind !== 'end')
-      this.fail(
-        `found ${this.shown()} after the definition: a file holds one definition and nothing else`,
-      )
     return {
-      imports,
       name: name.text,
       nameSpan: { start: name.start, end: name.end },
       helper: helper.text,
@@ -375,7 +435,6 @@ class Parser {
       argument,
       statement: { start, end },
       leading,
-      trailing: [...(after.trailing ? [after.trailing] : []), ...after.leading],
     }
   }
 
@@ -573,4 +632,9 @@ class Parser {
 /** The file's syntax, or a `DefinitionSyntaxError` naming where it leaves the form. */
 export function parseDefinition(source: string): DefinitionSyntax {
   return new Parser(source).file()
+}
+
+/** A file of one or more exported calls, each taking an object or a list. */
+export function parseDefinitionModule(source: string): DefinitionModule {
+  return new Parser(source).module()
 }

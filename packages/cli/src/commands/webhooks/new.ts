@@ -1,8 +1,10 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { DefinitionWriteError, setupPlacesOf, setupText } from '@crombolo/schema'
 import {
   parseWebhookFile,
+  setupWebhookOf,
   type WebhookDefinition,
   webhookKeyFor,
   webhookProblems,
@@ -14,6 +16,7 @@ import { here } from '../../support/describe.ts'
 import { eventAliases } from '../../support/names.ts'
 import { siteConfig } from '../../support/site.ts'
 import { loadTypes, needSchemaDir } from '../../support/types.ts'
+import { fileWebhooks } from '../../support/webhooks.ts'
 
 export default class WebhooksNew extends BaseCommand {
   static override summary = 'write a webhook kept with the site, checked as the server reads it'
@@ -57,18 +60,15 @@ export default class WebhooksNew extends BaseCommand {
     const config = await siteConfig()
     needSchemaDir(config)
     const dir = join(config.schemaDir, 'webhooks')
-    const taken = existsSync(dir)
-      ? readdirSync(dir)
-          .filter((name) => name.endsWith('.toml'))
-          .some((name) => {
-            const { webhook } = parseWebhookFile(name, readFileSync(join(dir, name), 'utf8'))
-            return name === `${args.alias}.toml` || webhook?.alias === args.alias
-          })
-      : false
+    const taken =
+      existsSync(join(dir, `${args.alias}.toml`)) ||
+      existsSync(join(dir, `${args.alias}.ts`)) ||
+      fileWebhooks(config).some((found) => found.alias === args.alias)
     if (taken) this.fail('conflict', `There is already a webhook with the alias "${args.alias}".`)
 
     const contentTypes = flags['content-type'] ?? []
-    const known = new Set(loadTypes(config).set.contentTypes.map((t) => t.alias))
+    const loaded = loadTypes(config)
+    const known = new Set(loaded.set.contentTypes.map((t) => t.alias))
     const unknown = contentTypes.filter((alias) => !known.has(alias))
     const headers: Record<string, string> = {}
     const malformed: string[] = []
@@ -93,9 +93,26 @@ export default class WebhooksNew extends BaseCommand {
       ...malformed,
       ...webhookProblems(webhook, 'files'),
     ]
-    const source = writeWebhookFile(webhook, contentTypes)
-    const file = join(dir, `${args.alias}.toml`)
-    problems.push(...parseWebhookFile(here(file), source).problems)
+    // In TypeScript when the site's types are (story 502).
+    const places = setupPlacesOf(loaded)
+    const file = join(dir, `${args.alias}.${places.typesInTypeScript ? 'ts' : 'toml'}`)
+    let source = ''
+    if (!places.typesInTypeScript) {
+      source = writeWebhookFile(webhook, contentTypes)
+      problems.push(...parseWebhookFile(here(file), source).problems)
+    } else if (problems.length === 0)
+      try {
+        source = setupText(
+          file,
+          undefined,
+          { kind: 'webhook', webhook: setupWebhookOf(webhook, contentTypes) },
+          places,
+          here(file),
+        )
+      } catch (error) {
+        if (!(error instanceof DefinitionWriteError)) throw error
+        problems.push(error.message)
+      }
     if (problems.length > 0)
       this.fail('refused', 'The webhook was not written.', undefined, problems)
     await mkdir(dir, { recursive: true })

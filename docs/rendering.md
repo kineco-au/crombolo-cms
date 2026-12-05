@@ -1354,6 +1354,21 @@ there leaves that hostname unbound and says so, rather than binding a
 half-built name that answers for nobody. A culture may be left out, and the
 hostname then serves the site's default one.
 
+Or `domains.ts`, in the same form as the types (story 502), its languages imported:
+
+```ts
+import { siteDomains } from '@crombolo/crombolo/schema'
+import { frFR } from './schema/languages.ts'
+
+export const domains = siteDomains([
+  { node: '/', host: '${SITE_HOST}' },
+  { node: '/Home/French', host: 'fr.harbourstone.example', culture: frFR },
+])
+```
+
+A save from the dialog or `crombolo domains set` changes it where it differs, keeping
+its comments, and keeps what it replaced as `domains.ts.bak`.
+
 **The file is the truth.** Boot converges the `domain` table onto it, so
 deleting an entry unbinds that hostname — the same bargain
 `syncConfiguredRedirects` makes for rules declared in the config. Each entry

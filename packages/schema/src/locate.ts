@@ -238,9 +238,11 @@ function keyOf(path: string, header: string | undefined): string | undefined {
 
 /** A definition checked before its file is written, named as whole-set checks name it. */
 function unwritten(file: string): ProblemDefinition | undefined {
-  const single = SINGLE_FILES[`${file.replace(/^schema\//, '').replace(/\.toml$/, '')}.toml`]
+  // A definition in TypeScript is named by its file, as one in TOML is by its alias.
+  const bare = file.replace(/(?:\.type)?\.ts$/, '')
+  const single = SINGLE_FILES[`${bare.replace(/^schema\//, '').replace(/\.toml$/, '')}.toml`]
   if (single) return single
-  const named = /^schema\/([a-z-]+)\/([^/]+)$/.exec(file) as [string, string, string] | null
+  const named = /^schema\/([a-z-]+)\/([^/]+)$/.exec(bare) as [string, string, string] | null
   if (!named || named[2].endsWith('.toml')) return undefined
   const kind = DIRS.find((d) => d.dir === named[1])?.kind
   return kind ? { kind, alias: named[2] } : undefined

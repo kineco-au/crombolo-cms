@@ -128,6 +128,26 @@ the webhook rather than widening it, and the server logs it.
 `crombolo webhooks new <alias> --url … --event …` writes one, checked as the
 server reads it.
 
+Or, beside the types written in TypeScript, `schema/webhooks/<alias>.ts` (story 502):
+
+```ts
+import { webhook } from '@crombolo/crombolo/schema'
+import { article } from '../../components/pages/article.type.ts'
+
+export const searchIndex = webhook({
+  name: 'Search index',
+  url: 'https://search.example/hook',
+  events: ['Crombolo.ContentPublish', 'Crombolo.ContentDelete'],
+  contentTypes: [article],
+  headers: { Authorization: 'env:CROMBOLO_WEBHOOK_SEARCH_TOKEN' },
+})
+```
+
+Its types are imported, so one the site has not got does not compile, and a header's
+value must be `env:NAME` there too. A save, from the back office or
+`crombolo webhooks update`, changes the file where it differs and keeps its comments. See
+`docs/schema-as-code.md`, "Set-up in TypeScript".
+
 ## What is sent
 
 A `POST` of Umbraco's Minimal payload, the item's key: `{ "Id": "<key>" }`.

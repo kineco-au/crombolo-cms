@@ -1,0 +1,397 @@
+/**
+ * A site's set-up in TypeScript (story 502): `schema/schema.ts`, `schema/languages.ts`,
+ * `schema/user-groups/<alias>.ts`, `schema/webhooks/<alias>.ts` and `domains.ts`. Each is
+ * read, never run, into the tables its TOML form gives, so one parser builds the model
+ * from either. See docs/schema-as-code.md, "Set-up in TypeScript".
+ */
+import { existsSync, readFileSync } from 'node:fs'
+import { basename, dirname, resolve } from 'node:path'
+import { DEFINITIONS_MODULE, TableShaper } from './definition.ts'
+import {
+  DEFINITION_EXTENSION,
+  type DefinitionModule,
+  type DefinitionStatement,
+  DefinitionSyntaxError,
+  type ObjectNode,
+  parseDefinition,
+  parseDefinitionModule,
+  positionAt,
+  type ValueNode,
+} from './definition-parse.ts'
+import type { SchemaProblem } from './model.ts'
+import { type ParseResult, Reader, type Toml } from './reader.ts'
+
+export type SetupKind = 'site' | 'languages' | 'userGroup' | 'webhook' | 'domains'
+
+/** The function each set-up file calls. */
+export const SETUP_HELPERS: Record<SetupKind, string> = {
+  site: 'siteSettings',
+  languages: 'language',
+  userGroup: 'userGroup',
+  webhook: 'webhook',
+  domains: 'siteDomains',
+}
+
+/** The groups every site has, imported from the package. */
+export const BUILT_IN_GROUPS: readonly string[] = [
+  'admin',
+  'editor',
+  'writer',
+  'translator',
+  'sensitiveData',
+]
+
+/** The extension of a set-up file; a type's definition is `.type.ts`. */
+export const SETUP_EXTENSION = '.ts'
+
+/** Whether a file in a set-up folder is one to read: `.ts`, not a declaration or a type's. */
+export const isSetupFile = (name: string): boolean =>
+  name.endsWith(SETUP_EXTENSION) && !name.endsWith('.d.ts') && !name.endsWith(DEFINITION_EXTENSION)
+
+const NOUN: Record<SetupKind, string> = {
+  site: "the site's settings",
+  languages: 'a language',
+  userGroup: 'a user group',
+  webhook: 'a webhook',
+  domains: "the site's domains",
+}
+
+/** The kinds whose file holds one call, named for the file. */
+const NAMED_BY_FILE: readonly SetupKind[] = ['userGroup', 'webhook']
+const ONE_CALL: readonly SetupKind[] = ['site', 'userGroup', 'webhook', 'domains']
+
+const TYPE_HELPERS = ['pageType', 'blockType', 'composition']
+
+/** Files read while following imports, so each is read once a load. */
+export type ModuleCache = Map<string, DefinitionModule | null>
+
+export interface SetupRead {
+  /** The tables, as the file's TOML form would give them; absent when the file cannot be read. */
+  root?: Toml
+  problems: SchemaProblem[]
+  /** A problem the model's builder found, said where the file says it. */
+  located: (problem: SchemaProblem) => SchemaProblem
+  module?: DefinitionModule
+}
+
+export interface SetupOptions {
+  cache?: ModuleCache
+  /** The site's built-in page, block and composition types, which the package exports. */
+  builtInTypes?: ReadonlySet<string>
+}
+
+function readModule(file: string, cache: ModuleCache): DefinitionModule | null {
+  if (cache.has(file)) return cache.get(file) ?? null
+  let read: DefinitionModule | null = null
+  try {
+    if (existsSync(file)) read = parseDefinitionModule(readFileSync(file, 'utf8'))
+  } catch (error) {
+    if (!(error instanceof DefinitionSyntaxError)) throw error
+  }
+  cache.set(file, read)
+  return read
+}
+
+const stringEntry = (node: ObjectNode | undefined, key: string): string | undefined => {
+  const value = node?.entries.find((e) => e.key === key)?.value
+  return value?.kind === 'string' ? value.value : undefined
+}
+
+class SetupShaper extends TableShaper {
+  constructor(
+    file: string,
+    shown: string,
+    source: string,
+    private readonly module: DefinitionModule,
+    private readonly self: string,
+    private readonly options: { cache: ModuleCache; builtInTypes: ReadonlySet<string> },
+    getters: readonly string[] = [],
+  ) {
+    super({ file, shown, source, alias: self, syntax: module }, getters)
+  }
+
+  private name(node: ValueNode, shown: string, what: string): string | undefined {
+    if (node.kind === 'name') return node.name
+    this.problem(node, shown, `expected ${what} by name, imported at the top of the file`)
+    return undefined
+  }
+
+  private target(from: string): string {
+    return resolve(dirname(this.def.file), from)
+  }
+
+  /** A language's ISO code: from this file's own exports, or imported from `languages.ts`. */
+  language = (node: ValueNode, shown: string): string | undefined => {
+    const name = this.name(node, shown, 'a language')
+    if (name === undefined) return undefined
+    const from = this.imports.get(name)
+    let statement: DefinitionStatement | undefined
+    if (from === undefined) {
+      statement = this.module.definitions.find((d) => d.name === name)
+      if (!statement || statement.helper !== SETUP_HELPERS.languages) {
+        this.problem(node, shown, `\`${name}\` is not imported`)
+        return undefined
+      }
+    } else {
+      if (!from.startsWith('.')) {
+        this.problem(
+          node,
+          shown,
+          `\`${name}\` comes from '${from}': a language is imported from languages.ts`,
+        )
+        return undefined
+      }
+      const module = readModule(this.target(from), this.options.cache)
+      statement = module?.definitions.find((d) => d.name === name)
+      if (!statement || statement.helper !== SETUP_HELPERS.languages) {
+        this.problem(node, shown, `\`${name}\` is not a language ${from} exports`)
+        return undefined
+      }
+    }
+    const iso = stringEntry(
+      statement.argument.kind === 'object' ? statement.argument : undefined,
+      'iso',
+    )
+    if (iso === undefined) this.problem(node, shown, `\`${name}\` has no \`iso\``)
+    return iso
+  }
+
+  /** A group's alias: itself, one built in, or another group's file. */
+  group = (node: ValueNode, shown: string): string | undefined => {
+    const name = this.name(node, shown, 'a user group')
+    if (name === undefined) return undefined
+    const from = this.imports.get(name)
+    if (from === undefined && name === this.self) return name
+    if (from === undefined) {
+      this.problem(node, shown, `\`${name}\` is not imported`)
+      return undefined
+    }
+    if (from === DEFINITIONS_MODULE) {
+      if (BUILT_IN_GROUPS.includes(name)) return name
+      this.problem(node, shown, `\`${name}\` is not a user group`)
+      return undefined
+    }
+    const module = from.startsWith('.') ? readModule(this.target(from), this.options.cache) : null
+    const statement = module?.definitions[0]
+    if (statement?.helper !== SETUP_HELPERS.userGroup || statement.name !== name) {
+      this.problem(node, shown, `\`${name}\` is not a user group ${from} exports`)
+      return undefined
+    }
+    return name
+  }
+
+  /** A page type, block type or composition's alias, imported from its definition. */
+  contentType = (node: ValueNode, shown: string): string | undefined => {
+    const name = this.name(node, shown, 'a type')
+    if (name === undefined) return undefined
+    const from = this.imports.get(name)
+    if (from === undefined) {
+      this.problem(node, shown, `\`${name}\` is not imported`)
+      return undefined
+    }
+    if (from === DEFINITIONS_MODULE) {
+      if (this.options.builtInTypes.has(name)) return name
+      this.problem(node, shown, `\`${name}\` is not a page type, block type or composition`)
+      return undefined
+    }
+    const file = from.startsWith('.') ? this.target(from) : undefined
+    let helper: string | undefined
+    let exported: string | undefined
+    if (file && existsSync(file))
+      try {
+        const syntax = parseDefinition(readFileSync(file, 'utf8'))
+        helper = syntax.helper
+        exported = syntax.name
+      } catch (error) {
+        if (!(error instanceof DefinitionSyntaxError)) throw error
+      }
+    if (!helper || !TYPE_HELPERS.includes(helper) || exported !== name) {
+      this.problem(
+        node,
+        shown,
+        `\`${name}\` is not a page type, block type or composition ${from} exports`,
+      )
+      return undefined
+    }
+    return name
+  }
+
+  refs(node: ValueNode, shown: string, each: (item: ValueNode, at: string) => string | undefined) {
+    return this.list(node, shown).flatMap((item, i) => {
+      const found = each(item, `${shown}[${i}]`)
+      return found === undefined ? [] : [found]
+    })
+  }
+}
+
+/** Reads one set-up file into the tables its TOML form gives. */
+export function readSetupDefinition(
+  file: string,
+  shown: string,
+  source: string,
+  kind: SetupKind,
+  options: SetupOptions = {},
+): SetupRead {
+  const as = (problem: SchemaProblem) => ({ ...problem, file: shown })
+  let module: DefinitionModule
+  try {
+    module = parseDefinitionModule(source)
+  } catch (error) {
+    if (!(error instanceof DefinitionSyntaxError)) throw error
+    return {
+      problems: [
+        { file: shown, path: '', message: `not ${NOUN[kind]}: ${error.message}`, line: error.line },
+      ],
+      located: as,
+    }
+  }
+  const problems: SchemaProblem[] = []
+  const at = (offset: number, message: string) =>
+    problems.push({ file: shown, path: '', message, line: positionAt(source, offset).line })
+  const helper = SETUP_HELPERS[kind]
+  for (const statement of module.definitions) {
+    if (statement.helper !== helper)
+      at(
+        statement.helperSpan.start,
+        `\`${statement.helper}\` is not how ${NOUN[kind]} is written here: use \`${helper}\``,
+      )
+    const from = module.imports.find((i) => i.names.some((n) => n.name === statement.helper))
+    if (from?.from !== DEFINITIONS_MODULE)
+      at(
+        statement.helperSpan.start,
+        `\`${statement.helper}\` is imported from '${DEFINITIONS_MODULE}'`,
+      )
+  }
+  const first = module.definitions[0] as DefinitionStatement
+  if (ONE_CALL.includes(kind) && module.definitions.length > 1)
+    at(
+      (module.definitions[1] as DefinitionStatement).statement.start,
+      `this file holds ${NOUN[kind]} and nothing else`,
+    )
+  const named = basename(file).slice(0, -SETUP_EXTENSION.length)
+  if (NAMED_BY_FILE.includes(kind) && first.name !== named)
+    at(
+      first.nameSpan.start,
+      `exports \`${first.name}\` from a file named ${basename(file)}: the file is named for it`,
+    )
+  for (const statement of module.definitions)
+    if ((kind === 'domains') !== (statement.argument.kind === 'array'))
+      at(
+        statement.argument.start,
+        kind === 'domains' ? 'expected a list, `[ … ]`' : 'expected an object, `{ … }`',
+      )
+  if (problems.length > 0) return { problems, located: as, module }
+
+  const shaper = new SetupShaper(
+    file,
+    shown,
+    source,
+    module,
+    first.name,
+    { cache: options.cache ?? new Map(), builtInTypes: options.builtInTypes ?? new Set() },
+    kind === 'userGroup' ? ['owners'] : [],
+  )
+  const object = (statement: DefinitionStatement) => statement.argument as ObjectNode
+  const root: Toml = {}
+  switch (kind) {
+    case 'site':
+      root.schema = shaper.table(object(first), ['version', 'urls', 'environments'], 'schema', '', {
+        urls: (value, where) => {
+          const urls = shaper.object(value, where)
+          if (urls) root.urls = shaper.table(urls, ['hideTopLevel'], 'urls', where)
+          return undefined
+        },
+        environments: (value, where) => {
+          shaper.place('environments', value, where)
+          shaper.place('environments.names', value, where)
+          root.environments = { names: shaper.plain(value, where) }
+          return undefined
+        },
+      })
+      break
+    case 'languages':
+      root.language = module.definitions.map((statement, i) =>
+        shaper.table(
+          object(statement),
+          ['iso', 'name', 'default', 'mandatory', 'fallback'],
+          `language[${i}]`,
+          statement.name,
+          { fallback: (value, where) => shaper.language(value, where) },
+        ),
+      )
+      break
+    case 'userGroup':
+      root['user-group'] = {
+        alias: first.name,
+        ...shaper.table(
+          object(first),
+          ['name', 'description', 'icon', 'sections', 'permissions', 'languages', 'owners'],
+          'user-group',
+          '',
+          {
+            languages: (value, where) =>
+              value.kind === 'string' && value.value === 'all'
+                ? 'all'
+                : shaper.refs(value, where, shaper.language),
+            owners: (value, where) => shaper.refs(value, where, shaper.group),
+          },
+        ),
+      }
+      break
+    case 'webhook':
+      root.webhook = {
+        alias: first.name,
+        ...shaper.table(
+          object(first),
+          [
+            'key',
+            'name',
+            'description',
+            'url',
+            'enabled',
+            'events',
+            'contentTypes',
+            'workflows',
+            'headers',
+            'payload',
+          ],
+          'webhook',
+          '',
+          { contentTypes: (value, where) => shaper.refs(value, where, shaper.contentType) },
+        ),
+      }
+      break
+    case 'domains':
+      root.domain = shaper.tables(first.argument, 'domain', '', (item, path, where) =>
+        shaper.table(item, ['node', 'host', 'culture', 'defaultCulture'], path, where, {
+          culture: (value, here) => shaper.language(value, here),
+          defaultCulture: (value, here) => shaper.language(value, here),
+        }),
+      )
+      break
+  }
+  return {
+    root,
+    problems: shaper.problems,
+    located: (problem) => shaper.located(problem),
+    module,
+  }
+}
+
+/** A set-up file's model, built by the parser its TOML form uses. */
+export function setupModel<T>(
+  read: SetupRead,
+  shown: string,
+  build: (r: Reader, root: Toml) => ParseResult<T>,
+): ParseResult<T> {
+  if (!read.root) return { value: undefined, problems: read.problems }
+  const reader = new Reader(shown)
+  const built = build(reader, read.root)
+  // A line already refused is not then also said to be missing.
+  const refused = new Set(read.problems.map((p) => p.path))
+  const problems = [
+    ...read.problems,
+    ...built.problems.map(read.located).filter((p) => !refused.has(p.path)),
+  ]
+  return { value: problems.length === 0 ? built.value : undefined, problems }
+}

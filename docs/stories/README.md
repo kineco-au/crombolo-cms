@@ -284,7 +284,6 @@ locked where the code is locked. The stories record decisions to settle before e
 
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
-| `502` | A site's set-up in TypeScript | should | L | ready | 496, 497 |
 | `503` | Forms and workflows in TypeScript, with typed entries | should | L | ready | 496, 497 |
 | `504` | Content files in TypeScript, checked against their types | should | L | ready | 496 |
 | `505` | Workspaces, changes and bundles carry the new files | should | L | backlog | 496, 497, 498, 500, 502, 503, 504 |

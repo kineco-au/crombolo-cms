@@ -1,12 +1,11 @@
 import { ADMIN_GROUP_ALIAS } from '@crombolo/core'
-import { writeUserGroup } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
 import { CliError } from '../../../errors.ts'
 import {
   asDeclared,
   databaseGroups,
-  groupFile,
+  groupEdit,
   siteDefinitions,
 } from '../../../support/site-definitions.ts'
 import { commitDefinitionEditUnnamed, editSpec } from '../../../support/type-edit.ts'
@@ -55,9 +54,7 @@ export default class UsersGroupsExport extends BaseCommand {
       {
         config,
         alias: group.alias,
-        file: groupFile(config, loaded.files, group.alias),
-        current: '',
-        next: writeUserGroup(group),
+        ...groupEdit(config, loaded, group.alias, undefined, group),
       },
       [`The user group "${group.name}" (${group.alias}) becomes one of the site's own.`],
       flags,

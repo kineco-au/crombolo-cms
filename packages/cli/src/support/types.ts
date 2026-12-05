@@ -1,7 +1,6 @@
 /** What the `types` commands share: loading `schema/`, applying it, and the upgrade check. */
 import { existsSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
 import { allSchemaStates } from '@crombolo/data'
 import {
   allProperties,
@@ -24,6 +23,7 @@ import {
 import { CliError } from '../errors.ts'
 import * as ops from '../operations/commands.ts'
 import { describeSync, printFindings, printProblems, problemsOf } from './describe.ts'
+import { setupFileEdit } from './setup-edit.ts'
 import type { Io } from './site.ts'
 import { withExisting } from './site-definitions.ts'
 
@@ -183,10 +183,20 @@ export async function raiseVersionIfChanged(
   )
   if (!first?.hash || first.hash === hashSchemaSet(loaded.set)) return undefined
   const next = nextMinor(version)
-  await writeFile(
-    join(config.schemaDir, 'schema.toml'),
-    writeSchemaVersion(next, loaded.set.urls, loaded.set.environments),
+  const edit = setupFileEdit(
+    config,
+    loaded,
+    {
+      kind: 'site',
+      settings: {
+        version: next,
+        ...(loaded.set.urls ? { urls: loaded.set.urls } : {}),
+        ...(loaded.set.environments ? { environments: loaded.set.environments } : {}),
+      },
+    },
+    { current: '', next: writeSchemaVersion(next, loaded.set.urls, loaded.set.environments) },
   )
+  await writeFile(edit.file, edit.next)
   io.say(`  version  ${version} → ${next}: the definitions changed since ${version}`)
   await applySchema(io, config)
   return next

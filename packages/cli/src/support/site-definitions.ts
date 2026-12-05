@@ -3,7 +3,7 @@
  * definitions, the database's side of them when one exists, and moving a
  * group's users. Reading never creates a database.
  */
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ADMIN_GROUP_ALIAS } from '@crombolo/core'
 import {
@@ -14,7 +14,15 @@ import {
   UserGroupRepository,
   UserRepository,
 } from '@crombolo/data'
-import { fileNameFor, type SchemaUserGroup } from '@crombolo/schema'
+import {
+  DefinitionWriteError,
+  fileNameFor,
+  type LoadedSchema,
+  type SchemaUserGroup,
+  setupPlacesOf,
+  setupText,
+  writeUserGroup,
+} from '@crombolo/schema'
 import { bootstrapDatabase, type CromboloConfig } from '@crombolo/server'
 import { CliError } from '../errors.ts'
 import { siteConfig } from './site.ts'
@@ -83,6 +91,43 @@ export async function pagesIn(db: Db, iso: string): Promise<number> {
 
 export const groupFile = (config: CromboloConfig, files: Map<string, string>, alias: string) =>
   files.get(`user-group:${alias}`) ?? join(config.schemaDir, 'user-groups', fileNameFor(alias))
+
+/**
+ * A group's file and its text before and after, in the form the file is in: a
+ * new one in the form the site's types are in (story 502). `next` null removes it.
+ */
+export function groupEdit(
+  config: CromboloConfig,
+  loaded: LoadedSchema,
+  alias: string,
+  current: SchemaUserGroup | undefined,
+  next: SchemaUserGroup | null,
+): { file: string; current: string; next: string | null } {
+  const there = loaded.files.get(`user-group:${alias}`)
+  const ts = join(config.schemaDir, 'user-groups', `${alias}.ts`)
+  const places = setupPlacesOf(loaded)
+  const typescript = there ? !there.endsWith('.toml') : places.typesInTypeScript
+  const file = there ?? (typescript ? ts : groupFile(config, loaded.files, alias))
+  if (!typescript)
+    return {
+      file,
+      current: current ? writeUserGroup(current) : '',
+      next: next ? writeUserGroup(next) : null,
+    }
+  const before = there && existsSync(there) ? readFileSync(there, 'utf8') : ''
+  try {
+    return {
+      file,
+      current: before,
+      next: next
+        ? setupText(file, before || undefined, { kind: 'userGroup', group: next }, places)
+        : null,
+    }
+  } catch (error) {
+    if (error instanceof DefinitionWriteError) throw new CliError('refused', error.message)
+    throw error
+  }
+}
 
 /** A group as the site's files would declare it, from the database's record of it. */
 export const asDeclared = (record: UserGroupRecord): SchemaUserGroup => ({

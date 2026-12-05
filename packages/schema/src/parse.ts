@@ -410,6 +410,11 @@ export function parseLanguages(file: string, source: string): ParseResult<Schema
   const r = new Reader(file)
   const root = toml(source, r)
   if (!root) return { value: undefined, problems: r.problems }
+  return languagesFromTable(r, root)
+}
+
+/** The languages from `languages.toml`'s tables, or the same read from `languages.ts`. */
+export function languagesFromTable(r: Reader, root: Toml): ParseResult<SchemaLanguage[]> {
   r.unknown(root, ['language'], '')
   const value = r.tables(root.language, 'language').map((t, i) => {
     const path = `language[${i}]`
@@ -441,6 +446,15 @@ export function parseSchemaSettings(
   const r = new Reader(file)
   const root = toml(source, r)
   if (!root) return { value: undefined, problems: r.problems }
+  return schemaSettingsFromTable(r, root)
+}
+
+/** The site's settings from `schema.toml`'s tables, or the same read from `schema.ts`. */
+export function schemaSettingsFromTable(
+  r: Reader,
+  root: Toml,
+): ParseResult<{ version: string; urls?: SchemaUrls; environments?: string[] }> {
+  const file = r.file
   r.unknown(root, ['schema', 'urls', 'environments'], '')
   const t = r.table(root.schema, 'schema')
   const version = t ? r.str(t, 'version', 'schema', true) : undefined

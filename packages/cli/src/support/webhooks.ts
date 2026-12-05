@@ -3,12 +3,13 @@
  * read as the server reads them, and those kept only in this environment's
  * database, which are changed in the back office.
  */
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { WebhookRepository } from '@crombolo/data'
 import {
   type CromboloConfig,
-  parseWebhookFile,
+  isWebhookFile,
+  readWebhookFile,
   type WebhookDefinition,
   webhookAliasFor,
 } from '@crombolo/server'
@@ -39,13 +40,8 @@ export function fileWebhooks(config: CromboloConfig): SiteWebhook[] {
   const dir = webhooksDir(config)
   if (!existsSync(dir)) return []
   const out: SiteWebhook[] = []
-  for (const name of readdirSync(dir)
-    .filter((file) => file.endsWith('.toml'))
-    .sort()) {
-    const parsed = parseWebhookFile(
-      name.replace(/\.toml$/, ''),
-      readFileSync(join(dir, name), 'utf8'),
-    )
+  for (const name of readdirSync(dir).filter(isWebhookFile).sort()) {
+    const parsed = readWebhookFile(dir, name, name.replace(/\.(toml|ts)$/, ''))
     if (!parsed.webhook)
       throw new CliError('refused', 'A webhook kept with the site cannot be read.', {
         details: parsed.problems,

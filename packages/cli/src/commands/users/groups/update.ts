@@ -1,10 +1,10 @@
-import { updateUserGroup, writeUserGroup } from '@crombolo/schema'
+import { updateUserGroup } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
 import { CliError } from '../../../errors.ts'
 import { hostedOrHere } from '../../../profiles/choose.ts'
 import { permissionVerbs, sectionNames } from '../../../support/names.ts'
 import { profileFlags } from '../../../support/remote.ts'
-import { groupFile, ownGroup, siteDefinitions } from '../../../support/site-definitions.ts'
+import { groupEdit, ownGroup, siteDefinitions } from '../../../support/site-definitions.ts'
 import { commitDefinitionEditUnnamed, type EditOutcome } from '../../../support/type-edit.ts'
 import {
   type GroupPlaceChange,
@@ -155,9 +155,7 @@ export default class UsersGroupsUpdate extends UserCommand {
       {
         config,
         alias: group.alias,
-        file: groupFile(config, loaded.files, group.alias),
-        current: writeUserGroup(group),
-        next: writeUserGroup(result.group),
+        ...groupEdit(config, loaded, group.alias, group, result.group),
       },
       change,
       flags,

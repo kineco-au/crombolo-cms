@@ -53,6 +53,21 @@ point at `docs/stories/`.
   picker is gone. Media, member and data types have Source too. See
   `docs/rendering.md`, "Edited on the type".
 
+- **A site's set-up in TypeScript (502).** `schema/schema.ts`, `schema/languages.ts`,
+  `schema/user-groups/<alias>.ts`, `schema/webhooks/<alias>.ts` and `domains.ts` are
+  read as their TOML forms are, and never run. A group imports its languages and its
+  owners, a webhook its types and a domain its language, so a wrong one is an error in
+  the editor and in `types check`. A save from the back office or the command line keeps
+  the file's comments; a new file is written in the form the site's types are in. A
+  webhook in TypeScript follows a type that is moved or renamed. See
+  `docs/schema-as-code.md`, "Set-up in TypeScript".
+
+  **Upgrade notes (502):**
+  - Nothing to do: TOML is still read. Keep one form of each file; both is refused.
+  - The back office's save of the URL option and its version bump no longer drop
+    `[environments]` from `schema.toml`.
+  - In a workspace, languages kept in TypeScript cannot be changed until 505.
+
   **Upgrade notes (501):**
   - Changing a page or block type now needs **Code** as well as Structure. A group with
     Structure alone still opens types, read-only. Give Code to the groups that change

@@ -17,6 +17,12 @@ import {
   type WebhookRow,
 } from '@crombolo/data'
 import type { SiteContentEvent } from '@crombolo/render'
+import {
+  DefinitionWriteError,
+  loadSchemaDirectory,
+  setupPlacesOf,
+  setupText,
+} from '@crombolo/schema'
 import type { ApprovalWebhookFacts } from './approvals.ts'
 import { retryAfter, type WorkflowRunReport } from './form-workflows.ts'
 import { logger } from './logging.ts'
@@ -32,7 +38,9 @@ import { isOwnChange } from './site-events.ts'
 import { inSpan, recordWebhook, SpanKind, withTraceHeaders } from './telemetry.ts'
 import {
   envReference,
-  parseWebhookFile,
+  isWebhookFile,
+  readWebhookFile,
+  setupWebhookOf,
   type WebhookDefinition,
   type WebhookStore,
   webhookAliasFor,
@@ -213,6 +221,8 @@ export type WebhookWriteResult =
 export interface WebhookServiceOptions {
   db: Db
   schemaDir: string
+  /** Where the site's types are, which a webhook in TypeScript imports. */
+  componentsDir?: string
   /** Whether this node may write the site's files. */
   filesWritable: boolean
   secretKey?: string
@@ -457,13 +467,8 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
   const filesOnDisk = (): Array<{ name: string; webhook: WebhookDefinition }> => {
     if (!existsSync(dir)) return []
     const out: Array<{ name: string; webhook: WebhookDefinition }> = []
-    for (const name of readdirSync(dir)
-      .filter((file) => file.endsWith('.toml'))
-      .sort()) {
-      const parsed = parseWebhookFile(
-        `schema/webhooks/${name}`,
-        readFileSync(join(dir, name), 'utf8'),
-      )
+    for (const name of readdirSync(dir).filter(isWebhookFile).sort()) {
+      const parsed = readWebhookFile(dir, name)
       if (parsed.webhook) out.push({ name, webhook: parsed.webhook })
       else log.warning('A webhook file was skipped: {problems}', { problems: parsed.problems })
     }
@@ -537,18 +542,32 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
     filesOnDisk()
       .filter(({ webhook }) => webhook.key === key.toLowerCase())
       .map(({ name }) => name)
+  /** Written in the form its file is in; a new one in the form the site's types are in (story 502). */
   const writeFile = async (webhook: WebhookDefinition) => {
     mkdirSync(dir, { recursive: true })
     const alias = webhook.alias ?? webhookAliasFor(webhook.name, webhook.key)
-    const name = `${alias}.toml`
+    const old = filesFor(webhook.key)
+    const tsBefore = old.find((name) => !name.endsWith('.toml'))
+    const aliases = await contentTypeAliases(webhook.contentTypeKeys)
+    let name = `${alias}.toml`
+    let text = writeWebhookFile({ ...webhook, alias }, aliases)
+    const loaded = loadSchemaDirectory(options.schemaDir, {
+      ...(options.componentsDir ? { componentsDir: options.componentsDir } : {}),
+    })
+    const places = setupPlacesOf(loaded)
+    if (tsBefore !== undefined || (old.length === 0 && places.typesInTypeScript)) {
+      name = `${alias}.ts`
+      text = setupText(
+        join(dir, name),
+        tsBefore ? readFileSync(join(dir, tsBefore), 'utf8') : undefined,
+        { kind: 'webhook', webhook: setupWebhookOf({ ...webhook, alias }, aliases) },
+        places,
+        `schema/webhooks/${name}`,
+      )
+    }
     // Renamed, or a legacy `<key>.toml`: the old file goes, so one webhook is one file.
-    for (const old of filesFor(webhook.key))
-      if (old !== name) rmSync(join(dir, old), { force: true })
-    writeFileSync(
-      join(dir, name),
-      writeWebhookFile({ ...webhook, alias }, await contentTypeAliases(webhook.contentTypeKeys)),
-      'utf8',
-    )
+    for (const was of old) if (was !== name) rmSync(join(dir, was), { force: true })
+    writeFileSync(join(dir, name), text, 'utf8')
     await options.onFilesChanged?.()
   }
   const removeFile = async (key: string) => {
@@ -573,7 +592,13 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
     const problems = [...webhookProblems(webhook, where), ...(await reachProblems(webhook))]
     if (problems.length > 0)
       return { ok: false, status: 400, reason: 'The webhook is not valid.', problems }
-    if (where === 'files') await writeFile(webhook)
+    if (where === 'files')
+      try {
+        await writeFile(webhook)
+      } catch (error) {
+        if (!(error instanceof DefinitionWriteError)) throw error
+        return { ok: false, status: 409, reason: error.message }
+      }
     else await writeRow(webhook)
     return { ok: true, key: webhook.key }
   }

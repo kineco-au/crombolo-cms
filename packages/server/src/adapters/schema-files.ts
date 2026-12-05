@@ -33,6 +33,8 @@ import {
   type SchemaSet,
   type SchemaTypeKind,
   type SchemaUrls,
+  setupPaths,
+  setupPlacesOf,
   TYPE_KIND_FILES,
   typeFileKey,
   validateSchemaSet,
@@ -41,6 +43,7 @@ import {
   writeLanguages,
   writeSchemaFiles,
   writeSchemaVersion,
+  writeSetup,
   writesDefinitions,
 } from '@crombolo/schema'
 import type { CromboloConfig } from '../config.ts'
@@ -207,7 +210,19 @@ export function createSchemaFileWriter(
       const loaded = loadSite(files)
       const next = nextSchemaVersion(loaded.set.version, classification)
       if (next === loaded.set.version) return
-      writeFileSync(join(files.schemaDir, 'schema.toml'), writeSchemaVersion(next, loaded.set.urls))
+      writeSetup(
+        setupPaths('site', { schemaDir: files.schemaDir, siteDir: dirname(files.schemaDir) }),
+        setupPlacesOf(loaded),
+        {
+          kind: 'site',
+          settings: {
+            version: next,
+            ...(loaded.set.urls ? { urls: loaded.set.urls } : {}),
+            ...(loaded.set.environments ? { environments: loaded.set.environments } : {}),
+          },
+        },
+        () => writeSchemaVersion(next, loaded.set.urls, loaded.set.environments),
+      )
       logger('schema').info('Schema version {from} → {to} ({classification})', {
         from: loaded.set.version,
         to: next,
@@ -304,15 +319,27 @@ export function createSchemaFileWriter(
 
     async writeLanguages() {
       if (!managed() || !files.writable) return
-      const set = await exportSchemaSet(db, loadSite(files).set.version)
-      writeFileSync(join(files.schemaDir, 'languages.toml'), writeLanguages(set.languages))
+      const loaded = loadSite(files)
+      const set = await exportSchemaSet(db, loaded.set.version)
+      writeSetup(
+        setupPaths('languages', { schemaDir: files.schemaDir, siteDir: dirname(files.schemaDir) }),
+        setupPlacesOf(loaded),
+        { kind: 'languages', languages: set.languages },
+        () => writeLanguages(set.languages),
+      )
       await settle()
     },
 
     async writeUrlOptions(urls) {
       if (!managed() || !files.writable) return
-      const { version } = loadSite(files).set
-      writeFileSync(join(files.schemaDir, 'schema.toml'), writeSchemaVersion(version, urls))
+      const loaded = loadSite(files)
+      const { version, environments } = loaded.set
+      writeSetup(
+        setupPaths('site', { schemaDir: files.schemaDir, siteDir: dirname(files.schemaDir) }),
+        setupPlacesOf(loaded),
+        { kind: 'site', settings: { version, urls, ...(environments ? { environments } : {}) } },
+        () => writeSchemaVersion(version, urls, environments),
+      )
       await settle()
     },
 

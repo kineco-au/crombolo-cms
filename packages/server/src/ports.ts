@@ -1,6 +1,6 @@
 /** Implementations of the Management API ports. */
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { resolveDeliveryApiSettings } from '@crombolo/api-delivery'
 import type {
@@ -46,7 +46,13 @@ import {
   type Workspace,
 } from '@crombolo/data'
 import { type PublishedCache, templatesIn } from '@crombolo/render'
-import { fileNameFor, parseUserGroup, type SchemaUserGroup, writeUserGroup } from '@crombolo/schema'
+import {
+  fileNameFor,
+  loadSchemaDirectory,
+  type SchemaUserGroup,
+  setupText,
+  writeUserGroup,
+} from '@crombolo/schema'
 import { createNodeLookup } from './access.ts'
 import { createAuditHistory } from './adapters/audit.ts'
 import { createBlueprintPort } from './adapters/blueprints.ts'
@@ -240,7 +246,11 @@ function createLocalizationPort(db: Db | undefined, files?: SchemaFileWriter): L
  * Story 392: in a workspace, the languages it holds; in Shared, each write by someone
  * recorded as their change to `schema/languages.toml`.
  */
-function localizationIn(db: Db | undefined, shared: LocalizationPort): LocalizationPort {
+function localizationIn(
+  db: Db | undefined,
+  shared: LocalizationPort,
+  schemaDir: string,
+): LocalizationPort {
   if (!db) return shared
   const text = async () => writeLanguagesFile(await shared.allLanguages())
   const recorded: LocalizationPort = {
@@ -258,7 +268,11 @@ function localizationIn(db: Db | undefined, shared: LocalizationPort): Localizat
       return result
     },
   }
-  return inWorkspaces(recorded, (w) => workspaceLocalizationPort(db, shared, w.id))
+  const readOnly = () =>
+    existsSync(join(schemaDir, 'languages.ts'))
+      ? "The site's languages are kept in TypeScript, so they can't be changed in a workspace yet."
+      : undefined
+  return inWorkspaces(recorded, (w) => workspaceLocalizationPort(db, shared, w.id, readOnly))
 }
 
 function createCurrentUserPort(
@@ -504,6 +518,7 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
         options.db,
         options.db ? createSchemaFileWriter(options.db, schemaFiles(options.config)) : undefined,
       ),
+      options.config.schemaDir,
     ),
     currentUser: createCurrentUserPort(
       options.config,
@@ -757,6 +772,7 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
         createWebhookService({
           db: options.db,
           schemaDir: options.config.schemaDir,
+          componentsDir: options.config.componentsDir,
           filesWritable: options.config.schemaWritable,
           secretKey: options.config.secretKey,
           bundles: options.config.bundles,
@@ -940,21 +956,33 @@ function declaredGroups(
   const dir = join(config.schemaDir, 'user-groups')
   const groups = new Map<string, SchemaUserGroup>()
   const fileOf = new Map<string, string>()
-  if (existsSync(dir))
-    for (const name of readdirSync(dir).filter((file) => file.endsWith('.toml'))) {
-      const parsed = parseUserGroup(name, readFileSync(join(dir, name), 'utf8'))
-      if (!parsed.value) continue
-      groups.set(parsed.value.alias.toLowerCase(), parsed.value)
-      fileOf.set(parsed.value.alias.toLowerCase(), name)
-    }
+  const loaded = existsSync(dir) ? loadSchemaDirectory(config.schemaDir) : undefined
+  for (const group of loaded?.set.userGroups ?? []) {
+    const file = loaded?.files.get(`user-group:${group.alias}`)
+    if (!file) continue
+    groups.set(group.alias.toLowerCase(), group)
+    fileOf.set(group.alias.toLowerCase(), file)
+  }
   return {
     groups,
     writable: config.schemaWritable,
     write(group) {
       mkdirSync(dir, { recursive: true })
-      // Back into the file it came from, whatever that file is called.
-      const name = fileOf.get(group.alias.toLowerCase()) ?? fileNameFor(group.alias)
-      writeFileSync(join(dir, name), writeUserGroup(group))
+      // Back into the file it came from, whatever that file is called, in its form.
+      const file = fileOf.get(group.alias.toLowerCase()) ?? join(dir, fileNameFor(group.alias))
+      writeFileSync(
+        file,
+        file.endsWith('.toml')
+          ? writeUserGroup(group)
+          : setupText(
+              file,
+              readFileSync(file, 'utf8'),
+              { kind: 'userGroup', group },
+              {
+                schemaDir: config.schemaDir,
+              },
+            ),
+      )
     },
   }
 }

@@ -162,8 +162,9 @@ function moved(file: string, from: string, to: string, next: string): FileEdit[]
 /** The webhooks that name a renamed type, rewritten for it. */
 function webhookEdits(config: CromboloConfig, rename: Rename): SiteReference[] {
   if (rename.what !== 'type' || rename.kind !== 'document') return []
+  // One in TypeScript imports the type, and follows it with the type's own file.
   return fileWebhooks(config).flatMap(({ alias, webhook, file }) =>
-    webhook.contentTypeKeys.includes(rename.from)
+    file.endsWith('.toml') && webhook.contentTypeKeys.includes(rename.from)
       ? [
           {
             in: `webhook "${alias}"`,

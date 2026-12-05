@@ -399,3 +399,106 @@ export const Folder = shipped<MediaType>('media')
 export const Image = shipped<MediaType>('media')
 export const File = shipped<MediaType>('media')
 export const mediaCacheFields = shipped<MediaType>('media')
+
+// ── A site's set-up (story 502) ─────────────────────────────────────────────
+
+/** A language the site has, from `schema/languages.ts`. */
+export interface Language {
+  readonly kind: 'language'
+}
+
+/** A user group, from `schema/user-groups/` or built in. */
+export interface UserGroup {
+  readonly kind: 'userGroup'
+}
+
+/** `schema/schema.ts`: the schema's version, how URLs are built, the environments. */
+export interface SiteSettingsDefinition {
+  version: string
+  urls?: { hideTopLevel?: boolean }
+  environments?: readonly string[]
+}
+
+export interface LanguageDefinition {
+  iso: string
+  name: string
+  default?: boolean
+  mandatory?: boolean
+  fallback?: Language
+}
+
+export interface UserGroupDefinition {
+  name: string
+  description?: string
+  icon?: string
+  sections: readonly string[]
+  permissions: readonly string[]
+  languages: readonly Language[] | 'all'
+  /**
+   * The groups whose members choose who is in it, as a getter so that a group may own
+   * itself: `get owners() { return [subEditors, editor] }`. The check holds each to being
+   * a group; the compiler cannot, or it would go round in a circle.
+   */
+  // biome-ignore lint/suspicious/noExplicitAny: a typed list here makes a group that owns itself circular
+  readonly owners?: any
+}
+
+export interface WebhookDefinition {
+  key?: string
+  name?: string
+  description?: string
+  url: string
+  enabled?: boolean
+  events: readonly string[]
+  contentTypes?: readonly ContentType<'page' | 'block' | 'composition'>[]
+  /** The workflows whose approvals it hears, by alias. */
+  workflows?: readonly string[]
+  /** Each value is read from the server's environment: `env:NAME`. */
+  headers?: Readonly<Record<string, `env:${string}`>>
+  payload?: 'minimal' | 'crombolo'
+}
+
+/** One hostname, or a path, bound to a page; `${VAR}` in a host is read from the environment. */
+export interface DomainDefinition {
+  /** A content path (`/`, `/fr`) or a page's key. */
+  node: string
+  host?: string
+  culture?: Language
+  defaultCulture?: Language
+}
+
+export function siteSettings<const D extends SiteSettingsDefinition>(
+  definition: Only<D, SiteSettingsDefinition>,
+): SiteSettingsDefinition {
+  return made(definition)
+}
+
+export function language<const D extends LanguageDefinition>(
+  definition: Only<D, LanguageDefinition>,
+): Language {
+  return made(definition)
+}
+
+export function userGroup<const D extends UserGroupDefinition>(
+  definition: Only<D, UserGroupDefinition>,
+): UserGroup {
+  return made(definition)
+}
+
+export function webhook<const D extends WebhookDefinition>(
+  definition: Only<D, WebhookDefinition>,
+): WebhookDefinition {
+  return made(definition)
+}
+
+/** `domains.ts`, at the site's root: which hostnames reach which page. */
+export function siteDomains(domains: readonly DomainDefinition[]): readonly DomainDefinition[] {
+  return domains
+}
+
+const group = () => ({ kind: 'userGroup' }) as UserGroup
+export const admin = group()
+export const editor = group()
+export const writer = group()
+export const translator = group()
+export const sensitiveData = group()

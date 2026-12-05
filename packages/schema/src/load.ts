@@ -29,15 +29,29 @@ import type {
 } from './model.ts'
 import { TYPE_KIND_FILES, typeFileKey } from './model.ts'
 import {
+  languagesFromTable,
   parseContentType,
   parseDataType,
   parseLanguages,
   parseMediaType,
   parseMemberType,
   parseSchemaSettings,
+  schemaSettingsFromTable,
 } from './parse.ts'
 import { parseForm } from './parse-forms.ts'
-import { parseUserGroup, type SchemaUserGroup, writeUserGroup } from './user-groups.ts'
+import {
+  isSetupFile,
+  type ModuleCache,
+  readSetupDefinition,
+  type SetupKind,
+  setupModel,
+} from './setup-definitions.ts'
+import {
+  parseUserGroup,
+  type SchemaUserGroup,
+  userGroupFromTable,
+  writeUserGroup,
+} from './user-groups.ts'
 import { parseWorkflow, writeWorkflow } from './workflows.ts'
 import {
   writeContentType,
@@ -57,6 +71,15 @@ export interface LoadedSchema {
   definitions: Map<string, DefinitionFile>
   /** Where it was read from. */
   dirs: { schemaDir: string; componentsDir: string }
+}
+
+/** A set-up folder's TypeScript files (story 502). */
+function setupFiles(dir: string): string[] {
+  if (!existsSync(dir)) return []
+  return readdirSync(dir)
+    .filter(isSetupFile)
+    .sort()
+    .map((name) => join(dir, name))
 }
 
 function tomlFiles(dir: string): string[] {
@@ -182,9 +205,35 @@ export function loadSchemaDirectory(
     shownAs.get(file) ??
     (file.startsWith(schemaDir) ? `schema${file.slice(schemaDir.length)}` : file)
 
+  const cache: ModuleCache = new Map()
+  /** A set-up file in TypeScript, read into the model its TOML form's parser builds. */
+  const setup = <T>(file: string, kind: SetupKind, build: Parameters<typeof setupModel<T>>[2]) => {
+    const shown = rel(file)
+    return setupModel(
+      readSetupDefinition(file, shown, readFileSync(file, 'utf8'), kind, { cache }),
+      shown,
+      build,
+    )
+  }
+  /** One of a pair of files that say the same thing, and the TypeScript one is read. */
+  const both = (toml: string, ts: string) => {
+    const there = existsSync(toml) && existsSync(ts)
+    if (there)
+      problems.push({
+        file: rel(ts),
+        path: '',
+        message: `${rel(toml)} says the same: keep one of the two`,
+      })
+    return there
+  }
+
   const versionFile = join(schemaDir, 'schema.toml')
-  if (existsSync(versionFile)) {
-    const parsed = parseSchemaSettings(rel(versionFile), readFileSync(versionFile, 'utf8'))
+  const versionTs = join(schemaDir, 'schema.ts')
+  if (existsSync(versionFile) || existsSync(versionTs)) {
+    both(versionFile, versionTs)
+    const parsed = existsSync(versionTs)
+      ? setup(versionTs, 'site', schemaSettingsFromTable)
+      : parseSchemaSettings(rel(versionFile), readFileSync(versionFile, 'utf8'))
     problems.push(...parsed.problems)
     if (parsed.value) {
       version = parsed.value.version
@@ -302,17 +351,24 @@ export function loadSchemaDirectory(
     }
   }
   const userGroups: SchemaUserGroup[] = []
-  for (const file of tomlFiles(join(schemaDir, 'user-groups'))) {
-    const parsed = parseUserGroup(rel(file), readFileSync(file, 'utf8'))
+  const groupsDir = join(schemaDir, 'user-groups')
+  for (const file of [...tomlFiles(groupsDir), ...setupFiles(groupsDir)]) {
+    const parsed = file.endsWith('.toml')
+      ? parseUserGroup(rel(file), readFileSync(file, 'utf8'))
+      : setup(file, 'userGroup', userGroupFromTable)
     problems.push(...parsed.problems)
     if (parsed.value) {
       userGroups.push(parsed.value)
-      files.set(`user-group:${parsed.value.alias}`, file)
+      claim(`user-group:${parsed.value.alias}`, parsed.value.alias, file)
     }
   }
   const languagesFile = join(schemaDir, 'languages.toml')
-  if (existsSync(languagesFile)) {
-    const parsed = parseLanguages(rel(languagesFile), readFileSync(languagesFile, 'utf8'))
+  const languagesTs = join(schemaDir, 'languages.ts')
+  if (existsSync(languagesFile) || existsSync(languagesTs)) {
+    both(languagesFile, languagesTs)
+    const parsed = existsSync(languagesTs)
+      ? setup(languagesTs, 'languages', languagesFromTable)
+      : parseLanguages(rel(languagesFile), readFileSync(languagesFile, 'utf8'))
     problems.push(...parsed.problems)
     if (parsed.value) languages = parsed.value
   }

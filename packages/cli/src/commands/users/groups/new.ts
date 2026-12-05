@@ -1,9 +1,8 @@
 import { ADMIN_GROUP_ALIAS } from '@crombolo/core'
-import { writeUserGroup } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
 import { CliError } from '../../../errors.ts'
 import { permissionVerbs, sectionNames } from '../../../support/names.ts'
-import { databaseGroups, groupFile, siteDefinitions } from '../../../support/site-definitions.ts'
+import { databaseGroups, groupEdit, siteDefinitions } from '../../../support/site-definitions.ts'
 import { commitDefinitionEditUnnamed } from '../../../support/type-edit.ts'
 import {
   groupEditSpec,
@@ -78,23 +77,21 @@ export default class UsersGroupsNew extends UserCommand {
         hint: `\`crombolo users groups export ${args.alias}\` makes it one of the site's.`,
       })
     const languages = flags.language ?? []
-    const text = writeUserGroup({
+    const group = {
       alias: args.alias,
       name: flags.name,
       ...(flags.description ? { description: flags.description } : {}),
       ...(flags.icon ? { icon: flags.icon } : {}),
       sections: sectionNames(flags.section) ?? [],
       permissions: permissionVerbs(flags.permission) ?? [],
-      languages: languages.includes('all') ? 'all' : languages,
-    })
+      languages: languages.includes('all') ? ('all' as const) : languages,
+    }
     const outcome = await commitDefinitionEditUnnamed(
       this,
       {
         config,
         alias: args.alias,
-        file: groupFile(config, loaded.files, args.alias),
-        current: '',
-        next: text,
+        ...groupEdit(config, loaded, args.alias, undefined, group),
       },
       [`The user group "${flags.name}" (${args.alias}) is added.`, ...placeLines(place)],
       flags,

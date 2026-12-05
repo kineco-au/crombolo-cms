@@ -74,15 +74,54 @@ user group or a webhook refers to types and languages by string.
 - That a TypeScript definition may name a type still in TOML by its alias; if 496 does
   not allow it, a webhook follows whatever 496 does.
 
+## Built (2026-12-05)
+
+- **Reading.** `setup-definitions.ts` reads each set-up file through the 496 parser
+  (`parseDefinitionModule`, several exports a file) and a `SetupShaper` built on the
+  definitions' `TableShaper`, into the tables the TOML readers already take, so both
+  forms give one model. `load.ts` reads `schema.ts`, `languages.ts` and
+  `user-groups/*.ts`; `webhook-files.ts` and `domains.ts` in the server read theirs. Both
+  forms of one file is refused, naming the two.
+- **Helpers.** `siteSettings`, `language`, `userGroup`, `webhook` and `siteDomains` in
+  `@crombolo/crombolo/schema`, with `admin`, `editor`, `writer`, `translator` and
+  `sensitiveData` to name as owners.
+- **Writing.** `setup-write.ts` (`setupText`, `writeSetup`) patches a file in place
+  through the 497 writer's patcher, or prints a new one, and reads it back before
+  writing. The back office's languages, URL option, version bump, user groups, webhooks
+  and domains, and `crombolo languages`, `site urls`, `users groups`, `webhooks` and
+  `domains`, all write through it; a new file follows the form the types are in.
+- **Following.** A type moved or renamed is followed into the webhooks that import it
+  (`followingSetup`, called from `definitionEdits`).
+- **Workspaces.** A language change in a workspace is refused while Shared's languages
+  are in TypeScript (until 505), with a 409 the screen shows.
+- **Fixed on the way.** The back office's URL option save and version bump dropped
+  `[environments]` from `schema.toml`; they keep it now.
+- **Tests.** `tests/setup-definitions.test.ts` (TOML and TypeScript give the same model
+  for each kind, refusals with lines, the compiler failing a missing import, `setupText`,
+  following a type, the workspace refusal) and `tests/setup-saves.test.ts` (each back
+  office save keeps the file's comments).
+
+## Not as planned
+
+- Permissions, sections and events stay plain strings in the helpers' types, checked
+  when the site starts as in TOML.
+- Taking a language out leaves the imports of it, which then fail as TOML's did.
+- A webhook in TypeScript cannot name a type still kept in TOML: that save is refused,
+  naming it (the "to confirm" item).
+- A group's `owners` is typed loosely (`any`), so that a group may own itself without a
+  circular type.
+- A group naming a language the site has not got is refused by `types check` itself,
+  before the compiler runs.
+
 ## Not in this story
 
 - Forms and workflows (503), content (504).
 
 ## Acceptance criteria
 
-- [ ] A site with each of these as TypeScript boots to the same set-up as from TOML.
-- [ ] A webhook naming a type that does not exist, and a user group naming a language or
+- [x] A site with each of these as TypeScript boots to the same set-up as from TOML.
+- [x] A webhook naming a type that does not exist, and a user group naming a language or
   group that does not exist, do not compile.
-- [ ] A save of each from the back office keeps the file's comments.
-- [ ] A webhook's header and a domain's host still take their value from the environment.
-- [ ] The docs for each say where its file is.
+- [x] A save of each from the back office keeps the file's comments.
+- [x] A webhook's header and a domain's host still take their value from the environment.
+- [x] The docs for each say where its file is.

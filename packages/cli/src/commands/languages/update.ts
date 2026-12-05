@@ -1,8 +1,8 @@
-import { join } from 'node:path'
 import { updateLanguage, writeLanguages } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
+import { setupFileEdit } from '../../support/setup-edit.ts'
 import { siteDefinitions } from '../../support/site-definitions.ts'
 import { commitDefinitionEdit, editSpec } from '../../support/type-edit.ts'
 
@@ -73,9 +73,15 @@ export default class LanguagesUpdate extends BaseCommand {
       {
         config,
         alias: args.iso,
-        file: join(config.schemaDir, 'languages.toml'),
-        current: languages.length > 0 ? writeLanguages(languages) : '',
-        next: writeLanguages(result.languages),
+        ...setupFileEdit(
+          config,
+          loaded,
+          { kind: 'languages', languages: result.languages },
+          {
+            current: languages.length > 0 ? writeLanguages(languages) : '',
+            next: writeLanguages(result.languages),
+          },
+        ),
       },
       change,
       flags,

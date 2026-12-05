@@ -1,9 +1,9 @@
 import { writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
 import { type SchemaLanguage, writeLanguages } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { describeSync, here } from '../../support/describe.ts'
+import { setupFileEdit } from '../../support/setup-edit.ts'
 import { siteConfig } from '../../support/site.ts'
 import { applySchema, loadTypes, needSchemaDir, refuseOwnProblems } from '../../support/types.ts'
 
@@ -77,8 +77,14 @@ export default class LanguagesAdd extends BaseCommand {
       added,
     ]
     refuseOwnProblems({ ...loaded.set, languages }, 'schema/languages', config.schemaDir)
-    const file = join(config.schemaDir, 'languages.toml')
-    await writeFile(file, writeLanguages(languages))
+    const edit = setupFileEdit(
+      config,
+      loaded,
+      { kind: 'languages', languages },
+      { current: '', next: writeLanguages(languages) },
+    )
+    const file = edit.file
+    await writeFile(file, edit.next)
     this.say(`  added    ${added.name} (${added.iso}) to the site's languages`)
     const report = await applySchema(this, config)
     return {
