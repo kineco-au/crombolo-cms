@@ -48,7 +48,7 @@ dependency of the site is named and not started):
    `import()` of a module named at run time in its own code.
 3. **It describes itself:** the SDK's runner calls the factory `crombolo.server`
    names with the extension's settings, and sends back its id, section,
-   capabilities, routes, tables, media folders, form workflow types, components and
+   capabilities, routes, tables, media folders, form handler types, components and
    screens, and the names of any jobs, schedules and event handlers, so the start can
    refuse them (story 459).
 4. **It is mounted** (`isolatedBundle`): an ordinary `ServerBundle` built from
@@ -136,7 +136,7 @@ frames of JSON, each prefixed with its length (`@crombolo/extension/channel`).
 The extension's console is sent to the site's log, since standard output is the
 channel.
 
-- **Calls from the CMS:** a route, a screen, a component's render, a form workflow's
+- **Calls from the CMS:** a route, a screen, a component's render, a form handler's
   run, a table step's backfill. Each carries what the handler is given, encoded:
   - data as data, dates, bytes, maps, URLs, errors and a route's `Result`
     tagged so they arrive as themselves;
@@ -370,7 +370,7 @@ the CMS supplies its own copy when it builds it). The API is
 Deno, so it uses web APIs, `node:` built-ins Deno supports, and the host's
 capabilities; not Bun's.
 
-A form workflow type's `run` is called over the channel. Its `validate` is not,
+A form handler type's `run` is called over the channel. Its `validate` is not,
 since the form designer checks settings synchronously: its settings are held to
 their declarations.
 

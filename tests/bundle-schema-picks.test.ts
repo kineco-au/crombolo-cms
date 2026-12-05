@@ -28,7 +28,7 @@ const form = (alias: string, contentType?: string) =>
   ({
     alias,
     name: alias,
-    workflows: contentType
+    handlers: contentType
       ? [{ type: 'saveAsContent', settings: { 'content-type': contentType, parent: 'x' } }]
       : [],
   }) as never

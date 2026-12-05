@@ -1,12 +1,12 @@
 /**
  * The fixture bundle story 095 is tested with: `acme-forms`, which adds a
- * postcode field type and a CRM hand-off workflow type, through the same public
+ * postcode field type and a CRM hand-off handler type, through the same public
  * contract a published bundle would use.
  */
 import { element } from '@crombolo/render'
 import type {
   FormFieldTypeDefinition,
-  FormWorkflowTypeDefinition,
+  FormHandlerTypeDefinition,
   ServerBundle,
 } from '@crombolo/server'
 
@@ -45,7 +45,7 @@ export const postcodeField: FormFieldTypeDefinition = {
     }),
 }
 
-export const crmHandoff: FormWorkflowTypeDefinition = {
+export const crmHandoff: FormHandlerTypeDefinition = {
   type: 'crmHandoff',
   label: 'Hand off to the CRM',
   settings: [
@@ -78,7 +78,7 @@ export function formsBundle(over: Partial<ServerBundle> = {}): ServerBundle {
     section: 'settings',
     capabilities: [],
     routes: [],
-    forms: { fields: [postcodeField], workflows: [crmHandoff] },
+    forms: { fields: [postcodeField], handlers: [crmHandoff] },
     ...over,
   }
 }

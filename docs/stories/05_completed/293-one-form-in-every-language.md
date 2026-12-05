@@ -32,7 +32,7 @@ describing it was found on 2026-11-07.
   `Accept-Language` or the page it came from, to resolve the form, and then drops it. There is
   no migration, since `form_entry.culture` exists.
 - **Others read captions directly:** Entries and the CSV export (`server/src/forms.ts`), and the
-  e-mail summary (`form-workflows.ts`). They would show `#contact.name` unless resolved too.
+  e-mail summary (`form-handlers.ts`). They would show `#contact.name` unless resolved too.
 - **Choices are already covered** by a dictionary source, and a condition compares what is
   stored, which doesn't change with the language. Plain `values = [...]` lists stay one language.
 - **The form editor** shows a caption as text, and Umbraco's shows the raw key there too.

@@ -9,7 +9,7 @@ import {
   refuseUnknownApprovers,
   requirementOf,
   workflowEditFlags,
-  writtenWorkflow,
+  workflowTexts,
 } from '../../../support/workflows.ts'
 
 /** A stage added to an approval workflow (story 251). */
@@ -72,8 +72,7 @@ export default class WorkflowsStageAdd extends BaseCommand {
         config: found.config,
         alias: found.workflow.alias,
         file: found.file,
-        current: writtenWorkflow(found.workflow),
-        next: writtenWorkflow(result.workflow),
+        ...workflowTexts(found, result.workflow),
       },
       [
         `"${found.workflow.name}" gains the stage "${args.stage}", approved by ${flags.approver.join(', ')}.`,

@@ -371,11 +371,11 @@ describe('a form that keeps nothing', () => {
     const { post, entries } = await site(
       form(`store-entries = false
 
-[[workflow]]
+[[handler]]
 type = "sendToUrl"
 name = "Tell the API"
 
-  [workflow.settings]
+  [handler.settings]
   url = "https://example.com/hook"
 
 [[page]]

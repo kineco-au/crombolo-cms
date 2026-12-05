@@ -61,7 +61,7 @@ Every change to a page — create, save, publish, unpublish, schedule, publish a
 branch, trash, delete, empty the bin, restore, move, copy, sort, roll back,
 domains and public access — is a method on `DocumentOperations`
 (`packages/content/src/operations.ts`, story 170). The backoffice handlers, the
-command line, scheduled publishing, approvals and form workflows all call it, so
+command line, scheduled publishing, approvals and form handlers all call it, so
 the rules do not depend on what started the change.
 
 - **An actor is passed to every operation.** A `user` is checked against their

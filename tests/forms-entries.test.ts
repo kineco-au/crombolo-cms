@@ -261,7 +261,7 @@ describe('the forms endpoints', () => {
         pageCount: 1,
         storeEntries: true,
         requiresApproval: false,
-        workflowCount: 0,
+        handlerCount: 0,
         folder: '',
       },
     ])

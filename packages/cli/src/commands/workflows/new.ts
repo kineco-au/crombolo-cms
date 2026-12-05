@@ -1,6 +1,14 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { fileNameFor, newWorkflow, writeWorkflow } from '@crombolo/schema'
+import {
+  DefinitionWriteError,
+  fileNameFor,
+  isExportName,
+  newWorkflow,
+  setupPlacesOf,
+  setupText,
+  writeWorkflow,
+} from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { describeDefinition, describeSync, here } from '../../support/describe.ts'
@@ -58,9 +66,24 @@ export default class WorkflowsNew extends BaseCommand {
       `schema/workflows/${args.alias}`,
       config.schemaDir,
     )
-    const file = join(config.schemaDir, 'workflows', fileNameFor(args.alias))
+    // In TypeScript where the site's types are, when the alias can be its export (story 503).
+    const places = setupPlacesOf(loaded)
+    const typescript = places.typesInTypeScript && isExportName(args.alias)
+    const file = join(
+      config.schemaDir,
+      'workflows',
+      typescript ? `${args.alias}.ts` : fileNameFor(args.alias),
+    )
+    let text = writeWorkflow(workflow)
+    if (typescript)
+      try {
+        text = setupText(file, undefined, { kind: 'workflow', workflow }, places)
+      } catch (error) {
+        if (error instanceof DefinitionWriteError) this.fail('refused', error.message)
+        throw error
+      }
     await mkdir(join(file, '..'), { recursive: true })
-    await writeFile(file, writeWorkflow(workflow))
+    await writeFile(file, text)
     this.say(
       `  added    ${describeDefinition({ kind: 'workflow', alias: args.alias, name: workflow.name })}`,
     )

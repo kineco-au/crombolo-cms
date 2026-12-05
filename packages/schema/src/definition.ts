@@ -82,6 +82,11 @@ const PLURAL: Record<string, string> = {
   tab: 'tabs',
   block: 'blocks',
   area: 'areas',
+  page: 'pages',
+  field: 'fields',
+  rule: 'rules',
+  handler: 'handlers',
+  stage: 'stages',
 }
 const written = (keys: readonly string[], without: readonly string[] = []) =>
   keys.filter((k) => !without.includes(k)).map((k) => PLURAL[k] ?? camel(k))

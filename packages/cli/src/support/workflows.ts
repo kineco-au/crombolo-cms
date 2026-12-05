@@ -3,7 +3,7 @@
  * definition the site keeps, the user groups an approver may name, and what is
  * waiting on a workflow, read from the site's database only when it has one.
  */
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SchemaWorkflow } from '@crombolo/core'
 import {
@@ -13,7 +13,13 @@ import {
   type Db,
   UserGroupRepository,
 } from '@crombolo/data'
-import { fileNameFor, writeWorkflow } from '@crombolo/schema'
+import {
+  DefinitionWriteError,
+  fileNameFor,
+  setupPlacesOf,
+  setupText,
+  writeWorkflow,
+} from '@crombolo/schema'
 import type { CromboloConfig } from '@crombolo/server'
 import { CliError } from '../errors.ts'
 import { type Io, siteConfig } from './site.ts'
@@ -125,7 +131,33 @@ export const openRequests = (config: CromboloConfig, workflow: SchemaWorkflow) =
       (await new ApprovalRepository(db).waitingUnder(workflow.key ?? workflow.alias)).length,
   )
 
-export const writtenWorkflow = (workflow: SchemaWorkflow) => writeWorkflow(workflow)
+/**
+ * A workflow's file before and after a change, in the form it is kept in: one in
+ * TypeScript is changed where it differs, keeping its comments (story 503).
+ */
+export function workflowTexts(
+  found: FoundWorkflow,
+  next?: SchemaWorkflow,
+): { current: string; next: string } {
+  if (!found.file.endsWith('.ts'))
+    return { current: writeWorkflow(found.workflow), next: next ? writeWorkflow(next) : '' }
+  const current = readFileSync(found.file, 'utf8')
+  if (!next) return { current, next: current }
+  try {
+    return {
+      current,
+      next: setupText(
+        found.file,
+        current,
+        { kind: 'workflow', workflow: next },
+        setupPlacesOf(loadTypes(found.config)),
+      ),
+    }
+  } catch (error) {
+    if (error instanceof DefinitionWriteError) throw new CliError('refused', error.message)
+    throw error
+  }
+}
 
 /** A stage requirement as typed: one, majority, all, or a number. */
 export function requirementOf(value: string | undefined) {

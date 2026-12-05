@@ -1,7 +1,7 @@
 /**
- * The forms designer's workflow operations: adding, retyping and removing a
- * form's workflows, and what each built-in type asks for. Pure, so each is
- * tested on its own (tests/forms-designer-workflows.test.ts).
+ * The forms designer's handler operations: adding, retyping and removing a
+ * form's handlers, and what each built-in type asks for. Pure, so each is
+ * tested on its own (tests/forms-designer-handlers.test.ts).
  *
  * Every operation returns a new form. A setting the designer draws no field for
  * (`cc`, `body`, `map` and the rest) is kept as the file has it.
@@ -11,7 +11,7 @@
  * The settings the designer offers for the built-in types, in the shape a
  * bundle's type declares them. `design` is the e-mail design picker.
  */
-export const BUILT_IN_WORKFLOW_SETTINGS = {
+export const BUILT_IN_HANDLER_SETTINGS = {
   sendEmail: [
     {
       key: 'to',
@@ -67,52 +67,64 @@ export const BUILT_IN_WORKFLOW_SETTINGS = {
 export const switchValue = (setting, checked) =>
   checked === (setting.defaultValue === true) ? undefined : checked
 
-/** The fields to draw for a workflow type: the built-in table, or what a bundle declares. */
-export const workflowSettings = (type, info) =>
-  BUILT_IN_WORKFLOW_SETTINGS[type] ?? info?.settings ?? []
+/** The fields to draw for a handler type: the built-in table, or what a bundle declares. */
+export const handlerSettings = (type, info) =>
+  BUILT_IN_HANDLER_SETTINGS[type] ?? info?.settings ?? []
 
-/** A name no other workflow on the form has, from the type's label. */
-export function uniqueWorkflowName(form, label) {
-  const taken = new Set((form.workflows ?? []).map((workflow) => workflow.name.toLowerCase()))
+/** A name no other handler on the form has, from the type's label. */
+export function uniqueHandlerName(form, label) {
+  const taken = new Set((form.handlers ?? []).map((handler) => handler.name.toLowerCase()))
   if (!taken.has(label.toLowerCase())) return label
   for (let n = 2; ; n++) if (!taken.has(`${label} ${n}`.toLowerCase())) return `${label} ${n}`
 }
 
-export function addWorkflow(form, type, label) {
-  const workflow = {
+export function addHandler(form, type, label) {
+  const handler = {
     key: crypto.randomUUID(),
     type,
-    name: uniqueWorkflowName(form, label),
+    name: uniqueHandlerName(form, label),
     on: 'submit',
     settings: {},
   }
-  return { ...form, workflows: [...(form.workflows ?? []), workflow] }
+  return { ...form, handlers: [...(form.handlers ?? []), handler] }
 }
 
-export function removeWorkflow(form, index) {
-  return { ...form, workflows: form.workflows.filter((_, at) => at !== index) }
+/** One of the site's own handlers (story 503): its code is named, never edited here. */
+export function addSiteHandler(form, run, name) {
+  const handler = {
+    key: crypto.randomUUID(),
+    run,
+    name: uniqueHandlerName(form, name),
+    on: 'submit',
+    settings: {},
+  }
+  return { ...form, handlers: [...(form.handlers ?? []), handler] }
+}
+
+export function removeHandler(form, index) {
+  return { ...form, handlers: form.handlers.filter((_, at) => at !== index) }
 }
 
 const replace = (form, index, change) => ({
   ...form,
-  workflows: form.workflows.map((workflow, at) =>
-    at === index ? { ...workflow, ...change(workflow) } : workflow,
+  handlers: form.handlers.map((handler, at) =>
+    at === index ? { ...handler, ...change(handler) } : handler,
   ),
 })
 
 /** A new type takes none of the old one's settings: they would be refused as unknown. */
-export const setWorkflowType = (form, index, type) =>
+export const setHandlerType = (form, index, type) =>
   replace(form, index, () => ({ type, settings: {} }))
 
-export const setWorkflowName = (form, index, name) => replace(form, index, () => ({ name }))
+export const setHandlerName = (form, index, name) => replace(form, index, () => ({ name }))
 
-export const setWorkflowTrigger = (form, index, on) =>
+export const setHandlerTrigger = (form, index, on) =>
   replace(form, index, () => ({ on: on === 'approve' ? 'approve' : 'submit' }))
 
 /** An empty text or `undefined` removes the setting, so the file stays as short as it can. */
-export const setWorkflowSetting = (form, index, key, value) =>
-  replace(form, index, (workflow) => {
-    const settings = { ...workflow.settings }
+export const setHandlerSetting = (form, index, key, value) =>
+  replace(form, index, (handler) => {
+    const settings = { ...handler.settings }
     if (value === undefined || value === '') delete settings[key]
     else settings[key] = value
     return { settings }
@@ -128,37 +140,37 @@ const FILE_ONLY_LABELS = {
 
 /**
  * Where a problem the server found is, in words: "Tell the team: E-mail design"
- * for `workflow[0].settings.template`. A path elsewhere in the form is left as
+ * for `handler[0].settings.template`. A path elsewhere in the form is left as
  * it is.
  */
 export function describeProblemPath(form, path, types = new Map()) {
-  const found = /^workflow\[(\d+)\](?:\.settings(?:\.([\w-]+))?|\.(name|on))?/.exec(path ?? '')
+  const found = /^handler\[(\d+)\](?:\.settings(?:\.([\w-]+))?|\.(name|on))?/.exec(path ?? '')
   if (!found) return path
   const index = Number(found[1])
-  const workflow = form.workflows?.[index]
-  const name = workflow?.name || `Workflow ${index + 1}`
+  const handler = form.handlers?.[index]
+  const name = handler?.name || `Handler ${index + 1}`
   if (found[3] === 'name') return `${name}: Name`
   if (found[3] === 'on') return `${name}: When it runs`
   if (!found[2]) return name
-  const setting = workflowSettings(workflow?.type, types.get(workflow?.type)).find(
+  const setting = handlerSettings(handler?.type, types.get(handler?.type)).find(
     (candidate) => candidate.key === found[2],
   )
   return `${name}: ${setting?.label ?? FILE_ONLY_LABELS[found[2]] ?? found[2]}`
 }
 
-/** The headers a send-to-URL workflow keeps sealed on the site (story 304). */
-export const secretHeaderNames = (workflow) =>
-  Object.entries(workflow.settings?.headers ?? {})
+/** The headers a send-to-URL handler keeps sealed on the site (story 304). */
+export const secretHeaderNames = (handler) =>
+  Object.entries(handler.settings?.headers ?? {})
     .filter(([, value]) => value && typeof value === 'object' && value.secret === true)
     .map(([name]) => name)
 
 /** Names a header as secret, or with `secret` false takes it out. */
 export const setSecretHeaderName = (form, index, name, secret) =>
-  replace(form, index, (workflow) => {
-    const headers = { ...(workflow.settings?.headers ?? {}) }
+  replace(form, index, (handler) => {
+    const headers = { ...(handler.settings?.headers ?? {}) }
     if (secret) headers[name] = { secret: true }
     else delete headers[name]
-    const settings = { ...workflow.settings }
+    const settings = { ...handler.settings }
     if (Object.keys(headers).length > 0) settings.headers = headers
     else delete settings.headers
     return { settings }

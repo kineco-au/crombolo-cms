@@ -104,7 +104,7 @@ it holds wherever a publish starts. Who is acting decides how it applies:
   its `skipApproval`, and a whole-site push from it is refused while any
   workflow exists, since a push replaces pages without passing this gate
   (story 367). A person who means to skip does it with their own sign-in.
-- **The site itself** — the schedule, an approved request, a form's workflow —
+- **The site itself** — the schedule, an approved request, a form's handler —
   acts on what was already decided and is not gated.
 
 Asking about a page is checked as opening it is (story `088`): sending a page
@@ -266,12 +266,44 @@ Who may do what:
 - **A hosted site** is published from the command line only through its workflow:
   without `--for-approval`, `content publish --profile` is refused.
 
+## The file in TypeScript (story 503)
+
+A workflow may be `schema/workflows/**/<alias>.ts`, read as its TOML is and never run.
+The alias is the export's name, so an alias such as `policy-sign-off` stays in TOML.
+
+```ts
+import { editor, workflow } from '@crombolo/crombolo/schema'
+import { article } from '../../components/pages/article.type.ts'
+import { subEditors } from '../user-groups/subEditors.ts'
+
+export const articleApproval = workflow({
+  name: 'Article approval',
+  appliesTo: { contentTypes: [article] },
+  onEdit: 'approve-latest',
+  stages: [
+    { alias: 'subEdit', name: 'Sub-edit', approvers: [subEditors], next: ['edit'] },
+    { alias: 'edit', name: "Editor's sign-off", approvers: [editor], sendBack: 'subEdit' },
+  ],
+})
+```
+
+- **It imports what it names:** the types it covers, and the groups that approve,
+  from `schema/user-groups/` or built in. A wrong one is an error in the editor and in
+  `crombolo types check`. Branch roots stay keys; `next` and `sendBack` name stages.
+- **The designer saves it in place,** changing what differs and keeping its comments;
+  stages are matched by alias. A new workflow is written in the form the site's types
+  are in. The Source tab shows the file, and saves it when it still reads, still defines
+  the workflow and every approver group exists. `crombolo workflows new` and the
+  `workflows` edits do the same.
+- **A type moved or renamed** is followed into the workflows that import it.
+- **In a workspace** a workflow kept in TypeScript cannot be changed until story 505.
+
 ## Where it lives
 
 | | |
 |---|---|
 | The model and graph rules | `packages/core/src/workflows.ts` |
-| The file | `packages/schema/src/workflows.ts`; loaded, validated and hashed with the schema |
+| The file | `packages/schema/src/workflows.ts`; in TypeScript, `setup-definitions.ts` and `setup-write.ts`; loaded, validated and hashed with the schema |
 | The record | `approval_request`, `approval_step`, `approval_history` (migration 038), `approval_request.schedule` (044); `packages/data/src/repositories/approvals.ts` |
 | Publishing at a time | the schedule job (`packages/server/src/jobs.ts`) tells the engine what it fired: `scheduleFired`, then `sweepScheduled` |
 | Synced workflows | `key_value` `crombolo:workflows`; `syncWorkflows` applies `on-change` |

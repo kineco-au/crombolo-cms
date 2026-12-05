@@ -48,13 +48,20 @@ export const listLibraryTypes = async () => (await call('/library-types')).body.
 /** Every Library form (story 239), with the form each is made from. */
 export const listLibraryForms = async () => (await call('/library-forms')).body.items ?? []
 
-/** The field and workflow types this site has, built in and from its bundles. */
+/** The field and handler types this site has, built in and from its bundles. */
 export const listFormTypes = async () => (await call('/available-types')).body
 
-/** The site's e-mail templates, for a Send email workflow's "E-mail design". */
+/** The site's e-mail templates, for a Send email handler's "E-mail design". */
 export const listEmailTemplates = async () => (await call('/email-templates')).body.items ?? []
 
 export const readForm = async (key) => (await call(`/${encodeURIComponent(key)}`)).body
+
+/** The form's Source tab: its file saved as written (story 503). */
+export const saveFormSource = (key, content) =>
+  call(`/${encodeURIComponent(key)}/source`, {
+    method: 'PUT',
+    body: JSON.stringify({ content }),
+  })
 
 export const saveForm = (definition, folder) =>
   call(folder ? `?folder=${encodeURIComponent(folder)}` : '', {
@@ -69,10 +76,10 @@ export const previewChoices = (source) =>
 /** Every dictionary item, with its words in the default language. */
 export const listWords = async () => (await call('/words')).body.words ?? []
 
-/** Sets a send-to-URL workflow's secret header (story 304), or with no value removes it. */
-export const setSecretHeader = (form, workflow, header, value) =>
+/** Sets a send-to-URL handler's secret header (story 304), or with no value removes it. */
+export const setSecretHeader = (form, handler, header, value) =>
   call(
-    `/${encodeURIComponent(form)}/workflows/${encodeURIComponent(workflow)}/secrets/${encodeURIComponent(header)}`,
+    `/${encodeURIComponent(form)}/handlers/${encodeURIComponent(handler)}/secrets/${encodeURIComponent(header)}`,
     value === undefined ? { method: 'DELETE' } : { method: 'PUT', body: JSON.stringify({ value }) },
   )
 

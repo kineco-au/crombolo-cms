@@ -133,7 +133,7 @@ export function fileAreasOf(config: CromboloConfig): FileArea[] {
 
 /** Files the site reads only as it starts, which a workspace carries to its merge (story 377). */
 export const SITE_FILES =
-  /^(package\.json|bun\.lockb?|crombolo\.config\.ts|(routes|jobs|middleware)\/.+\.(ts|tsx|js))$/
+  /^(package\.json|bun\.lockb?|crombolo\.config\.ts|(routes|jobs|middleware|handlers)\/.+\.(ts|tsx|js))$/
 
 /**
  * Why a change may not carry a file under this key, or undefined (story 481): written as

@@ -119,8 +119,8 @@ Two ideas were considered and turned down:
    a picker for it. Older entries have none and show as the form's own.
 7. **Recipients.** At submission the Library form's recipients are copied into
    the queued run's payload (`form_workflow_run.payload`), and
-   `WorkflowContext` carries them. `sendEmail` uses them in place of `to`
-   (`server/src/form-workflows.ts`), with `{alias}` substitution as now. A
+   `HandlerContext` carries them. `sendEmail` uses them in place of `to`
+   (`server/src/form-handlers.ts`), with `{alias}` substitution as now. A
    later edit or unpublish does not change a run already queued.
 8. **Tests.**
    - **Unit:** derived types created, changed and retired; locked against

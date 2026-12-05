@@ -30,7 +30,7 @@ import type {
   ContentNotificationRunReport,
 } from './content-notifications.ts'
 import { removeUnnamedFileObjects } from './file-items.ts'
-import type { WorkflowRunner, WorkflowRunReport } from './form-workflows.ts'
+import type { HandlerRunner, RunReport } from './form-handlers.ts'
 import { logger } from './logging.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { tracedJob } from './telemetry.ts'
@@ -57,11 +57,11 @@ export interface JobsOptions {
   /** Temporary uploads past their lifetime are dropped hourly. */
   mediaFiles?: MediaFileStore
   /**
-   * Drains the form workflow queue. Absent on a node that should not run them,
+   * Drains the form handler queue. Absent on a node that should not run them,
    * which is the same rule the other jobs follow.
    */
-  formWorkflows?: WorkflowRunner
-  formWorkflowsMs?: number
+  formHandlers?: HandlerRunner
+  formHandlersMs?: number
   /** Drains the delivery queue. */
   webhooks?: Pick<WebhookService, 'runDue'>
   webhooksMs?: number
@@ -99,12 +99,12 @@ export interface ScheduledRun {
 
 export interface BackgroundJobs {
   runScheduledPublishing(now?: Date): Promise<ScheduledRun>
-  /** Runs the form workflows that are due; a no-op when none are configured. */
-  runFormWorkflows(now?: Date): Promise<WorkflowRunReport>
+  /** Runs the form handlers that are due; a no-op when none are configured. */
+  runFormHandlers(now?: Date): Promise<RunReport>
   /** Delivers the webhook and bundle events that are due. */
-  runWebhooks(now?: Date): Promise<WorkflowRunReport>
+  runWebhooks(now?: Date): Promise<RunReport>
   /** Dispatches the content events waiting in the outbox (story 171). */
-  runEvents(now?: Date): Promise<WorkflowRunReport>
+  runEvents(now?: Date): Promise<RunReport>
   /** Releases claims left by a node that died, and prunes delivered work. */
   runQueueUpkeep(now?: Date): Promise<void>
   /** Sends the content notifications that are due (story 045). */
@@ -207,7 +207,7 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
     return run
   }
 
-  async function runEventsUntraced(now?: Date): Promise<WorkflowRunReport> {
+  async function runEventsUntraced(now?: Date): Promise<RunReport> {
     // A run a commit already started finishes first, so this sees what it left.
     await options.dispatcher?.settled()
     return (
@@ -273,7 +273,7 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
   const notBefore = (asked: Date | undefined) =>
     new Date(Math.max(asked?.getTime() ?? 0, Date.now()))
 
-  async function runWebhooksUntraced(now?: Date): Promise<WorkflowRunReport> {
+  async function runWebhooksUntraced(now?: Date): Promise<RunReport> {
     await runEvents(now)
     return (
       (await options.webhooks?.runDue(notBefore(now))) ?? {
@@ -285,9 +285,9 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
     )
   }
 
-  async function runFormWorkflowsUntraced(now = new Date()): Promise<WorkflowRunReport> {
+  async function runFormHandlersUntraced(now = new Date()): Promise<RunReport> {
     return (
-      (await options.formWorkflows?.runDue(now)) ?? {
+      (await options.formHandlers?.runDue(now)) ?? {
         claimed: 0,
         done: 0,
         retrying: 0,
@@ -349,14 +349,14 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
   )
   const runVersionCleanup = tracedJob('version cleanup', runVersionCleanupUntraced)
   const runWebhooks = tracedJob('webhooks', runWebhooksUntraced)
-  const runFormWorkflows = tracedJob('form workflows', runFormWorkflowsUntraced)
+  const runFormHandlers = tracedJob('form handlers', runFormHandlersUntraced)
 
   return {
     runScheduledPublishing,
     runVersionCleanup,
     runAuditRetention,
     runActivityRetention,
-    runFormWorkflows,
+    runFormHandlers,
     runWebhooks,
     runEvents,
     runQueueUpkeep,
@@ -378,7 +378,7 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
       timers.push(searchTimer)
       // More often than the other jobs: somebody waiting on a form notification
       // notices a minute, and a queue row is cheap to look for.
-      if (options.formWorkflows) every(options.formWorkflowsMs ?? 15_000, runFormWorkflows)
+      if (options.formHandlers) every(options.formHandlersMs ?? 15_000, runFormHandlers)
       // As often, for the same reason: a receiver that is waiting notices a minute.
       if (options.webhooks) every(options.webhooksMs ?? 15_000, runWebhooks)
       // A commit nudges the dispatcher at once; this picks up what another node,

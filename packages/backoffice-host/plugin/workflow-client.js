@@ -52,6 +52,13 @@ export const sendWorkflowFolder = (method, body) =>
   call('workflows/tree-folders', { method, body: JSON.stringify(body) })
 export const moveWorkflow = (alias, folder) =>
   call('workflows/tree-move', { method: 'POST', body: JSON.stringify({ alias, folder }) })
+/** The file a workflow is kept in, and its Source tab's save (story 503). */
+export const workflowSource = (alias) => call(`workflows/${encodeURIComponent(alias)}/source`)
+export const saveWorkflowSource = (alias, content) =>
+  call(`workflows/${encodeURIComponent(alias)}/source`, {
+    method: 'PUT',
+    body: JSON.stringify({ content }),
+  })
 export const deleteWorkflow = (alias) =>
   call(`workflows/${encodeURIComponent(alias)}`, { method: 'DELETE' })
 export const previewDelete = (alias) =>

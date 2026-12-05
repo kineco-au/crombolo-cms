@@ -15,7 +15,7 @@ export const declaredTypes = (config: CromboloConfig) =>
 export const formsNamingEmailTemplate = (config: CromboloConfig, alias: string) =>
   existsSync(config.schemaDir)
     ? (loadTypes(config).set.forms ?? []).filter((form) =>
-        form.workflows.some(
+        form.handlers.some(
           (workflow) => workflow.type === 'sendEmail' && workflow.settings.template === alias,
         ),
       )

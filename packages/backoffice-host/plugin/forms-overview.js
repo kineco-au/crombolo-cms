@@ -31,8 +31,25 @@ import {
   previewChoices,
   readForm,
   saveForm,
+  saveFormSource,
   setSecretHeader,
 } from './forms-client.js'
+import { sourceLanguage } from './type-tabs.js'
+import './type-file-editor.js'
+import {
+  addHandler,
+  addSiteHandler,
+  describeProblemPath,
+  handlerSettings,
+  removeHandler,
+  secretHeaderNames,
+  setHandlerName,
+  setHandlerSetting,
+  setHandlerTrigger,
+  setHandlerType,
+  setSecretHeaderName,
+  switchValue,
+} from './forms-handlers.js'
 import {
   addGroup,
   addPage,
@@ -51,19 +68,6 @@ import {
   setPageCaption,
   withLayout,
 } from './forms-layout.js'
-import {
-  addWorkflow,
-  describeProblemPath,
-  removeWorkflow,
-  secretHeaderNames,
-  setSecretHeaderName,
-  setWorkflowName,
-  setWorkflowSetting,
-  setWorkflowTrigger,
-  setWorkflowType,
-  switchValue,
-  workflowSettings,
-} from './forms-workflows.js'
 import './callout.js'
 
 /** The form's own texts that can name a dictionary item. */
@@ -103,11 +107,15 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
     _choices: { state: true },
     _words: { state: true },
     _types: { state: true },
-    _workflowTypes: { state: true },
+    _handlerTypes: { state: true },
+    _siteHandlers: { state: true },
     _designs: { state: true },
     _secrets: { state: true },
     _because: { state: true },
     _tab: { state: true },
+    _source: { state: true },
+    _code: { state: true },
+    _sourceProblem: { state: true },
   }
 
   #notifications
@@ -138,9 +146,9 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
     this._choices = new Map()
     /** Field types by name, as the server has them: built in and from bundles. */
     this._types = new Map()
-    /** Workflow types by name, likewise. */
-    this._workflowTypes = new Map()
-    /** The site's e-mail templates, for a Send email workflow's design. */
+    /** Handler types by name, likewise. */
+    this._handlerTypes = new Map()
+    /** The site's e-mail templates, for a Send email handler's design. */
     this._designs = []
   }
 
@@ -176,7 +184,8 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
       this._forms = tree.items ?? []
       this._because = tree.readOnlyBecause
       this._types = new Map(types.fields.map((info) => [info.type, info]))
-      this._workflowTypes = new Map(types.workflows.map((info) => [info.type, info]))
+      this._handlerTypes = new Map(types.handlers.map((info) => [info.type, info]))
+      this._siteHandlers = types.siteHandlers ?? []
       this._designs = designs
     } catch (error) {
       this._forms = []
@@ -190,6 +199,11 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
     this._tab = 'design'
     const detail = await readForm(key)
     this._editing = withLayout(detail.definition)
+    this._source = detail.source
+      ? { source: detail.source, editable: detail.sourceEditable }
+      : undefined
+    this._code = detail.source?.content
+    this._sourceProblem = undefined
     this._secrets = detail.secrets ?? []
     this._choices = new Map()
     for (const field of this.#fields) if (field.source) this.#preview(field)
@@ -416,7 +430,7 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
       requiresApproval: false,
       honeypot: true,
       pages: [{ groups: [{ columns: 1, fields: [] }] }],
-      workflows: [],
+      handlers: [],
     }
     this.#freshForm = this._editing.key
     this.#ownFormAlias = false
@@ -686,76 +700,95 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
         </uui-table>`
   }
 
-  /** What happens after someone sends the form: each workflow with its settings. */
-  #workflows() {
+  /** What happens after someone sends the form: each handler with its settings. */
+  #handlers() {
     const form = this._editing
-    const workflows = form.workflows ?? []
-    const types = [...this._workflowTypes.values()]
-    return html`<uui-box headline="Workflows" class="workflows">
+    const handlers = form.handlers ?? []
+    const types = [...this._handlerTypes.values()]
+    return html`<uui-box headline="Handlers" class="handlers">
       <p class="offered">What happens after someone sends this form.</p>
       ${
-        workflows.length === 0
+        handlers.length === 0
           ? html`<p>Nothing happens yet${form.storeEntries === false ? '' : ' beyond keeping the entry'}.</p>`
           : nothing
       }
       ${repeat(
-        workflows,
-        (workflow, index) => workflow.key ?? index,
+        handlers,
+        (handler, index) => handler.key ?? index,
         (
-          workflow,
+          handler,
           index,
-        ) => html`<section class="workflow" aria-label=${workflow.name || `Workflow ${index + 1}`}>
+        ) => html`<section class="handler" aria-label=${handler.name || `Handler ${index + 1}`}>
           <div class="bar">
             <uui-input
-              label="Workflow name"
+              label="Handler name"
               placeholder="Name"
-              .value=${workflow.name ?? ''}
-              @change=${(event) => this.#apply(setWorkflowName, index, event.target.value)}
+              .value=${handler.name ?? ''}
+              @change=${(event) => this.#apply(setHandlerName, index, event.target.value)}
             ></uui-input>
-            <select
-              aria-label="What it does"
-              @change=${(event) => this.#apply(setWorkflowType, index, event.target.value)}
-            >
-              ${types.map(
-                (info) =>
-                  html`<option value=${info.type} ?selected=${info.type === workflow.type}>${info.label}</option>`,
-              )}
-            </select>
+            ${
+              handler.run
+                ? html`<span class="site-handler">${handler.run.split('#')[1]}</span>`
+                : html`<select
+                    aria-label="What it does"
+                    @change=${(event) => this.#apply(setHandlerType, index, event.target.value)}
+                  >
+                    ${types.map(
+                      (info) =>
+                        html`<option value=${info.type} ?selected=${info.type === handler.type}>${info.label}</option>`,
+                    )}
+                  </select>`
+            }
             <select
               aria-label="When it runs"
-              @change=${(event) => this.#apply(setWorkflowTrigger, index, event.target.value)}
+              @change=${(event) => this.#apply(setHandlerTrigger, index, event.target.value)}
             >
-              <option value="submit" ?selected=${workflow.on !== 'approve'}>When the form is sent</option>
-              <option value="approve" ?selected=${workflow.on === 'approve'}>When an entry is approved</option>
+              <option value="submit" ?selected=${handler.on !== 'approve'}>When the form is sent</option>
+              <option value="approve" ?selected=${handler.on === 'approve'}>When an entry is approved</option>
             </select>
-            <uui-button compact look="secondary" color="danger" label="Remove workflow"
+            <uui-button compact look="secondary" color="danger" label="Remove handler"
               @click=${async () => {
-                const headline = `Remove the workflow "${workflow.name || 'untitled'}"?`
+                const headline = `Remove the handler "${handler.name || 'untitled'}"?`
                 if (!(await ask(this, { headline, confirmLabel: 'Remove' }))) return
-                this.#apply(removeWorkflow, index)
+                this.#apply(removeHandler, index)
               }}></uui-button>
           </div>
-          ${this.#workflowSettings(workflow, index)}
+          ${handler.run ? nothing : this.#handlerSettings(handler, index)}
         </section>`,
       )}
       <uui-button
         look="secondary"
-        label="Add a workflow"
+        label="Add a handler"
         @click=${() => {
-          const first = this._workflowTypes.get('sendEmail') ?? types[0]
-          if (first) this.#apply(addWorkflow, first.type, first.label)
+          const first = this._handlerTypes.get('sendEmail') ?? types[0]
+          if (first) this.#apply(addHandler, first.type, first.label)
         }}
       ></uui-button>
+      ${
+        this._source?.source.language === 'typescript' && this._siteHandlers?.length > 0
+          ? html`<select
+              aria-label="Add one of the site's handlers"
+              @change=${(event) => {
+                const chosen = this._siteHandlers.find((h) => h.run === event.target.value)
+                if (chosen) this.#apply(addSiteHandler, chosen.run, chosen.name)
+                event.target.value = ''
+              }}
+            >
+              <option value="">Add one of the site's handlers…</option>
+              ${this._siteHandlers.map((h) => html`<option value=${h.run}>${h.name}</option>`)}
+            </select>`
+          : nothing
+      }
     </uui-box>`
   }
 
-  #workflowSettings(workflow, index) {
-    const settings = workflowSettings(workflow.type, this._workflowTypes.get(workflow.type))
+  #handlerSettings(handler, index) {
+    const settings = handlerSettings(handler.type, this._handlerTypes.get(handler.type))
     if (settings.length === 0) return nothing
-    const write = (key, value) => this.#apply(setWorkflowSetting, index, key, value)
-    return html`<div class="workflow-settings">
+    const write = (key, value) => this.#apply(setHandlerSetting, index, key, value)
+    return html`<div class="handler-settings">
       ${settings.map((setting) => {
-        const value = workflow.settings?.[setting.key]
+        const value = handler.settings?.[setting.key]
         const label = `${setting.label}${setting.required ? ' *' : ''}`
         const hint = setting.description
           ? html`<small class="offered">${setting.description}</small>`
@@ -815,19 +848,19 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
           ${hint}
         </label>`
       })}
-      ${workflow.type === 'sendToUrl' ? this.#secretHeaders(workflow, index) : nothing}
+      ${handler.type === 'sendToUrl' ? this.#secretHeaders(handler, index) : nothing}
     </div>`
   }
 
   /** Headers kept sealed on the site and sent only to the address they were set for (story 304). */
-  #secretHeaders(workflow, index) {
-    const names = secretHeaderNames(workflow)
+  #secretHeaders(handler, index) {
+    const names = secretHeaderNames(handler)
     return html`<div class="secret-headers">
       <span>Secret headers</span>
       <small class="offered">For a key or token the address needs. Kept on this site, never shown again, and sent only to the address above: change the address and set them again.</small>
       ${names.map((name) => {
         const saved = (this._secrets ?? []).find(
-          (secret) => secret.workflow === workflow.key && secret.header === name,
+          (secret) => secret.handler === handler.key && secret.header === name,
         )
         return html`<div class="secret-header">
           <code>${name}</code>
@@ -838,14 +871,14 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
                   type="password"
                   label=${`A value for ${name}`}
                   placeholder=${saved.set ? 'Replace it' : 'Its value'}
-                  @change=${(event) => this.#setSecret(workflow, name, event.target.value)}
+                  @change=${(event) => this.#setSecret(handler, name, event.target.value)}
                 ></uui-input>`
               : nothing
           }
           ${
             saved?.set
               ? html`<uui-button compact look="secondary" label="Clear"
-                  @click=${() => this.#setSecret(workflow, name, undefined)}></uui-button>`
+                  @click=${() => this.#setSecret(handler, name, undefined)}></uui-button>`
               : nothing
           }
           <uui-button compact look="secondary" color="danger" label=${`Stop sending ${name}`}
@@ -865,10 +898,10 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
     </div>`
   }
 
-  async #setSecret(workflow, header, value) {
+  async #setSecret(handler, header, value) {
     if (value === '') return
     try {
-      const result = await setSecretHeader(this._editing.key, workflow.key, header, value)
+      const result = await setSecretHeader(this._editing.key, handler.key, header, value)
       if (!result.ok) {
         this._notice = result.body.message ?? 'That header could not be set.'
         return
@@ -911,6 +944,31 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
     }
   }
 
+  async #saveSource() {
+    this._busy = true
+    this._sourceProblem = undefined
+    try {
+      const result = await saveFormSource(this._editing.key, this._code)
+      if (!result.ok) {
+        this._sourceProblem = {
+          at: 'source',
+          message: result.body?.message ?? 'Not saved.',
+          line: result.body?.line,
+        }
+        return
+      }
+      this.#notifications?.peek('positive', { data: { message: 'Form saved' } })
+      this.#changed()
+      await this.#load()
+      await this.#edit(this._editing.key)
+      this._tab = 'source'
+    } catch (error) {
+      this._sourceProblem = { at: 'source', message: error.message }
+    } finally {
+      this._busy = false
+    }
+  }
+
   async #remove(form) {
     const sure = await ask(this, {
       headline: `Delete the form "${form.name}"?`,
@@ -944,7 +1002,7 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
   }
 
   #list() {
-    // The create button above the list, as the workflows list has it.
+    // The create button above the list, as the handlers list has it.
     return html`
       ${this._because ? nothing : html`<uui-button class="create" color="default" look="outline" label="Create" @click=${() => this.#new()}></uui-button>`}
       <uui-box headline="Forms">
@@ -1051,13 +1109,13 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
           <uui-button look="secondary" label="Add a page" @click=${() => this.#apply(addPage)}></uui-button>
         </div>
       </uui-box>
-      ${this.#workflows()}
+      ${this.#handlers()}
       ${
         this._problems.length > 0
           ? html`<crombolo-callout class="problems" headline="Not saved">
               <ul>
                 ${this._problems.map((problem) => {
-                  const where = describeProblemPath(form, problem.path, this._workflowTypes)
+                  const where = describeProblemPath(form, problem.path, this._handlerTypes)
                   return html`<li>${
                     !where
                       ? nothing
@@ -1118,6 +1176,7 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
           ? html`<uui-tab-group slot="navigation">
               ${tab('design', 'Design', 'icon-edit')}
               ${tab('entries', 'Entries', 'icon-inbox')}
+              ${this._source ? tab('source', 'Source', 'icon-code') : nothing}
             </uui-tab-group>`
           : nothing
       }
@@ -1125,7 +1184,17 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
       ${
         this._tab === 'entries'
           ? html`<crombolo-forms-entries .form=${form.key}></crombolo-forms-entries>`
-          : this.#design(form, text)
+          : this._tab === 'source'
+            ? html`<crombolo-type-file-editor
+                label="Source"
+                .language=${sourceLanguage(this._source.source)}
+                .code=${this._code}
+                ?readonly=${!this._source.editable}
+                .problem=${this._sourceProblem}
+                @crombolo-edit=${(event) => {
+                  this._code = event.detail
+                }}></crombolo-type-file-editor>`
+            : this.#design(form, text)
       }
       ${
         this._problems.length > 0
@@ -1134,12 +1203,14 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
       }
       ${actionButtons(
         { kind: 'secondary', label: 'Back to the list', onClick: leave },
-        !this._because && {
-          kind: 'primary',
-          label: 'Save',
-          disabled: this._busy,
-          onClick: () => this.#save(),
-        },
+        !this._because &&
+          this._tab !== 'entries' &&
+          (this._tab !== 'source' || this._source?.editable) && {
+            kind: 'primary',
+            label: 'Save',
+            disabled: this._busy,
+            onClick: () => (this._tab === 'source' ? this.#saveSource() : this.#save()),
+          },
       )}
     </umb-body-layout>`
   }
@@ -1204,16 +1275,16 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
       color: var(--uui-color-text-alt, #555);
       font-size: 0.9em;
     }
-    .workflows {
+    .handlers {
       margin-top: var(--uui-size-layout-1, 24px);
     }
-    .workflow {
+    .handler {
       border: 1px solid var(--uui-color-border, #ddd);
       border-radius: var(--uui-border-radius, 3px);
       padding: var(--uui-size-space-4, 12px);
       margin: var(--uui-size-space-4, 12px) 0;
     }
-    .workflow-settings {
+    .handler-settings {
       display: grid;
       gap: var(--uui-size-space-3, 9px);
       max-width: 60ch;
@@ -1228,8 +1299,8 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
       align-items: center;
       gap: var(--uui-size-space-3, 9px);
     }
-    .workflow-settings label,
-    .workflow-settings .switch {
+    .handler-settings label,
+    .handler-settings .switch {
       display: grid;
       gap: 2px;
     }

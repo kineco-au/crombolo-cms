@@ -150,7 +150,7 @@ describe('docs/writing-components.md', () => {
       requiresApproval: false,
       honeypot: true,
       pages: [],
-      workflows: [],
+      handlers: [],
     }
     const field = (alias: string, caption: string, values: string[], leftOut = false) => ({
       alias,

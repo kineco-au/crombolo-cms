@@ -83,7 +83,7 @@ Taken as recommended:
 
 ### The workflow
 
-- `form-workflows.ts`: `sendEmail` with a `template` renders it and sends the
+- `form-handlers.ts`: `sendEmail` with a `template` renders it and sends the
   HTML with a text part from `htmlToText`. A render failure or a missing
   template fails the item with a readable reason, to be retried.
   `include-sensitive` decides, for every path, whether sensitive values are in.
@@ -145,12 +145,12 @@ See [`forms.md`](../../forms.md), "An e-mail template", and
   `usePage()`/`search()` say "an e-mail template has no page; read what it needs
   from its props".
 - **The workflow:** `sendEmail` with a `template` renders it through the narrow
-  `renderEmail` capability on `WorkflowDeps` (wired in `server.ts` to the
+  `renderEmail` capability on `HandlerDeps` (wired in `server.ts` to the
   renderer, with `site` from the SEO site name or `siteName`, and
   `applicationUrl`), and sends the HTML with `htmlToText` as the text part.
   `emailTemplateProps` builds the props; `leftOutFields` decides, for every path,
   which sensitive fields are emptied. A missing or throwing template is retried
-  on the existing backoff and failed after `MAX_WORKFLOW_ATTEMPTS`. The subject
+  on the existing backoff and failed after `MAX_HANDLER_ATTEMPTS`. The subject
   is trimmed after substitution, so an emptied `{alias}` at the end leaves no
   trailing space.
 - **Text part:** `htmlToText` in `packages/server/src/email-text.ts`, decoding

@@ -522,12 +522,14 @@ export interface CoreTables {
     sort_order: number
     value: string | null
   }
-  form_workflow_run: {
+  form_handler_run: {
     attempts: number
     create_date: Timestamp
     entry_id: string | null
     form_alias: string
     form_key: string
+    handler_name: string
+    handler_type: string
     id: string
     last_error: string | null
     payload: string
@@ -535,17 +537,15 @@ export interface CoreTables {
     run_on: string
     state: string
     update_date: Timestamp
-    workflow_name: string
-    workflow_type: string
   }
-  form_workflow_secret: {
+  form_handler_secret: {
     form_key: string
+    handler_key: string
     header: string
     sealed: string
     set_at: Timestamp
     set_by: string | null
     url: string
-    workflow_key: string
   }
   job: {
     attempts: number

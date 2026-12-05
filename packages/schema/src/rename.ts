@@ -178,7 +178,7 @@ export function renameType(
     }),
     forms: next.forms?.map((f) => {
       let named = false
-      const workflows = f.workflows.map((w) => {
+      const workflows = f.handlers.map((w) => {
         if (w.type !== 'saveAsContent' || w.settings['content-type'] !== from) return w
         named = true
         references.push({ in: `form "${f.alias}"`, how: 'save as content' })
@@ -243,7 +243,7 @@ export function renameProperty(
     // A save-as-content workflow maps form fields to the type's properties.
     forms: next.forms?.map((f) => {
       let named = false
-      const workflows = f.workflows.map((w) => {
+      const workflows = f.handlers.map((w) => {
         if (w.type !== 'saveAsContent' || w.settings['content-type'] !== typeAlias) return w
         const map = w.settings.map as Record<string, string> | undefined
         if (!map || !Object.values(map).includes(from)) return w

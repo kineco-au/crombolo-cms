@@ -15,7 +15,7 @@ the server's own network.
 address, checked at the address actually connected to), the `env:` rule for headers,
 and a short delivery log. Other requests a user can point somewhere have none of
 this:
-- **A form's send-to-URL workflow** (`sendToUrl`, `form-workflows.ts:439`). Anyone
+- **A form's send-to-URL workflow** (`sendToUrl`, `form-handlers.ts:439`). Anyone
   who manages forms (Editors, by default) sets its URL and headers; any visitor
   sets it off by submitting. It takes any scheme, POST or PUT, and follows redirects.
 - **An identity provider's test** (`identity-provider-overrides.ts:274`). It GETs
@@ -89,8 +89,8 @@ this:
    - `core.ts` passes the one value to webhooks, bundle event `fetch`, the forms workflow
      deps and the identity provider test.
    - `checkedAddress`'s refusal names `CROMBOLO_ALLOW_PRIVATE_ADDRESSES`.
-2. **The forms workflow** (`form-workflows.ts`, `validate-forms.ts`, the forms save path):
-   - `sendToUrl` goes through `pinnedFetch` with `WorkflowDeps.outbound`
+2. **The forms workflow** (`form-handlers.ts`, `validate-forms.ts`, the forms save path):
+   - `sendToUrl` goes through `pinnedFetch` with `HandlerDeps.outbound`
      (`{ allowPrivateAddresses, lookup?, fetch? }`), so redirects are not followed and a
      3xx is the receiver's answer, failed and not retried.
    - `OutboundRefused` fails the entry's workflow with `retry: false` and its words.
@@ -101,7 +101,7 @@ this:
      webhook's save does; one that does not resolve yet is accepted and checked at send.
    - What the log keeps of a failed answer follows webhooks: the status, and up to 300
      characters of a text body; nothing of a binary one.
-3. **Secret headers** (new `form-workflow-secrets.ts`, a migration, the forms API and
+3. **Secret headers** (new `form-handler-secrets.ts`, a migration, the forms API and
    designer):
    - In the form's file a secret header is `headers = { Authorization = { secret = true } }`;
      `validate-forms.ts` takes a string or `{ secret: true }`, and nothing else.
@@ -166,14 +166,14 @@ this:
   `settings.ts`, `docs/configuration.md` regenerated). `webhooks` keeps only
   `headerVariables`; a config with `webhooks.allowPrivateAddresses` throws naming the new
   setting. `checkedAddress`'s refusal names it.
-- **The forms workflow** (`form-workflows.ts`): `sendToUrl` goes through `pinnedFetch` with
-  `WorkflowDeps.outbound` and `secretKey`; `OutboundRefused` and a 3xx fail unretried; the
+- **The forms workflow** (`form-handlers.ts`): `sendToUrl` goes through `pinnedFetch` with
+  `HandlerDeps.outbound` and `secretKey`; `OutboundRefused` and a 3xx fail unretried; the
   log keeps up to 300 characters of a text, JSON or XML answer and nothing else.
   `refusedSendAddresses` checks a form's addresses on save in the back office (a host that
   does not resolve passes). `validate-forms.ts` takes only an absolute http(s) URL and a
   header as text or `{ secret = true }`.
 - **Secret headers:** migration 073 `AddFormWorkflowSecrets` (`form_workflow_secret`,
-  release 0.62.0), `FormWorkflowSecretRepository` in `@crombolo/data`; the forms API's
+  release 0.62.0), `FormHandlerSecretRepository` in `@crombolo/data`; the forms API's
   `PUT`/`DELETE …/forms/<key>/workflows/<workflow>/secrets/<header>` (Manage forms; works
   on a site whose schema is read-only), and `secrets: [{ workflow, header, set }]` on a
   form's `GET`. Saving a form forgets the secrets of workflows it no longer has; deleting

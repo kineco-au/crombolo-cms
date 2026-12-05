@@ -52,6 +52,7 @@ import { extensionActivityMigration } from './extension-activity.ts'
 import { extensionItemsMigration } from './extension-items.ts'
 import { extensionSettingsMigration } from './extension-settings.ts'
 import { fileTypeWordingMigration } from './file-type-wording.ts'
+import { formHandlerNamesMigration } from './form-handler-names.ts'
 import { formLibraryMigration } from './form-library.ts'
 import { formPermissionPrefixMigration } from './form-permission-prefix.ts'
 import { formPermissionsMigration } from './form-permissions.ts'
@@ -247,4 +248,5 @@ export const cromboloPlan = new MigrationPlan([
   pushDecisionCommentsMigration,
   publishVersionNamesMigration,
   siteFilesMigration,
+  formHandlerNamesMigration,
 ])

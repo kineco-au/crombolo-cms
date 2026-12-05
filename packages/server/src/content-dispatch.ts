@@ -7,7 +7,7 @@
  */
 import { ContentEventRepository, type Db } from '@crombolo/data'
 import type { ContentNotifier, NotificationFacts } from './content-notifications.ts'
-import { retryAfter, type WorkflowRunReport } from './form-workflows.ts'
+import { type RunReport, retryAfter } from './form-handlers.ts'
 import { logger } from './logging.ts'
 import type { WebhookFacts, WebhookService } from './webhooks.ts'
 
@@ -23,7 +23,7 @@ export interface ContentDispatcherOptions {
 }
 
 export interface ContentDispatcher {
-  runDue(now?: Date, limit?: number): Promise<WorkflowRunReport>
+  runDue(now?: Date, limit?: number): Promise<RunReport>
   /** Dispatches soon, once, however many changes ask: a commit just left work. */
   nudge(): void
   /** Resolves when a nudged run has finished: for tests and an orderly shutdown. */
@@ -35,8 +35,8 @@ export function createContentDispatcher(options: ContentDispatcherOptions): Cont
   let running: Promise<unknown> | undefined
   let again = false
 
-  const runDue = async (at = new Date(), limit = 50): Promise<WorkflowRunReport> => {
-    const report: WorkflowRunReport = { claimed: 0, done: 0, retrying: 0, failed: 0 }
+  const runDue = async (at = new Date(), limit = 50): Promise<RunReport> => {
+    const report: RunReport = { claimed: 0, done: 0, retrying: 0, failed: 0 }
     await events.releaseStale(new Date(at.getTime() - EVENT_STALE_AFTER_MS))
     for (const id of await events.due(at, limit)) {
       const event = await events.claim(id)

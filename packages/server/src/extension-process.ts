@@ -937,16 +937,16 @@ export function isolatedBundle(process: ExtensionProcess): ServerBundle {
           ) as unknown as ServerBundle['screens'],
         }
       : {}),
-    ...(d.workflows.length > 0
+    ...(d.handlers.length > 0
       ? {
           forms: {
-            workflows: d.workflows.map((workflow) => ({
-              type: workflow.type,
-              label: workflow.label,
-              settings: workflow.settings as never,
+            handlers: d.handlers.map((handler) => ({
+              type: handler.type,
+              label: handler.label,
+              settings: handler.settings as never,
               run: async (context: unknown) =>
                 (
-                  await process.call('workflow', { name: workflow.type }, context, {
+                  await process.call('handler', { name: handler.type }, context, {
                     timeoutMs: null,
                   })
                 ).value as never,

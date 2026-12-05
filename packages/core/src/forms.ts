@@ -5,7 +5,7 @@
  * renderer need it, and `render` depends on `core` alone. What a form *is* is
  * domain knowledge; how it is written to a file is not.
  *
- * The built-in field and workflow types are fixed here. A server bundle adds
+ * The built-in field and handler types are fixed here. A server bundle adds
  * its own through `FormTypes`, which is passed to whatever parses, validates or
  * renders a form rather than held globally (`docs/forms.md`, "Types from a
  * bundle").
@@ -479,19 +479,22 @@ export interface SchemaFormPage {
   condition?: FormCondition
 }
 
-/** A workflow type's name: a built-in one, or one a wired bundle provides. */
-export type FormWorkflowType = string
+/** A handler type's name: a built-in one, or one a wired bundle provides. */
+export type FormHandlerType = string
 
-export type BuiltInFormWorkflowType = 'sendEmail' | 'saveAsContent' | 'sendToUrl'
+export type BuiltInFormHandlerType = 'sendEmail' | 'saveAsContent' | 'sendToUrl'
 
-export const FORM_WORKFLOW_TYPES: readonly BuiltInFormWorkflowType[] = [
+/** The type of a handler the site writes in `handlers/` (story 503); no bundle may take it. */
+export const SITE_HANDLER_TYPE = 'site'
+
+export const FORM_HANDLER_TYPES: readonly BuiltInFormHandlerType[] = [
   'sendEmail',
   'saveAsContent',
   'sendToUrl',
 ]
 
-export interface FormWorkflowTypeInfo {
-  type: FormWorkflowType
+export interface FormHandlerTypeInfo {
+  type: FormHandlerType
   label: string
   /** A bundle type's settings; the built-in three are checked by the validator's own table. */
   declared: readonly FormSettingDeclaration[]
@@ -500,13 +503,13 @@ export interface FormWorkflowTypeInfo {
   validate?(settings: Readonly<Record<string, unknown>>): string | undefined
 }
 
-/** The field and workflow types a site can use: the built-ins and its wired bundles'. */
+/** The field and handler types a site can use: the built-ins and its wired bundles'. */
 export interface FormTypes {
   fields: ReadonlyMap<string, FormFieldTypeInfo>
-  workflows: ReadonlyMap<string, FormWorkflowTypeInfo>
+  handlers: ReadonlyMap<string, FormHandlerTypeInfo>
 }
 
-const BUILT_IN_WORKFLOW_LABELS: Record<BuiltInFormWorkflowType, string> = {
+const BUILT_IN_HANDLER_LABELS: Record<BuiltInFormHandlerType, string> = {
   sendEmail: 'Send an e-mail',
   saveAsContent: 'Save as content',
   sendToUrl: 'Send to a URL',
@@ -514,10 +517,10 @@ const BUILT_IN_WORKFLOW_LABELS: Record<BuiltInFormWorkflowType, string> = {
 
 export const BUILT_IN_FORM_TYPES: FormTypes = {
   fields: new Map(FORM_FIELD_TYPES.map((info) => [info.type, info])),
-  workflows: new Map(
-    FORM_WORKFLOW_TYPES.map((type) => [
+  handlers: new Map(
+    FORM_HANDLER_TYPES.map((type) => [
       type,
-      { type, label: BUILT_IN_WORKFLOW_LABELS[type], declared: [] },
+      { type, label: BUILT_IN_HANDLER_LABELS[type], declared: [] },
     ]),
   ),
 }
@@ -526,8 +529,8 @@ export function isBuiltInFieldType(type: string): type is BuiltInFormFieldType {
   return FORM_FIELD_TYPE_NAMES.includes(type)
 }
 
-export function isBuiltInWorkflowType(type: string): type is BuiltInFormWorkflowType {
-  return (FORM_WORKFLOW_TYPES as readonly string[]).includes(type)
+export function isBuiltInHandlerType(type: string): type is BuiltInFormHandlerType {
+  return (FORM_HANDLER_TYPES as readonly string[]).includes(type)
 }
 
 export function formFieldType(
@@ -548,14 +551,14 @@ export function formTypesWith(
   bundle: string,
   added: {
     fields?: readonly Omit<FormFieldTypeInfo, 'bundle' | 'settings'>[]
-    workflows?: readonly Omit<FormWorkflowTypeInfo, 'bundle'>[]
+    handlers?: readonly Omit<FormHandlerTypeInfo, 'bundle'>[]
   },
 ): { types: FormTypes; problems: string[] } {
   const problems: string[] = []
   const fields = new Map(base.fields)
-  const workflows = new Map(base.workflows)
+  const handlers = new Map(base.handlers)
   const check = (
-    kind: 'field' | 'workflow',
+    kind: 'field' | 'handler',
     type: string,
     taken: ReadonlyMap<string, { bundle?: string }>,
     declared: readonly FormSettingDeclaration[],
@@ -564,6 +567,12 @@ export function formTypesWith(
     if (!TYPE_NAME.test(type)) {
       problems.push(
         `The bundle "${bundle}" names a ${kind} type "${type}", which is not a camelCase name of 2–32 letters and digits.`,
+      )
+      return false
+    }
+    if (kind === 'handler' && type === SITE_HANDLER_TYPE) {
+      problems.push(
+        `The bundle "${bundle}" adds the handler type "${type}", which is the site's own handlers' (story 503).`,
       )
       return false
     }
@@ -586,10 +595,10 @@ export function formTypesWith(
   for (const field of added.fields ?? [])
     if (check('field', field.type, fields, field.declared))
       fields.set(field.type, { ...field, settings: [], bundle })
-  for (const workflow of added.workflows ?? [])
-    if (check('workflow', workflow.type, workflows, workflow.declared))
-      workflows.set(workflow.type, { ...workflow, bundle })
-  return { types: { fields, workflows }, problems }
+  for (const handler of added.handlers ?? [])
+    if (check('handler', handler.type, handlers, handler.declared))
+      handlers.set(handler.type, { ...handler, bundle })
+  return { types: { fields, handlers }, problems }
 }
 
 /**
@@ -638,16 +647,18 @@ const KIND_WORDS: Record<FormSettingKind, string> = {
   list: 'a list of text',
 }
 
-/** The state transition a workflow runs on. */
-export type FormWorkflowTrigger = 'submit' | 'approve'
+/** The state transition a handler runs on. */
+export type FormHandlerTrigger = 'submit' | 'approve'
 
-export interface SchemaFormWorkflow {
+export interface SchemaFormHandler {
   key?: string
-  type: FormWorkflowType
+  type: FormHandlerType
   name: string
-  on: FormWorkflowTrigger
+  on: FormHandlerTrigger
   /** Per-type, so it is checked by the validator rather than by the shape. */
   settings: Record<string, unknown>
+  /** A site handler's code: its file under `handlers/` and its export, `crm.ts#tellCrm`. */
+  run?: string
 }
 
 export interface SchemaForm {
@@ -655,7 +666,7 @@ export interface SchemaForm {
   alias: string
   name: string
   notes?: string
-  /** Whether a submission is kept. Off makes the form fire workflows and store nothing. */
+  /** Whether a submission is kept. Off makes the form fire handlers and store nothing. */
   storeEntries: boolean
   /** Entries wait as `submitted` until someone approves them. */
   requiresApproval: boolean
@@ -681,7 +692,9 @@ export interface SchemaForm {
   maxEntries?: number
   since?: string
   pages: SchemaFormPage[]
-  workflows: SchemaFormWorkflow[]
+  handlers: SchemaFormHandler[]
+  /** The site's check across the answers, as a handler's code is named (story 503). */
+  validator?: string
   /**
    * Set when the form is shown through a Library form (story 239): which one,
    * and the editor's words that have no TOML counterpart. Never in a file.
@@ -695,7 +708,7 @@ export interface LibraryFormWords {
   heading?: string
   /** Rich text, as HTML. */
   introduction?: string
-  /** Replaces the `to` of the form's send-e-mail workflows. */
+  /** Replaces the `to` of the form's send-e-mail handlers. */
   recipients?: string[]
 }
 

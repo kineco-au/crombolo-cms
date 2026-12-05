@@ -52,7 +52,7 @@ const formOf = (fields: SchemaFormField[]): SchemaForm => ({
   requiresApproval: false,
   honeypot: true,
   pages: [{ groups: [{ columns: 1, fields }] }],
-  workflows: [],
+  handlers: [],
 })
 
 const DEFINITION = `[form]

@@ -1,7 +1,7 @@
 /**
  * The content notification outbox (story 045): who is to hear of which change
  * to which page, and whether they have. A row is claimed by one node, the same
- * way a form workflow run is: the `state = 'pending'` in the UPDATE is the
+ * way a form handler run is: the `state = 'pending'` in the UPDATE is the
  * whole mechanism.
  */
 import type { Db } from '../database.ts'

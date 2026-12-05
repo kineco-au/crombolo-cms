@@ -65,11 +65,11 @@ caption = "About you"
     caption = "CV"
     accept = [".pdf", ".txt"]
 
-[[workflow]]
+[[handler]]
 type = "crmHandoff"
 name = "To the CRM"
 
-[workflow.settings]
+[handler.settings]
 endpoint = "https://crm.internal.example/secret-hook"
 list = "newsletter"
 `

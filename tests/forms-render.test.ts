@@ -40,7 +40,7 @@ const form = (fields: SchemaFormField[], overrides: Partial<SchemaForm> = {}): S
   requiresApproval: false,
   honeypot: true,
   pages: [{ groups: [{ columns: 1, fields }] }],
-  workflows: [],
+  handlers: [],
   ...overrides,
 })
 

@@ -47,7 +47,7 @@ export type Actor =
   | { kind: 'operator'; name: string; skipApproval?: boolean; origin: ActorOrigin }
   /**
    * The site acting on what was already decided — a schedule, an approved
-   * request, a form's workflow: no permission checks and no approval gate.
+   * request, a form's handler: no permission checks and no approval gate.
    */
   | {
       kind: 'system'

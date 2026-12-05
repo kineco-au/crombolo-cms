@@ -578,7 +578,10 @@ class Parser {
     }
   }
 
-  /** `get key() { return [ … ] }`: the one function a definition holds, and it only returns a list. */
+  /**
+   * `get key() { return [ … ] }`: the one function a definition holds. It returns a list,
+   * or one name, as a form's validator is (story 503).
+   */
   private getter(get: Token, leading: Comment[]): ObjectEntry {
     const key = this.advance()
     const form = `a getter is written \`get ${key.text}() { return [ … ] }\``
@@ -587,8 +590,11 @@ class Parser {
       else this.fail(`expected \`${mark}\`, found ${this.shown()}: ${form}`)
     if (!this.is('return', 'name')) this.fail(`expected \`return\`, found ${this.shown()}: ${form}`)
     this.advance()
-    if (!this.is('[')) this.fail(`expected a list, found ${this.shown()}: ${form}`)
-    const value = this.array()
+    if (!this.is('[') && this.token.kind !== 'name')
+      this.fail(`expected a list, found ${this.shown()}: ${form}`)
+    const named = !this.is('[') ? this.shown() : ''
+    const value = this.is('[') ? this.array() : this.advanceName()
+    if (this.is('(')) this.fail(`expected a list, found ${named}(…): ${form}`)
     if (this.is(';')) this.advance()
     if (!this.is('}')) this.fail(`expected \`}\`, found ${this.shown()}: ${form}`)
     const end = this.advance().end
@@ -601,6 +607,12 @@ class Parser {
       start: get.start,
       end,
     }
+  }
+
+  /** One name, as a getter may return. */
+  private advanceName(): ValueNode {
+    const token = this.advance()
+    return { kind: 'name', name: token.text, start: token.start, end: token.end, leading: [] }
   }
 
   private array(): ArrayNode {

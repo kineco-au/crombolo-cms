@@ -1,5 +1,5 @@
 /**
- * The public contract for a form field type or workflow type a server bundle
+ * The public contract for a form field type or handler type a server bundle
  * adds (story 095, `docs/forms.md`, "Types from a bundle"). A bundle exports
  * definitions; `collectFormTypes` turns the wired bundles' into the registry
  * the parser, validator, renderer and runner are handed.
@@ -25,7 +25,7 @@ export interface FormFieldTypeDefinition {
   label: string
   /**
    * Which built-in kind it stores as, which decides coercion and the entry: a
-   * value is always a list of strings, so entries, exports and workflows read it
+   * value is always a list of strings, so entries, exports and handlers read it
    * as they read any other field. `none` collects nothing, as a heading does.
    */
   stores: 'string' | 'strings' | 'number' | 'boolean' | 'none'
@@ -42,8 +42,8 @@ export interface FormFieldTypeDefinition {
   render: FormFieldRenderer
 }
 
-/** What a bundle's workflow handler is given: the submission and narrow capabilities, no database. */
-export interface FormWorkflowRunContext {
+/** What a bundle's handler handler is given: the submission and narrow capabilities, no database. */
+export interface FormHandlerRunContext {
   form: { key: string; alias: string; name: string }
   /** Each stored field's values, by alias; with labels where a field's choices have them. */
   values: Readonly<Record<string, readonly string[]>>
@@ -70,29 +70,44 @@ export interface FormWorkflowRunContext {
  * and 60 minutes, five attempts in all), false gives up at once. A throw counts
  * as a failure worth retrying.
  */
-export type FormWorkflowRunResult =
+export type FormHandlerRunResult =
   | { ok: true; detail?: string }
   | { ok: false; error: string; retry: boolean }
 
-export interface FormWorkflowTypeDefinition {
+export interface FormHandlerTypeDefinition {
   type: string
   label: string
   settings?: readonly FormSettingDeclaration[]
   /** Across its settings, after the declarations pass: a message when they are wrong. */
   validate?(settings: Readonly<Record<string, unknown>>): string | undefined
-  run(context: FormWorkflowRunContext): FormWorkflowRunResult | Promise<FormWorkflowRunResult>
+  run(context: FormHandlerRunContext): FormHandlerRunResult | Promise<FormHandlerRunResult>
 }
 
 /** What a server bundle's `forms` adds. */
 export interface BundleForms {
   fields?: readonly FormFieldTypeDefinition[]
-  workflows?: readonly FormWorkflowTypeDefinition[]
+  handlers?: readonly FormHandlerTypeDefinition[]
+  /** @deprecated Use `handlers` (story 511). */
+  workflows?: readonly FormHandlerTypeDefinition[]
 }
+
+/** @deprecated Use `FormHandlerTypeDefinition` (story 511). */
+export type FormWorkflowTypeDefinition = FormHandlerTypeDefinition
+/** @deprecated Use `FormHandlerRunContext` (story 511). */
+export type FormWorkflowRunContext = FormHandlerRunContext
+/** @deprecated Use `FormHandlerRunResult` (story 511). */
+export type FormWorkflowRunResult = FormHandlerRunResult
+
+/** A bundle's handler types, under either name. */
+const handlersOf = (forms: BundleForms): readonly FormHandlerTypeDefinition[] => [
+  ...(forms.handlers ?? []),
+  ...(forms.workflows ?? []),
+]
 
 export interface CollectedFormTypes {
   types: FormTypes
   renderers: ReadonlyMap<string, FormFieldRenderer>
-  workflows: ReadonlyMap<string, FormWorkflowTypeDefinition>
+  handlers: ReadonlyMap<string, FormHandlerTypeDefinition>
   problems: string[]
 }
 
@@ -104,7 +119,7 @@ export function collectFormTypes(
 ): CollectedFormTypes {
   let types = BUILT_IN_FORM_TYPES
   const renderers = new Map<string, FormFieldRenderer>()
-  const workflows = new Map<string, FormWorkflowTypeDefinition>()
+  const handlers = new Map<string, FormHandlerTypeDefinition>()
   const problems: string[] = []
   for (const bundle of bundles) {
     const forms = bundle.forms
@@ -126,11 +141,11 @@ export function collectFormTypes(
         declared: field.settings ?? [],
         validate: field.validate,
       })),
-      workflows: (forms.workflows ?? []).map((workflow) => ({
-        type: workflow.type,
-        label: workflow.label,
-        declared: workflow.settings ?? [],
-        validate: workflow.validate,
+      handlers: handlersOf(forms).map((handler) => ({
+        type: handler.type,
+        label: handler.label,
+        declared: handler.settings ?? [],
+        validate: handler.validate,
       })),
     })
     problems.push(...added.problems)
@@ -138,11 +153,11 @@ export function collectFormTypes(
     for (const field of fields)
       if (types.fields.get(field.type)?.bundle === bundle.id)
         renderers.set(field.type, field.render)
-    for (const workflow of forms.workflows ?? [])
-      if (types.workflows.get(workflow.type)?.bundle === bundle.id)
-        workflows.set(workflow.type, workflow)
+    for (const handler of handlersOf(forms))
+      if (types.handlers.get(handler.type)?.bundle === bundle.id)
+        handlers.set(handler.type, handler)
   }
-  return { types, renderers, workflows, problems }
+  return { types, renderers, handlers, problems }
 }
 
 const collected = new WeakMap<readonly unknown[], CollectedFormTypes>()
@@ -177,7 +192,7 @@ export function describeFormTypes(types: FormTypes) {
       settings: info.declared,
       builtIn: info.bundle === undefined,
     })),
-    workflows: [...types.workflows.values()].map((info) => ({
+    handlers: [...types.handlers.values()].map((info) => ({
       type: info.type,
       label: info.label,
       settings: info.declared,

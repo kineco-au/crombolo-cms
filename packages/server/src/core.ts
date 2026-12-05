@@ -4,6 +4,8 @@
  * e-mail, the document operations, the outbox and the jobs. docs/operations.md,
  * "Running a cluster".
  */
+
+import { join } from 'node:path'
 import type { ServerEvent } from '@crombolo/api-management/domain'
 import {
   type BundlePackage,
@@ -95,9 +97,9 @@ import {
   startExtensions,
 } from './extension-discovery.ts'
 import type { ExtensionProcess } from './extension-process.ts'
+import { createHandlerRunner } from './form-handlers.ts'
 import { createFormRegistry, formSigningSecret, signFormToken } from './form-submit.ts'
 import { formTypesOf } from './form-types.ts'
-import { createWorkflowRunner } from './form-workflows.ts'
 import { switchOffUntrusted } from './grant-trust.ts'
 import {
   createBundleIdentityProviders,
@@ -1167,7 +1169,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     // The workflow queue drains here rather than in the request: a submission is
     // stored first, and an e-mail that cannot be sent yet must not cost it.
     webhooks,
-    formWorkflows: createWorkflowRunner({
+    formHandlers: createHandlerRunner({
       db,
       forms,
       email,
@@ -1177,7 +1179,8 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       onContentChanged: () => cache.invalidate(),
       resolveForm: (form) => cache.resolveForm(form),
       operations: operations.documents,
-      bundleWorkflows: formTypes.workflows,
+      bundleHandlers: formTypes.handlers,
+      handlersDir: join(config.siteDir, 'handlers'),
       outbound: { allowPrivateAddresses: config.allowPrivateAddresses },
       secretKey: config.secretKey,
       renderEmail: (alias, props) => renderer.renderEmail(alias, props),

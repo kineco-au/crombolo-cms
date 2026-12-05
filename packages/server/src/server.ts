@@ -9,7 +9,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { timingSafeEqual } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { basename, join, relative } from 'node:path'
 import {
   apiForm,
   corsPolicy,
@@ -107,8 +107,8 @@ import {
   ensureKeyValue,
   externalLoginProvider,
   FormEntryRepository,
-  FormWorkflowRepository,
-  FormWorkflowSecretRepository,
+  FormHandlerRepository,
+  FormHandlerSecretRepository,
   isWorkspaceMember,
   JobRepository,
   latestContentVersionId,
@@ -181,7 +181,7 @@ import {
   validatorFor,
   withLiveReload,
 } from '@crombolo/render'
-import { loadSchemaDirectory, type SyncReport } from '@crombolo/schema'
+import { loadSchemaDirectory, type SyncReport, validateForms } from '@crombolo/schema'
 import { choicesFor } from '@crombolo/transfer'
 import type { Server } from 'bun'
 import { createNodeLookup } from './access.ts'
@@ -227,6 +227,7 @@ import { answerContentQuery, contentQueryScope } from './content-query.ts'
 import { createCore } from './core.ts'
 import { closeTables, tablesReport } from './custom-tables.ts'
 import { folderAction, folderOf, folderResponse, foldersIn } from './definition-folders.ts'
+import { definitionSource, saveDefinitionSource } from './definition-source.ts'
 import { createDeliveryMediaPort } from './delivery-media.ts'
 import { createDeliveryMemberSecurity } from './delivery-members.ts'
 import { handleDictionaryWords } from './dictionary-words-api.ts'
@@ -259,6 +260,8 @@ import {
 } from './file-items.ts'
 import { deleteFormEntries, formEntriesCsv } from './form-entries-api.ts'
 import { coerceForm, deleteForm, saveForm } from './form-files.ts'
+import { isSecretHeader, refusedSendAddresses } from './form-handlers.ts'
+import { siteHandlersIn } from './form-site-code.ts'
 import {
   FORM_FLASH_COOKIE,
   readFlash,
@@ -268,7 +271,6 @@ import {
   writeFlash,
 } from './form-submit.ts'
 import { describeFormTypes, formTypesFor } from './form-types.ts'
-import { isSecretHeader, refusedSendAddresses } from './form-workflows.ts'
 import { formDetail, formSummary, formsByKey, parseEntryState, redactSensitive } from './forms.ts'
 import { mayGrant } from './grant-policy.ts'
 import { HOST_TOKEN_SECONDS, issueHostToken } from './host-token.ts'
@@ -4912,7 +4914,11 @@ export async function createServer(
         }
         // Hyphenated, so no form alias (letters and digits) can be mistaken for it.
         if (action === 'available-types' && request.method === 'GET')
-          return Response.json(describeFormTypes(formTypes.types))
+          return Response.json({
+            ...describeFormTypes(formTypes.types),
+            // The site's own handlers, which a form in TypeScript may name (story 503).
+            siteHandlers: siteHandlersIn(join(config.siteDir, 'handlers')),
+          })
         // The Library forms (story 239), for a page's form picker and the entries filter.
         if (action === 'library-forms' && request.method === 'GET') {
           const known = new Map(definitions.map((form) => [form.key ?? form.alias, form]))
@@ -4938,10 +4944,8 @@ export async function createServer(
             items: listEmailTemplates(
               config.componentsDir,
               definitions.flatMap((form) =>
-                form.workflows.flatMap((workflow) =>
-                  typeof workflow.settings.template === 'string'
-                    ? [workflow.settings.template]
-                    : [],
+                form.handlers.flatMap((handler) =>
+                  typeof handler.settings.template === 'string' ? [handler.settings.template] : [],
                 ),
               ),
             ),
@@ -4964,6 +4968,66 @@ export async function createServer(
                   await publishSchema(config.schemaStore as SchemaStore, place.schemaDir)
                 }
               : undefined,
+        }
+        const loadForms = () => loadSchemaDirectory(place.schemaDir, { formTypes: formTypes.types })
+        // A workspace carries forms as TOML until story 505: one in TypeScript is Shared's to change.
+        const keptInCode = (alias: string) => {
+          if (!place.inWorkspace) return undefined
+          const file = loadSchemaDirectory(config.schemaDir, {
+            formTypes: formTypes.types,
+          }).files.get(`form:${alias}`)
+          if (!file?.endsWith('.ts')) return undefined
+          return Response.json(
+            {
+              status: 'readOnly',
+              problems: [
+                {
+                  path: '',
+                  message: `This form is kept in ${relative(config.siteDir, file)}, which can't be changed in a workspace yet. Change it outside the workspace.`,
+                },
+              ],
+            },
+            { status: 409 },
+          )
+        }
+        // The form's Source tab saves its file (story 503).
+        const sourceOf = /^([^/]+)\/source$/.exec(action)
+        if (sourceOf && request.method === 'PUT') {
+          if (!may(FormPermissions.Manage)) return new Response('Forbidden', { status: 403 })
+          const form = byKey.get(decodeURIComponent(sourceOf[1] as string))
+          if (!form) return new Response('Not Found', { status: 404 })
+          if (!place.writable || place.inWorkspace)
+            return Response.json(
+              { ok: false, message: 'This form cannot be changed here.' },
+              { status: 403 },
+            )
+          const body = (await request.json().catch(() => ({}))) as { content?: unknown }
+          const saved = await saveDefinitionSource({
+            schemaDir: place.schemaDir,
+            key: `form:${form.alias}`,
+            content: body.content,
+            load: loadForms,
+            check: (loaded) =>
+              validateForms(loaded.set.forms ?? [], {
+                contentTypeAliases: new Set(loaded.set.contentTypes.map((type) => type.alias)),
+                types: formTypes.types,
+                componentAliases: formFiles.componentAliases(),
+              })[0]?.message,
+            apply: async () => {
+              await formFiles.onChanged?.()
+              forms.invalidate()
+              await ensureFormLibraryTypes(db, forms.all())
+              cache.invalidate()
+            },
+            db,
+            by: principal.id,
+          })
+          return saved.ok
+            ? Response.json({ ok: true })
+            : Response.json(
+                { ok: false, message: saved.message, ...(saved.line ? { line: saved.line } : {}) },
+                { status: saved.status },
+              )
         }
         // Every dictionary item in the default language, for the designer to suggest.
         if (action === 'words' && request.method === 'GET') {
@@ -4992,24 +5056,23 @@ export async function createServer(
             if (!next) return new Response('Bad Request', { status: 400 })
             const updated = await entries.setState(id, next)
             if (!updated) return new Response('Not Found', { status: 404 })
-            // Approval is the other trigger: a workflow declared `on = "approve"`
+            // Approval is the other trigger: a handler declared `on = "approve"`
             // runs now, from the values the entry holds.
             if (next === 'approved') {
               const form = byKey.get(updated.formKey)
-              const onApprove =
-                form?.workflows.filter((workflow) => workflow.on === 'approve') ?? []
+              const onApprove = form?.handlers.filter((handler) => handler.on === 'approve') ?? []
               // Through a Library form: its recipients as they are now (story 239).
               const recipients = updated.libraryKey
                 ? (await cache.libraryForm(updated.libraryKey))?.library?.recipients
                 : undefined
               if (onApprove.length > 0)
-                await new FormWorkflowRepository(db).enqueue(
-                  onApprove.map((workflow) => ({
+                await new FormHandlerRepository(db).enqueue(
+                  onApprove.map((handler) => ({
                     formKey: updated.formKey,
                     formAlias: updated.formAlias,
-                    workflowName: workflow.name,
-                    workflowType: workflow.type,
-                    runOn: workflow.on,
+                    handlerName: handler.name,
+                    handlerType: handler.type,
+                    runOn: handler.on,
                     entryId: updated.id,
                     payload: updated.values.map((value) => ({
                       fieldAlias: value.fieldAlias,
@@ -5107,24 +5170,24 @@ export async function createServer(
           })
         }
 
-        // A send-to-URL workflow's secret header (story 304): sealed here, never
+        // A send-to-URL handler's secret header (story 304): sealed here, never
         // in the form's file, and never shown back. Set on any site, schema
         // writable or not, since it is the site's own and not the form's.
-        const secretMatch = /^([^/]+)\/workflows\/([^/]+)\/secrets\/([^/]+)$/.exec(action)
+        const secretMatch = /^([^/]+)\/handlers\/([^/]+)\/secrets\/([^/]+)$/.exec(action)
         if (secretMatch && (request.method === 'PUT' || request.method === 'DELETE')) {
           if (!may(FormPermissions.Manage)) return new Response('Forbidden', { status: 403 })
-          const [, formKey, workflowKey, header] = secretMatch.map((part) =>
+          const [, formKey, handlerKey, header] = secretMatch.map((part) =>
             decodeURIComponent(part),
           ) as [string, string, string, string]
           const form = byKey.get(formKey)
-          const workflow = form?.workflows.find((candidate) => candidate.key === workflowKey)
-          const headers = workflow?.settings.headers as Record<string, unknown> | undefined
-          if (!form?.key || !workflow || !isSecretHeader(headers?.[header]))
+          const handler = form?.handlers.find((candidate) => candidate.key === handlerKey)
+          const headers = handler?.settings.headers as Record<string, unknown> | undefined
+          if (!form?.key || !handler || !isSecretHeader(headers?.[header]))
             return Response.json(
               { message: 'The form names no such secret header; save the form first.' },
               { status: 404 },
             )
-          const secrets = new FormWorkflowSecretRepository(db)
+          const secrets = new FormHandlerSecretRepository(db)
           let set: { sealed: string; url: string } | undefined
           if (request.method === 'PUT') {
             const body = (await request.json().catch(() => ({}))) as { value?: unknown }
@@ -5138,9 +5201,9 @@ export async function createServer(
                 },
                 { status: 409 },
               )
-            set = { sealed: sealSecret(body.value, key), url: String(workflow.settings.url ?? '') }
+            set = { sealed: sealSecret(body.value, key), url: String(handler.settings.url ?? '') }
           }
-          await secrets.set(form.key, workflowKey, header, set, principal.name ?? null)
+          await secrets.set(form.key, handlerKey, header, set, principal.name ?? null)
           await recordAudit(db, {
             category: 'settings',
             action: set ? 'secret header set' : 'secret header removed',
@@ -5150,7 +5213,7 @@ export async function createServer(
             entityType: 'form',
             entityKey: form.key,
             entityName: form.name,
-            detail: `${workflow.name}: ${header}`,
+            detail: `${handler.name}: ${header}`,
             ...clientAddress(request),
           })
           return Response.json({ ok: true })
@@ -5159,24 +5222,30 @@ export async function createServer(
         if (action && request.method === 'GET') {
           const form = byKey.get(decodeURIComponent(action))
           if (!form) return new Response('Not Found', { status: 404 })
-          // Which secret headers are set for the address each workflow sends to, never their values.
-          const secrets: { workflow: string; header: string; set: boolean }[] = []
-          for (const workflow of form.workflows) {
-            const headers = workflow.settings.headers as Record<string, unknown> | undefined
+          // Which secret headers are set for the address each handler sends to, never their values.
+          const secrets: { handler: string; header: string; set: boolean }[] = []
+          for (const handler of form.handlers) {
+            const headers = handler.settings.headers as Record<string, unknown> | undefined
             const named = Object.keys(headers ?? {}).filter((name) =>
               isSecretHeader(headers?.[name]),
             )
-            if (named.length === 0 || !workflow.key || !form.key) continue
-            const kept = await new FormWorkflowSecretRepository(db).of(form.key, workflow.key)
+            if (named.length === 0 || !handler.key || !form.key) continue
+            const kept = await new FormHandlerSecretRepository(db).of(form.key, handler.key)
             for (const header of named)
               secrets.push({
-                workflow: workflow.key,
+                handler: handler.key,
                 header,
-                set: kept.get(header)?.url === workflow.settings.url,
+                set: kept.get(header)?.url === handler.settings.url,
               })
           }
           // The whole definition, which is what the designer edits.
-          return Response.json({ ...formDetail(form), definition: form, secrets })
+          return Response.json({
+            ...formDetail(form),
+            definition: form,
+            secrets,
+            source: definitionSource(place.schemaDir, loadForms(), `form:${form.alias}`),
+            sourceEditable: place.writable && !place.inWorkspace,
+          })
         }
 
         // What a choice source offers now, in the default language, for the
@@ -5215,6 +5284,8 @@ export async function createServer(
           if (!may(FormPermissions.Manage)) return new Response('Forbidden', { status: 403 })
           const body = await request.json().catch(() => ({}))
           const folder = url.searchParams.get('folder') ?? undefined
+          const inCode = keptInCode(coerceForm(body).alias)
+          if (inCode) return inCode
           const refused = await refusedSendAddresses(coerceForm(body), config.allowPrivateAddresses)
           if (refused.length > 0)
             return Response.json({ status: 'invalid', problems: refused }, { status: 400 })
@@ -5238,9 +5309,9 @@ export async function createServer(
           }
           const saved = coerceForm(body)
           if (saved.key && !place.inWorkspace)
-            await new FormWorkflowSecretRepository(db).forget(
+            await new FormHandlerSecretRepository(db).forget(
               saved.key,
-              saved.workflows.flatMap((workflow) => (workflow.key ? [workflow.key] : [])),
+              saved.handlers.flatMap((workflow) => (workflow.key ? [workflow.key] : [])),
             )
           log.info('{user} saved the form {form}', {
             user: principal.email,
@@ -5253,6 +5324,8 @@ export async function createServer(
           if (!may(FormPermissions.Manage)) return new Response('Forbidden', { status: 403 })
           const form = byKey.get(decodeURIComponent(action))
           if (!form) return new Response('Not Found', { status: 404 })
+          const inCode = keptInCode(form.alias)
+          if (inCode) return inCode
           const removed = await deleteForm(form.alias, formFiles)
           if (!removed.ok)
             return Response.json(
@@ -5265,7 +5338,7 @@ export async function createServer(
             cache.invalidate()
           }
           if (form.key && !place.inWorkspace)
-            await new FormWorkflowSecretRepository(db).forget(form.key)
+            await new FormHandlerSecretRepository(db).forget(form.key)
           log.info('{user} deleted the form {form}; its entries are kept', {
             user: principal.email,
             form: form.alias,
@@ -5419,6 +5492,7 @@ export async function createServer(
           schemaDir: place.schemaDir,
           writable: place.writable,
           inWorkspace: place.inWorkspace,
+          sharedSchemaDir: config.schemaDir,
           onChanged:
             config.schemaStore && !place.inWorkspace
               ? async () => {
@@ -5982,6 +6056,7 @@ export async function createServer(
         // are the same in every culture, so only the stored labels depend on it.
         resolveForm: (form) => cache.resolveForm(form, culture),
         culture,
+        handlersDir: join(config.siteDir, 'handlers'),
       },
       request,
       key,

@@ -5,7 +5,7 @@
  * from either. See docs/schema-as-code.md, "Set-up in TypeScript".
  */
 import { existsSync, readFileSync } from 'node:fs'
-import { basename, dirname, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, relative, resolve } from 'node:path'
 import { DEFINITIONS_MODULE, TableShaper } from './definition.ts'
 import {
   DEFINITION_EXTENSION,
@@ -20,8 +20,16 @@ import {
 } from './definition-parse.ts'
 import type { SchemaProblem } from './model.ts'
 import { type ParseResult, Reader, type Toml } from './reader.ts'
+import { BUILT_IN_HANDLER_SETTINGS } from './validate-forms.ts'
 
-export type SetupKind = 'site' | 'languages' | 'userGroup' | 'webhook' | 'domains'
+export type SetupKind =
+  | 'site'
+  | 'languages'
+  | 'userGroup'
+  | 'webhook'
+  | 'domains'
+  | 'workflow'
+  | 'form'
 
 /** The function each set-up file calls. */
 export const SETUP_HELPERS: Record<SetupKind, string> = {
@@ -30,6 +38,8 @@ export const SETUP_HELPERS: Record<SetupKind, string> = {
   userGroup: 'userGroup',
   webhook: 'webhook',
   domains: 'siteDomains',
+  workflow: 'workflow',
+  form: 'form',
 }
 
 /** The groups every site has, imported from the package. */
@@ -54,11 +64,20 @@ const NOUN: Record<SetupKind, string> = {
   userGroup: 'a user group',
   webhook: 'a webhook',
   domains: "the site's domains",
+  workflow: 'an approval workflow',
+  form: 'a form',
 }
 
 /** The kinds whose file holds one call, named for the file. */
-const NAMED_BY_FILE: readonly SetupKind[] = ['userGroup', 'webhook']
-const ONE_CALL: readonly SetupKind[] = ['site', 'userGroup', 'webhook', 'domains']
+const NAMED_BY_FILE: readonly SetupKind[] = ['userGroup', 'webhook', 'workflow', 'form']
+const ONE_CALL: readonly SetupKind[] = [
+  'site',
+  'userGroup',
+  'webhook',
+  'domains',
+  'workflow',
+  'form',
+]
 
 const TYPE_HELPERS = ['pageType', 'blockType', 'composition']
 
@@ -78,7 +97,12 @@ export interface SetupOptions {
   cache?: ModuleCache
   /** The site's built-in page, block and composition types, which the package exports. */
   builtInTypes?: ReadonlySet<string>
+  /** `handlers/`, where a form's code is (story 503). */
+  handlersDir?: string
 }
+
+/** The helpers a form's code is made with, and what each is called. */
+const CODE_HELPERS = { formHandler: 'a handler', formValidator: 'a validator' } as const
 
 function readModule(file: string, cache: ModuleCache): DefinitionModule | null {
   if (cache.has(file)) return cache.get(file) ?? null
@@ -104,7 +128,11 @@ class SetupShaper extends TableShaper {
     source: string,
     private readonly module: DefinitionModule,
     private readonly self: string,
-    private readonly options: { cache: ModuleCache; builtInTypes: ReadonlySet<string> },
+    private readonly options: {
+      cache: ModuleCache
+      builtInTypes: ReadonlySet<string>
+      handlersDir?: string
+    },
     getters: readonly string[] = [],
   ) {
     super({ file, shown, source, alias: self, syntax: module }, getters)
@@ -118,6 +146,48 @@ class SetupShaper extends TableShaper {
 
   private target(from: string): string {
     return resolve(dirname(this.def.file), from)
+  }
+
+  /**
+   * A form's handler or validator: imported from a file under `handlers/`, which
+   * exports it made with `helper`. Named as its file there and its export,
+   * `crm.ts#tellCrm`. The file is read, never run.
+   */
+  siteCode = (
+    node: ValueNode,
+    shown: string,
+    helper: keyof typeof CODE_HELPERS,
+  ): string | undefined => {
+    const what = CODE_HELPERS[helper]
+    const name = this.name(node, shown, what)
+    if (name === undefined) return undefined
+    const from = this.imports.get(name)
+    if (from === undefined) {
+      this.problem(node, shown, `\`${name}\` is not imported`)
+      return undefined
+    }
+    const dir = this.options.handlersDir
+    const file = from.startsWith('.') ? this.target(from) : undefined
+    const within = file && dir ? relative(dir, file) : undefined
+    if (!file || !within || within.startsWith('..') || isAbsolute(within)) {
+      this.problem(
+        node,
+        shown,
+        `\`${name}\` is imported from ${from}: a form's code is imported from handlers/`,
+      )
+      return undefined
+    }
+    const source = existsSync(file) ? readFileSync(file, 'utf8') : ''
+    const made = new RegExp(`export\\s+const\\s+${name}\\b[^=]*=\\s*${helper}\\s*[<(]`).test(source)
+    if (!made) {
+      this.problem(
+        node,
+        shown,
+        `\`${name}\` is not ${what} ${from} exports made with \`${helper}\``,
+      )
+      return undefined
+    }
+    return `${within.replaceAll('\\', '/')}#${name}`
   }
 
   /** A language's ISO code: from this file's own exports, or imported from `languages.ts`. */
@@ -224,6 +294,116 @@ class SetupShaper extends TableShaper {
   }
 }
 
+const FORM_KEYS = [
+  'key',
+  'name',
+  'notes',
+  'storeEntries',
+  'requiresApproval',
+  'stepPages',
+  'submitLabel',
+  'nextLabel',
+  'previousLabel',
+  'messageOnSubmit',
+  'redirectTo',
+  'theme',
+  'honeypot',
+  'minimumSubmitSeconds',
+  'maxEntries',
+  'since',
+  'validator',
+  'pages',
+  'handlers',
+]
+const FIELD_KEYS = [
+  'key',
+  'alias',
+  'type',
+  'caption',
+  'helpText',
+  'mandatory',
+  'mandatoryMessage',
+  'pattern',
+  'patternMessage',
+  'sensitive',
+  'cssClass',
+  'autocomplete',
+  'values',
+  'source',
+  'placeholder',
+  'defaultValue',
+  'content',
+  'maxlength',
+  'rows',
+  'min',
+  'max',
+  'step',
+  'accept',
+  'maxSizeKb',
+  'multiple',
+  'settings',
+  'condition',
+]
+const camelCase = (key: string) => key.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase())
+
+/**
+ * A form's tables: its pages, groups and fields as its TOML has them. A built-in
+ * handler's settings are camelCase, and its content type imported; a bundle's are
+ * as the bundle declares them.
+ */
+function formTables(shaper: SetupShaper, node: ObjectNode, root: Toml): Toml {
+  const condition = (value: ValueNode, at: string, to: string) => {
+    const c = shaper.object(value, at)
+    return c && shaper.table(c, ['action', 'match', 'rules'], to, at)
+  }
+  const field = (item: ObjectNode, path: string, at: string) =>
+    shaper.table(item, FIELD_KEYS, path, at, { condition })
+  const group = (item: ObjectNode, path: string, at: string) =>
+    shaper.table(item, ['caption', 'columns', 'fields', 'condition'], path, at, {
+      fields: (value, where, to) => shaper.tables(value, to, where, field),
+      condition,
+    })
+  const page = (item: ObjectNode, path: string, at: string) =>
+    shaper.table(item, ['caption', 'groups', 'condition'], path, at, {
+      groups: (value, where, to) => shaper.tables(value, to, where, group),
+      condition,
+    })
+  const handler = (item: ObjectNode, path: string, at: string) => {
+    const said = item.entries.find((e) => e.key === 'type')?.value
+    const builtIn =
+      said?.kind === 'string' && Object.hasOwn(BUILT_IN_HANDLER_SETTINGS, said.value)
+        ? BUILT_IN_HANDLER_SETTINGS[said.value]
+        : undefined
+    return shaper.table(item, ['key', 'run', 'type', 'name', 'on', 'settings'], path, at, {
+      // One refused is still a site handler, not one missing its type.
+      run: (value, where) => shaper.siteCode(value, where, 'formHandler') ?? '',
+      settings: (value, where, to) => {
+        if (!builtIn) return shaper.plain(value, where)
+        const settings = shaper.object(value, where)
+        if (!settings) return undefined
+        return shaper.table(
+          settings,
+          [...builtIn.required, ...builtIn.optional].map(camelCase),
+          to,
+          where,
+          { contentType: (type, here) => shaper.contentType(type, here) },
+        )
+      },
+    })
+  }
+  return shaper.table(node, FORM_KEYS, 'form', '', {
+    validator: (value, where) => shaper.siteCode(value, where, 'formValidator'),
+    pages: (value, where) => {
+      root.page = shaper.tables(value, 'page', where, page)
+      return undefined
+    },
+    handlers: (value, where) => {
+      root.handler = shaper.tables(value, 'handler', where, handler)
+      return undefined
+    },
+  })
+}
+
 /** Reads one set-up file into the tables its TOML form gives. */
 export function readSetupDefinition(
   file: string,
@@ -288,8 +468,12 @@ export function readSetupDefinition(
     source,
     module,
     first.name,
-    { cache: options.cache ?? new Map(), builtInTypes: options.builtInTypes ?? new Set() },
-    kind === 'userGroup' ? ['owners'] : [],
+    {
+      cache: options.cache ?? new Map(),
+      builtInTypes: options.builtInTypes ?? new Set(),
+      handlersDir: options.handlersDir,
+    },
+    kind === 'userGroup' ? ['owners'] : kind === 'form' ? ['handlers', 'validator'] : [],
   )
   const object = (statement: DefinitionStatement) => statement.argument as ObjectNode
   const root: Toml = {}
@@ -360,6 +544,53 @@ export function readSetupDefinition(
           { contentTypes: (value, where) => shaper.refs(value, where, shaper.contentType) },
         ),
       }
+      break
+    case 'workflow':
+      root.workflow = {
+        alias: first.name,
+        ...shaper.table(
+          object(first),
+          [
+            'key',
+            'name',
+            'appliesTo',
+            'publishersMaySkip',
+            'onEdit',
+            'selfApproval',
+            'comments',
+            'unpublish',
+            'onChange',
+            'scheduling',
+            'stages',
+          ],
+          'workflow',
+          '',
+          {
+            appliesTo: (value, where, to) => {
+              const applies = shaper.object(value, where)
+              if (!applies) return undefined
+              return shaper.table(applies, ['branches', 'contentTypes'], to, where, {
+                contentTypes: (types, here) => shaper.refs(types, here, shaper.contentType),
+              })
+            },
+            stages: (value, where) => {
+              root.stage = shaper.tables(value, 'stage', where, (item, path, here) =>
+                shaper.table(
+                  item,
+                  ['alias', 'name', 'approvers', 'required', 'next', 'sendBack', 'position'],
+                  path,
+                  here,
+                  { approvers: (groups, at) => shaper.refs(groups, at, shaper.group) },
+                ),
+              )
+              return undefined
+            },
+          },
+        ),
+      }
+      break
+    case 'form':
+      root.form = { alias: first.name, ...formTables(shaper, object(first), root) }
       break
     case 'domains':
       root.domain = shaper.tables(first.argument, 'domain', '', (item, path, where) =>

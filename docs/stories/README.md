@@ -285,7 +285,6 @@ locked where the code is locked. The stories record decisions to settle before e
 
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
-| `503` | Forms and workflows in TypeScript, with typed entries | should | XL | ready | 496, 497, 511 |
 | `504` | Content files in TypeScript, checked against their types | should | L | ready | 496 |
 | `505` | Workspaces, changes and bundles carry the new files | should | L | backlog | 496, 497, 498, 500, 502, 503, 504 |
 | `506` | A type imported with several templates keeps one | should | S | ready | 498 |
@@ -293,4 +292,3 @@ locked where the code is locked. The stories record decisions to settle before e
 | `508` | The public package writes the new files | should | M | backlog | 496, 499, 502, 503, 504 |
 | `509` | No TOML left, and a page's stored template dropped | should | M | backlog | 496, 497, 498, 499, 500, 501, 502, 503, 504, 505, 506, 507, 508 |
 | `510` | A type's kind changed from the back office | could | M | ready | 500 |
-| `511` | A form's workflows are its handlers | should | M | ready | none |

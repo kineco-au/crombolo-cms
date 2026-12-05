@@ -59,7 +59,7 @@ actors and sources as the table below. The router leaves them out too
 | the command line | `CROMBOLO_ACTOR`, else the account that ran it | `cli` | `Approval skipped from the command line` when `--skip-approval` let it past a workflow |
 | scheduled publishing | `The schedule` | `job` | `Scheduled`, with the culture when it is one |
 | an approved request | the approver | `request` | `Approved through "<workflow>"` |
-| a form's workflow | `The form "<name>"` | `job` | `From a submission to "<name>"` |
+| a form's handler | `The form "<name>"` | `job` | `From a submission to "<name>"` |
 
 **The Management API router.** Every successful change through the contract
 (a 2xx answer to a `POST`, `PUT`, `PATCH` or `DELETE`) writes one entry, in

@@ -5715,6 +5715,245 @@
       "errors": ["usage", "internal", "not_found", "refused"]
     },
     {
+      "name": "forms handler add",
+      "description": "add a handler to a form: what happens to each entry",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "type",
+          "type": "string"
+        },
+        {
+          "name": "changed",
+          "type": "boolean"
+        },
+        {
+          "name": "applied",
+          "type": "boolean"
+        },
+        {
+          "name": "findings",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "schema",
+          "type": "string",
+          "nullable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "form",
+          "type": "string",
+          "required": true,
+          "description": "the form's alias"
+        },
+        {
+          "name": "--type",
+          "type": "string",
+          "required": true,
+          "description": "its type: send-email, send-to-url, save-as-content, or one a bundle adds"
+        },
+        {
+          "name": "--name",
+          "type": "string",
+          "required": true,
+          "description": "its name, which other commands know it by"
+        },
+        {
+          "name": "--on",
+          "type": "string",
+          "enum": ["submit", "approve"],
+          "description": "when it runs: when an entry is sent, or when one is approved"
+        },
+        {
+          "name": "--to",
+          "type": "string[]",
+          "description": "e-mail: who it is sent to; give each"
+        },
+        {
+          "name": "--subject",
+          "type": "string",
+          "description": "e-mail: its subject"
+        },
+        {
+          "name": "--url",
+          "type": "string",
+          "description": "send to a URL: the address entries are sent to"
+        },
+        {
+          "name": "--set",
+          "type": "string[]",
+          "description": "any setting, stored as given; JSON when it parses"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what would change, and change nothing"
+        },
+        {
+          "name": "--no-apply",
+          "type": "boolean",
+          "description": "change it, and leave applying it to `crombolo types sync`"
+        }
+      ],
+      "errors": ["usage", "internal", "not_found", "refused"]
+    },
+    {
+      "name": "forms handler remove",
+      "description": "remove a handler from a form",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "type",
+          "type": "string"
+        },
+        {
+          "name": "changed",
+          "type": "boolean"
+        },
+        {
+          "name": "applied",
+          "type": "boolean"
+        },
+        {
+          "name": "findings",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "schema",
+          "type": "string",
+          "nullable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "form",
+          "type": "string",
+          "required": true,
+          "description": "the form's alias"
+        },
+        {
+          "name": "handler",
+          "type": "string",
+          "required": true,
+          "description": "the handler's name"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what would change, and change nothing"
+        },
+        {
+          "name": "--no-apply",
+          "type": "boolean",
+          "description": "change it, and leave applying it to `crombolo types sync`"
+        }
+      ],
+      "errors": ["usage", "internal", "not_found", "refused"]
+    },
+    {
+      "name": "forms handler update",
+      "description": "change a form handler's name, when it runs, or its settings",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "type",
+          "type": "string"
+        },
+        {
+          "name": "changed",
+          "type": "boolean"
+        },
+        {
+          "name": "applied",
+          "type": "boolean"
+        },
+        {
+          "name": "findings",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "schema",
+          "type": "string",
+          "nullable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "form",
+          "type": "string",
+          "required": true,
+          "description": "the form's alias"
+        },
+        {
+          "name": "handler",
+          "type": "string",
+          "required": true,
+          "description": "the handler's name"
+        },
+        {
+          "name": "--name",
+          "type": "string",
+          "description": "its new name"
+        },
+        {
+          "name": "--on",
+          "type": "string",
+          "enum": ["submit", "approve"],
+          "description": "when it runs: when an entry is sent, or when one is approved"
+        },
+        {
+          "name": "--to",
+          "type": "string[]",
+          "description": "e-mail: who it is sent to; give each"
+        },
+        {
+          "name": "--subject",
+          "type": "string",
+          "description": "e-mail: its subject"
+        },
+        {
+          "name": "--url",
+          "type": "string",
+          "description": "send to a URL: the address entries are sent to"
+        },
+        {
+          "name": "--set",
+          "type": "string[]",
+          "description": "any setting, stored as given; JSON when it parses"
+        },
+        {
+          "name": "--unset",
+          "type": "string[]",
+          "description": "take a setting away"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what would change, and change nothing"
+        },
+        {
+          "name": "--no-apply",
+          "type": "boolean",
+          "description": "change it, and leave applying it to `crombolo types sync`"
+        }
+      ],
+      "errors": ["usage", "internal", "not_found", "refused"]
+    },
+    {
       "name": "forms list",
       "description": "the site's forms",
       "effects": "read_only",
@@ -5739,7 +5978,7 @@
                 "type": "integer"
               },
               {
-                "name": "workflows",
+                "name": "handlers",
                 "type": "integer"
               },
               {
@@ -6136,7 +6375,7 @@
     },
     {
       "name": "forms show",
-      "description": "one form: its pages, fieldsets, fields, workflows and what uses it",
+      "description": "one form: its pages, fieldsets, fields, handlers and what uses it",
       "effects": "read_only",
       "cardinality": "single",
       "stdout_schema": {},
@@ -6268,7 +6507,7 @@
     },
     {
       "name": "forms workflow add",
-      "description": "add a workflow to a form: what happens to each entry",
+      "description": "add a handler to a form: what happens to each entry",
       "effects": "idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -6357,7 +6596,7 @@
     },
     {
       "name": "forms workflow remove",
-      "description": "remove a workflow from a form",
+      "description": "remove a handler from a form",
       "effects": "idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -6394,10 +6633,10 @@
           "description": "the form's alias"
         },
         {
-          "name": "workflow",
+          "name": "handler",
           "type": "string",
           "required": true,
-          "description": "the workflow's name"
+          "description": "the handler's name"
         },
         {
           "name": "--dry-run",
@@ -6414,7 +6653,7 @@
     },
     {
       "name": "forms workflow update",
-      "description": "change a form workflow's name, when it runs, or its settings",
+      "description": "change a form handler's name, when it runs, or its settings",
       "effects": "idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -6451,10 +6690,10 @@
           "description": "the form's alias"
         },
         {
-          "name": "workflow",
+          "name": "handler",
           "type": "string",
           "required": true,
-          "description": "the workflow's name"
+          "description": "the handler's name"
         },
         {
           "name": "--name",

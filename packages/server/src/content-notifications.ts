@@ -23,7 +23,7 @@ import {
 } from '@crombolo/data'
 import { createNodeLookup, loadAccess } from './access.ts'
 import type { EmailPort } from './email.ts'
-import { retryAfter } from './form-workflows.ts'
+import { retryAfter } from './form-handlers.ts'
 import { logger } from './logging.ts'
 
 const log = logger('notifications')

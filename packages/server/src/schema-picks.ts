@@ -54,7 +54,7 @@ export function carriedPicks(set: SchemaSet, picks: BundleSchemaPicks): CarriedP
     const form = (set.forms ?? []).find((f) => f.alias.toLowerCase() === alias.toLowerCase())
     if (!form) continue
     const by = { kind: 'form' as const, alias: form.alias, name: form.name }
-    for (const step of form.workflows)
+    for (const step of form.handlers)
       if (step.type === 'saveAsContent' && typeof step.settings['content-type'] === 'string')
         add({ kind: 'documentType', alias: step.settings['content-type'], for: by })
   }

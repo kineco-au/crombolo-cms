@@ -19,7 +19,7 @@ changes a thing?
 
 | Part | Changes with | Lives in |
 | --- | --- | --- |
-| Form definition — pages, groups, fields, validation, workflows | a deploy, or an editor on a site with a schema store | **Files** `schema/forms/*.toml` |
+| Form definition — pages, groups, fields, validation, handlers | a deploy, or an editor on a site with a schema store | **Files** `schema/forms/*.toml` |
 | Entries (submissions) and their state | a visitor submitting, an editor approving | **Database** |
 | Entry values | the same | **Database** |
 | Uploaded files | the same | the media store's blob space |
@@ -38,10 +38,10 @@ rather than failing a save silently.
 ## Folders
 
 Forms are a node in Structure's tree, below the types. Someone with
-Forms but not Settings finds the same tree in the Forms section. Workflows list in a tree of
+Forms but not Settings finds the same tree in the Forms section. Handlers list in a tree of
 their own.
 
-Forms and workflows list in a tree beside the editor (story 289), and can sit in folders. A
+Forms and handlers list in a tree beside the editor (story 289), and can sit in folders. A
 folder is a real subfolder, `schema/forms/contact/enquiry.toml`, so it travels with the code
 and shows in a diff, and it goes in bundles, `push` and `pull` like any other file.
 
@@ -111,12 +111,12 @@ caption = "Your details"
       match = "all"
       rule = [{ field = "enquiryType", operator = "is", value = "Support" }]
 
-[[workflow]]
+[[handler]]
 type = "sendEmail"
 name = "Tell the team"
 on = "submit"
 
-  [workflow.settings]
+  [handler.settings]
   to = "enquiries@example.com"
   reply-to = "{email}"
   subject = "Contact form: {enquiryType}"
@@ -125,12 +125,64 @@ on = "submit"
 `{alias}` substitutes a submitted value, in `to`, `subject`, `body` and
 `reply-to` alike. `template = "emails/receipt"` sends a TSX e-mail template
 instead of the plain body ("An e-mail template", below). A sensitive answer is
-left out of every part of the e-mail unless the workflow sets
+left out of every part of the e-mail unless the handler sets
 `include-sensitive = true`.
 
-`condition` sits on the field, group or page it governs. `workflow.on` is the
+`condition` sits on the field, group or page it governs. `handler.on` is the
 state transition that triggers it, which is what makes an approval flow possible
 without a second concept.
+
+### A form in TypeScript (story 503)
+
+A form may be `schema/forms/**/<alias>.ts`, read as its TOML is and never run. The
+alias is the export's name, and the keys are camelCase:
+
+```ts
+import { form } from '@crombolo/crombolo/schema'
+import { enquiry } from '../../components/pages/enquiry.type.ts'
+import { tellCrm } from '../../handlers/crm.ts'
+
+export const contactUs = form({
+  name: 'Contact us',
+  pages: [
+    {
+      groups: [
+        {
+          fields: [
+            { alias: 'email', type: 'email', caption: 'Your e-mail', mandatory: true },
+            { alias: 'age', type: 'number', caption: 'Age' },
+          ],
+        },
+      ],
+    },
+  ],
+  get handlers() {
+    return [
+      { type: 'sendEmail', name: 'Tell the team', settings: { to: 'team@example.com', subject: 'Enquiry', replyTo: 'email' } },
+      { type: 'saveAsContent', name: 'Keep it', settings: { contentType: enquiry, parent: '/enquiries' } },
+      { run: tellCrm, name: 'Tell the CRM', on: 'submit' },
+    ]
+  },
+})
+```
+
+- **A built-in handler's settings are camelCase** (`replyTo`, `includeSensitive`), and
+  Save as content's `contentType` imports the type. A bundle's handler's settings are
+  written as the bundle declares them.
+- **`handlers` is a getter,** and so is `validator`. A site handler is typed by the
+  form, and the form names the handler, so the compiler would otherwise go round in a
+  circle; the getter keeps the form's type from following its handlers'. The check
+  holds each handler to its shape, with the line, where the compiler does not.
+- **Conditions name fields by alias,** as strings, checked when the form loads.
+- **The form designer saves the file in place,** changing only what differs and
+  keeping its comments; pages and groups are matched by the fields they hold, then
+  their caption, and handlers by key, then name. A new form is written in the form the
+  site's types are in. The designer's Source tab shows the file, and saves it when it
+  still reads and still defines the form.
+- **A type moved or renamed** is followed into the forms that import it.
+- **In a workspace** a form kept in TypeScript cannot be changed until story 505.
+
+A form in TOML cannot name the site's code: `run` and `validator` are refused there.
 
 ## A form in every language
 
@@ -182,7 +234,7 @@ mandatory-message = "Please tell us {#contact.nameNeeded}"
 ## Field types
 
 **Built.** The fourteen below are built in. A server bundle can add more, and
-can add workflow types too: see "Types from a bundle", below.
+can add handler types too: see "Types from a bundle", below.
 
 | Type | Stores | Notes |
 | --- | --- | --- |
@@ -206,7 +258,7 @@ should not exist, and Umbraco only has it for legacy reasons.
 
 ### Types from a bundle
 
-A server bundle wired in `crombolo.config.ts` can add field types and workflow
+A server bundle wired in `crombolo.config.ts` can add field types and handler
 types through its `forms` hook (story `095`). The contract is in
 `packages/server/src/form-types.ts`.
 
@@ -220,7 +272,7 @@ export const postcodeField: FormFieldTypeDefinition = {
   render: ({ field, values, id, name, shown }) => <input … />,
 }
 
-export const crmHandoff: FormWorkflowTypeDefinition = {
+export const crmHandoff: FormHandlerTypeDefinition = {
   type: 'crmHandoff',
   label: 'Hand off to the CRM',
   settings: [{ key: 'endpoint', label: 'Endpoint', kind: 'text', required: true }],
@@ -231,12 +283,12 @@ export const crmHandoff: FormWorkflowTypeDefinition = {
 
 export const acmeForms = (): ServerBundle => ({
   id: 'acme-forms', section: 'settings', capabilities: [], routes: [],
-  forms: { fields: [postcodeField], workflows: [crmHandoff] },
+  forms: { fields: [postcodeField], handlers: [crmHandoff] },
 })
 ```
 
 **In the file,** a bundle field keeps its settings in a `settings` table:
-`settings = { country = "AU" }`. A bundle workflow uses `[workflow.settings]`, as
+`settings = { country = "AU" }`. A bundle handler uses `[handler.settings]`, as
 the built-ins do. Both are held to the declared settings: one it does not
 declare, one it requires that is missing, or a value of the wrong kind is
 refused by name. The type's own `validate` then runs. A built-in field still
@@ -249,7 +301,7 @@ validator, never held globally, so every caller names the types it knows.
 
 **The value is a built-in kind.** A bundle's field stores as `string`,
 `strings`, `number`, `boolean` or `none`. An entry is still a list of strings
-with optional labels, so entries, the CSV export, redaction and workflows read
+with optional labels, so entries, the CSV export, redaction and handlers read
 it like any other field. `validate` runs after the kind's own checks, on the
 server, on submit. If it throws, the field is refused, not the whole submission.
 
@@ -261,7 +313,7 @@ site's own `components` override still wins.
 for the built-ins. A bundle ships no browser code. The designer reads the types
 from `<backoffice>/crombolo/api/forms/available-types`.
 
-**A workflow handler gets narrow capabilities:** the submission's values and
+**A handler handler gets narrow capabilities:** the submission's values and
 labels by alias, its settings, the attempt number, `fetch` and `sendEmail`, a
 log named for the type, and a signal that aborts after a minute. It never gets
 the database. It runs on the built-ins' queue, with the same retries: up to five
@@ -333,9 +385,9 @@ form_entry_value  entry_id, field_alias, value (text), sort
 ```
 
 `state` is `submitted` | `approved` | `rejected`. A form with
-`requires-approval = false` writes `submitted` and runs its submit workflows
+`requires-approval = false` writes `submitted` and runs its submit handlers
 immediately; one that requires approval waits, and the approve transition runs the
-workflows bound to it.
+handlers bound to it.
 
 `form_key` surviving the deletion of its definition file is intentional: the
 entries are the business record and must not vanish because a developer removed a
@@ -346,7 +398,7 @@ read for anyone without the sensitive-data permission — redacted in the API
 response, not in the UI, so the values never reach a browser that may not see
 them. The same gate covers CSV export, which refuses rather than silently
 exporting blanks. An inbox is outside that permission altogether, so a Send email
-workflow leaves sensitive answers out unless it opts in (story `091`, "An e-mail
+handler leaves sensitive answers out unless it opts in (story `091`, "An e-mail
 template" below).
 
 `ip_hash` is a salted hash, not an address: enough to rate-limit and spot abuse,
@@ -398,10 +450,10 @@ itself and against the rest of the set. The rules worth knowing:
   `dictionary`, refused by name otherwise; a content source names its parent by
   key. A default must be one of the values or the form opens invalid — a source's
   options are only known when it resolves, so its default is not checked here.
-- **A form must have an effect.** `store-entries = false` with no workflow means
+- **A form must have an effect.** `store-entries = false` with no handler means
   a submission does nothing; approval without stored entries has nothing to
   approve.
-- **Workflow settings are per type**, required ones checked and unknown ones
+- **Handler settings are per type**, required ones checked and unknown ones
   named. `saveAsContent` is held to a content type that exists and to the
   form's own field aliases, and a `pattern` has to compile.
 
@@ -409,7 +461,14 @@ A broken form file fails the boot, like any other broken schema file: the files
 are the schema, so a site does not start half-configured. The message names the
 file and the key.
 
-## Workflows
+## Handlers
+
+What a form does once it is sent, or once an entry is approved, is its **handlers**
+(story 511). They were called workflows before, which the approval workflows of
+[`workflows.md`](workflows.md) are. A form file written with `[[workflow]]` still
+reads the same; a save writes `[[handler]]`, and one file holding both is refused.
+A bundle's `forms.workflows`, `FormWorkflowTypeDefinition` and `crombolo forms
+workflow …` still work for this release, as deprecated names.
 
 **Built.** Three, each a function over the submission:
 
@@ -423,9 +482,58 @@ file and the key.
 - **`sendToUrl`** — POSTs JSON: `{form, formName, entryId, submittedAt, fields}`.
   `method`, `headers` and `include-standard-fields` are configurable.
 
+### The site's own handlers (story 503)
+
+A form written in TypeScript may name handlers the site writes, and one validator.
+They are code, kept in `handlers/` at the site's root, found there with no entry in
+the config, changed with Code and carried by a change with the site's other start-up
+files. A form imports them only from there; an import from anywhere else is refused
+with its line, and so is a name the file does not export made with the helper.
+
+```ts
+// handlers/crm.ts
+import { formHandler, formValidator } from '@crombolo/crombolo/server'
+import type { contactUs } from '../schema/forms/contactUs.ts'
+
+export const tellCrm = formHandler<typeof contactUs>(async (entry, context) => {
+  const sent = await context.fetch('https://crm.example/leads', {
+    method: 'POST',
+    body: JSON.stringify({ email: entry.values.email, age: entry.values.age }),
+  })
+  return sent.ok ? undefined : { ok: false, error: `The CRM said ${sent.status}`, retry: true }
+})
+
+export const checkContact = formValidator<typeof contactUs>((entry) =>
+  entry.values.age !== undefined && entry.values.age < 18 ? { age: 'You must be 18 or over' } : undefined,
+)
+```
+
+- **The entry is typed by the form** (`FormEntry<typeof contactUs>`). Short and long
+  answers, e-mail, date, dropdown, single choice and hidden are `string`; number is
+  `number`; checkbox and data consent are `boolean`; multiple choice and an upload are
+  lists of text (an upload's files by their addresses). A presentational field is left
+  out. A field that is mandatory with no condition on it, its group or its page is
+  always there; any other may be missing. A bundle's field type reads as text. A
+  choice's label is in `entry.labels`. Reading a field the form has not got does not
+  compile.
+- **A handler** is given what a bundle's is (`fetch`, `sendEmail`, `log`, `signal`,
+  `attempt`) and answers as one does: nothing, or `{ ok: true }`, when it is done;
+  `{ ok: false, error, retry }` when it is not. A throw is a failure worth retrying. It
+  runs from the queue, on submit or on approval, with the built-ins' retries. Its type
+  in the model is `site`, which no bundle may take, with `run` naming its file and
+  export (`crm.ts#tellCrm`).
+- **The validator** runs after the fields' own checks and before anything is stored or
+  uploaded files are kept. It answers nothing when the answers pass, a message for the
+  whole form, or messages by field alias, shown against those fields. A paged form runs
+  it on the last page's submit. One that cannot be loaded or throws refuses the
+  submission rather than let it through unchecked.
+- **The designer** lists the handlers `handlers/` exports, beside the types, for a form
+  written in TypeScript. A site handler is a row it can rename, switch between submit
+  and approve, or take out; its code is changed in `handlers/`.
+
 ### Where a form may send
 
-Story 304. Anyone who manages forms chooses a send-to-URL workflow's address,
+Story 304. Anyone who manages forms chooses a send-to-URL handler's address,
 and any visitor sets it off, so it is held to the rule webhooks follow
 ([`webhooks.md`](webhooks.md), "What a webhook may reach"):
 
@@ -434,11 +542,11 @@ and any visitor sets it off, so it is held to the rule webhooks follow
 - **Not this server's network.** Loopback, private and link-local addresses, a
   cloud's metadata endpoint among them, are refused, checked at the address
   actually connected to. Saving checks where the host already resolves; each send
-  checks again, and a refusal fails the entry's workflow without retrying, saying
+  checks again, and a refusal fails the entry's handler without retrying, saying
   why. `CROMBOLO_ALLOW_PRIVATE_ADDRESSES=true` allows them, for an intranet; a
   development site allows them already.
 - **Redirects are not followed.** A 3xx is the receiver's answer, and fails the
-  workflow without retrying.
+  handler without retrying.
 - **What the log keeps** of a refusal: the status, and up to 300 characters of a
   text answer; nothing of any other kind.
 - **Headers.** A header written in the form is sent exactly as written: `env:NAME`
@@ -446,27 +554,27 @@ and any visitor sets it off, so it is held to the rule webhooks follow
   receiver needs is a **secret header**, named in the form and set on the site:
 
   ```toml
-    [workflow.settings.headers]
+    [handler.settings.headers]
     X-Source = "website"
     Authorization = { secret = true }
   ```
 
-  Its value is set in the designer, under the workflow's Secret headers, by
+  Its value is set in the designer, under the handler's Secret headers, by
   anyone who manages forms. It is sealed with `CROMBOLO_SECRET_KEY` in the
-  database (`form_workflow_secret`, migration 073), never in the form's file, a
+  database (`form_handler_secret`, migration 073, named in 117), never in the form's file, a
   site export or a transfer, and never shown back: the designer says Set or Not
   set. It is sent only to the address it was set for: change the address, in the
   designer or with a deploy, and it is not sent until set again, so nobody can
   point someone else's token at their own address. Each site sets its own, as it
   does a provider's client secret. Setting and clearing one is audited, without
   the value. A secret header unset, set for another address, or sealed with
-  another key fails the workflow without sending, naming the header.
+  another key fails the handler without sending, naming the header.
 
 ### An e-mail template
 
 **Built** (story `091`). `template` names a component under `components/`, by
 its alias as a content type names a page's: `template = "emails/receipt"` is
-`components/emails/receipt.tsx`. The workflow renders it to HTML and sends a
+`components/emails/receipt.tsx`. The handler renders it to HTML and sends a
 plain-text part derived from that HTML beside it, so the template is the only
 thing anybody writes. [`writing-components.md`](writing-components.md#an-e-mail)
 has a worked example.
@@ -497,7 +605,7 @@ export default function Receipt({ form, fields, value, site }: EmailProps) { …
 - **No page** — an e-mail has no route, member or navigation. `usePage()` and
   `search()` throw "an e-mail template has no page; read what it needs from its
   props". `useId()` and context work.
-- **The renderer is reached through a capability.** The workflow runner is
+- **The renderer is reached through a capability.** The handler runner is
   given `renderEmail(alias, props)` rather than the renderer, so the forms code
   knows nothing of snapshots or modules. `Renderer.renderEmail` resolves the
   component in the views being served, applies the render time limit and the
@@ -535,27 +643,27 @@ offers what is in `components/emails/`, so keep e-mail templates there.
 
 ### Substitution
 
-`{fieldAlias}` in a workflow setting becomes what was submitted — and that is
+`{fieldAlias}` in a handler setting becomes what was submitted — and that is
 all that is left of Umbraco Forms' magic strings. There, seven placeholder
 syntaxes exist because Razor cannot reach into the record; a view here is TSX
 and reads the model directly, so the only place substitution is needed is a
-workflow's own settings. An unknown alias is left as written, so a stray brace
+handler's own settings. An unknown alias is left as written, so a stray brace
 in a subject line reads as itself rather than vanishing.
 
 Dropped from Umbraco's nine: **Post as XML**, **Save as an XML File** and **Send
 XSLT Transformed Email** are 2010s integration shapes, and `sendToUrl` with JSON
 covers what they were for. **Slack** is `sendToUrl` with a webhook URL, so it is a
 documented recipe rather than a type. **Change Record State** becomes the
-spam-handling and approval rules on the form, not a workflow a person wires up.
+spam-handling and approval rules on the form, not a handler a person wires up.
 
 ### The queue
 
-Migration **024** (`form_workflow_run`): a row per workflow per submission, with
+Migration **024** (`form_handler_run`, named in 117): a row per handler per submission, with
 the submitted values on the row rather than read back from the entry — a form
-may store no entries and still have workflows, which the validator insists on,
+may store no entries and still have handlers, which the validator insists on,
 since a form that does neither has no effect.
 
-The ordering is the point. **The submission is stored, then the workflows are
+The ordering is the point. **The submission is stored, then the handlers are
 queued, then a job drains the queue** — so a mail server that is down for ten
 minutes delays an email rather than costing an entry, and the request returns
 before anything leaves the building.
@@ -573,22 +681,22 @@ A failure is classified rather than retried blindly:
 | A 4xx from `sendToUrl` | no — it will not fix itself |
 | No email provider configured | no, and the error names what to set |
 | A node behind the schema cannot write | yes — the deploy will finish |
-| The form or the workflow is gone from the file | no, and the row says which |
+| The form or the handler is gone from the file | no, and the row says which |
 | An e-mail template that throws, or is missing from the views | yes — the reason names the template and the line |
 
-**Spam queues nothing.** A workflow is an outbound effect, and firing one for a
+**Spam queues nothing.** A handler is an outbound effect, and firing one for a
 submission already judged to be a bot is how a form becomes a relay. The entry
 is still stored and flagged.
 
-`on = "approve"` workflows are queued when an entry is approved, from the values
+`on = "approve"` handlers are queued when an entry is approved, from the values
 the entry holds — so the approval is what triggers them, and rejecting runs
 nothing.
 
 ## The email port
 
-One port sends every e-mail the CMS sends: the Send email workflow, a bundle
-workflow's `sendEmail`, and invitation and password-reset links. Four of
-Umbraco's nine workflows are email, so it was a prerequisite for Forms rather
+One port sends every e-mail the CMS sends: the Send email handler, a bundle
+handler's `sendEmail`, and invitation and password-reset links. Four of
+Umbraco's nine handlers are email, so it was a prerequisite for Forms rather
 than a detail.
 
 ```ts
@@ -609,7 +717,7 @@ canonical request to the same bytes — two known answers rather than a hope.
 
 The console stand-in is the development default, which keeps the test suite
 offline, and reports as unavailable so nobody mistakes it for delivery. A site
-with no provider has invitations, password resets and this workflow *unavailable
+with no provider has invitations, password resets and this handler *unavailable
 with a reason* rather than failing when someone presses the button.
 
 ## Rendering
@@ -679,7 +787,7 @@ The form carries `data-step-pages`, and its Back and Next buttons render
   with `_crombolo_page=<index>`. The endpoint checks the token and that page's
   fields, against the answers on earlier pages so a condition on them holds. It
   judges an upload by its name and size and writes nothing. It never stores an
-  entry or queues a workflow. It answers `200 { ok: true }`, or `422` with that
+  entry or queues a handler. It answers `200 { ok: true }`, or `422` with that
   page's errors, which the script shows on the page.
 - **A page a condition hides is skipped** both ways, and a page closed while
   the visitor is on it steps back to an open one.
@@ -761,7 +869,7 @@ Here there is no contract to match, so the API is designed for this CMS.
 - Operations under `${paths.pluginPath}/api/forms/*`, following the marketplace
   precedent from the packages work — outside the contract-first router, because an
   operation not in `OpenApi.json` has no place in it
-- A **Forms section** (`Crombolo.Section.Forms`) with views for forms, entries and workflows,
+- A **Forms section** (`Crombolo.Section.Forms`) with views for forms, entries and handlers,
   opened from the menu under Content and the tree, with no tab in the header for anyone with
   Content (story 289).
   The alias resolves now: Umbraco seeds the stored `forms` alias and then has no
@@ -794,9 +902,9 @@ Here there is no contract to match, so the API is designed for this CMS.
   (picked with the document picker) or a dictionary item's children**, and the
   designer shows what a source offers right now, from
   `POST <backoffice>/crombolo/api/forms/choices` (the Manage permission)
-- The designer edits a form's **workflows** (story `091`): each listed by name,
+- The designer edits a form's **handlers** (story `091`): each listed by name,
   what it does and when it runs, added, retyped and removed, with its settings
-  as fields — `plugin/forms-workflows.js` holds the operations, pure and tested
+  as fields — `plugin/forms-handlers.js` holds the operations, pure and tested
   on their own. Send email offers to, subject, reply-to, attaching uploads,
   including sensitive answers, and an **E-mail design** picker: "Standard" for
   none, then the site's e-mail templates from
@@ -805,7 +913,7 @@ Here there is no contract to match, so the API is designed for this CMS.
   picker never loses the one that is set; a layout there takes
   `EmailLayoutProps` and is not offered. A setting with no field (`cc`, `body`, `map`, …) is kept as
   the file has it. What it saves goes through the form save, so the same
-  validation answers, and a refusal names the workflow and the field in words
+  validation answers, and a refusal names the handler and the field in words
   ("Tell the team: E-mail design") rather than a path.
 - An **entries view** per form with state filtering, search, a spam toggle,
   approve/reject/delete, and CSV export
@@ -900,7 +1008,7 @@ form can back several ("Contact – Sales", "Contact – Support").
   button's text, the thank-you message or a page to go to after sending, and
   who is e-mailed about each entry. Each word left empty falls back to the
   TOML's (`submit-label`, `message-on-submit`, `redirect-to`, a send-e-mail
-  workflow's `to`). Fields, labels, validation and workflows stay in the TOML.
+  handler's `to`). Fields, labels, validation and handlers stay in the TOML.
 - **The page's Form picker** offers Library forms, grouped by form, and stores
   the chosen one's key. `model.value(...)` gives the form with the words laid
   over (`applyLibraryForm` in `core/src/form-library.ts`), and its `library`
@@ -916,7 +1024,7 @@ form can back several ("Contact – Sales", "Contact – Support").
     Entries can filter by it (`?library=<key>`, or `none`).
   - **Recipients** are copied into the queued run, so a later edit or
     unpublish does not change an e-mail already on its way. An `on = "approve"`
-    workflow uses the Library form's recipients as they are when the entry is
+    handler uses the Library form's recipients as they are when the entry is
     approved.
 - **The Delivery API** gives an app the heading and introduction, and the
   `_crombolo_library` field to post back. The recipients stay on the server.
@@ -926,9 +1034,9 @@ form can back several ("Contact – Sales", "Contact – Support").
 Built: definitions as files, the closed field-type set, whole-set validation,
 entries with states and sensitive-data redaction, `<Form>` and the submission
 endpoint, server-side validation and conditions, the honeypot and timing
-guards, uploads, choices from a source, the three workflows on a retrying
-queue, field and workflow types from a bundle, TSX e-mail templates with
-the designer's workflow editor, and Library forms (story 239).
+guards, uploads, choices from a source, the three handlers on a retrying
+queue, field and handler types from a bundle, TSX e-mail templates with
+the designer's handler editor, and Library forms (story 239).
 
 Not built yet:
 

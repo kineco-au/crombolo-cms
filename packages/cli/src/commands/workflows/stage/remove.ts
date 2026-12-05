@@ -7,7 +7,7 @@ import {
   commitWorkflowEdit,
   findWorkflow,
   workflowEditFlags,
-  writtenWorkflow,
+  workflowTexts,
 } from '../../../support/workflows.ts'
 
 /** A stage taken out of an approval workflow, the stages before it passing on to what followed it (story 251). */
@@ -36,8 +36,7 @@ export default class WorkflowsStageRemove extends BaseCommand {
         config: found.config,
         alias: found.workflow.alias,
         file: found.file,
-        current: writtenWorkflow(found.workflow),
-        next: writtenWorkflow(result.workflow),
+        ...workflowTexts(found, result.workflow),
       },
       [`The stage "${args.stage}" comes out of "${found.workflow.name}".`],
       flags,

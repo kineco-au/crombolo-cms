@@ -29,6 +29,7 @@ import {
   type FormFieldError,
   type FormSubmissionState,
   type FormTypes,
+  type FormValueToStore,
   formTokenSubject,
   isUploadAllowed,
   type SchemaForm,
@@ -36,13 +37,9 @@ import {
   type UploadSettings,
   validateSubmission,
 } from '@crombolo/core'
-import {
-  type Db,
-  ensureKeyValue,
-  FormEntryRepository,
-  FormWorkflowRepository,
-} from '@crombolo/data'
+import { type Db, ensureKeyValue, FormEntryRepository, FormHandlerRepository } from '@crombolo/data'
 import { loadSchemaDirectory } from '@crombolo/schema'
+import { formEntryOf, loadFormCode } from './form-site-code.ts'
 import { logger } from './logging.ts'
 import type { MediaFileStore } from './media-files.ts'
 
@@ -63,7 +60,7 @@ export interface FormRegistry {
   byKey(key: string): SchemaForm | undefined
   /** Drops the memo, for a test or after a schema write. */
   invalidate(): void
-  /** The field and workflow types the forms were read with. */
+  /** The field and handler types the forms were read with. */
   readonly types: FormTypes
 }
 
@@ -245,6 +242,35 @@ export interface FormSubmitDeps {
   culture?: string | null
   /** A published Library form's form, with its words (story 239). */
   libraryForm?: (key: string) => Promise<SchemaForm | undefined>
+  /** `handlers/`, where a form's validator is (story 503). */
+  handlersDir?: string
+}
+
+/**
+ * The form's own check (story 503), once its fields pass: a message for the whole
+ * form, or messages against the fields it names. One that cannot be loaded or
+ * throws refuses the submission rather than letting it through unchecked.
+ */
+async function validatorErrors(
+  deps: FormSubmitDeps,
+  form: SchemaForm,
+  values: readonly FormValueToStore[],
+): Promise<FormFieldError[]> {
+  if (!form.validator) return []
+  try {
+    if (!deps.handlersDir) throw new Error('the site has no handlers/ folder')
+    const check = await loadFormCode(deps.handlersDir, form.validator, 'formValidator')
+    const answer = await check(formEntryOf(form, values, null, deps.forms.types))
+    if (answer === undefined) return []
+    if (typeof answer === 'string') return [{ field: '', message: answer }]
+    return Object.entries(answer).map(([field, message]) => ({ field, message }))
+  } catch (error) {
+    log.error('{form} could not be checked: {error}', {
+      form: form.alias,
+      error: (error as Error).message,
+    })
+    return [{ field: '', message: 'This form cannot be sent just now. Please try again later.' }]
+  }
 }
 
 export type FormSubmitOutcome =
@@ -259,7 +285,7 @@ export type FormSubmitOutcome =
       form: SchemaForm
       entryId: string | undefined
       spam: boolean
-      /** How many workflows were queued to run after this. */
+      /** How many handlers were queued to run after this. */
       queued: number
       state: FormSubmissionState
       /** Where to send a browser, when the form names a page. */
@@ -380,6 +406,8 @@ export async function submitForm(
   // What the file rules refused, which core cannot know: it has no notion of a
   // file's bytes or of what a server could be made to execute.
   result.errors.push(...refusedUploads)
+  if (result.errors.length === 0)
+    result.errors.push(...(await validatorErrors(deps, form, result.values)))
 
   if (result.errors.length > 0)
     return {
@@ -412,20 +440,20 @@ export async function submitForm(
     })
     entryId = entry.id
   }
-  // Queued, not run: the entry is stored, and a workflow that fails must not
+  // Queued, not run: the entry is stored, and a handler that fails must not
   // take the request with it. The job timer drains the queue.
   //
-  // Spam is the exception — a workflow is an outbound effect, and firing one for
+  // Spam is the exception — a handler is an outbound effect, and firing one for
   // a submission already judged to be a bot is how a form becomes a relay.
-  const triggered = spam ? [] : form.workflows.filter((workflow) => workflow.on === 'submit')
+  const triggered = spam ? [] : form.handlers.filter((handler) => handler.on === 'submit')
   if (triggered.length > 0)
-    await new FormWorkflowRepository(deps.db).enqueue(
-      triggered.map((workflow) => ({
+    await new FormHandlerRepository(deps.db).enqueue(
+      triggered.map((handler) => ({
         formKey: key,
         formAlias: form.alias,
-        workflowName: workflow.name,
-        workflowType: workflow.type,
-        runOn: workflow.on,
+        handlerName: handler.name,
+        handlerType: handler.type,
+        runOn: handler.on,
         entryId: entryId ?? null,
         payload: result.values,
         ...(form.library?.recipients ? { recipients: form.library.recipients } : {}),

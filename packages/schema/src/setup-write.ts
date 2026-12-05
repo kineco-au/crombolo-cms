@@ -6,6 +6,16 @@
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import {
+  type FormCondition,
+  type SchemaForm,
+  type SchemaFormField,
+  type SchemaFormGroup,
+  type SchemaFormHandler,
+  type SchemaFormPage,
+  type SchemaWorkflow,
+  SEND_BACK_TO_EDITOR,
+} from '@crombolo/core'
 import { DEFINITIONS_MODULE } from './definition.ts'
 import {
   DEFINITION_EXTENSION,
@@ -33,6 +43,7 @@ import {
   type SetupKind,
 } from './setup-definitions.ts'
 import type { SchemaUserGroup } from './user-groups.ts'
+import { BUILT_IN_HANDLER_SETTINGS } from './validate-forms.ts'
 
 /** A webhook as its file says it: its types by alias, its key only where it is not derived. */
 export interface SetupWebhook {
@@ -65,6 +76,8 @@ export type SetupValue =
   | { kind: 'userGroup'; group: SchemaUserGroup }
   | { kind: 'webhook'; webhook: SetupWebhook }
   | { kind: 'domains'; domains: readonly SetupDomain[] }
+  | { kind: 'workflow'; workflow: SchemaWorkflow }
+  | { kind: 'form'; form: SchemaForm }
 
 export interface SetupPlaces {
   schemaDir: string
@@ -77,6 +90,8 @@ export function setupPaths(
   kind: SetupKind,
   dirs: { schemaDir: string; siteDir: string },
   alias = '',
+  /** The folder a workflow or form is kept in, under its kind's. */
+  folder = '',
 ): { toml: string; ts: string } {
   const at = (dir: string, name: string) => ({
     toml: join(dir, `${name}.toml`),
@@ -93,6 +108,10 @@ export function setupPaths(
       return at(join(dirs.schemaDir, 'webhooks'), alias)
     case 'domains':
       return at(dirs.siteDir, 'domains')
+    case 'workflow':
+      return at(join(dirs.schemaDir, 'workflows', folder), alias)
+    case 'form':
+      return at(join(dirs.schemaDir, 'forms', folder), alias)
   }
 }
 
@@ -182,18 +201,33 @@ function language(
   return imports.add(name, cache.names.file)
 }
 
+/** A group named by importing it: built in, or its own file in TypeScript. */
+function groupName(alias: string, by: string, as: string, places: SetupPlaces, imports: Imports) {
+  if (BUILT_IN_GROUPS.includes(alias)) return imports.add(alias, DEFINITIONS_MODULE)
+  const file = join(places.schemaDir, 'user-groups', `${alias}.ts`)
+  if (!existsSync(file))
+    throw new DefinitionWriteError(
+      `"${by}" cannot name "${alias}" as ${as}: it is not kept as a TypeScript file, and a group is named by importing its file.`,
+    )
+  return imports.add(alias, file)
+}
+
+/** A page type, block type or composition named by importing it. */
+function typeName(alias: string, by: string, places: SetupPlaces, imports: Imports) {
+  const file = places.typeFile?.(alias)
+  if (file) return imports.add(alias, file)
+  const kind = builtInDefinitions().get(alias)
+  if (kind === 'page' || kind === 'block' || kind === 'composition')
+    return imports.add(alias, DEFINITIONS_MODULE)
+  throw new DefinitionWriteError(
+    `"${by}" cannot name "${alias}": it is not kept as a TypeScript file, and a type is named by importing its file.`,
+  )
+}
+
 function desiredGroup(group: SchemaUserGroup, places: SetupPlaces, imports: Imports): Desired {
   const cache = {}
-  const owner = (alias: string) => {
-    if (alias === group.alias) return alias
-    if (BUILT_IN_GROUPS.includes(alias)) return imports.add(alias, DEFINITIONS_MODULE)
-    const file = join(places.schemaDir, 'user-groups', `${alias}.ts`)
-    if (!existsSync(file))
-      throw new DefinitionWriteError(
-        `"${group.alias}" cannot name "${alias}" as an owner: it is not kept as a TypeScript file, and a group names another by importing its file.`,
-      )
-    return imports.add(alias, file)
-  }
+  const owner = (alias: string) =>
+    alias === group.alias ? alias : groupName(alias, group.alias, 'an owner', places, imports)
   return new Entries()
     .set('name', group.name)
     .set('description', group.description)
@@ -211,17 +245,7 @@ function desiredGroup(group: SchemaUserGroup, places: SetupPlaces, imports: Impo
 }
 
 function desiredWebhook(webhook: SetupWebhook, places: SetupPlaces, imports: Imports): Desired {
-  const shipped = builtInDefinitions()
-  const type = (alias: string) => {
-    const file = places.typeFile?.(alias)
-    if (file) return imports.add(alias, file)
-    const kind = shipped.get(alias)
-    if (kind === 'page' || kind === 'block' || kind === 'composition')
-      return imports.add(alias, DEFINITIONS_MODULE)
-    throw new DefinitionWriteError(
-      `"${webhook.alias}" cannot name "${alias}": it is not kept as a TypeScript file, and a webhook names a type by importing its file.`,
-    )
-  }
+  const type = (alias: string) => typeName(alias, webhook.alias, places, imports)
   const headers = Object.keys(webhook.headers).sort()
   return new Entries()
     .set('key', webhook.key)
@@ -240,6 +264,192 @@ function desiredWebhook(webhook: SetupWebhook, places: SetupPlaces, imports: Imp
       },
     )
     .object()
+}
+
+function desiredWorkflow(w: SchemaWorkflow, places: SetupPlaces, imports: Imports): Desired {
+  const type = (alias: string) => typeName(alias, w.alias, places, imports)
+  const approver = (alias: string) => groupName(alias, w.alias, 'an approver', places, imports)
+  const stage = (s: SchemaWorkflow['stages'][number]) => {
+    const entries = new Entries().set('alias', s.alias).set('name', s.name)
+    entries.add('approvers', names(s.approvers.map(approver)))
+    if (typeof s.required === 'number') entries.set('required', s.required)
+    else entries.flag('required', s.required, 'one')
+    return entries
+      .some('next', values(s.next) as Desired & { kind: 'list' })
+      .flag('sendBack', s.sendBack, SEND_BACK_TO_EDITOR)
+      .add('position', s.position ? W.plain({ x: s.position.x, y: s.position.y }) : undefined)
+      .object()
+  }
+  return new Entries()
+    .set('key', w.key)
+    .set('name', w.name)
+    .add(
+      'appliesTo',
+      new Entries()
+        .some('branches', values(w.appliesTo.branches) as Desired & { kind: 'list' })
+        .some(
+          'contentTypes',
+          names(w.appliesTo.contentTypes.map(type)) as Desired & {
+            kind: 'list'
+          },
+        )
+        .object(),
+    )
+    .flag('publishersMaySkip', w.publishersMaySkip, true)
+    .flag('onEdit', w.onEdit, 'withdraw')
+    .flag('selfApproval', w.selfApproval, 'refused')
+    .flag('comments', w.comments, 'optional')
+    .flag('unpublish', w.unpublish, false)
+    .flag('onChange', w.onChange, 'keep')
+    .flag('scheduling', w.scheduling ?? false, false)
+    .add('stages', { kind: 'list', items: w.stages.map(stage), match: W.held })
+    .object()
+}
+
+const camelCase = (key: string) => key.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase())
+
+function desiredCondition(c: FormCondition | undefined): Desired | undefined {
+  if (!c) return undefined
+  return new Entries()
+    .flag('action', c.action, 'show')
+    .flag('match', c.match, 'all')
+    .add('rules', {
+      kind: 'list',
+      items: c.rules.map((rule) =>
+        new Entries()
+          .set('field', rule.field)
+          .set('operator', rule.operator)
+          .set('value', rule.value)
+          .object(),
+      ),
+    })
+    .object()
+}
+
+const someValues = (list: readonly string[] | undefined) =>
+  values(list ?? []) as Desired & { kind: 'list' }
+
+function desiredField(f: SchemaFormField): Desired {
+  // Consent is mandatory unless it says otherwise, as its TOML is.
+  const mandatoryByDefault = f.type === 'dataConsent'
+  return new Entries()
+    .set('key', f.key)
+    .set('alias', f.alias)
+    .set('type', f.type)
+    .set('caption', f.caption)
+    .set('helpText', f.helpText)
+    .flag('mandatory', f.mandatory, mandatoryByDefault)
+    .set('mandatoryMessage', f.mandatoryMessage)
+    .set('pattern', f.pattern)
+    .set('patternMessage', f.patternMessage)
+    .flag('sensitive', f.sensitive, false)
+    .set('cssClass', f.cssClass)
+    .set('autocomplete', f.autocomplete)
+    .some('values', someValues(f.values))
+    .add('source', f.source ? W.plain({ kind: f.source.kind, parent: f.source.parent }) : undefined)
+    .set('placeholder', f.placeholder)
+    .set('defaultValue', f.defaultValue)
+    .set('content', f.content)
+    .set('maxlength', f.maxlength)
+    .set('rows', f.rows)
+    .set('min', f.min)
+    .set('max', f.max)
+    .set('step', f.step)
+    .some('accept', someValues(f.accept))
+    .set('maxSizeKb', f.maxSizeKb)
+    .set('multiple', f.multiple)
+    .add('settings', f.settings ? W.plain(f.settings) : undefined)
+    .add('condition', desiredCondition(f.condition))
+    .object()
+}
+
+const desiredGroupOf = (g: SchemaFormGroup): Desired =>
+  new Entries()
+    .set('caption', g.caption)
+    .set('columns', g.columns === 1 ? undefined : g.columns)
+    .add('fields', { kind: 'list', items: g.fields.map(desiredField), match: W.held })
+    .add('condition', desiredCondition(g.condition))
+    .object()
+
+const desiredPage = (p: SchemaFormPage): Desired =>
+  new Entries()
+    .set('caption', p.caption)
+    .add('groups', { kind: 'list', items: p.groups.map(desiredGroupOf), match: W.held })
+    .add('condition', desiredCondition(p.condition))
+    .object()
+
+function desiredForm(form: SchemaForm, places: SetupPlaces, imports: Imports): Desired {
+  const handlersDir = join(places.schemaDir, '..', 'handlers')
+  /** A handler or validator named `crm.ts#tellCrm`, imported from its file. */
+  const code = (ref: string) => {
+    const [file = '', name = ''] = ref.split('#')
+    return setupName(imports.add(name, join(handlersDir, file)))
+  }
+  const handler = (h: SchemaFormHandler): Desired => {
+    if (h.run !== undefined)
+      return new Entries()
+        .set('key', h.key)
+        .add('run', code(h.run))
+        .set('name', h.name)
+        .flag('on', h.on, 'submit')
+        .object()
+    // A built-in's settings are camelCase, and the type it saves as is imported.
+    const builtIn = Object.hasOwn(BUILT_IN_HANDLER_SETTINGS, h.type)
+    const settings = Object.entries(h.settings)
+    const shaped = builtIn
+      ? settings.reduce(
+          (entries, [key, v]) =>
+            key === 'content-type' && typeof v === 'string'
+              ? entries.add('contentType', setupName(typeName(v, form.alias, places, imports)))
+              : entries.set(camelCase(key), v),
+          new Entries(),
+        )
+      : undefined
+    return new Entries()
+      .set('key', h.key)
+      .set('type', h.type)
+      .set('name', h.name)
+      .flag('on', h.on, 'submit')
+      .add(
+        'settings',
+        settings.length === 0
+          ? undefined
+          : shaped
+            ? shaped.object()
+            : W.plain(Object.fromEntries(settings)),
+      )
+      .object()
+  }
+  return (
+    new Entries()
+      .set('key', form.key)
+      .set('name', form.name)
+      .set('notes', form.notes)
+      .flag('storeEntries', form.storeEntries, true)
+      .flag('requiresApproval', form.requiresApproval, false)
+      .set('stepPages', form.stepPages)
+      .set('submitLabel', form.submitLabel)
+      .set('nextLabel', form.nextLabel)
+      .set('previousLabel', form.previousLabel)
+      .set('messageOnSubmit', form.messageOnSubmit)
+      .set('redirectTo', form.redirectTo)
+      .set('theme', form.theme)
+      .flag('honeypot', form.honeypot, true)
+      .set('minimumSubmitSeconds', form.minimumSubmitSeconds)
+      .set('maxEntries', form.maxEntries)
+      .set('since', form.since)
+      .add('validator', form.validator ? code(form.validator) : undefined, { getter: true })
+      .add('pages', { kind: 'list', items: form.pages.map(desiredPage), match: W.held })
+      // A getter, so the form's type does not follow its handlers' (story 503).
+      .some(
+        'handlers',
+        { kind: 'list', items: form.handlers.map(handler), match: W.held } as Desired & {
+          kind: 'list'
+        },
+        { getter: true },
+      )
+      .object()
+  )
 }
 
 const domainTokens = (item: Desired): string[] =>
@@ -300,6 +510,10 @@ const exportNameOf = (value: SetupValue, previous: DefinitionStatement | undefin
       return value.group.alias
     case 'webhook':
       return value.webhook.alias
+    case 'workflow':
+      return value.workflow.alias
+    case 'form':
+      return value.form.alias
     case 'site':
       return previous?.name ?? 'settings'
     case 'domains':
@@ -391,7 +605,11 @@ export function setupText(
           ? desiredGroup(value.group, places, imports)
           : value.kind === 'webhook'
             ? desiredWebhook(value.webhook, places, imports)
-            : desiredDomains(value.domains, places, imports)
+            : value.kind === 'workflow'
+              ? desiredWorkflow(value.workflow, places, imports)
+              : value.kind === 'form'
+                ? desiredForm(value.form, places, imports)
+                : desiredDomains(value.domains, places, imports)
     const module = previous ? parseDefinitionModule(previous) : undefined
     const statement = module?.definitions[0]
     const name = exportNameOf(value, statement)
@@ -411,7 +629,10 @@ export function setupText(
       .filter(([, k]) => k === 'page' || k === 'block' || k === 'composition')
       .map(([alias]) => alias),
   )
-  const read = readSetupDefinition(file, shown, text, value.kind, { builtInTypes })
+  const read = readSetupDefinition(file, shown, text, value.kind, {
+    builtInTypes,
+    handlersDir: join(places.schemaDir, '..', 'handlers'),
+  })
   if (read.problems.length > 0)
     throw new DefinitionWriteError(
       `Nothing was written: ${shown} would not read back. ${read.problems.map((p) => p.message).join('; ')}`,
@@ -473,20 +694,36 @@ function nameSpans(node: ValueNode, alias: string, into: Edit[], text: string): 
     for (const e of node.entries) nameSpans(e.value, alias, into, text)
 }
 
+/** Whether an alias can be a definition's export name, as one kept in TypeScript is. */
+export const isExportName = (alias: string): boolean => /^[A-Za-z_$][\w$]*$/.test(alias)
+
+/** A folder's set-up files in TypeScript, at any depth. */
+function setupFilesDeep(dir: string): string[] {
+  if (!existsSync(dir)) return []
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => !entry.name.startsWith('.'))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .flatMap((entry) => {
+      const path = join(dir, entry.name)
+      if (entry.isDirectory()) return setupFilesDeep(path)
+      return isSetupFile(entry.name) ? [path] : []
+    })
+}
+
 /**
- * The webhooks in TypeScript that import a type which moved or was renamed, following
- * it: each import's path and the name where it is used.
+ * The webhooks, approval workflows and forms in TypeScript that import a type which
+ * moved or was renamed, following it: each import's path and the name where it is used.
  */
 export function followingSetup(
   schemaDir: string,
   was: { file: string; alias: string },
   now: { file: string; alias: string },
 ): { file: string; next: string }[] {
-  const dir = join(schemaDir, 'webhooks')
-  if (!existsSync(dir)) return []
   const out: { file: string; next: string }[] = []
-  for (const name of readdirSync(dir).filter(isSetupFile).sort()) {
-    const file = join(dir, name)
+  const files = ['webhooks', 'workflows', 'forms'].flatMap((d) =>
+    setupFilesDeep(join(schemaDir, d)),
+  )
+  for (const file of files) {
     const source = readFileSync(file, 'utf8')
     let module: DefinitionModule
     try {

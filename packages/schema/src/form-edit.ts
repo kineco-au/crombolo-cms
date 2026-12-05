@@ -1,18 +1,18 @@
 /**
  * Changes to a form (story 251): its settings, pages, fieldsets, fields and
- * workflows, each a pure function from the form to the changed form, or the
+ * handlers, each a pure function from the form to the changed form, or the
  * reason it cannot change. Whether the site takes it is the check's to say.
  * A page or fieldset is named by its caption, or by its place, from 1.
  */
 import type {
   FormCondition,
+  FormHandlerTrigger,
   FormSettingValue,
-  FormWorkflowTrigger,
   SchemaForm,
   SchemaFormField,
   SchemaFormGroup,
+  SchemaFormHandler,
   SchemaFormPage,
-  SchemaFormWorkflow,
 } from '@crombolo/core'
 import { allFormFields } from '@crombolo/core'
 
@@ -545,68 +545,68 @@ export function removeFormGroup(
   return done(withGroups(form, (pg, i) => (i !== p ? pg : { ...pg, groups })))
 }
 
-export interface FormWorkflowChanges {
+export interface FormHandlerChanges {
   name?: string
-  on?: FormWorkflowTrigger
+  on?: FormHandlerTrigger
   /** Merged over its settings, as given. */
   settings?: Record<string, unknown>
   unset?: readonly string[]
 }
 
-const formWorkflowNamed = (form: SchemaForm, name: string) =>
-  form.workflows.filter((w) => w.name.toLowerCase() === name.toLowerCase())
+const formHandlerNamed = (form: SchemaForm, name: string) =>
+  form.handlers.filter((w) => w.name.toLowerCase() === name.toLowerCase())
 
-export function addFormWorkflow(
+export function addFormHandler(
   form: SchemaForm,
   type: string,
   name: string,
-  changes: Omit<FormWorkflowChanges, 'name' | 'unset'> = {},
+  changes: Omit<FormHandlerChanges, 'name' | 'unset'> = {},
 ): FormEditResult {
-  if (formWorkflowNamed(form, name).length > 0)
-    return refuse(`"${form.name}" already has a workflow "${name}"`)
-  const workflow: SchemaFormWorkflow = {
+  if (formHandlerNamed(form, name).length > 0)
+    return refuse(`"${form.name}" already has a handler "${name}"`)
+  const handler: SchemaFormHandler = {
     type,
     name,
     on: changes.on ?? 'submit',
     settings: { ...changes.settings },
   }
-  return done({ ...form, workflows: [...form.workflows, workflow] })
+  return done({ ...form, handlers: [...form.handlers, handler] })
 }
 
-export function updateFormWorkflow(
+export function updateFormHandler(
   form: SchemaForm,
   name: string,
-  changes: FormWorkflowChanges,
+  changes: FormHandlerChanges,
 ): FormEditResult {
-  const found = formWorkflowNamed(form, name)
-  if (found.length === 0) return refuse(`"${form.name}" has no workflow "${name}"`)
+  const found = formHandlerNamed(form, name)
+  if (found.length === 0) return refuse(`"${form.name}" has no handler "${name}"`)
   if (found.length > 1)
-    return refuse(`"${form.name}" has ${found.length} workflows called "${name}"`)
-  const workflow = found[0] as SchemaFormWorkflow
+    return refuse(`"${form.name}" has ${found.length} handlers called "${name}"`)
+  const handler = found[0] as SchemaFormHandler
   if (
     changes.name &&
     changes.name.toLowerCase() !== name.toLowerCase() &&
-    formWorkflowNamed(form, changes.name).length > 0
+    formHandlerNamed(form, changes.name).length > 0
   )
-    return refuse(`"${form.name}" already has a workflow "${changes.name}"`)
-  const settings: Record<string, unknown> = { ...workflow.settings, ...changes.settings }
+    return refuse(`"${form.name}" already has a handler "${changes.name}"`)
+  const settings: Record<string, unknown> = { ...handler.settings, ...changes.settings }
   for (const key of changes.unset ?? []) {
-    if (!(key in settings)) return refuse(`the workflow "${workflow.name}" has no setting "${key}"`)
+    if (!(key in settings)) return refuse(`the handler "${handler.name}" has no setting "${key}"`)
     delete settings[key]
   }
-  const next: SchemaFormWorkflow = {
-    ...workflow,
+  const next: SchemaFormHandler = {
+    ...handler,
     ...(changes.name ? { name: changes.name } : {}),
     ...(changes.on ? { on: changes.on } : {}),
     settings,
   }
-  return done({ ...form, workflows: form.workflows.map((w) => (w === workflow ? next : w)) })
+  return done({ ...form, handlers: form.handlers.map((w) => (w === handler ? next : w)) })
 }
 
-export function removeFormWorkflow(form: SchemaForm, name: string): FormEditResult {
-  const found = formWorkflowNamed(form, name)
-  if (found.length === 0) return refuse(`"${form.name}" has no workflow "${name}"`)
+export function removeFormHandler(form: SchemaForm, name: string): FormEditResult {
+  const found = formHandlerNamed(form, name)
+  if (found.length === 0) return refuse(`"${form.name}" has no handler "${name}"`)
   if (found.length > 1)
-    return refuse(`"${form.name}" has ${found.length} workflows called "${name}"`)
-  return done({ ...form, workflows: form.workflows.filter((w) => w !== found[0]) })
+    return refuse(`"${form.name}" has ${found.length} handlers called "${name}"`)
+  return done({ ...form, handlers: form.handlers.filter((w) => w !== found[0]) })
 }

@@ -1,7 +1,7 @@
 /**
- * Story 095: a form field type and a workflow type from a server bundle, end to
+ * Story 095: a form field type and a handler type from a server bundle, end to
  * end — the file, the designer, the render, the submission, the entry and the
- * workflow run — with the built-in types unaffected.
+ * handler run — with the built-in types unaffected.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -13,7 +13,7 @@ import {
   formTypesWith,
   settingsProblems,
 } from '@crombolo/core'
-import { ContentTypeRepository, FormEntryRepository, FormWorkflowRepository } from '@crombolo/data'
+import { ContentTypeRepository, FormEntryRepository, FormHandlerRepository } from '@crombolo/data'
 import { parseForm, validateForms } from '@crombolo/schema'
 import { collectFormTypes } from '@crombolo/server'
 import { siteDeclaring } from './support/bundles.ts'
@@ -54,7 +54,7 @@ const types = collectFormTypes([formsBundle()]).types
 describe('adding types to the registry', () => {
   test("a bundle's types join the built-ins, which are unchanged", () => {
     expect(types.fields.get('postcode')?.bundle).toBe(FORMS_BUNDLE_ID)
-    expect(types.workflows.get('crmHandoff')?.bundle).toBe(FORMS_BUNDLE_ID)
+    expect(types.handlers.get('crmHandoff')?.bundle).toBe(FORMS_BUNDLE_ID)
     expect(types.fields.get('shortAnswer')).toBe(BUILT_IN_FORM_TYPES.fields.get('shortAnswer'))
     expect(BUILT_IN_FORM_TYPES.fields.has('postcode')).toBe(false)
   })
@@ -62,17 +62,17 @@ describe('adding types to the registry', () => {
   test('a name already taken is refused, by whoever holds it', () => {
     const clash = formTypesWith(types, 'other', {
       fields: [{ ...postcodeField, declared: [], presentational: false, choices: false }],
-      workflows: [{ type: 'sendEmail', label: 'Mine', declared: [] }],
+      handlers: [{ type: 'sendEmail', label: 'Mine', declared: [] }],
     })
     expect(clash.problems).toEqual([
       'The bundle "other" adds the field type "postcode", which the bundle "acme-forms" already provides.',
-      'The bundle "other" adds the workflow type "sendEmail", which is built in.',
+      'The bundle "other" adds the handler type "sendEmail", which is built in.',
     ])
   })
 
   test('a name that is not camelCase, and a setting declared twice, are refused', () => {
     const { problems } = formTypesWith(BUILT_IN_FORM_TYPES, 'x', {
-      workflows: [
+      handlers: [
         { type: 'Bad-Name', label: 'B', declared: [] },
         {
           type: 'twice',
@@ -139,11 +139,11 @@ message-on-submit = "Thanks."
     mandatory = true
     settings = { country = "AU", lookup = true }
 ${extra}
-[[workflow]]
+[[handler]]
 type = "crmHandoff"
 name = "To the CRM"
 
-[workflow.settings]
+[handler.settings]
 endpoint = "${endpoint}"
 list = "newsletter"
 `
@@ -164,7 +164,7 @@ describe('the file', () => {
       true,
     )
     expect(
-      messages.some((m) => m.startsWith('the workflow type "crmHandoff" is not built in')),
+      messages.some((m) => m.startsWith('the handler type "crmHandoff" is not built in')),
     ).toBe(true)
   })
 
@@ -284,18 +284,18 @@ async function site(endpoint: string) {
   return { h, root, rendered, submit }
 }
 
-describe('a bundle field type and workflow type on a real site', () => {
+describe('a bundle field type and handler type on a real site', () => {
   test('the designer offers the type with its declared settings', async () => {
     const { h } = await site(crm().url)
     const offered = await h.json<{
       fields: Array<{ type: string; label: string; builtIn: boolean; settings: unknown[] }>
-      workflows: Array<{ type: string; builtIn: boolean }>
+      handlers: Array<{ type: string; builtIn: boolean }>
     }>(`${FORMS}/available-types`)
     const postcode = offered.fields.find((field) => field.type === 'postcode')
     expect(postcode).toMatchObject({ label: 'Postcode', builtIn: false })
     expect(postcode?.settings).toEqual(postcodeField.settings as unknown[])
     expect(offered.fields.find((field) => field.type === 'longAnswer')?.builtIn).toBe(true)
-    expect(offered.workflows.map((w) => w.type)).toContain('crmHandoff')
+    expect(offered.handlers.map((w) => w.type)).toContain('crmHandoff')
   })
 
   test('the designer saves a bundle field with its settings, and refuses a bad one', async () => {
@@ -338,7 +338,7 @@ describe('a bundle field type and workflow type on a real site', () => {
       '2000',
     ])
 
-    expect((await h.server.jobs.runFormWorkflows()).done).toBe(1)
+    expect((await h.server.jobs.runFormHandlers()).done).toBe(1)
     expect(remote.received).toEqual([
       {
         form: 'signUp',
@@ -353,8 +353,8 @@ describe('a bundle field type and workflow type on a real site', () => {
     const remote = crm([503, 200])
     const { h, submit } = await site(remote.url)
     expect((await submit({ email: 'a@example.com', postcode: '2000' })).status).toBe(200)
-    expect((await h.server.jobs.runFormWorkflows()).retrying).toBe(1)
-    expect((await h.server.jobs.runFormWorkflows(new Date(Date.now() + 2 * 60_000))).done).toBe(1)
+    expect((await h.server.jobs.runFormHandlers()).retrying).toBe(1)
+    expect((await h.server.jobs.runFormHandlers(new Date(Date.now() + 2 * 60_000))).done).toBe(1)
     expect((remote.received as Array<{ attempt: number }>).map((body) => body.attempt)).toEqual([
       1, 2,
     ])
@@ -362,8 +362,8 @@ describe('a bundle field type and workflow type on a real site', () => {
     const refusing = crm([422])
     const second = await site(refusing.url)
     expect((await second.submit({ email: 'b@example.com', postcode: '2000' })).status).toBe(200)
-    expect((await second.h.server.jobs.runFormWorkflows()).failed).toBe(1)
-    const runs = await new FormWorkflowRepository(second.h.server.db).forForm(FORM_KEY)
+    expect((await second.h.server.jobs.runFormHandlers()).failed).toBe(1)
+    const runs = await new FormHandlerRepository(second.h.server.db).forForm(FORM_KEY)
     expect(runs[0]).toMatchObject({ state: 'failed', lastError: 'The CRM answered 422' })
   })
 })
@@ -392,9 +392,9 @@ test.skipIf(dialectUnderTest !== 'postgres')(
   },
 )
 
-test('a workflow type nobody provides fails its run at once, by name', async () => {
-  const { runWorkflow } = await import('@crombolo/server')
-  const result = await runWorkflow(
+test('a handler type nobody provides fails its run at once, by name', async () => {
+  const { runHandler } = await import('@crombolo/server')
+  const result = await runHandler(
     { type: 'nobodys', name: 'N', on: 'submit', settings: {} },
     { form: { alias: 'f', name: 'F' } as never, values: [], entryId: null },
     { db: undefined as never },
@@ -402,7 +402,7 @@ test('a workflow type nobody provides fails its run at once, by name', async () 
   expect(result).toEqual({
     ok: false,
     retry: false,
-    error: 'No wired bundle provides the workflow type "nobodys".',
+    error: 'No wired bundle provides the handler type "nobodys".',
   })
   expect(crmHandoff.type).toBe('crmHandoff')
 })

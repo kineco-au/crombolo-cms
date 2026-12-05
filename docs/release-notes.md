@@ -62,6 +62,46 @@ point at `docs/stories/`.
   webhook in TypeScript follows a type that is moved or renamed. See
   `docs/schema-as-code.md`, "Set-up in TypeScript".
 
+- **A form's workflows are its handlers (511),** so they are not confused with the
+  approval workflows. The form designer says Handlers; a form file is written with
+  `[[handler]]`; a bundle adds types with `forms.handlers` and
+  `FormHandlerTypeDefinition`; the command line is `crombolo forms handler add`,
+  `update` and `remove`. Migration 117 renames the tables behind them, keeping their
+  rows. See `docs/forms.md`, "Handlers".
+
+- **Forms and approval workflows in TypeScript (503).** `schema/forms/**/<alias>.ts` and
+  `schema/workflows/**/<alias>.ts` are read as their TOML forms are, and never run. A
+  workflow imports the types it covers and the groups that approve; a form imports the
+  type a Save as content handler makes. A form may name the site's own handlers and one
+  validator, written in `handlers/` with `formHandler` and `formValidator`: each is given
+  the submission typed by the form's fields, so reading a field the form has not got is
+  an error in the editor. A site handler runs on submit or on approval with the retries a
+  bundle's has; the validator runs after the fields' own checks and answers messages
+  against the fields it names. The form designer and the workflow designer save a file in
+  TypeScript in place, keeping its comments, and each has a Source tab. See
+  `docs/forms.md`, "A form in TypeScript" and "The site's own handlers", and
+  `docs/workflows.md`, "The file in TypeScript".
+
+  **Upgrade notes (503):**
+  - Nothing to do: TOML forms and workflows are still read. Keep one form of each file.
+  - A form in TypeScript writes `handlers` as a getter, `get handlers() { return [ … ] }`,
+    so that the form's type does not follow its handlers'.
+  - A change now carries `handlers/` with the site's other start-up code.
+  - In a workspace, a form or workflow kept in TypeScript cannot be changed until 505.
+  - A bundle can no longer add a handler type called `site`: it is the site's own.
+  - The TypeScript writer quotes a text with an apostrophe in double quotes, as the
+    formatter does, so a written file passes `biome check` untouched.
+
+  **Upgrade notes (511):**
+  - Nothing to do now: a form file with `[[workflow]]` still reads, and a bundle's
+    `forms.workflows`, `FormWorkflowTypeDefinition`, `FormWorkflowRunContext`,
+    `FormWorkflowRunResult` and `crombolo forms workflow …` still work, as deprecated
+    names, for this release. Move to the new names before the next.
+  - Migration 117 renames `form_workflow_run` to `form_handler_run` and
+    `form_workflow_secret` to `form_handler_secret`, with their `workflow_*` columns.
+    A handler queued before the upgrade runs after it. Anything outside the CMS that
+    reads those tables needs the new names.
+
   **Upgrade notes (502):**
   - Nothing to do: TOML is still read. Keep one form of each file; both is refused.
   - The back office's save of the URL option and its version bump no longer drop

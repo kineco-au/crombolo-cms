@@ -97,6 +97,11 @@ export function parseWorkflow(file: string, source: string): ParseResult<SchemaW
   const r = new Reader(file)
   const root = toml(source, r)
   if (!root) return { value: undefined, problems: r.problems }
+  return workflowFromTable(r, root)
+}
+
+/** A workflow from its tables, as its TOML gives them or its TypeScript is read into (story 503). */
+export function workflowFromTable(r: Reader, root: Toml): ParseResult<SchemaWorkflow> {
   r.unknown(root, ['workflow', 'stage'], '')
   const t = r.table(root.workflow, 'workflow')
   if (!t) {

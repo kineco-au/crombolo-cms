@@ -38,7 +38,7 @@ import {
   parseSchemaSettings,
   schemaSettingsFromTable,
 } from './parse.ts'
-import { parseForm } from './parse-forms.ts'
+import { formFromTable, parseForm } from './parse-forms.ts'
 import {
   isSetupFile,
   type ModuleCache,
@@ -52,7 +52,7 @@ import {
   userGroupFromTable,
   writeUserGroup,
 } from './user-groups.ts'
-import { parseWorkflow, writeWorkflow } from './workflows.ts'
+import { parseWorkflow, workflowFromTable, writeWorkflow } from './workflows.ts'
 import {
   writeContentType,
   writeDataType,
@@ -91,17 +91,21 @@ function tomlFiles(dir: string): string[] {
 }
 
 /** Forms and workflows may sit in folders (story 289), at any depth. */
-function tomlFilesDeep(dir: string): string[] {
+function tomlFilesDeep(dir: string, takes = (name: string) => name.endsWith('.toml')): string[] {
   if (!existsSync(dir)) return []
   return readdirSync(dir, { withFileTypes: true })
     .filter((entry) => !entry.name.startsWith('.'))
     .sort((a, b) => a.name.localeCompare(b.name))
     .flatMap((entry) => {
       const path = join(dir, entry.name)
-      if (entry.isDirectory()) return tomlFilesDeep(path)
-      return entry.name.endsWith('.toml') ? [path] : []
+      if (entry.isDirectory()) return tomlFilesDeep(path, takes)
+      return takes(entry.name) ? [path] : []
     })
 }
+
+/** A folder's files in either form, at any depth (stories 289, 503). */
+const definitionFilesDeep = (dir: string) =>
+  tomlFilesDeep(dir, (name) => name.endsWith('.toml') || isSetupFile(name))
 
 export interface LoadSchemaOptions {
   /** The field and workflow types forms may use: the built-ins, and the wired bundles'. */
@@ -206,11 +210,20 @@ export function loadSchemaDirectory(
     (file.startsWith(schemaDir) ? `schema${file.slice(schemaDir.length)}` : file)
 
   const cache: ModuleCache = new Map()
+  const builtInTypes = new Set(
+    [...builtInDefinitions()]
+      .filter(([, k]) => k === 'page' || k === 'block' || k === 'composition')
+      .map(([alias]) => alias),
+  )
   /** A set-up file in TypeScript, read into the model its TOML form's parser builds. */
   const setup = <T>(file: string, kind: SetupKind, build: Parameters<typeof setupModel<T>>[2]) => {
     const shown = rel(file)
     return setupModel(
-      readSetupDefinition(file, shown, readFileSync(file, 'utf8'), kind, { cache }),
+      readSetupDefinition(file, shown, readFileSync(file, 'utf8'), kind, {
+        cache,
+        builtInTypes,
+        handlersDir: join(schemaDir, '..', 'handlers'),
+      }),
       shown,
       build,
     )
@@ -333,8 +346,10 @@ export function loadSchemaDirectory(
       })
     else files.set(key, file)
   }
-  for (const file of tomlFilesDeep(join(schemaDir, 'forms'))) {
-    const parsed = parseForm(rel(file), readFileSync(file, 'utf8'), options.formTypes)
+  for (const file of definitionFilesDeep(join(schemaDir, 'forms'))) {
+    const parsed = file.endsWith('.toml')
+      ? parseForm(rel(file), readFileSync(file, 'utf8'), options.formTypes)
+      : setup(file, 'form', (r, root) => formFromTable(r, root, options.formTypes))
     problems.push(...parsed.problems)
     if (parsed.value) {
       forms.push(parsed.value)
@@ -342,8 +357,10 @@ export function loadSchemaDirectory(
     }
   }
   const workflows: SchemaWorkflow[] = []
-  for (const file of tomlFilesDeep(join(schemaDir, 'workflows'))) {
-    const parsed = parseWorkflow(rel(file), readFileSync(file, 'utf8'))
+  for (const file of definitionFilesDeep(join(schemaDir, 'workflows'))) {
+    const parsed = file.endsWith('.toml')
+      ? parseWorkflow(rel(file), readFileSync(file, 'utf8'))
+      : setup(file, 'workflow', workflowFromTable)
     problems.push(...parsed.problems)
     if (parsed.value) {
       workflows.push(parsed.value)

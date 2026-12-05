@@ -10,8 +10,8 @@ import type {
   SchemaForm,
   SchemaFormField,
   SchemaFormGroup,
+  SchemaFormHandler,
   SchemaFormPage,
-  SchemaFormWorkflow,
 } from '@crombolo/core'
 
 function str(value: string): string {
@@ -23,12 +23,12 @@ function scalar(value: unknown): string {
   if (typeof value === 'number' || typeof value === 'boolean') return String(value)
   if (Array.isArray(value)) return `[${value.map(scalar).join(', ')}]`
   if (value === null || value === undefined) return '""'
-  // A table, such as a send-to-URL workflow's headers, as an inline table.
+  // A table, such as a send-to-URL handler's headers, as an inline table.
   const entries = Object.entries(value as Record<string, unknown>)
   return `{ ${entries.map(([key, inner]) => `${keyOf(key)} = ${scalar(inner)}`).join(', ')} }`
 }
 
-/** Workflow settings arrive from the API, so a key may need quoting. */
+/** Handler settings arrive from the API, so a key may need quoting. */
 function keyOf(key: string): string {
   return /^[A-Za-z0-9_-]+$/.test(key) ? key : str(key)
 }
@@ -112,16 +112,17 @@ function writePage(out: string[], page: SchemaFormPage): void {
   for (const group of page.groups) writeGroup(out, 'page.group', group)
 }
 
-function writeWorkflow(out: string[], workflow: SchemaFormWorkflow): void {
-  out.push('', '[[workflow]]')
-  line(out, 'key', workflow.key)
-  line(out, 'type', workflow.type)
-  line(out, 'name', workflow.name)
-  line(out, 'on', workflow.on, workflow.on !== 'submit')
-  const keys = Object.keys(workflow.settings).sort()
+function writeHandler(out: string[], handler: SchemaFormHandler): void {
+  out.push('', '[[handler]]')
+  line(out, 'key', handler.key)
+  line(out, 'run', handler.run)
+  line(out, 'type', handler.type, handler.run === undefined)
+  line(out, 'name', handler.name)
+  line(out, 'on', handler.on, handler.on !== 'submit')
+  const keys = Object.keys(handler.settings).sort()
   if (keys.length > 0) {
-    out.push('', '[workflow.settings]')
-    for (const key of keys) line(out, key, workflow.settings[key])
+    out.push('', '[handler.settings]')
+    for (const key of keys) line(out, key, handler.settings[key])
   }
 }
 
@@ -144,7 +145,8 @@ export function writeForm(form: SchemaForm): string {
   line(out, 'minimum-submit-seconds', form.minimumSubmitSeconds)
   line(out, 'max-entries', form.maxEntries)
   line(out, 'since', form.since)
+  line(out, 'validator', form.validator)
   for (const page of form.pages) writePage(out, page)
-  for (const workflow of form.workflows) writeWorkflow(out, workflow)
+  for (const handler of form.handlers) writeHandler(out, handler)
   return `${out.join('\n')}\n`
 }

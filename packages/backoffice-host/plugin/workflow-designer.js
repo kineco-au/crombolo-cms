@@ -18,13 +18,17 @@ import { UMB_NOTIFICATION_CONTEXT } from '@umbraco-cms/backoffice/notification'
 import { approvalsChanged } from './approvals-active.js'
 import { readOnlyWords } from './definition-tree-model.js'
 import { actionButtons } from './dialog-actions.js'
+import { sourceLanguage } from './type-tabs.js'
 import {
   deleteWorkflow,
   listWorkflows,
   previewDelete,
   previewWorkflow,
   saveWorkflow,
+  saveWorkflowSource,
+  workflowSource,
 } from './workflow-client.js'
+import './type-file-editor.js'
 import {
   ancestors,
   BOX,
@@ -158,6 +162,9 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
     _affected: { state: true },
     _message: { state: true },
     _tab: { state: true },
+    _source: { state: true },
+    _code: { state: true },
+    _sourceProblem: { state: true },
   }
 
   #drag
@@ -251,6 +258,41 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
     this._affected = undefined
     this._message = undefined
     this._tab = 'settings'
+    this._source = undefined
+    this._code = undefined
+    this._sourceProblem = undefined
+  }
+
+  /** The workflow's file, read when its Source tab first opens. */
+  async #openSource() {
+    this._tab = 'source'
+    if (this._source || !this._originalAlias) return
+    const read = await workflowSource(this._originalAlias)
+    if (!read.ok) {
+      this._message = read.message
+      return
+    }
+    this._source = read
+    this._code = read.source.content
+  }
+
+  async #saveSource() {
+    this._sourceProblem = undefined
+    const saved = await saveWorkflowSource(this._originalAlias, this._code)
+    if (!saved.ok) {
+      this._sourceProblem = { at: 'source', message: saved.message, line: saved.line }
+      return
+    }
+    this.#notifications?.peek('positive', { data: { message: 'Workflow saved' } })
+    approvalsChanged()
+    window.dispatchEvent(new Event('crombolo:definitions-changed'))
+    const alias = this._originalAlias
+    await this.#load()
+    const again = this._list?.items.find((w) => w.alias === alias)
+    if (again) {
+      this.#edit(again)
+      await this.#openSource()
+    }
   }
 
   #touch() {
@@ -532,7 +574,8 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
       label=${label}
       ?active=${this._tab === id}
       @click=${() => {
-        this._tab = id
+        if (id === 'source') this.#openSource()
+        else this._tab = id
       }}
     ><umb-icon slot="icon" name=${icon}></umb-icon>${label}</uui-tab>`
     // Umbraco's own layout, so Save sits bottom right in the footer as it does
@@ -541,6 +584,7 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
       <uui-tab-group slot="navigation">
         ${tab('settings', 'Settings', 'icon-settings')}
         ${tab('stages', 'Stages', 'icon-mindmap')}
+        ${this._originalAlias ? tab('source', 'Source', 'icon-code') : nothing}
       </uui-tab-group>
       ${this._message ? html`<crombolo-callout class="notice" kind="warning"><p>${this._message}</p></crombolo-callout>` : nothing}
       ${
@@ -557,7 +601,13 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
               </uui-box>`
           : nothing
       }
-      ${this._tab === 'stages' ? this.#renderStages(w, editable) : this.#renderSettings(w, editable)}
+      ${
+        this._tab === 'source'
+          ? this.#renderSource()
+          : this._tab === 'stages'
+            ? this.#renderStages(w, editable)
+            : this.#renderSettings(w, editable)
+      }
       ${
         this._problems
           ? html`<span slot="footer-info" class="not-saved">Not saved: ${this._problems.length} problem(s), listed above</span>`
@@ -565,9 +615,27 @@ export default class CromboloWorkflowDesignerElement extends UmbLitElement {
       }
       ${actionButtons(
         { kind: 'secondary', label: 'Back to the list', onClick: leave },
-        editable && { kind: 'primary', label: 'Save', onClick: () => this.#save() },
+        editable &&
+          (this._tab !== 'source' || this._source?.editable) && {
+            kind: 'primary',
+            label: 'Save',
+            onClick: () => (this._tab === 'source' ? this.#saveSource() : this.#save()),
+          },
       )}
     </umb-body-layout>`
+  }
+
+  #renderSource() {
+    if (!this._source) return html`<uui-loader></uui-loader>`
+    return html`<crombolo-type-file-editor
+      label="Source"
+      .language=${sourceLanguage(this._source.source)}
+      .code=${this._code}
+      ?readonly=${!this._source.editable}
+      .problem=${this._sourceProblem}
+      @crombolo-edit=${(event) => {
+        this._code = event.detail
+      }}></crombolo-type-file-editor>`
   }
 
   #renderStages(w, editable) {

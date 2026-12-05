@@ -145,6 +145,29 @@ export async function undoMediaAccess(db: Db): Promise<void> {
   await db.exec('DROP TABLE IF EXISTS media_access')
 }
 
+/** The statements that undo 117 on SQLite; Postgres renames the key's constraint as well. */
+export const FORM_HANDLER_NAMES_UNDO = [
+  'DROP INDEX ix_form_handler_run_due',
+  'DROP INDEX ix_form_handler_run_form',
+  'ALTER TABLE form_handler_run RENAME TO form_workflow_run',
+  'ALTER TABLE form_workflow_run RENAME COLUMN handler_name TO workflow_name',
+  'ALTER TABLE form_workflow_run RENAME COLUMN handler_type TO workflow_type',
+  'CREATE INDEX ix_form_workflow_run_due ON form_workflow_run (state, run_after)',
+  'CREATE INDEX ix_form_workflow_run_form ON form_workflow_run (form_key)',
+  'ALTER TABLE form_handler_secret RENAME TO form_workflow_secret',
+  'ALTER TABLE form_workflow_secret RENAME COLUMN handler_key TO workflow_key',
+]
+
+/** Undoes 117 (story 511): the form handler tables take their old names again. */
+export async function undoFormHandlerNames(db: Db): Promise<void> {
+  for (const statement of FORM_HANDLER_NAMES_UNDO) await db.exec(statement)
+  if (db.dialect.name === 'postgres')
+    await db.exec(
+      'ALTER TABLE form_workflow_secret RENAME CONSTRAINT form_handler_secret_pk TO form_workflow_secret_pk',
+    )
+  await db.exec("DELETE FROM migration_history WHERE name = 'RenameFormWorkflowsToHandlers'")
+}
+
 /** Undoes 052, which 050's undo calls first: it comes after it. */
 export async function undoMediaMemberUploads(db: Db): Promise<void> {
   // 056 (story 225), 055, jobs (story 187), and 054, bundle grants (story 222),
@@ -152,6 +175,8 @@ export async function undoMediaMemberUploads(db: Db): Promise<void> {
   // 059, forms in the Library (story 239), 058, bundle schema picks (story
   // 226), and 057, site settings types (story 058): columns on tables that stay.
   // 072, what each extension did (story 327): a table of its own.
+  // 117, a form's workflows are its handlers (story 511): the tables renamed back.
+  await undoFormHandlerNames(db)
   // 116, the site's files by hash (story 493): four tables and a column on a table that stays.
   for (const table of SITE_FILE_TABLES) await db.exec(`DROP TABLE IF EXISTS ${table}`)
   await db.exec('ALTER TABLE content_transfer_run DROP COLUMN tree_hash')

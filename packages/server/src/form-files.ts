@@ -10,14 +10,18 @@
  * fail the boot must not be the thing that is on disk.
  */
 
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { FormTypes, SchemaForm } from '@crombolo/core'
 import {
+  DefinitionWriteError,
   fileNameFor,
+  isExportName,
   loadSchemaDirectory,
   parseForm,
   type SchemaProblem,
+  setupPlacesOf,
+  setupText,
   validateForms,
   writeForm,
 } from '@crombolo/schema'
@@ -32,7 +36,7 @@ export interface FormFileOptions {
   onChanged?: () => Promise<void>
   /** The folder a new form goes in; one that exists stays where it is. */
   folder?: string
-  /** The field and workflow types the site's wired bundles add. */
+  /** The field and handler types the site's wired bundles add. */
   formTypes?: FormTypes
   /** The components on disk, so a Send email `template` is held to one that exists. */
   componentAliases?: () => ReadonlySet<string>
@@ -97,9 +101,10 @@ export function coerceForm(value: unknown): SchemaForm {
     maxEntries: count('maxEntries'),
     since: text('since'),
     pages: pages.map((page) => coercePage(page)),
-    workflows: (Array.isArray(body.workflows) ? body.workflows : []).map((workflow) =>
-      coerceWorkflow(workflow),
+    handlers: (Array.isArray(body.handlers) ? body.handlers : []).map((handler) =>
+      coerceHandler(handler),
     ),
+    ...(typeof body.validator === 'string' && body.validator ? { validator: body.validator } : {}),
   }
 }
 
@@ -213,7 +218,7 @@ function coerceCondition(value: unknown): Field['condition'] {
   }
 }
 
-function coerceWorkflow(value: unknown): SchemaForm['workflows'][number] {
+function coerceHandler(value: unknown): SchemaForm['handlers'][number] {
   const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
   return {
     key: typeof body.key === 'string' && body.key ? body.key : undefined,
@@ -224,6 +229,7 @@ function coerceWorkflow(value: unknown): SchemaForm['workflows'][number] {
       body.settings && typeof body.settings === 'object' && !Array.isArray(body.settings)
         ? (body.settings as Record<string, unknown>)
         : {},
+    ...(typeof body.run === 'string' && body.run ? { run: body.run } : {}),
   }
 }
 
@@ -236,12 +242,24 @@ export async function saveForm(
   // Written then read back with the strict parser, so the file the designer
   // would produce is held to exactly what a hand-written one is.
   const name = formFileName(candidate.alias || 'form')
-  const reparsed = parseForm(`schema/forms/${name}`, writeForm(candidate), options.formTypes)
+  const kept = loadSchemaDirectory(options.schemaDir, { formTypes: options.formTypes }).files.get(
+    `form:${candidate.alias}`,
+  )
+  const inCode = kept
+    ? kept.endsWith('.ts')
+    : setupPlacesOf(loadSchemaDirectory(options.schemaDir, { formTypes: options.formTypes }))
+        .typesInTypeScript && isExportName(candidate.alias)
+  const reparsed = parseForm(
+    `schema/forms/${name}`,
+    writeForm(candidate),
+    options.formTypes,
+    inCode,
+  )
   if (!reparsed.value) return { ok: false, status: 'invalid', problems: reparsed.problems }
   const form = reparsed.value
 
   // Against the whole set, because an alias has to be unique across forms and a
-  // workflow is held to a content type that exists.
+  // handler is held to a content type that exists.
   const loaded = loadSchemaDirectory(options.schemaDir, { formTypes: options.formTypes })
   const others = (loaded.set.forms ?? []).filter(
     (candidate) => candidate.alias.toLowerCase() !== form.alias.toLowerCase(),
@@ -253,12 +271,37 @@ export async function saveForm(
   })
   if (problems.length > 0) return { ok: false, status: 'invalid', problems }
 
-  // A form stays in its folder (story 289); a new one goes in the folder it was made in.
+  // A form stays in its folder (story 289); a new one goes in the folder it was made in,
+  // in TypeScript where the site's types are (story 503).
+  const places = setupPlacesOf(loaded)
+  const typescript = inCode
   const file =
-    loaded.files.get(`form:${form.alias}`) ??
-    join(options.schemaDir, 'forms', folderPath(options.folder) ?? '', name)
+    kept ??
+    join(
+      options.schemaDir,
+      'forms',
+      folderPath(options.folder) ?? '',
+      typescript ? `${form.alias}.ts` : name,
+    )
+  let text = writeForm(form)
+  if (typescript)
+    try {
+      text = setupText(
+        file,
+        kept && existsSync(kept) ? readFileSync(kept, 'utf8') : undefined,
+        { kind: 'form', form },
+        places,
+      )
+    } catch (error) {
+      if (!(error instanceof DefinitionWriteError)) throw error
+      return {
+        ok: false,
+        status: 'invalid',
+        problems: [{ file: `schema/forms/${form.alias}.ts`, path: '', message: error.message }],
+      }
+    }
   mkdirSync(dirname(file), { recursive: true })
-  writeFileSync(file, writeForm(form), 'utf8')
+  writeFileSync(file, text, 'utf8')
   await options.onChanged?.()
   return { ok: true, file }
 }

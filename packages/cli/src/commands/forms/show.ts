@@ -2,9 +2,9 @@ import { Args } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { describeCondition, findForm, formUsage } from '../../support/form-edit.ts'
 
-/** One form in full: its pages, fieldsets and fields in order, its workflows and what uses it (story 251). */
+/** One form in full: its pages, fieldsets and fields in order, its handlers and what uses it (story 251). */
 export default class FormsShow extends BaseCommand {
-  static override summary = 'one form: its pages, fieldsets, fields, workflows and what uses it'
+  static override summary = 'one form: its pages, fieldsets, fields, handlers and what uses it'
   static override examples = ['<%= config.bin %> forms show contact']
   static override args = { alias: Args.string({ required: true, description: "the form's alias" }) }
   static override access = 'site' as const
@@ -46,8 +46,8 @@ export default class FormsShow extends BaseCommand {
         if (group.fields.length === 0) this.say('      (no fields)')
       })
     })
-    this.say(form.workflows.length > 0 ? '\n  Workflows' : '\n  No workflows.')
-    for (const w of form.workflows) this.say(`    ${w.name} (${w.type}), on ${w.on}`)
+    this.say(form.handlers.length > 0 ? '\n  Handlers' : '\n  No handlers.')
+    for (const w of form.handlers) this.say(`    ${w.name} (${w.type}), on ${w.on}`)
     if (used)
       this.say(`\n  Used by ${used.pages} page(s) and ${used.libraryForms} Library form(s).`)
     this.say('\n`crombolo forms field add <form> <alias> --type <type>` adds a field.')

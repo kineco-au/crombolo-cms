@@ -145,7 +145,7 @@ everywhere else.
 - A successful write answers with the page's new `ETag`.
 - The whole page is the unit: a change in any language makes every older copy
   stale, because a save replaces every language's values.
-- The command line, scheduled publishing, approvals, form workflows and imports
+- The command line, scheduled publishing, approvals, form handlers and imports
   act on the page as it stands, and send no revision.
 - The backoffice sends it through a crombolo entry point
   (`packages/backoffice-host/plugin/edit-conflicts.js`). It remembers the

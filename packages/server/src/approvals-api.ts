@@ -7,8 +7,8 @@
  * then synced at once, so the gate follows it without a restart; the file is
  * the truth, as for forms, and a read-only schema directory refuses the save.
  */
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join, relative } from 'node:path'
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import type { SchemaWorkflow } from '@crombolo/core'
 import {
@@ -19,15 +19,20 @@ import {
   UserGroupRepository,
 } from '@crombolo/data'
 import {
+  DefinitionWriteError,
   fileNameFor,
+  isExportName,
   loadSchemaDirectory,
   parseWorkflow,
+  setupPlacesOf,
+  setupText,
   validateWorkflows,
   workflowVersion,
   writeWorkflow,
 } from '@crombolo/schema'
 import { ApprovalRefused, type Approvals } from './approvals.ts'
 import { folderAction, folderOf, folderPath, foldersIn } from './definition-folders.ts'
+import { definitionSource, saveDefinitionSource } from './definition-source.ts'
 
 export interface ApprovalsApiContext {
   db: Db
@@ -39,6 +44,22 @@ export interface ApprovalsApiContext {
   onChanged?: () => Promise<void>
   /** Story 392: `schemaDir` is a workspace's copy, so nothing is synced from it. */
   inWorkspace?: boolean
+  /** Shared's schema folder, where a workflow kept in TypeScript is (story 503). */
+  sharedSchemaDir?: string
+}
+
+/** A workspace carries workflows as TOML until story 505: one in TypeScript is Shared's to change. */
+function keptInCode(ctx: ApprovalsApiContext, alias: string): Response | undefined {
+  if (!ctx.inWorkspace || !ctx.sharedSchemaDir || !existsSync(ctx.sharedSchemaDir)) return undefined
+  const file = loadSchemaDirectory(ctx.sharedSchemaDir).files.get(`workflow:${alias}`)
+  if (!file?.endsWith('.ts')) return undefined
+  return json(
+    {
+      ok: false,
+      message: `This workflow is kept in ${relative(dirname(ctx.sharedSchemaDir), file)}, which can't be changed in a workspace yet. Change it outside the workspace.`,
+    },
+    409,
+  )
 }
 
 const json = (body: unknown, status = 200) => Response.json(body, { status })
@@ -210,11 +231,20 @@ export async function handleApprovalsApi(
       })
     }
 
+    match = /^workflows\/([^/]+)\/source$/.exec(path)
+    if (match) {
+      if (!mayDesignWorkflows(principal))
+        return json({ ok: false, message: 'You do not have access to set up workflows.' }, 403)
+      return workflowSource(ctx, decodeURIComponent(match[1] as string), request)
+    }
+
     match = /^workflows\/([^/]+)(\/preview)?$/.exec(path)
     if (match) {
       if (!mayDesignWorkflows(principal))
         return json({ ok: false, message: 'You do not have access to set up workflows.' }, 403)
       const alias = decodeURIComponent(match[1] as string)
+      const inCode = request.method === 'GET' || match[2] ? undefined : keptInCode(ctx, alias)
+      if (inCode) return inCode
       const here = loadSchemaDirectory(ctx.schemaDir).files.get(`workflow:${alias}`)
       const file = here ?? join(ctx.schemaDir, 'workflows', fileNameFor(alias))
       if (request.method === 'DELETE') {
@@ -260,10 +290,35 @@ export async function handleApprovalsApi(
       const dir = here
         ? dirname(here)
         : join(ctx.schemaDir, 'workflows', folderPath(b.folder) ?? '')
+      // A file in TypeScript is changed where it differs; a new one follows the types (story 503).
+      const places = setupPlacesOf(loaded)
+      const typescript = here
+        ? here.endsWith('.ts')
+        : places.typesInTypeScript && isExportName(workflow.alias)
+      const target = join(dir, typescript ? `${workflow.alias}.ts` : fileNameFor(workflow.alias))
+      let text = source
+      if (typescript) {
+        if (!isExportName(workflow.alias))
+          return json(
+            {
+              ok: false,
+              message: `"${workflow.alias}" cannot name a workflow kept in TypeScript: use letters and digits, as in policySignOff.`,
+            },
+            400,
+          )
+        try {
+          const previous = here && existsSync(here) ? readFileSync(here, 'utf8') : undefined
+          text = setupText(target, previous, { kind: 'workflow', workflow }, places)
+        } catch (error) {
+          if (error instanceof DefinitionWriteError)
+            return json({ ok: false, message: error.message }, 409)
+          throw error
+        }
+      }
       mkdirSync(dir, { recursive: true })
       // A renamed workflow leaves its old file behind otherwise.
-      if (alias !== workflow.alias && existsSync(file)) rmSync(file)
-      writeFileSync(join(dir, fileNameFor(workflow.alias)), source, 'utf8')
+      if (existsSync(file) && file !== target) rmSync(file)
+      writeFileSync(target, text, 'utf8')
       await ctx.onChanged?.()
       return json({ ok: true, affected, report: await syncedFrom(ctx) })
     }
@@ -273,6 +328,46 @@ export async function handleApprovalsApi(
     throw error
   }
   return undefined
+}
+
+/** A workflow's file as its Source tab shows it, and that tab's save (story 503). */
+async function workflowSource(
+  ctx: ApprovalsApiContext,
+  alias: string,
+  request: Request,
+): Promise<Response | undefined> {
+  const key = `workflow:${alias}`
+  const source = definitionSource(ctx.schemaDir, loadSchemaDirectory(ctx.schemaDir), key)
+  if (!source) return json({ ok: false, message: 'There is no such workflow.' }, 404)
+  const editable = ctx.writable && !ctx.inWorkspace
+  if (request.method === 'GET') return json({ ok: true, source, editable })
+  if (request.method !== 'PUT') return undefined
+  if (!editable) return json({ ok: false, message: 'This workflow cannot be changed here.' }, 403)
+  const { content } = (await request.json().catch(() => ({}))) as { content?: unknown }
+  const saved = await saveDefinitionSource({
+    schemaDir: ctx.schemaDir,
+    key,
+    content,
+    load: () => loadSchemaDirectory(ctx.schemaDir),
+    check: async (loaded) => {
+      const workflow = (loaded.set.workflows ?? []).find((w) => w.alias === alias)
+      const groups = new Set((await new UserGroupRepository(ctx.db).all()).map((g) => g.alias))
+      const unknown = workflow?.stages.flatMap((s) => s.approvers).find((a) => !groups.has(a))
+      return unknown ? `There is no user group "${unknown}".` : undefined
+    },
+    apply: async () => {
+      await ctx.onChanged?.()
+      await syncedFrom(ctx)
+    },
+    db: ctx.db,
+    by: ctx.principal.id,
+  })
+  return saved.ok
+    ? json({ ok: true })
+    : json(
+        { ok: false, message: saved.message, ...(saved.line ? { line: saved.line } : {}) },
+        saved.status,
+      )
 }
 
 const readOnly = () =>

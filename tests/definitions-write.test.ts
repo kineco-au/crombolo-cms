@@ -587,6 +587,6 @@ describe('a write that cannot be read back is not made (497)', () => {
       edit((type) => {
         type.description = "It's a \\ page,\nof two lines"
       }),
-    ).toEqual(["+ description: 'It\\'s a \\\\ page,\\nof two lines',"])
+    ).toEqual(['+ description: "It\'s a \\\\ page,\\nof two lines",'])
   })
 })

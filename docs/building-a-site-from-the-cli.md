@@ -120,7 +120,7 @@ a type or property later (`types rename`, `types property rename
 ```sh
 bunx crombolo forms new contact --name "Contact us"
 bunx crombolo forms field add contact message --type long-answer --caption Message --mandatory
-bunx crombolo forms workflow add contact --type send-email --name "Tell the team" \
+bunx crombolo forms handler add contact --type send-email --name "Tell the team" \
   --to hello@riverside.example --subject "New enquiry"
 bunx crombolo types property add contentPage contactForm --type formPicker --name "Contact form"
 

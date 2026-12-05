@@ -350,11 +350,11 @@ name = "Contact us"
     type = "email"
     caption = "Email"
 
-[[workflow]]
+[[handler]]
 type = "sendEmail"
 name = "Tell the team"
 
-  [workflow.settings]
+  [handler.settings]
   to = "team@example.com"
   subject = "Hello"
   template = "emails/receipt"

@@ -1,5 +1,5 @@
 /**
- * Story 304: a send-to-URL workflow's secret headers. Set in the back office,
+ * Story 304: a send-to-URL handler's secret headers. Set in the back office,
  * sealed in the database and never in the form's file, never shown back, and
  * sent only to the address they were set for.
  */
@@ -7,13 +7,13 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SchemaForm } from '@crombolo/core'
-import { AuditLog, FormWorkflowSecretRepository } from '@crombolo/data'
-import { runWorkflow, sealSecret } from '@crombolo/server'
+import { AuditLog, FormHandlerSecretRepository } from '@crombolo/data'
+import { runHandler, sealSecret } from '@crombolo/server'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup } from './support/harness.ts'
 
 const FORMS = `${BACKOFFICE}/crombolo/api/forms`
 const FORM_KEY = '9c4a7d1e-0304-4b2a-9f31-6d8e2c5a7b40'
-const WORKFLOW_KEY = '5e0b2c1d-0304-4f3a-8b2e-1c9d7a6f0304'
+const HANDLER_KEY = '5e0b2c1d-0304-4f3a-8b2e-1c9d7a6f0304'
 const KEY = 'a-secret-key-for-sealing-the-headers-304'
 const PUBLIC = { lookup: async () => ['93.184.216.34'] }
 
@@ -42,15 +42,15 @@ name = "Leads"
     type = "email"
     caption = "Email"
 
-[[workflow]]
-key = "${WORKFLOW_KEY}"
+[[handler]]
+key = "${HANDLER_KEY}"
 type = "sendToUrl"
 name = "To the CRM"
 
-  [workflow.settings]
+  [handler.settings]
   url = "https://crm.example.com/leads"
 
-    [workflow.settings.headers]
+    [handler.settings.headers]
     X-Source = "website"
     Authorization = { secret = true }
 `
@@ -68,18 +68,18 @@ async function site() {
   return { h, file: join(root, 'schema', 'forms', 'leads.toml') }
 }
 
-const secretUrl = `${FORMS}/${FORM_KEY}/workflows/${WORKFLOW_KEY}/secrets/Authorization`
+const secretUrl = `${FORMS}/${FORM_KEY}/handlers/${HANDLER_KEY}/secrets/Authorization`
 
 type Detail = {
   definition: SchemaForm
-  secrets: { workflow: string; header: string; set: boolean }[]
+  secrets: { handler: string; header: string; set: boolean }[]
 }
 
-/** Runs the form's workflow as the queue would, and what it sent. */
+/** Runs the form's handler as the queue would, and what it sent. */
 async function send(h: Harness, form: SchemaForm, secretKey = KEY) {
   const sent: Headers[] = []
-  const outcome = await runWorkflow(
-    form.workflows[0] as SchemaForm['workflows'][number],
+  const outcome = await runHandler(
+    form.handlers[0] as SchemaForm['handlers'][number],
     { form, values: [], entryId: null },
     {
       db: h.server.db,
@@ -98,9 +98,7 @@ describe('secret headers (story 304)', () => {
   test('one not yet set sends nothing, and says so', async () => {
     const { h } = await site()
     const detail = await h.json<Detail>(`${FORMS}/${FORM_KEY}`)
-    expect(detail.secrets).toEqual([
-      { workflow: WORKFLOW_KEY, header: 'Authorization', set: false },
-    ])
+    expect(detail.secrets).toEqual([{ handler: HANDLER_KEY, header: 'Authorization', set: false }])
     const { outcome, sent } = await send(h, detail.definition)
     expect(sent).toEqual([])
     expect(outcome).toMatchObject({ ok: false, retry: false })
@@ -139,8 +137,8 @@ describe('secret headers (story 304)', () => {
     const { h } = await site()
     await h.call(secretUrl, { method: 'PUT', body: JSON.stringify({ value: 'Bearer crm-token' }) })
     const { definition } = await h.json<Detail>(`${FORMS}/${FORM_KEY}`)
-    const workflow = definition.workflows[0] as SchemaForm['workflows'][number]
-    workflow.settings = { ...workflow.settings, url: 'https://elsewhere.example.com/' }
+    const handler = definition.handlers[0] as SchemaForm['handlers'][number]
+    handler.settings = { ...handler.settings, url: 'https://elsewhere.example.com/' }
     const saved = await h.call(FORMS, { method: 'PUT', body: JSON.stringify(definition) })
     expect(saved.status, await saved.clone().text()).toBe(200)
 
@@ -153,9 +151,9 @@ describe('secret headers (story 304)', () => {
 
   test('one sealed with another key sends nothing', async () => {
     const { h } = await site()
-    await new FormWorkflowSecretRepository(h.server.db).set(
+    await new FormHandlerSecretRepository(h.server.db).set(
       FORM_KEY,
-      WORKFLOW_KEY,
+      HANDLER_KEY,
       'Authorization',
       {
         sealed: sealSecret('Bearer x', 'another-key-entirely-for-this-test-304'),
@@ -177,32 +175,32 @@ describe('secret headers (story 304)', () => {
       body: JSON.stringify({ value: 'x' }),
     })
     expect(refused.status).toBe(403)
-    const unnamed = await h.call(
-      `${FORMS}/${FORM_KEY}/workflows/${WORKFLOW_KEY}/secrets/X-Source`,
-      { method: 'PUT', body: JSON.stringify({ value: 'x' }) },
-    )
+    const unnamed = await h.call(`${FORMS}/${FORM_KEY}/handlers/${HANDLER_KEY}/secrets/X-Source`, {
+      method: 'PUT',
+      body: JSON.stringify({ value: 'x' }),
+    })
     expect(unnamed.status).toBe(404)
   })
 
-  test('removing the workflow forgets its secrets', async () => {
+  test('removing the handler forgets its secrets', async () => {
     const { h } = await site()
     await h.call(secretUrl, { method: 'PUT', body: JSON.stringify({ value: 'Bearer crm-token' }) })
     const { definition } = await h.json<Detail>(`${FORMS}/${FORM_KEY}`)
     const saved = await h.call(FORMS, {
       method: 'PUT',
-      body: JSON.stringify({ ...definition, workflows: [] }),
+      body: JSON.stringify({ ...definition, handlers: [] }),
     })
     expect(saved.status, await saved.clone().text()).toBe(200)
     expect(
-      (await new FormWorkflowSecretRepository(h.server.db).of(FORM_KEY, WORKFLOW_KEY)).size,
+      (await new FormHandlerSecretRepository(h.server.db).of(FORM_KEY, HANDLER_KEY)).size,
     ).toBe(0)
   })
 
   test('saving a form that sends to this server’s network is refused', async () => {
     const { h } = await site()
     const { definition } = await h.json<Detail>(`${FORMS}/${FORM_KEY}`)
-    const workflow = definition.workflows[0] as SchemaForm['workflows'][number]
-    workflow.settings = { ...workflow.settings, url: 'http://169.254.169.254/latest' }
+    const handler = definition.handlers[0] as SchemaForm['handlers'][number]
+    handler.settings = { ...handler.settings, url: 'http://169.254.169.254/latest' }
     const saved = await h.call(FORMS, { method: 'PUT', body: JSON.stringify(definition) })
     expect(saved.status).toBe(400)
     expect(await saved.text()).toContain('which this site does not send to')

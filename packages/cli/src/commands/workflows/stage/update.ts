@@ -9,7 +9,7 @@ import {
   refuseUnknownApprovers,
   requirementOf,
   workflowEditFlags,
-  writtenWorkflow,
+  workflowTexts,
 } from '../../../support/workflows.ts'
 
 /** A stage's name, approvers, what it needs, what follows it and where it sends back (story 251). */
@@ -89,8 +89,7 @@ export default class WorkflowsStageUpdate extends BaseCommand {
         config: found.config,
         alias: found.workflow.alias,
         file: found.file,
-        current: writtenWorkflow(found.workflow),
-        next: writtenWorkflow(result.workflow),
+        ...workflowTexts(found, result.workflow),
       },
       [`The stage "${args.stage}" of "${found.workflow.name}":`, ...said],
       flags,

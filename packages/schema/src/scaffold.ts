@@ -188,7 +188,7 @@ export function newForm(alias: string, name?: string): SchemaForm {
         ],
       },
     ],
-    workflows: [],
+    handlers: [],
   }
 }
 

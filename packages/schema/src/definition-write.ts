@@ -173,7 +173,7 @@ function properties(list: readonly SchemaProperty[], owner: Owner): Desired & { 
 }
 
 /** What a tab or a group is known by: its alias, its name, then the properties it holds. */
-const held = (item: Desired): string[] => {
+export const held = (item: Desired): string[] => {
   if (item.kind !== 'object') return []
   const said = (key: string) => {
     const entry = item.entries.find((e) => e.key === key)?.value
@@ -184,10 +184,26 @@ const held = (item: Desired): string[] => {
       ? e.value.entries.map((p) => `property:${p.key}`)
       : [],
   )
+  const fields = item.entries.flatMap((e) =>
+    (e.key === 'fields' || e.key === 'groups') && e.value.kind === 'list'
+      ? e.value.items.flatMap((inner) =>
+          held(inner).flatMap((t) =>
+            t.startsWith('alias:') && e.key === 'fields'
+              ? [`field:${t.slice('alias:'.length)}`]
+              : t.startsWith('field:')
+                ? [t]
+                : [],
+          ),
+        )
+      : [],
+  )
   return [
     ...said('alias').map((a) => `alias:${a}`),
+    ...said('key').map((k) => `key:${k}`),
     ...said('name').map((n) => `name:${n}`),
+    ...said('caption').map((c) => `caption:${c}`),
     ...inside,
+    ...fields,
   ]
 }
 
@@ -393,12 +409,14 @@ const desiredFor = (kind: DefinedKind, model: SchemaContentType | SchemaDataType
 const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/
 const keyText = (key: string) => (IDENTIFIER.test(key) ? key : quoted(key))
 
+/** A string as the formatter writes it: in double quotes when that saves escaping an apostrophe. */
 function quoted(text: string): string {
+  const mark = text.includes("'") && !text.includes('"') ? '"' : "'"
   let body = ''
   for (const c of text) {
     const code = c.charCodeAt(0)
     if (c === '\\') body += '\\\\'
-    else if (c === "'") body += "\\'"
+    else if (c === mark) body += `\\${mark}`
     else if (c === '\n') body += '\\n'
     else if (c === '\r') body += '\\r'
     else if (c === '\t') body += '\\t'
@@ -407,7 +425,7 @@ function quoted(text: string): string {
       body += `\\u${code.toString(16).padStart(4, '0')}`
     else body += c
   }
-  return `'${body}'`
+  return `${mark}${body}${mark}`
 }
 
 const said = (entries: readonly DesiredEntry[]) => entries.filter((e) => !e.implied)
@@ -754,7 +772,17 @@ class Patcher {
     const pairs = new Map<Desired, ValueNode>()
     const wantedTokens = d.items.map((item) => match(item))
     // By alias, then by name, then by what it holds: the first that tells one apart.
-    for (const prefix of ['alias:', 'element:', 'name:', 'host:', 'node:', '']) {
+    for (const prefix of [
+      'alias:',
+      'element:',
+      'key:',
+      'name:',
+      'host:',
+      'node:',
+      'field:',
+      'caption:',
+      '',
+    ]) {
       d.items.forEach((wanted, i) => {
         if (pairs.has(wanted)) return
         const mine = (wantedTokens[i] as string[]).filter((t) =>
@@ -786,8 +814,25 @@ class Patcher {
     const out: string[] = []
     for (const entry of item.entries) {
       const v = entry.value
-      if ((entry.key === 'alias' || entry.key === 'name') && v.kind === 'string')
+      if (
+        (entry.key === 'alias' ||
+          entry.key === 'name' ||
+          entry.key === 'key' ||
+          entry.key === 'caption') &&
+        v.kind === 'string'
+      )
         out.push(`${entry.key}:${v.value}`)
+      if ((entry.key === 'fields' || entry.key === 'groups') && v.kind === 'array')
+        for (const inner of v.items)
+          out.push(
+            ...this.tokensOf(inner).flatMap((t) =>
+              t.startsWith('alias:') && entry.key === 'fields'
+                ? [`field:${t.slice('alias:'.length)}`]
+                : t.startsWith('field:')
+                  ? [t]
+                  : [],
+            ),
+          )
       if (entry.key === 'element' && v.kind === 'name') out.push(`element:${v.name}`)
       // A domain is known by its host, then by its page.
       if ((entry.key === 'host' || entry.key === 'node') && v.kind === 'string')
@@ -1054,6 +1099,7 @@ export function assertReadable(file: string, shown: string, text: string, kind: 
 /** The patcher's parts, for the writer of a site's set-up in TypeScript (story 502). */
 export const definitionWriting = {
   value,
+  held,
   plain,
   print,
   quoted,

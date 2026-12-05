@@ -1,5 +1,5 @@
 /**
- * The form workflow queue. `docs/forms.md`.
+ * The form handler queue. `docs/forms.md`.
  *
  * Claimed with `UPDATE … WHERE state = 'pending' … RETURNING`, which is atomic
  * on both dialects: on a multi-node Postgres site every node polls, and exactly
@@ -10,25 +10,25 @@ import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import { sql } from '../query.ts'
 
-export type FormWorkflowState = 'pending' | 'running' | 'done' | 'failed'
+export type FormHandlerState = 'pending' | 'running' | 'done' | 'failed'
 
-export interface FormWorkflowRun {
+export interface FormHandlerRun {
   id: string
   formKey: string
   formAlias: string
-  workflowName: string
-  workflowType: string
+  handlerName: string
+  handlerType: string
   runOn: string
   /** The entry this came from; absent for a form that stores none. */
   entryId: string | null
-  /** The submitted values, as the workflow needs them. */
+  /** The submitted values, as the handler needs them. */
   payload: { fieldAlias: string; values: string[]; labels?: string[] }[]
   /**
-   * Who to e-mail in place of a send-e-mail workflow's `to`: a Library form's
+   * Who to e-mail in place of a send-e-mail handler's `to`: a Library form's
    * recipients when it was queued (story 239). Kept in the payload's column.
    */
   recipients?: string[]
-  state: FormWorkflowState
+  state: FormHandlerState
   attempts: number
   lastError: string | null
   runAfter: Date
@@ -36,17 +36,17 @@ export interface FormWorkflowRun {
   updateDate: Date
 }
 
-export type FormWorkflowEnqueue = Pick<
-  FormWorkflowRun,
-  'formKey' | 'formAlias' | 'workflowName' | 'workflowType' | 'runOn' | 'entryId' | 'payload'
+export type FormHandlerEnqueue = Pick<
+  FormHandlerRun,
+  'formKey' | 'formAlias' | 'handlerName' | 'handlerType' | 'runOn' | 'entryId' | 'payload'
 > & { recipients?: string[] }
 
 interface Row {
   id: string
   form_key: string
   form_alias: string
-  workflow_name: string
-  workflow_type: string
+  handler_name: string
+  handler_type: string
   run_on: string
   entry_id: string | null
   payload: string
@@ -62,8 +62,8 @@ const COLUMNS = [
   'id',
   'form_key',
   'form_alias',
-  'workflow_name',
-  'workflow_type',
+  'handler_name',
+  'handler_type',
   'run_on',
   'entry_id',
   'payload',
@@ -75,16 +75,16 @@ const COLUMNS = [
   'update_date',
 ] as const
 
-const STATES: readonly FormWorkflowState[] = ['pending', 'running', 'done', 'failed']
+const STATES: readonly FormHandlerState[] = ['pending', 'running', 'done', 'failed']
 
 /** The column: the values alone, or with recipients as `{ values, recipients }`. */
-const payloadOf = (value: string): Pick<FormWorkflowRun, 'payload' | 'recipients'> => {
+const payloadOf = (value: string): Pick<FormHandlerRun, 'payload' | 'recipients'> => {
   try {
     const parsed = JSON.parse(value) as unknown
-    if (Array.isArray(parsed)) return { payload: parsed as FormWorkflowRun['payload'] }
+    if (Array.isArray(parsed)) return { payload: parsed as FormHandlerRun['payload'] }
     const wrapped = parsed as { values?: unknown; recipients?: unknown } | null
     const values = Array.isArray(wrapped?.values)
-      ? (wrapped.values as FormWorkflowRun['payload'])
+      ? (wrapped.values as FormHandlerRun['payload'])
       : []
     const recipients = Array.isArray(wrapped?.recipients)
       ? wrapped.recipients.filter((r): r is string => typeof r === 'string')
@@ -96,17 +96,17 @@ const payloadOf = (value: string): Pick<FormWorkflowRun, 'payload' | 'recipients
   }
 }
 
-const hydrate = (row: Row): FormWorkflowRun => ({
+const hydrate = (row: Row): FormHandlerRun => ({
   id: row.id,
   formKey: row.form_key,
   formAlias: row.form_alias,
-  workflowName: row.workflow_name,
-  workflowType: row.workflow_type,
+  handlerName: row.handler_name,
+  handlerType: row.handler_type,
   runOn: row.run_on,
   entryId: row.entry_id,
   ...payloadOf(row.payload),
-  state: STATES.includes(row.state as FormWorkflowState)
-    ? (row.state as FormWorkflowState)
+  state: STATES.includes(row.state as FormHandlerState)
+    ? (row.state as FormHandlerState)
     : 'pending',
   attempts: Number(row.attempts),
   lastError: row.last_error,
@@ -115,25 +115,25 @@ const hydrate = (row: Row): FormWorkflowRun => ({
   updateDate: DbDate.fromDb(row.update_date) ?? new Date(0),
 })
 
-export class FormWorkflowRepository {
+export class FormHandlerRepository {
   #db: Db
   constructor(db: Db) {
     this.#db = db
   }
 
-  /** Queues the workflows a submission triggered, in the order they are declared. */
-  async enqueue(runs: readonly FormWorkflowEnqueue[], now = new Date()): Promise<string[]> {
+  /** Queues the handlers a submission triggered, in the order they are declared. */
+  async enqueue(runs: readonly FormHandlerEnqueue[], now = new Date()): Promise<string[]> {
     const ids: string[] = []
     for (const run of runs) {
       const id = randomUUID()
       await this.#db.q
-        .insertInto('form_workflow_run')
+        .insertInto('form_handler_run')
         .values({
           id,
           form_key: run.formKey,
           form_alias: run.formAlias,
-          workflow_name: run.workflowName,
-          workflow_type: run.workflowType,
+          handler_name: run.handlerName,
+          handler_type: run.handlerType,
           run_on: run.runOn,
           entry_id: run.entryId,
           payload: JSON.stringify(
@@ -153,9 +153,9 @@ export class FormWorkflowRepository {
   }
 
   /** What is ready to run, oldest first so a backlog drains in order. */
-  async due(now = new Date(), limit = 25): Promise<FormWorkflowRun[]> {
+  async due(now = new Date(), limit = 25): Promise<FormHandlerRun[]> {
     const rows = await this.#db.q
-      .selectFrom('form_workflow_run')
+      .selectFrom('form_handler_run')
       .select(COLUMNS)
       .where('state', '=', 'pending')
       .where('run_after', '<=', DbDate.toDb(now))
@@ -172,9 +172,9 @@ export class FormWorkflowRepository {
    * The `state = 'pending'` in the WHERE is the whole mechanism: two nodes issue
    * the same UPDATE, and only the first one changes a row.
    */
-  async claim(id: string): Promise<FormWorkflowRun | undefined> {
+  async claim(id: string): Promise<FormHandlerRun | undefined> {
     const row = await this.#db.q
-      .updateTable('form_workflow_run')
+      .updateTable('form_handler_run')
       .set((eb) => ({
         state: 'running',
         attempts: eb('attempts', '+', 1),
@@ -189,7 +189,7 @@ export class FormWorkflowRepository {
 
   async succeed(id: string): Promise<void> {
     await this.#db.q
-      .updateTable('form_workflow_run')
+      .updateTable('form_handler_run')
       .set({ state: 'done', last_error: null, update_date: DbDate.toDb(new Date()) })
       .where('id', '=', id)
       .execute()
@@ -201,7 +201,7 @@ export class FormWorkflowRepository {
    */
   async fail(id: string, error: string, retryAt?: Date): Promise<void> {
     await this.#db.q
-      .updateTable('form_workflow_run')
+      .updateTable('form_handler_run')
       .set({
         state: retryAt ? 'pending' : 'failed',
         last_error: error.slice(0, 2000),
@@ -212,9 +212,9 @@ export class FormWorkflowRepository {
       .execute()
   }
 
-  async byId(id: string): Promise<FormWorkflowRun | undefined> {
+  async byId(id: string): Promise<FormHandlerRun | undefined> {
     const row = await this.#db.q
-      .selectFrom('form_workflow_run')
+      .selectFrom('form_handler_run')
       .select(COLUMNS)
       .where('id', '=', id)
       .executeTakeFirst()
@@ -222,9 +222,9 @@ export class FormWorkflowRepository {
   }
 
   /** Every run for a form, newest first; what the backoffice would show. */
-  async forForm(formKey: string, limit = 100): Promise<FormWorkflowRun[]> {
+  async forForm(formKey: string, limit = 100): Promise<FormHandlerRun[]> {
     const rows = await this.#db.q
-      .selectFrom('form_workflow_run')
+      .selectFrom('form_handler_run')
       .select(COLUMNS)
       .where('form_key', '=', formKey)
       .orderBy('create_date', 'desc')
@@ -234,21 +234,21 @@ export class FormWorkflowRepository {
   }
 
   /** How many runs sit in each state, for a status line. */
-  async counts(): Promise<Record<FormWorkflowState, number>> {
+  async counts(): Promise<Record<FormHandlerState, number>> {
     const rows = await this.#db.q
-      .selectFrom('form_workflow_run')
+      .selectFrom('form_handler_run')
       .select(['state', sql<number>`count(*)`.as('n')])
       .groupBy('state')
       .execute()
-    const out: Record<FormWorkflowState, number> = {
+    const out: Record<FormHandlerState, number> = {
       pending: 0,
       running: 0,
       done: 0,
       failed: 0,
     }
     for (const row of rows)
-      if (STATES.includes(row.state as FormWorkflowState))
-        out[row.state as FormWorkflowState] = Number(row.n)
+      if (STATES.includes(row.state as FormHandlerState))
+        out[row.state as FormHandlerState] = Number(row.n)
     return out
   }
 }

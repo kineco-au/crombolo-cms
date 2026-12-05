@@ -24,7 +24,7 @@ import {
   setupText,
 } from '@crombolo/schema'
 import type { ApprovalWebhookFacts } from './approvals.ts'
-import { retryAfter, type WorkflowRunReport } from './form-workflows.ts'
+import { type RunReport, retryAfter } from './form-handlers.ts'
 import { logger } from './logging.ts'
 import {
   checkedAddress,
@@ -437,7 +437,7 @@ export interface WebhookService {
   enqueueFor(db: Db, eventId: string | undefined, facts: WebhookFacts): Promise<number>
   /** Facts and queue at once, outside any outbox. Never throws into the caller. */
   raise(event: RaisedWebhookEvent): Promise<number>
-  runDue(now?: Date, limit?: number): Promise<WorkflowRunReport>
+  runDue(now?: Date, limit?: number): Promise<RunReport>
   logs(
     subscriber: string | undefined,
     paging: { skip: number; take: number },
@@ -951,7 +951,7 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
       }
     },
     async runDue(at = now(), limit = 25) {
-      const report: WorkflowRunReport = { claimed: 0, done: 0, retrying: 0, failed: 0 }
+      const report: RunReport = { claimed: 0, done: 0, retrying: 0, failed: 0 }
       for (const due of await deliveries.due(at, limit)) {
         const delivery = await deliveries.claim(due.id)
         if (!delivery) continue

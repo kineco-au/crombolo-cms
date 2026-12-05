@@ -61,11 +61,11 @@ export interface ValidateFormsOptions {
   formThemes?: ReadonlySet<string>
   /** Content type aliases, so `saveAsContent` can be held to a real one. */
   contentTypeAliases?: ReadonlySet<string>
-  /** The field and workflow types in play: the built-ins, and the wired bundles'. */
+  /** The field and handler types in play: the built-ins, and the wired bundles'. */
   types?: FormTypes
   /**
    * The components that exist, by alias: a content type's templates and a Send
-   * email workflow's `template` are held to them. Omit to skip those checks.
+   * email handler's `template` are held to them. Omit to skip those checks.
    */
   componentAliases?: ReadonlySet<string>
 }
@@ -110,11 +110,11 @@ export function validateForms(
       add(file, 'form.minimum-submit-seconds', 'cannot be negative')
     // A form that stores nothing and does nothing has no effect at all, and is
     // much more likely to be a mistake than an intention.
-    if (!form.storeEntries && form.workflows.length === 0)
+    if (!form.storeEntries && form.handlers.length === 0)
       add(
         file,
         'form.store-entries',
-        'a form that stores no entries needs at least one workflow, or a submission does nothing',
+        'a form that stores no entries needs at least one handler, or a submission does nothing',
       )
     // Approval gates the entry, so there is nothing to approve without one.
     if (form.requiresApproval && !form.storeEntries)
@@ -125,7 +125,7 @@ export function validateForms(
       )
 
     validateFields(form, file, options.types ?? BUILT_IN_FORM_TYPES, add)
-    validateWorkflows(form, file, options, add)
+    validateHandlers(form, file, options, add)
   }
   return problems
 }
@@ -317,75 +317,76 @@ function validateCondition(
   }
 }
 
-/** The settings each workflow type needs, and the ones it merely allows. */
-const WORKFLOW_SETTINGS: Record<string, { required: string[]; optional: string[] }> = {
-  sendEmail: {
-    required: ['to', 'subject'],
-    optional: [
-      'cc',
-      'bcc',
-      'reply-to',
-      'from',
-      'body',
-      'template',
-      'attach-uploads',
-      'include-sensitive',
-    ],
-  },
-  saveAsContent: {
-    required: ['content-type', 'parent'],
-    optional: ['publish', 'name-field', 'map'],
-  },
-  sendToUrl: { required: ['url'], optional: ['method', 'headers', 'include-standard-fields'] },
-}
+/** The settings each built-in handler type needs, and the ones it merely allows. */
+export const BUILT_IN_HANDLER_SETTINGS: Record<string, { required: string[]; optional: string[] }> =
+  {
+    sendEmail: {
+      required: ['to', 'subject'],
+      optional: [
+        'cc',
+        'bcc',
+        'reply-to',
+        'from',
+        'body',
+        'template',
+        'attach-uploads',
+        'include-sensitive',
+      ],
+    },
+    saveAsContent: {
+      required: ['content-type', 'parent'],
+      optional: ['publish', 'name-field', 'map'],
+    },
+    sendToUrl: { required: ['url'], optional: ['method', 'headers', 'include-standard-fields'] },
+  }
 
-function validateWorkflows(
+function validateHandlers(
   form: SchemaForm,
   file: string,
   options: ValidateFormsOptions,
   add: Add,
 ): void {
   const names = new Set<string>()
-  for (const [index, workflow] of form.workflows.entries()) {
-    const path = `workflow[${index}]`
-    if (names.has(workflow.name.toLowerCase()))
-      add(file, `${path}.name`, `duplicate workflow name "${workflow.name}"`)
-    names.add(workflow.name.toLowerCase())
+  for (const [index, handler] of form.handlers.entries()) {
+    const path = `handler[${index}]`
+    if (names.has(handler.name.toLowerCase()))
+      add(file, `${path}.name`, `duplicate handler name "${handler.name}"`)
+    names.add(handler.name.toLowerCase())
 
-    if (workflow.on === 'approve' && !form.requiresApproval)
+    if (handler.on === 'approve' && !form.requiresApproval)
       add(
         file,
         `${path}.on`,
         'runs on approval, but the form does not require approval so nothing ever approves it',
       )
 
-    const bundled = (options.types ?? BUILT_IN_FORM_TYPES).workflows.get(workflow.type)
+    const bundled = (options.types ?? BUILT_IN_FORM_TYPES).handlers.get(handler.type)
     if (bundled?.bundle) {
-      const where = `a ${workflow.type} workflow`
-      const declared = settingsProblems(bundled.declared, workflow.settings, where)
+      const where = `a ${handler.type} handler`
+      const declared = settingsProblems(bundled.declared, handler.settings, where)
       for (const message of declared) add(file, `${path}.settings`, message)
-      const own = declared.length === 0 ? bundled.validate?.(workflow.settings) : undefined
+      const own = declared.length === 0 ? bundled.validate?.(handler.settings) : undefined
       if (own) add(file, `${path}.settings`, own)
       continue
     }
-    const rules = WORKFLOW_SETTINGS[workflow.type]
+    const rules = BUILT_IN_HANDLER_SETTINGS[handler.type]
     if (!rules) continue
     const allowed = new Set([...rules.required, ...rules.optional])
     for (const key of rules.required)
-      if (workflow.settings[key] === undefined) add(file, `${path}.settings.${key}`, 'is required')
-    for (const key of Object.keys(workflow.settings))
+      if (handler.settings[key] === undefined) add(file, `${path}.settings.${key}`, 'is required')
+    for (const key of Object.keys(handler.settings))
       if (!allowed.has(key))
         add(
           file,
           `${path}.settings.${key}`,
-          `unknown setting for a ${workflow.type} workflow; expected one of ${[...allowed].sort().join(', ')}`,
+          `unknown setting for a ${handler.type} handler; expected one of ${[...allowed].sort().join(', ')}`,
         )
 
-    if (workflow.type === 'sendToUrl') {
-      const url = workflow.settings.url
+    if (handler.type === 'sendToUrl') {
+      const url = handler.settings.url
       if (typeof url === 'string' && !isWebAddress(url))
         add(file, `${path}.settings.url`, 'must be an http or https URL')
-      const headers = workflow.settings.headers
+      const headers = handler.settings.headers
       if (headers !== undefined) {
         if (!headers || typeof headers !== 'object' || Array.isArray(headers))
           add(file, `${path}.settings.headers`, 'expected a table of header names')
@@ -406,25 +407,25 @@ function validateWorkflows(
                 'expected the value as text, or { secret = true } for one kept sealed on the site',
               )
       }
-      const method = workflow.settings.method
+      const method = handler.settings.method
       if (method !== undefined && method !== 'POST' && method !== 'PUT')
         add(file, `${path}.settings.method`, "expected 'POST' or 'PUT'")
     }
-    if (workflow.type === 'saveAsContent') {
-      const alias = workflow.settings['content-type']
+    if (handler.type === 'saveAsContent') {
+      const alias = handler.settings['content-type']
       if (
         options.contentTypeAliases &&
         typeof alias === 'string' &&
         !options.contentTypeAliases.has(alias)
       )
         add(file, `${path}.settings.content-type`, `unknown content type "${alias}"`)
-      validateFieldMap(form, workflow.settings.map, file, `${path}.settings.map`, add)
-      const nameField = workflow.settings['name-field']
+      validateFieldMap(form, handler.settings.map, file, `${path}.settings.map`, add)
+      const nameField = handler.settings['name-field']
       if (typeof nameField === 'string' && !hasField(form, nameField))
         add(file, `${path}.settings.name-field`, `unknown field "${nameField}"`)
     }
-    if (workflow.type === 'sendEmail') {
-      const template = workflow.settings.template
+    if (handler.type === 'sendEmail') {
+      const template = handler.settings.template
       if (template !== undefined) {
         if (typeof template !== 'string' || !COMPONENT_ALIAS.test(template))
           add(
@@ -434,17 +435,17 @@ function validateWorkflows(
           )
         else if (options.componentAliases && !options.componentAliases.has(template))
           add(file, `${path}.settings.template`, `there is no components/${template}.tsx`)
-        if (workflow.settings.body !== undefined)
+        if (handler.settings.body !== undefined)
           add(
             file,
             `${path}.settings.body`,
-            'the e-mail template writes the body, so a workflow with a template takes no body',
+            'the e-mail template writes the body, so a handler with a template takes no body',
           )
       }
       for (const key of ['attach-uploads', 'include-sensitive'])
-        if (workflow.settings[key] !== undefined && typeof workflow.settings[key] !== 'boolean')
+        if (handler.settings[key] !== undefined && typeof handler.settings[key] !== 'boolean')
           add(file, `${path}.settings.${key}`, 'expected true or false')
-      const attach = workflow.settings['attach-uploads']
+      const attach = handler.settings['attach-uploads']
       if (attach === true && !allFormFields(form).some((field) => field.type === 'fileUpload'))
         add(
           file,

@@ -8,7 +8,7 @@ import { loadTypes, needSchemaDir } from '../../support/types.ts'
 export default class FormsList extends BaseCommand {
   static override summary = "the site's forms"
   static override description =
-    'Each with its name, fields and workflows; with how many pages and Library forms use it, and how many entries it holds, when the site has a database. `crombolo forms show <alias>` shows one.'
+    'Each with its name, fields and handlers; with how many pages and Library forms use it, and how many entries it holds, when the site has a database. `crombolo forms show <alias>` shows one.'
   static override examples = ['<%= config.bin %> forms list']
   static override access = 'site' as const
   static override section = 'forms' as const
@@ -25,7 +25,7 @@ export default class FormsList extends BaseCommand {
             { name: 'alias', type: 'string' },
             { name: 'name', type: 'string' },
             { name: 'fields', type: 'integer' },
-            { name: 'workflows', type: 'integer' },
+            { name: 'handlers', type: 'integer' },
             { name: 'pages', type: 'integer', nullable: true },
             { name: 'libraryForms', type: 'integer', nullable: true },
             { name: 'entries', type: 'integer', nullable: true },
@@ -49,7 +49,7 @@ export default class FormsList extends BaseCommand {
         alias: form.alias,
         name: form.name,
         fields: allFormFields(form).length,
-        workflows: form.workflows.length,
+        handlers: form.handlers.length,
         pages: used?.pages ?? null,
         libraryForms: used?.libraryForms ?? null,
         entries: used?.entries ?? null,
@@ -57,7 +57,7 @@ export default class FormsList extends BaseCommand {
     }
     for (const item of items)
       this.say(
-        `  ${item.alias.padEnd(24)} ${item.name.padEnd(28)} ${item.fields} field(s), ${item.workflows} workflow(s)${item.pages === null ? '' : `, used by ${item.pages} page(s) and ${item.libraryForms} Library form(s), ${item.entries} entries`}`,
+        `  ${item.alias.padEnd(24)} ${item.name.padEnd(28)} ${item.fields} field(s), ${item.handlers} handler(s)${item.pages === null ? '' : `, used by ${item.pages} page(s) and ${item.libraryForms} Library form(s), ${item.entries} entries`}`,
       )
     if (items.length === 0)
       this.say('The site has no forms: `crombolo forms new <alias>` makes one.')

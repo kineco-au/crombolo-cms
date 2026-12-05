@@ -11,6 +11,7 @@ import { Database } from 'bun:sqlite'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { FORM_HANDLER_NAMES_UNDO } from '../support/db.ts'
 import {
   dropSiteDatabases,
   onPostgres,
@@ -153,6 +154,9 @@ describe('the first boot of a self-hosted site', () => {
       const file = readdirSync(site()).find((name) => name.endsWith('.sqlite')) as string
       const sqlite = new Database(join(site(), file))
       // 098 (story 419), 097 (story 414), 096 (story 408), 095 (story 405), 094 (story 399), 093 (story 400), 092 (story 396), 091 (story 395), 090 (story 384), 089 (story 387), 088 (story 383), 087 (story 379), 086 (story 381), 085 (story 376), then 084.
+      // 117 (story 511): the form handler tables renamed back.
+      for (const statement of FORM_HANDLER_NAMES_UNDO) sqlite.exec(statement)
+      sqlite.exec("DELETE FROM migration_history WHERE name = 'RenameFormWorkflowsToHandlers'")
       // 116 (story 493): four tables and a column on a table that stays.
       for (const table of ['file_tree_entry', 'file_tree', 'site_file_state', 'site_file'])
         sqlite.exec(`DROP TABLE IF EXISTS ${table}`)

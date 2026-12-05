@@ -6,7 +6,7 @@ import {
   findWorkflow,
   openRequests,
   workflowEditFlags,
-  writtenWorkflow,
+  workflowTexts,
 } from '../../support/workflows.ts'
 
 /** An approval workflow removed (story 251): the requests waiting on it are withdrawn, as the back office does. */
@@ -31,7 +31,7 @@ export default class WorkflowsRemove extends BaseCommand {
         config: found.config,
         alias: found.workflow.alias,
         file: found.file,
-        current: writtenWorkflow(found.workflow),
+        current: workflowTexts(found).current,
         next: null,
       },
       [

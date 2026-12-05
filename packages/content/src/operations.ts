@@ -1,6 +1,6 @@
 /**
  * Every document write, once (story 170). The backoffice, the command line, the
- * scheduled job, approvals and form workflows all call these, so a write follows
+ * scheduled job, approvals and form handlers all call these, so a write follows
  * the same rules whoever starts it: the actor's permissions, the approval gate,
  * one transaction, redirect tracking, and one event for the transport to announce.
  *

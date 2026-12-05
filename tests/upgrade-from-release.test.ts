@@ -14,7 +14,7 @@ import {
   readLedger,
   readState,
   STATE_CONTENT_APPLIED,
-  STATE_SITE_FILES,
+  STATE_FORM_HANDLER_NAMES,
   seedIdentity,
 } from '@crombolo/data'
 import { summariseUpgrades, VERSION } from '@crombolo/server'
@@ -184,10 +184,11 @@ describe('upgrading from the previous release', () => {
       'AddPushDecisionComments',
       'AddPublishVersionNames',
       'AddSiteFiles',
+      'RenameFormWorkflowsToHandlers',
     ])
-    expect(await readState(db)).toBe(STATE_SITE_FILES)
+    expect(await readState(db)).toBe(STATE_FORM_HANDLER_NAMES)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.92.0', steps: 67 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.92.0', steps: 68 })
   })
 
   test('the Changes dashboard reports the version, the install and the last upgrade', async () => {

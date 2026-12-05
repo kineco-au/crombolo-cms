@@ -132,13 +132,14 @@ function changedDefinitions(
       edits.push(e)
     }
   }
+  // One in TypeScript imports the type, and follows it with the type's own file (story 503).
   for (const [was, now] of pairs(before.forms, after.forms)) {
     const file = files.get(`form:${was?.alias}`)
-    if (file) edits.push({ file, next: writeForm(now) })
+    if (file?.endsWith('.toml')) edits.push({ file, next: writeForm(now) })
   }
   for (const [was, now] of pairs(before.workflows, after.workflows)) {
     const file = files.get(`workflow:${was?.alias}`)
-    if (file) edits.push({ file, next: writeWorkflow(now) })
+    if (file?.endsWith('.toml')) edits.push({ file, next: writeWorkflow(now) })
   }
   return edits
 }

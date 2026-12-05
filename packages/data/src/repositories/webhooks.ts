@@ -3,7 +3,7 @@
  * webhook and bundle event handler shares. docs/webhooks.md.
  *
  * A delivery is claimed with `UPDATE … WHERE state = 'pending' … RETURNING`, as
- * form workflows are, so on a cluster exactly one node delivers each.
+ * form handlers are, so on a cluster exactly one node delivers each.
  */
 import { randomUUID } from 'node:crypto'
 import type { Db } from '../database.ts'

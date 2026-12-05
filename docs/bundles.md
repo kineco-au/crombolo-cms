@@ -1629,7 +1629,7 @@ asks for, with nothing imported by the site. Until then, the import in
     the extension to what its grant says; one that cannot start it says so in its own
     health check. `crombolo extension grant`, `enable` and `disable` on the site's
     machine write the same instruction, so a site running there follows.
-  - **Still at restart:** a new version's files, its settings, the form workflow types
+  - **Still at restart:** a new version's files, its settings, the form handler types
     it adds, and an extension the site's code imports the old way.
 
 ```ts
@@ -1814,7 +1814,7 @@ export interface ServerBundle {
   routes?: readonly BundleRoute[] // below
   tables?: BundleTables   // Part 4
   media?: BundleMediaDeclaration // the media folders it uses, below
-  forms?: BundleForms     // form field and workflow types, docs/forms.md
+  forms?: BundleForms     // form field and handler types, docs/forms.md
   events?: BundleEvents   // webhook event handlers, docs/webhooks.md
   middleware?: Middleware // offered to the site's chain, below
   jobs?: Record<string, BundleJob> // background jobs, below

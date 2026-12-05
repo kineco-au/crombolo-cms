@@ -67,7 +67,7 @@ export interface ExtensionDescription {
   events: string[]
   jobs: string[]
   schedules?: unknown
-  workflows: { type: string; label: string; settings?: unknown }[]
+  handlers: { type: string; label: string; settings?: unknown }[]
   fields: number
   middleware: boolean
   /** Its components (story 312), each with the layout alias it suggests. */
@@ -87,6 +87,13 @@ const renderOf = (component: DeclaredComponent | undefined) =>
     : typeof component?.default === 'function'
       ? component.default
       : undefined
+
+/** A bundle's form handler types, under either name (`workflows` before story 511). */
+// biome-ignore lint/suspicious/noExplicitAny: a bundle is read as it was written
+const handlersOf = (bundle: Bundle): any[] => [
+  ...(bundle.forms?.handlers ?? []),
+  ...(bundle.forms?.workflows ?? []),
+]
 
 function describe(bundle: Bundle): ExtensionDescription {
   return {
@@ -120,11 +127,11 @@ function describe(bundle: Bundle): ExtensionDescription {
     events: Object.keys(bundle.events ?? {}),
     jobs: Object.keys(bundle.jobs ?? {}),
     schedules: bundle.schedules,
-    workflows: (bundle.forms?.workflows ?? []).map(
-      (workflow: { type: string; label: string; settings?: unknown }) => ({
-        type: workflow.type,
-        label: workflow.label,
-        settings: workflow.settings,
+    handlers: handlersOf(bundle).map(
+      (handler: { type: string; label: string; settings?: unknown }) => ({
+        type: handler.type,
+        label: handler.label,
+        settings: handler.settings,
       }),
     ),
     fields: (bundle.forms?.fields ?? []).length,
@@ -381,12 +388,12 @@ export async function run(module: Record<string, unknown>, exportName: string): 
         context.site = noSite
         return handler(requestFor(id, frame.request as never), context)
       }
-      case 'workflow': {
-        const workflow = (bundle.forms?.workflows ?? []).find(
+      case 'handler': {
+        const handler = handlersOf(bundle).find(
           (candidate: { type: string }) => candidate.type === frame.name,
         )
-        if (!workflow) throw new Error(`No workflow type "${frame.name}".`)
-        return workflow.run(context)
+        if (!handler) throw new Error(`No form handler type "${frame.name}".`)
+        return handler.run(context)
       }
       case 'render': {
         const render = renderOf(bundle.components?.[frame.name as string])

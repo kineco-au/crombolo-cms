@@ -325,7 +325,7 @@ describe('the files beside the views', () => {
       requiresApproval: false,
       honeypot: true,
       pages: [],
-      workflows: [],
+      handlers: [],
     }
     const field = (alias: string, values: string[], leftOut = false) => ({
       alias,

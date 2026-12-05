@@ -24,7 +24,7 @@ export interface FormSummary {
   pageCount: number
   storeEntries: boolean
   requiresApproval: boolean
-  workflowCount: number
+  handlerCount: number
 }
 
 export function formSummary(form: SchemaForm, types?: FormTypes): FormSummary {
@@ -38,7 +38,7 @@ export function formSummary(form: SchemaForm, types?: FormTypes): FormSummary {
     pageCount: form.pages.length,
     storeEntries: form.storeEntries,
     requiresApproval: form.requiresApproval,
-    workflowCount: form.workflows.length,
+    handlerCount: form.handlers.length,
   }
 }
 
@@ -62,10 +62,10 @@ export function formDetail(form: SchemaForm): Record<string, unknown> {
       values: field.values,
       source: field.source ?? null,
     })),
-    workflows: form.workflows.map((workflow) => ({
-      type: workflow.type,
-      name: workflow.name,
-      on: workflow.on,
+    handlers: form.handlers.map((handler) => ({
+      type: handler.type,
+      name: handler.name,
+      on: handler.on,
     })),
   }
 }

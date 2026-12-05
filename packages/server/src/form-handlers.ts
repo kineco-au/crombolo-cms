@@ -1,5 +1,5 @@
 /**
- * Running a form's workflows. `docs/forms.md`.
+ * Running a form's handlers. `docs/forms.md`.
  *
  * The submission is already stored by the time anything here runs: these are
  * the side effects, and a side effect that fails must never cost the entry.
@@ -17,21 +17,28 @@ import {
   type FormValueToStore,
   formFieldType,
   type SchemaForm,
-  type SchemaFormWorkflow,
+  type SchemaFormHandler,
+  SITE_HANDLER_TYPE,
 } from '@crombolo/core'
 import {
   ContentTypeRepository,
   type Db,
   DocumentRepository,
-  FormWorkflowRepository,
-  type FormWorkflowRun,
-  FormWorkflowSecretRepository,
+  FormHandlerRepository,
+  type FormHandlerRun,
+  FormHandlerSecretRepository,
   type NodeSchemaState,
 } from '@crombolo/data'
 import type { EmailField, EmailProps, EmailRenderResult } from '@crombolo/render'
 import { type EmailAttachment, type EmailPort, emailReady } from './email.ts'
 import { htmlToText } from './email-text.ts'
-import type { FormWorkflowTypeDefinition } from './form-types.ts'
+import {
+  type FormHandlerContext,
+  formEntryOf,
+  type HandlerRun,
+  loadFormCode,
+} from './form-site-code.ts'
+import type { FormHandlerTypeDefinition } from './form-types.ts'
 import { logger } from './logging.ts'
 import type { MediaFileStore } from './media-files.ts'
 import {
@@ -45,15 +52,15 @@ import { openSecret, usableSecretKey } from './secrets.ts'
 const log = logger('forms')
 
 /** Attempts before a run is left for a person to look at. */
-export const MAX_WORKFLOW_ATTEMPTS = 5
+export const MAX_HANDLER_ATTEMPTS = 5
 /** How long after each failed attempt to try again. */
 const BACKOFF_MS = [60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000]
 
-export interface WorkflowContext {
+export interface HandlerContext {
   form: SchemaForm
   values: readonly FormValueToStore[]
   entryId: string | null
-  /** In place of a send-e-mail workflow's `to`: a Library form's recipients (story 239). */
+  /** In place of a send-e-mail handler's `to`: a Library form's recipients (story 239). */
   recipients?: readonly string[]
   /** Which attempt this is, from 1. */
   attempt?: number
@@ -64,31 +71,33 @@ export interface WorkflowContext {
 /** What an e-mail template is rendered from: its props, less the signal the renderer adds. */
 export type EmailTemplateProps = Omit<EmailProps, 'signal'>
 
-/** How long a bundle's workflow may run before its signal aborts. */
-const BUNDLE_WORKFLOW_TIMEOUT_MS = 60_000
+/** How long a bundle's handler may run before its signal aborts. */
+const BUNDLE_HANDLER_TIMEOUT_MS = 60_000
 
-export interface WorkflowDeps {
+export interface HandlerDeps {
   db: Db
-  /** Absent when the site has no e-mail; a `sendEmail` workflow then says so. */
+  /** Absent when the site has no e-mail; a `sendEmail` handler then says so. */
   email?: EmailPort
   mediaFiles?: MediaFileStore
   fetch?: typeof fetch
-  /** Where a send-to-URL workflow may go (story 304); a test's own lookup. */
+  /** Where a send-to-URL handler may go (story 304); a test's own lookup. */
   outbound?: Omit<OutboundOptions, 'fetch'>
-  /** Opens a send-to-URL workflow's secret headers. */
+  /** Opens a send-to-URL handler's secret headers. */
   secretKey?: string
   nodeState?: NodeSchemaState
   nodeId?: string
-  /** Told when a workflow published something, so the cache is dropped. */
+  /** Told when a handler published something, so the cache is dropped. */
   onContentChanged?: () => void
   /**
    * Saves a submission as a page as the site (story 170), recorded and announced
    * as any page made in the backoffice is. Without them it writes directly.
    */
   operations?: DocumentOperations
-  /** The workflow types wired bundles add, by type. */
-  bundleWorkflows?: ReadonlyMap<string, FormWorkflowTypeDefinition>
-  /** Renders a `template` component to HTML; absent, a workflow naming one cannot send. */
+  /** The handler types wired bundles add, by type. */
+  bundleHandlers?: ReadonlyMap<string, FormHandlerTypeDefinition>
+  /** `handlers/`, where the site's own handlers are (story 503). */
+  handlersDir?: string
+  /** Renders a `template` component to HTML; absent, a handler naming one cannot send. */
   renderEmail?: (alias: string, props: EmailTemplateProps) => Promise<EmailRenderResult>
   /** The site's name and address, for an e-mail template. */
   site?: () => Promise<{ name: string; url: string }>
@@ -96,7 +105,7 @@ export interface WorkflowDeps {
   resolveForm?: (form: SchemaForm) => Promise<SchemaForm>
 }
 
-export type WorkflowResult =
+export type HandlerResult =
   | { ok: true; detail?: string }
   /** `retry` false means trying again cannot help until something changes. */
   | { ok: false; error: string; retry: boolean }
@@ -112,12 +121,12 @@ const firstValue = (values: readonly FormValueToStore[], alias: string): string 
 }
 
 /**
- * `{fieldAlias}` in a workflow setting becomes what was submitted for it.
+ * `{fieldAlias}` in a handler setting becomes what was submitted for it.
  *
  * This is all that is left of Umbraco Forms' magic strings, and deliberately:
  * there the seven syntaxes exist because Razor cannot reach into the record. A
  * view here is TSX and reads the model directly, so the only place substitution
- * is needed is a workflow's own settings.
+ * is needed is a handler's own settings.
  */
 export function substitute(text: string, values: readonly FormValueToStore[]): string {
   return text.replace(/\{([A-Za-z][A-Za-z0-9]*)\}/g, (whole, alias: string) => {
@@ -145,7 +154,7 @@ const asList = (value: unknown): string[] =>
  * its answer.
  */
 export function plainSummary(
-  context: WorkflowContext,
+  context: HandlerContext,
   leftOut: ReadonlySet<string> = new Set(),
 ): string {
   const captions = new Map(
@@ -165,11 +174,11 @@ export function plainSummary(
 }
 
 /**
- * The sensitive fields a workflow leaves out, lower-cased: all of them unless it
+ * The sensitive fields a handler leaves out, lower-cased: all of them unless it
  * sets `include-sensitive = true`.
  */
-export function leftOutFields(form: SchemaForm, workflow: SchemaFormWorkflow): Set<string> {
-  if (workflow.settings['include-sensitive'] === true) return new Set()
+export function leftOutFields(form: SchemaForm, handler: SchemaFormHandler): Set<string> {
+  if (handler.settings['include-sensitive'] === true) return new Set()
   return new Set(
     allFormFields(form)
       .filter((field) => field.sensitive)
@@ -190,7 +199,7 @@ const withoutLeftOut = (
 
 /** An e-mail template's props: the form, its fields in order, and where it came from. */
 export function emailTemplateProps(
-  context: WorkflowContext,
+  context: HandlerContext,
   leftOut: ReadonlySet<string>,
   subject: string,
   site: { name: string; url: string },
@@ -230,29 +239,29 @@ export function emailTemplateProps(
 // ------------------------------------------------------------------ send email
 
 async function sendEmail(
-  workflow: SchemaFormWorkflow,
-  context: WorkflowContext,
-  deps: WorkflowDeps,
-): Promise<WorkflowResult> {
+  handler: SchemaFormHandler,
+  context: HandlerContext,
+  deps: HandlerDeps,
+): Promise<HandlerResult> {
   if (!emailReady(deps.email))
     return {
       ok: false,
       // Retrying cannot help: this is configuration, not weather.
       retry: false,
       error:
-        'This site has no e-mail provider, so the workflow cannot send. Configure CROMBOLO_EMAIL_PROVIDER, or `email` in crombolo.config.ts.',
+        'This site has no e-mail provider, so the handler cannot send. Configure CROMBOLO_EMAIL_PROVIDER, or `email` in crombolo.config.ts.',
     }
 
-  const settings = workflow.settings
-  // Sensitive answers stay out of every part of the e-mail unless the workflow
+  const settings = handler.settings
+  // Sensitive answers stay out of every part of the e-mail unless the handler
   // asks for them: an inbox is not covered by the sensitive-data permission.
-  const leftOut = leftOutFields(context.form, workflow)
+  const leftOut = leftOutFields(context.form, handler)
   const values = withoutLeftOut(context.values, leftOut)
   const to =
     context.recipients && context.recipients.length > 0
       ? [...context.recipients]
       : asList(substitute(asString(settings.to) ?? '', values))
-  if (to.length === 0) return { ok: false, retry: false, error: 'The workflow has no recipient.' }
+  if (to.length === 0) return { ok: false, retry: false, error: 'The handler has no recipient.' }
   const subject = substitute(asString(settings.subject) ?? context.form.name, values).trim()
 
   let html: string | undefined
@@ -312,7 +321,7 @@ async function sendEmail(
 }
 
 /**
- * The HTML of a workflow's e-mail template, or why there is none.
+ * The HTML of a handler's e-mail template, or why there is none.
  *
  * Both failures are retried. A template missing now may be one a node has not
  * caught up with after a deploy; one that throws may be reading something that
@@ -321,11 +330,11 @@ async function sendEmail(
  */
 async function renderTemplate(
   template: string,
-  context: WorkflowContext,
+  context: HandlerContext,
   leftOut: ReadonlySet<string>,
   subject: string,
-  deps: WorkflowDeps,
-): Promise<{ ok: true; html: string } | (WorkflowResult & { ok: false })> {
+  deps: HandlerDeps,
+): Promise<{ ok: true; html: string } | (HandlerResult & { ok: false })> {
   if (!deps.renderEmail)
     return {
       ok: false,
@@ -359,13 +368,13 @@ async function renderTemplate(
 // ------------------------------------------------------------------ save as content
 
 async function saveAsContent(
-  workflow: SchemaFormWorkflow,
-  context: WorkflowContext,
-  deps: WorkflowDeps,
-): Promise<WorkflowResult> {
-  const settings = workflow.settings
+  handler: SchemaFormHandler,
+  context: HandlerContext,
+  deps: HandlerDeps,
+): Promise<HandlerResult> {
+  const settings = handler.settings
   const alias = asString(settings['content-type'])
-  if (!alias) return { ok: false, retry: false, error: 'The workflow names no content type.' }
+  if (!alias) return { ok: false, retry: false, error: 'The handler names no content type.' }
 
   const types = new ContentTypeRepository(deps.db)
   const type = await types.byAlias(alias)
@@ -461,12 +470,12 @@ async function answerText(response: Response): Promise<string> {
 
 /** The headers to send: those written in the form, and its secrets, opened for this URL. */
 async function sendHeaders(
-  workflow: SchemaFormWorkflow,
-  context: WorkflowContext,
-  deps: WorkflowDeps,
+  handler: SchemaFormHandler,
+  context: HandlerContext,
+  deps: HandlerDeps,
   url: string,
 ): Promise<{ headers: Record<string, string> } | { error: string }> {
-  const settings = workflow.settings.headers
+  const settings = handler.settings.headers
   const written =
     settings && typeof settings === 'object' && !Array.isArray(settings)
       ? (settings as Record<string, unknown>)
@@ -480,8 +489,8 @@ async function sendHeaders(
   if (secret.length === 0) return { headers }
   const key = usableSecretKey(deps.secretKey)
   const kept =
-    context.form.key && workflow.key
-      ? await new FormWorkflowSecretRepository(deps.db).of(context.form.key, workflow.key)
+    context.form.key && handler.key
+      ? await new FormHandlerSecretRepository(deps.db).of(context.form.key, handler.key)
       : new Map()
   for (const name of secret) {
     const stored = kept.get(name)
@@ -503,7 +512,7 @@ async function sendHeaders(
 }
 
 /**
- * Why a form may not be saved sending where it says: a send-to-URL workflow's
+ * Why a form may not be saved sending where it says: a send-to-URL handler's
  * address, where its host already resolves, that the site does not send to. A
  * host that does not resolve yet is checked at each send instead.
  */
@@ -513,29 +522,29 @@ export async function refusedSendAddresses(
   lookup?: OutboundOptions['lookup'],
 ): Promise<{ path: string; message: string }[]> {
   const problems: { path: string; message: string }[] = []
-  for (const [index, workflow] of form.workflows.entries()) {
-    const url = workflow.type === 'sendToUrl' ? asString(workflow.settings.url) : undefined
+  for (const [index, handler] of form.handlers.entries()) {
+    const url = handler.type === 'sendToUrl' ? asString(handler.settings.url) : undefined
     if (!url || !URL.canParse(url)) continue
     try {
       await checkedAddress(new URL(url), { allowPrivateAddresses, lookup })
     } catch (error) {
       if (error instanceof OutboundRefused && !error.message.endsWith('has no address.'))
-        problems.push({ path: `workflow[${index}].settings.url`, message: error.message })
+        problems.push({ path: `handler[${index}].settings.url`, message: error.message })
     }
   }
   return problems
 }
 
 async function sendToUrl(
-  workflow: SchemaFormWorkflow,
-  context: WorkflowContext,
-  deps: WorkflowDeps,
-): Promise<WorkflowResult> {
-  const settings = workflow.settings
+  handler: SchemaFormHandler,
+  context: HandlerContext,
+  deps: HandlerDeps,
+): Promise<HandlerResult> {
+  const settings = handler.settings
   const url = asString(settings.url)
-  if (!url) return { ok: false, retry: false, error: 'The workflow names no URL.' }
+  if (!url) return { ok: false, retry: false, error: 'The handler names no URL.' }
   const method = settings.method === 'PUT' ? 'PUT' : 'POST'
-  const headers = await sendHeaders(workflow, context, deps, url)
+  const headers = await sendHeaders(handler, context, deps, url)
   if ('error' in headers) return { ok: false, retry: false, error: headers.error }
 
   const fields: Record<string, string | string[]> = {}
@@ -587,54 +596,46 @@ async function sendToUrl(
 
 // ------------------------------------------------------------------ the runner
 
-export async function runWorkflow(
-  workflow: SchemaFormWorkflow,
-  context: WorkflowContext,
-  deps: WorkflowDeps,
-): Promise<WorkflowResult> {
-  switch (workflow.type) {
+export async function runHandler(
+  handler: SchemaFormHandler,
+  context: HandlerContext,
+  deps: HandlerDeps,
+): Promise<HandlerResult> {
+  switch (handler.type) {
     case 'sendEmail':
-      return sendEmail(workflow, context, deps)
+      return sendEmail(handler, context, deps)
     case 'saveAsContent':
-      return saveAsContent(workflow, context, deps)
+      return saveAsContent(handler, context, deps)
     case 'sendToUrl':
-      return sendToUrl(workflow, context, deps)
+      return sendToUrl(handler, context, deps)
+    case SITE_HANDLER_TYPE:
+      return runSiteHandler(handler, context, deps)
   }
-  const bundled = deps.bundleWorkflows?.get(workflow.type)
+  const bundled = deps.bundleHandlers?.get(handler.type)
   if (!bundled)
     return {
       ok: false,
       retry: false,
-      error: `No wired bundle provides the workflow type "${workflow.type}".`,
+      error: `No wired bundle provides the handler type "${handler.type}".`,
     }
-  return runBundleWorkflow(bundled, workflow, context, deps)
+  return runBundleHandler(bundled, handler, context, deps)
 }
 
-/** A bundle's handler, given the submission and narrow capabilities rather than the deps. */
-async function runBundleWorkflow(
-  definition: FormWorkflowTypeDefinition,
-  workflow: SchemaFormWorkflow,
-  context: WorkflowContext,
-  deps: WorkflowDeps,
-): Promise<WorkflowResult> {
-  const values: Record<string, readonly string[]> = {}
-  const labels: Record<string, readonly string[]> = {}
-  for (const value of context.values) {
-    values[value.fieldAlias] = value.values
-    if (value.labels) labels[value.fieldAlias] = value.labels
-  }
-  const named = logger('forms', workflow.type)
-  const signal = AbortSignal.timeout(BUNDLE_WORKFLOW_TIMEOUT_MS)
-  return definition.run({
+/** What a bundle's handler and a site's are given: narrow capabilities rather than the deps. */
+function handlerCapabilities(
+  handler: SchemaFormHandler,
+  context: HandlerContext,
+  deps: HandlerDeps,
+): FormHandlerContext {
+  const named = logger('forms', handler.run ? handler.name : handler.type)
+  const signal = AbortSignal.timeout(BUNDLE_HANDLER_TIMEOUT_MS)
+  return {
     form: {
       key: context.form.key ?? context.form.alias,
       alias: context.form.alias,
       name: context.form.name,
     },
-    values,
-    labels,
     entryId: context.entryId,
-    settings: workflow.settings,
     attempt: context.attempt ?? 1,
     fetch: (input, init) => (deps.fetch ?? fetch)(input, { signal, ...init }),
     sendEmail: async (message) =>
@@ -647,34 +648,76 @@ async function runBundleWorkflow(
       error: (message, properties) => named.error(message, properties),
     },
     signal,
+  }
+}
+
+/** A bundle's handler, given the submission and narrow capabilities rather than the deps. */
+async function runBundleHandler(
+  definition: FormHandlerTypeDefinition,
+  handler: SchemaFormHandler,
+  context: HandlerContext,
+  deps: HandlerDeps,
+): Promise<HandlerResult> {
+  const values: Record<string, readonly string[]> = {}
+  const labels: Record<string, readonly string[]> = {}
+  for (const value of context.values) {
+    values[value.fieldAlias] = value.values
+    if (value.labels) labels[value.fieldAlias] = value.labels
+  }
+  return definition.run({
+    ...handlerCapabilities(handler, context, deps),
+    values,
+    labels,
+    settings: handler.settings,
   })
 }
 
-export interface WorkflowRunReport {
+/** The site's own handler (story 503), given its entry typed by the form's fields. */
+async function runSiteHandler(
+  handler: SchemaFormHandler,
+  context: HandlerContext,
+  deps: HandlerDeps,
+): Promise<HandlerResult> {
+  if (!deps.handlersDir || !handler.run)
+    return { ok: false, retry: false, error: 'This site has no handlers/ folder to run it from.' }
+  let run: HandlerRun
+  try {
+    run = await loadFormCode(deps.handlersDir, handler.run, 'formHandler')
+  } catch (error) {
+    return { ok: false, retry: false, error: (error as Error).message }
+  }
+  const answer = await run(
+    formEntryOf(context.form, context.values, context.entryId),
+    handlerCapabilities(handler, context, deps),
+  )
+  return answer ?? { ok: true }
+}
+
+export interface RunReport {
   claimed: number
   done: number
   retrying: number
   failed: number
 }
 
-export interface WorkflowRunner {
+export interface HandlerRunner {
   /** Runs what is due. Called by the job timer, and directly by tests. */
-  runDue(now?: Date, limit?: number): Promise<WorkflowRunReport>
+  runDue(now?: Date, limit?: number): Promise<RunReport>
 }
 
 /** When to try again after this many attempts, or undefined to give up. */
 export function retryAfter(attempts: number, now: Date): Date | undefined {
-  if (attempts >= MAX_WORKFLOW_ATTEMPTS) return undefined
+  if (attempts >= MAX_HANDLER_ATTEMPTS) return undefined
   const delay = BACKOFF_MS[Math.min(attempts - 1, BACKOFF_MS.length - 1)] ?? 60_000
   return new Date(now.getTime() + delay)
 }
 
-export function createWorkflowRunner(
-  deps: WorkflowDeps & { forms: { byKey(key: string): SchemaForm | undefined } },
-): WorkflowRunner {
-  const runs = new FormWorkflowRepository(deps.db)
+export function createHandlerRunner(
+  deps: HandlerDeps & { forms: { byKey(key: string): SchemaForm | undefined } },
+): HandlerRunner {
+  const runs = new FormHandlerRepository(deps.db)
 
-  const execute = async (run: FormWorkflowRun, now: Date): Promise<keyof WorkflowRunReport> => {
+  const execute = async (run: FormHandlerRun, now: Date): Promise<keyof RunReport> => {
     const form = deps.forms.byKey(run.formKey)
     if (!form) {
       // The definition is a file, and it is gone. There is nothing to run and
@@ -682,15 +725,15 @@ export function createWorkflowRunner(
       await runs.fail(run.id, `The form '${run.formAlias}' is no longer in schema/forms/.`)
       return 'failed'
     }
-    const workflow = form.workflows.find(
-      (candidate) => candidate.name.toLowerCase() === run.workflowName.toLowerCase(),
+    const handler = form.handlers.find(
+      (candidate) => candidate.name.toLowerCase() === run.handlerName.toLowerCase(),
     )
-    if (!workflow) {
-      await runs.fail(run.id, `'${run.workflowName}' is no longer a workflow on this form.`)
+    if (!handler) {
+      await runs.fail(run.id, `'${run.handlerName}' is no longer a handler on this form.`)
       return 'failed'
     }
 
-    const context: WorkflowContext = {
+    const context: HandlerContext = {
       form: (await deps.resolveForm?.(form)) ?? form,
       values: run.payload,
       entryId: run.entryId,
@@ -698,11 +741,11 @@ export function createWorkflowRunner(
       attempt: run.attempts,
       submittedAt: run.createDate,
     }
-    let result: WorkflowResult
+    let result: HandlerResult
     try {
-      result = await runWorkflow(workflow, context, deps)
+      result = await runHandler(handler, context, deps)
     } catch (error) {
-      // A workflow that throws is a bug, not a refusal; it is still retried,
+      // A handler that throws is a bug, not a refusal; it is still retried,
       // because the usual cause is something transient underneath it.
       result = {
         ok: false,
@@ -718,15 +761,15 @@ export function createWorkflowRunner(
     const again = result.retry ? retryAfter(run.attempts, now) : undefined
     await runs.fail(run.id, result.error, again)
     if (again) {
-      log.warning("'{workflow}' on {form} failed and will be retried: {detail}", {
-        workflow: run.workflowName,
+      log.warning("'{handler}' on {form} failed and will be retried: {detail}", {
+        handler: run.handlerName,
         form: run.formAlias,
         detail: result.error,
       })
       return 'retrying'
     }
-    log.error("'{workflow}' on {form} failed: {detail}", {
-      workflow: run.workflowName,
+    log.error("'{handler}' on {form} failed: {detail}", {
+      handler: run.handlerName,
       form: run.formAlias,
       detail: result.error,
     })
@@ -735,7 +778,7 @@ export function createWorkflowRunner(
 
   return {
     async runDue(now = new Date(), limit = 25) {
-      const report: WorkflowRunReport = { claimed: 0, done: 0, retrying: 0, failed: 0 }
+      const report: RunReport = { claimed: 0, done: 0, retrying: 0, failed: 0 }
       for (const due of await runs.due(now, limit)) {
         // Another node may have taken it between the read and here, which is
         // exactly what the claim is for.

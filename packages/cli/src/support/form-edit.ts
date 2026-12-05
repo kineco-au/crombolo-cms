@@ -3,15 +3,18 @@
  * this site, and committing a change through the same check every definition
  * goes through (`type-edit.ts`). A form is named by its alias.
  */
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { FormCondition, FormSettingValue, SchemaForm } from '@crombolo/core'
 import { connect, type Db, FormEntryRepository } from '@crombolo/data'
 import {
+  DefinitionWriteError,
   type FormEditResult,
   type FormFieldChanges,
   fileNameFor,
   formConditionFrom,
+  setupPlacesOf,
+  setupText,
   writeForm,
 } from '@crombolo/schema'
 import type { CromboloConfig } from '@crombolo/server'
@@ -53,6 +56,34 @@ export async function findForm(alias: string): Promise<FoundForm> {
   }
 }
 
+/**
+ * A form's file before and after a change, in the form it is kept in: one in
+ * TypeScript is changed where it differs, keeping its comments (story 503).
+ */
+function formTexts(
+  found: FoundForm,
+  next: SchemaForm | null,
+): { current: string; next: string | null } {
+  if (!found.file.endsWith('.ts'))
+    return { current: writeForm(found.form), next: next ? writeForm(next) : null }
+  const current = readFileSync(found.file, 'utf8')
+  if (!next) return { current, next: null }
+  try {
+    return {
+      current,
+      next: setupText(
+        found.file,
+        current,
+        { kind: 'form', form: next },
+        setupPlacesOf(loadTypes(found.config)),
+      ),
+    }
+  } catch (error) {
+    if (error instanceof DefinitionWriteError) throw new CliError('refused', error.message)
+    throw error
+  }
+}
+
 /** A change to a form, checked and applied as every definition's is. */
 export function commitFormEdit(
   io: Io,
@@ -68,8 +99,7 @@ export function commitFormEdit(
       config: found.config,
       alias: found.form.alias,
       file: found.file,
-      current: writeForm(found.form),
-      next: result.form ? writeForm(result.form) : null,
+      ...formTexts(found, result.form),
     },
     change,
     localOnly(flags),
@@ -328,8 +358,8 @@ export function settingsOf(
   return parseSet(pairs) as Record<string, FormSettingValue>
 }
 
-/** A form workflow's settings: the common ones by name, any by --set. */
-export const workflowFlags = {
+/** A form handler's settings: the common ones by name, any by --set. */
+export const handlerFlags = {
   on: Flags.string({
     summary: 'when it runs: when an entry is sent, or when one is approved',
     options: ['submit', 'approve'],
@@ -351,8 +381,8 @@ export const workflowFlags = {
   }),
 }
 
-/** The settings the workflow flags give. */
-export function workflowSettingsOf(flags: {
+/** The settings the handler flags give. */
+export function handlerSettingsOf(flags: {
   to?: string[]
   subject?: string
   url?: string

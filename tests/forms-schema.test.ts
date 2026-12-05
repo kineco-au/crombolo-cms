@@ -63,11 +63,11 @@ caption = "Your details"
       match = "all"
       rule = [{ field = "enquiryType", operator = "is", value = "Support" }]
 
-[[workflow]]
+[[handler]]
 type = "sendEmail"
 name = "Tell the team"
 
-  [workflow.settings]
+  [handler.settings]
   subject = "Contact form"
   to = "enquiries@example.com"
 `
@@ -101,7 +101,7 @@ const form = (overrides: Partial<SchemaForm> = {}): SchemaForm => ({
       ],
     },
   ],
-  workflows: [],
+  handlers: [],
   ...overrides,
 })
 
@@ -137,8 +137,8 @@ describe('parsing a form', () => {
       'enquiryType',
       'orderNumber',
     ])
-    expect(value.workflows[0]?.on).toBe('submit')
-    expect(value.workflows[0]?.settings.to).toBe('enquiries@example.com')
+    expect(value.handlers[0]?.on).toBe('submit')
+    expect(value.handlers[0]?.settings.to).toBe('enquiries@example.com')
   })
 
   test('a condition reads as an action, a match and its rules', () => {
@@ -270,7 +270,7 @@ describe('writing a form', () => {
       form({
         storeEntries: false,
         honeypot: false,
-        workflows: [
+        handlers: [
           {
             type: 'sendToUrl',
             name: 'w',
@@ -452,9 +452,9 @@ describe('validating forms', () => {
     expect(messages.some((m) => m.includes('is needs a value'))).toBe(true)
   })
 
-  test('a workflow missing a required setting, or carrying an unknown one, is named', () => {
+  test('a handler missing a required setting, or carrying an unknown one, is named', () => {
     const subject = form({
-      workflows: [
+      handlers: [
         {
           type: 'sendEmail',
           name: 'mail',
@@ -466,15 +466,15 @@ describe('validating forms', () => {
     // The setting's name is in the path, which is what points at the line.
     expect(
       validateForms([subject]).some(
-        (p) => p.path === 'workflow[0].settings.subject' && p.message.includes('is required'),
+        (p) => p.path === 'handler[0].settings.subject' && p.message.includes('is required'),
       ),
     ).toBe(true)
     expect(problems(subject).some((m) => m.includes('unknown setting'))).toBe(true)
   })
 
-  test('a workflow on approval needs a form that requires approval', () => {
+  test('a handler on approval needs a form that requires approval', () => {
     const subject = form({
-      workflows: [
+      handlers: [
         { type: 'sendToUrl', name: 'w', on: 'approve', settings: { url: 'https://e.example.com' } },
       ],
     })
@@ -483,7 +483,7 @@ describe('validating forms', () => {
 
   test('sendToUrl needs an http URL and a method it understands', () => {
     const subject = form({
-      workflows: [
+      handlers: [
         {
           type: 'sendToUrl',
           name: 'w',
@@ -501,7 +501,7 @@ describe('validating forms', () => {
     const urlProblems = (url: string, headers?: unknown) =>
       problems(
         form({
-          workflows: [
+          handlers: [
             {
               type: 'sendToUrl',
               name: 'w',
@@ -535,7 +535,7 @@ describe('validating forms', () => {
 
   test("saveAsContent is held to a content type that exists, and to the form's own fields", () => {
     const subject = form({
-      workflows: [
+      handlers: [
         {
           type: 'saveAsContent',
           name: 'w',
@@ -559,7 +559,7 @@ describe('validating forms', () => {
 
   test('attaching uploads needs an upload field to attach', () => {
     const subject = form({
-      workflows: [
+      handlers: [
         {
           type: 'sendEmail',
           name: 'w',
@@ -574,7 +574,7 @@ describe('validating forms', () => {
   describe('an e-mail template (story 091)', () => {
     const mailing = (settings: Record<string, unknown>) =>
       form({
-        workflows: [
+        handlers: [
           {
             type: 'sendEmail',
             name: 'w',
@@ -600,7 +600,7 @@ describe('validating forms', () => {
       expect(found).toEqual([
         {
           file: 'schema/forms/basic',
-          path: 'workflow[0].settings.template',
+          path: 'handler[0].settings.template',
           message: 'there is no components/emails/nope.tsx',
         },
       ])
@@ -616,21 +616,21 @@ describe('validating forms', () => {
           validateForms([mailing({ template })], { componentAliases: components }).map(
             (p) => p.path,
           ),
-        ).toEqual(['workflow[0].settings.template'])
+        ).toEqual(['handler[0].settings.template'])
     })
 
     test('a body beside a template is refused: the template writes the body', () => {
       const found = validateForms([mailing({ template: 'emails/receipt', body: 'Hi' })], {
         componentAliases: components,
       })
-      expect(found.map((p) => p.path)).toEqual(['workflow[0].settings.body'])
+      expect(found.map((p) => p.path)).toEqual(['handler[0].settings.body'])
       expect(found[0]?.message).toContain('the e-mail template writes the body')
     })
 
     test('include-sensitive is a yes or no', () => {
       expect(
         validateForms([mailing({ 'include-sensitive': 'yes' })]).map((p) => [p.path, p.message]),
-      ).toEqual([['workflow[0].settings.include-sensitive', 'expected true or false']])
+      ).toEqual([['handler[0].settings.include-sensitive', 'expected true or false']])
     })
 
     test('whole-set validation holds the template to the components it is given', () => {
@@ -650,9 +650,7 @@ describe('validating forms', () => {
 
   test('a form that stores nothing and runs nothing has no effect at all', () => {
     expect(
-      problems(form({ storeEntries: false })).some((m) =>
-        m.includes('needs at least one workflow'),
-      ),
+      problems(form({ storeEntries: false })).some((m) => m.includes('needs at least one handler')),
     ).toBe(true)
   })
 
@@ -662,7 +660,7 @@ describe('validating forms', () => {
         form({
           requiresApproval: true,
           storeEntries: false,
-          workflows: [
+          handlers: [
             {
               type: 'sendToUrl',
               name: 'w',
@@ -743,7 +741,7 @@ describe('forms in a schema directory', () => {
       languages: [],
       forms: [
         form({
-          workflows: [
+          handlers: [
             {
               type: 'saveAsContent',
               name: 'w',

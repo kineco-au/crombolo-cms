@@ -80,8 +80,8 @@ import in `crombolo.config.ts`, never discovered.
 - **`packages/render/src/forms.ts`:** `setFormFieldTypes` registers bundle
   renderers process-wide at boot, as the token signer is.
 - **`packages/server/src/form-types.ts`, the public contract:**
-  - `FormFieldTypeDefinition`, `FormWorkflowTypeDefinition`,
-    `FormWorkflowRunContext` and `BundleForms`.
+  - `FormFieldTypeDefinition`, `FormHandlerTypeDefinition`,
+    `FormHandlerRunContext` and `BundleForms`.
   - `collectFormTypes`, which is pure.
   - `formTypesOf` and `formTypesFor`, memoised per bundle list.
   - `describeFormTypes`, for the designer.
@@ -90,7 +90,7 @@ import in `crombolo.config.ts`, never discovered.
   - Bundles are validated on every node.
   - The types reach the form registry, form saves, the CSV export, Models
     Builder and every schema call site, the CLI included.
-  - `runWorkflow` runs a bundle's handler with narrow capabilities, and fails
+  - `runHandler` runs a bundle's handler with narrow capabilities, and fails
     an unknown type without retrying. Before, an unknown type returned
     `undefined`.
 - **Designer:** the type list comes from `available-types`, shown by label, and

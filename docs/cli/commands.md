@@ -1527,6 +1527,94 @@ crombolo forms group update <form> <group> [--page <page>] [--caption <caption>]
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
+### `crombolo forms handler add`
+
+Add a handler to a form: what happens to each entry. Safe to run again: a second run changes nothing more.
+
+```
+crombolo forms handler add <form> --type <type> --name <name> [--on <on>] [--to <to>] [--subject <subject>] [--url <url>] [--set <set>] [--dry-run] [--no-apply]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `form` | string | The form's alias. Required. |
+| `--type` | string | Its type: send-email, send-to-url, save-as-content, or one a bundle adds. Required. |
+| `--name` | string | Its name, which other commands know it by. Required. |
+| `--on` | string | When it runs: when an entry is sent, or when one is approved. One of `submit`, `approve`. |
+| `--to` | string[] | E-mail: who it is sent to; give each. |
+| `--subject` | string | E-mail: its subject. |
+| `--url` | string | Send to a URL: the address entries are sent to. |
+| `--set` | string[] | Any setting, stored as given; JSON when it parses. |
+| `--dry-run` | boolean | Say what would change, and change nothing. |
+| `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
+
+**Output** (single, with `-o json`):
+
+- `type` (string)
+- `changed` (boolean)
+- `applied` (boolean)
+- `findings` (array of string)
+- `schema` (string)
+
+**Fails with:** `usage`, `internal`, `not_found`, `refused`.
+
+### `crombolo forms handler remove`
+
+Remove a handler from a form. Safe to run again: a second run changes nothing more.
+
+```
+crombolo forms handler remove <form> <handler> [--dry-run] [--no-apply]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `form` | string | The form's alias. Required. |
+| `handler` | string | The handler's name. Required. |
+| `--dry-run` | boolean | Say what would change, and change nothing. |
+| `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
+
+**Output** (single, with `-o json`):
+
+- `type` (string)
+- `changed` (boolean)
+- `applied` (boolean)
+- `findings` (array of string)
+- `schema` (string)
+
+**Fails with:** `usage`, `internal`, `not_found`, `refused`.
+
+### `crombolo forms handler update`
+
+Change a form handler's name, when it runs, or its settings. Safe to run again: a second run changes nothing more.
+
+```
+crombolo forms handler update <form> <handler> [--name <name>] [--on <on>] [--to <to>] [--subject <subject>] [--url <url>] [--set <set>] [--unset <unset>] [--dry-run] [--no-apply]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `form` | string | The form's alias. Required. |
+| `handler` | string | The handler's name. Required. |
+| `--name` | string | Its new name. |
+| `--on` | string | When it runs: when an entry is sent, or when one is approved. One of `submit`, `approve`. |
+| `--to` | string[] | E-mail: who it is sent to; give each. |
+| `--subject` | string | E-mail: its subject. |
+| `--url` | string | Send to a URL: the address entries are sent to. |
+| `--set` | string[] | Any setting, stored as given; JSON when it parses. |
+| `--unset` | string[] | Take a setting away. |
+| `--dry-run` | boolean | Say what would change, and change nothing. |
+| `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
+
+**Output** (single, with `-o json`):
+
+- `type` (string)
+- `changed` (boolean)
+- `applied` (boolean)
+- `findings` (array of string)
+- `schema` (string)
+
+**Fails with:** `usage`, `internal`, `not_found`, `refused`.
+
 ### `crombolo forms list`
 
 The site's forms. Changes nothing.
@@ -1541,7 +1629,7 @@ crombolo forms list
   - `alias` (string)
   - `name` (string)
   - `fields` (integer)
-  - `workflows` (integer)
+  - `handlers` (integer)
   - `pages` (integer)
   - `libraryForms` (integer)
   - `entries` (integer)
@@ -1706,7 +1794,7 @@ crombolo forms remove <alias> [--dry-run] [--no-apply]
 
 ### `crombolo forms show`
 
-One form: its pages, fieldsets, fields, workflows and what uses it. Changes nothing.
+One form: its pages, fieldsets, fields, handlers and what uses it. Changes nothing.
 
 ```
 crombolo forms show <alias>
@@ -1759,7 +1847,7 @@ crombolo forms update <alias> [--name <name>] [--store-entries] [--requires-appr
 
 ### `crombolo forms workflow add`
 
-Add a workflow to a form: what happens to each entry. Safe to run again: a second run changes nothing more.
+Add a handler to a form: what happens to each entry. Safe to run again: a second run changes nothing more.
 
 ```
 crombolo forms workflow add <form> --type <type> --name <name> [--on <on>] [--to <to>] [--subject <subject>] [--url <url>] [--set <set>] [--dry-run] [--no-apply]
@@ -1790,16 +1878,16 @@ crombolo forms workflow add <form> --type <type> --name <name> [--on <on>] [--to
 
 ### `crombolo forms workflow remove`
 
-Remove a workflow from a form. Safe to run again: a second run changes nothing more.
+Remove a handler from a form. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo forms workflow remove <form> <workflow> [--dry-run] [--no-apply]
+crombolo forms workflow remove <form> <handler> [--dry-run] [--no-apply]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `form` | string | The form's alias. Required. |
-| `workflow` | string | The workflow's name. Required. |
+| `handler` | string | The handler's name. Required. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
 
@@ -1815,16 +1903,16 @@ crombolo forms workflow remove <form> <workflow> [--dry-run] [--no-apply]
 
 ### `crombolo forms workflow update`
 
-Change a form workflow's name, when it runs, or its settings. Safe to run again: a second run changes nothing more.
+Change a form handler's name, when it runs, or its settings. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo forms workflow update <form> <workflow> [--name <name>] [--on <on>] [--to <to>] [--subject <subject>] [--url <url>] [--set <set>] [--unset <unset>] [--dry-run] [--no-apply]
+crombolo forms workflow update <form> <handler> [--name <name>] [--on <on>] [--to <to>] [--subject <subject>] [--url <url>] [--set <set>] [--unset <unset>] [--dry-run] [--no-apply]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `form` | string | The form's alias. Required. |
-| `workflow` | string | The workflow's name. Required. |
+| `handler` | string | The handler's name. Required. |
 | `--name` | string | Its new name. |
 | `--on` | string | When it runs: when an entry is sent, or when one is approved. One of `submit`, `approve`. |
 | `--to` | string[] | E-mail: who it is sent to; give each. |

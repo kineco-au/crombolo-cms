@@ -14,7 +14,7 @@ import {
   findWorkflow,
   refuseUnknownApprovers,
   workflowEditFlags,
-  writtenWorkflow,
+  workflowTexts,
 } from '../../support/workflows.ts'
 
 const many = (summary: string, helpValue: string) =>
@@ -96,8 +96,7 @@ export default class WorkflowsUpdate extends BaseCommand {
         config: found.config,
         alias: found.workflow.alias,
         file: found.file,
-        current: writtenWorkflow(found.workflow),
-        next: writtenWorkflow(result.workflow),
+        ...workflowTexts(found, result.workflow),
       },
       [`The approval workflow "${found.workflow.name}" (${found.workflow.alias}):`, ...named],
       flags,

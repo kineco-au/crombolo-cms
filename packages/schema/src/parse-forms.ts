@@ -14,16 +14,17 @@ import {
   type FormConditionOperator,
   type FormConditionRule,
   type FormFieldType,
+  type FormHandlerTrigger,
+  type FormHandlerType,
   type FormSettingValue,
   type FormTypes,
-  type FormWorkflowTrigger,
-  type FormWorkflowType,
   formFieldType,
   type SchemaForm,
   type SchemaFormField,
   type SchemaFormGroup,
+  type SchemaFormHandler,
   type SchemaFormPage,
-  type SchemaFormWorkflow,
+  SITE_HANDLER_TYPE,
 } from '@crombolo/core'
 import { type ParseResult, Reader, type Toml, toml } from './reader.ts'
 
@@ -81,7 +82,9 @@ const FIELD_KEYS = [
 const CONDITION_KEYS = ['action', 'match', 'rule'] as const
 const RULE_KEYS = ['field', 'operator', 'value'] as const
 const SOURCE_KEYS = ['kind', 'parent'] as const
-const WORKFLOW_KEYS = ['key', 'type', 'name', 'on', 'settings'] as const
+const HANDLER_KEYS = ['key', 'type', 'name', 'on', 'settings', 'run'] as const
+/** A site handler or validator is code, which only a form in TypeScript can import. */
+const IN_CODE = 'is named in a form written in TypeScript, which imports it from handlers/'
 
 function condition(r: Reader, value: unknown, path: string): FormCondition | undefined {
   if (value === undefined) return undefined
@@ -132,7 +135,7 @@ function source(r: Reader, value: unknown, path: string): ChoiceSource | undefin
 }
 
 /** Says a type is unknown by its name, and what is known: the built-ins, then each bundle's. */
-function unknownType(kind: 'field' | 'workflow', type: string, known: Iterable<string>): string {
+function unknownType(kind: 'field' | 'handler', type: string, known: Iterable<string>): string {
   return `the ${kind} type "${type}" is not built in, and no wired bundle provides it; expected one of ${[...known].join(', ')}`
 }
 
@@ -200,19 +203,48 @@ function page(r: Reader, t: Toml, path: string, types: FormTypes): SchemaFormPag
   }
 }
 
-function workflow(r: Reader, t: Toml, path: string, types: FormTypes): SchemaFormWorkflow {
-  r.unknown(t, WORKFLOW_KEYS, path)
+function handler(
+  r: Reader,
+  t: Toml,
+  path: string,
+  types: FormTypes,
+  code: boolean,
+): SchemaFormHandler {
+  r.unknown(t, HANDLER_KEYS, path)
+  if (t.run !== undefined) {
+    if (!code) r.problem(`${path}.run`, `a site handler ${IN_CODE}`)
+    if (t.type !== undefined)
+      r.problem(`${path}.type`, 'a site handler has no type: it is its code')
+    if (t.settings !== undefined)
+      r.problem(`${path}.settings`, 'a site handler has no settings: its code says what it does')
+    const on = r.str(t, 'on', path) ?? 'submit'
+    if (on !== 'submit' && on !== 'approve')
+      r.problem(`${path}.on`, "expected 'submit' or 'approve'")
+    return {
+      key: r.str(t, 'key', path),
+      type: SITE_HANDLER_TYPE,
+      name: r.str(t, 'name', path, true) ?? '',
+      on: on as FormHandlerTrigger,
+      settings: {},
+      run: r.str(t, 'run', path, true) ?? '',
+    }
+  }
   const type = r.str(t, 'type', path, true) ?? ''
-  if (type && !types.workflows.has(type))
-    r.problem(`${path}.type`, unknownType('workflow', type, types.workflows.keys()))
+  if (type === SITE_HANDLER_TYPE)
+    r.problem(
+      `${path}.type`,
+      `"${SITE_HANDLER_TYPE}" is a handler the site writes, which ${IN_CODE}`,
+    )
+  else if (type && !types.handlers.has(type))
+    r.problem(`${path}.type`, unknownType('handler', type, types.handlers.keys()))
   const on = r.str(t, 'on', path) ?? 'submit'
   if (on !== 'submit' && on !== 'approve') r.problem(`${path}.on`, "expected 'submit' or 'approve'")
   const settings = t.settings === undefined ? {} : r.table(t.settings, `${path}.settings`)
   return {
     key: r.str(t, 'key', path),
-    type: type as FormWorkflowType,
+    type: type as FormHandlerType,
     name: r.str(t, 'name', path, true) ?? '',
-    on: on as FormWorkflowTrigger,
+    on: on as FormHandlerTrigger,
     settings: (settings ?? {}) as Record<string, unknown>,
   }
 }
@@ -221,18 +253,39 @@ export function parseForm(
   file: string,
   source: string,
   types: FormTypes = BUILT_IN_FORM_TYPES,
+  /** Read as a TypeScript form's tables are, which may name the site's code (story 503). */
+  code = false,
 ): ParseResult<SchemaForm> {
   const r = new Reader(file)
   const root = toml(source, r)
   if (!root) return { value: undefined, problems: r.problems }
-  r.unknown(root, ['form', 'page', 'workflow'], '')
+  return formFromTable(r, root, types, code)
+}
+
+/** A form from its tables, as its TOML gives them or its TypeScript is read into (story 503). */
+export function formFromTable(
+  r: Reader,
+  root: Toml,
+  types: FormTypes = BUILT_IN_FORM_TYPES,
+  code = true,
+): ParseResult<SchemaForm> {
+  // `[[workflow]]` is what a form's handlers were written as before story 511.
+  r.unknown(root, ['form', 'page', 'handler', 'workflow'], '')
+  if (root.handler !== undefined && root.workflow !== undefined)
+    r.problem('workflow', 'write the handlers as [[handler]] only, not [[workflow]] as well')
+  const [handlerKey, handlerTables] =
+    root.workflow !== undefined && root.handler === undefined
+      ? ['workflow', root.workflow]
+      : ['handler', root.handler]
   const t = r.table(root.form, 'form')
   if (!t) {
     r.problem('form', 'a [form] table is required')
     return { value: undefined, problems: r.problems }
   }
   const path = 'form'
-  r.unknown(t, FORM_KEYS, path)
+  r.unknown(t, [...FORM_KEYS, 'validator'], path)
+  if (t.validator !== undefined && !code) r.problem(`${path}.validator`, `a validator ${IN_CODE}`)
+  const validator = r.str(t, 'validator', path)
   const value: SchemaForm = {
     key: r.str(t, 'key', path),
     alias: r.str(t, 'alias', path, true) ?? '',
@@ -254,9 +307,10 @@ export function parseForm(
     maxEntries: r.num(t, 'max-entries', path),
     since: r.str(t, 'since', path),
     pages: r.tables(root.page, 'page').map((p, i) => page(r, p, `page[${i}]`, types)),
-    workflows: r
-      .tables(root.workflow, 'workflow')
-      .map((w, i) => workflow(r, w, `workflow[${i}]`, types)),
+    handlers: r
+      .tables(handlerTables, handlerKey)
+      .map((w, i) => handler(r, w, `${handlerKey}[${i}]`, types, code)),
+    ...(validator !== undefined ? { validator } : {}),
   }
   return { value: r.problems.length === 0 ? value : undefined, problems: r.problems }
 }

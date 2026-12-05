@@ -1,8 +1,8 @@
 /**
- * Forms, phase 4 (`docs/forms.md`): the three workflows, and the queue they
+ * Forms, phase 4 (`docs/forms.md`): the three handlers, and the queue they
  * run from.
  *
- * The exit: a submission is stored before any workflow runs, a workflow that
+ * The exit: a submission is stored before any handler runs, a handler that
  * fails is retried without duplicating its effect, and two nodes polling the
  * same queue send one email rather than two.
  */
@@ -14,18 +14,18 @@ import {
   AuditLog,
   ContentTypeRepository,
   FormEntryRepository,
-  FormWorkflowRepository,
+  FormHandlerRepository,
 } from '@crombolo/data'
 import {
   type CromboloConfig,
-  createWorkflowRunner,
+  createHandlerRunner,
   type EmailMessage,
   type EmailPort,
   emailTemplateProps,
-  MAX_WORKFLOW_ATTEMPTS,
+  MAX_HANDLER_ATTEMPTS,
   plainSummary,
   retryAfter,
-  runWorkflow,
+  runHandler,
   substitute,
 } from '@crombolo/server'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
@@ -62,18 +62,18 @@ const FIELDS = `
     caption = "Topic"
 `
 
-const definition = (workflows: string, head = '') => `[form]
+const definition = (handlers: string, head = '') => `[form]
 key = "${FORM_KEY}"
 alias = "contactUs"
 name = "Contact us"
-${head}${FIELDS}${workflows}`
+${head}${FIELDS}${handlers}`
 
-const EMAIL_WORKFLOW = `
-[[workflow]]
+const EMAIL_HANDLER = `
+[[handler]]
 type = "sendEmail"
 name = "Tell the team"
 
-  [workflow.settings]
+  [handler.settings]
   to = "enquiries@example.com"
   subject = "Contact from {email} about {topic}"
 `
@@ -146,7 +146,7 @@ async function site(
     writeFileSync(join(root, 'schema', 'content-types', name), content)
   writeFileSync(
     join(root, 'schema', 'forms', 'contact-us.toml'),
-    options.form ?? definition(EMAIL_WORKFLOW),
+    options.form ?? definition(EMAIL_HANDLER),
   )
   writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
   for (const [alias, source] of Object.entries(options.components ?? {})) {
@@ -206,7 +206,7 @@ async function site(
     root,
     post,
     forms,
-    runs: new FormWorkflowRepository(h.server.db),
+    runs: new FormHandlerRepository(h.server.db),
     entries: new FormEntryRepository(h.server.db),
   }
 }
@@ -234,7 +234,7 @@ describe('substitution', () => {
       storeEntries: true,
       requiresApproval: false,
       honeypot: true,
-      workflows: [],
+      handlers: [],
       pages: [
         {
           groups: [
@@ -278,7 +278,7 @@ describe('the retry schedule', () => {
     const second = retryAfter(2, now)
     expect(first).toBeDefined()
     expect(second?.getTime()).toBeGreaterThan((first as Date).getTime())
-    expect(retryAfter(MAX_WORKFLOW_ATTEMPTS, now)).toBeUndefined()
+    expect(retryAfter(MAX_HANDLER_ATTEMPTS, now)).toBeUndefined()
   })
 })
 
@@ -293,7 +293,7 @@ describe('sendEmail', () => {
     expect(counts.pending).toBe(1)
     expect(email.sent).toHaveLength(0)
 
-    const runner = createWorkflowRunner({ db: h.server.db, forms, email })
+    const runner = createHandlerRunner({ db: h.server.db, forms, email })
     expect(await runner.runDue()).toEqual({ claimed: 1, done: 1, retrying: 0, failed: 0 })
     expect(email.sent).toHaveLength(1)
     const sent = email.sent[0] as EmailMessage
@@ -306,7 +306,7 @@ describe('sendEmail', () => {
     const { post, forms, h } = await site()
     const email = recordingEmail()
     await post({ email: 'a@example.com', topic: 'Sales' })
-    const runner = createWorkflowRunner({
+    const runner = createHandlerRunner({
       db: h.server.db,
       forms,
       email,
@@ -320,7 +320,7 @@ describe('sendEmail', () => {
     const { post, runs, forms, h } = await site()
     await post({ email: 'a@example.com', topic: 'Sales' })
     // No `email` in the deps at all, which is a site that never configured one.
-    const runner = createWorkflowRunner({ db: h.server.db, forms })
+    const runner = createHandlerRunner({ db: h.server.db, forms })
     expect(await runner.runDue()).toEqual({ claimed: 1, done: 0, retrying: 0, failed: 1 })
     const [run] = await runs.forForm(FORM_KEY)
     expect(run?.state).toBe('failed')
@@ -331,7 +331,7 @@ describe('sendEmail', () => {
     const { post, runs, forms, h } = await site()
     const email = recordingEmail(1)
     await post({ email: 'a@example.com', topic: 'Sales' })
-    const runner = createWorkflowRunner({ db: h.server.db, forms, email })
+    const runner = createHandlerRunner({ db: h.server.db, forms, email })
 
     const first = await runner.runDue()
     expect(first.retrying).toBe(1)
@@ -353,16 +353,16 @@ describe('sendEmail', () => {
     const { post, runs, forms, h } = await site()
     const email = recordingEmail(99)
     await post({ email: 'a@example.com', topic: 'Sales' })
-    const runner = createWorkflowRunner({ db: h.server.db, forms, email })
+    const runner = createHandlerRunner({ db: h.server.db, forms, email })
 
     let at = Date.now()
-    for (let i = 0; i < MAX_WORKFLOW_ATTEMPTS; i++) {
+    for (let i = 0; i < MAX_HANDLER_ATTEMPTS; i++) {
       at += 2 * 60 * 60_000
       await runner.runDue(new Date(at))
     }
     const [run] = await runs.forForm(FORM_KEY)
     expect(run?.state).toBe('failed')
-    expect(run?.attempts).toBe(MAX_WORKFLOW_ATTEMPTS)
+    expect(run?.attempts).toBe(MAX_HANDLER_ATTEMPTS)
     expect(email.sent).toHaveLength(0)
   })
 })
@@ -371,20 +371,20 @@ describe('sendEmail', () => {
 const PUBLIC = { lookup: async () => ['93.184.216.34'] }
 
 describe('sendToUrl', () => {
-  const URL_WORKFLOW = `
-[[workflow]]
+  const URL_HANDLER = `
+[[handler]]
 type = "sendToUrl"
 name = "Tell the API"
 
-  [workflow.settings]
+  [handler.settings]
   url = "https://hooks.example.com/forms"
 `
 
   test('posts the answers as JSON, with the standard fields', async () => {
-    const { post, forms, h, entries } = await site({ form: definition(URL_WORKFLOW) })
+    const { post, forms, h, entries } = await site({ form: definition(URL_HANDLER) })
     await post({ email: 'a@example.com', topic: 'Sales' })
     const calls: { url: string; host: string | null; body: unknown }[] = []
-    const runner = createWorkflowRunner({
+    const runner = createHandlerRunner({
       db: h.server.db,
       forms,
       outbound: PUBLIC,
@@ -415,9 +415,9 @@ name = "Tell the API"
       [400, 'failed'],
       [503, 'retrying'],
     ] as const) {
-      const { post, forms, h } = await site({ form: definition(URL_WORKFLOW) })
+      const { post, forms, h } = await site({ form: definition(URL_HANDLER) })
       await post({ email: 'a@example.com', topic: 'Sales' })
-      const runner = createWorkflowRunner({
+      const runner = createHandlerRunner({
         db: h.server.db,
         forms,
         outbound: PUBLIC,
@@ -429,9 +429,9 @@ name = "Tell the API"
   })
 
   test('a network that is gone is retried, not lost', async () => {
-    const { post, forms, h } = await site({ form: definition(URL_WORKFLOW) })
+    const { post, forms, h } = await site({ form: definition(URL_HANDLER) })
     await post({ email: 'a@example.com', topic: 'Sales' })
-    const runner = createWorkflowRunner({
+    const runner = createHandlerRunner({
       db: h.server.db,
       forms,
       outbound: PUBLIC,
@@ -443,7 +443,7 @@ name = "Tell the API"
   })
 })
 
-describe('where a send-to-URL workflow may go (story 304)', () => {
+describe('where a send-to-URL handler may go (story 304)', () => {
   const form = {
     alias: 'f',
     name: 'F',
@@ -451,12 +451,12 @@ describe('where a send-to-URL workflow may go (story 304)', () => {
     requiresApproval: false,
     honeypot: true,
     pages: [],
-    workflows: [],
+    handlers: [],
   }
   const context = { form, values: [], entryId: null }
   const send = (settings: Record<string, unknown>, deps: Record<string, unknown> = {}) => {
     const calls: { url: string; init: RequestInit }[] = []
-    const result = runWorkflow({ type: 'sendToUrl', name: 'w', on: 'submit', settings }, context, {
+    const result = runHandler({ type: 'sendToUrl', name: 'w', on: 'submit', settings }, context, {
       db: undefined as never,
       fetch: (async (url: string, init: RequestInit) => {
         calls.push({ url: String(url), init })
@@ -496,7 +496,7 @@ describe('where a send-to-URL workflow may go (story 304)', () => {
 
   test('a redirect is the answer, not followed, and not retried', async () => {
     const calls: string[] = []
-    const outcome = await runWorkflow(
+    const outcome = await runHandler(
       {
         type: 'sendToUrl',
         name: 'w',
@@ -540,7 +540,7 @@ describe('where a send-to-URL workflow may go (story 304)', () => {
       ['text/plain', 'x'.repeat(1000), 'x'.repeat(300)],
       ['application/octet-stream', 'secret bytes', ''],
     ] as const) {
-      const outcome = await runWorkflow(
+      const outcome = await runHandler(
         {
           type: 'sendToUrl',
           name: 'w',
@@ -566,30 +566,30 @@ describe('where a send-to-URL workflow may go (story 304)', () => {
 })
 
 describe('saveAsContent', () => {
-  const CONTENT_WORKFLOW = `
-[[workflow]]
+  const CONTENT_HANDLER = `
+[[handler]]
 type = "saveAsContent"
 name = "File it"
 
-  [workflow.settings]
+  [handler.settings]
   content-type = "enquiry"
   parent = "root"
   publish = true
   name-field = "topic"
 
-    [workflow.settings.map]
+    [handler.settings.map]
     email = "fromAddress"
 `
 
   test('creates a document from the submission, named and published', async () => {
     const { post, h } = await site({
-      form: definition(CONTENT_WORKFLOW),
+      form: definition(CONTENT_HANDLER),
       extraTypes: { 'enquiry.toml': ENQUIRY_TYPE },
     })
     await post({ email: 'a@example.com', topic: 'Pricing' })
     // Through the server's own runner: writing content needs the node's schema
     // state, and a hand-built runner without it is refused as a stale node.
-    expect((await h.server.jobs.runFormWorkflows()).done).toBe(1)
+    expect((await h.server.jobs.runFormHandlers()).done).toBe(1)
 
     const tree = await h.json<{
       items: { id: string; hasChildren: boolean; variants: { name: string; state: string }[] }[]
@@ -612,15 +612,15 @@ name = "File it"
     expect(audit.items[0]?.userName).toMatch(/^The form "/)
   })
 
-  test('a workflow naming a content type that does not exist never reaches the queue', async () => {
+  test('a handler naming a content type that does not exist never reaches the queue', async () => {
     // The validator catches it at boot, which is the real protection: a site
-    // does not start with a workflow that could never work. The runner's own
+    // does not start with a handler that could never work. The runner's own
     // check stays as defence for a schema store that changes under a running
     // node, which is the only way to reach it.
     let message = ''
     try {
       await site({
-        form: definition(CONTENT_WORKFLOW.replace('"enquiry"', '"nothingLikeThis"')),
+        form: definition(CONTENT_HANDLER.replace('"enquiry"', '"nothingLikeThis"')),
         extraTypes: { 'enquiry.toml': ENQUIRY_TYPE },
       })
     } catch (error) {
@@ -631,10 +631,10 @@ name = "File it"
 })
 
 describe('the queue', () => {
-  test('a submission is stored before any workflow runs', async () => {
+  test('a submission is stored before any handler runs', async () => {
     const { post, entries, runs } = await site()
     await post({ email: 'a@example.com', topic: 'Sales' })
-    // The entry exists and the workflow has not run: a mail server being down
+    // The entry exists and the handler has not run: a mail server being down
     // can never cost the entry, which is the whole ordering.
     expect((await entries.list({ formKey: FORM_KEY })).total).toBe(1)
     expect((await runs.counts()).pending).toBe(1)
@@ -646,8 +646,8 @@ describe('the queue', () => {
     await post({ email: 'a@example.com', topic: 'Sales' })
 
     // Two runners over one database, as two nodes would be.
-    const a = createWorkflowRunner({ db: h.server.db, forms, email })
-    const b = createWorkflowRunner({ db: h.server.db, forms, email })
+    const a = createHandlerRunner({ db: h.server.db, forms, email })
+    const b = createHandlerRunner({ db: h.server.db, forms, email })
     const [first, second] = await Promise.all([a.runDue(), b.runDue()])
     expect(first.claimed + second.claimed).toBe(1)
     expect(email.sent).toHaveLength(1)
@@ -677,19 +677,19 @@ describe('the queue', () => {
     expect((await runs.counts()).pending).toBe(0)
   })
 
-  test('a workflow removed from the file stops rather than erroring for ever', async () => {
+  test('a handler removed from the file stops rather than erroring for ever', async () => {
     const { post, forms, h, root, runs } = await site()
     await post({ email: 'a@example.com', topic: 'Sales' })
-    // The definition is a file, and somebody deleted the workflow from it.
+    // The definition is a file, and somebody deleted the handler from it.
     writeFileSync(join(root, 'schema', 'forms', 'contact-us.toml'), definition(''))
-    const runner = createWorkflowRunner({ db: h.server.db, forms, email: recordingEmail() })
+    const runner = createHandlerRunner({ db: h.server.db, forms, email: recordingEmail() })
     expect((await runner.runDue()).failed).toBe(1)
-    expect((await runs.forForm(FORM_KEY))[0]?.lastError).toContain('no longer a workflow')
+    expect((await runs.forForm(FORM_KEY))[0]?.lastError).toContain('no longer a handler')
   })
 
   test('nothing due is a quiet no-op, which is most ticks', async () => {
     const { forms, h } = await site()
-    const runner = createWorkflowRunner({ db: h.server.db, forms })
+    const runner = createHandlerRunner({ db: h.server.db, forms })
     expect(await runner.runDue()).toEqual({ claimed: 0, done: 0, retrying: 0, failed: 0 })
   })
 
@@ -697,7 +697,7 @@ describe('the queue', () => {
     const { h } = await site()
     // The server builds a runner, so the job is wired; a bare jobs object is
     // what a node that should not run them gets.
-    expect(await h.server.jobs.runFormWorkflows()).toEqual({
+    expect(await h.server.jobs.runFormHandlers()).toEqual({
       claimed: 0,
       done: 0,
       retrying: 0,
@@ -707,20 +707,20 @@ describe('the queue', () => {
 })
 
 describe('approval', () => {
-  const APPROVE_WORKFLOW = `
-[[workflow]]
+  const APPROVE_HANDLER = `
+[[handler]]
 type = "sendEmail"
 name = "Tell the team"
 on = "approve"
 
-  [workflow.settings]
+  [handler.settings]
   to = "enquiries@example.com"
   subject = "Approved: {topic}"
 `
 
-  test('an approve workflow waits for the approval, then runs', async () => {
+  test('an approve handler waits for the approval, then runs', async () => {
     const { post, entries, runs, forms, h } = await site({
-      form: definition(APPROVE_WORKFLOW, 'requires-approval = true\n'),
+      form: definition(APPROVE_HANDLER, 'requires-approval = true\n'),
     })
     await post({ email: 'a@example.com', topic: 'Sales' })
     // Nothing on submit: the entry is waiting for somebody.
@@ -734,14 +734,14 @@ on = "approve"
     expect((await runs.counts()).pending).toBe(1)
 
     const email = recordingEmail()
-    const runner = createWorkflowRunner({ db: h.server.db, forms, email })
+    const runner = createHandlerRunner({ db: h.server.db, forms, email })
     expect((await runner.runDue()).done).toBe(1)
     expect((email.sent[0] as EmailMessage).subject).toBe('Approved: Sales')
   })
 
   test('rejecting runs nothing', async () => {
     const { post, entries, runs, h } = await site({
-      form: definition(APPROVE_WORKFLOW, 'requires-approval = true\n'),
+      form: definition(APPROVE_HANDLER, 'requires-approval = true\n'),
     })
     await post({ email: 'a@example.com', topic: 'Sales' })
     const id = (await entries.list({ formKey: FORM_KEY })).items[0]?.id as string
@@ -750,7 +750,7 @@ on = "approve"
   })
 })
 
-describe('running one workflow directly', () => {
+describe('running one handler directly', () => {
   test('a type with no URL or recipient refuses without calling anything', async () => {
     const form = {
       alias: 'f',
@@ -759,20 +759,20 @@ describe('running one workflow directly', () => {
       requiresApproval: false,
       honeypot: true,
       pages: [],
-      workflows: [],
+      handlers: [],
     }
     const context = { form, values: [], entryId: null }
     expect(
-      await runWorkflow({ type: 'sendToUrl', name: 'w', on: 'submit', settings: {} }, context, {
+      await runHandler({ type: 'sendToUrl', name: 'w', on: 'submit', settings: {} }, context, {
         db: undefined as never,
       }),
-    ).toEqual({ ok: false, retry: false, error: 'The workflow names no URL.' })
+    ).toEqual({ ok: false, retry: false, error: 'The handler names no URL.' })
     expect(
-      await runWorkflow({ type: 'sendEmail', name: 'w', on: 'submit', settings: {} }, context, {
+      await runHandler({ type: 'sendEmail', name: 'w', on: 'submit', settings: {} }, context, {
         db: undefined as never,
         email: recordingEmail(),
       }),
-    ).toEqual({ ok: false, retry: false, error: 'The workflow has no recipient.' })
+    ).toEqual({ ok: false, retry: false, error: 'The handler has no recipient.' })
   })
 })
 
@@ -789,11 +789,11 @@ ${FIELDS}
     caption = "Order number"
     sensitive = true
 
-[[workflow]]
+[[handler]]
 type = "sendEmail"
 name = "Tell the team"
 
-  [workflow.settings]
+  [handler.settings]
   to = "enquiries@example.com"
   subject = "Contact from {email} about {topic} {orderNumber}"
 ${settings}
@@ -881,7 +881,7 @@ export default function AsksForPage() {
   test('renders the template inside its layout, with a text part free of tags', async () => {
     const { post, h, email } = await mailingSite('  template = "emails/receipt"')
     expect((await post(answers)).status).toBe(200)
-    expect(await h.server.jobs.runFormWorkflows()).toEqual({
+    expect(await h.server.jobs.runFormHandlers()).toEqual({
       claimed: 1,
       done: 1,
       retrying: 0,
@@ -915,12 +915,12 @@ export default function AsksForPage() {
     for (const part of [html, text, sent.subject]) expect(part).not.toContain('A-1')
   })
 
-  test('sends sensitive answers when the workflow opts in', async () => {
+  test('sends sensitive answers when the handler opts in', async () => {
     const { post, h, email } = await mailingSite(
       '  template = "emails/receipt"\n  include-sensitive = true',
     )
     await post(answers)
-    await h.server.jobs.runFormWorkflows()
+    await h.server.jobs.runFormHandlers()
     const sent = email.sent[0] as EmailMessage
     expect(sent.html).toContain('<tr data-alias="orderNumber"><td>Order number</td><td>A-1</td>')
     expect(sent.subject).toBe('Contact from a@example.com about Sales A-1')
@@ -929,7 +929,7 @@ export default function AsksForPage() {
   test('without a template there is no HTML, and the default body leaves sensitive answers out', async () => {
     const { post, h, email } = await mailingSite('')
     await post(answers)
-    await h.server.jobs.runFormWorkflows()
+    await h.server.jobs.runFormHandlers()
     const sent = email.sent[0] as EmailMessage
     expect(sent.html).toBeUndefined()
     expect(sent.text).toContain('Email address: a@example.com')
@@ -944,7 +944,7 @@ export default function AsksForPage() {
       storeEntries: true,
       requiresApproval: false,
       honeypot: true,
-      workflows: [],
+      handlers: [],
       pages: [
         {
           groups: [
@@ -991,7 +991,7 @@ export default function AsksForPage() {
     } as never
     const send = async (settings: Record<string, unknown>) => {
       const email = recordingEmail()
-      const result = await runWorkflow(
+      const result = await runHandler(
         {
           type: 'sendEmail',
           name: 'w',
@@ -1026,19 +1026,19 @@ export default function AsksForPage() {
     const { post, h, runs, email } = await mailingSite('  template = "emails/broken"')
     await post(answers)
     let at = Date.now()
-    expect((await h.server.jobs.runFormWorkflows(new Date(at))).retrying).toBe(1)
+    expect((await h.server.jobs.runFormHandlers(new Date(at))).retrying).toBe(1)
     const [first] = await runs.forForm(FORM_KEY)
     expect(first?.state).toBe('pending')
     expect(first?.lastError).toBe(
       "The e-mail template 'emails/broken' failed at components/emails/broken.tsx:2: the logo is missing",
     )
-    for (let i = 1; i < MAX_WORKFLOW_ATTEMPTS; i++) {
+    for (let i = 1; i < MAX_HANDLER_ATTEMPTS; i++) {
       at += 2 * 60 * 60_000
-      await h.server.jobs.runFormWorkflows(new Date(at))
+      await h.server.jobs.runFormHandlers(new Date(at))
     }
     const [last] = await runs.forForm(FORM_KEY)
     expect(last?.state).toBe('failed')
-    expect(last?.attempts).toBe(MAX_WORKFLOW_ATTEMPTS)
+    expect(last?.attempts).toBe(MAX_HANDLER_ATTEMPTS)
     expect(last?.lastError).toContain('the logo is missing')
     expect(email.sent).toHaveLength(0)
   })
@@ -1048,7 +1048,7 @@ export default function AsksForPage() {
     await post(answers)
     const email = recordingEmail()
     // A node whose views have not caught up with the deploy that added it.
-    const runner = createWorkflowRunner({
+    const runner = createHandlerRunner({
       db: h.server.db,
       forms,
       email,
@@ -1056,7 +1056,7 @@ export default function AsksForPage() {
     })
     let at = Date.now()
     expect((await runner.runDue(new Date(at))).retrying).toBe(1)
-    for (let i = 1; i < MAX_WORKFLOW_ATTEMPTS; i++) {
+    for (let i = 1; i < MAX_HANDLER_ATTEMPTS; i++) {
       at += 2 * 60 * 60_000
       await runner.runDue(new Date(at))
     }
@@ -1091,7 +1091,7 @@ export default function AsksForPage() {
       storeEntries: true,
       requiresApproval: false,
       honeypot: true,
-      workflows: [],
+      handlers: [],
       pages: [
         {
           groups: [
@@ -1162,7 +1162,7 @@ export default function AsksForPage() {
     expect(props.entry).toEqual({ id: 'e-1', submittedAt: new Date('2026-10-17T00:00:00Z') })
   })
 
-  test('the designer offers the e-mail templates, and saves a workflow only with one that exists', async () => {
+  test('the designer offers the e-mail templates, and saves a handler only with one that exists', async () => {
     const { h, root } = await mailingSite('')
     const offered = await h.json<{ items: { alias: string; name: string }[] }>(
       `${BACKOFFICE_FORMS}/email-templates`,
@@ -1181,9 +1181,9 @@ export default function AsksForPage() {
         method: 'PUT',
         body: JSON.stringify({
           ...form,
-          workflows: form.workflows.map((workflow) => ({
-            ...workflow,
-            settings: { ...workflow.settings, template },
+          handlers: form.handlers.map((handler) => ({
+            ...handler,
+            settings: { ...handler.settings, template },
           })),
         }),
       })
@@ -1192,7 +1192,7 @@ export default function AsksForPage() {
     expect(((await refused.json()) as { problems: unknown[] }).problems).toEqual([
       {
         file: 'schema/forms/contactUs',
-        path: 'workflow[0].settings.template',
+        path: 'handler[0].settings.template',
         message: 'there is no components/emails/nope.tsx',
       },
     ])

@@ -1,6 +1,6 @@
 /**
  * Story 251: forms changed from the command line. The pure edits on their own,
- * then `forms list|show|update|remove` and the field, page, fieldset and workflow
+ * then `forms list|show|update|remove` and the field, page, fieldset and handler
  * commands through the CLI on a SQLite site with a page whose form picker names
  * one form.
  */
@@ -11,8 +11,8 @@ import type { SchemaForm } from '@crombolo/core'
 import {
   addFormField,
   addFormGroup,
+  addFormHandler,
   addFormPage,
-  addFormWorkflow,
   fileNameFor,
   formConditionFrom,
   moveFormField,
@@ -21,12 +21,12 @@ import {
   parseForm,
   removeFormField,
   removeFormGroup,
+  removeFormHandler,
   removeFormPage,
-  removeFormWorkflow,
   updateForm,
   updateFormField,
   updateFormGroup,
-  updateFormWorkflow,
+  updateFormHandler,
   writeForm,
 } from '@crombolo/schema'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
@@ -129,13 +129,13 @@ describe('the form edits', () => {
     expect(aliases(form)).toEqual([[['name', 'email', 'company']]])
   })
 
-  test('workflows: added by name, their settings merged and taken away, removed', () => {
+  test('handlers: added by name, their settings merged and taken away, removed', () => {
     let form = ok(
-      addFormWorkflow(newForm('contact'), 'sendEmail', 'Tell the team', {
+      addFormHandler(newForm('contact'), 'sendEmail', 'Tell the team', {
         settings: { to: 'a@example.com', subject: 'New' },
       }),
     )
-    expect(form.workflows).toEqual([
+    expect(form.handlers).toEqual([
       {
         type: 'sendEmail',
         name: 'Tell the team',
@@ -143,20 +143,20 @@ describe('the form edits', () => {
         settings: { to: 'a@example.com', subject: 'New' },
       },
     ])
-    expect(addFormWorkflow(form, 'sendToUrl', 'tell the TEAM')).toMatchObject({ ok: false })
+    expect(addFormHandler(form, 'sendToUrl', 'tell the TEAM')).toMatchObject({ ok: false })
     form = ok(
-      updateFormWorkflow(form, 'tell the team', {
+      updateFormHandler(form, 'tell the team', {
         settings: { cc: 'b@example.com' },
         unset: ['subject'],
       }),
     )
-    expect(form.workflows[0]?.settings).toEqual({ to: 'a@example.com', cc: 'b@example.com' })
-    expect(updateFormWorkflow(form, 'Tell the team', { unset: ['nothing'] })).toMatchObject({
+    expect(form.handlers[0]?.settings).toEqual({ to: 'a@example.com', cc: 'b@example.com' })
+    expect(updateFormHandler(form, 'Tell the team', { unset: ['nothing'] })).toMatchObject({
       ok: false,
     })
-    form = ok(removeFormWorkflow(form, 'Tell the team'))
-    expect(form.workflows).toEqual([])
-    expect(removeFormWorkflow(form, 'Tell the team')).toMatchObject({ ok: false })
+    form = ok(removeFormHandler(form, 'Tell the team'))
+    expect(form.handlers).toEqual([])
+    expect(removeFormHandler(form, 'Tell the team')).toMatchObject({ ok: false })
   })
 })
 
@@ -338,10 +338,10 @@ describe('the commands, on a site with a page using a form', () => {
     expect(run('forms', 'group', 'remove', 'survey', '1').code).toBe(ERROR_KINDS.refused.exitCode)
   }, 60_000)
 
-  test('workflows, with their settings stored as given', () => {
+  test('handlers, with their settings stored as given', () => {
     const added = run(
       'forms',
-      'workflow',
+      'handler',
       'add',
       'contact',
       '--type',
@@ -356,25 +356,18 @@ describe('the commands, on a site with a page using a form', () => {
       'New enquiry',
     )
     expect(added.code, added.out).toBe(0)
-    expect(form('contact').workflows[0]).toMatchObject({
+    expect(form('contact').handlers[0]).toMatchObject({
       type: 'sendEmail',
       settings: { to: 'a@example.com, b@example.com', subject: 'New enquiry' },
     })
     expect(
-      run(
-        'forms',
-        'workflow',
-        'update',
-        'contact',
-        'Tell the team',
-        '--set',
-        'attach-uploads=false',
-      ).code,
+      run('forms', 'handler', 'update', 'contact', 'Tell the team', '--set', 'attach-uploads=false')
+        .code,
     ).toBe(0)
-    expect(form('contact').workflows[0]?.settings['attach-uploads']).toBe(false)
+    expect(form('contact').handlers[0]?.settings['attach-uploads']).toBe(false)
     const wrong = run(
       'forms',
-      'workflow',
+      'handler',
       'update',
       'contact',
       'Tell the team',
@@ -382,13 +375,13 @@ describe('the commands, on a site with a page using a form', () => {
       'notASetting=1',
     )
     expect(wrong.code).toBe(ERROR_KINDS.refused.exitCode)
-    expect(form('contact').workflows[0]?.settings.notASetting).toBeUndefined()
+    expect(form('contact').handlers[0]?.settings.notASetting).toBeUndefined()
     expect(
-      run('forms', 'workflow', 'update', 'contact', 'Tell the team', '--unset', 'attach-uploads')
+      run('forms', 'handler', 'update', 'contact', 'Tell the team', '--unset', 'attach-uploads')
         .code,
     ).toBe(0)
-    expect(run('forms', 'workflow', 'remove', 'contact', 'Tell the team').code).toBe(0)
-    expect(form('contact').workflows).toEqual([])
+    expect(run('forms', 'handler', 'remove', 'contact', 'Tell the team').code).toBe(0)
+    expect(form('contact').handlers).toEqual([])
   }, 60_000)
 
   test('a form a page uses is not removed; one nothing uses is, and nothing names a file', () => {

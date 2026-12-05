@@ -79,7 +79,7 @@ happened. A publish request that only schedules a publish raises nothing until
 the schedule runs, and then raises the same event as a publish by hand. Every
 document write raises its event from the same place, `webhookFor` in
 `@crombolo/content`, so a page published from the command line, by an approval
-or by a form's workflow raises what a publish in the backoffice does.
+or by a form's handler raises what a publish in the backoffice does.
 
 A webhook limited to some content types still hears about a deleted item whose
 type can no longer be read. A missed delete is worse than an extra one.
@@ -217,7 +217,7 @@ event carries the facts from its own commit. Receivers should de-duplicate on
 
 - **2xx** is delivered.
 - **5xx, 408, 429, a timeout (30 s) or a network failure** is retried, at 1,
-  5, 15 and 60 minutes, five attempts in all, as form workflows are.
+  5, 15 and 60 minutes, five attempts in all, as form handlers are.
 - **Any other status** is not retried: the receiver refused, and will again.
 - **An `env:` setting that is not set**, or one a webhook may not send, fails
   at once and says which.

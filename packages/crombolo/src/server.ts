@@ -45,6 +45,18 @@ export type {
   SiteEventContext,
   SiteEventHandler,
 } from '@crombolo/server'
+/** A form's own handlers and validator, typed by the form (story 503). */
+export {
+  type FormEntry,
+  type FormHandler,
+  type FormHandlerContext,
+  type FormHandlerRunResult,
+  type FormValidator,
+  type FormValidatorAnswer,
+  type FormValues,
+  formHandler,
+  formValidator,
+} from '@crombolo/server'
 
 // Decision 8 of story 209: a browser that loads this has been handed server code.
 if (typeof document !== 'undefined')

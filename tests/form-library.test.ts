@@ -20,11 +20,11 @@ import {
   ensureFormLibraryTypes,
   FORM_LIBRARY_FOLDER,
   FormEntryRepository,
-  FormWorkflowRepository,
+  FormHandlerRepository,
   listLibraryForms,
 } from '@crombolo/data'
 import { loadSchemaDirectory, syncSchema } from '@crombolo/schema'
-import { createWorkflowRunner, type EmailMessage, type EmailPort } from '@crombolo/server'
+import { createHandlerRunner, type EmailMessage, type EmailPort } from '@crombolo/server'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 
 const open: Harness[] = []
@@ -58,12 +58,12 @@ message-on-submit = "Thanks from the form."
     caption = "Email address"
     mandatory = true
 
-[[workflow]]
+[[handler]]
 type = "sendEmail"
 name = "Tell the team"
 on = "submit"
 
-  [workflow.settings]
+  [handler.settings]
   to = "team@example.com"
   subject = "A message"
 `
@@ -215,7 +215,7 @@ describe('a Library form’s words over its form', () => {
     requiresApproval: false,
     honeypot: false,
     pages: [],
-    workflows: [],
+    handlers: [],
   } as SchemaForm
 
   test('each word given replaces the form’s, and an empty one falls back to it', () => {
@@ -421,12 +421,12 @@ describe('submitting through a Library form', () => {
             )
           : undefined,
     }
-    const runs = new FormWorkflowRepository(h.server.db)
+    const runs = new FormHandlerRepository(h.server.db)
     expect((await runs.forForm(FORM_KEY))[0]?.recipients).toEqual([
       'sales@example.com',
       'lead@example.com',
     ])
-    await createWorkflowRunner({ db: h.server.db, forms, email }).runDue()
+    await createHandlerRunner({ db: h.server.db, forms, email }).runDue()
     expect(email.sent[0]?.to).toEqual([
       { email: 'sales@example.com' },
       { email: 'lead@example.com' },

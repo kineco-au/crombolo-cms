@@ -118,7 +118,7 @@ The release it ships in, after 0.16.0 (`AGENTS.md`, "Versioning").
   run_after)` and `(recipient, state)`.
 - An index on `user_notification (node_id, action)`, which a lookup by page
   needs and the table lacks.
-- `ContentNotificationRepository`, on the `FormWorkflowRepository` pattern:
+- `ContentNotificationRepository`, on the `FormHandlerRepository` pattern:
   enqueue, due recipients, an atomic claim per recipient (`UPDATE … WHERE
   state = 'pending' AND run_after <= ? RETURNING`), succeed, skip, fail with a
   retry time, release stale `running` rows, prune. `NotificationRepository`
