@@ -22,6 +22,7 @@ import {
 } from './tailwind-completion.js'
 import { highlightJsx } from './tsx-highlighting.js'
 import { toTsxSnippet } from './tsx-snippets.js'
+import { propertyMissing } from './type-tabs.js'
 import {
   fileBeingCreated,
   fileLinkInsert,
@@ -371,10 +372,13 @@ function viewEditor() {
   let configured = { monaco: undefined, ok: false }
   let model
   let file
+  let typeName
   let classes
   return {
     language: 'typescript',
     async prepare() {
+      typeName = namedType
+      namedType = undefined
       ;[configured, classes] = await Promise.all([configureTsx(), tailwindClasses()])
       file = await openFile()
     },
@@ -400,6 +404,27 @@ function viewEditor() {
       editor.setModel(model)
       created.dispose()
       editor.onDidDispose(() => model.dispose())
+      // Story 501: a property the type has not got, said plainly where TypeScript underlines it.
+      if (typeName) {
+        const reword = () => {
+          const markers = monaco.editor.getModelMarkers({
+            owner: 'typescript',
+            resource: model.uri,
+          })
+          let changed = false
+          const next = markers.map((marker) => {
+            const plain = propertyMissing(marker.message, typeName)
+            if (!plain) return marker
+            changed = true
+            return { ...marker, message: plain }
+          })
+          if (changed) monaco.editor.setModelMarkers(model, 'typescript', next)
+        }
+        const watching = monaco.editor.onDidChangeMarkers((uris) => {
+          if (uris.some((uri) => String(uri) === String(model.uri))) reword()
+        })
+        editor.onDidDispose(() => watching.dispose())
+      }
       // Story 452: Tailwind's classes as they are typed, strings included.
       if (classes) {
         tailwindModels.set(model, classes)
@@ -480,8 +505,25 @@ function viewEditor() {
   }
 }
 
-/** The view open in the editor, as a path under `components/`, from the address. */
+let named
+let namedType
+
+/**
+ * Names the file the next editor opens, for an editor whose address does not say it (a
+ * type's tabs), and the type it is the template of, which the underline names.
+ */
+export function openingFile(path, typeName) {
+  named = path
+  namedType = typeName
+}
+
+/** The view open in the editor, as a path under `components/`: as named, else from the address. */
 async function openFile() {
+  if (named) {
+    const path = named
+    named = undefined
+    return path
+  }
   const creating = fileBeingCreated(location.pathname)
   if (creating) return creating
   const partial = /\/workspace\/partial-view\/edit\/([^/?#]+)/.exec(location.pathname)

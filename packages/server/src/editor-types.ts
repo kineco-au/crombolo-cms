@@ -77,8 +77,26 @@ function moduleLibs(): Promise<EditorTypeLib[]> {
       path: `${to}/${name}`,
       content: await readFile(join(from, name), 'utf8'),
     })
+    // What a type's file imports, `@crombolo/crombolo/schema`, beside the render sources it
+    // types itself from; they are `@crombolo/crombolo` in the editor.
+    // Found where the site installed it: `@crombolo/crombolo` depends on this package, not the reverse.
+    const helpers = await (async () => {
+      try {
+        const file = fileURLToPath(import.meta.resolve('@crombolo/crombolo/schema'))
+        const content = await readFile(file, 'utf8')
+        return [
+          {
+            path: `${MODULE_DIR}/schema.ts`,
+            content: content.replaceAll("'@crombolo/render'", "'./index.ts'"),
+          },
+        ]
+      } catch {
+        return []
+      }
+    })()
     return [
       ...(await sources('')),
+      ...helpers,
       ...(await sources('loose')),
       await declaration(reactDir, 'index.d.ts', REACT_TYPES_DIR),
       await declaration(reactDir, 'global.d.ts', REACT_TYPES_DIR),

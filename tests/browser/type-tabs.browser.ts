@@ -1,0 +1,295 @@
+/**
+ * Story 501: a type's Template and Source are tabs on the type, saved with it by one
+ * Save; a type that cannot be changed here opens read-only.
+ */
+import type { Page } from '@playwright/test'
+import { expect, signIn, test } from './fixtures.ts'
+
+const API = '/umbraco/management/api/v1'
+const TYPES = '/crombolo/crombolo/api/types'
+const typeAt = (key: string, view: string) =>
+  `/crombolo/section/content/structure/workspace/document-type/edit/${key}/view/${view}`
+
+async function typeKey(page: Page, alias: string): Promise<string> {
+  const search = await page.request.get(`${API}/tree/document-type/root?take=100`)
+  const items = ((await search.json()) as { items: { id: string; name: string }[] }).items
+  for (const item of items) {
+    const type = (await (await page.request.get(`${API}/document-type/${item.id}`)).json()) as {
+      alias: string
+    }
+    if (type.alias === alias) return item.id
+  }
+  throw new Error(`There is no type ${alias}.`)
+}
+
+const files = async (page: Page, key: string) =>
+  (await (await page.request.get(`${TYPES}/${key}/files`)).json()) as {
+    template?: string | null
+    source?: { content: string }
+  }
+
+/** The code editor's text, read through monaco rather than what it has drawn. */
+const editorText = (page: Page) =>
+  page.locator('umb-code-editor').evaluate((host) => {
+    const element = host as unknown as {
+      editor?: { monacoEditor?: { getModel(): { getValue(): string; uri: object } | null } }
+    }
+    const model = element.editor?.monacoEditor?.getModel()
+    return { text: model?.getValue() ?? '', uri: String(model?.uri ?? '') }
+  })
+
+const typeInEditor = async (page: Page, text: string) => {
+  await page.locator('umb-code-editor .monaco-editor').first().click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.type(text)
+}
+
+test('a page type has Template and Source tabs, and no Templates', async ({ page }) => {
+  await signIn(page)
+  const key = await typeKey(page, 'homePage')
+  await page.goto(typeAt(key, 'template'))
+  const tabs = page.locator('umb-workspace-editor uui-tab')
+  for (const name of ['Design', 'Structure', 'Settings', 'Template', 'Source'])
+    await expect(tabs.filter({ hasText: new RegExp(`^\\s*${name}\\s*$`) })).toHaveCount(1)
+  await expect(tabs.filter({ hasText: 'Templates' })).toHaveCount(0)
+
+  await expect(page.locator('umb-code-editor .monaco-editor')).toBeVisible()
+  await expect
+    .poll(async () => (await editorText(page)).text)
+    .toBe((await files(page, key)).template)
+  expect((await editorText(page)).uri).toContain('/components/pages/')
+
+  await tabs.filter({ hasText: /^\s*Source\s*$/ }).click()
+  await expect
+    .poll(async () => (await editorText(page)).text)
+    .toBe((await files(page, key)).source?.content)
+})
+
+test('a template that does not compile is refused, and neither it nor the type is saved', async ({
+  page,
+  diagnostics,
+}) => {
+  // The refusal is the server's answer, and the point of the test.
+  diagnostics.allowed.push('/template/check {"message":"Syntax Error')
+  await signIn(page)
+  const key = await typeKey(page, 'contentPage')
+  const before = await files(page, key)
+  await page.goto(typeAt(key, 'template'))
+  await expect(page.locator('umb-code-editor .monaco-editor')).toBeVisible()
+  await typeInEditor(page, '\nexport const broken = <p>\n')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByText(/^Line \d+:/).first()).toBeVisible()
+  expect((await files(page, key)).template).toBe(before.template)
+})
+
+test('a block type with no template offers one, and makes it', async ({ page }) => {
+  await signIn(page)
+  const key = await typeKey(page, 'quote')
+  await page.goto(typeAt(key, 'template'))
+  await expect(page.getByRole('heading', { name: 'No template created' })).toBeVisible()
+  await expect(page.getByText('Create the markup template for this type.')).toBeVisible()
+  await page.getByRole('button', { name: 'New template' }).click()
+  await expect(page.locator('umb-code-editor .monaco-editor')).toBeVisible()
+  expect((await files(page, key)).template).toContain('BlockProps')
+})
+
+test('Source saves the file the type is defined in', async ({ page }) => {
+  await signIn(page)
+  const key = await typeKey(page, 'contact')
+  await page.goto(typeAt(key, 'source'))
+  await expect(page.locator('umb-code-editor .monaco-editor')).toBeVisible()
+  await typeInEditor(page, '\n# kept by the Source tab\n')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect
+    .poll(async () => (await files(page, key)).source?.content)
+    .toContain('# kept by the Source tab')
+})
+
+test('someone with Structure and without Code opens a type read-only, with no Save', async ({
+  page,
+  browser,
+  diagnostics,
+}) => {
+  await signIn(page)
+  const key = await typeKey(page, 'homePage')
+  const name = `Modellers${Math.random().toString(36).slice(2, 7)}`
+  const group = await page.request.post(`${API}/user-group`, {
+    data: {
+      name,
+      alias: name,
+      sections: ['Umb.Section.Content', 'Crombolo.Section.Structure'],
+      languages: [],
+      hasAccessToAllLanguages: true,
+      documentRootAccess: true,
+      documentStartNode: null,
+      mediaRootAccess: true,
+      mediaStartNode: null,
+      elementRootAccess: false,
+      elementStartNode: null,
+      fallbackPermissions: [],
+      permissions: [],
+    },
+  })
+  expect(group.status()).toBe(201)
+  const email = `${name.toLowerCase()}@example.com`
+  const user = await page.request.post(`${API}/user`, {
+    data: {
+      kind: 'Default',
+      email,
+      userName: email,
+      name,
+      userGroupIds: [{ id: group.headers()['umb-generated-resource'] }],
+    },
+  })
+  expect(user.status()).toBe(201)
+  const reset = await page.request.post(
+    `${API}/user/${user.headers()['umb-generated-resource']}/reset-password`,
+  )
+  const { resetPassword } = (await reset.json()) as { resetPassword: string }
+
+  const context = await browser.newContext()
+  const modeller = await context.newPage()
+  diagnostics.attach(modeller)
+  await signIn(modeller, { login: email, password: resetPassword })
+  await modeller.goto(typeAt(key, 'design'))
+  await expect(modeller.locator('umb-content-type-design-editor')).toBeVisible()
+  await expect(modeller.locator('[data-mark="add-tab-button"]')).toHaveCount(0)
+  await expect(modeller.locator('[data-mark="toggle-sort-mode"]')).toHaveCount(0)
+  await expect(modeller.locator('umb-content-type-design-editor-property').first()).toBeVisible()
+  await expect(modeller.locator('#name-alias-input')).toHaveCount(0)
+  await expect(modeller.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0)
+  await modeller.goto(typeAt(key, 'template'))
+  await expect(modeller.locator('umb-code-editor .monaco-editor')).toBeVisible()
+  await expect(modeller.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0)
+  await context.close()
+})
+
+/** Replaces the editor's text, as a paste would. */
+const setEditorText = (page: Page, text: string) =>
+  page.locator('umb-code-editor').evaluate((host, value) => {
+    const element = host as unknown as {
+      editor?: { monacoEditor?: { getModel(): { setValue(v: string): void } | null } }
+    }
+    element.editor?.monacoEditor?.getModel()?.setValue(value)
+  }, text)
+
+/** What monaco underlines in the open file, by message. */
+const underlined = (page: Page) =>
+  page.locator('umb-code-editor').evaluate(async (host) => {
+    const element = host as unknown as {
+      editor?: { monacoEditor?: { getModel(): { uri: object } | null } }
+    }
+    const model = element.editor?.monacoEditor?.getModel()
+    if (!model) return []
+    const specifier = '@umbraco-cms/backoffice/external/monaco-editor'
+    const { monaco } = (await import(specifier)) as {
+      monaco: { editor: { getModelMarkers(f: { resource: object }): { message: string }[] } }
+    }
+    return monaco.editor.getModelMarkers({ resource: model.uri }).map((marker) => marker.message)
+  })
+
+async function newPage(page: Page, typeAlias: string, name: string): Promise<string> {
+  const created = await page.request.post(`${API}/document`, {
+    data: {
+      documentType: { id: await typeKey(page, typeAlias) },
+      parent: null,
+      values: [{ alias: 'title', culture: null, segment: null, value: name }],
+      variants: [{ culture: null, segment: null, name }],
+    },
+  })
+  expect(created.status()).toBe(201)
+  return created.headers()['umb-generated-resource'] as string
+}
+
+test('the properties panel opens from its rail, finds, and writes a property at the cursor', async ({
+  page,
+}) => {
+  await signIn(page)
+  await page.goto(typeAt(await typeKey(page, 'homePage'), 'template'))
+  await expect(page.locator('umb-code-editor .monaco-editor')).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Find' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Properties' }).click()
+  await page.getByRole('textbox', { name: 'Find' }).fill('title')
+  const panel = page.getByRole('complementary', { name: 'Properties' })
+  await expect(panel.getByRole('button', { name: /^Title/ })).toBeVisible()
+  await expect(panel.getByRole('button', { name: /Body/ })).toHaveCount(0)
+  await setEditorText(page, '')
+  await panel.getByRole('button', { name: /^Title/ }).click()
+  await expect.poll(async () => (await editorText(page)).text).toBe("{model.value('title')}")
+})
+
+test('a property the type has not got is underlined, saying so', async ({ page }) => {
+  await signIn(page)
+  await page.goto(typeAt(await typeKey(page, 'homePage'), 'template'))
+  await expect(page.locator('umb-code-editor .monaco-editor')).toBeVisible()
+  await setEditorText(
+    page,
+    `import type { PageProps } from '@crombolo/crombolo'
+import type { HomePage } from '../../schema/content-types'
+
+export default function Home({ model }: PageProps<HomePage>) {
+  return <p>{model.value('subtitle')}</p>
+}
+`,
+  )
+  await expect
+    .poll(() => underlined(page), { timeout: 20_000 })
+    .toContain("Home Page has no property 'subtitle'.")
+})
+
+test('Preview saves and opens a page of the type, and its menu lists the type’s pages', async ({
+  page,
+}) => {
+  await signIn(page)
+  const name = `Preview ${Math.random().toString(36).slice(2, 7)}`
+  await newPage(page, 'homePage', name)
+  await page.goto(typeAt(await typeKey(page, 'homePage'), 'template'))
+  const preview = page.locator(
+    '[data-mark="workspace-action:Crombolo.WorkspaceAction.DocumentType.Preview"]',
+  )
+  await expect(preview).toBeVisible()
+  const opened = page.context().waitForEvent('page')
+  await preview.click()
+  const previewed = await opened
+  await expect.poll(() => previewed.url()).toContain('preview')
+  await previewed.close()
+
+  await page.locator('umb-workspace-action-menu').getByRole('button').click()
+  await expect(page.locator('crombolo-type-preview-pages').getByText(name)).toBeVisible()
+})
+
+test('a block type has no Preview', async ({ page }) => {
+  await signIn(page)
+  await page.goto(typeAt(await typeKey(page, 'quote'), 'design'))
+  await expect(page.locator('umb-content-type-design-editor')).toBeVisible()
+  await expect(
+    page.locator('[data-mark="workspace-action:Crombolo.WorkspaceAction.DocumentType.Preview"]'),
+  ).toHaveCount(0)
+})
+
+test('a page’s Info names its template, offers nothing to choose, and edits it on the type', async ({
+  page,
+}) => {
+  await signIn(page)
+  const key = await newPage(page, 'homePage', `Info ${Math.random().toString(36).slice(2, 7)}`)
+  await page.goto(`/crombolo/section/content/workspace/document/edit/${key}`)
+  await page.getByRole('tab', { name: 'Info' }).click()
+  const edit = page.getByRole('link', { name: 'Edit template' })
+  await expect(edit).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole('button', { name: 'Choose' })).toHaveCount(0)
+  await edit.click()
+  await expect(page).toHaveURL(/\/workspace\/document-type\/edit\/[0-9a-f-]+\/view\/template/)
+  await expect(page.locator('umb-code-editor .monaco-editor')).toBeVisible()
+})
+
+test('a data type has Source, its file', async ({ page }) => {
+  await signIn(page)
+  const key = '6e1b4f88-5a2c-4d73-8e90-b3c1a7d5e920'
+  await page.goto(`/crombolo/section/content/structure/workspace/data-type/edit/${key}`)
+  await page
+    .locator('umb-workspace-editor uui-tab')
+    .filter({ hasText: /^\s*Source\s*$/ })
+    .click()
+  await expect(page.locator('umb-code-editor .monaco-editor')).toBeVisible()
+  await expect.poll(async () => (await editorText(page)).text).toContain('alias = "quotePicker"')
+})

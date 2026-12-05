@@ -2357,6 +2357,30 @@ export class DocumentRepository {
     }))
   }
 
+  /** A type's pages (by its node id), the most recently edited first: Shared's, trashed ones excluded. */
+  async recentDocumentsOfType(
+    contentTypeNodeId: number,
+    limit: number,
+  ): Promise<Array<{ key: string; name: string }>> {
+    const rows = await this.#db.q
+      .selectFrom('content as c')
+      .innerJoin('node as n', 'n.id', 'c.node_id')
+      .innerJoin('document as d', 'd.node_id', 'n.id')
+      .innerJoin('content_version as cv', 'cv.node_id', 'n.id')
+      .select(({ fn }) => ['n.unique_id', 'n.text', fn.max('cv.id').as('latest')])
+      .where('c.content_type_id', '=', contentTypeNodeId)
+      .where('n.trashed', '=', this.#db.dialect.boolValue(false) as boolean)
+      .where('cv.workspace_id', 'is', null)
+      .groupBy(['n.id', 'n.unique_id', 'n.text'])
+      .orderBy('latest', 'desc')
+      .limit(limit)
+      .execute()
+    return rows.map((row) => ({
+      key: normaliseUuid(String(row.unique_id)),
+      name: String(row.text ?? ''),
+    }))
+  }
+
   /**
    * Current values of the named properties, retired ones included: the check
    * and the fix read what the editor no longer shows. Each carries the state

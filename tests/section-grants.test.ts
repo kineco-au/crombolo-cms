@@ -22,7 +22,6 @@ const allows = (held: string, method: string, path: string) =>
 
 describe('what each place opens on the server', () => {
   test.each([
-    ['structure', 'post', 'document-type'],
     ['structure', 'put', 'data-type/{id}'],
     ['structure', 'post', 'media-type'],
     ['structure', 'put', 'member-type/{id}'],
@@ -50,11 +49,22 @@ describe('what each place opens on the server', () => {
     ['structure', 'post', 'language'],
     ['structure', 'post', 'partial-view'],
     ['components', 'post', 'document-type'],
+    // Story 501: a page or block type is changed with its template, so it needs Code as well.
+    ['structure', 'post', 'document-type'],
     ['content', 'post', 'document-type'],
     ['content', 'get', 'document/{id}'],
     ['structure', 'post', 'webhook'],
   ])('%s may not %s %s', (held, method, path) => {
     expect(allows(held, method, path)).toBe(false)
+  })
+
+  test('Structure and Code together change a page or block type (501)', () => {
+    const needs = sectionRequirements({
+      method: 'post',
+      path: '/umbraco/management/api/v1/document-type',
+    } as Parameters<typeof sectionRequirements>[0])
+    const held = new Set(['structure', 'components'])
+    expect(needs.every((need) => need !== 'admin' && need.some((s) => held.has(s)))).toBe(true)
   })
 })
 

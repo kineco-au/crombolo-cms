@@ -16,6 +16,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DEFAULT_BACKOFFICE_PATH } from '@crombolo/core'
 import { EDITOR_CONTENT_TYPES, editorTypeLibs, siteJsxImportSource } from '@crombolo/server'
+import { propertyMissing } from '../packages/backoffice-host/plugin/type-tabs.js'
 import {
   fileBeingCreated,
   folderOf,
@@ -159,7 +160,9 @@ describe('the declarations the view editor checks a view against', () => {
       .filter((name) => name.endsWith('.ts'))
       .sort()
 
-    expect(served).toEqual(onDisk)
+    // With the definition helpers, which `@crombolo/crombolo/schema` names (story 501).
+    expect(served).toEqual([...onDisk, 'schema.ts'].sort())
+    expect(onDisk).not.toContain('schema.ts')
     expect(onDisk).toContain('model.ts')
     expect(onDisk).toContain('loose/jsx-runtime.ts')
   })
@@ -227,6 +230,60 @@ describe('the declarations the view editor checks a view against', () => {
     const posted = await h.call(EDITOR_TYPES, { method: 'POST' })
     expect(posted.status).toBe(405)
   })
+
+  test('type a template from its type’s file, as `tsc` does on disk (story 501)', async () => {
+    const definition = `import { pageType, textstring } from '@crombolo/crombolo/schema'
+export const blogPost = pageType({
+  name: 'Blog post',
+  properties: { title: { type: textstring, name: 'Title' } },
+})
+`
+    const template = (reads: string) => `import type { PageProps } from '@crombolo/crombolo'
+import type { blogPost } from './blogPost.type.ts'
+export default function BlogPost({ model }: PageProps<typeof blogPost>) {
+  return <h1>{model.value('${reads}')}</h1>
+}
+`
+    const checked = async (reads: string) => {
+      const root = mkdtempSync(join(process.cwd(), 'output', 'editor-tsc-'))
+      dirs.push(root)
+      for (const lib of await editorTypeLibs({ schemaDir: schemaFiles() }))
+        await Bun.write(join(root, lib.path.replace('file:///', '')), lib.content)
+      await Bun.write(join(root, 'components', 'blogPost.type.ts'), definition)
+      await Bun.write(join(root, 'components', 'view.tsx'), template(reads))
+      await Bun.write(
+        join(root, 'tsconfig.json'),
+        JSON.stringify({
+          compilerOptions: {
+            target: 'ESNext',
+            module: 'ESNext',
+            moduleResolution: 'bundler',
+            jsx: 'react-jsx',
+            jsxImportSource: '@crombolo/crombolo',
+            allowImportingTsExtensions: true,
+            noEmit: true,
+            strict: true,
+            lib: ['ESNext', 'DOM'],
+          },
+          include: ['components/**/*'],
+        }),
+      )
+      const tsc = Bun.spawn(['bun', 'node_modules/typescript/bin/tsc', '-p', root], {
+        stdout: 'pipe',
+        stderr: 'pipe',
+      })
+      const out = await new Response(tsc.stdout).text()
+      await tsc.exited
+      return out.split('\n').filter((line) => /components\/(view|blogPost\.type)/.test(line))
+    }
+    expect(await checked('title')).toEqual([])
+    const wrong = await checked('subtitle')
+    expect(wrong).toHaveLength(1)
+    // The editor's underline says it plainly, from the message TypeScript gives.
+    const message = wrong[0]?.replace(/^.*error TS\d+: /, '') ?? ''
+    expect(propertyMissing(message, 'Blog post')).toBe("Blog post has no property 'subtitle'.")
+    expect(propertyMissing("Cannot find name 'x'.", 'Blog post')).toBeUndefined()
+  }, 60_000)
 })
 
 describe('a view’s relative imports', () => {

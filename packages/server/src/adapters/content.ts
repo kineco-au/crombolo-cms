@@ -468,7 +468,7 @@ export function createContentTypePort(
         if ((await options.templates.read(aggregate)) === undefined) {
           const written = await options.templates.write(
             aggregate,
-            scaffoldTemplate(aggregate.name, aggregate.alias),
+            options.templates.scaffold(aggregate),
             principal.id,
           )
           if (!written.ok) {

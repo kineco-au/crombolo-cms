@@ -284,7 +284,6 @@ locked where the code is locked. The stories record decisions to settle before e
 
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
-| `501` | A type's template and source are tabs on the type | should | L | ready | 497, 498, 499, 500 |
 | `502` | A site's set-up in TypeScript | should | M | ready | 496, 497 |
 | `503` | Forms and workflows in TypeScript, with typed entries | should | L | ready | 496, 497 |
 | `504` | Content files in TypeScript, checked against their types | should | L | ready | 496 |

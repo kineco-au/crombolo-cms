@@ -91,6 +91,8 @@ export const WORKSPACE_OPERATIONS: ReadonlySet<string> = new Set([
   'GetDocumentTypeByIdBlueprint',
   // Story 392: the form and workflow designers (Crombolo's own routes), in a workspace's copy.
   'CromboloFormDesigner',
+  // Story 501: a type's template, saved from its editor, is the workspace's.
+  'CromboloTypeFiles',
   'CromboloWorkflowDesigner',
   // Story 392: the languages and dictionary a workspace holds, read and changed there.
   'GetLanguage',

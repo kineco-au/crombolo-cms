@@ -73,6 +73,46 @@ starts as its Razor scaffold, and picking a layout prepends
 a layout block becomes the view's `export const layout`, replacing any it had.
 Anything else is saved as written.
 
+
+### Edited on the type (story 501)
+
+A page or block type opens with five tabs: Design, Structure and Settings, which are
+Umbraco's, then **Template** and **Source**. A composition has no Template.
+
+- **Template** is the type's one template, in an editor that fills the tab. A type
+  with none shows "New template", which writes what `crombolo components new` writes.
+  **Properties**, closed at the side, lists the type's properties, its compositions'
+  included, with "Find…"; choosing one writes `{model.value('alias')}` at the cursor.
+- **A property the type has not got is underlined:** "Blog Post has no property
+  'subtitle'." The editor is given the type's file and `@crombolo/crombolo/schema`
+  (`<backoffice>/crombolo/api/editor-types`), so it agrees with `crombolo types check`.
+  A template not typed from its type's file gets no underline.
+- **Source** is the file the type is defined in, TypeScript or TOML. Design and Source
+  edit the same file: a comment written in Source is still there after a save from
+  Design. A save from Source that leaves the file unreadable, defining another alias, or
+  that the site will not take, is refused with its line, and the file is put back.
+  Save it, or undo Design's changes, before the other.
+- **One Save** writes the type, its template and its file. A template that does not
+  compile is refused with its line, and nothing is saved, the type included. A type
+  error is underlined and saves.
+- **Preview** saves, then opens a page of the type in the preview: the one last
+  previewed from it in this browser, else the one edited last. Its menu lists the
+  type's five most recently edited pages. A block type, or a page type with no page,
+  has none.
+- **Changing a type needs Code as well as Structure,** Design included. With Structure
+  alone, or where the site's code is locked, a type opens read-only, with no Save. In a
+  workspace, Template shows and saves the workspace's copy; a type written in
+  TypeScript opens read-only there until story 505, and Source is read-only in any
+  workspace.
+- **A page's Info** names its type's template and, for those who may change it, offers
+  "Edit template", which opens the type's Template tab. There is nothing to choose.
+- **Media, member and data types** have Source too, saved by their own Save.
+
+The server side is `packages/server/src/type-files.ts`, at
+`<backoffice>/crombolo/api/types/<key>/files`, `template`, `template/check`,
+`template/new` and `source` (`media/`, `member/` or `data/` before the key for the
+others); the tabs are `type-tabs.js` and the files it names.
+
 ### Checking them before a visitor does
 
 A view is compiled when a request renders it, so one that does not compile is a

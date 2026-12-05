@@ -36,3 +36,28 @@ const send = async (path, method, body) => {
 export const sendTypeFolder = (method, body) => send('/tree-folders', method, body)
 
 export const moveType = (alias, folder) => send('/tree-move', 'POST', { alias, folder })
+
+/** A media, member or data type is asked for under its kind; a page or block type is not. */
+const ofPath = (of) => (of && of !== 'document' ? `/${of}` : '')
+
+/** What a type has on disk and what of it can be changed here, or null when it cannot be read. */
+export async function typeFiles(key, of) {
+  const response = await call(`${ofPath(of)}/${encodeURIComponent(key)}/files`)
+  return response.ok ? response.json() : null
+}
+
+/**
+ * Sends a type's template or file: `template/new`, `template/check`, `template` or
+ * `source`. A refusal answers with its message and, where it has one, its line.
+ */
+export async function sendTypeFile(key, part, content, of) {
+  const method = part === 'template' || part === 'source' ? 'PUT' : 'POST'
+  const response = await call(`${ofPath(of)}/${encodeURIComponent(key)}/${part}`, {
+    method,
+    body: JSON.stringify(content === undefined ? {} : { content }),
+  })
+  const answer = await response.json().catch(() => ({}))
+  return response.ok
+    ? { ok: true, ...answer }
+    : { ok: false, message: answer.message ?? 'It could not be saved.', line: answer.line }
+}

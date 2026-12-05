@@ -182,6 +182,8 @@ export function sectionRequirements(operation: OperationInfo): Array<Sections | 
     case 'document-type':
       if (second === 'folder') return [STRUCTURE]
       if (third === 'blueprint') return [['content', 'library', 'structure'], CONTENT]
+      // Story 501: a type is changed with its template and its file, so a write needs Code too.
+      if (write) return [['content', 'library', 'structure'], STRUCTURE, CODE]
       return typeAdmin
         ? [['content', 'library', 'structure'], STRUCTURE]
         : [['content', 'library', 'structure']]

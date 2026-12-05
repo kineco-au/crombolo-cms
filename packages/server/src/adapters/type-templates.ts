@@ -4,6 +4,8 @@
  * file through the components port, so a write lands in the workspace the
  * request names and is recorded as a change like any other file's.
  */
+
+import { existsSync } from 'node:fs'
 import type { FileResult, FileSystemPort, Principal, TemplatePort } from '@crombolo/api-management'
 import {
   type ComponentModel,
@@ -15,7 +17,13 @@ import {
 } from '@crombolo/core'
 import { ContentTypeRepository, type Db } from '@crombolo/data'
 import { templatesIn } from '@crombolo/render'
-import { loadSchemaDirectory, templateAliasFor } from '@crombolo/schema'
+import {
+  blockScaffold,
+  definedBeside,
+  loadSchemaDirectory,
+  templateAliasFor,
+  viewScaffold,
+} from '@crombolo/schema'
 import { fromBackofficeTemplate, scaffoldTemplate } from './content.ts'
 
 export interface TypeTemplateFilesOptions {
@@ -40,6 +48,8 @@ export interface TypeTemplateFiles {
     by?: string,
   ): Promise<FileResult>
   remove(type: { alias: string; isElement: boolean }, by?: string): Promise<FileResult>
+  /** What a new template starts as: what `crombolo components new` writes (story 501). */
+  scaffold(type: { alias: string; isElement: boolean; name: string }): string
 }
 
 export function createTypeTemplateFiles(options: TypeTemplateFilesOptions): TypeTemplateFiles {
@@ -91,6 +101,15 @@ export function createTypeTemplateFiles(options: TypeTemplateFilesOptions): Type
       const result = await components.delete(pathOf(type), by)
       if (result.ok) await options.onChange?.(aliasOf(type))
       return result
+    },
+    scaffold(type) {
+      const site = existsSync(options.schemaDir)
+        ? loadSchemaDirectory(options.schemaDir, { componentsDir: options.componentsDir })
+        : undefined
+      const model = site?.set.contentTypes.find((candidate) => candidate.alias === type.alias)
+      if (!site || !model) return scaffoldTemplate(type.name, type.alias)
+      const beside = { beside: definedBeside(site, model) }
+      return model.isElement ? blockScaffold(model, beside) : viewScaffold(model, beside)
     },
   }
 }
@@ -150,7 +169,7 @@ export function createTypeTemplatePort(db: Db, files: TypeTemplateFiles): Templa
           refused: `There is no page type "${model.alias}". A template draws the page type of its name.`,
         }
       const content = fromBackofficeTemplate(
-        model.content ?? scaffoldTemplate(type.name, type.alias),
+        model.content ?? files.scaffold(type),
         type.name,
         type.alias,
       )

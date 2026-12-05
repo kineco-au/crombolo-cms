@@ -182,6 +182,12 @@
     },
     {
       "type": "backofficeEntryPoint",
+      "alias": "Crombolo.EntryPoint.TypeTabs",
+      "name": "Crombolo Type Tabs",
+      "js": "/crombolo-plugin/type-tabs.js"
+    },
+    {
+      "type": "backofficeEntryPoint",
       "alias": "Crombolo.EntryPoint.MembersManaged",
       "name": "Crombolo Members Managed",
       "js": "/crombolo-plugin/members-managed.js"
@@ -1156,12 +1162,6 @@
       "alias": "Crombolo.EntryPoint.SignIn",
       "name": "Crombolo Sign-in Button",
       "js": "/crombolo-plugin/branding/sign-in.js"
-    },
-    {
-      "type": "backofficeEntryPoint",
-      "alias": "Crombolo.EntryPoint.TemplatePicker",
-      "name": "Crombolo Template Picker In Folders",
-      "js": "/crombolo-plugin/template-picker.js"
     },
     {
       "type": "backofficeEntryPoint",

@@ -82,6 +82,7 @@ import {
   workspaceDictionaryPort,
 } from './adapters/workspace-dictionary.ts'
 import {
+  compilingFilePort,
   createWorkspaceFilePort,
   type WorkspaceFileAreaOptions,
 } from './adapters/workspace-file-port.ts'
@@ -550,13 +551,16 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
           createWorkspaceFilePort(options.db as Db, w.id, { ...area, readOnly }),
         )
       : shared
-  deps.components = workspaceFiles(createComponentsPort(options.config.componentsDir, readOnly), {
-    prefix: 'components/',
-    extension: '.tsx',
-    also: ['.ts'],
-    rewrites: ['.cshtml'],
-    compiles: true,
-  })
+  deps.components = workspaceFiles(
+    compilingFilePort(createComponentsPort(options.config.componentsDir, readOnly)),
+    {
+      prefix: 'components/',
+      extension: '.tsx',
+      also: ['.ts'],
+      rewrites: ['.cshtml'],
+      compiles: true,
+    },
+  )
   deps.componentSnippets = COMPONENT_SNIPPETS
   deps.stylesheets = workspaceFiles(
     createFileSystemPort(options.config.stylesheetsDir, { extension: '.css', readOnly }),

@@ -151,7 +151,7 @@ export default function Home({ model }) {
     await publishHome(writer)
 
     const before = (await cacheInstructionsAfter(writer.server.db, 0)).length
-    await saveTemplate(writer, TEMPLATE.replace('h1', 'h2'))
+    await saveTemplate(writer, TEMPLATE.replaceAll('h1', 'h2'))
     // Appended in the background, once the snapshot it names has been taken.
     await Bun.sleep(250)
 

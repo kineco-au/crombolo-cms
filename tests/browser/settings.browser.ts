@@ -4,8 +4,6 @@
 import type { Page } from '@playwright/test'
 import { expect, signIn, test } from './fixtures.ts'
 
-const HOME_PAGE_TYPE = 'bf568bcf-9e04-4ef2-ba37-e582717178e3'
-
 interface EditorState {
   uri: string
   language: string
@@ -48,86 +46,6 @@ async function openView(page: Page): Promise<EditorState> {
     }
   })
 }
-
-test('a template added to a content type is still shown after save', async ({ page }) => {
-  // Its own template, so a rerun against the same site adds something new
-  const alias = `extra${Math.random().toString(36).slice(2, 7)}`
-  await signIn(page)
-  const created = await page.request.post('/umbraco/management/api/v1/template', {
-    data: { name: alias, alias, content: 'export default function X() { return <p /> }\n' },
-  })
-  expect(created.status()).toBe(201)
-  await page.goto(
-    `/crombolo/section/content/structure/workspace/document-type/edit/${HOME_PAGE_TYPE}/view/templates`,
-  )
-  await page.getByRole('button', { name: 'Choose' }).first().click()
-  const picker = page.locator('umb-template-picker-modal, umb-tree-picker-modal')
-  await picker.getByText(alias, { exact: true }).click()
-  await picker.getByRole('button', { name: 'Choose' }).click()
-  // The workspace's own chip for the template. Not `getByText(alias)`: the
-  // Templating tree in the sidebar lists the new template as well, so that
-  // matches twice and strict mode refuses it.
-  const chip = page.getByRole('button', { name: `Open ${alias}` })
-  await expect(chip).toBeVisible()
-
-  await page.getByRole('button', { name: 'Save' }).click()
-  await expect(page.getByText('Content Type saved').first()).toBeVisible()
-  // The editor re-reads the saved type; the server's change event must have
-  // dropped the client's cached copy, or it redraws the old one
-  await expect(chip).toBeVisible()
-  await expect(page.getByText('homePage', { exact: true }).first()).toBeVisible()
-})
-
-test('a new template starts as a TSX view, and its master template is written as a layout export', async ({
-  page,
-}) => {
-  const NAME = `Landing ${Math.random().toString(36).slice(2, 7)}`
-  await signIn(page)
-  await page.goto(
-    '/crombolo/section/content/code/workspace/template/create/parent/template-root/null',
-  )
-  const editor = page.locator('umb-code-editor')
-  await expect(editor).toContainText('export default function Template({ model }: PageProps)')
-  await expect(editor).not.toContainText('@inherits')
-
-  // A master template: the view gains `export const layout`, not a Razor block
-  await page.locator('#layout-template-button').click()
-  const picker = page.locator('uui-modal-sidebar').last()
-  await picker.getByText('contentPage', { exact: true }).click()
-  await picker.getByRole('button', { name: 'Choose' }).click()
-  await expect(editor).toContainText("export const layout = 'contentPage'")
-  await expect(editor).not.toContainText('Layout =')
-
-  const name = page.getByRole('textbox', { name: 'Enter a name...' })
-  // Typed within moments of the master changing, a re-render can clear it
-  await expect(async () => {
-    await name.fill(NAME)
-    await name.press('Tab')
-    await expect(name).toHaveValue(NAME, { timeout: 500 })
-  }).toPass({ timeout: 10_000 })
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(page).toHaveURL(/\/workspace\/template\/edit\//)
-  const key = /\/edit\/([0-9a-f-]{36})/.exec(page.url())?.[1] as string
-  const saved = (await (
-    await page.request.get(`/umbraco/management/api/v1/template/${key}`)
-  ).json()) as { content: string; masterTemplate: { id: string } | null }
-  expect(saved.content).toContain(
-    "import type { PageProps } from '@crombolo/crombolo'\n\nexport const layout = 'contentPage'\n\n",
-  )
-  // No Razor left anywhere; the scoped package name is the only `@` allowed
-  expect(saved.content.replace("'@crombolo/crombolo'", '')).not.toContain('@')
-  expect(saved.masterTemplate).toEqual({ id: expect.any(String) })
-
-  // Reopened, the editor shows the master the view names
-  await page.reload()
-  await expect(page.locator('#layout-template-button')).toHaveAttribute(
-    'label',
-    'Layout template: contentPage',
-  )
-  // Removing the master takes the export away again
-  await page.getByRole('button', { name: 'Remove' }).click()
-  await expect(editor).not.toContainText('export const layout')
-})
 
 test('the view editor reads TSX, and checks it against the site’s own types', async ({ page }) => {
   await signIn(page)

@@ -245,16 +245,6 @@ describe('an extension’s components', () => {
     const html = await response.text()
     expect(html).toContain('<main><button onclick="site()">The sites own</button></main>')
   }, 60_000)
-
-  test('the template picker lists them under the extension’s name', async () => {
-    const { h } = await brochureSite()
-    const listed = await h.json<{ items: { alias: string; extension?: string }[] }>(
-      `${BACKOFFICE}/crombolo/api/templates`,
-    )
-    expect(listed.items).toContainEqual(
-      expect.objectContaining({ alias: 'brochures/card', extension: 'Brochures' }),
-    )
-  }, 60_000)
 })
 
 describe('an extension’s components cannot', () => {

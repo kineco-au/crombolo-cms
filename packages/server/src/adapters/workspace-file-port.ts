@@ -24,16 +24,48 @@ export interface WorkspaceFileAreaOptions {
 
 const INVALID = /[<>:"|?*\\/]/
 
-/** Why a component's source does not compile, or undefined when it does. */
-export function compileProblem(source: string): string | undefined {
+/** Why a component's source does not compile, with its line, or undefined when it does. */
+export function compileFailure(
+  source: string,
+  loader: 'tsx' | 'ts' = 'tsx',
+): { message: string; line?: number } | undefined {
   try {
-    new Bun.Transpiler({ loader: 'tsx' }).transformSync(source)
+    new Bun.Transpiler({ loader }).transformSync(source)
     return undefined
   } catch (error) {
     const at = (error as { position?: { line?: number; lineText?: string } }).position
     const where = at?.line ? ` on line ${at.line}` : ''
     const text = at?.lineText?.trim()
-    return `${(error as Error).message.trim()}${where}${text ? `: ${text}` : ''}`
+    return {
+      message: `${(error as Error).message.trim()}${where}${text ? `: ${text}` : ''}`,
+      ...(at?.line ? { line: at.line } : {}),
+    }
+  }
+}
+
+/** Why a component's source does not compile, or undefined when it does. */
+export const compileProblem = (source: string, loader: 'tsx' | 'ts' = 'tsx'): string | undefined =>
+  compileFailure(source, loader)?.message
+
+const loaderFor = (name: string) => (name.toLowerCase().endsWith('.ts') ? 'ts' : 'tsx')
+
+/** Shared's components, refusing a file that does not compile as a workspace does (story 501). */
+export function compilingFilePort(port: FileSystemPort): FileSystemPort {
+  const refused = (name: string, content: string): FileResult | undefined => {
+    const problem = compileProblem(content, loaderFor(name))
+    return problem ? { ok: false, status: 'DoesNotCompile', detail: problem } : undefined
+  }
+  return {
+    children: (parentPath) => port.children(parentPath),
+    entry: (path) => port.entry(path),
+    read: (path) => port.read(path),
+    create: async (parentPath, name, content, by) =>
+      refused(name, content) ?? port.create(parentPath, name, content, by),
+    update: async (path, content, by) => refused(path, content) ?? port.update(path, content, by),
+    rename: (path, name, by) => port.rename(path, name, by),
+    delete: (path, by) => port.delete(path, by),
+    createFolder: (parentPath, name) => port.createFolder(parentPath, name),
+    deleteFolder: (path) => port.deleteFolder(path),
   }
 }
 

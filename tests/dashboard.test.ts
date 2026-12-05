@@ -102,6 +102,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'backofficeEntryPoint:Crombolo.EntryPoint.ContentLocked',
       'backofficeEntryPoint:Crombolo.EntryPoint.Notices',
       'backofficeEntryPoint:Crombolo.EntryPoint.UsersManaged',
+      'backofficeEntryPoint:Crombolo.EntryPoint.TypeTabs',
       'backofficeEntryPoint:Crombolo.EntryPoint.MembersManaged',
       'backofficeEntryPoint:Crombolo.EntryPoint.MembersSource',
       'backofficeEntryPoint:Crombolo.EntryPoint.EnvironmentValues',
@@ -192,7 +193,6 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'backofficeEntryPoint:Crombolo.EntryPoint.ContentActions',
       // The sign-in button, in place of Umbraco's "Sign in with Umbraco".
       'backofficeEntryPoint:Crombolo.EntryPoint.SignIn',
-      'backofficeEntryPoint:Crombolo.EntryPoint.TemplatePicker',
       'backofficeEntryPoint:Crombolo.EntryPoint.DictionaryWords',
       'backofficeEntryPoint:Crombolo.EntryPoint.NotificationsDialog',
       // Keeps the Umbraco mark out of the icon picker.

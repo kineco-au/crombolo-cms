@@ -114,6 +114,11 @@ bun run vendor:backoffice
     Relations are derived from the values rather than stored, and a copy
     records no origin, so the toggle had no effect; the copy is sent with
     `relateToOriginal: false`.
+  - **A type can open read-only** (story 501): the type workspaces have a
+    `readOnlyGuard`, as content workspaces do. While a rule permits it the header,
+    the design editor, Structure and Settings take no change and offer none. The
+    plugin sets the rule from the server's answer (`type-read-only.js`) and hides
+    Save with it.
   - **`umbCromboloHooks`:** the seams Crombolo's plugin plugs into, exported
     with `@umbraco-cms/backoffice/extension-registry`.
 - **`umbCromboloHooks`:** Crombolo's own behaviour stays in the plugin, with
@@ -549,13 +554,9 @@ A page's History box on the Info view is `page-history.js`, a `workspaceInfoApp`
 API's `document-version` endpoints, and compares a version with the one before it in
 `page-history-model.js`.
 
-A page's template is picked by `template-picker.js`, through the fork's
-`umbCromboloHooks.pickTemplate` in the document Info view, in a sidebar modal
-(`template-picker-modal.js`): every component on disk (`<backoffice>/crombolo/api/templates`) in a tree of the
-folders its alias names; one no template row names yet is registered when it is allowed, as the Code tree shows them, the first level open, with a search that
-narrows it by name. One the content type does not allow is marked so,
-and a reader with Structure allows it beside it, which updates the type through the Management
-API; the picker stays open, and it is picked like the rest.
+A page's template is its type's (story 498). The page's Info names it and, for those who may
+change it, offers "Edit template", which opens the type's Template tab: the fork asks
+`umbCromboloHooks.typeTemplateHref`, which `type-tabs.js` answers from the type's files.
 
 Approvals is the `workflow` section, in the menu after Pages. It is always there for whoever holds
 it, and its lists say when no workflow is set up. Its one view is `crombolo-approvals-list`; `approvals-tree.js`

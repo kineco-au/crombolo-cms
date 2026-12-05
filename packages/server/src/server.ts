@@ -26,6 +26,7 @@ import {
   resolveDeliveryApiSettings,
   withCors,
 } from '@crombolo/api-delivery'
+import type { FileSystemPort } from '@crombolo/api-management'
 import {
   type ClientAddress,
   canReadDocument,
@@ -197,6 +198,7 @@ import {
 } from './adapters/bundles.ts'
 import { createPublishedContentSource, loadDraftNode } from './adapters/documents.ts'
 import { schemaFiles } from './adapters/schema-files.ts'
+import { createTypeTemplateFiles } from './adapters/type-templates.ts'
 import type { Approvals } from './approvals.ts'
 import { handleApprovalsApi } from './approvals-api.ts'
 import { BackgroundJobError, listJobs, readJobQuery, retryJob } from './background-jobs.ts'
@@ -207,7 +209,6 @@ import { CommandError, installBundleContent } from './bundle-install.ts'
 import { BUNDLES_CHANGED_EVENT, type BundleReload, createBundleReloader } from './bundle-reload.ts'
 import { bundleRouteGroups } from './bundles.ts'
 import { busyResponse } from './busy.ts'
-import { handleComponentTemplates } from './component-templates-api.ts'
 import { checkComponents, checkTypes, listEmailTemplates, siteLayouts } from './components.ts'
 import {
   type CromboloConfig,
@@ -341,6 +342,15 @@ import {
 } from './telemetry.ts'
 import { handleTransferAction, pendingTransfers } from './transfer-dashboard.ts'
 import { createTrustedSignersAdmin } from './trusted-signers-admin.ts'
+import {
+  newTypeTemplate,
+  readSource,
+  readTypeFiles,
+  type SourceKind,
+  saveTypeSource,
+  saveTypeTemplate,
+  type TypeFilesOptions,
+} from './type-files.ts'
 import { typeTree, typeTreeAction } from './type-tree.ts'
 import { changeUrlOptions, urlSettingEditable } from './url-settings.ts'
 import type { JobsStatus } from './worker-watch.ts'
@@ -1939,6 +1949,21 @@ export async function createServer(
       previewHub.broadcast('refreshed', [event.key])
   }
 
+  const onViewsChange = async (alias: string) => {
+    // The snapshot first, and awaited: the hash announced is then the one
+    // this write produced rather than the generation it replaced, and the
+    // editor's next request renders what they just saved.
+    const hash = await snapshots.refresh()
+    // Story 452: the next page links the stylesheet with the classes just saved.
+    await refreshTailwind()
+    void appendCacheInstruction(db, {
+      kind: 'components',
+      payload: hash ? { alias, hash } : { alias },
+      by: schema.nodeId,
+    }).catch((error: unknown) => {
+      renderLog.error('Could not announce the template {alias}: {error}', { alias, error })
+    })
+  }
   const managementDeps = createDeps({
     config,
     paths,
@@ -1984,21 +2009,7 @@ export async function createServer(
     // already landed wherever `componentsDir` points, so there is nothing to
     // distribute — only the fact that it happened.
     hasTemplate: (type) => sharedRenderer.templateOf(type) !== undefined,
-    onViewsChange: async (alias) => {
-      // The snapshot first, and awaited: the hash announced is then the one
-      // this write produced rather than the generation it replaced, and the
-      // editor's next request renders what they just saved.
-      const hash = await snapshots.refresh()
-      // Story 452: the next page links the stylesheet with the classes just saved.
-      await refreshTailwind()
-      void appendCacheInstruction(db, {
-        kind: 'components',
-        payload: hash ? { alias, hash } : { alias },
-        by: schema.nodeId,
-      }).catch((error: unknown) => {
-        renderLog.error('Could not announce the template {alias}: {error}', { alias, error })
-      })
-    },
+    onViewsChange,
   })
   // Story 375: a request in a workspace, with the workspace held while it runs.
   const workspaceScope = createWorkspaceScope(db, {
@@ -3859,22 +3870,81 @@ export async function createServer(
           { kinds: await typeTree(db, files), editable, creatable },
           { headers: { 'cache-control': 'no-store' } },
         )
+      // Story 501: a type's template and the file it is defined in, by its key.
+      const own =
+        /^(?:(media|member|data)\/)?([0-9a-f-]{36})\/(files|template|template\/check|template\/new|source)$/i.exec(
+          action,
+        )
+      if (own) {
+        const [, of, key, part] = own as unknown as [string, SourceKind | undefined, string, string]
+        const scope = await workspaceScope(request, principal, { operationId: 'CromboloTypeFiles' })
+        if (scope instanceof Response) return scope
+        const code = hasSection(principal, 'components') && !contentFilesLocked(config)
+        const options: TypeFilesOptions = {
+          db,
+          schemaDir: config.schemaDir,
+          componentsDir: config.componentsDir,
+          templates: createTypeTemplateFiles({
+            schemaDir: config.schemaDir,
+            componentsDir: config.componentsDir,
+            components: managementDeps.components as FileSystemPort,
+            onChange: onViewsChange,
+            readOnly: contentFilesLocked(config),
+          }),
+          may: {
+            template: code,
+            type: code && (!existsSync(config.schemaDir) || config.schemaWritable),
+            source: code && existsSync(config.schemaDir) && config.schemaWritable,
+          },
+          inWorkspace: Boolean(named),
+          apply: async () => {
+            const result = await importSchema(db, config, schema, { materialise: false })
+            const report = result.report
+            if (report) await afterSync(report)
+            return {
+              applied: report?.action === 'applied' || report?.action === 'skipped-same',
+              reason: report?.reason,
+              problems: report?.problems ?? [],
+            }
+          },
+          by: principal.id,
+        }
+        const body = async () =>
+          ((await request.json().catch(() => ({}))) as { content?: unknown }).content
+        const answer = async (): Promise<Response> => {
+          const result = of
+            ? part === 'files' && request.method === 'GET'
+              ? await readSource(options, of, key)
+              : part === 'source' && request.method === 'PUT'
+                ? await saveTypeSource(options, key, await body(), of)
+                : undefined
+            : part === 'files' && request.method === 'GET'
+              ? await readTypeFiles(options, key)
+              : part === 'template/new' && request.method === 'POST'
+                ? await newTypeTemplate(options, key)
+                : part === 'template' && request.method === 'PUT'
+                  ? await saveTypeTemplate(options, key, await body())
+                  : part === 'template/check' && request.method === 'POST'
+                    ? await saveTypeTemplate(options, key, await body(), true)
+                    : part === 'source' && request.method === 'PUT'
+                      ? await saveTypeSource(options, key, await body())
+                      : undefined
+          if (!result) return new Response('Method Not Allowed', { status: 405 })
+          if (!result.ok)
+            return Response.json(
+              { message: result.message, ...(result.line ? { line: result.line } : {}) },
+              { status: result.status },
+            )
+          return Response.json(result, { headers: { 'cache-control': 'no-store' } })
+        }
+        return scope ? scope.run(answer) : answer()
+      }
       if (action === 'tree-folders' || action === 'tree-move') {
         if (!editable) return new Response('Forbidden', { status: 403 })
         const result = await typeTreeAction(action, request, { db, files, by: principal.id })
         if (result) return folderResponse(result)
       }
       return new Response('Not Found', { status: 404 })
-    }
-
-    if (pathname === `${paths.pluginPath}/api/templates`) {
-      const principal = await authenticate(request)
-      if (!principal) return new Response('Unauthorized', { status: 401 })
-      return handleComponentTemplates(request, principal, {
-        db,
-        componentsDir: config.componentsDir,
-        extensionComponents: () => core.extensionComponents.listed(),
-      })
     }
 
     // Non-contract, signed-in: a dictionary item's words, for a `{#key}` chip (story 297).

@@ -116,6 +116,7 @@ describe('section requirements', () => {
     expect(need('PutDocumentTypeById')).toEqual([
       ['content', 'library', 'structure'],
       ['structure'],
+      ['components'],
     ])
     expect(need('GetDocumentTypeConfiguration')).toEqual([
       ['content', 'library', 'structure'],

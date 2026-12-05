@@ -43,6 +43,24 @@ point at `docs/stories/`.
   the kind its use gives it and is not moved. The line saying types cannot be changed
   here is gone: the tree offers nothing instead. "Create → Form" under Content Types is
   gone with that tree; a form is made from Forms.
+- **A type's template and its file are tabs on the type (501).** A page or block type
+  opens with Template and Source beside Design, Structure and Settings, saved by one
+  Save. Template fills the tab, underlines a property the type has not got ("Blog Post
+  has no property 'subtitle'."), and has a Properties panel that writes a property at
+  the cursor. A type with no template offers "New template". Source edits the
+  definition file, and Design keeps what Source wrote. Preview saves and opens a page of
+  the type. A page's Info names its type's template with "Edit template"; its template
+  picker is gone. Media, member and data types have Source too. See
+  `docs/rendering.md`, "Edited on the type".
+
+  **Upgrade notes (501):**
+  - Changing a page or block type now needs **Code** as well as Structure. A group with
+    Structure alone still opens types, read-only. Give Code to the groups that change
+    types.
+  - A component that does not compile is refused when saved in Shared, as it already
+    was in a workspace.
+  - `<backoffice>/crombolo/api/templates`, which only the page's template picker read,
+    is gone.
 
   **Upgrade notes (498):**
   - Take `components = [...]` and `default-component = "..."` out of every type file:
