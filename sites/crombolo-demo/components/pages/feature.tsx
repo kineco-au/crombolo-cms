@@ -1,8 +1,9 @@
 import type { PageProps } from '@crombolo/crombolo'
 import { categoryKey } from '../shared/categories.ts'
 import { Layout } from '../shared/layout.tsx'
+import type { feature } from './feature.type.ts'
 
-export default async function Feature(props: PageProps) {
+export default async function Feature(props: PageProps<typeof feature>) {
   const { model, nav, dictionary } = props
   const image = (await model.media('image'))[0]
   const list = nav.parent(model)

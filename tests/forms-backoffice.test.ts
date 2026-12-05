@@ -71,13 +71,17 @@ const SENSITIVE = CONTACT.concat(`
     sensitive = true
 `)
 
-async function site(definition = CONTACT, config: Record<string, unknown> = {}) {
+async function site(
+  definition = CONTACT,
+  config: Record<string, unknown> = {},
+  name = 'contact-us.toml',
+) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'forms-bo-'))
   dirs.push(root)
   mkdirSync(join(root, 'schema', 'forms'), { recursive: true })
   mkdirSync(join(root, 'components'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'forms', 'contact-us.toml'), definition)
+  writeFileSync(join(root, 'schema', 'forms', name), definition)
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -244,9 +248,11 @@ describe('the designer', () => {
   test('the Harbourstone picker summary and field preview describe the same contact form', async () => {
     const { h } = await site(
       readFileSync(
-        join(import.meta.dir, '../sites/harbourstone/schema/forms/contact.toml'),
+        join(import.meta.dir, '../sites/harbourstone/schema/forms/contactEnquiry.ts'),
         'utf8',
       ),
+      {},
+      'contactEnquiry.ts',
     )
     const listed = await h.json<{
       items: { key: string; name: string; fieldCount: number; pageCount: number }[]

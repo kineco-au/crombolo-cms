@@ -227,12 +227,12 @@ describe('creating a site, end to end through the CLI', () => {
       'crombolo.config.ts',
       'server.ts',
       'tsconfig.json',
-      'schema/schema.toml',
+      'schema/schema.ts',
       '.gitignore',
     ])
       expect(existsSync(join(siteDir('bare'), file)), file).toBe(true)
     // The media types a site owns as files, rather than inheriting silently.
-    expect(existsSync(join(siteDir('bare'), 'schema/media-types/umbraco-media-video.toml'))).toBe(
+    expect(existsSync(join(siteDir('bare'), 'schema/media-types/umbracoMediaVideo.type.ts'))).toBe(
       true,
     )
     // Said in the site's terms, with the files named only as what to commit (story 252)
@@ -497,13 +497,11 @@ describe('creating a site, end to end through the CLI', () => {
     expect(added.out).toContain('schema   applied')
 
     // The file it wrote is one the static check accepts, which is the gate a
-    // pull request runs, and `generate` types the property for a view.
+    // pull request runs, and the type's file, which types its view, has the property.
     const check = await cli('scaffold', 'types', 'check', '--static')
     expect(check.code, check.out).toBe(0)
-    const generated = await cli('scaffold', 'generate')
-    expect(generated.code, generated.out).toBe(0)
     expect(
-      readFileSync(join(siteDir('scaffold'), 'schema', 'content-types.d.ts'), 'utf8'),
+      readFileSync(join(siteDir('scaffold'), 'components', 'pages', 'note.type.ts'), 'utf8'),
     ).toContain('summary')
 
     // And it will not quietly write the same property twice.

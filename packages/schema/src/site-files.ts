@@ -4,6 +4,8 @@
  * since a definition names another by importing its file.
  */
 import { join, relative, sep } from 'node:path'
+import { BUILT_IN_MEDIA_TYPES } from '@crombolo/data'
+import { builtInMediaTypeSchema } from './builtin.ts'
 import type { DefinedKind } from './definition.ts'
 import { DEFINITION_EXTENSION } from './definition-parse.ts'
 import {
@@ -29,6 +31,13 @@ import { type ValidateOptions, validateSchemaSet } from './validate.ts'
 export interface SiteFilesOptions {
   /** A page or block type's template, by its alias; one not given is scaffolded, typed from its type. */
   templates?: Readonly<Record<string, string>>
+  /** False writes no template a caller does not give, as for a type with no page of its own. */
+  scaffold?: boolean
+  /** The folder a form or workflow is kept in, under its kind's, by alias. */
+  folders?: {
+    forms?: Readonly<Record<string, string>>
+    workflows?: Readonly<Record<string, string>>
+  }
   /** Document types written as compositions; otherwise one another composes and with no template given is. */
   compositions?: readonly string[]
   /** The site's domains, `domains.ts` beside `schema/`. */
@@ -130,6 +139,7 @@ export function siteFiles(set: SchemaSet, options: SiteFilesOptions = {}): SiteF
     const type = model as SchemaContentType
     const template = `${file.slice(0, -DEFINITION_EXTENSION.length)}.tsx`
     const given = templates[type.alias]
+    if (given === undefined && options.scaffold === false) continue
     add(
       template,
       given ??
@@ -162,9 +172,18 @@ export function siteFiles(set: SchemaSet, options: SiteFilesOptions = {}): SiteF
   for (const webhook of options.webhooks ?? [])
     write(setupPaths('webhook', dirs, webhook.alias).ts, { kind: 'webhook', webhook })
   for (const workflow of set.workflows ?? [])
-    write(setupPaths('workflow', dirs, workflow.alias).ts, { kind: 'workflow', workflow })
+    write(
+      setupPaths('workflow', dirs, workflow.alias, options.folders?.workflows?.[workflow.alias]).ts,
+      {
+        kind: 'workflow',
+        workflow,
+      },
+    )
   for (const form of set.forms ?? [])
-    write(setupPaths('form', dirs, form.alias).ts, { kind: 'form', form })
+    write(setupPaths('form', dirs, form.alias, options.folders?.forms?.[form.alias]).ts, {
+      kind: 'form',
+      form,
+    })
   if (options.domains && options.domains.length > 0)
     write(setupPaths('domains', dirs).ts, { kind: 'domains', domains: options.domains })
 
@@ -178,3 +197,27 @@ export function siteFiles(set: SchemaSet, options: SiteFilesOptions = {}): SiteF
 }
 
 type SetDataType = SchemaSet['dataTypes'][number]
+
+/**
+ * The media types a new site owns as files: Umbraco's Video, Audio, Article and
+ * Vector Graphics, keyed as Umbraco keys them, each `schema/media-types/<alias>.type.ts`.
+ */
+export function siteMediaTypeFiles(): Record<string, string> {
+  const places: DefinitionPlaces = {
+    schemaDir: SCHEMA,
+    componentsDir: COMPONENTS,
+    builtIns: builtInDefinitions(),
+    fileOf: () => undefined,
+  }
+  const files: Record<string, string> = {}
+  for (const def of BUILT_IN_MEDIA_TYPES.filter((t) => !t.system)) {
+    const file = definitionPath(places, 'media', def.alias)
+    files[relative(ROOT, file).split(sep).join('/')] = printDefinition(
+      'media',
+      builtInMediaTypeSchema(def),
+      file,
+      places,
+    )
+  }
+  return files
+}

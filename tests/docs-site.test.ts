@@ -127,8 +127,8 @@ describe('the committed bundle', () => {
 
   test('carries the site’s schema and views with its content', () => {
     for (const file of [
-      'schema/content-types/docs-page.toml',
-      'schema/content-types/docs-section.toml',
+      'components/pages/docsPage.type.ts',
+      'components/pages/docsSection.type.ts',
       'components/pages/docsPage.tsx',
       'components/shared/docs.tsx',
       'styles/tailwind.css',
@@ -148,7 +148,7 @@ describe('the docs seed', () => {
       withDemoTemplates(text) === text,
       'the templates changed: run `bun run build:template`',
     ).toBe(true)
-    expect(text.match(/alias = "templates".*demo\/crombolo/g)).toHaveLength(2)
+    expect(text.match(/alias: 'templates',[^`]*`[^`]*demo\/crombolo/g)).toHaveLength(2)
   })
 
   test('the demo’s documentation is what the build writes today, file for file', async () => {
@@ -158,7 +158,7 @@ describe('the docs seed', () => {
       const names = written.map((file) => file.slice(fresh.length + 1))
       expect(
         (readdirSync(join(DEMO_PAGES_DIR, 'documentation'), { recursive: true }) as string[])
-          .filter((file) => file.endsWith('.toml'))
+          .filter((file) => file.endsWith('.ts'))
           .map((file) => `documentation/${file}`)
           .sort(),
       ).toEqual(names.filter((name) => name.includes('/')).sort())
@@ -182,7 +182,7 @@ describe('the docs seed', () => {
       writeDocsSeed(await buildManifest(), fresh)
       const files = (dir: string) =>
         (readdirSync(dir, { recursive: true }) as string[])
-          .filter((file) => file.endsWith('.toml'))
+          .filter((file) => file.endsWith('.ts'))
           .sort()
       expect(files(DOCS_SEED_DIR)).toEqual(files(fresh))
       for (const file of files(fresh))
@@ -197,7 +197,7 @@ describe('the docs seed', () => {
   })
 
   test('says it is generated, and what to edit instead', () => {
-    const guide = readFileSync(join(DOCS_SEED_DIR, 'guides', 'remotes.toml'), 'utf8')
+    const guide = readFileSync(join(DOCS_SEED_DIR, 'guides', 'remotes.ts'), 'utf8')
     expect(guide.split('\n')[0]).toBe(
       `${GENERATED_HEADER} from sites/crombolo/docs/guides/remotes.md: edit that, not this file.`,
     )
@@ -222,7 +222,11 @@ describe('installed on a site that has none of it', () => {
     writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'platform-copy' }))
     for (const dir of ['schema', 'components', 'css', 'scripts'])
       mkdirSync(join(root, dir), { recursive: true })
-    writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+    // The settings a new site starts with, the same as the bundle's.
+    writeFileSync(
+      join(root, 'schema', 'schema.ts'),
+      readFileSync(join(BUNDLE, 'schema', 'schema.ts'), 'utf8'),
+    )
     const h = await signedInServer({
       config: {
         siteDir: root,

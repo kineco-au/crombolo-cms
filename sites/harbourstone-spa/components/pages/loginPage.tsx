@@ -1,4 +1,5 @@
 import type { PageProps } from '@crombolo/crombolo'
+import type { loginPage } from './loginPage.type.ts'
 
 const label = 'text-xs font-medium tracking-[0.14em] text-muted uppercase'
 const field =
@@ -9,7 +10,11 @@ const field =
  * form posts to the site, which signs them in and sends them on to `returnUrl`:
  * back to the sign-in they started, and from there to the app.
  */
-export default async function LoginPage({ model, member, searchParams }: PageProps) {
+export default async function LoginPage({
+  model,
+  member,
+  searchParams,
+}: PageProps<typeof loginPage>) {
   const query = await searchParams
   const returnUrl = typeof query.returnUrl === 'string' ? query.returnUrl : '/'
   // A wrong password goes back to `returnUrl` with this flag, and so comes back here inside it.

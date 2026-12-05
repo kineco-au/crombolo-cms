@@ -3,11 +3,12 @@ import { FeatureCards, FeatureChecklist } from '../shared/features.tsx'
 import { Layout } from '../shared/layout.tsx'
 import { Logo } from '../shared/logo.tsx'
 import { developerPage, elementsOf, repositoryUrl } from '../shared/site.tsx'
+import type { homePage } from './homePage.type.ts'
 
 const BAND_HEADING = 'mb-3 text-3xl font-medium tracking-tight text-white text-balance md:text-4xl'
 const BAND_LEAD = 'mx-auto mb-8 max-w-2xl text-lg'
 
-export default function HomePage(props: PageProps) {
+export default function HomePage(props: PageProps<typeof homePage>) {
   const { model, nav } = props
   const developers = developerPage(nav)
   return (

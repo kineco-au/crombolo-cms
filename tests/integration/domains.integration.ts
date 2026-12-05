@@ -35,7 +35,7 @@ describe('hostnames, end to end through the CLI', () => {
   const running: Serving[] = []
 
   const siteDir = () => join(dir, SITE)
-  const domainsFile = () => join(siteDir(), 'domains.toml')
+  const domainsFile = () => join(siteDir(), 'domains.ts')
   const readFile = (name: string) => readFileSync(join(siteDir(), name), 'utf8')
 
   /**
@@ -148,20 +148,20 @@ describe('hostnames, end to end through the CLI', () => {
   test('says there is no file before one is written', async () => {
     const listed = await cli(['domains'])
     expect(listed.code, listed.out).toBe(0)
-    expect(listed.out).toContain('No domains.toml')
+    expect(listed.out).toContain('No domains.ts')
     expect(existsSync(domainsFile())).toBe(false)
   })
 
   test('set writes the file and applies it in one step', async () => {
     const set = await cli(['domains', 'set', '/', '--host', 'harbourstone.example'])
     expect(set.code, set.out).toBe(0)
-    expect(set.out).toContain('wrote    domains.toml')
+    expect(set.out).toContain('wrote    domains.ts')
     expect(set.out).toContain('applied  /')
 
-    const file = readFile('domains.toml')
-    expect(file).toContain('[[domain]]')
-    expect(file).toContain('node = "/"')
-    expect(file).toContain('host = "harbourstone.example"')
+    const file = readFile('domains.ts')
+    expect(file).toContain('siteDomains([')
+    expect(file).toContain("node: '/'")
+    expect(file).toContain("host: 'harbourstone.example'")
 
     const listed = await cli(['domains'])
     expect(listed.out).toContain('file     /')
@@ -185,10 +185,10 @@ describe('hostnames, end to end through the CLI', () => {
     const set = await cli(['domains', 'set', '/', '--host', PLACEHOLDER])
     // Written, because it is for another environment; not applied here, and
     // the exit code says the command did not do everything it was asked.
-    expect(set.out).toContain('wrote    domains.toml')
+    expect(set.out).toContain('wrote    domains.ts')
     expect(set.out).toContain('SITE_HOST')
     expect(set.code).toBe(ERROR_KINDS.refused.exitCode)
-    expect(readFile('domains.toml')).toContain(PLACEHOLDER)
+    expect(readFile('domains.ts')).toContain(PLACEHOLDER)
 
     const listed = await cli(['domains'])
     expect(listed.out).toContain('not set here')
@@ -207,9 +207,9 @@ describe('hostnames, end to end through the CLI', () => {
   test('undo puts back the file the last write replaced, and applies that', async () => {
     const undone = await cli(['domains', 'undo'])
     expect(undone.code, undone.out).toBe(0)
-    expect(undone.out).toContain('restored domains.toml')
+    expect(undone.out).toContain('restored domains.ts')
     expect(undone.out).toContain('harbourstone.example')
-    expect(readFile('domains.toml')).toContain('harbourstone.example')
+    expect(readFile('domains.ts')).toContain('harbourstone.example')
 
     const listed = await cli(['domains'])
     expect(listed.out).toContain('bound    Home')
@@ -220,7 +220,7 @@ describe('hostnames, end to end through the CLI', () => {
     const cleared = await cli(['domains', 'clear', '/'])
     expect(cleared.code, cleared.out).toBe(0)
     expect(cleared.out).toContain('removed  1 binding(s)')
-    expect(readFile('domains.toml')).not.toContain('[[domain]]')
+    expect(readFile('domains.ts')).not.toContain('host:')
 
     const listed = await cli(['domains'])
     expect(listed.out).not.toContain('bound    ')
@@ -240,11 +240,11 @@ describe('hostnames, end to end through the CLI', () => {
   }, 60_000)
 
   test('refuses a page it cannot find, and writes nothing', async () => {
-    const before = existsSync(domainsFile()) ? readFile('domains.toml') : ''
+    const before = existsSync(domainsFile()) ? readFile('domains.ts') : ''
     const refused = await cli(['domains', 'set', '/Nowhere', '--host', 'a.example'])
     expect(refused.code).toBe(ERROR_KINDS.not_found.exitCode)
     expect(refused.out).toContain('Nowhere')
-    expect(existsSync(domainsFile()) ? readFile('domains.toml') : '').toBe(before)
+    expect(existsSync(domainsFile()) ? readFile('domains.ts') : '').toBe(before)
   })
 
   test('refuses a set with nothing to set', async () => {

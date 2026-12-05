@@ -1,8 +1,9 @@
 import type { PageProps } from '@crombolo/crombolo'
 import { Layout } from '../shared/layout.tsx'
+import type { contentPage } from './contentPage.type.ts'
 
 /** A main column and a sidebar; with nothing in the sidebar, the main column takes the width. */
-export default function ContentPage(props: PageProps) {
+export default function ContentPage(props: PageProps<typeof contentPage>) {
   const { model } = props
   const sidebar = model.hasValue('sidebarText')
   return (

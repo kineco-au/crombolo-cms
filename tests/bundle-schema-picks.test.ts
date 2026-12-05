@@ -195,17 +195,18 @@ describe('a created bundle with picks', () => {
     const entries = untar(new Uint8Array(await response.arrayBuffer()))
     const paths = [...entries.keys()].filter((path) => path.startsWith('schema/'))
     expect(paths.sort()).toEqual([
-      'schema/content-types/article.toml',
-      'schema/forms/contact.toml',
-      'schema/schema.toml',
-      'schema/user-groups/sub-editors.toml',
-      'schema/user-groups/writers.toml',
-      'schema/workflows/article-approval.toml',
+      'schema/forms/writeToTheDesk.ts',
+      'schema/schema.ts',
+      'schema/user-groups/subEditors.ts',
+      'schema/user-groups/writers.ts',
+      'schema/workflows/articleApproval.ts',
     ])
+    // The type travels as its own file, beside its template (story 507).
+    expect([...entries.keys()]).toContain('src/server/components/pages/article.type.ts')
     const manifest = JSON.parse(new TextDecoder().decode(entries.get('bundle.json'))) as {
       carries: Record<string, string[]>
     }
-    expect(manifest.carries.schema).toContain('schema/workflows/article-approval.toml')
+    expect(manifest.carries.schema).toContain('schema/workflows/articleApproval.ts')
   })
 
   test('a bundle that is gone has no picks to read or keep', async () => {
@@ -230,7 +231,7 @@ describe('a created bundle with picks', () => {
     const other = mkdtempSync(join(process.cwd(), 'output', 'schema-picks-other-'))
     try {
       mkdirSync(join(other, 'schema'))
-      cpSync(join(SITE, 'schema', 'schema.toml'), join(other, 'schema', 'schema.toml'))
+      cpSync(join(SITE, 'schema', 'schema.ts'), join(other, 'schema', 'schema.ts'))
       cpSync(join(SITE, 'components'), join(other, 'components'), { recursive: true })
       const b = await signedInServer({
         config: {
@@ -295,8 +296,8 @@ describe('a created bundle with picks', () => {
       'all',
     )
     const paths = files.map((file) => file.path)
-    expect(paths).toContain('schema/forms/contact.toml')
-    expect(paths).toContain('schema/workflows/article-approval.toml')
-    expect(paths).toContain('schema/user-groups/writers.toml')
+    expect(paths).toContain('schema/forms/writeToTheDesk.ts')
+    expect(paths).toContain('schema/workflows/articleApproval.ts')
+    expect(paths).toContain('schema/user-groups/writers.ts')
   })
 })

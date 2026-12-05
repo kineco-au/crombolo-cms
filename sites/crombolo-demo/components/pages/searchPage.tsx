@@ -1,11 +1,12 @@
 import { type PageProps, search } from '@crombolo/crombolo'
 import { Layout } from '../shared/layout.tsx'
 import { Pager } from '../shared/pager.tsx'
+import type { searchPage } from './searchPage.type.ts'
 
 const PER_PAGE = 10
 
 /** The pages matching `?q=` in this page's language, best first. */
-export default async function SearchPage(props: PageProps) {
+export default async function SearchPage(props: PageProps<typeof searchPage>) {
   const { model, searchParams, dictionary } = props
   const params = await searchParams
   const query = typeof params.q === 'string' ? params.q.trim() : ''

@@ -79,7 +79,7 @@ export function parseDomainsDefinition(file: string, source: string): DomainsFil
 export function domainsFromTable(raw: Record<string, unknown>): DomainsFileResult {
   const problems: string[] = []
   const entries = Array.isArray(raw.domain) ? (raw.domain as Record<string, unknown>[]) : []
-  if (raw.domain !== undefined && entries.length === 0)
+  if (raw.domain !== undefined && !Array.isArray(raw.domain))
     problems.push('`domain` must be a list of `[[domain]]` entries')
 
   const declarations: DomainDeclaration[] = []

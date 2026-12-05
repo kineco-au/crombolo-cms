@@ -1,8 +1,9 @@
 import type { PageProps } from '@crombolo/crombolo'
 import { DocsLayout, headingsOf } from '../shared/docs.tsx'
 import WalkthroughView, { type Walkthrough } from '../shared/walkthrough.tsx'
+import type { docsPage as docsPageType } from './docsPage.type.ts'
 
-export default function DocsPage(props: PageProps) {
+export default function DocsPage(props: PageProps<typeof docsPageType>) {
   const { model, nav } = props
   const children = nav
     .children(model, { visibleOnly: true })

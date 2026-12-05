@@ -1014,7 +1014,7 @@ worked example. CI runs it, one step per test, in this order:
 | Step | Command |
 | --- | --- |
 | Scaffold | `crombolo init --name "Hello"` |
-| A page type and its view | `crombolo types new content-type page --at-root` |
+| A page type and its view | `crombolo types new content-type contentPage --at-root` |
 | Another property | `crombolo types property add page body --type textarea` |
 | Check | `crombolo types check` |
 | The home page | `content/pages/home.toml`, then `crombolo site build --check` and `site apply` |

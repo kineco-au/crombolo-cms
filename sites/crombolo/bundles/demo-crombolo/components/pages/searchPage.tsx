@@ -1,10 +1,11 @@
 import { type PageProps, search } from '@crombolo/crombolo'
 import { DocsLayout } from '../shared/docs.tsx'
+import type { searchPage } from './searchPage.type.ts'
 
 const PER_PAGE = 10
 
 /** The docs pages matching `?q=`, best first, ten at a time, each with the text around the match. */
-export default async function SearchPage(props: PageProps) {
+export default async function SearchPage(props: PageProps<typeof searchPage>) {
   const { model, request } = props
   const url = new URL(request.url)
   const query = url.searchParams.get('q')?.trim() ?? ''

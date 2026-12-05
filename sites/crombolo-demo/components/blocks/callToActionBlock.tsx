@@ -1,7 +1,8 @@
 import type { BlockProps, Link } from '@crombolo/crombolo'
+import type { callToActionBlock } from './callToActionBlock.type.ts'
 
 /** Last on a page, it meets the footer: `last:-mb-16` takes back the space `<main>` leaves. */
-export default async function CallToActionBlock({ content }: BlockProps) {
+export default async function CallToActionBlock({ content }: BlockProps<typeof callToActionBlock>) {
   const link = ((await content.value('link')) as Link[] | undefined)?.[0]
   return (
     <section class="mt-12 bg-green py-14 text-center text-white last:-mb-16">

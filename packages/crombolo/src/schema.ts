@@ -5,6 +5,7 @@
  * what they are given. See docs/schema-as-code.md, "Definitions in TypeScript".
  */
 
+import type { SchemaForm } from '@crombolo/core'
 import type {
   BlockGridItem,
   BlockItem,
@@ -125,7 +126,7 @@ interface TypeDefinition<Composes, P = PropertyDefinition> {
   tabs?: readonly TabDefinition<P>[]
 }
 
-export interface PageTypeDefinition extends TypeDefinition<Composition> {
+export interface PageTypeDefinition extends TypeDefinition<Composition | PageType> {
   allowAtRoot?: boolean
   /**
    * The page types allowed under this one, as a getter so that a type may
@@ -147,11 +148,11 @@ export interface PageTypeDefinition extends TypeDefinition<Composition> {
   seo?: { title?: string; description?: string; image?: string; canonical?: string }
 }
 
-export interface BlockTypeDefinition extends TypeDefinition<Composition> {
+export interface BlockTypeDefinition extends TypeDefinition<Composition | PageType> {
   allowInLibrary?: boolean
 }
 
-export type CompositionDefinition = TypeDefinition<Composition>
+export type CompositionDefinition = TypeDefinition<Composition | PageType>
 
 export interface MediaTypeDefinition extends TypeDefinition<MediaType> {
   allowAtRoot?: boolean
@@ -336,7 +337,7 @@ export interface EditorValues {
   'Umbraco.TextArea': string
   'Umbraco.Integer': number
   'Umbraco.DateTime': string
-  'Crombolo.FormPicker': string
+  'Crombolo.FormPicker': SchemaForm | null
 }
 
 /** The value a data type holds, worked out from its editor and what it is set to. */
@@ -523,7 +524,8 @@ export const dateTimeWithTimeZone = builtIn<unknown, 'Umbraco.DateTimeWithTimeZo
 export const menuItems = builtIn<MenuItems>()
 export const menuLink = builtIn<Promise<Link[]>, 'Umbraco.MultiUrlPicker'>()
 export const keepCopiesFor = builtIn<string[], 'Umbraco.DropDown.Flexible'>()
-export const formPicker = builtIn<string, 'Crombolo.FormPicker'>()
+/** A form's definition: the value converter resolves the stored key (story 507 found it typed as text). */
+export const formPicker = builtIn<SchemaForm | null, 'Crombolo.FormPicker'>()
 export const fileBody = builtIn()
 
 const shipped = <T>(kind: string) => ({ kind }) as T

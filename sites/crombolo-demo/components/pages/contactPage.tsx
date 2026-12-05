@@ -1,6 +1,7 @@
 import { Form, type PageProps, type SchemaForm } from '@crombolo/crombolo'
 import { Layout } from '../shared/layout.tsx'
 import { PageHeader } from '../shared/page-header.tsx'
+import type { contactPage } from './contactPage.type.ts'
 
 /**
  * The CMS draws the form's markup, so it is styled from here, by element. No selector
@@ -20,7 +21,7 @@ const FORM = [
 ].join(' ')
 
 /** Passing `submission` on keeps a refused post's errors inside this layout. */
-export default function ContactPage(props: PageProps) {
+export default function ContactPage(props: PageProps<typeof contactPage>) {
   const { model, submission } = props
   const form = model.value('enquiryForm') as SchemaForm | null
   return (

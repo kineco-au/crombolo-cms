@@ -58,7 +58,7 @@ The Umbraco converter left this repository in 279 and writes through
    `validateSchemaSet` refuses. Exported from `@crombolo/crombolo/transfer` with its
    options' type.
 2. ~~**`scaffoldFiles`** writes `schema/schema.ts`, no `schema/content-types`, and the Next
-   webhook as `schema/webhooks/nextRevalidate.ts`.~~ Moved to 509 (2026-12-05): see
+   webhook as `schema/webhooks/nextRevalidate.ts`.~~ Moved to 507 (2026-12-05): see
    "Decided while building".
 3. **The old writers** marked `@deprecated`, naming `siteFiles`.
 4. **A converter-shaped fixture** in `tests/fixtures/`: a schema set as a converter builds
@@ -72,7 +72,7 @@ The Umbraco converter left this repository in 279 and writes through
 
 ## Decided while building (2026-12-05)
 
-- **`crombolo init` stays TOML until 509.** Writing a new site's settings and media types
+- **`crombolo init` stays TOML until 507,** which converts the shipped sites with it. Writing a new site's settings and media types
   in TypeScript now meant that every shipped bundle and template, still TOML, arrives
   beside them, and a site holding both forms is refused. Bridging that, by letting a
   bundle's file replace the site's file of the other form, would be code for a form

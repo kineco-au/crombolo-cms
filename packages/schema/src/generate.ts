@@ -118,6 +118,8 @@ function tsTypeFor(set: SchemaSet, dataTypeAlias: string): string {
     // A member's `umb://member/…` reference: members are not looked up on a page.
     case 'Umbraco.MemberPicker':
       return 'string'
+    case 'Crombolo.FormPicker':
+      return 'SchemaForm | null'
     case 'Umbraco.Decimal':
       return 'number'
     // Both ends, the same when the slider picks no range.
@@ -221,6 +223,7 @@ export function generateTypes(set: SchemaSet, options: GenerateTypesOptions = {}
     'PublishedContent',
     'PublishedElement',
     'PublishedMedia',
+    'SchemaForm',
     'TypedElement',
   ].filter((name) => new RegExp(`\\b${name}\\b`).test(body.split('\n').slice(2).join('\n')))
   if (used.length > 0)

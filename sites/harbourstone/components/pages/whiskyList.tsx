@@ -2,8 +2,9 @@ import type { PageProps } from '@crombolo/crombolo'
 import { BottlingCard } from '../shared/bottling.tsx'
 import { Layout } from '../shared/layout.tsx'
 import { PageHeader } from '../shared/section-intro.tsx'
+import type { whiskyList } from './whiskyList.type.ts'
 
-export default function WhiskyList({ model, nav }: PageProps) {
+export default function WhiskyList({ model, nav }: PageProps<typeof whiskyList>) {
   return (
     <Layout model={model} nav={nav}>
       <PageHeader model={model} />

@@ -3,8 +3,9 @@ import { BottlingCard } from '../shared/bottling.tsx'
 import { Figures, highlightsOf } from '../shared/highlights.tsx'
 import { Layout } from '../shared/layout.tsx'
 import { Eyebrow, SectionIntro } from '../shared/section-intro.tsx'
+import type { homePage } from './homePage.type.ts'
 
-export default async function HomePage({ model, nav }: PageProps) {
+export default async function HomePage({ model, nav }: PageProps<typeof homePage>) {
   const hero = (await model.media('heroImage'))[0]
   const styleImage = (await model.media('styleImage'))[0]
   // The range is whichever child is the list, rather than a hard-coded path:

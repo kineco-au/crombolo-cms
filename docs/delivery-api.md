@@ -627,7 +627,7 @@ offers, by entry point, is listed in [`next-integration.md`](next-integration.md
 ```
 my-site/
   crombolo.config.ts  server.ts  schema/  components/  content/ the CMS
-  schema/webhooks/next-revalidate.toml                          clears the app's cache
+  schema/webhooks/nextRevalidate.ts                             clears the app's cache
   web/                                                          the Next.js app
     lib/crombolo.ts      createCrombolo({ url, apiKey, cache: cache16 })
     proxy.ts             cromboloMiddleware(crombolo)
@@ -675,7 +675,7 @@ my-site/
 2. It turns on Draft Mode and keeps the token in an http-only cookie.
 3. Reads then send `Preview: true` with that token.
 
-**Revalidation.** `schema/webhooks/next-revalidate.toml` posts Crombolo's
+**Revalidation.** `schema/webhooks/nextRevalidate.ts` posts Crombolo's
 payload (`payload = "crombolo"`, [`webhooks.md`](webhooks.md)) to
 `/api/crombolo/revalidate`.
 - Its `X-Crombolo-Secret` header is checked in constant time against

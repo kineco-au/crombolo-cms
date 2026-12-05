@@ -6769,7 +6769,7 @@
         {
           "name": "--schema",
           "type": "string",
-          "description": "the schema directory to read, if not this site’s"
+          "description": "another site’s schema directory, read with the components folder beside it"
         }
       ],
       "errors": ["usage", "internal", "refused"]
@@ -15807,6 +15807,38 @@
       ],
       "errors": ["usage", "internal"],
       "outcomes": ["blocked"]
+    },
+    {
+      "name": "upgrade definitions",
+      "description": "convert this site's definitions, content and templates to TypeScript",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "written",
+          "type": "boolean"
+        },
+        {
+          "name": "report",
+          "type": "object"
+        },
+        {
+          "name": "types",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what would change, and write nothing"
+        }
+      ],
+      "errors": ["usage", "internal", "refused"],
+      "outcomes": ["problems_found"]
     },
     {
       "name": "upgrade ledger",

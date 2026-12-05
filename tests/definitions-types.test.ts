@@ -74,7 +74,7 @@ test('each helper takes only what its kind may say', () => {
   blockType({ name: 'Block', allowAtRoot: true })
   // @ts-expect-error: a composition has no children
   composition({ name: 'Part', siteSettings: true })
-  // @ts-expect-error: a page type is not a composition
+  // A page type may be composed, as in Umbraco (story 507).
   pageType({ name: 'Page', compositions: [contentPage] })
   // @ts-expect-error: a block list offers block types
   dataType({ name: 'Blocks', editor: 'Umbraco.BlockList', blocks: [{ element: contentPage }] })

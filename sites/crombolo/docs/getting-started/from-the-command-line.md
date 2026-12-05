@@ -97,17 +97,17 @@ bun install
 Say what a page holds: this one gets a title, and a view that shows it.
 
 ```sh
-bunx crombolo types new content-type page --name Page --at-root
+bunx crombolo types new content-type contentPage --name Page --at-root
 ```
 
-> You'll see `added the content type "Page"` and `created components/pages/page.tsx`.
+> You'll see `added the content type "Page"` and `created components/pages/contentPage.tsx`.
 
 ### Write the home page
 
 Make the home page and publish it.
 
 ```sh
-bunx crombolo content new /Home --type page --set title=Home --publish
+bunx crombolo content new /Home --type contentPage --set title=Home --publish
 ```
 
 > You'll see `made /Home (Page)`, then `published`.
@@ -159,32 +159,31 @@ Give the page a list of blocks, and let pages sit beneath it.
 
 ```sh
 bunx crombolo types new data-type pageBlocks --editor block-list --block highlight
-bunx crombolo types property add page blocks --type pageBlocks --name Blocks
-bunx crombolo types update page --allow-child page
+bunx crombolo types property add contentPage blocks --type pageBlocks --name Blocks
+bunx crombolo types update contentPage --allow-child contentPage
 ```
 
 > You'll see `The content type "Page" gains "blocks"`, then that it allows page beneath it.
 
 ### Make the views
 
-Write a view for the block, and the types your views are checked against.
+Write a view for the block.
 
 ```sh
 bunx crombolo components new --block highlight
-bunx crombolo generate
 ```
 
-> You'll see `created components/blocks/highlight.tsx`, then `wrote schema/content-types.d.ts`.
+> You'll see `created components/blocks/highlight.tsx`.
 
 ### Show the blocks
 
 Change the two views so the page shows its blocks, and the block its heading.
 
-```tsx components/pages/page.tsx
+```tsx components/pages/contentPage.tsx
 import { Blocks, type PageProps } from '@crombolo/crombolo'
-import type { Page as PageType } from '../../schema/content-types'
+import type { contentPage } from './contentPage.type.ts'
 
-export default function Page({ model }: PageProps<PageType>) {
+export default function Page({ model }: PageProps<typeof contentPage>) {
   return (
     <html lang="en">
       <body>
@@ -198,9 +197,9 @@ export default function Page({ model }: PageProps<PageType>) {
 
 ```tsx components/blocks/highlight.tsx
 import type { BlockProps } from '@crombolo/crombolo'
-import type { Highlight } from '../../schema/content-types'
+import type { highlight } from './highlight.type.ts'
 
-export default function HighlightBlock({ content }: BlockProps<Highlight>) {
+export default function HighlightBlock({ content }: BlockProps<typeof highlight>) {
   return <h2 class="highlight">{content.text('heading')}</h2>
 }
 ```
@@ -214,7 +213,7 @@ Put a highlight on the home page, and add a page beneath it.
 ```sh
 bunx crombolo content block add /Home blocks --type highlight --alias sourdough \
   --set heading="Sourdough, baked daily" --publish
-bunx crombolo content new "/Home/Visit us" --type page --set title="Visit us" --publish
+bunx crombolo content new "/Home/Visit us" --type contentPage --set title="Visit us" --publish
 ```
 
 > You'll see `changed /Home blocks: a highlight block "sourdough"`, then `made /Home/Visit us (Page)`, each followed by `published`.
@@ -249,7 +248,7 @@ Stop the site, then make a form and pick it on the "Visit us" page.
 ```sh
 bunx crombolo forms new contact --name "Contact us"
 bunx crombolo forms field add contact message --type long-answer --caption Message --mandatory
-bunx crombolo types property add page contactForm --type formPicker --name "Contact form"
+bunx crombolo types property add contentPage contactForm --type formPicker --name "Contact form"
 bunx crombolo content update "/Home/Visit us" --set contactForm=contact --publish
 ```
 
@@ -271,7 +270,7 @@ bunx crombolo users groups new editors --name Editors --section content \
 Have an editor approve each page before it's published.
 
 ```sh
-bunx crombolo workflows new sign-off --content-type page --approver editors
+bunx crombolo workflows new sign-off --content-type contentPage --approver editors
 ```
 
 > You'll see `added the workflow "Sign off"`. From now on, publishing a page waits for an editor to approve it.

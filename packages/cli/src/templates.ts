@@ -407,7 +407,6 @@ export const SITE_FOLDERS: readonly string[] = [
   'content/media',
   'css',
   'public',
-  'schema/content-types',
   'schema/data-types',
   'schema/forms',
   'schema/media-types',
@@ -459,7 +458,11 @@ export default await crombolo(config)
 `,
     },
     { path: 'tsconfig.json', text: tsconfig() },
-    { path: 'schema/schema.toml', text: '[schema]\nversion = "1.0.0"\n' },
+    {
+      path: 'schema/schema.ts',
+      // As the printer writes it, so a template's own copy is the same file.
+      text: `import { siteSettings } from '@crombolo/crombolo/schema'\n\nexport const settings = siteSettings({\n  version: '1.0.0',\n})\n`,
+    },
     // The media types a site owns as files rather than inheriting silently.
     ...Object.entries(siteMediaTypeFiles()).map(([path, text]) => ({ path, text })),
     // Server actions (story 219), imported by views as `#actions/<file>.ts`.
@@ -511,7 +514,7 @@ CROMBOLO_POSTGRES_URL=postgres://crombolo:crombolo@localhost:5432/${packageNameF
   for (const folder of SITE_FOLDERS)
     if (!files.some((file) => file.path.startsWith(`${folder}/`)))
       files.push({ path: `${folder}/.gitkeep`, text: '' })
-  // One entry per path, the last winning, so a template's own `schema.toml` is
+  // One entry per path, the last winning, so a template's own `schema.ts` is
   // the one written rather than being skipped as a file that already exists.
   return [...new Map(files.map((file) => [file.path, file])).values()]
 }
@@ -591,17 +594,24 @@ CROMBOLO_NEXT_SECRET=${secrets.session}
 `,
     },
     {
-      path: 'schema/webhooks/next-revalidate.toml',
-      text: `[webhook]
-alias = "nextRevalidate"
-name = "Next.js front end"
-description = "Clears the Next.js app's cache for a changed page and its ancestors."
-url = "http://localhost:3000/api/crombolo/revalidate"
-events = ["Crombolo.ContentPublish", "Crombolo.ContentUnpublish", "Crombolo.ContentDelete", "Crombolo.ContentMovedToRecycleBin", "Crombolo.ContentMoved", "Crombolo.ContentSorted"]
-payload = "crombolo"
+      path: 'schema/webhooks/nextRevalidate.ts',
+      text: `import { webhook } from '@crombolo/crombolo/schema'
 
-[webhook.headers]
-X-Crombolo-Secret = "env:CROMBOLO_REVALIDATE_SECRET"
+export const nextRevalidate = webhook({
+  name: 'Next.js front end',
+  description: "Clears the Next.js app's cache for a changed page and its ancestors.",
+  url: 'http://localhost:3000/api/crombolo/revalidate',
+  events: [
+    'Crombolo.ContentPublish',
+    'Crombolo.ContentUnpublish',
+    'Crombolo.ContentDelete',
+    'Crombolo.ContentMovedToRecycleBin',
+    'Crombolo.ContentMoved',
+    'Crombolo.ContentSorted',
+  ],
+  payload: 'crombolo',
+  headers: { 'X-Crombolo-Secret': 'env:CROMBOLO_REVALIDATE_SECRET' },
+})
 `,
     },
     {

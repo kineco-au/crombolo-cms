@@ -1,5 +1,5 @@
 import { DomainRepository, NodeRepository } from '@crombolo/data'
-import { bootstrapDatabase, DOMAINS_FILE, resolvePlaceholders } from '@crombolo/server'
+import { bootstrapDatabase, DOMAINS_TS_FILE, resolvePlaceholders } from '@crombolo/server'
 import { BaseCommand } from '../../base.ts'
 import { readDeclarations } from '../../support/domains.ts'
 import { siteConfig } from '../../support/site.ts'
@@ -47,7 +47,7 @@ export default class DomainsList extends BaseCommand {
     const { read, declarations } = readDeclarations(this, config)
     const { db } = await bootstrapDatabase(config)
     try {
-      if (!read) this.say(`No ${DOMAINS_FILE}; nothing is deployed from a file here.`)
+      if (!read) this.say(`No ${DOMAINS_TS_FILE}; nothing is deployed from a file here.`)
       const file = declarations.map((declaration) => {
         const resolved = resolvePlaceholders(declaration.host)
         // What the file says, and what it comes to here, which is the whole

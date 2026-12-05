@@ -30,7 +30,7 @@ export default class Generate extends BaseCommand {
     }),
     out: Flags.string({ summary: 'the file to write', helpValue: '<file>' }),
     schema: Flags.string({
-      summary: 'the schema directory to read, if not this site’s',
+      summary: 'another site’s schema directory, read with the components folder beside it',
       helpValue: '<dir>',
     }),
   }
@@ -47,7 +47,14 @@ export default class Generate extends BaseCommand {
     if (flags.delivery && !flags.out)
       this.fail('usage', '--delivery needs --out: the file in your app to write the types to.')
     const site = await siteConfig()
-    const config = flags.schema ? { ...site, schemaDir: resolve(flags.schema) } : site
+    // Another site's types are in the components folder beside its schema (story 507).
+    const config = flags.schema
+      ? {
+          ...site,
+          schemaDir: resolve(flags.schema),
+          componentsDir: join(dirname(resolve(flags.schema)), 'components'),
+        }
+      : site
     const loaded = loadTypes(config)
     refuseProblems(
       [...loaded.problems, ...validateSchemaSet(loaded.set, { types: formTypesFor(config) })],

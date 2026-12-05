@@ -635,6 +635,11 @@ export interface StagedSections {
   next: Partial<Record<BundleSection, string>>
   /** The files the bundle brought, by where they will land. */
   written: string[]
+  /**
+   * The site's components, copied beside a staged schema that came without them, so
+   * its imports resolve when it is read (story 507). Read only: never swapped in.
+   */
+  besideSchema?: string
 }
 
 /**
@@ -692,6 +697,11 @@ export function stageSections(
     }
     staged.next[section] = next
   }
+  const components = destinationOf(config, 'components')
+  if (staged.next.schema && !staged.next.components && components && existsSync(components)) {
+    staged.besideSchema = join(dir, NEXT_DIR, 'components')
+    cpSync(components, staged.besideSchema, { recursive: true })
+  }
   return staged
 }
 
@@ -700,7 +710,7 @@ export function stagedConfig(config: CromboloConfig, staged: StagedSections): Cr
   return {
     ...config,
     schemaDir: staged.next.schema ?? config.schemaDir,
-    componentsDir: staged.next.components ?? config.componentsDir,
+    componentsDir: staged.next.components ?? staged.besideSchema ?? config.componentsDir,
     stylesheetsDir: staged.next.styles ?? config.stylesheetsDir,
     scriptsDir: staged.next.scripts ?? config.scriptsDir,
     publicDir: staged.next.public ?? config.publicDir,

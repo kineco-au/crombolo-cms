@@ -1,6 +1,7 @@
 import { type PageProps, type PublishedElement, SeoHead } from '@crombolo/crombolo'
+import type { homePage } from './homePage.type.ts'
 
-export default function HomePage(props: PageProps) {
+export default function HomePage(props: PageProps<typeof homePage>) {
   const { model } = props
   // An element picker always yields a list, as Umbraco's converter does, even
   // where the data type allows a single pick.

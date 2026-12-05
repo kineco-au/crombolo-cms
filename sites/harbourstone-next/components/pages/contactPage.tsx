@@ -1,8 +1,13 @@
 import { Form, type PageProps, type SchemaForm } from '@crombolo/crombolo'
 import { Layout } from '../shared/layout.tsx'
 import { Eyebrow, PageHeader, Prose } from '../shared/section-intro.tsx'
+import type { contactPage } from './contactPage.type.ts'
 
-export default async function ContactPage({ model, nav, submission }: PageProps) {
+export default async function ContactPage({
+  model,
+  nav,
+  submission,
+}: PageProps<typeof contactPage>) {
   // A `formPicker` property arrives as the definition itself, so there is
   // nothing to look up here. `value()` is untyped — `crombolo generate` is what
   // types a model — so the cast is what a hand-written view pays.

@@ -2,8 +2,9 @@ import type { PageProps } from '@crombolo/crombolo'
 import { FeatureCards } from '../shared/features.tsx'
 import { Layout } from '../shared/layout.tsx'
 import { elementsOf, repositoryUrl } from '../shared/site.tsx'
+import type { developerPage } from './developerPage.type.ts'
 
-export default function DeveloperPage(props: PageProps) {
+export default function DeveloperPage(props: PageProps<typeof developerPage>) {
   const { model, nav } = props
   const steps = elementsOf(model, 'steps')
   return (

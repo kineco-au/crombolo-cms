@@ -2,8 +2,9 @@ import type { PageProps, PublishedElement } from '@crombolo/crombolo'
 import { specOf, TastingNotes } from '../shared/bottling.tsx'
 import { Layout } from '../shared/layout.tsx'
 import { Eyebrow, Prose, Standfirst } from '../shared/section-intro.tsx'
+import type { expression } from './expression.type.ts'
 
-export default async function Expression({ model, nav }: PageProps) {
+export default async function Expression({ model, nav }: PageProps<typeof expression>) {
   const bottle = (await model.media('bottleImage'))[0]
   const notes = (model.value('tastingNotes') ?? []) as PublishedElement[]
   const range = nav.parent(model)

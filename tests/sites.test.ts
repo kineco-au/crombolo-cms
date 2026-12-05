@@ -233,16 +233,18 @@ describe('staging a site as a template', () => {
 describe('the single-page Harbourstone (story 347)', () => {
   const site = findSite('demo/harbourstone-spa')
   const dir = site?.dir as string
-  const page = (path: string) =>
-    Bun.TOML.parse(readFileSync(join(dir, 'content', 'pages', path), 'utf8')) as {
-      type: string
-      key: string
+  const page = (path: string) => {
+    const text = readFileSync(join(dir, 'content', 'pages', path), 'utf8')
+    return {
+      type: /export default page\((\w+),/.exec(text)?.[1],
+      key: /^ {2}key: '([^']+)'/m.exec(text)?.[1],
     }
+  }
 
   test('makes members-only the page its content calls Members, signed in on its Login page', () => {
     const script = readFileSync(join(dir, 'members.ts'), 'utf8')
-    const members = page('harbourstone/members.toml')
-    const login = page('harbourstone/login.toml')
+    const members = page('harbourstone/members.ts')
+    const login = page('harbourstone/login.ts')
     expect(login.type).toBe('loginPage')
     expect(script).toContain(`MEMBERS_PAGE = '${members.key}'`)
     expect(script).toContain(`LOGIN_PAGE = '${login.key}'`)

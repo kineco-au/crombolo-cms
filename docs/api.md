@@ -287,8 +287,8 @@ it unless `options.templates` gives one; data, media and member types, `schema.t
 `languages.ts`, user groups, webhooks, forms and workflows under `schema/`; `domains.ts`
 beside it. A definition names another by importing its file, so the whole site is written
 at once. A set `validateSchemaSet` refuses throws `SiteFilesError`, with its problems.
-`scaffoldFiles` still writes a new site in TOML until story 509, so a site made from it
-takes any bundle while bundles may still be TOML.
+`scaffoldFiles` still writes a new site in TOML until story 507, which converts the
+sites and templates it is given at the same time.
 
 **An exception to the promise above.** `writeContentType`, `writeDataType`,
 `writeMediaType`, `writeMemberType`, `writeLanguages`, `writeSchemaVersion`, `fileNameFor`

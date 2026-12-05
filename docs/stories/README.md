@@ -287,7 +287,6 @@ locked where the code is locked. The stories record decisions to settle before e
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `506` | A type imported with several templates keeps one | should | S | abandoned | superseded by 498, 508 |
-| `507` | A site converted with one command | should | L | ready | 496, 498, 499, 502, 503, 504, 505 |
-| `509` | No TOML left, and a page's stored template dropped | should | M | backlog | 496, 497, 498, 499, 500, 501, 502, 503, 504, 505, 507, 508 |
+| `509` | No TOML left, and a page's stored template dropped | should | L | ready | 496, 497, 498, 499, 500, 501, 502, 503, 504, 505, 507, 508 |
 | `510` | A type's kind changed from the back office | could | M | ready | 500 |
 | `512` | A big site's content checked by the compiler | could | M | backlog | 504, 373 |

@@ -397,6 +397,43 @@ export const subEditors = userGroup({
 - **In a workspace,** languages, forms and workflows in TypeScript are changed in the
   workspace's copy, and changes carry them (story 505).
 
+### Converting a site (story 507)
+
+`crombolo upgrade definitions` converts a 0.92 site in one step: types, data, media and
+member types, the settings, languages, user groups, webhooks, forms, workflows, domains
+and every content file. It is the one place a TOML reader is kept once 509 removes the
+rest (`packages/cli/src/support/upgrade-definitions.ts`). It runs without starting the
+site, so a site updates its packages, converts, and then starts.
+
+```bash
+crombolo upgrade definitions --dry-run   # what it would do
+crombolo upgrade definitions             # do it
+```
+
+What it does:
+
+- **Each type goes beside its template**, as `siteFiles` places it (`docs/api.md`,
+  "A site is written in TypeScript"), and its template is typed from it
+  (`PageProps<typeof homePage>`). A template that names no props is moved and left
+  untyped, and named in the report.
+- **One template per type.** A type that listed several keeps its default; the others
+  move, unchanged, to `components/shared/`, and the report names them with the pages
+  that used them, read from the site's database opened read-only. A template two types
+  drew moves to `components/shared/` and each type gets a template of its own that
+  re-exports it.
+- **Comments are kept** where they have a place: a file's opening comment above its
+  export, and a property's above its entry. A file with a comment left out is named.
+- **Content keeps its values.** A TOML date is written as its ISO 8601 text, and a key
+  a media file held at its top level, which the TOML reader passed over, becomes a value
+  (an image's `altText`).
+- **Nothing is written unless the result loads as the same schema.** The converted
+  files are loaded in a copy first; a problem, or a hash that differs from the site's,
+  refuses the whole conversion. After writing, `types check` runs over the templates,
+  and the ones that fail are named for a person to fix.
+
+A site already converted is left as it is. A type may compose a page type, as Umbraco
+and the TOML form allow.
+
 ## Layout
 
 ```

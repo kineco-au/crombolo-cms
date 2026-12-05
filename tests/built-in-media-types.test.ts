@@ -5,7 +5,15 @@
  * `crombolo init` scaffolds; Folder allows whichever of them a site has.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { MEDIA_CACHE_FIELDS_TYPE_KEY, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
@@ -19,7 +27,6 @@ import {
 import {
   exportSchemaSet,
   loadSchemaDirectory,
-  parseMediaType,
   siteMediaTypeFiles,
   typeKeyFor,
   validateSchemaSet,
@@ -168,11 +175,11 @@ describe('built-in media types', () => {
     )
 
     // The file is a top-level group, round-trips, and the site can delete the type
-    const file = join(schemaDir, 'media-types', 'umbraco-media-video.toml')
+    const file = join(schemaDir, 'media-types', 'umbracoMediaVideo.type.ts')
     const source = readFileSync(file, 'utf8')
-    expect(source).toContain('[[group]]\nname = "Video"\nalias = "video"')
-    expect(source).toContain('[[group.property]]')
-    expect(parseMediaType('video', source).problems).toEqual([])
+    expect(source).toContain('export const umbracoMediaVideo = mediaType({')
+    expect(source).toContain("name: 'Video'")
+    expect(loadSchemaDirectory(schemaDir).problems).toEqual([])
     expect((await h.del(`${V1}/media-type/${VIDEO}`)).status).toBe(200)
     expect(existsSync(file)).toBe(false)
   })
@@ -209,12 +216,14 @@ describe('built-in media types', () => {
       compositions: [],
     })
     expect(changed.status).toBe(200)
-    const imageFile = join(schemaDir, 'media-types', 'image.toml')
-    expect(existsSync(imageFile)).toBe(true)
-    const parsed = parseMediaType('image', readFileSync(imageFile, 'utf8'))
-    expect(parsed.value).toMatchObject({ alias: 'Image', name: 'Picture' })
+    const imageFile = join(schemaDir, 'media-types', 'Image.type.ts')
+    expect(readdirSync(join(schemaDir, 'media-types'))).toContain('Image.type.ts')
+    const loaded = loadSchemaDirectory(schemaDir)
+    expect(loaded.set.mediaTypes?.find((t) => t.alias === 'Image')).toMatchObject({
+      name: 'Picture',
+    })
     // Its key is the one Crombolo ships, so the file need not say it (story 161).
-    expect(parsed.value?.key).toBeUndefined()
+    expect(readFileSync(imageFile, 'utf8')).not.toContain('key:')
     expect(typeKeyFor('media', 'Image')).toBe(SYSTEM.Image)
     // …and that file is a valid override of the system type
     expect(validateSchemaSet(loadSchemaDirectory(schemaDir).set)).toEqual([])

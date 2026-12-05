@@ -311,7 +311,7 @@ describe('crombolo init', () => {
     )
     expect(out).toContain('bun start')
     expect(out).toContain('applies content/ on the first boot')
-    expect(existsSync(join(root, 'plain', 'content', 'pages', 'home.toml'))).toBe(true)
+    expect(existsSync(join(root, 'plain', 'content', 'pages', 'home.ts'))).toBe(true)
     expect(existsSync(join(root, 'plain', 'content', 'media', 'crombolo-logo.png'))).toBe(true)
   })
 
@@ -320,8 +320,8 @@ describe('crombolo init', () => {
     const content = readdirSync(join(root, 'empty', 'content'), { recursive: true }) as string[]
     expect(content.filter((path) => path.includes('.') && !path.endsWith('.gitkeep'))).toEqual([])
     expect(out).toContain('A site called "Riverside Bakery", on SQLite.')
-    expect(out).toContain('crombolo types new content-type page')
-    expect(out).toContain('crombolo content new /Home --type page')
+    expect(out).toContain('crombolo types new content-type contentPage')
+    expect(out).toContain('crombolo content new /Home --type contentPage')
     expect(out).not.toContain('created  ')
     expect(out.match(/schema\//g)).toHaveLength(1)
     expect(out).not.toContain('.toml')
@@ -329,7 +329,7 @@ describe('crombolo init', () => {
 
   test('--verbose lists the files', () => {
     const out = init('verbose', '--verbose')
-    expect(out).toContain('created  schema/schema.toml')
+    expect(out).toContain('created  schema/schema.ts')
     expect(out).toContain('A site called "My Site"')
   })
 })

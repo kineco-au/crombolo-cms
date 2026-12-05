@@ -1,8 +1,9 @@
 import type { PageProps } from '@crombolo/crombolo'
 import { ArticleCard, articlesUnder } from '../shared/articles.tsx'
 import { Layout } from '../shared/layout.tsx'
+import type { sectionPage } from './sectionPage.type.ts'
 
-export default function SectionPage({ model, nav }: PageProps) {
+export default function SectionPage({ model, nav }: PageProps<typeof sectionPage>) {
   const articles = articlesUnder(nav, nav.children(model))
   return (
     <Layout model={model} nav={nav}>

@@ -88,6 +88,8 @@ const ALLOWED = new Set([
   '@crombolo/crombolo',
   '@crombolo/crombolo/bundle',
   '@crombolo/crombolo/transfer',
+  '@crombolo/crombolo/schema',
+  '@crombolo/crombolo/content',
   '@crombolo/crombolo/host',
   '@crombolo/crombolo/branding',
   '@crombolo/crombolo/navigation',

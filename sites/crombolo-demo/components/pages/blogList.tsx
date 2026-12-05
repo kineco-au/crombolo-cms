@@ -3,6 +3,7 @@ import { formatDate } from '../shared/dates.ts'
 import { Layout } from '../shared/layout.tsx'
 import { PageHeader } from '../shared/page-header.tsx'
 import { Pager } from '../shared/pager.tsx'
+import type { blogList } from './blogList.type.ts'
 
 const tagsOf = (post: PublishedContent) => (post.value('tags') ?? []) as string[]
 
@@ -10,7 +11,7 @@ const newestFirst = (a: PublishedContent, b: PublishedContent) =>
   String(b.value('publishDate')).localeCompare(String(a.value('publishDate')))
 
 /** The posts below this page, newest first, narrowed by `?tag=` and paged by `?page=`. */
-export default async function BlogList(props: PageProps) {
+export default async function BlogList(props: PageProps<typeof blogList>) {
   const { model, nav, searchParams, dictionary, culture } = props
   const query = await searchParams
   const tag = typeof query.tag === 'string' ? query.tag : undefined

@@ -1,8 +1,9 @@
 import type { PageProps } from '@crombolo/crombolo'
 import { DocsLayout } from '../shared/docs.tsx'
+import type { docsSection } from './docsSection.type.ts'
 
 /** The front page of the docs: its introduction, then every top-level page and what is under it. */
-export default function DocsSection(props: PageProps) {
+export default function DocsSection(props: PageProps<typeof docsSection>) {
   const { model, nav } = props
   const pages = (parent: typeof model) =>
     nav

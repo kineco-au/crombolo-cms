@@ -448,7 +448,8 @@ class Shaper extends TableShaper {
       this.problem(node, shown, `${from} exports \`${other.alias}\`, not \`${node.name}\``)
       return undefined
     }
-    if (other.kind !== takes) {
+    // A page type may be composed, as Umbraco and the TOML form allow (story 507).
+    if (other.kind !== takes && !(takes === 'composition' && other.kind === 'page')) {
       this.problem(
         node,
         shown,

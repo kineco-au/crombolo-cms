@@ -27,9 +27,9 @@ To host the app, `cd web && bun run build` writes it to `web/out`, for any stati
 ## Folders
 
 ```text
-├── components/         the views that draw the site
-│   ├── blocks/         one for each type of block
-│   └── pages/          one for each type of page
+├── components/         the types of page and block, and their views
+│   ├── blocks/         each type of block, beside its view
+│   └── pages/          each type of page, beside its view
 ├── content/            the starting content, as files
 │   ├── library/        shared content
 │   ├── media/          pictures, each with a file describing it
@@ -37,13 +37,12 @@ To host the app, `cd web && bun run build` writes it to `web/out`, for any stati
 ├── css/                stylesheets
 ├── public/             files served as they are
 ├── schema/             what the site can hold
-│   ├── content-types/  types of page, block and Library item
 │   ├── data-types/     the editors fields use
 │   ├── forms/          forms and their fields
 │   ├── media-types/    types of media
 │   ├── member-types/   types of member
 │   ├── workflows/      approvals
-│   └── schema.toml     the version of these definitions
+│   └── schema.ts       the version of these definitions
 ├── scripts/            scripts for the browser
 ├── web/                the front end
 │   ├── app/            its pages and routes

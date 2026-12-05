@@ -1,10 +1,11 @@
 import type { PageProps } from '@crombolo/crombolo'
 import { displayDate } from '../shared/articles.tsx'
 import { Layout } from '../shared/layout.tsx'
+import type { article as articleType } from './article.type.ts'
 
 const label = 'mb-2 text-xs font-semibold tracking-widest text-muted uppercase'
 
-export default async function Article({ model, nav }: PageProps) {
+export default async function Article({ model, nav }: PageProps<typeof articleType>) {
   const image = (await model.media('heroImage'))[0]
   const section = nav.parent(model)
   const topics = (model.value('topics') ?? []) as string[]

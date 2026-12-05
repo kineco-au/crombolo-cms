@@ -2,10 +2,11 @@ import type { PageProps, PublishedContent, PublishedElement } from '@crombolo/cr
 import Compare, { type Bottling } from '../shared/compare.tsx'
 import { Layout } from '../shared/layout.tsx'
 import { Eyebrow, PageHeader } from '../shared/section-intro.tsx'
+import type { comparisonPage } from './comparisonPage.type.ts'
 
 /** Every bottling under the whisky list, as the comparison needs it. */
 async function range(
-  nav: PageProps['nav'],
+  nav: PageProps<typeof comparisonPage>['nav'],
 ): Promise<Array<{ page: PublishedContent; data: Bottling }>> {
   const pages = nav
     .root()
@@ -42,7 +43,7 @@ async function range(
  * it mounts, the range shows as a plain list of links, so the page works and is
  * read without JavaScript.
  */
-export default async function ComparisonPage({ model, nav }: PageProps) {
+export default async function ComparisonPage({ model, nav }: PageProps<typeof comparisonPage>) {
   const bottlings = await range(nav)
   return (
     <Layout model={model} nav={nav}>

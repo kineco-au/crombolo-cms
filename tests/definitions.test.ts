@@ -290,9 +290,14 @@ describe('a definition is held to its folder, its name and its kind (496)', () =
         'components/pages/home.type.ts': `${IMPORTS}${imports}export const home = pageType({\n  name: 'Home',\n  ${line}\n})\n`,
       })
     const other = "import { other } from './other.type.ts'\n"
-    expect(using('compositions: [other],', other)).toEqual([
-      'components/pages/home.type.ts:5 compositions[0]: `other` is a page type, and this takes compositions',
-    ])
+    // A page type may be composed, as in Umbraco (story 507); a data type may not.
+    expect(using('compositions: [other],', other)).toEqual([])
+    expect(
+      using(
+        'compositions: [textstring],',
+        "import { textstring } from '@crombolo/crombolo/schema'\n",
+      ),
+    ).toHaveLength(1)
     expect(using("properties: { title: { type: 'textstring', name: 'Title' } },")).toEqual([
       'components/pages/home.type.ts:4 properties.title.type: expected a data type by name, imported at the top of the file',
     ])

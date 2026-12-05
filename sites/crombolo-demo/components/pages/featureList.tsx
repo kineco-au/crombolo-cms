@@ -2,9 +2,10 @@ import type { PageProps } from '@crombolo/crombolo'
 import { CATEGORIES, categoryKey } from '../shared/categories.ts'
 import { Layout } from '../shared/layout.tsx'
 import { PageHeader } from '../shared/page-header.tsx'
+import type { featureList } from './featureList.type.ts'
 
 /** The features below this page, narrowed by `?category=` to one of `CATEGORIES`. */
-export default async function FeatureList(props: PageProps) {
+export default async function FeatureList(props: PageProps<typeof featureList>) {
   const { model, nav, searchParams, dictionary } = props
   const { category } = await searchParams
   const chosen = CATEGORIES.find((known) => known === category)

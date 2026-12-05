@@ -43,7 +43,7 @@ const TEMPLATE_FILES = [
   'css',
   'schema',
   'content',
-  'domains.toml',
+  'domains.ts',
   'README.md',
 ]
 

@@ -1,8 +1,9 @@
 import type { PageProps, PublishedElement } from '@crombolo/crombolo'
 import { formatDate } from '../shared/dates.ts'
 import { Layout } from '../shared/layout.tsx'
+import type { blogPost } from './blogPost.type.ts'
 
-export default async function BlogPost(props: PageProps) {
+export default async function BlogPost(props: PageProps<typeof blogPost>) {
   const { model, nav, dictionary, culture } = props
   const image = (await model.media('image'))[0]
   const author = ((model.value('author') ?? []) as PublishedElement[])[0]

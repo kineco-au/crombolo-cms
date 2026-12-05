@@ -1,6 +1,7 @@
 import { type PageProps, search } from '@crombolo/crombolo'
 import { Layout } from '../shared/layout.tsx'
 import { Eyebrow, Standfirst } from '../shared/section-intro.tsx'
+import type { searchPage } from './searchPage.type.ts'
 
 const PER_PAGE = 10
 
@@ -9,7 +10,7 @@ const PER_PAGE = 10
  * eyebrow and title by the aliases every page type here shares, so a whisky
  * shows as "Single malt — The Harbour 12" rather than by its node name.
  */
-export default async function SearchPage({ model, nav, request }: PageProps) {
+export default async function SearchPage({ model, nav, request }: PageProps<typeof searchPage>) {
   const url = new URL(request.url)
   const query = url.searchParams.get('q')?.trim() ?? ''
   const page = Math.max(1, Number.parseInt(url.searchParams.get('page') ?? '1', 10) || 1)

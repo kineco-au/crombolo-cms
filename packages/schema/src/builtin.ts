@@ -11,7 +11,6 @@ import {
   SYSTEM_MEDIA_TYPES,
 } from '@crombolo/data'
 import type { SchemaContentType, SchemaDataType, SchemaProperty } from './model.ts'
-import { fileNameFor, writeMediaType } from './write.ts'
 
 /** Every seeded data type, in the file vocabulary; the seed is the one definition. */
 export const BUILTIN_DATA_TYPES: readonly SchemaDataType[] = ALL_SEEDED_DATA_TYPES.map(
@@ -203,17 +202,3 @@ export function storageTypeFor(
 export const BUILTIN_DATA_TYPE_ALIASES: ReadonlySet<string> = new Set(
   BUILTIN_DATA_TYPES.map((d) => d.alias),
 )
-
-/**
- * The media types a new site owns as files: Umbraco's Video, Audio, Article
- * and Vector Graphics, keyed as Umbraco keys them. `crombolo init` writes these
- * to `schema/media-types/`; relative path → canonical TOML.
- */
-export function siteMediaTypeFiles(): Record<string, string> {
-  const files: Record<string, string> = {}
-  for (const def of BUILT_IN_MEDIA_TYPES.filter((t) => !t.system))
-    files[`schema/media-types/${fileNameFor(def.alias)}`] = writeMediaType(
-      builtInMediaTypeSchema(def),
-    )
-  return files
-}

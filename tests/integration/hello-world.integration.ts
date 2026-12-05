@@ -82,7 +82,7 @@ describe('an empty directory to "Hello, world", through the command line alone',
   test('1. scaffolds a site with nothing in it', async () => {
     const run = await cli('init', '--name', 'Hello World', '--empty')
     expect(run.code, said(run)).toBe(0)
-    expect(existsSync(join(dir, 'schema', 'schema.toml'))).toBe(true)
+    expect(existsSync(join(dir, 'schema', 'schema.ts'))).toBe(true)
   })
 
   test('2. a page type that may sit at the top of the tree, with its view', async () => {

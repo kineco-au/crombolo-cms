@@ -1,8 +1,9 @@
 import { Form, type PageProps, type SchemaForm } from '@crombolo/crombolo'
 import ContactForm from '../shared/contact-form.tsx'
 import { Layout } from '../shared/layout.tsx'
+import type { contactPage } from './contactPage.type.ts'
 
-export default function ContactPage({ model, nav, submission }: PageProps) {
+export default function ContactPage({ model, nav, submission }: PageProps<typeof contactPage>) {
   // A form picker hands the view the form itself. The island draws it from the
   // Delivery API by alias; the server's own <Form> is its fallback, so the page
   // works before the island mounts and wherever scripts do not run.

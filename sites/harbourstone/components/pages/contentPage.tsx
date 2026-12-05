@@ -2,8 +2,9 @@ import type { PageProps } from '@crombolo/crombolo'
 import { HighlightRows, highlightsOf } from '../shared/highlights.tsx'
 import { Layout } from '../shared/layout.tsx'
 import { PageHeader, SectionIntro } from '../shared/section-intro.tsx'
+import type { contentPage } from './contentPage.type.ts'
 
-export default async function ContentPage({ model, nav }: PageProps) {
+export default async function ContentPage({ model, nav }: PageProps<typeof contentPage>) {
   const image = (await model.media('heroImage'))[0]
   const highlights = highlightsOf(model.value('highlights'))
   const highlightsImage = (await model.media('highlightsImage'))[0]

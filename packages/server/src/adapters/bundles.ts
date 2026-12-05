@@ -308,6 +308,7 @@ export function createPackagePort(db: Db, options: PackagePortOptions): PackageP
           components: options.components,
           stylesheets: options.stylesheets,
           scripts: options.scripts,
+          schemaDir: options.schemaDir,
         },
         {
           contentTypes: [...from.contentTypes, ...broughtTypes],

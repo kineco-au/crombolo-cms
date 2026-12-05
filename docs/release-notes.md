@@ -103,6 +103,26 @@ point at `docs/stories/`.
     `writeLanguages`, `writeSchemaVersion`, `fileNameFor`, `writeDomainsFile`) are
     deprecated and go in the next release, with the TOML reader (509).
 
+- **A site converts to TypeScript with one command (507).** `crombolo upgrade
+  definitions` writes a 0.92 site's types beside their templates, typed, and its set-up,
+  forms, workflows, domains and content in TypeScript, keeping their comments; it checks
+  the result loads as the same schema before writing anything, and `--dry-run` only
+  reports. A type with several templates keeps its default and the rest move to
+  `components/shared/`, the pages that used them named. `crombolo init` writes a new site
+  in TypeScript, and every site and template in this repository is converted. A type may
+  compose a page type, and a form picker's value is typed as the form. In development a
+  changed TypeScript definition, under `schema/` or beside its template, is synced as a
+  TOML file was. A bundle built from a site carries its TypeScript schema files, and a
+  picked type travels as its own file. A type called `page`, `element`, `media`, `folder`,
+  `dictionary` or `html` is refused by the conversion, named, to be renamed first: a
+  content file could not import it. `domains clear` leaves a `domains.ts` that reads back.
+  See `docs/schema-as-code.md`, "Converting a site".
+
+  **Upgrade notes (507):**
+  - A site from 0.92 updates its packages, then, before it starts, runs
+    `crombolo upgrade definitions` in its folder, checks what it reports, and commits the
+    result.
+
 - **Workspaces, changes and bundles carry definitions in TypeScript (505).** A type,
   languages, a form or a workflow in TypeScript is changed in a workspace's own copy,
   moved there between folders, and merged into Shared: a type as a type, written in

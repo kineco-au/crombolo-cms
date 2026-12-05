@@ -36,6 +36,7 @@ import {
 import {
   type ChangeClass,
   type CheckReport,
+  DEFINITION_EXTENSION,
   hashSchemaSet,
   type LoadedSchema,
   loadSchemaDirectory,
@@ -245,6 +246,10 @@ export interface SchemaWatcher {
 }
 
 /** Re-syncs on every change under `schema/`; development only. */
+/** A file of `schema/` the definitions are read from: not generated types. */
+const isSchemaSource = (file: string): boolean =>
+  file.endsWith('.toml') || (file.endsWith('.ts') && !file.endsWith('.d.ts'))
+
 export function watchSchema(
   db: Db,
   config: CromboloConfig,
@@ -275,17 +280,28 @@ export function watchSchema(
       }
     }
   }
-  const watcher = watch(config.schemaDir, { recursive: true }, (_event, file) => {
-    if (file && !String(file).endsWith('.toml')) return
+  const later = () => {
     clearTimeout(timer)
     timer = setTimeout(() => void run(), 150)
-  })
-  watcher.unref()
+  }
+  // A definition or set-up file in schema/, and a type beside its template (story 507).
+  const watchers = [
+    watch(config.schemaDir, { recursive: true }, (_event, file) => {
+      if (!file || isSchemaSource(String(file))) later()
+    }),
+  ]
+  if (existsSync(config.componentsDir))
+    watchers.push(
+      watch(config.componentsDir, { recursive: true }, (_event, file) => {
+        if (!file || String(file).endsWith(DEFINITION_EXTENSION)) later()
+      }),
+    )
+  for (const watcher of watchers) watcher.unref()
   return {
     close() {
       closed = true
       clearTimeout(timer)
-      watcher.close()
+      for (const watcher of watchers) watcher.close()
     },
   }
 }

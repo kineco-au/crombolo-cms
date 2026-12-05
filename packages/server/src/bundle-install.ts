@@ -1005,7 +1005,7 @@ async function installBundleContentAs(
               throw new InstallRefused([
                 replace && !carriesSchema
                   ? NO_SCHEMA
-                  : `the schema this bundle carries was not applied: ${report.reason ?? report.action}`,
+                  : `the schema this bundle carries was not applied: ${report.reason ?? report.action}${report.problems.length > 0 ? ` (${report.problems.map((p) => `${p.file}: ${p.message}`).join('; ')})` : ''}`,
               ])
             schemaAction = report.action
           }

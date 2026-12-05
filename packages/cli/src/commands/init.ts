@@ -126,8 +126,8 @@ export default class Init extends BaseCommand {
         [
           '\nNext:',
           '  bun install',
-          '  crombolo types new content-type page --name Page --at-root   # a type of page, and its view',
-          '  crombolo content new /Home --type page --set title=Home --publish',
+          '  crombolo types new content-type contentPage --name Page --at-root   # a type of page, and its view',
+          '  crombolo content new /Home --type contentPage --set title=Home --publish',
           '  bun start',
           '\n`crombolo types --help` and `crombolo content --help` list what else there is.',
         ].join('\n'),

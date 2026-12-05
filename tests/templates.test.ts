@@ -27,7 +27,7 @@ import {
   type BundleBuildResult,
   buildBundleFromDirectory,
   listComponents,
-  parseWebhookFile,
+  parseWebhookDefinition,
   readSeed,
   VERSION,
 } from '@crombolo/server'
@@ -226,7 +226,7 @@ describe('a Next.js front end (story 208)', () => {
       'web/app/api/crombolo/revalidate/route.ts',
       'web/app/media/[...path]/route.ts',
       'dev.ts',
-      'schema/webhooks/next-revalidate.toml',
+      'schema/webhooks/nextRevalidate.ts',
     ])
       expect(paths).toContain(path)
     expect(paths.filter((p) => p.startsWith('content/') && !p.endsWith('/.gitkeep'))).toEqual([])
@@ -262,9 +262,10 @@ describe('a Next.js front end (story 208)', () => {
       value(env, 'CROMBOLO_REVALIDATE_SECRET'),
     )
 
-    const parsed = parseWebhookFile(
-      'next-revalidate.toml',
-      at(files, 'schema/webhooks/next-revalidate.toml')?.text ?? '',
+    const parsed = parseWebhookDefinition(
+      '/site/schema/webhooks/nextRevalidate.ts',
+      'schema/webhooks/nextRevalidate.ts',
+      at(files, 'schema/webhooks/nextRevalidate.ts')?.text ?? '',
     )
     expect(parsed.problems).toEqual([])
     expect(parsed.webhook).toMatchObject({
@@ -317,7 +318,7 @@ describe('a single-page app (story 347)', () => {
     // The Next.js skeleton, its webhook and its secrets are the server-rendered app's.
     const paths = files.map((f) => f.path)
     expect(paths).not.toContain('web/lib/crombolo.ts')
-    expect(paths).not.toContain('schema/webhooks/next-revalidate.toml')
+    expect(paths).not.toContain('schema/webhooks/nextRevalidate.ts')
     expect(at(files, '.env')?.text).not.toContain('CROMBOLO_DELIVERY_API_KEY')
     expect(at(files, 'web/.env.local')).toBeUndefined()
     expect(paths).toContain('web/components/app.tsx')
@@ -418,7 +419,7 @@ describe('what init writes', () => {
     expect(paths).toContain('crombolo.config.ts')
     expect(paths).toContain('server.ts')
     expect(paths).toContain('tsconfig.json')
-    expect(paths).toContain('schema/schema.toml')
+    expect(paths).toContain('schema/schema.ts')
     expect(paths).toContain('.gitignore')
     // A secret key from the start, which seals the key that signs its bundles (story 316).
     expect(scaffoldFiles().find((f) => f.path === '.env')?.text).toMatch(
@@ -483,10 +484,10 @@ describe('what init writes', () => {
     const paths = files.map((f) => f.path)
 
     expect(paths).toContain('components/pages/homePage.tsx')
-    expect(paths).toContain('schema/content-types/home-page.toml')
+    expect(paths).toContain('components/pages/homePage.type.ts')
     expect(paths).toContain('css/tailwind.css')
     // The content arrives as the seed, files the new site edits (story 164).
-    expect(paths).toContain('content/pages/harbourstone.toml')
+    expect(paths).toContain('content/pages/harbourstone.ts')
     expect(paths.some((p) => p.startsWith('content/library/'))).toBe(true)
     // The images are seed media, not a bundle and not the site's own media/.
     expect(paths.some((p) => p.startsWith('content/media/') && p.endsWith('.jpg'))).toBe(true)
@@ -504,7 +505,7 @@ describe('what init writes', () => {
 
   test('lets a template win over the file it would otherwise scaffold', () => {
     const files = scaffoldFiles({ template: byId('basic') })
-    const schemaFiles = files.filter((f) => f.path === 'schema/schema.toml')
+    const schemaFiles = files.filter((f) => f.path === 'schema/schema.ts')
     // One entry, and it is the template's — `init` skips a file that is already
     // on disk, so planning both would have let the scaffolded one win.
     expect(schemaFiles).toHaveLength(1)

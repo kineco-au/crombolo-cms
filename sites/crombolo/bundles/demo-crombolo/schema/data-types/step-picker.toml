@@ -1,6 +1,0 @@
-[data-type]
-alias = "stepPicker"
-name = "Step Picker"
-editor = "Umbraco.ElementPicker"
-editor-ui = "Umb.PropertyEditorUi.ElementPicker"
-config = { allowedContentTypes = ["step"] }

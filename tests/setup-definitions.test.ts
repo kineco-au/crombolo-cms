@@ -412,6 +412,17 @@ default-culture = "en-US"
     )
   })
 
+  test('with none left, as `domains clear` writes them, are no domains and no problem', () => {
+    const dir = dirname(
+      site({
+        'schema/languages.ts': LANGUAGES,
+        'domains.ts':
+          "import { siteDomains } from '@crombolo/crombolo/schema'\n\nexport const domains = siteDomains([])\n",
+      }),
+    )
+    expect(readDomainsFile(dir)).toMatchObject({ declarations: [], problems: [] })
+  })
+
   test('refuse a culture the site has not got, and say both files are there', () => {
     const dir = dirname(
       site({

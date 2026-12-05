@@ -207,7 +207,7 @@ crombolo generate [--delivery] [--out <out>] [--schema <schema>]
 | --- | --- | --- |
 | `--delivery` | boolean | Types for the Delivery API's JSON, for an app; needs --out. |
 | `--out` | string | The file to write. |
-| `--schema` | string | The schema directory to read, if not this site’s. |
+| `--schema` | string | Another site’s schema directory, read with the components folder beside it. |
 
 **Output** (single, with `-o json`):
 
@@ -7664,6 +7664,28 @@ crombolo upgrade check [--fix] [--set <set>] [--backup-taken]
 **Fails with:** `usage`, `internal`.
 
 **Outcomes:** `blocked`.
+
+### `crombolo upgrade definitions`
+
+Convert this site's definitions, content and templates to TypeScript. Safe to run again: a second run changes nothing more.
+
+```
+crombolo upgrade definitions [--dry-run]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--dry-run` | boolean | Say what would change, and write nothing. |
+
+**Output** (single, with `-o json`):
+
+- `written` (boolean)
+- `report` (object)
+- `types` (array of string)
+
+**Fails with:** `usage`, `internal`, `refused`.
+
+**Outcomes:** `problems_found`.
 
 ### `crombolo upgrade ledger`
 

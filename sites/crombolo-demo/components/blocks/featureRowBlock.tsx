@@ -1,7 +1,8 @@
 import type { BlockProps, Link } from '@crombolo/crombolo'
+import type { featureRowBlock } from './featureRowBlock.type.ts'
 
 /** Words and an image, which swap sides from one row to the next where there is room for both. */
-export default async function FeatureRowBlock({ content }: BlockProps) {
+export default async function FeatureRowBlock({ content }: BlockProps<typeof featureRowBlock>) {
   const image = (await content.media('image'))[0]
   const link = ((await content.value('link')) as Link[] | undefined)?.[0]
   return (

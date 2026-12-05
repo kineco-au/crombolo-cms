@@ -1,6 +1,6 @@
 /**
  * Story 290: the Crombolo demo, booted from `sites/crombolo-demo` with its seed
- * and its `domains.toml`. A home page of blocks, features filtered by category,
+ * and its `domains.ts`. A home page of blocks, features filtered by category,
  * people from the Library, a paged and tagged blog, search, a contact form, and
  * all of it again in Spanish at `/es`.
  */
@@ -37,7 +37,7 @@ let root: string
 
 beforeAll(async () => {
   root = mkdtempSync(join(process.cwd(), 'output', 'crombolo-demo-'))
-  for (const part of ['schema', 'components', 'css', 'content', 'package.json', 'domains.toml'])
+  for (const part of ['schema', 'components', 'css', 'content', 'package.json', 'domains.ts'])
     cpSync(join(SITE, part), join(root, part), { recursive: true })
   h = await signedInServer({
     config: {
@@ -530,7 +530,7 @@ describe('its one contact form', () => {
     try {
       for (const part of ['schema', 'components', 'css', 'content', 'package.json', 'site.json'])
         cpSync(join(SITE, part), join(copy, part), { recursive: true })
-      const file = join(copy, 'schema', 'forms', 'contact.toml')
+      const file = join(copy, 'schema', 'forms', 'contact.ts')
       writeFileSync(file, readFileSync(file, 'utf8').replace('{#contact.send}', '{#contact.sned}'))
       const built = await buildBundleFromDirectory(copy, { media: false })
       expect(built.problems.join('\n')).toContain('{#contact.sned}')
@@ -574,7 +574,7 @@ describe('the Crombolo demo, as a template', () => {
     readdirSync(dir).flatMap((name) => {
       const path = join(dir, name)
       if (statSync(path).isDirectory()) return name === 'node_modules' ? [] : textFiles(path)
-      return /\.(toml|tsx?|css|md|json)$/.test(name) ? [path] : []
+      return /\.(tsx?|css|md|json)$/.test(name) ? [path] : []
     })
 
   test('names nothing of Umbraco’s events or community', () => {

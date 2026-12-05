@@ -1,7 +1,8 @@
 import type { BlockProps, Link } from '@crombolo/crombolo'
+import type { heroBlock } from './heroBlock.type.ts'
 
 /** A photograph sits faded behind the words; artwork shows as it is, beside them where there is room and below where there is not. */
-export default async function HeroBlock({ content }: BlockProps) {
+export default async function HeroBlock({ content }: BlockProps<typeof heroBlock>) {
   const image = (await content.media('image'))[0]
   const primary = ((await content.value('primaryLink')) as Link[] | undefined)?.[0]
   const secondary = ((await content.value('secondaryLink')) as Link[] | undefined)?.[0]

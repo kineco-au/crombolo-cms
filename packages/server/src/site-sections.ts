@@ -4,6 +4,7 @@
  * backoffice's Packages builder (picked items) and `crombolo site export`
  * (everything) compose a bundle the same way. `docs/bundles.md`.
  */
+import { existsSync, readFileSync } from 'node:fs'
 import { readdir, readFile } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 import type { FileSystemPort } from '@crombolo/api-management/domain'
@@ -19,6 +20,7 @@ import { templatesIn } from '@crombolo/render'
 import {
   exportSchemaSet,
   fileNameFor,
+  loadSchemaDirectory,
   type SchemaSet,
   writeContentType,
   writeDataType,
@@ -38,7 +40,7 @@ export interface SiteSectionSources {
   components?: FileSystemPort
   stylesheets?: FileSystemPort
   scripts?: FileSystemPort
-  /** The schema directory, read whole for `'all'`: the files are the schema. */
+  /** The schema directory: read whole for `'all'`, and a picked definition's own file from it. */
   schemaDir?: string
 }
 
@@ -64,7 +66,11 @@ const picks = (selected: readonly string[]) => {
 }
 
 /** The selected slice of the site's schema, as the files `schema/` would hold. */
-function schemaEntries(set: SchemaSet, from: SectionPicks): BundleFile[] {
+function schemaEntries(
+  set: SchemaSet,
+  from: SectionPicks,
+  own: (key: string) => BundleFile | undefined = () => undefined,
+): BundleFile[] {
   const entries: BundleFile[] = []
   const put = (path: string, text: string) =>
     entries.push({ path: `${BUNDLE_SECTIONS.schema}/${path}`, text })
@@ -86,18 +92,64 @@ function schemaEntries(set: SchemaSet, from: SectionPicks): BundleFile[] {
   )
     return entries
 
-  put('schema.toml', writeSchemaVersion(set.version, undefined, set.environments))
+  // A definition in TypeScript travels as its own file (story 507), imports and all.
+  const ownOr = (key: string, write: () => void) => {
+    const file = own(key)
+    if (file) entries.push(file)
+    else write()
+  }
+  ownOr('site:settings', () =>
+    put('schema.toml', writeSchemaVersion(set.version, undefined, set.environments)),
+  )
   for (const type of contentTypes)
-    put(join('content-types', fileNameFor(type.alias)), writeContentType(type))
+    ownOr(type.alias, () =>
+      put(join('content-types', fileNameFor(type.alias)), writeContentType(type)),
+    )
   for (const type of mediaTypes)
-    put(join('media-types', fileNameFor(type.alias)), writeMediaType(type))
+    ownOr(`media-type:${type.alias}`, () =>
+      put(join('media-types', fileNameFor(type.alias)), writeMediaType(type)),
+    )
   for (const type of dataTypes)
-    put(join('data-types', fileNameFor(type.alias)), writeDataType(type))
-  if (languages.length > 0) put('languages.toml', writeLanguages(languages))
+    ownOr(`data-type:${type.alias}`, () =>
+      put(join('data-types', fileNameFor(type.alias)), writeDataType(type)),
+    )
+  if (languages.length > 0)
+    ownOr('site:languages', () => put('languages.toml', writeLanguages(languages)))
   return entries
 }
 
-/** Every `.toml` under the schema directory, as it stands: the whole site's schema. */
+/** A file of the schema directory's own: a definition or set-up file, not generated types. */
+const isSchemaFile = (name: string): boolean => {
+  const lower = name.toLowerCase()
+  return lower.endsWith('.toml') || (lower.endsWith('.ts') && !lower.endsWith('.d.ts'))
+}
+
+/**
+ * The site's own TypeScript file for a definition, by its loader key, at its path in
+ * the bundle; settings and languages as `site:settings` and `site:languages`.
+ */
+function ownFiles(sources: SiteSectionSources): (key: string) => BundleFile | undefined {
+  const { schemaDir, componentsDir } = sources
+  if (!schemaDir) return () => undefined
+  const files = new Map(loadSchemaDirectory(schemaDir, { componentsDir }).files)
+  for (const [key, name] of [
+    ['site:settings', 'schema.ts'],
+    ['site:languages', 'languages.ts'],
+  ] as const)
+    if (existsSync(join(schemaDir, name))) files.set(key, join(schemaDir, name))
+  return (key) => {
+    const file = files.get(key)
+    if (!file?.endsWith('.ts')) return undefined
+    const at = file.startsWith(schemaDir)
+      ? `${BUNDLE_SECTIONS.schema}/${relative(schemaDir, file)}`
+      : componentsDir && file.startsWith(componentsDir)
+        ? `${BUNDLE_SECTIONS.components}/${relative(componentsDir, file)}`
+        : undefined
+    return at ? { path: at.split(sep).join('/'), text: readFileSync(file, 'utf8') } : undefined
+  }
+}
+
+/** Every file under the schema directory, as it stands: the whole site's schema. */
 async function wholeSchema(dir: string | undefined): Promise<BundleFile[]> {
   if (!dir) return []
   const files: BundleFile[] = []
@@ -111,7 +163,7 @@ async function wholeSchema(dir: string | undefined): Promise<BundleFile[]> {
     for (const entry of entries) {
       const path = join(at, entry.name)
       if (entry.isDirectory()) await walk(path)
-      else if (entry.name.toLowerCase().endsWith('.toml'))
+      else if (isSchemaFile(entry.name))
         files.push({
           path: `${BUNDLE_SECTIONS.schema}/${relative(dir, path).split(sep).join('/')}`,
           text: await readFile(path, 'utf8'),
@@ -230,7 +282,7 @@ export async function siteSections(
   const state = await currentSchemaState(sources.db).catch(() => undefined)
   const schema = await exportSchemaSet(sources.db, state?.version ?? '0')
   return [
-    ...schemaEntries(schema, selection),
+    ...schemaEntries(schema, selection, ownFiles(sources)),
     ...(await componentSection(sources, selection.components)),
     ...(await fileEntries(sources.stylesheets, selection.stylesheets, 'styles')),
     ...(await fileEntries(sources.scripts, selection.scripts, 'scripts')),
