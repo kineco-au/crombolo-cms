@@ -1,6 +1,6 @@
 # 521 — A site converted to the new layout
 
-**Epic:** U — The Components tab · **Priority:** must · **Size:** M
+**Epic:** U — The Components tab · **Priority:** must · **Size:** L
 **Depends on:** 520, 527
 
 ## Story
@@ -17,33 +17,49 @@ cut-over, so nothing reads the old layout once they ship. 0.93 converted definit
 way (story `507`): a command, and a refusal at start that names what is still in the old
 format.
 
+## Decided when planning (2026-12-06)
+
+- **`crombolo upgrade definitions` does it,** extended from `507`: it takes any older site,
+  TOML (0.92) or TypeScript in the 0.93 layout, to this layout. One command for the start
+  refusal and the upgrade notes to name.
+- **Open workspaces are converted with the site.** Each workspace's copied files are given
+  their new keys, their imports rewritten, and their merge bases rewritten the same way, so
+  a merge after the conversion finds only the workspace's own changes.
+- **A bundle, change or extension made before 0.94 is refused,** naming the old paths,
+  until it is made again with 0.94. Nothing converts one as it installs: published
+  extensions need a new version.
+
 ## What to build
 
-- **A command** that moves each content type and its template into
-  `components/content-types/`, and each data, media and member type, form and workflow
-  into `components/`, keeping their sub-folders and naming each as `527` does
-  (`.type.ts`, `.form.ts`). It rewrites the imports that name them as a move in the back office
-  does (`file-moves.ts`). It says what it would do before doing it, and does nothing to a
-  site already converted.
+- **The command** moves each content type and its template from `components/pages/`,
+  `blocks/` and `compositions/` into `components/content-types/`, and each data, media and
+  member type, form and workflow from `schema/` into `components/`, keeping their
+  sub-folders and naming each as `527` does (`.type.ts`, `.form.ts`). A data, media or
+  member type's `folder:` line becomes the folder its file is put in. It rewrites the
+  imports that name them as a move in the back office does (`file-moves.ts`): content files,
+  templates, shared code and definitions. It says what it would do before doing it
+  (`--dry-run`), and does nothing to a site already converted.
+- **Workspaces:** the same moves and rewrites applied to every open workspace's
+  `workspace_file` rows and their texts, base and current, in one transaction with the
+  rest, or not at all.
 - **Two folders of the same name** under different kinds become one.
-- **Two files that would land on the same path** stop the conversion, naming both.
-- **A site still in the old layout is refused when it starts,** naming the folders and
-  the command.
+- **Two files that would land on the same path** stop the conversion, naming both, and
+  nothing is moved.
+- **A site still in the old layout is refused when it starts,** naming the folders and the
+  command, as `OLD_FORMAT_MESSAGE` does for TOML.
 - **A bundle, a change or an extension in the old layout is refused,** naming the files,
-  until it is made again.
-- **The upgrade notes** say to convert before starting.
-
-## To decide when planning
-
-- What happens to a workspace open when the site is converted: converted with it, or
-  merged or closed first.
+  in the reader (`transfer/load.ts`) and at `extension check`.
+- **The upgrade notes** say to convert before starting, and that extensions need a
+  version made with 0.94.
 
 ## Acceptance criteria
 
-- [ ] A site with types of all three kinds, in folders, converts, starts, and passes
-      `types check`.
-- [ ] Imports between templates, definitions and shared code are right afterwards.
+- [ ] A site with types of all three kinds, data, media and member types, forms and
+      workflows, in folders, converts, starts, and passes `types check`.
+- [ ] Imports between templates, definitions, content files and shared code are right
+      afterwards.
 - [ ] Running it twice changes nothing the second time.
 - [ ] A clash of paths is refused with both files named, and nothing is moved.
+- [ ] A workspace open across the conversion merges afterwards with only its own changes.
 - [ ] A site not converted is refused at start with the command to run.
 - [ ] A bundle and an extension in the old layout are refused, naming the files.
