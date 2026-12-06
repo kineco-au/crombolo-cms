@@ -131,7 +131,7 @@ describe('the places under Site (story 385)', () => {
       'Media',
       'Library',
       'Translation',
-      'Structure',
+      'Components',
       'Code',
       'Forms',
     ])

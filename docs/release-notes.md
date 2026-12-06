@@ -43,6 +43,12 @@ point at `docs/stories/`.
 
 ### New
 
+- **Structure is now Components, with content types in one list (522).** Page types,
+  block types and compositions are one row, Content types, closed until opened, listed
+  together by name with each kind's icon, folders last. A folder holds any kind. Choosing
+  Content types or a folder lists its types with their kind and folder; an open type says
+  its kind beside its name. "New page type" and "New block type" are on the row's menu.
+  The addresses are unchanged.
 - **A form's markup is a component (096).** `components/forms/<alias>.tsx` draws the form
   of that alias, typed from the form's file, and `components/forms/default.tsx` every form
   without its own. A form has a Template tab to edit it, and `crombolo components new

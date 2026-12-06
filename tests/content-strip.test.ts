@@ -27,7 +27,7 @@ describe('what the menu offers', () => {
       ['Media', 'section/content/media'],
       ['Library', 'section/content/library'],
       ['Translation', 'section/content/translation'],
-      ['Structure', 'section/content/structure'],
+      ['Components', 'section/content/structure'],
       ['Code', 'section/content/code'],
     ])
   })
@@ -50,8 +50,8 @@ describe('what the menu offers', () => {
       fallbackPermissions: ['Crombolo.Form.Read'],
       isAdmin: false,
     }
-    expect(labels(user)).toEqual(['Content', 'Structure'])
-    expect(stripItems(user).find((item) => item.label === 'Structure')?.path).toBe(
+    expect(labels(user)).toEqual(['Content', 'Components'])
+    expect(stripItems(user).find((item) => item.label === 'Components')?.path).toBe(
       'section/content/forms',
     )
   })
@@ -79,11 +79,11 @@ describe('where a page belongs', () => {
     ['section/content/library/workspace/element/edit/1', 'Library'],
     ['section/content/translation', 'Translation'],
     ['section/content/translation/workspace/language/edit/en', 'Translation'],
-    ['section/content/structure', 'Structure'],
-    ['section/content/structure/workspace/document-type/edit/1', 'Structure'],
-    ['section/content/structure/forms/entries', 'Structure'],
-    ['section/content/structure/workflows', 'Structure'],
-    ['section/content/forms/view/forms', 'Structure'],
+    ['section/content/structure', 'Components'],
+    ['section/content/structure/workspace/document-type/edit/1', 'Components'],
+    ['section/content/structure/forms/entries', 'Components'],
+    ['section/content/structure/workflows', 'Components'],
+    ['section/content/forms/view/forms', 'Components'],
     ['section/content/code', 'Code'],
     ['section/content/code/workspace/stylesheet/edit/1', 'Code'],
     ['section/content/workspaces', 'Workspaces'],

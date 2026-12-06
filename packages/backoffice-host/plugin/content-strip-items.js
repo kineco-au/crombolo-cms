@@ -2,9 +2,9 @@
  * What the menu under Site offers (story 289), and which item a page belongs
  * to. Pure, so each is tested on its own. Each place is a grant of its own and
  * lives at an address under Site (story 385): Content (pages and files), Media, Library, Translation,
- * Structure and Code, which is what a workspace holds (story 419). Forms and
- * Workflows are nodes in Structure; someone with Forms and not Structure has
- * Structure open on Forms alone. Approvals is a section of its own.
+ * Components (once Structure, story 522) and Code, which is what a workspace holds
+ * (story 419). Forms and Workflows are nodes in Components; someone with Forms and not
+ * Components has it open on Forms alone. Approvals is a section of its own.
  */
 
 const PAGES = 'Crombolo.Section.Pages'
@@ -26,7 +26,12 @@ const ITEMS = [
   { label: 'Media', path: 'section/content/media', section: MEDIA },
   { label: 'Library', path: 'section/content/library', section: LIBRARY },
   { label: 'Translation', path: 'section/content/translation', section: TRANSLATION },
-  { label: 'Structure', path: 'section/content/structure', section: STRUCTURE, or: STRUCTURE_ELSE },
+  {
+    label: 'Components',
+    path: 'section/content/structure',
+    section: STRUCTURE,
+    or: STRUCTURE_ELSE,
+  },
   { label: 'Code', path: 'section/content/code', section: CODE },
 ]
 
@@ -38,8 +43,8 @@ const PLACES = {
   media: 'Media',
   library: 'Library',
   translation: 'Translation',
-  structure: 'Structure',
-  forms: 'Structure',
+  structure: 'Components',
+  forms: 'Components',
   code: 'Code',
   workspaces: 'Workspaces',
 }

@@ -54,7 +54,7 @@ export const AREAS = [
   },
   {
     section: 'Crombolo.Section.Structure',
-    label: 'Structure',
+    label: 'Components',
     line: 'Content, media and member types, data types and workflows. These change the whole site.',
     under: CONTENT,
   },

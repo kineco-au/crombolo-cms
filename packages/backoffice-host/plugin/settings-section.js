@@ -288,7 +288,7 @@ export class CromboloSettingsSectionElement extends UmbLitElement {
         })
       },
     }))
-    // Forms and Workflows are nodes in Structure, so its tree stays on screen beside them.
+    // Content types' list, Forms and Workflows are in Components' tree, which stays beside them.
     const forms = (path, tag, load) => ({
       path,
       component: async () => {
@@ -302,6 +302,7 @@ export class CromboloSettingsSectionElement extends UmbLitElement {
       this._routes = [
         ...(mode === 'structure'
           ? [
+              forms('content-types', 'crombolo-type-list', () => import('./type-list.js')),
               forms('forms/entries', 'crombolo-forms-entries', () => import('./forms-entries.js')),
               forms('forms', 'crombolo-forms-overview', () => import('./forms-overview.js')),
               forms(
@@ -546,18 +547,14 @@ export class CromboloSettingsLandingElement extends UmbLitElement {
   ]
 }
 
-const TREE_HELP = {
-  structure: html`<p>Choose a type or data type in the tree to edit it.</p>`,
-  code: html`<p>Choose a component, stylesheet or script in the tree to edit it.</p>`,
-}
-
-/** What Structure or Code shows until something in its tree is chosen. */
+/** What Code shows until something in its tree is chosen; Components shows nothing (story 522). */
 export class CromboloSettingsTreeStartElement extends UmbLitElement {
   static properties = { tree: { attribute: false } }
 
   render() {
-    return html`<uui-box headline=${this.tree === 'code' ? 'Code' : 'Structure'}
-      >${TREE_HELP[this.tree] ?? nothing}</uui-box
+    if (this.tree !== 'code') return nothing
+    return html`<uui-box headline="Code"
+      ><p>Choose a component, stylesheet or script in the tree to edit it.</p></uui-box
     >`
   }
 

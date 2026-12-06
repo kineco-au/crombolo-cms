@@ -25,7 +25,7 @@ test('the menu opens each place, with Site marked throughout', async ({ page, di
     ['Media', /\/section\/content\/media$/],
     ['Library', /\/section\/content\/library/],
     ['Translation', /\/section\/content\/translation/],
-    ['Structure', /\/section\/content\/structure$/],
+    ['Components', /\/section\/content\/structure$/],
     ['Code', /\/section\/content\/code$/],
     ['Content', /\/section\/content/],
   ] as const) {
@@ -49,7 +49,7 @@ test('each place has no tab of its own, and its old address opens it where it is
   await goToSection(page, 'Content')
   await settle(page)
   const tabs = page.locator('umb-backoffice-header-sections uui-tab')
-  for (const place of ['Media', 'Library', 'Translation', 'Forms', 'Structure', 'Code'])
+  for (const place of ['Media', 'Library', 'Translation', 'Forms', 'Components', 'Code'])
     await expect(tabs.filter({ hasText: place })).toHaveCount(0)
   for (const [old, now] of [
     ['/crombolo/section/media', /\/section\/content\/media(\/collection)?$/],
@@ -90,15 +90,12 @@ test('leaving a page while it opens throws nothing', async ({ page, diagnostics 
     await goToSection(page, 'Content')
     await strip(page).getByRole('link', { name: 'Content' }).click()
     await page.waitForTimeout(40 * i)
-    await strip(page).getByRole('link', { name: 'Structure' }).click()
+    await strip(page).getByRole('link', { name: 'Components' }).click()
     await expect(page).toHaveURL(/structure/)
   }
 })
 
-test('Forms is a node in Structure, below the types listed by kind', async ({
-  page,
-  diagnostics,
-}) => {
+test('Forms is a node in Components, below Content types', async ({ page, diagnostics }) => {
   diagnostics.allowed.push(
     'Tree context is not set',
     'provideAt is not a function',
@@ -108,10 +105,10 @@ test('Forms is a node in Structure, below the types listed by kind', async ({
   await goToSection(page, 'Content')
   await settle(page)
   await expect(strip(page).getByRole('link', { name: 'Forms' })).toHaveCount(0)
-  await strip(page).getByRole('link', { name: 'Structure' }).click()
+  await strip(page).getByRole('link', { name: 'Components' }).click()
 
-  // Its tree sits under Structure's, and stays beside a form when one opens.
-  // A node of Structure's own menu, after Data Types; Languages are Translation's (story 419).
+  // Its tree sits under Components', and stays beside a form when one opens.
+  // A node of Components' own menu, after Data Types; Languages are Translation's (story 419).
   const tree = page.locator('crombolo-definition-tree').first()
   await expect(tree.locator('uui-menu-item[label="Forms"]')).toBeVisible()
   const names = await page
@@ -123,34 +120,61 @@ test('Forms is a node in Structure, below the types listed by kind', async ({
   await tree.getByRole('link', { name: 'Forms', exact: true }).click()
   await expect(page).toHaveURL(/\/section\/content\/structure\/forms\/entries/)
   await expect(tree).toBeVisible()
-  await expect(strip(page).getByRole('link', { name: 'Structure' })).toHaveAttribute(
+  await expect(strip(page).getByRole('link', { name: 'Components' })).toHaveAttribute(
     'aria-current',
     'page',
   )
 
-  // Story 500: page types, block types and compositions, in a tree of our own.
+  // Story 522: page types, block types and compositions in one row, closed to begin with.
   const types = page.locator('crombolo-type-tree')
-  await expect(types.getByRole('heading')).toHaveText(['Page types', 'Block types', 'Compositions'])
-  await expect(types.locator('uui-menu-item[label="Home Page"]')).toBeVisible()
+  await expect(types.locator('uui-menu-item[label="Content types"]')).toBeVisible()
+  await expect(types.getByRole('heading')).toHaveCount(0)
+  await expect(types.locator('uui-menu-item[label="Home Page"]')).toBeHidden()
   await expect(page.getByText('Content Types', { exact: true })).toHaveCount(0)
 })
 
-test('a folder of page types is made and deleted in the tree', async ({ page }) => {
+test('a type is reached through the tree, and Content types lists every kind', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/crombolo/section/content/structure')
+  // With nothing chosen, the main area is empty.
+  await expect(page.locator('crombolo-settings-tree-start uui-box')).toHaveCount(0)
+  const types = page.locator('crombolo-type-tree')
+  await types.getByRole('link', { name: 'Content types' }).click()
+  await expect(page).toHaveURL(/\/section\/content\/structure\/content-types$/)
+  const list = page.locator('crombolo-type-list')
+  await expect(list.getByRole('link', { name: 'Home Page' })).toBeVisible()
+  await expect(list.getByText('Page type').first()).toBeVisible()
+  await expect(list.getByText('Block type').first()).toBeVisible()
+
+  // The row opened with the list: a type is chosen in the tree and opens, saying its kind.
+  const home = types.locator('uui-menu-item[label="Home Page"]')
+  await expect(home.locator('umb-icon[slot="icon"]')).toHaveAttribute('name', 'icon-document')
+  await home.getByRole('link', { name: 'Home Page' }).click()
+  await expect(page).toHaveURL(/\/document-type\/edit\//)
+  await expect(page.locator('crombolo-type-kind')).toHaveText('Page type')
+  await expect(home).toHaveAttribute('active', '')
+})
+
+test('a folder is made, holds any kind, and is deleted in the tree', async ({ page }) => {
   const name = `zz${Math.random().toString(36).slice(2, 7)}`
   await signIn(page)
   await page.goto('/crombolo/section/content/structure')
-  const pages = page.locator('crombolo-type-tree section[data-kind="pages"]')
-  await pages.getByRole('button', { name: '+ Folder' }).click()
-  await pages.getByLabel('Folder name').fill(name)
-  await pages.getByRole('button', { name: 'Add' }).click()
-  const folder = pages.locator(`uui-menu-item[label="${name}"]`)
+  const types = page.locator('crombolo-type-tree')
+  const root = types.locator('uui-menu-item[label="Content types"]')
+  await root.hover()
+  await root.getByRole('button', { name: 'Actions for Content types' }).first().click()
+  await types.getByText('New folder…', { exact: true }).click()
+  await types.getByLabel('Folder name').fill(name)
+  await types.getByRole('button', { name: 'Add' }).click()
+  const folder = types.locator(`uui-menu-item[label="${name}"]`)
   await expect(folder).toBeVisible()
-  await expect(
-    page.locator(`crombolo-type-tree section[data-kind="blocks"] uui-menu-item[label="${name}"]`),
-  ).toHaveCount(0)
+  await expect(types.locator('section[data-kind]')).toHaveCount(0)
   await folder.hover()
-  await folder.getByRole('button', { name: `Actions for ${name}` }).click()
-  await page.locator('crombolo-type-tree').getByText('Delete', { exact: true }).click()
+  await folder
+    .getByRole('button', { name: `Actions for ${name}` })
+    .first()
+    .click()
+  await types.getByText('Delete', { exact: true }).click()
   await expect(folder).toHaveCount(0)
 })
 
@@ -242,7 +266,7 @@ test('Workflows is a node in Structure, below Forms, started from its tree', asy
   await tree.getByRole('link', { name: 'Workflows', exact: true }).click()
   await expect(page).toHaveURL(/\/section\/content\/structure\/workflows$/)
   await expect(page.locator('crombolo-workflow-designer')).toBeVisible()
-  await expect(strip(page).getByRole('link', { name: 'Structure' })).toHaveAttribute(
+  await expect(strip(page).getByRole('link', { name: 'Components' })).toHaveAttribute(
     'aria-current',
     'page',
   )
@@ -319,10 +343,10 @@ test('where its types cannot be changed here, the tree lists them and offers not
     await route.fulfill({ json: { ...listed, editable: false, creatable: false } })
   })
   await signIn(page)
-  await page.goto('/crombolo/section/content/structure')
+  await page.goto('/crombolo/section/content/structure/content-types')
   const types = page.locator('crombolo-type-tree')
   await expect(types.locator('uui-menu-item[label="Home Page"]')).toBeVisible()
-  await expect(types.getByRole('button')).toHaveCount(0)
+  await expect(types.getByRole('button', { name: /^Actions for/ })).toHaveCount(0)
   await expect(page.locator('umb-section-sidebar .read-only')).toHaveCount(0)
 })
 

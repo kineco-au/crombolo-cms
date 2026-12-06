@@ -223,7 +223,7 @@ is published. A request sent back, withdrawn or declined raises nothing.
   page's *Workflow* tab shows only while there is one
   (`Crombolo.Condition.ApprovalsActive`, which asks `approvals/active`);
   saving the first workflow brings it in without a reload.
-- **Structure → Workflows** — below Forms, for whoever has Workflow setup: the
+- **Components → Workflows** — below Forms, for whoever has Workflow setup: the
   workflows' tree, with folders, and the list and designer beside it. The
   tree's "+" and "…" start a workflow. Deleting one first names the pages whose
   requests it withdraws.

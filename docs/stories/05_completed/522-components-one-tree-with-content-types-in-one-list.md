@@ -47,12 +47,39 @@ nodes for media, member and data types, all open. The screens were drawn on 2026
 
 ## Acceptance criteria
 
-- [ ] The tab reads Components.
-- [ ] A page type, a block type and a composition in one folder are listed together,
+- [x] The tab reads Components.
+- [x] A page type, a block type and a composition in one folder are listed together,
       each with its kind's icon, in name order.
-- [ ] The tree opens closed, with a count on Content types.
-- [ ] A folder is made, renamed and deleted, and a type of each kind moved into it.
-- [ ] Nothing to change is offered where code is locked or without Code.
-- [ ] Content types or a folder chosen lists its types with name, kind and folder, and a
+- [x] The tree opens closed, with a count on Content types.
+- [x] A folder is made, renamed and deleted, and a type of each kind moved into it.
+- [x] Nothing to change is offered where code is locked or without Code.
+- [x] Content types or a folder chosen lists its types with name, kind and folder, and a
       row opens its type; with nothing chosen the area is empty.
-- [ ] A browser test reaches a type through the tree.
+- [x] A browser test reaches a type through the tree.
+
+## Implementation
+
+- **The tab** reads Components in the strip, the section, its sidebar and the group
+  editor; the section keeps its alias, `Crombolo.Section.Structure`, and its addresses.
+- **The tree** (`type-tree.js`) is one row, Content types, with its count in the row's
+  badge slot. `contentTypeTree` (`type-tree-model.js`) merges the three kinds the server
+  lists into one `definitionTree`, each type carrying its kind, so the server's answer is
+  unchanged. Rows open with a chevron; choosing Content types or a folder goes to its
+  list, and the rows open down to what the address names (`foldersTo`), nothing more.
+- **The kind's icon** is `TYPE_KINDS[].icon`; the type's own icon is not drawn here.
+- **The menus:** Content types offers New page type, New block type (until `523`) and
+  New folder; a folder New folder, Rename and Delete; a type a move to any other folder.
+  None where the server answers `editable: false`.
+- **The list** is `type-list.js` at `section/content/structure/content-types/<folder>`, a
+  prefix route of the section that reads its folder from the address (`folderInHref`):
+  every type in the folder and its folders (`typesIn`), with name, kind and folder.
+  With nothing chosen the section's start element draws nothing.
+- **The kind beside an open type's name** is `type-kind.js`, a `backofficeEntryPoint`,
+  which the fork's type header places (fork `080284fa`): the kind the tree lists for its
+  key, or for a new type its element flag.
+- **The dev site** (`apps/site`) was still in the old layout; `crombolo upgrade
+  definitions` moved it, and found that a database from before workspaces has no
+  `workspace_file` table, which the command now passes over.
+- **Tests:** `tests/type-tree-model.test.ts`; browser: `content-menu.browser.ts` (a type
+  reached through the tree, the list, the kind, folders), `settings-landing`,
+  `sign-in-dialog`.

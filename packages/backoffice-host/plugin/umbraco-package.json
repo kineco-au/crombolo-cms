@@ -705,7 +705,7 @@
       "name": "Crombolo Structure Section",
       "weight": 45,
       "meta": {
-        "label": "Structure",
+        "label": "Components",
         "pathname": "content/structure"
       }
     },
@@ -758,7 +758,7 @@
       "name": "Crombolo Structure Sidebar Menu",
       "weight": 300,
       "meta": {
-        "label": "Structure",
+        "label": "Components",
         "menu": "Umb.Menu.StructureSettings"
       },
       "conditions": [
@@ -956,7 +956,7 @@
       "element": "/crombolo-plugin/type-tree.js",
       "meta": {
         "menus": ["Umb.Menu.StructureSettings"],
-        "label": "Types",
+        "label": "Content types",
         "icon": "icon-item-arrangement"
       },
       "conditions": [
@@ -1162,6 +1162,12 @@
       "alias": "Crombolo.EntryPoint.SignIn",
       "name": "Crombolo Sign-in Button",
       "js": "/crombolo-plugin/branding/sign-in.js"
+    },
+    {
+      "type": "backofficeEntryPoint",
+      "alias": "Crombolo.EntryPoint.TypeKind",
+      "name": "Crombolo A Type's Kind Beside Its Name",
+      "js": "/crombolo-plugin/type-kind.js"
     },
     {
       "type": "backofficeEntryPoint",

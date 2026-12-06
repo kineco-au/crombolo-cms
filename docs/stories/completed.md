@@ -511,4 +511,5 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `520` | Content types in one folder tree | must | L | done | — |
 | `527` | Definitions kept in `components/`, as code | must | L | done | 520 |
 | `521` | A site converted to the new layout | must | L | done | 520, 527 |
+| `522` | Components: one tree, with content types in one list | must | L | done | 520 |
 | `526` | A type's Structure settings are under Settings | should | M | done | — |

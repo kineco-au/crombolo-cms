@@ -182,6 +182,9 @@ export async function moveWorkspaceFiles(
   dirs: LayoutDirs,
   siteMoves: ReadonlyMap<string, string>,
 ): Promise<string[]> {
+  // A database from before workspaces has none to move.
+  const tables = await db.query<{ name: string }>(db.dialect.tableNames)
+  if (!tables.some((t) => t.name === 'workspace_file')) return []
   const rows = (await db.q
     .selectFrom('workspace_file')
     .select(['workspace_id', 'path', 'base_hash', 'hash', 'class'])

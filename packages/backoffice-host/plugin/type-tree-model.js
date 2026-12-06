@@ -1,39 +1,117 @@
 /**
- * Page types, block types and compositions as a tree (story 500): each kind with
- * its folders, which are the folders on disk, and its types. Pure, so it is tested
- * on its own.
+ * Page types, block types and compositions as one tree (stories 500, 522): the folders
+ * of `components/content-types/`, which every kind shares, with each kind's types listed
+ * together by name. Pure, so it is tested on its own.
  */
 import { definitionTree } from './definition-tree-model.js'
 
 const EDITOR = 'section/content/structure/workspace/document-type'
 
-/** The three kinds, in the order they are listed, with what a new type of each starts as. */
+/** Where Content types, or a folder of it, lists what it holds. */
+export const CONTENT_TYPES_PATH = 'section/content/structure/content-types'
+
+/** The three kinds, with the icon and words for each, and what a new type of each starts as. */
 export const TYPE_KINDS = [
-  { kind: 'pages', label: 'Page types', create: 'New page type', preset: 'null' },
-  { kind: 'blocks', label: 'Block types', create: 'New block type', preset: 'element' },
-  { kind: 'compositions', label: 'Compositions' },
+  {
+    kind: 'pages',
+    word: 'Page type',
+    icon: 'icon-document',
+    create: 'New page type',
+    preset: 'null',
+  },
+  {
+    kind: 'blocks',
+    word: 'Block type',
+    icon: 'icon-box',
+    create: 'New block type',
+    preset: 'element',
+  },
+  { kind: 'compositions', word: 'Composition', icon: 'icon-merge' },
 ]
+
+const KIND = Object.fromEntries(TYPE_KINDS.map((kind) => [kind.kind, kind]))
+
+/** @returns {{ kind: string, word: string, icon: string, create?: string, preset?: string }} */
+export const kindOfType = (kind) => KIND[kind]
+
+/** A type's kind by its key, from what the tree lists; undefined for one not listed. */
+export function kindByKey(kinds, key) {
+  for (const [kind, listed] of Object.entries(kinds ?? {}))
+    if (listed.items?.some((item) => item.key === key)) return kind
+  return undefined
+}
 
 export const typeHref = (key) => `${EDITOR}/edit/${key}`
 
 export const newTypeHref = (preset) => `${EDITOR}/create/parent/document-type-root/null/${preset}`
 
-/** Each kind with its tree, from what the server lists. */
-export function typeForest(kinds) {
-  return TYPE_KINDS.map((kind) => {
-    const listed = kinds?.[kind.kind] ?? { items: [], folders: [] }
-    return { ...kind, folders: listed.folders, tree: definitionTree(listed.items, listed.folders) }
-  })
+/** The list's address for a folder, or for Content types when there is none. */
+export const contentTypesHref = (folder = '') =>
+  folder
+    ? `${CONTENT_TYPES_PATH}/${folder.split('/').map(encodeURIComponent).join('/')}`
+    : CONTENT_TYPES_PATH
+
+/** The folder a list's address names: '' for Content types, undefined for another address. */
+export function folderInHref(pathname) {
+  const at = pathname.indexOf(CONTENT_TYPES_PATH)
+  if (at === -1) return undefined
+  const rest = pathname.slice(at + CONTENT_TYPES_PATH.length)
+  if (rest !== '' && !rest.startsWith('/')) return undefined
+  return rest.split('/').filter(Boolean).map(decodeURIComponent).join('/')
 }
 
-/** Where a type may go: every other folder of its kind, the top first. None for one that cannot move. */
+/** Every kind's types in one tree, each with its kind, and the folders they share. */
+export function contentTypeTree(kinds) {
+  const items = []
+  const folders = new Set()
+  for (const { kind } of TYPE_KINDS) {
+    const listed = kinds?.[kind] ?? { items: [], folders: [] }
+    for (const item of listed.items) items.push({ ...item, kind })
+    for (const folder of listed.folders) folders.add(folder)
+  }
+  return {
+    tree: definitionTree(items, [...folders]),
+    folders: [...folders].sort(),
+    count: items.length,
+  }
+}
+
+/**
+ * The node at a folder's path, or undefined.
+ * @returns {{ name: string, path: string, folders: any[], items: any[] } | undefined}
+ */
+export function folderNode(tree, path) {
+  if (!path) return tree
+  return path.split('/').reduce((node, name) => node?.folders.find((f) => f.name === name), tree)
+}
+
+/** How many types are in a folder, its folders' included. */
+export const countIn = (node) =>
+  node.items.length + node.folders.reduce((sum, folder) => sum + countIn(folder), 0)
+
+/** Every type in a folder and its folders, in the tree's order: its own by name, then each folder's. */
+export function typesIn(node) {
+  return [...node.items, ...node.folders.flatMap(typesIn)]
+}
+
+/** The folders a type's folder is in, and its own, as `a`, `a/b`: what opens to show it. */
+export function foldersTo(folder) {
+  const parts = (folder ?? '').split('/').filter(Boolean)
+  return parts.map((_, n) => parts.slice(0, n + 1).join('/'))
+}
+
+/** Where a type may go: every other folder, the top first. None for one that cannot move. */
 export function moveTargets(item, folders) {
   if (!item.movable) return []
   return ['', ...folders].filter((folder) => folder !== (item.folder ?? ''))
 }
 
-/** What a folder's form sends: a new folder in `path`, or `path` given a new name where it is. */
-export function folderChange(kind, verb, path, name) {
+/**
+ * What a folder's form sends: a new folder in `path`, or `path` given a new name where it
+ * is. Folders are shared by every kind, so any kind names them.
+ */
+export function folderChange(verb, path, name) {
+  const kind = 'pages'
   if (verb === 'new')
     return { method: 'POST', body: { kind, path: path ? `${path}/${name}` : name } }
   const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''

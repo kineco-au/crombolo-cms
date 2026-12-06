@@ -17,7 +17,7 @@ import {
   moveWorkspaceFiles,
   planLayout,
 } from '../packages/cli/src/support/upgrade-layout.ts'
-import { migratedDb } from './support/db.ts'
+import { freshDb, migratedDb } from './support/db.ts'
 import { cli, localSite } from './support/local-site.ts'
 
 const made: string[] = []
@@ -280,6 +280,18 @@ describe('a workspace open across the move', () => {
     expect(now.get('components/shared/layout.tsx')).toContain(
       "from '../content-types/blog/post.type.ts'",
     )
+  })
+})
+
+describe('a database from before workspaces', () => {
+  test('has none to move, and the files move', async () => {
+    const { dirs, at } = oldSite()
+    const db = await freshDb()
+    dbs.push(db)
+    const plan = planLayout(dirs)
+    expect(await moveWorkspaceFiles(db, dirs, plan.moves)).toEqual([])
+    applyLayout(plan)
+    expect(existsSync(at('components/content-types/blog/post.type.ts'))).toBe(true)
   })
 })
 

@@ -200,17 +200,26 @@ schema/user-groups/editors.ts                  a user group
   clash with.
 - **The components folder** is `components` beside `schema/`, or `CROMBOLO_COMPONENTS_DIR`.
 
-### Listed by kind, in the folders on disk (story 500)
+### One tree, in the folders on disk (stories 500, 522)
 
-Structure lists page types, block types and compositions under three headings, in a
-tree of the plugin's own (`type-tree.js`, fed by `<backoffice>/crombolo/api/types`,
-`packages/server/src/type-tree.ts`). Umbraco's tree of document types is taken out. A
-type is listed under the heading of the kind its call makes.
+Components (the tab once called Structure) lists page types, block types and
+compositions as one row, Content types, in a tree of the plugin's own (`type-tree.js`,
+fed by `<backoffice>/crombolo/api/types`, `packages/server/src/type-tree.ts`). Umbraco's
+tree of document types is taken out. The row is closed until opened, or until the
+address names something in it, and says how many types it holds. The kinds are listed
+together by name, folders last, each with its kind's icon (`TYPE_KINDS` in
+`type-tree-model.js`: a page, a box, the merge icon); a type's own icon is left to the
+content tree and its header, where the kind is written beside its name
+(`type-kind.js`, which the back office's type header places).
 
+- **Content types or a folder chosen lists what it holds** in the main area
+  (`type-list.js`, at `section/content/structure/content-types/<folder>`): every type in
+  it and its folders, in the tree's order, with name, kind and folder; a row opens its
+  type. With nothing chosen the main area is empty.
 - **A folder in the tree is one folder on disk,** of `components/content-types/`, named
-  as it was typed. Making, renaming and deleting it does that to the folder; one with
-  anything in it is not deleted. A folder may hold any kind, so each heading lists every
-  folder until the three are one list (story 522).
+  as it was typed, and holds any kind. Making, renaming and deleting it does that to the
+  folder; one with anything in it is not deleted. "New page type" and "New block type"
+  are on the Content types row's menu, with "New folder".
 - **A type moved takes its definition and its template,** and every relative import
   that named either, or that either wrote, is written for where things now are
   (`file-moves.ts`). Only the text inside an import's quotes changes. The database's

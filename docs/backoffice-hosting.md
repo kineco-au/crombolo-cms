@@ -537,18 +537,20 @@ the plugin's own requests: a 401 renews the session or opens the sign-in dialog,
 request waits and is sent again. The client's calls have their own queue and are left alone.
 
 **The menu under Content (story 289)** is `content-strip.js`: the workspace switch, then Pages,
-Media, Library, Translation, Structure and Code (story 419), each at its address under Content
+Media, Library, Translation, Components (once Structure, story 522) and Code (story 419), each at its address under Content
 (story 385), for whoever holds each, and nothing for someone with one. In a workspace it takes the
 workspace's colour (`stripTint`, from `colourOf`), so it shows what the workspace holds. It is a row of its own under the header, which the fork draws and a
 `backofficeEntryPoint` defines, shown wherever one of them is open;
 `--crombolo-content-strip-height` makes room for it. It raises `crombolo:mark-section` to keep
 Content's tab marked. Settings has no Build group.
 
-Forms and Workflows are nodes in Structure, below Data Types: two `menuItem`s whose element is
-`definition-tree.js`, told which tree by `meta.kind`. Structure's layout routes
-`section/content/structure/forms` and `.../workflows`, so the tree stays on screen. The same
+Forms and Workflows are nodes in Components, below Data Types: two `menuItem`s whose element is
+`definition-tree.js`, told which tree by `meta.kind`. Components' layout routes
+`section/content/structure/forms` and `.../workflows`, and Content types' list at
+`.../content-types`, so the tree stays on screen. The section keeps its alias,
+`Crombolo.Section.Structure`, and its address. The same
 elements answer at `section/content/forms/view/forms` and `.../workflows`, views of the Forms
-section with `meta.noTab`, for someone with Forms and not Structure: the menu's Structure opens
+section with `meta.noTab`, for someone with Forms and not Components: the menu's Components opens
 there for them.
 
 A page's History box on the Info view is `page-history.js`, a `workspaceInfoApp` that

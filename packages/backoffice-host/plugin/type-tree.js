@@ -1,13 +1,26 @@
 /**
- * Page types, block types and compositions in Structure (story 500): each kind with
- * its folders and its types. A folder is a real folder beside the site's templates;
- * a type moved takes its files with it. Where nothing can change, nothing is offered.
+ * Content types in Components (stories 500, 522): one row, closed until opened, holding
+ * page types, block types and compositions together by name, each with its kind's icon,
+ * and the folders they share. A folder is a real folder beside the site's templates; a
+ * type moved takes its files with it. Where nothing can change, nothing is offered.
  */
 import { UMB_ACTION_EVENT_CONTEXT } from '@umbraco-cms/backoffice/action'
 import { css, html, nothing, repeat } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { actionButtons } from './dialog-actions.js'
-import { folderChange, moveTargets, newTypeHref, typeForest, typeHref } from './type-tree-model.js'
+import {
+  contentTypesHref,
+  contentTypeTree,
+  countIn,
+  folderChange,
+  folderInHref,
+  foldersTo,
+  kindOfType,
+  moveTargets,
+  newTypeHref,
+  TYPE_KINDS,
+  typeHref,
+} from './type-tree-model.js'
 import { listTypes, moveType, sendTypeFolder } from './types-client.js'
 
 const url = (path) => new URL(path, document.baseURI).pathname
@@ -19,9 +32,12 @@ const RELOADS = [
   'request-reload-structure-for-entity',
 ]
 
+/** The root row's id among the open ones; a folder's is its path. */
+const ROOT = '/'
+
 export default class CromboloTypeTreeElement extends UmbLitElement {
   static properties = {
-    _forest: { state: true },
+    _types: { state: true },
     _editable: { state: true },
     _creatable: { state: true },
     _asking: { state: true },
@@ -30,7 +46,13 @@ export default class CromboloTypeTreeElement extends UmbLitElement {
 
   #events
   #reload = () => this.#load()
-  #moved = () => this.requestUpdate()
+  #moved = () => {
+    this.#openToAddress()
+    this.requestUpdate()
+  }
+
+  /** What is open. Nothing is to begin with beyond what the address names. */
+  #open = new Set()
 
   constructor() {
     super()
@@ -57,9 +79,32 @@ export default class CromboloTypeTreeElement extends UmbLitElement {
 
   async #load() {
     const { kinds, editable, creatable } = await listTypes()
-    this._forest = typeForest(kinds)
+    this._types = contentTypeTree(kinds)
     this._editable = editable
     this._creatable = creatable
+    this.#openToAddress()
+  }
+
+  /** Opens the rows down to what the address names: a folder's list, or an open type. */
+  #openToAddress() {
+    if (!this._types) return
+    const listed = folderInHref(location.pathname)
+    const open = (folder) => {
+      this.#open.add(ROOT)
+      for (const path of foldersTo(folder)) this.#open.add(path)
+    }
+    if (listed !== undefined) {
+      open(listed.includes('/') ? listed.slice(0, listed.lastIndexOf('/')) : '')
+      return
+    }
+    const key = location.pathname.split('/document-type/edit/')[1]?.split('/')[0]
+    const shown = key && this.#all().find((item) => item.key === key)
+    if (shown) open(shown.folder)
+  }
+
+  #all() {
+    const walk = (node) => [...node.items, ...node.folders.flatMap(walk)]
+    return this._types ? walk(this._types.tree) : []
   }
 
   async #send(change) {
@@ -74,14 +119,15 @@ export default class CromboloTypeTreeElement extends UmbLitElement {
     event.preventDefault()
     const name = new FormData(event.target).get('name')?.toString().trim()
     if (!name) return
-    const { kind, verb, path } = this._asking
-    const { method, body } = folderChange(kind, verb, path, name)
+    const { verb, path } = this._asking
+    const { method, body } = folderChange(verb, path, name)
+    if (verb === 'new') this.#open.add(path || ROOT)
     this.#send(() => sendTypeFolder(method, body))
   }
 
-  #asking(kind) {
+  #asking() {
     const asking = this._asking
-    if (asking?.kind !== kind) return nothing
+    if (!asking) return nothing
     return html`<form class="ask" @submit=${(event) => this.#submit(event)}>
       <input
         name="name"
@@ -107,12 +153,9 @@ export default class CromboloTypeTreeElement extends UmbLitElement {
     </form>`
   }
 
-  /** Which folders are closed, by kind and path. Everything starts open. */
-  #closed = new Set()
-
   #toggle(id, open) {
-    if (open) this.#closed.delete(id)
-    else this.#closed.add(id)
+    if (open) this.#open.add(id)
+    else this.#open.delete(id)
     this.requestUpdate()
   }
 
@@ -142,34 +185,52 @@ export default class CromboloTypeTreeElement extends UmbLitElement {
     </uui-action-bar>`
   }
 
-  #folderChoices(kind, path) {
+  #newFolder(path) {
+    return {
+      label: 'New folder…',
+      icon: 'icon-folder',
+      run: () => {
+        this._asking = { verb: 'new', path }
+      },
+    }
+  }
+
+  #rootChoices() {
+    const go = (to) => () => window.history.pushState(null, '', url(to))
+    return [
+      ...(this._creatable
+        ? TYPE_KINDS.filter((kind) => kind.create).map((kind) => ({
+            label: kind.create,
+            icon: kind.icon,
+            run: go(newTypeHref(kind.preset)),
+          }))
+        : []),
+      ...(this._editable ? [this.#newFolder('')] : []),
+    ]
+  }
+
+  #folderChoices(path) {
     if (!this._editable) return []
     return [
-      {
-        label: 'New folder…',
-        icon: 'icon-folder',
-        run: () => {
-          this._asking = { kind, verb: 'new', path }
-        },
-      },
+      this.#newFolder(path),
       {
         label: 'Rename…',
         icon: 'icon-edit',
         run: () => {
-          this._asking = { kind, verb: 'rename', path }
+          this._asking = { verb: 'rename', path }
         },
       },
       {
         label: 'Delete',
         icon: 'icon-trash',
-        run: () => this.#send(() => sendTypeFolder('DELETE', { kind, path })),
+        run: () => this.#send(() => sendTypeFolder('DELETE', { kind: 'pages', path })),
       },
     ]
   }
 
-  #itemChoices(item, folders) {
+  #itemChoices(item) {
     if (!this._editable) return []
-    return moveTargets(item, folders).map((folder) => ({
+    return moveTargets(item, this._types.folders).map((folder) => ({
       label: folder ? `Move to ${folder}` : 'Move to the top',
       icon: 'icon-enter',
       run: () => this.#send(() => moveType(item.alias, folder)),
@@ -180,102 +241,75 @@ export default class CromboloTypeTreeElement extends UmbLitElement {
     return parts.join('-').replace(/[^a-z0-9]/gi, '-')
   }
 
-  #item(kind, item) {
+  #item(item) {
     const href = url(typeHref(item.key))
-    return html`<uui-menu-item label=${item.name} href=${href} ?active=${location.pathname === href}>
-      <umb-icon slot="icon" name=${item.icon}></umb-icon>
-      ${this.#menu(this.#id('type', item.alias), item.name, this.#itemChoices(item, kind.folders))}
+    return html`<uui-menu-item
+      label=${item.name}
+      href=${href}
+      data-kind=${item.kind}
+      ?active=${location.pathname === href}
+    >
+      <umb-icon slot="icon" name=${kindOfType(item.kind).icon}></umb-icon>
+      ${this.#menu(this.#id('type', item.alias), item.name, this.#itemChoices(item))}
     </uui-menu-item>`
   }
 
-  #folder(kind, node) {
-    const id = `${kind.kind}:${node.path}`
+  /** A row that holds types: Content types itself, or one of its folders. */
+  #row(node, { id, label, icon, choices, count }) {
     const children = node.folders.length + node.items.length > 0
+    const href = url(contentTypesHref(node.path))
     return html`<uui-menu-item
-      label=${node.name}
+      label=${label}
+      href=${href}
       .hasChildren=${children}
-      .showChildren=${children && !this.#closed.has(id)}
+      .showChildren=${children && this.#open.has(id)}
+      ?active=${location.pathname === href}
       @show-children=${() => this.#toggle(id, true)}
       @hide-children=${() => this.#toggle(id, false)}
-      @click-label=${() => this.#toggle(id, this.#closed.has(id))}
     >
-      <umb-icon slot="icon" name="icon-folder"></umb-icon>
-      ${this.#menu(this.#id('folder', kind.kind, node.path), node.name, this.#folderChoices(kind.kind, node.path))}
-      ${this.#children(kind, node)}
+      <umb-icon slot="icon" name=${icon}></umb-icon>
+      ${count === undefined ? nothing : html`<span slot="badge" class="count">${count}</span>`}
+      ${this.#menu(this.#id('folder', id), label, choices)}
+      ${repeat(
+        node.items,
+        (item) => item.alias,
+        (item) => this.#item(item),
+      )}${repeat(
+        node.folders,
+        (folder) => folder.path,
+        (folder) =>
+          this.#row(folder, {
+            id: folder.path,
+            label: folder.name,
+            icon: 'icon-folder',
+            choices: this.#folderChoices(folder.path),
+          }),
+      )}
     </uui-menu-item>`
-  }
-
-  #children(kind, node) {
-    return html`${repeat(
-      node.folders,
-      (folder) => folder.path,
-      (folder) => this.#folder(kind, folder),
-    )}${repeat(
-      node.items,
-      (item) => item.alias,
-      (item) => this.#item(kind, item),
-    )}`
-  }
-
-  #kind(kind) {
-    const go = (to) => () => window.history.pushState(null, '', url(to))
-    return html`<section data-kind=${kind.kind}>
-      <header>
-        <h3>${kind.label}</h3>
-        ${
-          this._creatable && kind.create
-            ? html`<uui-button
-                compact
-                label=${kind.create}
-                title=${kind.create}
-                @click=${go(newTypeHref(kind.preset))}
-                ><umb-icon name="icon-add"></umb-icon
-              ></uui-button>`
-            : nothing
-        }
-        ${
-          this._editable
-            ? html`<uui-button
-                compact
-                label="+ Folder"
-                @click=${() => {
-                  this._asking = { kind: kind.kind, verb: 'new', path: '' }
-                }}
-              ></uui-button>`
-            : nothing
-        }
-      </header>
-      ${this.#asking(kind.kind)}
-      <uui-menu-item-list>${this.#children(kind, kind.tree)}</uui-menu-item-list>
-    </section>`
   }
 
   render() {
-    if (!this._forest) return html`<uui-loader></uui-loader>`
+    if (!this._types) return html`<uui-loader></uui-loader>`
     this.#popovers = []
-    const kinds = this._forest.map((kind) => this.#kind(kind))
-    return html`${this._problem ? html`<p class="problem" role="alert">${this._problem}</p>` : nothing}
-      ${kinds}${this.#popovers}`
+    const root = this.#row(this._types.tree, {
+      id: ROOT,
+      label: 'Content types',
+      icon: 'icon-item-arrangement',
+      choices: this.#rootChoices(),
+      count: countIn(this._types.tree),
+    })
+    return html`${this.#asking()}
+      ${this._problem ? html`<p class="problem" role="alert">${this._problem}</p>` : nothing}
+      <uui-menu-item-list>${root}</uui-menu-item-list>${this.#popovers}`
   }
 
   static styles = css`
     :host {
       display: block;
     }
-    header {
-      display: flex;
-      align-items: center;
-      gap: var(--uui-size-space-1);
-      padding: var(--uui-size-space-3) var(--uui-size-space-3) 0 var(--uui-size-space-5);
-    }
-    h3 {
-      flex: 1;
-      margin: 0;
-      font-size: var(--uui-type-small-size);
-      font-weight: 700;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
+    .count {
       color: var(--uui-color-text-alt);
+      font-size: var(--uui-type-small-size);
     }
     .ask {
       display: flex;

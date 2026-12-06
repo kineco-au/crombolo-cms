@@ -37,7 +37,7 @@ Without Code, or where the code cannot change, the designer opens read-only and 
 
 ## Folders
 
-Forms are a node in Structure's tree, below the types. Someone with
+Forms are a node in Components' tree, below the types. Someone with
 Forms but not Settings finds the same tree in the Forms section. Handlers list in a tree of
 their own.
 

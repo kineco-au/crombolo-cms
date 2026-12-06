@@ -61,7 +61,7 @@ test('Settings opens on cards, and each tool or tree opens from one', async ({ p
   await page.getByRole('link', { name: 'Settings' }).first().click()
   await expect(landing.getByRole('heading', { name: 'Site' })).toBeVisible()
 
-  // Structure and Code each open their own tree, from the menu under Content (story 289).
+  // Components and Code each open their own tree, from the menu under Content (story 289).
   await page.goto(`${SETTINGS}/structure`)
   await expect(page.getByTestId(STRUCTURE_TREE)).toBeVisible({ timeout: 30_000 })
   await expect(page.getByTestId(CODE_TREE)).toBeHidden()
@@ -69,9 +69,11 @@ test('Settings opens on cards, and each tool or tree opens from one', async ({ p
   const menu = page.locator('crombolo-content-strip')
   await menu.getByRole('link', { name: 'Code' }).click()
   await expect(page.getByTestId(CODE_TREE)).toBeVisible()
-  await menu.getByRole('link', { name: 'Structure' }).click()
+  await menu.getByRole('link', { name: 'Components' }).click()
   await expect(page.getByTestId(STRUCTURE_TREE)).toBeVisible()
-  await page.locator('crombolo-type-tree').getByRole('heading', { name: 'Page types' }).click()
+  await expect(
+    page.locator('crombolo-type-tree uui-menu-item[label="Content types"]'),
+  ).toBeVisible()
   await expect(page.getByTestId(CODE_TREE)).toBeHidden()
 
   // Extensions is a tool here (story 238), opening on its first tab.

@@ -1,15 +1,24 @@
 /**
- * Story 500: the tree of types as the back office draws it.
+ * Stories 500 and 522: Content types as the back office draws them, one tree of every
+ * kind, and the list of a row chosen in it.
  */
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import {
+  contentTypesHref,
+  contentTypeTree,
+  countIn,
   folderChange,
+  folderInHref,
+  folderNode,
+  foldersTo,
+  kindByKey,
+  kindOfType,
   moveTargets,
   newTypeHref,
   TYPE_KINDS,
-  typeForest,
   typeHref,
+  typesIn,
 } from '../packages/backoffice-host/plugin/type-tree-model.js'
 
 const item = (alias: string, folder = '', movable = true) => ({
@@ -21,42 +30,92 @@ const item = (alias: string, folder = '', movable = true) => ({
   movable,
 })
 
-describe('the tree of types', () => {
-  test('three kinds, in order, each with its folders and its types', () => {
-    const forest = typeForest({
-      blocks: { items: [item('hero', 'heroes')], folders: ['heroes'] },
-      pages: { items: [item('home'), item('post', 'blog')], folders: ['blog', 'empty'] },
-    })
-    expect(forest.map((kind) => kind.label)).toEqual(['Page types', 'Block types', 'Compositions'])
-    const [pages, blocks, compositions] = forest
-    expect(pages?.tree.items.map((type) => type.alias)).toEqual(['home'])
-    expect(pages?.tree.folders.map((folder) => folder.name)).toEqual(['blog', 'empty'])
-    expect(blocks?.tree.folders[0]?.items[0]?.alias).toBe('hero')
-    expect(compositions?.tree).toMatchObject({ folders: [], items: [] })
+const KINDS = {
+  pages: { items: [item('home'), item('post', 'blog')], folders: ['blog', 'blog/old', 'empty'] },
+  blocks: { items: [item('card'), item('hero', 'blog')], folders: ['blog', 'blog/old', 'empty'] },
+  compositions: { items: [item('seo', 'blog/old')], folders: ['blog', 'blog/old', 'empty'] },
+}
+
+describe('one tree of content types', () => {
+  test('every kind together by name, each with its kind, folders after', () => {
+    const { tree, folders, count } = contentTypeTree(KINDS)
+    expect(tree.items.map((t) => [t.alias, t.kind])).toEqual([
+      ['card', 'blocks'],
+      ['home', 'pages'],
+    ])
+    expect(tree.folders.map((f) => f.name)).toEqual(['blog', 'empty'])
+    const blog = folderNode(tree, 'blog')
+    expect(blog?.items.map((t) => [t.alias, t.kind])).toEqual([
+      ['hero', 'blocks'],
+      ['post', 'pages'],
+    ])
+    expect(folderNode(tree, 'blog/old')?.items.map((t) => t.kind)).toEqual(['compositions'])
+    expect(folders).toEqual(['blog', 'blog/old', 'empty'])
+    expect(count).toBe(5)
+    expect(countIn(blog)).toBe(3)
+    expect(folderNode(tree, 'nowhere')).toBeUndefined()
   })
 
-  test('a type moves within its kind, and one that cannot move is offered nowhere', () => {
-    expect(moveTargets(item('post', 'blog'), ['blog', 'news'])).toEqual(['', 'news'])
-    expect(moveTargets(item('home'), ['blog'])).toEqual(['blog'])
-    expect(moveTargets(item('legacy', '', false), ['blog'])).toEqual([])
+  test('each kind has its icon and its word', () => {
+    expect(TYPE_KINDS.map((k) => [k.kind, k.icon, k.word])).toEqual([
+      ['pages', 'icon-document', 'Page type'],
+      ['blocks', 'icon-box', 'Block type'],
+      ['compositions', 'icon-merge', 'Composition'],
+    ])
+    expect(kindOfType('compositions').word).toBe('Composition')
+  })
+
+  test('a type moves to any folder, whatever its kind; one that cannot move, nowhere', () => {
+    const { folders } = contentTypeTree(KINDS)
+    expect(moveTargets(item('seo', 'blog/old'), folders)).toEqual(['', 'blog', 'empty'])
+    expect(moveTargets(item('legacy', '', false), folders)).toEqual([])
   })
 
   test('a folder is made in its folder and renamed where it is', () => {
-    expect(folderChange('pages', 'new', '', 'Blog')).toEqual({
+    expect(folderChange('new', '', 'Blog')).toEqual({
       method: 'POST',
       body: { kind: 'pages', path: 'Blog' },
     })
-    expect(folderChange('pages', 'new', 'Blog', 'Posts').body).toEqual({
-      kind: 'pages',
-      path: 'Blog/Posts',
-    })
-    expect(folderChange('blocks', 'rename', 'Blog/Posts', 'News')).toEqual({
+    expect(folderChange('new', 'Blog', 'Posts').body.path).toBe('Blog/Posts')
+    expect(folderChange('rename', 'Blog/Posts', 'News')).toEqual({
       method: 'PUT',
-      body: { kind: 'blocks', from: 'Blog/Posts', to: 'Blog/News' },
+      body: { kind: 'pages', from: 'Blog/Posts', to: 'Blog/News' },
     })
   })
 
-  test('a type opens in its editor, and a new one starts as its kind', () => {
+  test('what an open type or a list opens down to', () => {
+    expect(foldersTo('blog/old')).toEqual(['blog', 'blog/old'])
+    expect(foldersTo('')).toEqual([])
+  })
+})
+
+describe('the list of a row chosen', () => {
+  test('a folder’s types and its folders’, in the tree’s order', () => {
+    const { tree } = contentTypeTree(KINDS)
+    expect(typesIn(tree).map((t) => t.alias)).toEqual(['card', 'home', 'hero', 'post', 'seo'])
+    expect(typesIn(folderNode(tree, 'blog')).map((t) => [t.alias, t.folder])).toEqual([
+      ['hero', 'blog'],
+      ['post', 'blog'],
+      ['seo', 'blog/old'],
+    ])
+  })
+
+  test('its address names the folder, and only its own address does', () => {
+    expect(contentTypesHref()).toBe('section/content/structure/content-types')
+    expect(contentTypesHref('Spring sale/Old')).toBe(
+      'section/content/structure/content-types/Spring%20sale/Old',
+    )
+    expect(folderInHref('/umbraco/section/content/structure/content-types')).toBe('')
+    expect(folderInHref('/umbraco/section/content/structure/content-types/Spring%20sale/Old')).toBe(
+      'Spring sale/Old',
+    )
+    expect(folderInHref('/umbraco/section/content/structure/content-typesX')).toBeUndefined()
+    expect(folderInHref('/umbraco/section/content/structure')).toBeUndefined()
+  })
+})
+
+describe('an open type', () => {
+  test('opens in its editor, a new one starting as its kind', () => {
     expect(typeHref('abc')).toBe('section/content/structure/workspace/document-type/edit/abc')
     expect(TYPE_KINDS.map((kind) => kind.preset && newTypeHref(kind.preset))).toEqual([
       'section/content/structure/workspace/document-type/create/parent/document-type-root/null/null',
@@ -65,10 +124,19 @@ describe('the tree of types', () => {
     ])
   })
 
-  test('no words in the tree beyond the names, the headings and "+ Folder"', () => {
+  test('says its kind, found by its key', () => {
+    expect(kindByKey(KINDS, 'key-seo')).toBe('compositions')
+    expect(kindByKey(KINDS, 'key-home')).toBe('pages')
+    expect(kindByKey(KINDS, 'key-none')).toBeUndefined()
+  })
+})
+
+describe('the tree’s words', () => {
+  test('one row, Content types, and no headings or notes', () => {
     const source = readFileSync('packages/backoffice-host/plugin/type-tree.js', 'utf8')
+    expect(source).toContain("label: 'Content types'")
+    expect(source).not.toContain('<h3')
     expect(source).not.toContain('class="note"')
     expect(source).not.toContain('readOnlyWords')
-    expect(source).toContain('label="+ Folder"')
   })
 })
