@@ -1,6 +1,6 @@
 /**
- * Story 501: a type's Template and Source are tabs on the type, saved with it by one
- * Save; a type that cannot be changed here opens read-only.
+ * Story 501: a type's Template is a tab on the type and its Source is on the Content
+ * tab, both saved with it by one Save; a type that cannot be changed here opens read-only.
  */
 import type { Page } from '@playwright/test'
 import { expect, signIn, test } from './fixtures.ts'
@@ -61,15 +61,17 @@ test('a type’s name and description fit its header, over nothing below', async
   }
 })
 
-test('a page type has Template and Source tabs, and no Templates', async ({ page }) => {
+test('a page type has Content and Template tabs, Source on Content, and no Templates', async ({
+  page,
+}) => {
   await signIn(page)
   const key = await typeKey(page, 'homePage')
   await page.goto(typeAt(key, 'template'))
   const tabs = page.locator('umb-workspace-editor uui-tab')
-  // Template follows Design: the two a developer moves between.
+  // Template follows Content: the two a developer moves between.
   await expect
     .poll(async () => (await tabs.allInnerTexts()).map((text) => text.trim()))
-    .toEqual(['Design', 'Template', 'Structure', 'Settings', 'Source'])
+    .toEqual(['Content', 'Template', 'Structure', 'Settings'])
   await expect(tabs.filter({ hasText: 'Templates' })).toHaveCount(0)
 
   await expect(page.locator('umb-code-editor .monaco-editor')).toBeVisible()
@@ -78,10 +80,35 @@ test('a page type has Template and Source tabs, and no Templates', async ({ page
     .toBe((await files(page, key)).template)
   expect((await editorText(page)).uri).toContain('/components/pages/')
 
-  await tabs.filter({ hasText: /^\s*Source\s*$/ }).click()
+  await tabs.filter({ hasText: /^\s*Content\s*$/ }).click()
+  const view = page.getByRole('group', { name: 'View' })
+  await expect(page.getByRole('button', { name: 'Compositions' })).toBeVisible()
+  await view.getByRole('button', { name: 'Source' }).click()
   await expect
     .poll(async () => (await editorText(page)).text)
     .toBe((await files(page, key)).source?.content)
+  await expect(page.getByRole('button', { name: 'Compositions' })).toHaveCount(0)
+  await view.getByRole('button', { name: 'Design' }).click()
+  await expect(page.getByRole('button', { name: 'Compositions' })).toBeVisible()
+})
+
+test('a media type has Content with Design and Source, and no Source tab', async ({ page }) => {
+  await signIn(page)
+  const types = (await (
+    await page.request.get(`${API}/tree/media-type/root?take=100&foldersOnly=false`)
+  ).json()) as { items: { id: string; name: string }[] }
+  const video = types.items.find((item) => item.name === 'Video')
+  expect(video).toBeDefined()
+  await page.goto(
+    `/crombolo/section/content/structure/workspace/media-type/edit/${video?.id}/view/design`,
+  )
+  const tabs = page.locator('umb-workspace-editor uui-tab')
+  await expect
+    .poll(async () => (await tabs.allInnerTexts()).map((text) => text.trim()))
+    .toEqual(['Content', 'Structure'])
+  await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Source' }).click()
+  await expect(page.locator('umb-code-editor .monaco-editor')).toBeVisible()
+  await expect.poll(async () => (await editorText(page)).text).toContain('Video')
 })
 
 test('a template that does not compile is refused, and neither it nor the type is saved', async ({
@@ -115,7 +142,8 @@ test('a block type with no template offers one, and makes it', async ({ page }) 
 test('Source saves the file the type is defined in', async ({ page }) => {
   await signIn(page)
   const key = await typeKey(page, 'contact')
-  await page.goto(typeAt(key, 'source'))
+  await page.goto(typeAt(key, 'design'))
+  await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Source' }).click()
   await expect(page.locator('umb-code-editor .monaco-editor')).toBeVisible()
   await typeInEditor(page, '\n// kept by the Source tab\n')
   await page.getByRole('button', { name: 'Save', exact: true }).click()

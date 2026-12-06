@@ -12,8 +12,11 @@ point at `docs/stories/`.
   margin around it, the Properties panel slides in over its right edge rather than
   opening off the screen, and the tabs read Design, Template, Structure, Settings,
   Source.
-- **A type's name and description fit its header.** The description no longer hangs over
-  the view below it.
+- **A type's name and description fit its header.** The header is taller, so the name,
+  the description and the type's icon each have room, and nothing hangs over the view below.
+- **A type's Design tab is now Content, with Design and Source on it.** Page, block, media
+  and member types have no Source tab: a Design | Source switch on the Content tab shows
+  the type's file in place of the designer. Data types keep their Source tab.
 
 ## v0.93.0 — 2026-12-06
 

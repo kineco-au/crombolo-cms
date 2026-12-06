@@ -11,6 +11,9 @@ import type { CromboloConfig } from '@crombolo/server'
 import { sectionRequirements } from '../packages/api-management/src/authorization.ts'
 import {
   applyTypeTabs,
+  CONTENT_VIEW,
+  contentShowing,
+  DESIGN_VIEWS,
   definitionOf,
   editorPath,
   hasPages,
@@ -22,7 +25,6 @@ import {
   propertiesFound,
   propertyRead,
   refusalMarker,
-  SOURCE_VIEW,
   SOURCE_WORKSPACES,
   sourceLanguage,
   sourceManifests,
@@ -528,7 +530,41 @@ describe('a type’s tabs, in the back office', () => {
     expect(hasPages({})).toBe(false)
   })
 
-  test('media, member and data types have Source and our Save, and nothing else of a type’s', () => {
+  test('Content shows Source only where it was chosen and the type has a file', () => {
+    const filed = { source: { path: 'components/home.type.ts' } }
+    expect(contentShowing(filed, 'source')).toBe('source')
+    expect(contentShowing(filed, 'design')).toBe('design')
+    expect(contentShowing(filed, undefined)).toBe('design')
+    expect(contentShowing({}, 'source')).toBe('design')
+    expect(contentShowing(undefined, 'source')).toBe('design')
+  })
+
+  test('media and member types have a Content tab in place of Design, with the type’s compositions', () => {
+    const [media, member] = SOURCE_WORKSPACES.slice(0, 2).map(sourceManifests)
+    for (const [manifests, name] of [
+      [media, 'MediaType'],
+      [member, 'MemberType'],
+    ] as const) {
+      expect(manifests?.[1]).toMatchObject({
+        type: 'workspaceView',
+        alias: `Crombolo.WorkspaceView.${name}.Content`,
+        meta: {
+          label: 'Content',
+          pathname: 'design',
+          compositionRepositoryAlias: `Umb.Repository.${name}.Composition`,
+        },
+      })
+      expect(manifests?.some((m) => m.alias.endsWith('.Source'))).toBe(false)
+    }
+    expect(CONTENT_VIEW).toMatchObject({
+      alias: 'Crombolo.WorkspaceView.DocumentType.Content',
+      weight: 1000,
+      meta: { label: 'Content', pathname: 'design' },
+      conditions: [{ alias: 'Umb.Condition.WorkspaceAlias', match: 'Umb.Workspace.DocumentType' }],
+    })
+  })
+
+  test('data types have Source and our Save, and nothing else of a type’s', () => {
     const [context, view, save] = sourceManifests(
       SOURCE_WORKSPACES[2] as (typeof SOURCE_WORKSPACES)[number],
     )
@@ -553,7 +589,7 @@ describe('a type’s tabs, in the back office', () => {
     )
   })
 
-  test('replaces Umbraco’s Templates view and Save with its own', () => {
+  test('replaces Umbraco’s Templates and Design views and Save with its own', () => {
     const registered: unknown[] = []
     const excluded: string[] = []
     const appended: [string, unknown][] = []
@@ -569,13 +605,13 @@ describe('a type’s tabs, in the back office', () => {
       TYPE_HAS_SOURCE_CONDITION,
       TYPE_HAS_PAGES_CONDITION,
       TEMPLATE_VIEW,
-      SOURCE_VIEW,
+      CONTENT_VIEW,
       TYPE_SAVE,
       TYPE_PREVIEW,
       TYPE_PREVIEW_PAGES,
       ...SOURCE_WORKSPACES.flatMap(sourceManifests),
     ])
-    expect(excluded).toEqual([TEMPLATES_VIEW])
+    expect(excluded).toEqual([TEMPLATES_VIEW, ...DESIGN_VIEWS])
     expect(TYPE_SAVE.overwrites).toEqual(['Umb.WorkspaceAction.DocumentType.Save'])
     // Where ours is hidden Umbraco's would show again, so it is hidden by the same rule.
     expect(appended).toEqual([

@@ -1,5 +1,6 @@
 /**
- * A page or block type's Template and Source tabs and its one Save (story 501). A type
+ * A type's Content and Template tabs and its one Save (story 501): Content shows the
+ * design editor or, with Design | Source, the type's file. A type
  * that cannot be changed here opens read-only: its file is locked, the person lacks
  * Code, or it is kept in a workspace until 505.
  */
@@ -19,6 +20,10 @@ export const hasTemplateTab = (files) => Boolean(files) && 'template' in files
 
 /** Whether the type has a Source tab: it is defined in a file. */
 export const hasSourceTab = (files) => Boolean(files?.source)
+
+/** What the Content tab shows: Source where it was chosen and the type has a file, else Design. */
+export const contentShowing = (files, chosen) =>
+  chosen === 'source' && hasSourceTab(files) ? 'source' : 'design'
 
 /** The language Source is edited in. */
 export const sourceLanguage = () => 'tsx'
@@ -121,6 +126,38 @@ export const TEMPLATE_VIEW = {
   conditions: [ON_TYPES, { alias: TYPE_HAS_TEMPLATE_CONDITION.alias }],
 }
 
+const contentElement = () => import('./type-content-view.js')
+
+/** A type's Content tab, in place of Umbraco's Design: its design editor, with Source beside it. */
+export const contentView = ({ workspace, name, compositions }) => ({
+  type: 'workspaceView',
+  alias: `Crombolo.WorkspaceView.${name}.Content`,
+  name: `Crombolo ${name} Content`,
+  element: contentElement,
+  weight: 1000,
+  meta: {
+    label: 'Content',
+    pathname: 'design',
+    icon: 'icon-document-dashed-line',
+    compositionRepositoryAlias: compositions,
+  },
+  conditions: [{ alias: 'Umb.Condition.WorkspaceAlias', match: workspace }],
+})
+
+export const CONTENT_VIEW = contentView({
+  workspace: ON_TYPES.match,
+  name: 'DocumentType',
+  compositions: 'Umb.Repository.DocumentType.Composition',
+})
+
+/** Umbraco's Design views, which the Content tabs take the place of. */
+export const DESIGN_VIEWS = [
+  'Umb.WorkspaceView.DocumentType.Design',
+  'Umb.WorkspaceView.MediaType.Design',
+  'Umb.WorkspaceView.MemberType.Design',
+]
+
+/** A data type's Source tab: the file it is defined in. */
 export const SOURCE_VIEW = {
   type: 'workspaceView',
   alias: 'Crombolo.WorkspaceView.DocumentType.Source',
@@ -166,19 +203,21 @@ export const TYPE_PREVIEW_PAGES = {
   meta: { label: 'Pages' },
 }
 
-/** The other workspaces with a Source tab and our Save: media, member and data types. */
+/** The other workspaces with a type's file and our Save: media and member types on their Content tab, data types on a Source tab. */
 export const SOURCE_WORKSPACES = [
   {
     of: 'media',
     workspace: 'Umb.Workspace.MediaType',
     save: 'Umb.WorkspaceAction.MediaType.Save',
     name: 'MediaType',
+    compositions: 'Umb.Repository.MediaType.Composition',
   },
   {
     of: 'member',
     workspace: 'Umb.Workspace.MemberType',
     save: 'Umb.WorkspaceAction.MemberType.Save',
     name: 'MemberType',
+    compositions: 'Umb.Repository.MemberType.Composition',
   },
   {
     of: 'data',
@@ -193,8 +232,11 @@ const OF_ENTITY = { 'media-type': 'media', 'member-type': 'member', 'data-type':
 /** What a workspace's entity type is, as the types API asks for it: `document` unless another. */
 export const definitionOf = (entityType) => OF_ENTITY[entityType] ?? 'document'
 
-/** The context, Source tab and Save for one of `SOURCE_WORKSPACES`. */
-export const sourceManifests = ({ workspace, save, name }) => {
+/**
+ * The context, Content or Source tab and Save for one of `SOURCE_WORKSPACES`.
+ * @param {{ workspace: string, save: string, name: string, compositions?: string }} workspace
+ */
+export const sourceManifests = ({ workspace, save, name, compositions }) => {
   const on = { alias: 'Umb.Condition.WorkspaceAlias', match: workspace }
   return [
     {
@@ -203,13 +245,15 @@ export const sourceManifests = ({ workspace, save, name }) => {
       name: `Crombolo ${name} Files`,
       conditions: [on],
     },
-    {
-      ...SOURCE_VIEW,
-      alias: `Crombolo.WorkspaceView.${name}.Source`,
-      name: `Crombolo ${name} Source`,
-      weight: 100,
-      conditions: [on, { alias: TYPE_HAS_SOURCE_CONDITION.alias }],
-    },
+    compositions
+      ? contentView({ workspace, name, compositions })
+      : {
+          ...SOURCE_VIEW,
+          alias: `Crombolo.WorkspaceView.${name}.Source`,
+          name: `Crombolo ${name} Source`,
+          weight: 100,
+          conditions: [on, { alias: TYPE_HAS_SOURCE_CONDITION.alias }],
+        },
     {
       ...TYPE_SAVE,
       alias: `Crombolo.WorkspaceAction.${name}.Save`,
@@ -231,7 +275,7 @@ export function applyTypeTabs(extensionRegistry) {
     TYPE_HAS_SOURCE_CONDITION,
     TYPE_HAS_PAGES_CONDITION,
     TEMPLATE_VIEW,
-    SOURCE_VIEW,
+    CONTENT_VIEW,
     TYPE_SAVE,
     TYPE_PREVIEW,
     TYPE_PREVIEW_PAGES,
@@ -239,6 +283,7 @@ export function applyTypeTabs(extensionRegistry) {
   ])
     extensionRegistry.register(manifest)
   extensionRegistry.exclude(TEMPLATES_VIEW)
+  for (const alias of DESIGN_VIEWS) extensionRegistry.exclude(alias)
   extensionRegistry.appendCondition(UMBRACO_TYPE_SAVE, { alias: TYPE_CAN_SAVE_CONDITION.alias })
 }
 

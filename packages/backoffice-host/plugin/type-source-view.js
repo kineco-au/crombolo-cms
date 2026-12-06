@@ -1,4 +1,4 @@
-/** A type's Source tab (story 501): the file it is defined in, in an editor that fills the tab. */
+/** The file a type is defined in (story 501), in an editor that fills the view: a data type’s Source tab, or Source on a type’s Content tab. */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { CROMBOLO_TYPE_FILES_CONTEXT } from './type-files-context.js'
