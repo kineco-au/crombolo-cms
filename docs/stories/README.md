@@ -287,5 +287,31 @@ locked where the code is locked. The stories record decisions to settle before e
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `506` | A type imported with several templates keeps one | should | S | abandoned | superseded by 498, 508 |
-| `510` | A type's kind changed from the back office | could | M | ready | 500 |
+| `510` | A type's kind changed from the back office | could | M | backlog | 500, 520 |
 | `512` | A big site's content checked by the compiler | could | M | backlog | 504, 373 |
+
+### Epic U — The Components tab
+
+Planned on 2026-12-06, from the proposal [`structure-one-tree.md`](../proposals/structure-one-tree.md).
+Structure and Code become one tab, Components, with one tree in the content tree's style.
+Page types, block types and compositions are listed together, each with its kind's icon,
+and kept in one tree of folders on disk; every definition the tab shows is kept in
+`components/`, as code. `520`, `527` and `521` ship in one release, a hard cut-over.
+
+- `520`, `527` and `521` are the files: one folder tree, every definition in
+  `components/`, and converting a site;
+- `522` and `523` are the tree: the tab's name, content types in one list, and making one;
+- `524` and `525` are the rest of the tree: shared code, forms and workflows, then media,
+  member and data types;
+- `526` is a type's editor: no Structure tab.
+
+| # | Story | Priority | Size | State | Depends on |
+|---|---|---|---|---|---|
+| `520` | Content types in one folder tree | must | L | ready | — |
+| `527` | Definitions kept in `components/`, as code | must | L | backlog | 520 |
+| `521` | A site converted to the new layout | must | M | backlog | 520, 527 |
+| `522` | Components: one tree, with content types in one list | must | L | backlog | 520 |
+| `523` | A new content type asks for its kind | must | S | backlog | 522 |
+| `524` | Shared code, forms and workflows in the tree; the Code tab goes | must | M | backlog | 522 |
+| `525` | Media, member and data types as rows of the tree | should | M | backlog | 522, 527 |
+| `526` | A type's Structure settings are under Settings | should | M | ready | — |

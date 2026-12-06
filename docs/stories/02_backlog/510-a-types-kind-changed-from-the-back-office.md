@@ -1,7 +1,7 @@
 # 510 — A type's kind changed from the back office
 
 **Epic:** T — Types and templates · **Priority:** could · **Size:** M
-**Depends on:** 500
+**Depends on:** 500, 520
 
 ## Story
 
@@ -14,6 +14,9 @@ kind is not made again.
 A type's kind is its folder under `components/` and the call in its file. 500 lists the
 types by kind and does not offer to change one (decided 2026-12-04): today it is done by
 moving the file and changing `pageType` to `blockType` in the site's code.
+
+Changed 2026-12-06: after `520` the kind is the call alone, in one folder tree, so no
+file moves. What is below about folders is as first written, and is planned again then.
 
 ## What to build
 
