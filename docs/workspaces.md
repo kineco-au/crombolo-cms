@@ -677,7 +677,7 @@ merged is checked together by `changes check --since <change>` (story `406`,
 ## In the back office (story 384)
 
 - **The strip under Content is what a workspace holds** (story 419): Pages, Media, Library,
-  Translation, Components and Code, in the workspace's colour while one is open. Approvals,
+  Translation and Components, in the workspace's colour while one is open. Approvals,
   Members, Users and Settings are outside it, and show no workspace.
 - **The switch at the head of Content** (`workspace-switch.js`, first in the strip of
   `content-strip.js`): where this tab is, Shared or a workspace in its colour (from its key,

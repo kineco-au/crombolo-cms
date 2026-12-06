@@ -44,7 +44,11 @@ export class CromboloTypeFilesContext extends UmbContextBase {
 
   async #load(unique) {
     this.#key = unique
-    const isNew = !unique || this.#workspace?.getIsNew?.()
+    // The address says a create before the workspace does: an unsaved type has no files.
+    const isNew =
+      !unique ||
+      this.#workspace?.getIsNew?.() ||
+      /\/workspace\/[^/]+\/create\//.test(window.location.pathname)
     const files = isNew ? null : await typeFiles(unique, this.#of)
     if (unique !== this.#key) return
     this.#state.setValue({

@@ -1,0 +1,70 @@
+/**
+ * Story 524: Shared code, a row of Components holding what the Code tab held: shared
+ * components, stylesheets and scripts, each Umbraco's own tree, so every file is opened,
+ * made, renamed and deleted as it was there.
+ */
+import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
+import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
+import { UMB_MENU_CONTEXT } from '@umbraco-cms/backoffice/menu'
+
+/** The menu whose items are the three trees. */
+export const CODE_TREES = { type: 'menu', alias: 'Umb.Menu.Templating', name: 'Shared code' }
+
+/** Whether an address opens one of this row's files, which keeps the row open. */
+export const opensSharedCode = (pathname) =>
+  /\/workspace\/(partial-view|stylesheet|script)(-root|-folder)?\//.test(pathname)
+
+export class CromboloSharedCodeElement extends UmbLitElement {
+  static properties = { _open: { state: true }, _expansion: { state: true } }
+
+  constructor() {
+    super()
+    this._open = opensSharedCode(window.location.pathname)
+    this._expansion = []
+    // The trees' menu takes Components' expansion: what keeps an open file's folders open.
+    this.consumeContext(UMB_MENU_CONTEXT, (menu) => {
+      this.observe(menu?.expansion.expansion, (items) => {
+        this._expansion = items ?? []
+      })
+    })
+  }
+
+  render() {
+    return html`<uui-menu-item-list
+      ><uui-menu-item
+        label="Shared code"
+        .hasChildren=${true}
+        .showChildren=${this._open}
+        @show-children=${() => {
+          this._open = true
+        }}
+        @hide-children=${() => {
+          this._open = false
+        }}
+        @click-label=${() => {
+          this._open = !this._open
+        }}
+        ><umb-icon slot="icon" name="icon-code"></umb-icon
+        >${
+          this._open
+            ? html`<umb-menu
+              .manifest=${CODE_TREES}
+              .expansion=${this._expansion}
+            ></umb-menu>`
+            : nothing
+        }</uui-menu-item
+      ></uui-menu-item-list
+    >`
+  }
+
+  static styles = css`
+    :host {
+      display: block;
+    }
+  `
+}
+
+if (!customElements.get('crombolo-shared-code'))
+  customElements.define('crombolo-shared-code', CromboloSharedCodeElement)
+
+export default CromboloSharedCodeElement

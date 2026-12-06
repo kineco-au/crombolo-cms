@@ -4,7 +4,7 @@
  * Story 443: the preview's visitor switch shows the page to a member of a group.
  * Story 466: the preview's controls are a bar at the top, their menus opening below it.
  */
-import { expect, signIn, test } from './fixtures.ts'
+import { expect, openSharedCode, signIn, test } from './fixtures.ts'
 
 const API = '/crombolo/management/api/v1'
 
@@ -155,7 +155,7 @@ test("a view's relative imports resolve to the site's views, and a wrong one is 
       const { monaco } = await import('@umbraco-cms/backoffice/external/monaco-editor')
       const model = monaco.editor.getModels().find((m) => m.uri.path.endsWith('.tsx'))
       model?.setValue(
-        "import Good from './pages/everyEditor.tsx'\nimport Bad from './nowhere.tsx'\nexport default () => [Good, Bad]\n",
+        "import Good from './content-types/everyEditor.tsx'\nimport Bad from './nowhere.tsx'\nexport default () => [Good, Bad]\n",
       )
       await new Promise((settled) => setTimeout(settled, 3000))
       return monaco.editor
@@ -170,7 +170,7 @@ test("a view's relative imports resolve to the site's views, and a wrong one is 
 
 test('the create menu offers a component or a module, in plain words', async ({ page }) => {
   await signIn(page)
-  await page.goto('/crombolo/section/content/code')
+  await openSharedCode(page)
   const root = page
     .locator('umb-tree-item, umb-default-tree-item')
     .filter({ hasText: 'Components' })

@@ -523,7 +523,17 @@ section constants); Approvals is at `approvals`. Old addresses redirect: `sectio
 `section/forms`, `section/library`, `section/translation`, `section/workflow` and
 `section/content/approvals` in the fork's `moved-sections.ts` (the last routed ahead of Content's,
 which would otherwise take it), and Settings' old Structure, Code, Forms, Workflows and editor
-addresses in its layout. None of the places has a header tab (`CROMBOLO_NO_TAB` in the fork's
+addresses in its layout.
+
+**Code is a row of Components, not a tab (story 524).** Components' tree is, in order,
+Content types, Forms, Shared code, Media types, Member types, Data types and Workflows
+(menu-item weights on `Umb.Menu.StructureSettings`). Shared code (`shared-code.js`) is a
+row of ours that draws Umbraco's own menu `Umb.Menu.Templating` beneath it: Shared
+components, Stylesheets and Scripts, each opened, made, renamed and deleted as before. It
+is shown with Code (`Crombolo.Section.Components`), which stays the permission that changes
+code. The Code section stays registered: someone with Code and not Components opens it as
+their Components, and for everyone else its addresses, `section/content/code/...`, open the
+same file under `section/content/structure/...` (`#leaveCode` in `settings-section.js`). None of the places has a header tab (`CROMBOLO_NO_TAB` in the fork's
 header sections). Translation's sidebar has the dictionary, then Languages
 (`Umb.SidebarMenu.Translation.Languages`). Pages has no
 section manifest: without the grant, Content draws no page tree (a condition on
@@ -537,7 +547,7 @@ the plugin's own requests: a 401 renews the session or opens the sign-in dialog,
 request waits and is sent again. The client's calls have their own queue and are left alone.
 
 **The menu under Content (story 289)** is `content-strip.js`: the workspace switch, then Pages,
-Media, Library, Translation, Components (once Structure, story 522) and Code (story 419), each at its address under Content
+Media, Library, Translation and Components (once Structure, story 522; with Code in it since 524), each at its address under Content
 (story 385), for whoever holds each, and nothing for someone with one. In a workspace it takes the
 workspace's colour (`stripTint`, from `colourOf`), so it shows what the workspace holds. It is a row of its own under the header, which the fork draws and a
 `backofficeEntryPoint` defines, shown wherever one of them is open;

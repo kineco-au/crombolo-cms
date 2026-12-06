@@ -61,20 +61,19 @@ test('Settings opens on cards, and each tool or tree opens from one', async ({ p
   await page.getByRole('link', { name: 'Settings' }).first().click()
   await expect(landing.getByRole('heading', { name: 'Site' })).toBeVisible()
 
-  // Components and Code each open their own tree, from the menu under Content (story 289).
+  // Components opens its tree, Code's among it (stories 289, 524).
   await page.goto(`${SETTINGS}/structure`)
   await expect(page.getByTestId(STRUCTURE_TREE)).toBeVisible({ timeout: 30_000 })
   await expect(page.getByTestId(CODE_TREE)).toBeHidden()
   // A tree shown a second time once threw "reading 'forEach'" as its menu reopened.
   const menu = page.locator('crombolo-content-strip')
-  await menu.getByRole('link', { name: 'Code' }).click()
-  await expect(page.getByTestId(CODE_TREE)).toBeVisible()
+  await menu.getByRole('link', { name: 'Content' }).first().click()
   await menu.getByRole('link', { name: 'Components' }).click()
   await expect(page.getByTestId(STRUCTURE_TREE)).toBeVisible()
   await expect(
     page.locator('crombolo-type-tree uui-menu-item[label="Content types"]'),
   ).toBeVisible()
-  await expect(page.getByTestId(CODE_TREE)).toBeHidden()
+  await expect(page.locator('crombolo-shared-code')).toBeVisible()
 
   // Extensions is a tool here (story 238), opening on its first tab.
   await page.goto(SETTINGS)
@@ -105,10 +104,12 @@ test('an address from before still opens, beside the right tree', async ({ page 
   await expect(page.getByTestId(STRUCTURE_TREE)).toBeVisible({ timeout: 30_000 })
   await expect(page.getByTestId(CODE_TREE)).toBeHidden()
 
-  // A stylesheet's: Code's.
+  // A stylesheet's: Components', with Shared code open (story 524).
   await page.goto(`${SETTINGS}/workspace/stylesheet/create/parent/stylesheet-root/null`)
-  await expect(page.getByTestId(CODE_TREE)).toBeVisible()
-  await expect(page.getByTestId(STRUCTURE_TREE)).toBeHidden()
+  await expect(page).toHaveURL(/\/section\/content\/structure\/workspace\/stylesheet\//)
+  await expect(page.getByTestId(STRUCTURE_TREE)).toBeVisible()
+  await expect(page.locator('crombolo-shared-code umb-menu')).toBeVisible()
+  await expect(page.getByTestId(CODE_TREE)).toBeHidden()
 
   // Umbraco's welcome, which the landing page replaced.
   await page.goto(`${SETTINGS}/dashboard/welcome`)

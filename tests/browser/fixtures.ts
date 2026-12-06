@@ -190,6 +190,20 @@ export async function signIn(
   await settle(page)
 }
 
+/**
+ * Components with its Shared code row open (story 524), where the Code tab's trees are:
+ * Shared components, Stylesheets and Scripts. Answers the row.
+ */
+export async function openSharedCode(page: Page) {
+  await page.goto('/crombolo/section/content/structure')
+  const row = page.locator('crombolo-shared-code')
+  await expect(row).toBeVisible({ timeout: 30_000 })
+  if ((await row.locator('umb-menu').count()) === 0)
+    await row.locator('uui-menu-item[label="Shared code"]').getByText('Shared code').click()
+  await expect(row.getByText('Shared components', { exact: true }).first()).toBeVisible()
+  return row
+}
+
 /** A section by its label in the header. */
 export async function goToSection(page: Page, name: string): Promise<void> {
   // Settings opens from the gear among the header's buttons, not from a tab.

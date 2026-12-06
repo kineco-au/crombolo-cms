@@ -95,6 +95,22 @@ export class CromboloSettingsSectionElement extends UmbLitElement {
   set manifest(value) {
     this.#manifest = value
     this.#createRoutes()
+    this.#leaveCode()
+  }
+
+  /** Whether this user holds Components, where Code's files are now (story 524). */
+  #components = false
+
+  /**
+   * Code's addresses open the same file under Components (story 524). Someone with Code
+   * and not Components stays: Code is their Components.
+   */
+  #leaveCode() {
+    if (this.#mode() !== 'code' || !this.#components) return
+    const at = location.pathname.indexOf(`/${PLACE_PATHS.code}`)
+    if (at === -1) return
+    const rest = location.pathname.slice(at + PLACE_PATHS.code.length + 1)
+    moveTo(`${PLACE_PATHS.structure}${rest}`)
   }
 
   #mode() {
@@ -106,7 +122,9 @@ export class CromboloSettingsSectionElement extends UmbLitElement {
     this.consumeContext(UMB_CURRENT_USER_CONTEXT, (user) => {
       this.observe(user?.currentUser, (current) => {
         this.#users = current?.allowedSections?.includes('Umb.Section.Users') ?? false
+        this.#components = current?.allowedSections?.includes('Crombolo.Section.Structure') ?? false
         this.#refreshLanding()
+        this.#leaveCode()
       })
     })
     new UmbExtensionsElementInitializer(

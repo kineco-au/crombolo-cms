@@ -168,6 +168,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'entityAction:Crombolo.EntityAction.Document.EditTemplate',
       'backofficeEntryPoint:Crombolo.EntryPoint.ContentStrip',
       'menuItem:Crombolo.MenuItem.Types',
+      'menuItem:Crombolo.MenuItem.SharedCode',
       'menuItem:Crombolo.MenuItem.Forms',
       'menuItem:Crombolo.MenuItem.Workflows',
       'sectionSidebarApp:Crombolo.SectionSidebarApp.DefinitionTree',

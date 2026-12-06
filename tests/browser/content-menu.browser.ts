@@ -5,7 +5,7 @@
  * (workflow-section.browser.ts). And the tree beside forms and workflows, with folders.
  */
 import type { Page } from '@playwright/test'
-import { expect, goToSection, settle, signIn, test } from './fixtures.ts'
+import { expect, goToSection, openSharedCode, settle, signIn, test } from './fixtures.ts'
 
 const strip = (page: Page) => page.locator('crombolo-content-strip')
 const marked = (page: Page) => page.locator('umb-backoffice-header-sections uui-tab[active]')
@@ -26,7 +26,6 @@ test('the menu opens each place, with Site marked throughout', async ({ page, di
     ['Library', /\/section\/content\/library/],
     ['Translation', /\/section\/content\/translation/],
     ['Components', /\/section\/content\/structure$/],
-    ['Code', /\/section\/content\/code$/],
     ['Content', /\/section\/content/],
   ] as const) {
     await strip(page).getByRole('link', { name: label }).click()
@@ -57,7 +56,13 @@ test('each place has no tab of its own, and its old address opens it where it is
     ['/crombolo/section/translation', /\/section\/content\/translation/],
     ['/crombolo/section/content/approvals', /\/section\/approvals/],
     ['/crombolo/section/settings/structure', /\/section\/content\/structure$/],
-    ['/crombolo/section/settings/code', /\/section\/content\/code$/],
+    // Code is a row of Components (story 524): its addresses open there.
+    ['/crombolo/section/settings/code', /\/section\/content\/structure$/],
+    ['/crombolo/section/content/code', /\/section\/content\/structure$/],
+    [
+      '/crombolo/section/content/code/workspace/stylesheet/create/parent/stylesheet-root/null',
+      /\/section\/content\/structure\/workspace\/stylesheet\/create\/parent\/stylesheet-root\/null$/,
+    ],
     ['/crombolo/section/settings/workflows', /\/section\/content\/structure\/workflows$/],
   ] as const) {
     await page.goto(old)
@@ -176,6 +181,30 @@ test('a folder is made, holds any kind, and is deleted in the tree', async ({ pa
     .click()
   await types.getByText('Delete', { exact: true }).click()
   await expect(folder).toHaveCount(0)
+})
+
+test('Shared code is a row of Components, after Forms, holding the Code tab’s trees (524)', async ({
+  page,
+}) => {
+  await signIn(page)
+  await expect(strip(page).getByRole('link', { name: 'Code' })).toHaveCount(0)
+  const row = await openSharedCode(page)
+  for (const tree of ['Shared components', 'Stylesheets', 'Scripts'])
+    await expect(row.getByText(tree, { exact: true }).first()).toBeVisible()
+  const sidebar = page.locator('umb-section-sidebar').first()
+  const order = await sidebar
+    .locator(
+      'crombolo-type-tree uui-menu-item[label="Content types"], uui-menu-item[label="Forms"], crombolo-shared-code uui-menu-item[label="Shared code"], uui-menu-item[label="Workflows"]',
+    )
+    .evaluateAll((rows) => rows.map((row) => row.getAttribute('label')))
+  expect(order).toEqual(['Content types', 'Forms', 'Shared code', 'Workflows'])
+
+  // A file opened from it keeps the row open.
+  await page.goto(
+    '/crombolo/section/content/code/workspace/stylesheet/create/parent/stylesheet-root/null',
+  )
+  await expect(page).toHaveURL(/\/section\/content\/structure\/workspace\/stylesheet\//)
+  await expect(page.locator('crombolo-shared-code umb-menu')).toBeVisible()
 })
 
 test('a new content type asks for its kind first, and opens where it was asked for (523)', async ({
@@ -446,7 +475,6 @@ test('the tree beside each place keeps the one width the reader chose', async ({
   for (const [address, tree] of [
     ['/crombolo/section/content', 'umb-section-sidebar'],
     ['/crombolo/section/content/structure', 'umb-section-sidebar:not([hidden])'],
-    ['/crombolo/section/content/code', 'umb-section-sidebar:not([hidden])'],
     ['/crombolo/section/content/forms', 'umb-section-sidebar'],
     ['/crombolo/section/approvals', 'umb-section-sidebar'],
   ] as const) {

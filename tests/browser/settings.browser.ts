@@ -2,7 +2,7 @@
  * The Settings section's content type editor, against the real backoffice.
  */
 import type { Page } from '@playwright/test'
-import { expect, signIn, test } from './fixtures.ts'
+import { expect, openSharedCode, signIn, test } from './fixtures.ts'
 
 interface EditorState {
   uri: string
@@ -253,11 +253,11 @@ test('the log viewer shows the overview and searches the log, with no error', as
  * partial-view one, because it is path-addressed and understands folders — the
  * template tree is id-addressed and cannot show one.
  */
-test('the Code tree offers Shared components, and neither tree it replaced', async ({ page }) => {
+test('Shared code offers Shared components, and neither tree it replaced', async ({ page }) => {
   await signIn(page)
-  await page.goto('/crombolo/section/content/code')
+  await openSharedCode(page)
 
-  // The Code tree has it, beside Stylesheets and Scripts.
+  // Shared code has it, beside Stylesheets and Scripts.
   await expect(page.getByText('Shared components', { exact: true }).first()).toBeVisible()
   // Both vendored menu items are overwritten, so neither name is left to click.
   await expect(page.getByText('Templates', { exact: true })).toHaveCount(0)
@@ -288,8 +288,7 @@ test('a component and a folder can both be created from the Components tree', as
   // And the tree shows the folder it was put in. Scoped to the sidebar: the
   // workspace footer's breadcrumb names the same folder, so an unscoped match
   // finds two.
-  await page.goto('/crombolo/section/content/code')
-  const tree = page.getByTestId('section-sidebar:Crombolo.SectionSidebarMenu.Code')
+  const tree = await openSharedCode(page)
   await tree.getByText('Shared components', { exact: true }).first().click()
   await expect(page.getByText(`grp${id}`, { exact: true })).toBeVisible()
 

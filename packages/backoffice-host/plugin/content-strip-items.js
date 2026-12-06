@@ -1,10 +1,10 @@
 /**
  * What the menu under Site offers (story 289), and which item a page belongs
  * to. Pure, so each is tested on its own. Each place is a grant of its own and
- * lives at an address under Site (story 385): Content (pages and files), Media, Library, Translation,
- * Components (once Structure, story 522) and Code, which is what a workspace holds
- * (story 419). Forms and Workflows are nodes in Components; someone with Forms and not
- * Components has it open on Forms alone. Approvals is a section of its own.
+ * lives at an address under Site (story 385): Content (pages and files), Media, Library, Translation
+ * and Components (once Structure, story 522), which is what a workspace holds (story 419).
+ * Forms, Workflows and Shared code are rows of Components (story 524); someone with Forms
+ * or Code and not Components has it open on that alone. Approvals is a section of its own.
  */
 
 const PAGES = 'Crombolo.Section.Pages'
@@ -17,8 +17,11 @@ const CODE = 'Crombolo.Section.Components'
 const FORM_READ = 'Crombolo.Form.Read'
 const FORMS = 'Crombolo.Section.Forms'
 
-/** Forms is a node in Structure; someone with Forms and not Structure gets it on its own. */
-const STRUCTURE_ELSE = [{ path: 'section/content/forms', section: FORMS, verb: FORM_READ }]
+/** What someone without Components opens in its place: their shared code, or their forms. */
+const STRUCTURE_ELSE = [
+  { path: 'section/content/code', section: CODE },
+  { path: 'section/content/forms', section: FORMS, verb: FORM_READ },
+]
 
 const ITEMS = [
   // The site's tree: its pages, and the files it serves (story 450).
@@ -32,7 +35,6 @@ const ITEMS = [
     section: STRUCTURE,
     or: STRUCTURE_ELSE,
   },
-  { label: 'Code', path: 'section/content/code', section: CODE },
 ]
 
 /** Every workspace, and what each is, at the end of the strip where workspaces are on. */
@@ -45,7 +47,7 @@ const PLACES = {
   translation: 'Translation',
   structure: 'Components',
   forms: 'Components',
-  code: 'Code',
+  code: 'Components',
   workspaces: 'Workspaces',
 }
 

@@ -516,3 +516,4 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `522` | Components: one tree, with content types in one list | must | L | done | 520 |
 | `526` | A type's Structure settings are under Settings | should | M | done | — |
 | `523` | A new content type asks for its kind | must | M | done | 522 |
+| `524` | Shared code, forms and workflows in the tree; the Code tab goes | must | M | done | 522 |

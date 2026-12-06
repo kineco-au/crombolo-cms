@@ -293,7 +293,7 @@ its alias the export's name.
 - **A type moved or renamed** is followed into the workflows that import it.
 - **In a workspace** a workflow is changed in the workspace's copy and merged by line;
   a merge that leaves it unreadable is a conflict (story 505).
-- **It changes as code does** (story 527): saving one needs the Code section as well as
+- **It changes as code does** (story 527): saving one needs the Code permission as well as
   Workflows, and nothing changes it where the code is locked (`contentFilesLocked`). Without
   Code, or where the code cannot change, the designer opens read-only and says why. A schema
   store carries `schema/` alone, so on a site with one a workflow arrives with a deploy.

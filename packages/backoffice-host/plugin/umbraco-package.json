@@ -775,7 +775,7 @@
       "name": "Crombolo Code Sidebar Menu",
       "weight": 200,
       "meta": {
-        "label": "Code",
+        "label": "Components",
         "menu": "Umb.Menu.Templating"
       },
       "conditions": [
@@ -968,9 +968,27 @@
     },
     {
       "type": "menuItem",
+      "alias": "Crombolo.MenuItem.SharedCode",
+      "name": "Crombolo Shared Code In Components",
+      "weight": 860,
+      "element": "/crombolo-plugin/shared-code.js",
+      "meta": {
+        "menus": ["Umb.Menu.StructureSettings"],
+        "label": "Shared code",
+        "icon": "icon-code"
+      },
+      "conditions": [
+        {
+          "alias": "Umb.Condition.SectionUserPermission",
+          "match": "Crombolo.Section.Components"
+        }
+      ]
+    },
+    {
+      "type": "menuItem",
       "alias": "Crombolo.MenuItem.Forms",
       "name": "Crombolo Forms In Structure",
-      "weight": 500,
+      "weight": 880,
       "element": "/crombolo-plugin/definition-tree.js",
       "meta": {
         "menus": ["Umb.Menu.StructureSettings"],

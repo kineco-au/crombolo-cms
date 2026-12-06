@@ -58,10 +58,34 @@ items above Structure's tree (`Umb.Menu.StructureSettings`).
 
 ## Acceptance criteria
 
-- [ ] A shared component, a stylesheet and a script are opened, changed and saved from
+- [x] A shared component, a stylesheet and a script are opened, changed and saved from
       the tree.
-- [ ] A form and a workflow are opened from the tree.
-- [ ] There is no Code tab, and an old address of a file under it opens that file.
-- [ ] Someone without Code sees no Shared code row.
-- [ ] The documents that name the Code tab say Components.
-- [ ] Someone with Components and not Code sees types, forms and workflows read-only.
+- [x] A form and a workflow are opened from the tree.
+- [x] There is no Code tab, and an old address of a file under it opens that file.
+- [x] Someone without Code sees no Shared code row.
+- [x] The documents that name the Code tab say Components.
+- [x] Someone with Components and not Code sees types, forms and workflows read-only.
+
+## Implementation
+
+- **The rows:** menu-item weights on `Umb.Menu.StructureSettings`: Content types 900,
+  Forms 880, Shared code 860, then Umbraco's Media types, Member types and Data types,
+  then Workflows.
+- **Shared code** (`shared-code.js`, `Crombolo.MenuItem.SharedCode`, shown with
+  `Crombolo.Section.Components`): a row of ours drawing `umb-menu` for
+  `Umb.Menu.Templating` beneath it, so Shared components, Stylesheets and Scripts are
+  Umbraco's own trees. It passes Components' menu expansion (`UMB_MENU_CONTEXT`) to that
+  menu: a menu of its own would keep its own, and an opened file's folders closed. It opens
+  by itself when the address is one of its files.
+- **The Code tab:** gone from the strip (`content-strip-items.js`). The Code section stays
+  registered: someone with Code and not Components opens it as their Components
+  (`STRUCTURE_ELSE`), its sidebar headed Components; for anyone with Components,
+  `section/content/code/...` opens `section/content/structure/...` (`#leaveCode`,
+  `settings-section.js`).
+- **Along the way:** an unsaved type's editor asked for its files before the workspace knew
+  it was new; `type-files-context.js` reads that from the address too. The browser test of
+  a view's relative imports named `./pages/everyEditor.tsx`, which moved to
+  `content-types/` in 520.
+- **Tests:** `tests/content-strip.test.ts`, `tests/dashboard.test.ts`; browser:
+  `content-menu` (the rows and their order, the old addresses), `settings`,
+  `settings-landing` and `personalised-parts` through `openSharedCode` (`fixtures.ts`).

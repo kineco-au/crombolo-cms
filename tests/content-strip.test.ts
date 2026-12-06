@@ -28,7 +28,6 @@ describe('what the menu offers', () => {
       ['Library', 'section/content/library'],
       ['Translation', 'section/content/translation'],
       ['Components', 'section/content/structure'],
-      ['Code', 'section/content/code'],
     ])
   })
 
@@ -39,7 +38,7 @@ describe('what the menu offers', () => {
     ])
     expect(labels({ allowedSections: [CONTENT, MEDIA, CODE], isAdmin: false })).toEqual([
       'Media',
-      'Code',
+      'Components',
     ])
     expect(labels({ allowedSections: [CONTENT, PAGES, SETTINGS], isAdmin: false })).toEqual([])
   })
@@ -54,6 +53,19 @@ describe('what the menu offers', () => {
     expect(stripItems(user).find((item) => item.label === 'Components')?.path).toBe(
       'section/content/forms',
     )
+  })
+
+  test('Components opens on shared code for someone with Code and not Components (524)', () => {
+    const user = { allowedSections: [CONTENT, PAGES, CODE], isAdmin: false }
+    expect(stripItems(user).map((item) => [item.label, item.path])).toEqual([
+      ['Content', 'section/content'],
+      ['Components', 'section/content/code'],
+    ])
+    expect(
+      stripItems({ allowedSections: [CONTENT, PAGES, STRUCTURE, CODE], isAdmin: false }).map(
+        (item) => item.path,
+      ),
+    ).toEqual(['section/content', 'section/content/structure'])
   })
 
   test('nothing, to someone with one place to open', () => {
@@ -84,8 +96,8 @@ describe('where a page belongs', () => {
     ['section/content/structure/forms/entries', 'Components'],
     ['section/content/structure/workflows', 'Components'],
     ['section/content/forms/view/forms', 'Components'],
-    ['section/content/code', 'Code'],
-    ['section/content/code/workspace/stylesheet/edit/1', 'Code'],
+    ['section/content/code', 'Components'],
+    ['section/content/code/workspace/stylesheet/edit/1', 'Components'],
     ['section/content/workspaces', 'Workspaces'],
     ['section/content/dashboard/home', 'Content'],
   ])('%s is %s', (path, item) => {

@@ -306,5 +306,4 @@ and kept in one tree of folders on disk; every definition the tab shows is kept 
 
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
-| `524` | Shared code, forms and workflows in the tree; the Code tab goes | must | M | in progress | 522 |
 | `525` | Media, member and data types as rows of the tree | should | M | ready | 522, 523, 527 |

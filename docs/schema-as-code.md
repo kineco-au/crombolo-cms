@@ -238,7 +238,7 @@ content tree and its header, where the kind is written beside its name
   workspace a move is the workspace's, until its merge (story 505), and a folder is
   made there by moving a type into it; in a person's own a folder or a move is made
   in Shared.
-- **Code lists "Shared components":** `components/` without `content-types/`, whose files
+- **Shared code lists "Shared components"** (a row of Components since story 524): `components/` without `content-types/`, whose files
   are listed with their types.
 - **A type's kind is changed from its menu** (story 510): "Make a page type", "Make a
   block type" or "Make a composition", offered where a type may be moved and not in a
@@ -1172,7 +1172,7 @@ developers review like any other change. A save, in order
 1. **Refused where the files are read-only**, before anything changes: production
    without a schema store, unless `CROMBOLO_SCHEMA_WRITABLE=true`. Every type is code
    (stories 501, 527), so it is refused as well where the code is locked
-   (`contentFilesLocked`), and to anyone without the Code section; the Management API asks
+   (`contentFilesLocked`), and to anyone without the Code permission; the Management API asks
    for Code beside Settings or Structure. A schema store carries `schema/` alone, so a type
    reaches a site with one only with a deploy.
 2. **Saved in a transaction, then checked** (story 344): the definitions are exported

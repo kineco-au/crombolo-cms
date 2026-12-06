@@ -27,7 +27,7 @@ changes a thing?
 
 A form is code (story 527): it sits beside its component in `components/forms/`, and its
 fields type that component. So it changes as the rest of the code does. Saving one in the
-designer needs the Code section as well as Forms, and a site whose code is locked
+designer needs the Code permission as well as Forms, and a site whose code is locked
 (`contentFilesLocked`, story 494) or a workspace (story 377) changes it only where code
 changes. A schema store carries `schema/` alone, so on a site with one a form arrives with a
 deploy, like a template.
