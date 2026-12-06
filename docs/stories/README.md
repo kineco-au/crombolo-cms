@@ -307,7 +307,7 @@ and kept in one tree of folders on disk; every definition the tab shows is kept 
 
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
-| `521` | A site converted to the new layout | must | L | ready | 520, 527 |
+| `521` | A site converted to the new layout | must | L | in progress | 520, 527 |
 | `522` | Components: one tree, with content types in one list | must | L | ready | 520 |
 | `523` | A new content type asks for its kind | must | S | backlog | 522 |
 | `524` | Shared code, forms and workflows in the tree; the Code tab goes | must | M | backlog | 522 |
