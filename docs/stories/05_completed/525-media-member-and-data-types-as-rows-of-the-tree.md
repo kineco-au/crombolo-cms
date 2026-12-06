@@ -59,10 +59,33 @@ tab and do not move to Settings. After `527` they are kept in `components/`.
 
 ## Acceptance criteria
 
-- [ ] The tab's sidebar is one tree, closed at rest, of seven rows.
-- [ ] A media type, a member type and a data type are opened, made and deleted from it.
-- [ ] A data type's folders are shown, and a data type moved between them.
-- [ ] In a workspace the rows list the workspace's own.
-- [ ] The built-ins are in a Built in folder, last, and nothing in it moves.
-- [ ] A type made from a folder is saved into it.
-- [ ] In a workspace, its own changed types and data types are marked.
+- [x] The tab's sidebar is one tree, closed at rest, of seven rows.
+- [x] A media type, a member type and a data type are opened, made and deleted from it.
+- [x] A data type's folders are shown, and a data type moved between them.
+- [x] In a workspace the rows list the workspace's own.
+- [x] The built-ins are in a Built in folder, last, and nothing in it moves.
+- [x] A type made from a folder is saved into it.
+- [x] In a workspace, its own changed types and data types are marked.
+
+## Implementation
+
+- **The server:** `definitionRows` (`type-tree.ts`) answers each row with the types list
+  as `rows`: a media type, member type or data type whose file is under its kind's
+  directory of `components/` is the site's, in the folder its file is in; the rest ship
+  (`builtIns`). `tree-folders` takes the row's kind (`media`, `member`, `data`) for its
+  directory, `renameTypeFolder` moves a row's folder through `moveFiles` so imports
+  follow, and `moveRowType` moves one file (`tree-move` with `of`). `settle` puts each
+  moved type in the database folder its file is in (`moveRowItem`).
+- **A new one in a folder:** the fork's media-type, member-type and data-type creates send
+  `crombolo: { folder }` from `?folder=` (fork `209f9729`); the media and member type
+  create already read it through `newTypePlace` (523), and the data type's save now does,
+  moving it into the folder and writing its file there (`inFolder`).
+- **The back office:** `definition-type-tree.js`, registered as Media types (800), Member
+  types (700) and Data types (600) on `Umb.Menu.StructureSettings`; Umbraco's three menu
+  items are unregistered in `content-type-labels.js`. Built in is a closed folder last in
+  each row with no menu. A new type keeps `?folder=` in the address it pushes.
+- **Marks:** every row's items, Content types' included, carry `crombolo-item-marks` by
+  key, as Umbraco's trees did.
+- **Tests:** `tests/type-tree-rows.test.ts`, `tests/type-tree-model.test.ts`, the browser
+  test "media, member and data types are rows" and the rows' order in `content-menu`.
+  `tests/type-tree.test.ts` refused a `media` folder kind, which this story allows.

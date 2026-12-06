@@ -203,7 +203,7 @@ describe('the tree of types', () => {
       200,
     )
     expect(existsSync(at('components/content-types/News'))).toBe(false)
-    expect((await send(h, 'POST', '/tree-folders', { kind: 'media', path: 'x' })).status).toBe(400)
+    expect((await send(h, 'POST', '/tree-folders', { kind: 'forms', path: 'x' })).status).toBe(400)
     expect((await send(h, 'POST', '/tree-folders', { kind: 'pages', path: '../x' })).status).toBe(
       400,
     )

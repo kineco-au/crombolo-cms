@@ -35,7 +35,9 @@ const send = async (path, method, body) => {
 /** A folder made (`POST`), renamed (`PUT`) or deleted (`DELETE`). */
 export const sendTypeFolder = (method, body) => send('/tree-folders', method, body)
 
-export const moveType = (alias, folder) => send('/tree-move', 'POST', { alias, folder })
+/** A type to a folder; `of` names a media type, member type or data type's row (story 525). */
+export const moveType = (alias, folder, of) =>
+  send('/tree-move', 'POST', { alias, folder, ...(of ? { of } : {}) })
 
 /** What a type may become, and what each would take (story 510); null when it cannot be asked. */
 export async function kindChoices(key) {

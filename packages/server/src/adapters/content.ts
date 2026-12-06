@@ -721,7 +721,7 @@ export function createDataTypePort(
           jsonSchema: schemaForStorage(model.dbType),
         }
       },
-      async save(model: DataTypeModel, principal: Principal) {
+      async save(model: DataTypeModel, principal: Principal, place?: NewTypePlace) {
         const was = workspace || !model.key ? undefined : (await repo.byKey(model.key))?.alias
         const fileBefore = was ? files?.fileOf('data', was) : undefined
         const written = files?.refuseDataType(model.alias ?? model.name)
@@ -741,7 +741,11 @@ export function createDataTypePort(
             : undefined,
         )
         if (!saved.ok) return saved
-        await files?.writeDataType(saved.value)
+        // Story 525: made from a folder, it is in that folder, made where it is only on disk.
+        const folder = place?.folder === undefined ? undefined : folderPath(place.folder)
+        if (folder && !workspace)
+          await repo.move(saved.value.key, await folders.ensurePath(folder.split('/')))
+        await files?.writeDataType(saved.value, place)
         if (!workspace) {
           const after = saved.value.alias ? files?.fileOf('data', saved.value.alias) : undefined
           await recordEdit(

@@ -2,7 +2,7 @@
 import type { ResponseOf } from '@crombolo/contracts'
 import type { DataTypeModel, TreeItem } from '@crombolo/core'
 import { invalidSkipTake, notFound, problemDetails, problemResponse } from '@crombolo/core'
-import type { DataTypePort, PortFailure } from '../ports-content.ts'
+import { type DataTypePort, newTypePlace, type PortFailure } from '../ports-content.ts'
 import type { ManagementApiRouter, RequestContext } from '../router.ts'
 import {
   created,
@@ -97,6 +97,7 @@ export function registerDataTypeHandlers(router: ManagementApiRouter, port: Data
     const refused = await port.save(
       fromRequest(key, body),
       ctx.principal as NonNullable<typeof ctx.principal>,
+      newTypePlace(body),
     )
     if (refused) return refusedSave(refused)
     ctx.notifications.push({ message: 'Data type created', category: 'Data Type', type: 'Success' })

@@ -13,6 +13,13 @@ export const RELABELLED = ['Umb.SearchProvider.DocumentType']
 /** Umbraco's tree of document types: Structure lists them by kind in a tree of its own (story 500). */
 export const REPLACED = 'Umb.MenuItem.DocumentTypes'
 
+/** Umbraco's trees of media types, member types and data types: rows of Components now (story 525). */
+export const REPLACED_ROWS = [
+  'Umb.MenuItem.MediaTypes',
+  'Umb.MenuItem.MemberTypes',
+  'Umb.MenuItem.DataTypes',
+]
+
 /** Re-register `alias` with `label`, leaving the rest of its manifest as Umbraco wrote it. */
 export function relabel(extensionRegistry, alias, label) {
   const manifest = extensionRegistry.getByAlias(alias)
@@ -24,4 +31,5 @@ export function relabel(extensionRegistry, alias, label) {
 export const onInit = (_host, extensionRegistry) => {
   for (const alias of RELABELLED) relabel(extensionRegistry, alias, LABEL)
   extensionRegistry.unregister(REPLACED)
+  for (const alias of REPLACED_ROWS) extensionRegistry.unregister(alias)
 }

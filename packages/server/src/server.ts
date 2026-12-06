@@ -363,7 +363,7 @@ import {
   type TypeFilesOptions,
 } from './type-files.ts'
 import { changeKind, kindChoices } from './type-kind-change.ts'
-import { inWorkspaceTypes, typeTree, typeTreeAction } from './type-tree.ts'
+import { definitionRows, inWorkspaceTypes, typeTree, typeTreeAction } from './type-tree.ts'
 import { changeUrlOptions, urlSettingEditable } from './url-settings.ts'
 import type { JobsStatus } from './worker-watch.ts'
 import { inSchemaPlace, type SchemaPlace } from './workspace-schema-dir.ts'
@@ -3916,6 +3916,8 @@ export async function createServer(
           Response.json(
             {
               kinds: await typeTree(db, own, workspace),
+              // Story 525: media types, member types and data types, each a row of the tree.
+              rows: await definitionRows(db, own, workspace),
               editable,
               creatable,
               // Story 510: a kind is changed in Shared alone.

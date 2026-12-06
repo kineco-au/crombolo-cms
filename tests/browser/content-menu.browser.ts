@@ -194,10 +194,24 @@ test('Shared code is a row of Components, after Forms, holding the Code tab’s 
   const sidebar = page.locator('umb-section-sidebar').first()
   const order = await sidebar
     .locator(
-      'crombolo-type-tree uui-menu-item[label="Content types"], uui-menu-item[label="Forms"], crombolo-shared-code uui-menu-item[label="Shared code"], uui-menu-item[label="Workflows"]',
+      [
+        'crombolo-type-tree uui-menu-item[label="Content types"]',
+        'uui-menu-item[label="Forms"]',
+        'crombolo-shared-code uui-menu-item[label="Shared code"]',
+        'crombolo-definition-type-tree > uui-menu-item-list > uui-menu-item',
+        'uui-menu-item[label="Workflows"]',
+      ].join(', '),
     )
     .evaluateAll((rows) => rows.map((row) => row.getAttribute('label')))
-  expect(order).toEqual(['Content types', 'Forms', 'Shared code', 'Workflows'])
+  expect(order).toEqual([
+    'Content types',
+    'Forms',
+    'Shared code',
+    'Media types',
+    'Member types',
+    'Data types',
+    'Workflows',
+  ])
 
   // A file opened from it keeps the row open.
   await page.goto(
@@ -205,6 +219,57 @@ test('Shared code is a row of Components, after Forms, holding the Code tab’s 
   )
   await expect(page).toHaveURL(/\/section\/content\/structure\/workspace\/stylesheet\//)
   await expect(page.locator('crombolo-shared-code umb-menu')).toBeVisible()
+})
+
+test('media, member and data types are rows, what ships in Built in, a new one made in its folder (525)', async ({
+  page,
+}) => {
+  const name = `zz${Math.random().toString(36).slice(2, 7)}`
+  await signIn(page)
+  await page.goto('/crombolo/section/content/structure')
+  // Umbraco's own trees are gone.
+  for (const old of ['Media Types', 'Member Types', 'Data Types'])
+    await expect(page.locator(`uui-menu-item[label="${old}"]`)).toHaveCount(0)
+  const media = page.locator('crombolo-definition-type-tree').filter({ hasText: 'Media types' })
+  const row = media.locator('uui-menu-item[label="Media types"]')
+  await expect(row.locator('.count')).toHaveText(/\d+/)
+  await row.getByText('Media types', { exact: true }).click()
+  const shipped = media.locator('uui-menu-item[label="Built in"]')
+  await expect(shipped).toBeVisible()
+  await expect(shipped.locator('uui-menu-item[label="Image"]')).toBeHidden()
+  await shipped.getByText('Built in', { exact: true }).click()
+  await expect(shipped.locator('uui-menu-item[label="Image"]')).toBeVisible()
+
+  const data = page.locator('crombolo-definition-type-tree').filter({ hasText: 'Data types' })
+  const dataRow = data.locator('uui-menu-item[label="Data types"]')
+  await dataRow.hover()
+  await dataRow.getByRole('button', { name: 'Actions for Data types' }).first().click()
+  await data.getByText('New folder…', { exact: true }).locator('visible=true').click()
+  await data.getByLabel('Folder name').fill(name)
+  await data.getByRole('button', { name: 'Add' }).click()
+  const folder = data.locator(`uui-menu-item[label="${name}"]`)
+  await expect(folder).toBeVisible()
+  const actions = async () => {
+    await folder.hover()
+    await folder
+      .getByRole('button', { name: `Actions for ${name}` })
+      .first()
+      .click()
+  }
+  await actions()
+  await data.getByText('New data type…', { exact: true }).locator('visible=true').click()
+  await expect(page).toHaveURL(
+    new RegExp(`/workspace/data-type/create/parent/data-type-root/null\\?folder=${name}$`),
+  )
+
+  await page.goto('/crombolo/section/content/structure')
+  await data
+    .locator('uui-menu-item[label="Data types"]')
+    .getByText('Data types', { exact: true })
+    .click()
+  await actions()
+  await data.getByText('Delete', { exact: true }).locator('visible=true').click()
+  await expect(folder).toHaveCount(0)
 })
 
 test('a new content type asks for its kind first, and opens where it was asked for (523)', async ({

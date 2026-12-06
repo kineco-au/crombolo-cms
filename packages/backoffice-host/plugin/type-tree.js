@@ -8,6 +8,7 @@ import { UMB_ACTION_EVENT_CONTEXT } from '@umbraco-cms/backoffice/action'
 import { css, html, nothing, repeat } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { actionButtons } from './dialog-actions.js'
+import './item-marks.js'
 import { askNewContentType } from './type-create.js'
 import {
   contentTypesHref,
@@ -337,6 +338,8 @@ export default class CromboloTypeTreeElement extends UmbLitElement {
       ?active=${location.pathname === href}
     >
       <umb-icon slot="icon" name=${kindOfType(item.kind).icon}></umb-icon>
+      <span slot="label">${item.name}</span>
+      <crombolo-item-marks slot="label" .unique=${item.key}></crombolo-item-marks>
       ${this.#menu(this.#id('type', item.alias), item.name, this.#itemChoices(item))}
     </uui-menu-item>`
   }

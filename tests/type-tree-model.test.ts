@@ -5,9 +5,11 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import {
+  BUILT_IN,
   contentTypesHref,
   contentTypeTree,
   countIn,
+  definitionRowTree,
   folderChange,
   folderInHref,
   folderNode,
@@ -16,7 +18,9 @@ import {
   kindOfNewTypeHref,
   kindOfType,
   moveTargets,
+  newRowItemHref,
   newTypeHref,
+  rowItemHref,
   TYPE_KINDS,
   typeHref,
   typesIn,
@@ -156,5 +160,75 @@ describe('the tree’s words', () => {
     expect(source).not.toContain('<h3')
     expect(source).not.toContain('class="note"')
     expect(source).not.toContain('readOnlyWords')
+  })
+})
+
+describe('media types, member types and data types (525)', () => {
+  const row = {
+    items: [
+      {
+        alias: 'photo',
+        name: 'Photo',
+        key: 'k-photo',
+        icon: 'icon-picture',
+        folder: 'Gallery',
+        movable: true,
+      },
+      { alias: 'clip', name: 'Clip', key: 'k-clip', icon: 'icon-video', folder: '', movable: true },
+    ],
+    folders: ['Gallery', 'Archive'],
+    builtIns: [
+      {
+        alias: 'Image',
+        name: 'Image',
+        key: 'k-image',
+        icon: 'icon-picture',
+        folder: '',
+        movable: false,
+      },
+      {
+        alias: 'File',
+        name: 'File',
+        key: 'k-file',
+        icon: 'icon-document',
+        folder: '',
+        movable: false,
+      },
+    ],
+  }
+
+  test('each row: the site’s own in their folders, what ships by name, and both counted', () => {
+    const { tree, folders, builtIns, count } = definitionRowTree(row)
+    expect(tree.items.map((i) => i.alias)).toEqual(['clip'])
+    expect(
+      tree.folders.map((f) => [f.name, f.items.map((i: { alias: string }) => i.alias)]),
+    ).toEqual([
+      ['Archive', []],
+      ['Gallery', ['photo']],
+    ])
+    expect(folders).toEqual(['Archive', 'Gallery'])
+    expect(builtIns.map((i) => i.name)).toEqual(['File', 'Image'])
+    expect(count).toBe(4)
+    expect(BUILT_IN).toBe('Built in')
+    expect(definitionRowTree(undefined).count).toBe(0)
+  })
+
+  test('a type opens in its editor, a new one in the folder it was made from', () => {
+    expect(rowItemHref('data', 'abc')).toBe(
+      'section/content/structure/workspace/data-type/edit/abc',
+    )
+    expect(newRowItemHref('media', 'Gallery/Old')).toBe(
+      'section/content/structure/workspace/media-type/create/parent/media-type-root/null?folder=Gallery%2FOld',
+    )
+    expect(newRowItemHref('member')).toBe(
+      'section/content/structure/workspace/member-type/create/parent/member-type-root/null',
+    )
+  })
+
+  test('a folder is changed in its own row', () => {
+    expect(folderChange('new', 'Gallery', 'Old', 'media')).toEqual({
+      method: 'POST',
+      body: { kind: 'media', path: 'Gallery/Old' },
+    })
   })
 })

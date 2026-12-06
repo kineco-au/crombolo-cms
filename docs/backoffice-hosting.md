@@ -527,7 +527,8 @@ addresses in its layout.
 
 **Code is a row of Components, not a tab (story 524).** Components' tree is, in order,
 Content types, Forms, Shared code, Media types, Member types, Data types and Workflows
-(menu-item weights on `Umb.Menu.StructureSettings`). Shared code (`shared-code.js`) is a
+(menu-item weights on `Umb.Menu.StructureSettings`); the three type rows are ours since
+story 525, in place of Umbraco's trees (`schema-as-code.md`). Shared code (`shared-code.js`) is a
 row of ours that draws Umbraco's own menu `Umb.Menu.Templating` beneath it: Shared
 components, Stylesheets and Scripts, each opened, made, renamed and deleted as before. It
 is shown with Code (`Crombolo.Section.Components`), which stays the permission that changes

@@ -9,7 +9,14 @@ import { dirname, join, relative, sep } from 'node:path'
 import { CONTENT_TYPES_DIR, TYPE_KINDS, type TypeKind } from '@crombolo/schema'
 
 /** A folder of `components/`: every kind of page, block or composition shares `content-types/` (story 520). */
-export type DefinitionKind = 'forms' | 'workflows' | TypeKind
+export type DefinitionKind =
+  | 'forms'
+  | 'workflows'
+  | TypeKind
+  /** Story 525: the folders of media types, member types and data types. */
+  | 'media-types'
+  | 'member-types'
+  | 'data-types'
 
 export interface FolderOptions {
   /** The directory the kind's folder is in. */

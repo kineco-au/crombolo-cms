@@ -238,6 +238,22 @@ content tree and its header, where the kind is written beside its name
   workspace a move is the workspace's, until its merge (story 505), and a folder is
   made there by moving a type into it; in a person's own a folder or a move is made
   in Shared.
+- **Media types, Member types and Data types are rows of Components** (story 525),
+  after Shared code, each closed until opened, with a count (`definition-type-tree.js`,
+  one element registered three times at Umbraco's weights, its manifest's `of` saying
+  which). Each lists the site's own by name, the folders of its own directory of
+  `components/` after them (`media-types/`, `member-types/`, `data-types/`), then a last
+  folder, Built in: what ships and has no file on the site (the built-in data types, and
+  Folder, Image and File). The types list answers them as `rows` (`definitionRows` in
+  `type-tree.ts`): a type is the site's when its file is under its kind's directory.
+  Making, renaming and deleting a folder, and moving a type to one, are those of Content
+  types (`tree-folders` with the row's kind, `tree-move` with `of`), the imports following
+  and the database's folders after the files; nothing in Built in moves. "New media type",
+  "New member type" and "New data type" open Umbraco's editor with `?folder=`, which the
+  fork's create sends as `crombolo: { folder }`, and the file is written there. Umbraco's
+  own three trees are unregistered (`content-type-labels.js`). In a workspace, its own
+  new and changed types are marked in every row, Content types included
+  (`crombolo-item-marks`, by key).
 - **Shared code lists "Shared components"** (a row of Components since story 524): `components/` without `content-types/`, whose files
   are listed with their types.
 - **A type's kind is changed from its menu** (story 510): "Make a page type", "Make a

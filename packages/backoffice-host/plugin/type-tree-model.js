@@ -108,10 +108,47 @@ export function moveTargets(item, folders) {
  * What a folder's form sends: a new folder in `path`, or `path` given a new name where it
  * is. Folders are shared by every kind, so any kind names them.
  */
-export function folderChange(verb, path, name) {
-  const kind = 'pages'
+export function folderChange(verb, path, name, kind = 'pages') {
   if (verb === 'new')
     return { method: 'POST', body: { kind, path: path ? `${path}/${name}` : name } }
   const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
   return { method: 'PUT', body: { kind, from: path, to: parent ? `${parent}/${name}` : name } }
+}
+
+/**
+ * Story 525: media types, member types and data types, each a row of Components with its
+ * own folders on disk, after the site's own a Built in folder of what ships.
+ */
+export const DEFINITION_ROWS = {
+  media: { label: 'Media types', noun: 'media type', icon: 'icon-picture', entity: 'media-type' },
+  member: { label: 'Member types', noun: 'member type', icon: 'icon-users', entity: 'member-type' },
+  data: { label: 'Data types', noun: 'data type', icon: 'icon-autofill', entity: 'data-type' },
+}
+
+/** The folder that holds what ships, last in each row. */
+export const BUILT_IN = 'Built in'
+
+const ROW_EDITOR = 'section/content/structure/workspace'
+
+/** Where a row's type opens. */
+export const rowItemHref = (of, key) => `${ROW_EDITOR}/${DEFINITION_ROWS[of].entity}/edit/${key}`
+
+/** A new type of a row, made in `folder`, which its save carries to the server. */
+export function newRowItemHref(of, folder = '') {
+  const { entity } = DEFINITION_ROWS[of]
+  return `${ROW_EDITOR}/${entity}/create/parent/${entity}-root/null${
+    folder ? `?folder=${encodeURIComponent(folder)}` : ''
+  }`
+}
+
+/** A row as the tree draws it: the site's own in their folders, what ships, and the count of both. */
+export function definitionRowTree(row) {
+  const items = row?.items ?? []
+  const builtIns = [...(row?.builtIns ?? [])].sort((a, b) => a.name.localeCompare(b.name))
+  return {
+    tree: definitionTree(items, row?.folders ?? []),
+    folders: [...(row?.folders ?? [])].sort(),
+    builtIns,
+    count: items.length + builtIns.length,
+  }
 }

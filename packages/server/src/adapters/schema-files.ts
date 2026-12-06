@@ -62,6 +62,12 @@ export interface SchemaFiles {
   onChanged?(): Promise<void>
 }
 
+/** A data type in the folder a new one was asked for in (story 525). */
+function inFolder<T extends { folder?: string }>(model: T, place: NewTypePlace | undefined): T {
+  const folder = place?.folder === undefined ? undefined : folderPath(place.folder)
+  return folder === undefined ? model : { ...model, folder: folder || undefined }
+}
+
 /** A change with where a new type was asked for: its kind, and its folder on disk (story 523). */
 function placed(
   change: DefinitionChange & { kind: SchemaTypeKind },
@@ -97,7 +103,8 @@ export interface SchemaFileWriter {
     place?: NewTypePlace,
   ): Promise<void>
   remove(alias: string): Promise<void>
-  writeDataType(model: DataTypeModel): Promise<void>
+  /** Writes the saved data type; a new one goes in the folder `place` says (story 525). */
+  writeDataType(model: DataTypeModel, place?: NewTypePlace): Promise<void>
   removeDataType(alias: string): Promise<void>
   writeLanguages(): Promise<void>
   /** The URL options in `schema.ts`, the version left as it is. */
@@ -274,7 +281,7 @@ export function createSchemaFileWriter(
       await settle()
     },
 
-    async writeDataType(model) {
+    async writeDataType(model, place) {
       if (!managed() || !files.writable || !model.alias) return
       const set = await exportSchemaSet(db, loadSite(files).set.version)
       const dataType = set.dataTypes.find((d) => d.key === model.key)
@@ -286,7 +293,7 @@ export function createSchemaFileWriter(
         await settle()
         return
       }
-      const change = { kind: 'data' as const, model: dataType }
+      const change = { kind: 'data' as const, model: inFolder(dataType, place) }
       write(
         definitionEdits(loaded, loaded.dirs, change) ??
           [newDefinitionEdit(loaded, loaded.dirs, change)].flatMap((e) => (e ? [e] : [])),
@@ -469,7 +476,7 @@ export function createWorkspaceSchemaFileWriter(
         () => 'breaking',
       )
     },
-    async writeDataType(model) {
+    async writeDataType(model, place) {
       if (!model.alias) return
       const dataType = (await exported()).dataTypes.find((d) => d.key === model.key)
       const alias = model.alias
@@ -477,7 +484,7 @@ export function createWorkspaceSchemaFileWriter(
         (tree) => {
           const file = definitionFileOf(tree.loaded, 'data', alias)
           if (!dataType) return file ? [{ file, next: null }] : undefined
-          return typedEdits(tree, { kind: 'data', model: dataType })
+          return typedEdits(tree, { kind: 'data', model: inFolder(dataType, place) })
         },
         () => 'additive',
       )

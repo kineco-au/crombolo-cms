@@ -968,6 +968,60 @@
     },
     {
       "type": "menuItem",
+      "alias": "Crombolo.MenuItem.MediaTypes",
+      "name": "Crombolo Media types In Components",
+      "weight": 800,
+      "element": "/crombolo-plugin/definition-type-tree.js",
+      "meta": {
+        "menus": ["Umb.Menu.StructureSettings"],
+        "label": "Media types",
+        "of": "media"
+      },
+      "conditions": [
+        {
+          "alias": "Umb.Condition.SectionUserPermission",
+          "match": "Crombolo.Section.Structure"
+        }
+      ]
+    },
+    {
+      "type": "menuItem",
+      "alias": "Crombolo.MenuItem.MemberTypes",
+      "name": "Crombolo Member types In Components",
+      "weight": 700,
+      "element": "/crombolo-plugin/definition-type-tree.js",
+      "meta": {
+        "menus": ["Umb.Menu.StructureSettings"],
+        "label": "Member types",
+        "of": "member"
+      },
+      "conditions": [
+        {
+          "alias": "Umb.Condition.SectionUserPermission",
+          "match": "Crombolo.Section.Structure"
+        }
+      ]
+    },
+    {
+      "type": "menuItem",
+      "alias": "Crombolo.MenuItem.DataTypes",
+      "name": "Crombolo Data types In Components",
+      "weight": 600,
+      "element": "/crombolo-plugin/definition-type-tree.js",
+      "meta": {
+        "menus": ["Umb.Menu.StructureSettings"],
+        "label": "Data types",
+        "of": "data"
+      },
+      "conditions": [
+        {
+          "alias": "Umb.Condition.SectionUserPermission",
+          "match": "Crombolo.Section.Structure"
+        }
+      ]
+    },
+    {
+      "type": "menuItem",
       "alias": "Crombolo.MenuItem.SharedCode",
       "name": "Crombolo Shared Code In Components",
       "weight": 860,

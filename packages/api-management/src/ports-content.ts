@@ -282,7 +282,12 @@ export interface DataTypePort extends TreePort {
   byKey(key: string): Promise<DataTypeModel | undefined>
   byKeys(keys: readonly string[]): Promise<DataTypeModel[]>
   /** A failure when the save would leave the schema files invalid (story 344). */
-  save(model: DataTypeModel, principal: Principal): Promise<PortFailure | undefined>
+  save(
+    model: DataTypeModel,
+    principal: Principal,
+    /** Story 525: a new data type's folder on disk, as its create asked. */
+    place?: NewTypePlace,
+  ): Promise<PortFailure | undefined>
   /** 'in-use' when a property type still uses it; 'in-workspace' as for a type (story 376); a failure as for a type. */
   remove(
     key: string,

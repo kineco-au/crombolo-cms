@@ -291,19 +291,4 @@ locked where the code is locked. The stories record decisions to settle before e
 
 ### Epic U — The Components tab
 
-Planned on 2026-12-06, from the proposal [`structure-one-tree.md`](../proposals/structure-one-tree.md).
-Structure and Code become one tab, Components, with one tree in the content tree's style.
-Page types, block types and compositions are listed together, each with its kind's icon,
-and kept in one tree of folders on disk; every definition the tab shows is kept in
-`components/`, as code. `520`, `527` and `521` ship in one release, a hard cut-over.
-
-- `520`, `527` and `521` are the files: one folder tree, every definition in
-  `components/`, and converting a site;
-- `522` and `523` are the tree: the tab's name, content types in one list, and making one;
-- `524` and `525` are the rest of the tree: shared code, forms and workflows, then media,
-  member and data types;
-- `526` is a type's editor: no Structure tab.
-
-| # | Story | Priority | Size | State | Depends on |
-|---|---|---|---|---|---|
-| `525` | Media, member and data types as rows of the tree | should | M | in progress | 522, 523, 527 |
+Every story in this epic is done: see [`completed.md`](completed.md).

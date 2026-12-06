@@ -10,6 +10,7 @@ import { ObjectTypes } from '@crombolo/core'
 import {
   ContentTypeRepository,
   currentSchemaState,
+  DataTypeRepository,
   type Db,
   FolderRepository,
   Locks,
@@ -21,11 +22,15 @@ import { templatesIn } from '@crombolo/render'
 import {
   builtInDefinitions,
   CONTENT_TYPES_DIR,
+  DATA_TYPES_DIR,
+  definitionFileKey,
   hashSchemaSet,
   isDefinitionFile,
   kindByUse,
   type LoadedSchema,
   loadSchemaDirectory,
+  MEDIA_TYPES_DIR,
+  MEMBER_TYPES_DIR,
   TYPE_KINDS,
   type TypeKind,
   typeKindOf,
@@ -130,6 +135,72 @@ export async function typeTree(
   return tree
 }
 
+/** Story 525: the rows of media types, member types and data types, each its own folder of `components/`. */
+export const ROW_KINDS = ['media', 'member', 'data'] as const
+export type RowKind = (typeof ROW_KINDS)[number]
+
+export const ROW_DIRS = {
+  media: MEDIA_TYPES_DIR,
+  member: MEMBER_TYPES_DIR,
+  data: DATA_TYPES_DIR,
+} as const satisfies Record<RowKind, string>
+
+export interface DefinitionRow {
+  /** The site's own, each in the folder its file is in. */
+  items: TypeTreeItem[]
+  folders: string[]
+  /** What ships and has no file on the site. */
+  builtIns: TypeTreeItem[]
+}
+
+export const isRowKind = (value: unknown): value is RowKind => ROW_KINDS.includes(value as RowKind)
+
+/** Each row's types: a type with a file under its kind's folder is the site's, the rest ship. */
+export async function definitionRows(
+  db: Db,
+  files: SchemaFiles,
+  workspace?: WorkspaceScope,
+): Promise<Record<RowKind, DefinitionRow>> {
+  const componentsDir = componentsDirOf(files)
+  const loaded = existsSync(files.schemaDir) ? load(files) : undefined
+  const scope = workspace ? { workspace } : {}
+  const typesOf = async (kind: 'media' | 'member') =>
+    (await new ContentTypeRepository(db, { kind, ...scope }).all()).map((type) => ({
+      alias: type.alias,
+      name: type.name,
+      key: type.key,
+      icon: type.icon ?? (kind === 'media' ? 'icon-picture' : 'icon-user'),
+    }))
+  const listed: Record<RowKind, { alias: string; name: string; key: string; icon: string }[]> = {
+    media: await typesOf('media'),
+    member: await typesOf('member'),
+    data: (await new DataTypeRepository(db, scope).all()).map((dataType) => ({
+      alias: dataType.alias ?? '',
+      name: dataType.name,
+      key: dataType.key,
+      icon: 'icon-autofill',
+    })),
+  }
+  const rows = {} as Record<RowKind, DefinitionRow>
+  for (const kind of ROW_KINDS) {
+    const root = join(componentsDir, ROW_DIRS[kind])
+    const row: DefinitionRow = {
+      items: [],
+      folders: foldersIn(componentsDir, ROW_DIRS[kind]),
+      builtIns: [],
+    }
+    for (const entry of listed[kind].sort((a, b) => a.name.localeCompare(b.name))) {
+      const file = entry.alias ? loaded?.files.get(definitionFileKey(kind, entry.alias)) : undefined
+      const folder = file ? relative(root, dirname(file)) : undefined
+      if (file && folder !== undefined && !folder.startsWith('..'))
+        row.items.push({ ...entry, folder: folder.split(sep).join('/'), movable: true })
+      else row.builtIns.push({ ...entry, folder: '', movable: false })
+    }
+    rows[kind] = row
+  }
+  return rows
+}
+
 export interface TypeTreeChange {
   db: Db
   files: SchemaFiles
@@ -169,6 +240,22 @@ async function settle(change: TypeTreeChange, moved: readonly MovedFile[]): Prom
     if (!found || !place) continue
     await repo.move(found.key, await folders.ensurePath(place.folder.split('/').filter(Boolean)))
   }
+  // Story 525: media types, member types and data types follow their files as well.
+  for (const kind of ROW_KINDS) {
+    const root = join(componentsDir, ROW_DIRS[kind])
+    const aliases =
+      kind === 'data'
+        ? loaded.set.dataTypes.map((d) => d.alias)
+        : ((kind === 'media' ? loaded.set.mediaTypes : loaded.set.memberTypes) ?? []).map(
+            (t) => t.alias,
+          )
+    for (const alias of aliases) {
+      const file = loaded.files.get(definitionFileKey(kind, alias))
+      if (!file || !landed.has(file)) continue
+      const path = relative(root, dirname(file)).split(sep).filter(Boolean)
+      await moveRowItem(db, kind, alias, path)
+    }
+  }
   const state = await currentSchemaState(db)
   await updateSchemaStateHash(db, state.id, hashSchemaSet(loaded.set))
   const keyOf = (path: string) =>
@@ -181,6 +268,48 @@ async function settle(change: TypeTreeChange, moved: readonly MovedFile[]): Prom
 }
 
 const roots = (files: SchemaFiles) => [componentsDirOf(files), files.schemaDir]
+
+/** A media type, member type or data type put in the database folder at `path`. */
+async function moveRowItem(db: Db, kind: RowKind, alias: string, path: string[]) {
+  if (kind === 'data') {
+    const repo = new DataTypeRepository(db)
+    const found = await repo.byAlias(alias)
+    const folders = new FolderRepository(db, ObjectTypes.DataTypeContainer, ObjectTypes.DataType)
+    if (found) await repo.move(found.key, await folders.ensurePath(path))
+    return
+  }
+  const repo = new ContentTypeRepository(db, { kind })
+  const found = await repo.byAlias(alias)
+  const folders = new FolderRepository(
+    db,
+    kind === 'media' ? ObjectTypes.MediaTypeContainer : ObjectTypes.MemberTypeContainer,
+    kind === 'media' ? ObjectTypes.MediaType : ObjectTypes.MemberType,
+  )
+  if (found) await repo.move(found.key, await folders.ensurePath(path))
+}
+
+/** Story 525: a media type, member type or data type's file to a folder of its row. */
+export function moveRowType(
+  change: TypeTreeChange,
+  kind: RowKind,
+  alias: unknown,
+  rawFolder: unknown,
+) {
+  return change.db.locks.withLock(Locks.Schema, async (): Promise<FolderResult> => {
+    const root = join(componentsDirOf(change.files), ROW_DIRS[kind])
+    const file = load(change.files).files.get(definitionFileKey(kind, String(alias)))
+    if (!file || relative(root, file).startsWith('..'))
+      return refused('notFound', 'There is nothing to move.')
+    const folder = folderPath(rawFolder)
+    if (folder === undefined) return refused('invalid', 'That is not a name for a folder.')
+    const to = join(root, folder, file.slice(dirname(file).length + 1))
+    if (to === file) return { ok: true, path: folder }
+    if (existsSync(to))
+      return refused('conflict', `${folder || 'The top'} already holds a file of that name.`)
+    await settle(change, moveFiles(roots(change.files), new Map([[file, to]])))
+    return { ok: true, path: folder }
+  })
+}
 
 /** A type's definition and its template go to a folder, which is made if it is not there. */
 export function moveType(change: TypeTreeChange, alias: unknown, rawFolder: unknown) {
@@ -211,15 +340,16 @@ export function moveType(change: TypeTreeChange, alias: unknown, rawFolder: unkn
 /** A folder renamed, or moved, with everything in it. */
 export function renameTypeFolder(
   change: TypeTreeChange,
-  kind: TypeKind,
+  kind: TypeKind | RowKind,
   rawFrom: unknown,
   rawTo: unknown,
 ) {
+  const dir = isRowKind(kind) ? ROW_DIRS[kind] : CONTENT_TYPES_DIR
   return change.db.locks.withLock(Locks.Schema, async (): Promise<FolderResult> => {
     const from = folderPath(rawFrom)
     const to = folderPath(rawTo)
     if (!from || !to) return refused('invalid', 'That is not a name for a folder.')
-    const root = join(componentsDirOf(change.files), CONTENT_TYPES_DIR)
+    const root = join(componentsDirOf(change.files), dir)
     if (!existsSync(join(root, from))) return refused('notFound', `There is no folder ${from}.`)
     if (to === from || to.startsWith(`${from}/`))
       return refused('invalid', 'A folder cannot go inside itself.')
@@ -233,7 +363,10 @@ export function renameTypeFolder(
     }
     emptied(join(root, from))
     if (moves.size === 0)
-      await createFolder(kind, to, { componentsDir: dirname(root), writable: true })
+      await createFolder(isRowKind(kind) ? ROW_DIRS[kind] : kind, to, {
+        componentsDir: dirname(root),
+        writable: true,
+      })
     await settle(change, moved)
     return { ok: true, path: to }
   })
@@ -247,9 +380,13 @@ export async function typeTreeAction(
 ): Promise<FolderResult | undefined> {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   if (action === 'tree-move' && request.method === 'POST')
-    return moveType(change, body.alias, body.folder)
+    return isRowKind(body.of)
+      ? moveRowType(change, body.of, body.alias, body.folder)
+      : moveType(change, body.alias, body.folder)
   if (action !== 'tree-folders') return undefined
-  if (!isTypeKind(body.kind)) return refused('invalid', 'That is not a kind of type.')
+  if (!isTypeKind(body.kind) && !isRowKind(body.kind))
+    return refused('invalid', 'That is not a kind of type.')
+  const dir = isRowKind(body.kind) ? ROW_DIRS[body.kind] : body.kind
   const place = {
     componentsDir: componentsDirOf(change.files),
     writable: true,
@@ -258,9 +395,9 @@ export async function typeTreeAction(
   if (request.method === 'POST')
     return change.inWorkspace
       ? refused('invalid', 'In a workspace, a folder is made by moving a type into it.')
-      : createFolder(body.kind, body.path, place)
+      : createFolder(dir, body.path, place)
   if (request.method === 'PUT') return renameTypeFolder(change, body.kind, body.from, body.to)
-  if (request.method === 'DELETE') return deleteFolder(body.kind, body.path, place)
+  if (request.method === 'DELETE') return deleteFolder(dir, body.path, place)
   return undefined
 }
 
