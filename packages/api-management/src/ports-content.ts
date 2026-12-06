@@ -196,12 +196,13 @@ export interface ContentTypePort extends TreePort {
   /**
    * 'in-workspace' when an open workspace has changed it (story 376): refused,
    * unless `force`, which only an administrator may ask. 'in-use' while items
-   * are made of it, in Shared, a workspace or the recycle bin: refused always.
+   * are made of it, in Shared, a workspace or the recycle bin: refused always. A failure
+   * where its file cannot be changed, as where the site's code is locked (story 527).
    */
   remove(
     key: string,
     options?: { force?: boolean; by?: string },
-  ): Promise<boolean | 'in-workspace' | 'in-use'>
+  ): Promise<boolean | 'in-workspace' | 'in-use' | PortFailure>
   /** The type as Umbraco's `.udt` XML, or undefined when it is not there. */
   exportUdt(key: string): Promise<string | undefined>
   /**
@@ -258,11 +259,11 @@ export interface DataTypePort extends TreePort {
   byKeys(keys: readonly string[]): Promise<DataTypeModel[]>
   /** A failure when the save would leave the schema files invalid (story 344). */
   save(model: DataTypeModel, principal: Principal): Promise<PortFailure | undefined>
-  /** 'in-use' when a property type still uses it; 'in-workspace' as for a type (story 376). */
+  /** 'in-use' when a property type still uses it; 'in-workspace' as for a type (story 376); a failure as for a type. */
   remove(
     key: string,
     options?: { force?: boolean; by?: string },
-  ): Promise<boolean | 'in-use' | 'in-workspace'>
+  ): Promise<boolean | 'in-use' | 'in-workspace' | PortFailure>
   filter(
     criteria: { name?: string; editorAlias?: string; editorUiAlias?: string },
     paging: SkipTake,

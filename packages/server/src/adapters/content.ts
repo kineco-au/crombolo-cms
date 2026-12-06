@@ -384,6 +384,8 @@ export function createContentTypePort(
       async remove(key, how = {}) {
         await options.beforeWrite?.()
         const before = await repo.byKey(key)
+        const refused = before ? files?.refuse({ alias: before.alias }) : undefined
+        if (refused) return refused
         const fileBefore = workspace || !before ? undefined : files?.fileOf(kind, before.alias)
         if (
           fileBefore &&
@@ -715,7 +717,7 @@ export function createDataTypePort(
       async save(model: DataTypeModel, principal: Principal) {
         const was = workspace || !model.key ? undefined : (await repo.byKey(model.key))?.alias
         const fileBefore = was ? files?.fileOf('data', was) : undefined
-        const written = model.alias ? files?.refuseDataType(model.alias) : undefined
+        const written = files?.refuseDataType(model.alias ?? model.name)
         if (written) return written
         if (workspace && schemaFiles) {
           const refused = files?.refuse({ alias: model.alias ?? model.name })
@@ -749,6 +751,8 @@ export function createDataTypePort(
         await options.beforeWrite?.()
         const before = await repo.byKey(key)
         if (!before) return false
+        const refused = files?.refuseDataType(before.alias ?? before.name)
+        if (refused) return refused
         if ((await repo.referencedBy(key)).length > 0) return 'in-use'
         const fileBefore =
           workspace || !before.alias ? undefined : files?.fileOf('data', before.alias)

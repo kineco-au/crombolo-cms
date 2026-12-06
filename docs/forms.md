@@ -19,21 +19,21 @@ changes a thing?
 
 | Part | Changes with | Lives in |
 | --- | --- | --- |
-| Form definition — pages, groups, fields, validation, handlers | a deploy, or an editor on a site with a schema store | **Files** `schema/forms/**/<alias>.ts` |
+| Form definition — pages, groups, fields, validation, handlers | a deploy, or someone with Code where the code may change | **Files** `components/forms/**/<alias>.form.ts` |
 | Entries (submissions) and their state | a visitor submitting, an editor approving | **Database** |
 | Entry values | the same | **Database** |
 | Uploaded files | the same | the media store's blob space |
 | A Library form — the words a page shows around a form | an editor | **Database**, as an element (story 239) |
 
-The obvious objection is that editors create forms in production, where
-`schemaWritable` defaults off. [`schema-at-runtime.md`](schema-at-runtime.md)
-already answered that: with `s3SchemaStore` or `azureSchemaStore` the store is the
-truth, materialised locally at boot and published back on write. A form is created
-in the backoffice and lands in the store exactly as a content type does.
+A form is code (story 527): it sits beside its component in `components/forms/`, and its
+fields type that component. So it changes as the rest of the code does. Saving one in the
+designer needs the Code section as well as Forms, and a site whose code is locked
+(`contentFilesLocked`, story 494) or a workspace (story 377) changes it only where code
+changes. A schema store carries `schema/` alone, so on a site with one a form arrives with a
+deploy, like a template.
 
-Without a schema store configured, forms are developer-owned and read-only in
-production — the same trade the rest of `schema/` makes, and the backoffice says so
-rather than failing a save silently.
+Without Code, or where the code cannot change, the designer opens read-only and says why
+(`readOnlyBecause`: `code`, `locked`, `site` or `permission`) rather than failing a save.
 
 ## Folders
 
@@ -42,7 +42,7 @@ Forms but not Settings finds the same tree in the Forms section. Handlers list i
 their own.
 
 Forms and handlers list in a tree beside the editor (story 289), and can sit in folders. A
-folder is a real subfolder, `schema/forms/contact/enquiry.ts`, so it travels with the code
+folder is a real subfolder, `components/forms/contact/enquiry.form.ts`, so it travels with the code
 and shows in a diff, and it goes in bundles, `push` and `pull` like any other file.
 
 - **A form is found by its key or alias, never its path,** so moving one breaks nothing.
@@ -57,7 +57,7 @@ The Forms root of the tree lists every form's entries, and each form has an Entr
 
 ## The file format
 
-`schema/forms/**/<alias>.ts` (story 503), read and never run as a type is, the alias
+`components/forms/**/<alias>.form.ts` (stories 503, 527), read and never run as a type is, the alias
 the export's name. The fields are checked by `parse-forms.ts` and `validate-forms.ts`
 in `@crombolo/schema`. A form is found by its `key` where it has one, else by its alias
 (story 161). A form whose UUID is already stored in content (a form picker's value)
@@ -65,9 +65,9 @@ keeps its `key`, so renaming its alias is not a delete. A new form needs none:
 `crombolo forms new <alias>` writes one asking for a name and an email address.
 
 ```ts
-// schema/forms/contactUs.ts
+// components/forms/contactUs.form.ts
 import { form } from '@crombolo/crombolo/schema'
-import { enquiry } from '../../components/content-types/enquiry.type.ts'
+import { enquiry } from '../content-types/enquiry.type.ts'
 import { tellCrm } from '../../handlers/crm.ts'
 
 export const contactUs = form({
@@ -468,7 +468,7 @@ with its line, and so is a name the file does not export made with the helper.
 ```ts
 // handlers/crm.ts
 import { formHandler, formValidator } from '@crombolo/crombolo/server'
-import type { contactUs } from '../schema/forms/contactUs.ts'
+import type { contactUs } from '../components/forms/contactUs.form.ts'
 
 export const tellCrm = formHandler<typeof contactUs>(async (entry, context) => {
   const sent = await context.fetch('https://crm.example/leads', {
@@ -710,7 +710,7 @@ A template typed from its type's file (`PageProps<typeof contactPage>`) gets it 
 as the form, with no cast.
 
 The demo template is the worked example:
-`sites/harbourstone/schema/forms/contactEnquiry.ts` is pointed at by the
+`sites/harbourstone/components/forms/contactEnquiry.form.ts` is pointed at by the
 Contact page's `enquiryForm` property and rendered by `components/content-types/contactPage.tsx`. It
 is also where the conditional-field rule is exercised: `company` appears only for
 a trade enquiry, and the server discards its value when the condition does not
@@ -724,12 +724,12 @@ A form's markup is a component, as a page's is its template.
 neither is drawn as `<Form>` draws it by itself. `<Form>` keeps the rest: the
 `<form>` element, its token and spam guards, the error summary and the thanks.
 
-A component is typed from its form's file, so a field it names that the form
-does not have is a type error:
+A component is typed from its form's file, which sits beside it, so a field it names that
+the form does not have is a type error:
 
 ```tsx
 import type { FormLayoutProps } from '@crombolo/crombolo'
-import type { contactUs } from '../../schema/forms/contactUs.ts'
+import type { contactUs } from './contactUs.form.ts'
 
 export default function ContactUs({ fields, submit }: FormLayoutProps<typeof contactUs>) {
   return (

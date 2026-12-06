@@ -509,4 +509,5 @@ is frozen: new scope is a new story, listed in `README.md`.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `520` | Content types in one folder tree | must | L | done | — |
+| `527` | Definitions kept in `components/`, as code | must | L | done | 520 |
 | `526` | A type's Structure settings are under Settings | should | M | done | — |

@@ -135,21 +135,23 @@ export default function ArticlePage({ model }: PageProps&lt;typeof article&gt;) 
 </code></pre>
 <p>A misspelt property is a compile error, which <code>crombolo types check</code> reports in CI. Nothing needs generating: change the type, and the view is checked against the change.</p>
 <h2 id="the-files">The files</h2>
-<p>A page type, a block type or a composition sits beside its view under <code>components/content-types/</code>, in any folders you like. Everything else is under <code>schema/</code>. One definition per file, named for its alias:</p>
+<p>A page type, a block type, a composition, a data, media or member type, a form or a workflow is code: it sits under <code>components/</code>, in any folders you like, and a page type, block type or form sits beside its view. <code>schema/</code> keeps the site&#39;s own settings. One definition per file, named for its alias:</p>
 <pre><code class="language-text">components/
-└── content-types/
-    ├── article.type.ts      a page type
-    ├── article.tsx          its view
-    ├── heroBlock.type.ts    a block type
-    └── pageMeta.type.ts     a composition
-schema/
-├── schema.ts                the definitions&#39; version, and how page addresses are built
-├── languages.ts
+├── content-types/
+│   ├── article.type.ts      a page type
+│   ├── article.tsx          its view
+│   ├── heroBlock.type.ts    a block type
+│   └── pageMeta.type.ts     a composition
 ├── data-types/
 ├── media-types/
 ├── member-types/
 ├── forms/
-├── workflows/
+│   ├── contact.form.ts      a form
+│   └── contact.tsx          its view
+└── workflows/
+schema/
+├── schema.ts                the definitions&#39; version, and how page addresses are built
+├── languages.ts
 ├── user-groups/
 └── webhooks/
 domains.ts                   hostnames, when the site keeps them in a file

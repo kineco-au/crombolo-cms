@@ -134,7 +134,9 @@ export async function buildBundleFromDirectory(
         ...(await formComponentFindings({
           componentsDir: config.componentsDir,
           siteDir: dir,
-          forms: loadSchemaDirectory(config.schemaDir).set.forms ?? [],
+          forms:
+            loadSchemaDirectory(config.schemaDir, { componentsDir: config.componentsDir }).set
+              .forms ?? [],
         })),
       )
       if (seed.findings.length > 0 || !seed.set)

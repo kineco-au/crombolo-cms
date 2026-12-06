@@ -46,7 +46,7 @@ describe('form entries in a site folder (story 243)', () => {
 
   beforeAll(async () => {
     here = localSite('form-entries-cli')
-    writeFiles(here.dir, { 'schema/forms/contactUs.ts': CONTACT })
+    writeFiles(here.dir, { 'components/forms/contactUs.form.ts': CONTACT })
     const synced = cli(here, ['types', 'sync'])
     expect(synced.code, synced.err).toBe(0)
     await withSiteDb(here, async (db) => {

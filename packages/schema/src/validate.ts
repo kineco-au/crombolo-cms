@@ -56,7 +56,7 @@ export function validateSchemaSet(set: SchemaSet, options: ValidateOptions = {})
   const dataTypeAliases = new Set(BUILTIN_DATA_TYPE_ALIASES)
   const seenDataTypes = new Set<string>()
   for (const d of set.dataTypes) {
-    const file = `schema/data-types/${d.alias}`
+    const file = `components/data-types/${d.alias}`
     if (seenDataTypes.has(d.alias))
       add(file, 'data-type.alias', `duplicate data type alias "${d.alias}"`)
     seenDataTypes.add(d.alias)
@@ -225,7 +225,7 @@ export function validateSchemaSet(set: SchemaSet, options: ValidateOptions = {})
       ? `"${alias}" is not an element type`
       : `unknown ${kind === 'element' ? 'element' : kind} type "${alias}"`
   for (const d of set.dataTypes) {
-    const file = `schema/data-types/${d.alias}`
+    const file = `components/data-types/${d.alias}`
     const { problems: found } = resolveConfig(d.editor, d.config, (alias, kind) =>
       exists(alias, kind) ? alias : undefined,
     )

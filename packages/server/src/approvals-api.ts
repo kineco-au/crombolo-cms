@@ -1,7 +1,7 @@
 /**
  * The Approvals section's and the page tab's reads and actions (story 028),
  * under `<backoffice>/crombolo/api/approvals/`, and saving a workflow drawn in
- * the designer back to `schema/workflows/`. docs/workflows.md.
+ * the designer back to `components/workflows/`. docs/workflows.md.
  *
  * A workflow is written as its file, validated against the whole set first,
  * then synced at once, so the gate follows it without a restart; the file is
@@ -27,6 +27,7 @@ import {
   setupPlacesOf,
   setupText,
   validateWorkflows,
+  WORKFLOWS_DIR,
   workflowFromTable,
   workflowVersion,
 } from '@crombolo/schema'
@@ -39,6 +40,10 @@ export interface ApprovalsApiContext {
   approvals: Approvals
   principal: Principal
   schemaDir: string
+  /** Where workflows are kept, in `workflows/` (story 527). */
+  componentsDir: string
+  /** The site's code is locked, so no workflow is changed, in Shared or a workspace (story 527). */
+  codeLocked?: boolean
   /** False on a deployed node with no schema store: a save would not last. */
   writable: boolean
   onChanged?: () => Promise<void>
@@ -48,23 +53,43 @@ export interface ApprovalsApiContext {
 
 const json = (body: unknown, status = 200) => Response.json(body, { status })
 
-/** The workflows in `schema/workflows/`, synced into the database: what the gate reads. */
-export async function syncWorkflowFiles(db: Db, schemaDir: string) {
-  const workflows = loadSchemaDirectory(schemaDir).set.workflows ?? []
+/** The workflows in `components/workflows/`, synced into the database: what the gate reads. */
+export async function syncWorkflowFiles(db: Db, schemaDir: string, componentsDir?: string) {
+  const workflows = loadSchemaDirectory(schemaDir, { componentsDir }).set.workflows ?? []
   return syncWorkflows(
     db,
     workflows.map((workflow) => ({ workflow, version: workflowVersion(workflow) })),
   )
 }
 
+/** The site's definitions as the context has them. */
+const loadedOf = (ctx: ApprovalsApiContext) =>
+  loadSchemaDirectory(ctx.schemaDir, { componentsDir: ctx.componentsDir })
+
 /** Shared's workflows synced from its files; a workspace's wait for its merge. */
 const syncedFrom = (ctx: ApprovalsApiContext) =>
-  ctx.inWorkspace ? Promise.resolve(null) : syncWorkflowFiles(ctx.db, ctx.schemaDir)
+  ctx.inWorkspace
+    ? Promise.resolve(null)
+    : syncWorkflowFiles(ctx.db, ctx.schemaDir, ctx.componentsDir)
 
 /** What saving a workflow would do to the requests in flight under it. */
 /** Setting up workflows, which Structure brings (story 385). Deciding on a page is separate. */
 const mayDesignWorkflows = (principal: Principal): boolean =>
   principal.isAdmin || hasSection(principal, 'structure')
+
+type ReadOnlyBecause = 'locked' | 'site' | 'permission' | 'code'
+
+/** Why workflows cannot be changed here, or null: a workflow is code, so it needs Code too (story 527). */
+const readOnlyBecause = (ctx: ApprovalsApiContext): ReadOnlyBecause | null =>
+  ctx.codeLocked
+    ? 'locked'
+    : !ctx.writable
+      ? 'site'
+      : !mayDesignWorkflows(ctx.principal)
+        ? 'permission'
+        : !hasSection(ctx.principal, 'components')
+          ? 'code'
+          : null
 
 async function changePreview(approvals: Approvals, principal: Principal, workflow: SchemaWorkflow) {
   const id = workflow.key ?? workflow.alias
@@ -176,22 +201,22 @@ export async function handleApprovalsApi(
     }
 
     const folderIn = (file: string | undefined) =>
-      file ? folderOf(ctx.schemaDir, 'workflows', file) : ''
+      file ? folderOf(ctx.componentsDir, 'workflows', file) : ''
     const folders = /^workflows\/(tree-folders|tree-move)$/.exec(path)
     if (folders) {
       if (!mayDesignWorkflows(principal))
         return json({ ok: false, message: 'You do not have access to set up workflows.' }, 403)
       const response = await folderAction('workflows', folders[1] as string, request, {
-        schemaDir: ctx.schemaDir,
-        writable: ctx.writable,
+        componentsDir: ctx.componentsDir,
+        writable: readOnlyBecause(ctx) === null,
         onChanged: ctx.onChanged,
-        file: (alias) => loadSchemaDirectory(ctx.schemaDir).files.get(`workflow:${alias}`),
+        file: (alias) => loadedOf(ctx).files.get(`workflow:${alias}`),
       })
       if (response) return response
     }
 
     if (path === 'workflows' && request.method === 'GET') {
-      const loaded = loadSchemaDirectory(ctx.schemaDir)
+      const loaded = loadedOf(ctx)
       return json({
         items: (ctx.inWorkspace
           ? (loaded.set.workflows ?? [])
@@ -200,13 +225,9 @@ export async function handleApprovalsApi(
           ...workflow,
           folder: folderIn(loaded.files.get(`workflow:${workflow.alias}`)),
         })),
-        folders: foldersIn(ctx.schemaDir, 'workflows'),
-        readOnlyBecause: ctx.writable
-          ? mayDesignWorkflows(principal)
-            ? null
-            : 'permission'
-          : 'site',
-        editable: ctx.writable && mayDesignWorkflows(principal),
+        folders: foldersIn(ctx.componentsDir, 'workflows'),
+        readOnlyBecause: readOnlyBecause(ctx),
+        editable: readOnlyBecause(ctx) === null,
         groups: (await new UserGroupRepository(ctx.db).all()).map((g) => ({
           alias: g.alias,
           name: g.name,
@@ -227,12 +248,12 @@ export async function handleApprovalsApi(
       if (!mayDesignWorkflows(principal))
         return json({ ok: false, message: 'You do not have access to set up workflows.' }, 403)
       const alias = decodeURIComponent(match[1] as string)
-      const here = loadSchemaDirectory(ctx.schemaDir).files.get(`workflow:${alias}`)
-      const file = here ?? join(ctx.schemaDir, 'workflows', `${alias}.ts`)
+      const here = loadedOf(ctx).files.get(`workflow:${alias}`)
+      const file = here ?? join(ctx.componentsDir, WORKFLOWS_DIR, `${alias}.ts`)
       if (request.method === 'DELETE') {
         if (match[2])
           return json({ ok: true, affected: await removalPreview(approvals, principal, alias) })
-        if (!ctx.writable) return readOnly()
+        if (readOnlyBecause(ctx)) return readOnly(ctx)
         if (!existsSync(file))
           return json({ ok: false, message: 'There is no such workflow.' }, 404)
         rmSync(file)
@@ -250,13 +271,13 @@ export async function handleApprovalsApi(
           },
           400,
         )
-      const loaded = loadSchemaDirectory(ctx.schemaDir)
+      const loaded = loadedOf(ctx)
       // It stays in its folder (story 289); a new one goes in the folder it was made in.
       const dir = here
         ? dirname(here)
-        : join(ctx.schemaDir, 'workflows', folderPath(b.folder) ?? '')
+        : join(ctx.componentsDir, WORKFLOWS_DIR, folderPath(b.folder) ?? '')
       const target = join(dir, `${given.alias}.ts`)
-      const shown = `schema/${relative(ctx.schemaDir, target).split(sep).join('/')}`
+      const shown = `components/${relative(ctx.componentsDir, target).split(sep).join('/')}`
       const places = setupPlacesOf(loaded)
       // Written as its file and read back through the strict reader, as a hand-written one is.
       let text: string
@@ -295,7 +316,7 @@ export async function handleApprovalsApi(
       if (problems.length > 0) return json({ ok: false, problems }, 400)
       const affected = await changePreview(approvals, principal, workflow)
       if (match[2]) return json({ ok: true, affected })
-      if (!ctx.writable) return readOnly()
+      if (readOnlyBecause(ctx)) return readOnly(ctx)
       mkdirSync(dir, { recursive: true })
       // A renamed workflow leaves its old file behind otherwise.
       if (existsSync(file) && file !== target) rmSync(file)
@@ -318,9 +339,9 @@ async function workflowSource(
   request: Request,
 ): Promise<Response | undefined> {
   const key = `workflow:${alias}`
-  const source = definitionSource(ctx.schemaDir, loadSchemaDirectory(ctx.schemaDir), key)
+  const source = definitionSource(ctx.schemaDir, loadedOf(ctx), key)
   if (!source) return json({ ok: false, message: 'There is no such workflow.' }, 404)
-  const editable = ctx.writable && !ctx.inWorkspace
+  const editable = readOnlyBecause(ctx) === null && !ctx.inWorkspace
   if (request.method === 'GET') return json({ ok: true, source, editable })
   if (request.method !== 'PUT') return undefined
   if (!editable) return json({ ok: false, message: 'This workflow cannot be changed here.' }, 403)
@@ -329,7 +350,7 @@ async function workflowSource(
     schemaDir: ctx.schemaDir,
     key,
     content,
-    load: () => loadSchemaDirectory(ctx.schemaDir),
+    load: () => loadedOf(ctx),
     check: async (loaded) => {
       const workflow = (loaded.set.workflows ?? []).find((w) => w.alias === alias)
       const groups = new Set((await new UserGroupRepository(ctx.db).all()).map((g) => g.alias))
@@ -351,12 +372,13 @@ async function workflowSource(
       )
 }
 
-const readOnly = () =>
-  json(
-    {
-      ok: false,
-      message:
-        'The schema directory is read-only on this server, so a workflow cannot be saved here. Change the file in the repository and deploy it.',
-    },
-    409,
-  )
+const READ_ONLY_WORDS: Record<ReadOnlyBecause, string> = {
+  locked: "Workflows are kept with the site's code, which can't be changed on this site.",
+  site: "Workflows are kept with this site's files, so they can't be changed here. Change the file in the site's code and deploy it.",
+  permission: 'You do not have access to set up workflows.',
+  code: "Workflows are kept with the site's code, which your group can't change.",
+}
+
+/** A change refused, saying why. */
+const readOnly = (ctx: ApprovalsApiContext) =>
+  json({ ok: false, message: READ_ONLY_WORDS[readOnlyBecause(ctx) ?? 'site'] }, 409)

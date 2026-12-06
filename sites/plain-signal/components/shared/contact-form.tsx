@@ -68,7 +68,7 @@ function shown(field: ApiField, answers: Record<string, string>): boolean {
 
 /**
  * The contact form as an island (story 209): it draws the form the Contact
- * page picked, from `schema/forms/` through the Delivery API, checks it as the
+ * page picked, from `components/forms/` through the Delivery API, checks it as the
  * reader types, and posts it without leaving the page. Until it has mounted, and
  * wherever scripts do not run, the server's own form (its `fallback`) is there.
  */

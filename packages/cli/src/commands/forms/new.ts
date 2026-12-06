@@ -2,6 +2,8 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   DefinitionWriteError,
+  FORM_EXTENSION,
+  FORMS_DIR,
   isExportName,
   newForm,
   setupPlacesOf,
@@ -44,7 +46,7 @@ export default class FormsNew extends BaseCommand {
     const form = newForm(args.alias, flags.name)
     refuseOwnProblems(
       { ...loaded.set, forms: [...(loaded.set.forms ?? []), form] },
-      `schema/forms/${args.alias}`,
+      `components/forms/${args.alias}`,
       config.schemaDir,
     )
     if (!isExportName(args.alias))
@@ -53,7 +55,7 @@ export default class FormsNew extends BaseCommand {
         `"${args.alias}" cannot name a form: use letters and digits, as in contactUs.`,
       )
     const places = setupPlacesOf(loaded)
-    const file = join(config.schemaDir, 'forms', `${args.alias}.ts`)
+    const file = join(config.componentsDir, FORMS_DIR, `${args.alias}${FORM_EXTENSION}`)
     let text = ''
     try {
       text = setupText(file, undefined, { kind: 'form', form }, places)

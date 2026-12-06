@@ -31,7 +31,7 @@ const ARTICLE = `import {
   pageType,
   richtext,
 } from '@crombolo/crombolo/schema'
-import { coverCropper } from '../../schema/data-types/coverCropper.type.ts'
+import { coverCropper } from '../../components/data-types/coverCropper.type.ts'
 
 export const article = pageType({
   name: 'Article',
@@ -89,7 +89,7 @@ async function site() {
     'schema/schema.ts': SCHEMA_TS,
     'components/content-types/article.type.ts': ARTICLE,
     'components/content-types/article.tsx': VIEW,
-    'schema/data-types/coverCropper.type.ts': COVER_CROPPER,
+    'components/data-types/coverCropper.type.ts': COVER_CROPPER,
   })
   const h = await signedInServer({
     config: {

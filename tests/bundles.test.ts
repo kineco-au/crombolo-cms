@@ -339,10 +339,10 @@ describe('the download', () => {
     const key = made.headers.get('umb-generated-resource') as string
 
     const entries = await download(h, await create({ name: 'One data type', dataTypes: [key] }))
-    const files = [...entries.keys()].filter((path) => path.startsWith('schema/data-types/'))
+    const files = [...entries.keys()].filter((path) => path.startsWith('components/data-types/'))
     expect(files).toHaveLength(1)
     expect(text(entries, files[0] as string)).toContain('Umbraco.TextArea')
-    expect([...entries.keys()].some((path) => path.startsWith('components/'))).toBe(false)
+    expect([...entries.keys()].filter((path) => path.startsWith('components/'))).toEqual(files)
   })
 
   /**
@@ -353,7 +353,9 @@ describe('the download', () => {
   test('does not carry an unchanged built-in data type', async () => {
     const { h, create } = await site()
     const entries = await download(h, await create({ name: 'Built-in', dataTypes: [TEXTSTRING] }))
-    expect([...entries.keys()].filter((path) => path.startsWith('schema/data-types/'))).toEqual([])
+    expect([...entries.keys()].filter((path) => path.startsWith('components/data-types/'))).toEqual(
+      [],
+    )
   })
 
   test('carries a picked language', async () => {

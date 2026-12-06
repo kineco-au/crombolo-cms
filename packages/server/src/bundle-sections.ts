@@ -35,6 +35,7 @@ import type { BundleSection, CheckOptions, LoadedBundle } from '@crombolo/transf
 import { BUNDLE_SECTIONS } from '@crombolo/transfer'
 import { moduleFilesOf, namesModule, stylesheetModules, stylesheetsIn } from './change-code.ts'
 import type { CromboloConfig } from './config.ts'
+import { isDefinitionKey } from './definition-tree.ts'
 import { importDictionaryUdt } from './dictionary-transfer.ts'
 import { isGroupFile } from './group-files.ts'
 import { logger } from './logging.ts'
@@ -194,7 +195,9 @@ export function stylesheetCodeChanges(
 
 /** The templates a bundle would add or change here: code the server runs (story 336). */
 export function componentChanges(config: CromboloConfig, carried: CarriedSections): SectionFile[] {
+  // A definition is read and never run, so it is not code the server would import (story 527).
   return (carried.carries.components ?? [])
+    .filter((path) => !isDefinitionKey(path))
     .map((path) => {
       const target = join(config.componentsDir, withinSection(path, 'components'))
       return { path, target, action: actionFor(target, sourceOf(carried, path)) }
@@ -250,6 +253,7 @@ export async function planSections(
       const destination = destinationOf(config, section)
       if (!destination) continue
       for (const path of carried.carries[section] ?? []) {
+        if (options.withoutSchema && section === 'components' && isDefinitionKey(path)) continue
         const target = join(destination, withinSection(path, section))
         files.push({ path, target, action: actionFor(target, sourceOf(carried, path)) })
       }
@@ -257,11 +261,11 @@ export async function planSections(
   }
 
   const schemaPaths = options.withoutSchema ? [] : (carried.carries.schema ?? [])
-  // Page, block and composition types are files under components/ (story 509).
+  // Types, forms and workflows are files under components/ (stories 509, 527).
   const typePaths =
     options.withoutSchema || options.withoutFiles
       ? []
-      : (carried.carries.components ?? []).filter((path) => path.endsWith('.type.ts'))
+      : (carried.carries.components ?? []).filter(isDefinitionKey)
   if (!options.withoutSchema) {
     for (const path of schemaPaths) {
       const target = join(config.schemaDir, withinSection(path, 'schema'))
@@ -389,8 +393,23 @@ export async function applySections(
   for (const path of schemaPaths)
     put(join(config.schemaDir, withinSection(path, 'schema')), sourceOf(carried, path), path)
 
+  // Types, forms and workflows are code under components/, so they come with the files and need
+  // the schema half too, as planSections counts them (stories 509, 527).
+  const definitionPaths = (carried.carries.components ?? []).filter(isDefinitionKey)
+  const placedDefinitions = options.withoutSchema || options.withoutFiles ? [] : definitionPaths
+  if (!options.withoutFiles) {
+    for (const section of FILE_SECTIONS) {
+      const destination = destinationOf(config, section)
+      if (!destination) continue
+      for (const path of carried.carries[section] ?? []) {
+        if (options.withoutSchema && section === 'components' && isDefinitionKey(path)) continue
+        put(join(destination, withinSection(path, section)), sourceOf(carried, path), path)
+      }
+    }
+  }
+
   let schema: { action: string } | undefined
-  if (schemaPaths.length > 0) {
+  if (schemaPaths.length + placedDefinitions.length > 0) {
     const report = await syncSchemaDirectory(db, config, {
       nodeId: config.nodeId,
       revision: config.schemaRevision,
@@ -400,15 +419,6 @@ export async function applySections(
     // next boot materialises it over this directory (story 106).
     if (config.schemaStore && (report.action === 'applied' || report.action === 'skipped-same'))
       await publishSchema(config.schemaStore, config.schemaDir)
-  }
-
-  if (!options.withoutFiles) {
-    for (const section of FILE_SECTIONS) {
-      const destination = destinationOf(config, section)
-      if (!destination) continue
-      for (const path of carried.carries[section] ?? [])
-        put(join(destination, withinSection(path, section)), sourceOf(carried, path), path)
-    }
   }
 
   let dictionary: SectionResult['dictionary']
@@ -813,8 +823,8 @@ export function typesAfter(
   carried: CarriedSections,
   input: { replace?: unknown; withoutSchema?: boolean },
 ): Pick<CheckOptions, 'typesAfter'> {
-  // Page, block and composition types are files under components/ (story 509).
-  const types = (carried.carries.components ?? []).filter((path) => path.endsWith('.type.ts'))
+  // Types, forms and workflows are files under components/ (stories 509, 527).
+  const types = (carried.carries.components ?? []).filter(isDefinitionKey)
   const paths = carried.carries.schema ?? []
   if (paths.length + types.length === 0 || input.withoutSchema) return {}
   const root = mkdtempSync(join(tmpdir(), 'crombolo-types-after-'))

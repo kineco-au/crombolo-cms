@@ -47,7 +47,7 @@ export const feature = blockType({
   },
 })
 `,
-  'schema/data-types/featureBlocks.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+  'components/data-types/featureBlocks.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
 import { feature } from '../../components/content-types/feature.type.ts'
 
 export const featureBlocks = dataType({
@@ -57,7 +57,7 @@ export const featureBlocks = dataType({
   blocks: [{ element: feature }],
 })
 `,
-  'schema/data-types/featureGrid.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+  'components/data-types/featureGrid.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
 import { feature } from '../../components/content-types/feature.type.ts'
 
 export const featureGrid = dataType({
@@ -67,7 +67,7 @@ export const featureGrid = dataType({
   blocks: [{ element: feature, allowAtRoot: true }],
 })
 `,
-  'schema/data-types/linkList.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+  'components/data-types/linkList.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
 
 export const linkList = dataType({
   name: 'Link list',
@@ -75,7 +75,7 @@ export const linkList = dataType({
   editorUi: 'Umb.PropertyEditorUi.MultiUrlPicker',
 })
 `,
-  'schema/data-types/relatedPages.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+  'components/data-types/relatedPages.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
 
 export const relatedPages = dataType({
   name: 'Related pages',
@@ -84,10 +84,10 @@ export const relatedPages = dataType({
 })
 `,
   'components/content-types/contentPage.type.ts': `import { contentPicker, pageType } from '@crombolo/crombolo/schema'
-import { featureBlocks } from '../../schema/data-types/featureBlocks.type.ts'
-import { featureGrid } from '../../schema/data-types/featureGrid.type.ts'
-import { linkList } from '../../schema/data-types/linkList.type.ts'
-import { relatedPages } from '../../schema/data-types/relatedPages.type.ts'
+import { featureBlocks } from '../../components/data-types/featureBlocks.type.ts'
+import { featureGrid } from '../../components/data-types/featureGrid.type.ts'
+import { linkList } from '../../components/data-types/linkList.type.ts'
+import { relatedPages } from '../../components/data-types/relatedPages.type.ts'
 
 export const contentPage = pageType({
   name: 'Page',
@@ -390,7 +390,7 @@ describe('value converters', () => {
       const built = presetDataType(alias, preset)
       if (!built.ok) throw new Error(built.reason)
       const file = definitionPath(places, 'data', alias)
-      written[`schema/data-types/${alias}.type.ts`] = printDefinition(
+      written[`components/data-types/${alias}.type.ts`] = printDefinition(
         'data',
         built.dataType,
         file,
@@ -400,7 +400,7 @@ describe('value converters', () => {
     const aliases = Object.keys(presets)
     written['components/content-types/contentPage.type.ts'] =
       `import { pageType } from '@crombolo/crombolo/schema'
-${aliases.map((alias) => `import { ${alias} } from '../../schema/data-types/${alias}.type.ts'`).join('\n')}
+${aliases.map((alias) => `import { ${alias} } from '../../components/data-types/${alias}.type.ts'`).join('\n')}
 
 export const contentPage = pageType({
   name: 'Page',

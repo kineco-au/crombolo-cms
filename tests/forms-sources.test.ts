@@ -90,7 +90,7 @@ export const enquiry = form({
 function loadForm(text: string) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'forms-sources-file-'))
   dirs.push(root)
-  writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, 'schema/forms/enquiry.ts': text })
+  writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, 'components/forms/enquiry.form.ts': text })
   const loaded = loadSchemaDirectory(join(root, 'schema'))
   return {
     problems: loaded.problems,
@@ -109,7 +109,7 @@ describe('a source in the file', () => {
       { kind: 'dictionary', parent: 'Regions' },
     ])
     const written = setupText(
-      join(parsed.schemaDir, 'forms', 'enquiry.ts'),
+      join(parsed.schemaDir, 'forms', 'enquiry.form.ts'),
       undefined,
       { kind: 'form', form: definition },
       { schemaDir: parsed.schemaDir },
@@ -188,7 +188,7 @@ describe('resolved options', () => {
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'forms-sources-'))
   dirs.push(root)
-  for (const dir of ['schema/forms', 'components/content-types'])
+  for (const dir of ['schema', 'components/forms', 'components/content-types'])
     mkdirSync(join(root, dir), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
   writeFileSync(
@@ -205,7 +205,7 @@ export const contentPage = pageType({
 })
 `,
   )
-  writeFileSync(join(root, 'schema', 'forms', 'enquiry.ts'), DEFINITION)
+  writeFileSync(join(root, 'components', 'forms', 'enquiry.form.ts'), DEFINITION)
   writeFileSync(
     join(root, 'components', 'content-types', 'contentPage.tsx'),
     `import { Form } from '@crombolo/crombolo'

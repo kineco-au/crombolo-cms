@@ -25,14 +25,14 @@ and where it sits here:
 | Metadata | Umbraco today | Here | Notes |
 | --- | --- | --- | --- |
 | Content types, incl. element types | DB: `cmsContentType`, `cmsPropertyType`, `cmsPropertyTypeGroup`, compositions, allowed children, allowed templates | **Files** `components/content-types/` | first, in story `011`; beside their templates since story 500 |
-| Media types | DB, same tables | **Files** `schema/media-types/` | with Media |
-| Member types | DB, same tables plus `cmsMemberType` per-property flags | **Files** `schema/member-types/` | with Members |
-| Data types | DB: `umbracoDataType` — editor, UI alias, storage type, config | **Files** `schema/data-types/`; the core set is built in | story `011` |
+| Media types | DB, same tables | **Files** `components/media-types/` | with Media; code since story 527 |
+| Member types | DB, same tables plus `cmsMemberType` per-property flags | **Files** `components/member-types/` | with Members; code since story 527 |
+| Data types | DB: `umbracoDataType` — editor, UI alias, storage type, config | **Files** `components/data-types/`; the core set is built in | story `011`; code since story 527 |
 | Version cleanup policy | DB: `umbracoContentVersionCleanupPolicy` per type | **Files**, as `cleanup.*` on the type | |
 | Templates | Both: `cmsTemplate` row and `~/Views/{alias}.cshtml`; the file wins | **Files** `components/content-types/**/<alias>.tsx`, beside the type; the row is derived | done |
 | Partial views, scripts, stylesheets, static files | Files under `~/Views` and `wwwroot` | Files | the backoffice editors write them |
 | Document blueprints | DB: content nodes of the blueprint object type | DB | they carry content values and are created from pages |
-| Form definitions | DB only, irreversibly since v9 | **Files** `schema/forms/` | the largest divergence from Umbraco Forms; entries stay in the database ([`forms.md`](forms.md)) |
+| Form definitions | DB only, irreversibly since v9 | **Files** `components/forms/` | the largest divergence from Umbraco Forms; entries stay in the database ([`forms.md`](forms.md)) |
 
 ### Localisation
 
@@ -171,23 +171,30 @@ components/content-types/blog/blogPost.type.ts   a page type, in the folder "blo
 components/content-types/blog/blogPost.tsx       its template
 components/content-types/heroBlock.type.ts       a block type (an element type)
 components/content-types/pageMeta.type.ts        a composition
-schema/data-types/pageBlocks.type.ts       a data type
-schema/media-types/diagram.type.ts         a media type
-schema/member-types/subscriber.type.ts     a member type
+components/data-types/pageBlocks.type.ts       a data type
+components/media-types/diagram.type.ts         a media type
+components/member-types/subscriber.type.ts     a member type
+components/forms/contact/enquiry.form.ts       a form, in the folder "contact"
+components/workflows/signOff.ts                a workflow
+schema/user-groups/editors.ts                  a user group
 ```
+
+- **`components/` holds every definition that is code** (story 527): types, forms and
+  workflows. `schema/` keeps the site's own settings: `schema.ts`, `languages.ts`,
+  `user-groups/` and `webhooks/`.
 
 - **The call says the kind** (story 520): `pageType`, `blockType` or `composition`. Page
   types, block types and compositions share `components/content-types/`, and a folder there
   may hold any of them. A file whose call makes none of them is refused, naming the file.
 - **The file is named for its alias,** and the exported name is the alias. There is no
   `alias` line.
-- **Sub-folders of `components/content-types/` are the type's folder.** There is no
-  `folder` line for those; data, media and member types keep theirs.
+- **A definition's folder is the sub-folder its file sits in,** in every folder of
+  `components/`. There is no `folder` line; one is refused.
 - **In `components/content-types/` a `.type.ts` file is a definition** and a `.tsx` file a
   template: `blogPost.type.ts` beside `blogPost.tsx`. The file is named for its alias,
   with `.type` so that TypeScript keeps both in the site's project (story 499). A
   `.type.ts` there that is not a definition is refused.
-- **An alias is one type's,** across `components/content-types/` and `schema/`.
+- **An alias is one type's,** across the folders of `components/`.
 - **No type is called `page`, `element`, `media`, `folder`, `dictionary` or `html`,**
   the names of a content file's helpers, which a content file importing the type would
   clash with.
@@ -222,7 +229,7 @@ type is listed under the heading of the kind its call makes.
 ```ts
 // components/content-types/contentPage.type.ts
 import { pageType, seoFields, textstring } from '@crombolo/crombolo/schema'
-import { pageBlocks } from '../../schema/data-types/pageBlocks.type.ts'
+import { pageBlocks } from '../data-types/pageBlocks.type.ts'
 import { blogPost } from './blog/blogPost.type.ts'
 
 export const contentPage = pageType({
@@ -329,7 +336,7 @@ exported calls, read and never run.
 | Languages | `schema/languages.ts` |
 | A user group | `schema/user-groups/<alias>.ts` |
 | A webhook | `schema/webhooks/<alias>.ts` |
-| A form, a workflow | `schema/forms/**/<alias>.ts`, `schema/workflows/**/<alias>.ts` |
+| A form, a workflow | `components/forms/**/<alias>.form.ts`, `components/workflows/**/<alias>.ts` (story 527) |
 | Hostnames | `domains.ts` at the site's root |
 
 ```ts
@@ -698,21 +705,21 @@ Framework-shipped schema (the built-in data types) uses the same key compared
 against the framework version. `until` is the symmetric marker for the contract
 side — *removed in 3.0* — and belongs to the same mechanism.
 
-`schema/media-types/<alias>.type.ts` defines a media type with `mediaType({ … })`
+`components/media-types/<alias>.type.ts` defines a media type with `mediaType({ … })`
 and the same keys, minus `cleanup`.
 Aliases are unique across document and media types together (Umbraco's
 `content_type.alias` is), and compositions and allowed children stay within
 a kind.
 
-`folder: 'Pages/Blog'` places a data, media or member type in the settings tree.
-It is organisation, not meaning: the sync creates the path, the backoffice's
-folder actions rewrite it, and it is the only thing the tree needs. A page type,
-block type or composition is in the folder its file is in.
+A type's folder in the settings tree is the folder its file is in,
+`components/data-types/Pages/Blog/` for `Pages/Blog` (story 527). It is organisation, not
+meaning: the sync creates the path, and the backoffice's folder actions move the file.
+A `folder` line is refused.
 
 A group outside any tab is an entry of a top-level `groups` list, with its own
 `properties`; Umbraco's built-in media types each carry one.
 
-`schema/member-types/<alias>.type.ts` defines a member type with `memberType({ … })`:
+`components/member-types/<alias>.type.ts` defines a member type with `memberType({ … })`:
 no `cleanup` or `allowChildren`, and three property keys no other kind accepts —
 `memberCanView`, `memberCanEdit` and `sensitive`.
 
@@ -772,7 +779,7 @@ so the file the backoffice writes cannot be one the next boot refuses. Pinned by
 ## A data type
 
 ```ts
-// schema/data-types/shortText.type.ts
+// components/data-types/shortText.type.ts
 import { dataType } from '@crombolo/crombolo/schema'
 
 export const shortText = dataType({
@@ -814,7 +821,7 @@ aliases back, as a list.
 its `blocks` rather than raw `config.blocks`:
 
 ```ts
-// schema/data-types/pageBlocks.type.ts
+// components/data-types/pageBlocks.type.ts
 import { dataType } from '@crombolo/crombolo/schema'
 import { feature } from '../../components/content-types/feature.type.ts'
 import { featureSettings } from '../../components/content-types/featureSettings.type.ts'
@@ -1103,7 +1110,11 @@ developers review like any other change. A save, in order
 (`server/src/adapters/content.ts`, `adapters/schema-files.ts`):
 
 1. **Refused where the files are read-only**, before anything changes: production
-   without a schema store, unless `CROMBOLO_SCHEMA_WRITABLE=true`.
+   without a schema store, unless `CROMBOLO_SCHEMA_WRITABLE=true`. Every type is code
+   (stories 501, 527), so it is refused as well where the code is locked
+   (`contentFilesLocked`), and to anyone without the Code section; the Management API asks
+   for Code beside Settings or Structure. A schema store carries `schema/` alone, so a type
+   reaches a site with one only with a deploy.
 2. **Saved in a transaction, then checked** (story 344): the definitions are exported
    from the database as the transaction sees them and validated as a boot would
    validate the files. A save that adds a problem — a block list left offering a type
@@ -1231,8 +1242,9 @@ together, through the remote protocol's `schema-files` and `schema-edit`
 
 Document, media and member types, data types, languages and the rest of a site's
 set-up are files: `schema/schema.ts` holds the version; `components/content-types/` the
-page types, block types and compositions beside their templates; `schema/data-types/`, `schema/media-types/` and
-`schema/member-types/` the other definitions; `schema/languages.ts` the cultures. Boot
+page types, block types and compositions beside their templates; `components/data-types/`,
+`components/media-types/` and `components/member-types/` the other types; `schema/languages.ts`
+the cultures. Boot
 syncs them into the database under a distributed lock, version-gated:
 
 - **development** — the files are watched and re-synced on change; saving a content type in the

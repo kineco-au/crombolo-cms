@@ -48,7 +48,7 @@ export const legal = userGroup({ name: 'Legal', sections: ['content'] })
 
 const WORKFLOW = `import { admin, workflow } from '@crombolo/crombolo/schema'
 import { policy } from '../../components/content-types/policy.type.ts'
-import { legal } from '../user-groups/legal.ts'
+import { legal } from '../../schema/user-groups/legal.ts'
 
 export const signOff = workflow({
   name: 'Sign-off',
@@ -102,7 +102,7 @@ async function site() {
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
     'schema/user-groups/legal.ts': LEGAL,
-    'schema/workflows/signOff.ts': WORKFLOW,
+    'components/workflows/signOff.ts': WORKFLOW,
     'components/content-types/policy.type.ts': POLICY,
     'components/content-types/policy.tsx': 'export default () => <main />\n',
   })

@@ -403,7 +403,10 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
 
   // Form definitions are files, so they are re-read rather than cached with the
   // content: nothing about a publish tells this node that a form changed.
-  const forms = createFormRegistry(config.schemaDir, { formTypes: formTypes.types })
+  const forms = createFormRegistry(config.schemaDir, {
+    componentsDir: config.componentsDir,
+    formTypes: formTypes.types,
+  })
   // Every form this node renders carries a token signed with the site's key, so
   // the timing guard cannot be bypassed by posting a made-up render time.
   const formSecret = await formSigningSecret(db)

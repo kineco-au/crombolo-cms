@@ -54,7 +54,7 @@ export class CromboloTypeFilesContext extends UmbContextBase {
       problem: undefined,
     })
     const guard = this.#workspace?.readOnlyGuard
-    if (!guard || this.#of !== 'document') return
+    if (!guard) return
     if (opensReadOnly(files)) guard.addRule({ unique: READ_ONLY_RULE, permitted: true })
     else guard.removeRule(READ_ONLY_RULE)
   }

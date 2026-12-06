@@ -12,6 +12,26 @@ export type TypeKind = (typeof TYPE_KINDS)[number]
 /** The folder of `components/` that holds every content type, its folders and templates. */
 export const CONTENT_TYPES_DIR = 'content-types'
 
+/** The folders of `components/` that hold the other definitions (story 527), each at any depth. */
+export const DATA_TYPES_DIR = 'data-types'
+export const MEDIA_TYPES_DIR = 'media-types'
+export const MEMBER_TYPES_DIR = 'member-types'
+export const FORMS_DIR = 'forms'
+export const WORKFLOWS_DIR = 'workflows'
+
+/** A form's file, `<alias>.form.ts`, beside its component `<alias>.tsx` (story 527). */
+export const FORM_EXTENSION = '.form.ts'
+
+/** Every folder of `components/` that holds definitions: code, like the rest of `components/`. */
+export const DEFINITION_DIRS = [
+  CONTENT_TYPES_DIR,
+  DATA_TYPES_DIR,
+  MEDIA_TYPES_DIR,
+  MEMBER_TYPES_DIR,
+  FORMS_DIR,
+  WORKFLOWS_DIR,
+] as const
+
 /**
  * A type's kind by its use: a block type is an element; of the rest, one another type
  * composes and that has no template is a composition. Pure.

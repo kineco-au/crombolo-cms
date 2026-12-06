@@ -41,17 +41,17 @@ export default page(contentPage, {
             title: "What's in a site",
             body: html`<p>Every new site has these folders. Crombolo looks for them by name.</p><pre><code>my-site/
 ├── components/         views, in any folders you like
-│   └── content-types/  each type of page and block, beside its view
+│   ├── content-types/  each type of page and block, beside its view
+│   ├── data-types/     the editors fields use
+│   ├── forms/          forms and their fields, beside their views
+│   ├── media-types/    types of media
+│   ├── member-types/   types of member
+│   └── workflows/      approvals
 ├── content/            content kept as files, if you want any
 │   ├── pages/          pages, in folders as the site's tree is
 │   ├── library/        shared content
 │   └── media/          pictures and other files
-├── schema/             what the site can hold
-│   ├── data-types/     the editors fields use
-│   ├── forms/          forms and their fields
-│   ├── media-types/    types of media
-│   ├── member-types/   types of member
-│   ├── workflows/      approvals
+├── schema/             the site's own settings
 │   └── schema.ts       the version of these definitions
 ├── css/                stylesheets
 ├── scripts/            scripts for the browser
@@ -102,17 +102,17 @@ export default page(contentPage, {
             title: 'Qué hay en un sitio',
             body: html`<p>Todo sitio nuevo tiene estas carpetas. Crombolo las busca por su nombre.</p><pre><code>my-site/
 ├── components/         vistas, en las carpetas que quieras
-│   └── content-types/  cada tipo de página y de bloque, junto a su vista
+│   ├── content-types/  cada tipo de página y de bloque, junto a su vista
+│   ├── data-types/     los editores que usan los campos
+│   ├── forms/          formularios y sus campos, junto a sus vistas
+│   ├── media-types/    tipos de medios
+│   ├── member-types/   tipos de miembro
+│   └── workflows/      aprobaciones
 ├── content/            contenido en archivos, si lo quieres
 │   ├── pages/          páginas, en carpetas como el árbol del sitio
 │   ├── library/        contenido compartido
 │   └── media/          imágenes y otros archivos
-├── schema/             lo que el sitio puede contener
-│   ├── data-types/     los editores que usan los campos
-│   ├── forms/          formularios y sus campos
-│   ├── media-types/    tipos de medios
-│   ├── member-types/   tipos de miembro
-│   ├── workflows/      aprobaciones
+├── schema/             los ajustes propios del sitio
 │   └── schema.ts       la versión de estas definiciones
 ├── css/                hojas de estilo
 ├── scripts/            scripts para el navegador

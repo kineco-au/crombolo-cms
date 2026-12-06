@@ -56,7 +56,7 @@ async function server(): Promise<Harness> {
   mkdirSync(join(root, 'components'), { recursive: true })
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'schema/member-types/recorder.type.ts': RECORDER,
+    'components/member-types/recorder.type.ts': RECORDER,
   })
   const h = await signedInServer({
     config: {

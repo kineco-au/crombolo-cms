@@ -559,7 +559,7 @@ export const heroPicker = dataType({
 `
 
   const PAGE = `import { pageType } from '@crombolo/crombolo/schema'
-import { heroPicker } from '../../schema/data-types/heroPicker.type.ts'
+import { heroPicker } from '../../components/data-types/heroPicker.type.ts'
 
 export const contentPage = pageType({
   name: 'Page',
@@ -594,7 +594,7 @@ export const contentPage = pageType({
       'components/content-types/quote.type.ts': QUOTE,
       'components/content-types/contentPage.type.ts': PAGE,
       'components/content-types/contentPage.tsx': VIEW,
-      'schema/data-types/heroPicker.type.ts': HERO,
+      'components/data-types/heroPicker.type.ts': HERO,
     })
     const h = await signedInServer({
       config: {
@@ -797,27 +797,27 @@ export const aside = blockType({
   allowInLibrary: true,
 })
 `,
-    'schema/data-types/anyHero.type.ts': picker(
+    'components/data-types/anyHero.type.ts': picker(
       'anyHero',
       '11111111-0000-4c33-9e44-5a6b7c8d9e00',
       'Any Hero',
     ),
-    'schema/data-types/quoteHero.type.ts': picker(
+    'components/data-types/quoteHero.type.ts': picker(
       'quoteHero',
       '22222222-0000-4d44-af55-6b7c8d9e0f11',
       'Quote Hero',
       QUOTE_KEY,
     ),
-    'schema/data-types/eitherHero.type.ts': picker(
+    'components/data-types/eitherHero.type.ts': picker(
       'eitherHero',
       '33333333-0000-4e55-bf66-7c8d9e0f1122',
       'Either Hero',
       `${QUOTE_KEY},c2e3d4f5-0000-4b22-8d33-4f5a6b7c8d99`,
     ),
     'components/content-types/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
-import { anyHero } from '../../schema/data-types/anyHero.type.ts'
-import { eitherHero } from '../../schema/data-types/eitherHero.type.ts'
-import { quoteHero } from '../../schema/data-types/quoteHero.type.ts'
+import { anyHero } from '../../components/data-types/anyHero.type.ts'
+import { eitherHero } from '../../components/data-types/eitherHero.type.ts'
+import { quoteHero } from '../../components/data-types/quoteHero.type.ts'
 
 export const contentPage = pageType({
   name: 'Page',

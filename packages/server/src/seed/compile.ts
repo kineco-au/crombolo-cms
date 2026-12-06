@@ -99,8 +99,10 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
       }
     }
     collect(dictionary.entries)
-    for (const form of loadSchemaDirectory(config.schemaDir).set.forms ?? []) {
-      const file = `schema/forms/${form.alias}.ts`
+    for (const form of loadSchemaDirectory(config.schemaDir, {
+      componentsDir: config.componentsDir,
+    }).set.forms ?? []) {
+      const file = `components/forms/${form.alias}.form.ts`
       for (const name of bracedFormWordNames(form))
         if (!names.has(name.toLowerCase()))
           findings.push({
@@ -225,7 +227,8 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
     if (looksLikeKey(ref)) return normaliseUuid(ref)
     return siteNode(ref, ObjectTypes.Element, why)
   }
-  const forms = loadSchemaDirectory(config.schemaDir).set.forms ?? []
+  const forms =
+    loadSchemaDirectory(config.schemaDir, { componentsDir: config.componentsDir }).set.forms ?? []
   /** A Library form by its path, else a form by its alias: what a form picker stores. */
   const formKey = async (ref: string, why: string) => {
     if (looksLikeKey(ref)) return normaliseUuid(ref)

@@ -36,7 +36,13 @@ function run(args: string[], stdin?: string, env: Record<string, string> = {}) {
   const proc = Bun.spawnSync(['bun', BIN, ...args], {
     cwd: dir,
     stdin: stdin === undefined ? 'ignore' : new TextEncoder().encode(stdin),
-    env: { ...process.env, NO_COLOR: '1', CROMBOLO_PROFILES_FILE: join(dir, 'profiles'), ...env },
+    env: {
+      ...process.env,
+      NO_COLOR: '1',
+      CROMBOLO_PROFILES_FILE: join(dir, 'profiles'),
+      CROMBOLO_COMPONENTS_DIR: join(dir, 'components'),
+      ...env,
+    },
   })
   const err = proc.stderr.toString()
   return {
@@ -336,7 +342,7 @@ describe('components new', () => {
   test("writes an e-mail template when a form's Send email names the alias", () => {
     writeFiles(dir, {
       'schema/schema.ts': SCHEMA_TS,
-      'schema/forms/contactUs.ts': `import { form } from '@crombolo/crombolo/schema'
+      'components/forms/contactUs.form.ts': `import { form } from '@crombolo/crombolo/schema'
 
 export const contactUs = form({
   name: 'Contact us',
@@ -374,7 +380,7 @@ export const contactUs = form({
   test("writes a form's component, typed from the form's file, and default.tsx for any form", () => {
     writeFiles(dir, {
       'schema/schema.ts': SCHEMA_TS,
-      'schema/forms/support/contactUs.ts': `import { form } from '@crombolo/crombolo/schema'
+      'components/forms/support/contactUs.form.ts': `import { form } from '@crombolo/crombolo/schema'
 
 export const contactUs = form({
   name: 'Contact us',
@@ -388,9 +394,7 @@ export const contactUs = form({
     expect(result).toMatchObject({ form: true })
     expect(result.created).toEndWith('forms/contactUs.tsx')
     const written = readFileSync(resolve(dir, result.created), 'utf8')
-    expect(written).toMatch(
-      /import type \{ contactUs \} from '[./]+.*schema\/forms\/support\/contactUs\.ts'/,
-    )
+    expect(written).toMatch(/import type \{ contactUs \} from '\.\/support\/contactUs\.form\.ts'/)
     expect(written).toContain('FormLayoutProps<typeof contactUs>')
 
     const any = run(['components', 'new', 'forms/default', '-o', 'json'])
@@ -432,8 +436,10 @@ describe('writing schema from the command line (story 161)', () => {
     expect(
       ok('types', 'new', 'data-type', 'pageBlocks', '--editor', 'block-list', '--block', 'feature')
         .created,
-    ).toEqual(['schema/data-types/pageBlocks.type.ts'])
-    expect(file('schema/data-types/pageBlocks.type.ts')).toContain('blocks: [{ element: feature }]')
+    ).toEqual(['components/data-types/pageBlocks.type.ts'])
+    expect(file('components/data-types/pageBlocks.type.ts')).toContain(
+      'blocks: [{ element: feature }]',
+    )
     refused('conflict', 'types', 'new', 'data-type', 'pageBlocks', '--editor', 'block-list')
     refused(
       'refused',
@@ -498,7 +504,7 @@ describe('writing schema from the command line (story 161)', () => {
     refused('refused', 'languages', 'add', 'de-DE', '--fallback', 'it-IT')
 
     ok('forms', 'new', 'contact')
-    expect(file('schema/forms/contact.ts')).toContain("type: 'email'")
+    expect(file('components/forms/contact.form.ts')).toContain("type: 'email'")
     refused('conflict', 'forms', 'new', 'contact')
 
     ok('workflows', 'new', 'signOff', '--content-type', 'contentPage')

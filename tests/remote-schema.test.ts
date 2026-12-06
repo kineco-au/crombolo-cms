@@ -1,7 +1,8 @@
 /**
  * Story 374: a site's schema files through the remote protocol, read by path
- * and changed by the definition, applied at once as a type saved in the back
- * office is, and refused, changing nothing, where the site has moved on.
+ * and changed by the definition, applied at once, and refused, changing
+ * nothing, where the site has moved on. Types are code (stories 520 and 527),
+ * so only what `schema/` keeps travels this way.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -28,10 +29,12 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const type = (alias: string, name: string) =>
-  `import { mediaType } from '@crombolo/crombolo/schema'\n\nexport const ${alias} = mediaType({ name: '${name}', allowAtRoot: true })\n`
-const POSTER = 'media-types/poster.type.ts'
-const DIAGRAM = 'media-types/diagram.type.ts'
+const hook = (alias: string, url: string) =>
+  `import { webhook } from '@crombolo/crombolo/schema'\n\nexport const ${alias} = webhook({\n  url: '${url}',\n  events: ['Crombolo.ContentPublish'],\n})\n`
+const POSTER = 'webhooks/poster.ts'
+const DIAGRAM = 'webhooks/diagram.ts'
+const POSTER_URL = 'https://hooks.example/poster'
+const DIAGRAM_URL = 'https://hooks.example/diagram'
 
 async function site(
   options: { writable?: boolean; remote?: Partial<RemoteSettings> } = {},
@@ -39,9 +42,9 @@ async function site(
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const schemaDir = mkdtempSync(join(process.cwd(), 'output', 'remote-schema-'))
   dirs.push(schemaDir)
-  mkdirSync(join(schemaDir, 'media-types'), { recursive: true })
+  mkdirSync(join(schemaDir, 'webhooks'), { recursive: true })
   writeFileSync(join(schemaDir, 'schema.ts'), SCHEMA_TS)
-  writeFileSync(join(schemaDir, POSTER), type('poster', 'Poster'))
+  writeFileSync(join(schemaDir, POSTER), hook('poster', POSTER_URL))
   const h = await signedInServer({
     config: {
       schemaDir,
@@ -74,9 +77,8 @@ const edit = (client: Harness, body: unknown) =>
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   })
-const mediaTypes = (h: Harness) => new ContentTypeRepository(h.server.db, { kind: 'media' })
-const hasType = async (h: Harness, alias: string) =>
-  (await mediaTypes(h).byAlias(alias)) !== undefined
+const hasHook = async (h: Harness, url: string) =>
+  JSON.stringify(await h.json(`${V1}/webhook?skip=0&take=100`)).includes(url)
 
 describe(`a site's schema through the remote protocol (${dialectUnderTest})`, () => {
   test('reads as its files by path, with its version, and discovery offers both', async () => {
@@ -90,14 +92,14 @@ describe(`a site's schema through the remote protocol (${dialectUnderTest})`, ()
     expect(response.status).toBe(200)
     const body = (await response.json()) as { version: string; files: Record<string, string> }
     expect(body.version).toBe('1.0.0')
-    expect(body.files[POSTER]).toBe(type('poster', 'Poster'))
+    expect(body.files[POSTER]).toBe(hook('poster', POSTER_URL))
     expect(Object.keys(body.files)).toContain('schema.ts')
   }, 30_000)
 
   test('an edit adds and removes a definition at once, raising the version and audited', async () => {
     const { h, schemaDir } = await site()
     const dry = await edit(h, {
-      edits: { [DIAGRAM]: type('diagram', 'Diagram') },
+      edits: { [DIAGRAM]: hook('diagram', DIAGRAM_URL) },
       base: { [DIAGRAM]: null },
       dryRun: true,
     })
@@ -106,22 +108,22 @@ describe(`a site's schema through the remote protocol (${dialectUnderTest})`, ()
     expect(existsSync(join(schemaDir, DIAGRAM))).toBe(false)
 
     const added = await edit(h, {
-      edits: { [DIAGRAM]: type('diagram', 'Diagram') },
+      edits: { [DIAGRAM]: hook('diagram', DIAGRAM_URL) },
       base: { [DIAGRAM]: null },
     })
     expect(added.status).toBe(200)
     expect(await added.json()).toMatchObject({ changed: true, action: 'applied', version: '1.1.0' })
-    expect(readFileSync(join(schemaDir, DIAGRAM), 'utf8')).toBe(type('diagram', 'Diagram'))
+    expect(readFileSync(join(schemaDir, DIAGRAM), 'utf8')).toBe(hook('diagram', DIAGRAM_URL))
     expect(readFileSync(join(schemaDir, 'schema.ts'), 'utf8')).toContain('1.1.0')
-    expect(await hasType(h, 'diagram')).toBe(true)
+    expect(await hasHook(h, DIAGRAM_URL)).toBe(true)
 
     const removed = await edit(h, {
       edits: { [DIAGRAM]: null },
-      base: { [DIAGRAM]: schemaFileHash(type('diagram', 'Diagram')) },
+      base: { [DIAGRAM]: schemaFileHash(hook('diagram', DIAGRAM_URL)) },
     })
     expect(removed.status).toBe(200)
     expect(existsSync(join(schemaDir, DIAGRAM))).toBe(false)
-    expect(await hasType(h, 'diagram')).toBe(false)
+    expect(await hasHook(h, DIAGRAM_URL)).toBe(false)
 
     const again = await edit(h, { edits: { [DIAGRAM]: null } })
     expect(await again.json()).toMatchObject({ changed: false })
@@ -140,22 +142,22 @@ describe(`a site's schema through the remote protocol (${dialectUnderTest})`, ()
   test('refused, changing nothing, where a file has moved on from its base', async () => {
     const { h, schemaDir } = await site()
     const response = await edit(h, {
-      edits: { [POSTER]: type('poster', 'Big Poster') },
-      base: { [POSTER]: schemaFileHash(type('poster', 'Something else')) },
+      edits: { [POSTER]: hook('poster', 'https://hooks.example/big') },
+      base: { [POSTER]: schemaFileHash(hook('poster', 'https://hooks.example/else')) },
     })
     expect(response.status).toBe(409)
     const problem = (await response.json()) as { code: string; items: string[] }
     expect(problem.code).toBe('changed-here')
     expect(problem.items).toEqual([`${POSTER}: changed here`])
-    expect(readFileSync(join(schemaDir, POSTER), 'utf8')).toBe(type('poster', 'Poster'))
+    expect(readFileSync(join(schemaDir, POSTER), 'utf8')).toBe(hook('poster', POSTER_URL))
   }, 30_000)
 
   test('refused where the files have problems or are not schema files', async () => {
     const { h } = await site()
     const broken = await edit(h, {
       edits: {
-        [DIAGRAM]:
-          "import { mediaType } from '@crombolo/crombolo/schema'\n\nexport const diagram = mediaType({\n",
+        'user-groups/broken.ts':
+          "import { userGroup } from '@crombolo/crombolo/schema'\n\nexport const broken = userGroup({\n",
       },
     })
     expect(broken.status).toBe(400)
@@ -168,30 +170,24 @@ describe(`a site's schema through the remote protocol (${dialectUnderTest})`, ()
     expect(keep.status).toBe(400)
   }, 30_000)
 
-  test('a type with items is not removed unless retired', async () => {
+  test('a type is code, not a schema file, and is refused', async () => {
     const { h, schemaDir } = await site()
-    const poster = await mediaTypes(h).byAlias('poster')
-    const created = await h.post(`${V1}/media`, {
-      mediaType: { id: poster?.key },
-      parent: null,
-      values: [],
-      variants: [{ culture: null, segment: null, name: 'Summer' }],
-    })
-    expect(created.status).toBe(201)
-    const base = { [POSTER]: schemaFileHash(type('poster', 'Poster')) }
-    const refused = await edit(h, { edits: { [POSTER]: null }, base })
-    expect(refused.status).toBe(409)
-    expect(((await refused.json()) as { code: string }).code).toBe('removed-with-content')
-    expect(existsSync(join(schemaDir, POSTER))).toBe(true)
-    const retired = await edit(h, { edits: { [POSTER]: null }, base, retire: true })
-    expect(retired.status).toBe(200)
-    expect(existsSync(join(schemaDir, POSTER))).toBe(false)
+    const mediaType =
+      "import { mediaType } from '@crombolo/crombolo/schema'\n\nexport const poster = mediaType({ name: 'Poster' })\n"
+    for (const path of ['media-types/poster.type.ts', 'components/media-types/poster.type.ts']) {
+      const refused = await edit(h, { edits: { [path]: mediaType } })
+      expect(refused.status, path).toBe(400)
+      expect(existsSync(join(schemaDir, path)), path).toBe(false)
+    }
+    expect(await new ContentTypeRepository(h.server.db, { kind: 'media' }).byAlias('poster')).toBe(
+      undefined,
+    )
   }, 30_000)
 
   test('refused where the schema changes only with a deploy', async () => {
     const { h } = await site({ writable: false })
     expect((await read(h)).status).toBe(200)
-    const response = await edit(h, { edits: { [DIAGRAM]: type('diagram', 'Diagram') } })
+    const response = await edit(h, { edits: { [DIAGRAM]: hook('diagram', DIAGRAM_URL) } })
     expect(response.status).toBe(409)
     expect(((await response.json()) as { code: string }).code).toBe('not-writable')
   }, 30_000)
@@ -268,9 +264,9 @@ describe(`a site's schema through the remote protocol (${dialectUnderTest})`, ()
       'Crombolo.Remote.InstallCode',
     )
     // The rest of the schema is still theirs to change.
-    expect((await edit(person, { edits: { [DIAGRAM]: type('diagram', 'Diagram') } })).status).toBe(
-      200,
-    )
+    expect(
+      (await edit(person, { edits: { [DIAGRAM]: hook('diagram', DIAGRAM_URL) } })).status,
+    ).toBe(200)
 
     // An administrator brings it; then the same file again is no change to a group.
     const brought = await edit(h, { edits: { [GROUP]: widened } })

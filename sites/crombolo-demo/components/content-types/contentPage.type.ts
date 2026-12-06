@@ -7,7 +7,7 @@ import {
   textstring,
   trueFalse,
 } from '@crombolo/crombolo/schema'
-import { pageSections } from '../../schema/data-types/pageSections.type.ts'
+import { pageSections } from '../data-types/pageSections.type.ts'
 
 export const contentPage = pageType({
   name: 'Content Page',

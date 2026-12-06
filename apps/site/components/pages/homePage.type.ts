@@ -1,5 +1,5 @@
 import { pageType, richtext, seoFields, textstring } from '@crombolo/crombolo/schema'
-import { quotePicker } from '../../schema/data-types/quotePicker.type.ts'
+import { quotePicker } from '../data-types/quotePicker.type.ts'
 import { contentPage } from './contentPage.type.ts'
 
 export const homePage = pageType({

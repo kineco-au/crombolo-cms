@@ -538,7 +538,7 @@ refused without a session and for an unsupported protocol; tree ancestors
 answering `[]` for a missing id, as Umbraco does.
 
 **Media types** — `tests/media-types.test.ts`: a save reads back in the
-media-type shape and writes `schema/media-types/<alias>.type.ts`; update and delete follow the file; allowed children,
+media-type shape and writes `components/media-types/<alias>.type.ts`; update and delete follow the file; allowed children,
 compositions (keyed `mediaType`), allowed parents, composition references,
 the tree, items, search, configuration, folders and moves; media and
 content types kept apart but sharing one alias space; a file syncing at
@@ -854,7 +854,7 @@ method and path, and a running count.
    three properties on three editors — one via *Select editor → create a new
    data type* — a composition, an allowed child, and *Create template* on.
    Save → `components/content-types/Pages/<alias>.type.ts` is written with the component
-   beside it, and the data type's file is in `schema/data-types/`.
+   beside it, and the data type's file is in `components/data-types/`.
 3. Reload → the tree shows the folder and the type; the Compositions tab lists
    the other types with their folder paths; the Templates tab shows the new
    template as default.

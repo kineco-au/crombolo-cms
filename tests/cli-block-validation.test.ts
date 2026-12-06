@@ -82,7 +82,7 @@ export const card = blockType({
   properties: { title: { type: textstring, name: 'Title', mandatory: true } },
 })
 `,
-    'schema/data-types/cards.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+    'components/data-types/cards.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
 import { card } from '../../components/content-types/card.type.ts'
 
 export const cards = dataType({
@@ -94,7 +94,7 @@ export const cards = dataType({
 })
 `,
     'components/content-types/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
-import { cards } from '../../schema/data-types/cards.type.ts'
+import { cards } from '../../components/data-types/cards.type.ts'
 
 export const contentPage = pageType({
   name: 'Page',

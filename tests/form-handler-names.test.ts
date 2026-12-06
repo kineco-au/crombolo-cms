@@ -46,7 +46,7 @@ describe('a form file', () => {
   const load = (text: string) => {
     const site = mkdtempSync(join(process.cwd(), 'output', 'form-handlers-'))
     dirs.push(site)
-    writeFiles(site, { 'schema/schema.ts': SCHEMA_TS, 'schema/forms/contactUs.ts': text })
+    writeFiles(site, { 'schema/schema.ts': SCHEMA_TS, 'components/forms/contactUs.form.ts': text })
     return loadSchemaDirectory(join(site, 'schema'))
   }
 

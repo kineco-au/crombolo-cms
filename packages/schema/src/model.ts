@@ -12,7 +12,7 @@ export interface SchemaProperty {
   name: string
   description?: string
   notes?: string
-  /** A data type alias, built in or defined in `schema/data-types/`. */
+  /** A data type alias, built in or defined in `components/data-types/`. */
   type: string
   mandatory: boolean
   mandatoryMessage?: string
@@ -156,19 +156,19 @@ export interface SchemaSet {
   /** From `schema/schema.ts`; "0" when the file is absent. */
   version: string
   contentTypes: SchemaContentType[]
-  /** `schema/media-types/*.type.ts`: the same vocabulary, without templates or cleanup. */
+  /** `components/media-types/`, any depth: the same vocabulary, without templates or cleanup. */
   mediaTypes?: SchemaContentType[]
-  /** `schema/member-types/*.type.ts`: no templates, cleanup or allowed children. */
+  /** `components/member-types/`, any depth: no templates, cleanup or allowed children. */
   memberTypes?: SchemaContentType[]
   dataTypes: SchemaDataType[]
   languages: SchemaLanguage[]
-  /** `schema/forms/` — form definitions; see `docs/forms.md`. */
+  /** `components/forms/`, `<alias>.form.ts` — form definitions; see `docs/forms.md`. */
   forms?: SchemaForm[]
   /** `urls` in `schema/schema.ts`; Umbraco's defaults when absent. */
   urls?: SchemaUrls
   /** `environments` in `schema.ts`: the copies of the site a value may vary for (story 387). */
   environments?: string[]
-  /** `schema/workflows/` — approval workflows; see `docs/workflows.md`. */
+  /** `components/workflows/` — approval workflows; see `docs/workflows.md`. */
   workflows?: SchemaWorkflow[]
   /** `schema/user-groups/*.ts` — the user groups the site declares (story 228). */
   userGroups?: SchemaUserGroup[]

@@ -2,7 +2,7 @@
  * The Form Picker property editor.
  *
  * It picks a Library form (story 239), the editor's words over a form a
- * developer defined in `schema/forms/`, and stores its key. A page saved before
+ * developer defined in `components/forms/`, and stores its key. A page saved before
  * Library forms stores a form's own key, which still renders in that form's
  * own words.
  */

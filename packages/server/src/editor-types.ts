@@ -40,7 +40,6 @@ export const EDITOR_CONTENT_TYPES = 'file:///schema/content-types.d.ts'
 
 /** The site's `components/`, which a view is opened inside at its own depth. */
 const EDITOR_COMPONENTS = 'file:///components'
-const EDITOR_FORMS = 'file:///schema/forms'
 
 /** Where the render sources' `import type … from 'react'` lands, by TypeScript's `@types` lookup. */
 const REACT_TYPES_DIR = 'file:///node_modules/@types/react'
@@ -136,25 +135,6 @@ async function viewLibs(componentsDir: string): Promise<EditorTypeLib[]> {
   )
 }
 
-/**
- * The site's forms, so a form's component can import its form for its types (story 096):
- * `../../schema/forms/contactUs.ts` from `components/forms/contactUs.tsx`.
- */
-async function formLibs(schemaDir: string): Promise<EditorTypeLib[]> {
-  const dir = join(schemaDir, 'forms')
-  if (!existsSync(dir)) return []
-  const files = await readdir(dir, { recursive: true })
-  return Promise.all(
-    files
-      .filter((file) => file.endsWith('.ts'))
-      .sort()
-      .map(async (file) => ({
-        path: `${EDITOR_FORMS}/${file.split(sep).join('/')}`,
-        content: await readFile(join(dir, file), 'utf8'),
-      })),
-  )
-}
-
 export async function editorTypeLibs(options: {
   schemaDir: string
   componentsDir?: string
@@ -163,9 +143,8 @@ export async function editorTypeLibs(options: {
   const libs = [
     ...(await moduleLibs()),
     ...(options.componentsDir ? await viewLibs(options.componentsDir) : []),
-    ...(await formLibs(options.schemaDir)),
   ]
-  const intended = intendedTypes(options.schemaDir, options.formTypes)
+  const intended = intendedTypes(options.schemaDir, options.formTypes, options.componentsDir)
   // Left out rather than stubbed when the schema does not generate: a view that
   // imports it then says the file is missing, which is true, instead of being
   // checked against types that silently have nothing in them.

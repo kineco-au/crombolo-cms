@@ -503,7 +503,7 @@ export function convertValue(
           )
         : value
     // A form definition is a file, so there is nothing in the content cache to
-    // resolve against: the lookup reads `schema/forms/`. Without one the raw key
+    // resolve against: the lookup reads `components/forms/`. Without one the raw key
     // comes back, which is what a unit test sees.
     case 'Crombolo.FormPicker': {
       const key = typeof value === 'string' ? value.trim() : ''

@@ -55,8 +55,8 @@ afterEach(async () => {
 })
 
 const PAGE = `import { pageType } from '@crombolo/crombolo/schema'
-import { asides } from '../../schema/data-types/asides.type.ts'
-import { notes } from '../../schema/data-types/notes.type.ts'
+import { asides } from '../../components/data-types/asides.type.ts'
+import { notes } from '../../components/data-types/notes.type.ts'
 
 export const contentPage = pageType({
   name: 'Page',
@@ -68,7 +68,7 @@ export const contentPage = pageType({
 })
 `
 const ASIDE = `import { blockType } from '@crombolo/crombolo/schema'
-import { notes } from '../../schema/data-types/notes.type.ts'
+import { notes } from '../../components/data-types/notes.type.ts'
 
 export const aside = blockType({
   name: 'Aside',
@@ -111,8 +111,8 @@ describe('a Markdown property on a page', () => {
       'components/content-types/contentPage.type.ts': PAGE,
       'components/content-types/contentPage.tsx': VIEW,
       'components/content-types/aside.type.ts': ASIDE,
-      'schema/data-types/notes.type.ts': NOTES,
-      'schema/data-types/asides.type.ts': ASIDES,
+      'components/data-types/notes.type.ts': NOTES,
+      'components/data-types/asides.type.ts': ASIDES,
     })
     const h = await signedInServer({
       config: {

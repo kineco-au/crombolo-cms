@@ -1,6 +1,6 @@
 /**
- * A site's definitions as files by key (story 505): `schema/…`, and the `.type.ts`
- * files under `components/content-types`. A check, a merge or a
+ * A site's definitions as files by key (story 505): `schema/…`, and the definitions under
+ * `components/` (stories 520, 527): types, forms and workflows. A check, a merge or a
  * workspace lays them out in a folder of their own, the two folders placed as the
  * site has them so that each file's imports find what they name.
  */
@@ -20,6 +20,7 @@ import type { FormTypes } from '@crombolo/core'
 import {
   builtInDefinitions,
   COMPONENT_DEFINITION_DIRS,
+  DEFINITION_DIRS,
   DEFINITION_EXTENSION,
   type DefinedKind,
   type DefinitionFile,
@@ -28,6 +29,8 @@ import {
   DefinitionWriteError,
   definitionModel,
   definitionPlaces,
+  FORM_EXTENSION,
+  FORMS_DIR,
   isSetupFile,
   type LoadedSchema,
   loadSchemaDirectory,
@@ -37,8 +40,8 @@ import {
   readDefinition,
   type SchemaContentType,
   type SchemaTypeKind,
-  TYPE_KIND_FILES,
   typeFileKey,
+  WORKFLOWS_DIR,
 } from '@crombolo/schema'
 import { mergeTypeModels, type TypeFileMerge } from './type-file-merge.ts'
 
@@ -61,16 +64,28 @@ export function componentDefinitionKind(key: string): readonly DefinedKind[] | u
   return COMPONENT_DEFINITION_DIRS[folder ?? '']
 }
 
-/** Whether a key names a definition: anything under `schema/`, or a type's file under `components/`. */
+/** Whether a key names a form's or a workflow's file under `components/` (story 527). */
+export function isComponentSetupKey(key: string): boolean {
+  if (!key.startsWith(COMPONENTS_PREFIX)) return false
+  const [folder, ...rest] = key.slice(COMPONENTS_PREFIX.length).split('/')
+  if (rest.length === 0) return false
+  if (folder === FORMS_DIR) return key.endsWith(FORM_EXTENSION)
+  return folder === WORKFLOWS_DIR && isSetupFile(rest.at(-1) as string)
+}
+
+/** Whether a key names a definition: anything under `schema/`, or one under `components/`. */
 export const isDefinitionKey = (key: string): boolean =>
-  key.startsWith(SCHEMA_PREFIX) || componentDefinitionKind(key) !== undefined
+  key.startsWith(SCHEMA_PREFIX) ||
+  componentDefinitionKind(key) !== undefined ||
+  isComponentSetupKey(key)
 
 /** Why a definition does not read, or undefined. */
 export function unreadable(key: string, text: string): string | undefined {
   const name = key.split('/').at(-1) ?? ''
   try {
     if (name.endsWith(DEFINITION_EXTENSION)) parseDefinition(text)
-    else if (key.startsWith(SCHEMA_PREFIX) && isSetupFile(name)) parseDefinitionModule(text)
+    else if ((key.startsWith(SCHEMA_PREFIX) && isSetupFile(name)) || isComponentSetupKey(key))
+      parseDefinitionModule(text)
     return undefined
   } catch (error) {
     if (error instanceof DefinitionSyntaxError) return `line ${error.line}: ${error.message}`
@@ -93,13 +108,13 @@ export function componentDefinitionFiles(componentsDir: string): Map<string, str
       if (entry.name.startsWith('.') || entry.name === 'node_modules') continue
       const path = join(at, entry.name)
       if (entry.isDirectory()) walk(path)
-      else if (entry.name.endsWith(DEFINITION_EXTENSION) && statSync(path).isFile()) {
+      else if (statSync(path).isFile()) {
         const key = `${COMPONENTS_PREFIX}${posix(relative(componentsDir, path))}`
-        if (componentDefinitionKind(key)) out.set(key, readFileSync(path, 'utf8'))
+        if (isDefinitionKey(key)) out.set(key, readFileSync(path, 'utf8'))
       }
     }
   }
-  for (const dir of Object.keys(COMPONENT_DEFINITION_DIRS)) walk(join(componentsDir, dir))
+  for (const dir of DEFINITION_DIRS) walk(join(componentsDir, dir))
   return out
 }
 
@@ -205,26 +220,16 @@ export function shownProblems(tree: DefinitionTree, lines: readonly string[]): s
   return lines.map((line) => line.replaceAll(`${tree.root}${sep}`, '').replaceAll(tree.root, ''))
 }
 
-/** The types kept in `schema/` that may be written in TypeScript, by folder. */
-const SCHEMA_TYPE_KINDS: Readonly<Record<string, DefinedKind>> = {
-  [TYPE_KIND_FILES.media.dir]: 'media',
-  [TYPE_KIND_FILES.member.dir]: 'member',
-  'data-types': 'data',
-}
-
-/** The kind a key's `.type.ts` file holds, or may, wherever it is; undefined for any other file. */
+/** The kind a key's `.type.ts` file holds, or may; undefined for any other file. */
 export function definedKindOfKey(key: string): DefinedKind | readonly DefinedKind[] | undefined {
   if (!key.endsWith(DEFINITION_EXTENSION)) return undefined
-  if (key.startsWith(COMPONENTS_PREFIX)) return componentDefinitionKind(key)
-  const [folder, name, more] = key.slice(SCHEMA_PREFIX.length).split('/')
-  return key.startsWith(SCHEMA_PREFIX) && name && !more
-    ? SCHEMA_TYPE_KINDS[folder ?? '']
-    : undefined
+  const kinds = componentDefinitionKind(key)
+  return kinds?.length === 1 ? kinds[0] : kinds
 }
 
 /** What a definition says, by its key, as the tree read it: how a change to it is described. Undefined where unread. */
 export function saidOf(tree: DefinitionTree, key: string): DefinitionSaid | undefined {
-  if (!key.startsWith(SCHEMA_PREFIX) && !componentDefinitionKind(key)) return undefined
+  if (!isDefinitionKey(key)) return undefined
   const rel = key.startsWith(SCHEMA_PREFIX) ? key.slice(SCHEMA_PREFIX.length) : ''
   const { set, files } = tree.loaded
   if (rel === 'schema.ts')

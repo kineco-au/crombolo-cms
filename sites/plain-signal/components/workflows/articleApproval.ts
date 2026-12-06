@@ -1,7 +1,7 @@
 import { workflow } from '@crombolo/crombolo/schema'
-import { article } from '../../components/content-types/article.type.ts'
-import { editors } from '../user-groups/editors.ts'
-import { subEditors } from '../user-groups/subEditors.ts'
+import { editors } from '../../schema/user-groups/editors.ts'
+import { subEditors } from '../../schema/user-groups/subEditors.ts'
+import { article } from '../content-types/article.type.ts'
 
 // Every article goes through the desk before it is published: a sub-editor
 // checks it, then an editor gives the final yes. The groups are declared in

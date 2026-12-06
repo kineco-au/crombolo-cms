@@ -30,10 +30,11 @@ afterEach(async () => {
 
 const GIT = `${DEFAULT_BACKOFFICE_PATH}/crombolo/api/git`
 
-const dataType = (alias: string, name: string) =>
-  `import { dataType } from '@crombolo/crombolo/schema'\n\nexport const ${alias} = dataType({\n  name: '${name}',\n  editor: 'Umbraco.TextBox',\n  editorUi: 'Umb.PropertyEditorUi.TextBox',\n})\n`
-const HEADLINE = dataType('headline', 'Headline')
-const SUMMARY = dataType('summary', 'Summary')
+// A user group: schema/ keeps the site's own settings, the files this commits (story 527).
+const userGroup = (alias: string, name: string) =>
+  `import { userGroup } from '@crombolo/crombolo/schema'\n\nexport const ${alias} = userGroup({ name: '${name}', sections: ['content'] })\n`
+const HEADLINE = userGroup('writers', 'Writers')
+const SUMMARY = userGroup('reviewers', 'Reviewers')
 
 describe('the diff', () => {
   const file = (path: string, contents: string): RepositoryFile => ({ path, contents })
@@ -87,11 +88,12 @@ function fakeProvider(initial: Record<string, string> = {}): GitProvider & {
 }
 
 async function site(provider?: GitProvider, pullRequest?: boolean) {
-  const schemaDir = mkdtempSync(join(process.cwd(), 'output', 'git-'))
-  dirs.push(schemaDir)
-  mkdirSync(join(schemaDir, 'data-types'), { recursive: true })
+  const root = mkdtempSync(join(process.cwd(), 'output', 'git-'))
+  dirs.push(root)
+  const schemaDir = join(root, 'schema')
+  mkdirSync(join(schemaDir, 'user-groups'), { recursive: true })
   writeFileSync(join(schemaDir, 'schema.ts'), SCHEMA_TS)
-  writeFileSync(join(schemaDir, 'data-types', 'headline.type.ts'), HEADLINE)
+  writeFileSync(join(schemaDir, 'user-groups', 'writers.ts'), HEADLINE)
 
   const h = await signedInServer({
     config: {
@@ -107,7 +109,7 @@ describe('from the backoffice', () => {
   test('shows what the repository is missing', async () => {
     const provider = fakeProvider({ 'schema/schema.ts': SCHEMA_TS })
     const { h, schemaDir } = await site(provider)
-    writeFileSync(join(schemaDir, 'data-types', 'summary.type.ts'), SUMMARY)
+    writeFileSync(join(schemaDir, 'user-groups', 'reviewers.ts'), SUMMARY)
 
     const diff = await h.json<{
       branch: string
@@ -117,8 +119,8 @@ describe('from the backoffice', () => {
     expect(diff.branch).toBe('main')
     expect(diff.head).toBe('abc1234')
     expect(diff.changes).toEqual([
-      expect.objectContaining({ path: 'schema/data-types/headline.type.ts', status: 'added' }),
-      expect.objectContaining({ path: 'schema/data-types/summary.type.ts', status: 'added' }),
+      expect.objectContaining({ path: 'schema/user-groups/reviewers.ts', status: 'added' }),
+      expect.objectContaining({ path: 'schema/user-groups/writers.ts', status: 'added' }),
     ])
   })
 
@@ -132,11 +134,11 @@ describe('from the backoffice', () => {
 
     expect(provider.commits).toHaveLength(1)
     expect(provider.commits[0]?.message).toBe('Add the Article type')
-    expect(provider.commits[0]?.pullRequest?.body).toContain('schema/data-types/headline.type.ts')
+    expect(provider.commits[0]?.pullRequest?.body).toContain('schema/user-groups/writers.ts')
     // The whole prefix is replaced, so the repository now matches the site.
     expect([...provider.tree.keys()].sort()).toEqual([
-      'schema/data-types/headline.type.ts',
       'schema/schema.ts',
+      'schema/user-groups/writers.ts',
     ])
   })
 

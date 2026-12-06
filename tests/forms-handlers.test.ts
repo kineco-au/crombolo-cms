@@ -139,7 +139,7 @@ async function site(
     'schema/schema.ts': SCHEMA_TS,
     'components/content-types/contentPage.type.ts': TYPE,
     'components/content-types/contentPage.tsx': VIEW,
-    'schema/forms/contactUs.ts': options.form ?? definition(EMAIL_HANDLER),
+    'components/forms/contactUs.form.ts': options.form ?? definition(EMAIL_HANDLER),
   })
   for (const [name, content] of Object.entries(options.extraTypes ?? {}))
     writeFileSync(join(root, 'components', 'content-types', name), content)
@@ -677,7 +677,7 @@ describe('the queue', () => {
     const { post, forms, h, root, runs } = await site()
     await post({ email: 'a@example.com', topic: 'Sales' })
     // The definition is a file, and somebody deleted the handler from it.
-    writeFileSync(join(root, 'schema', 'forms', 'contactUs.ts'), definition(''))
+    writeFileSync(join(root, 'components', 'forms', 'contactUs.form.ts'), definition(''))
     const runner = createHandlerRunner({ db: h.server.db, forms, email: recordingEmail() })
     expect((await runner.runDue()).failed).toBe(1)
     expect((await runs.forForm(FORM_KEY))[0]?.lastError).toContain('no longer a handler')
@@ -1179,13 +1179,13 @@ export default function AsksForPage() {
     expect(refused.status).toBe(400)
     expect(((await refused.json()) as { problems: unknown[] }).problems).toEqual([
       {
-        file: 'schema/forms/contactUs',
+        file: 'components/forms/contactUs',
         path: 'handler[0].settings.template',
         message: 'there is no components/emails/nope.tsx',
       },
     ])
     expect((await save('emails/receipt')).status).toBe(200)
-    expect(readFileSync(join(root, 'schema', 'forms', 'contactUs.ts'), 'utf8')).toContain(
+    expect(readFileSync(join(root, 'components', 'forms', 'contactUs.form.ts'), 'utf8')).toContain(
       "template: 'emails/receipt'",
     )
   })

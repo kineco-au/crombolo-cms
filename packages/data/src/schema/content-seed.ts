@@ -553,7 +553,7 @@ export const CROMBOLO_DATA_TYPES: readonly SeedDataType[] = [
     name: 'Form Picker',
     editorAlias: 'Crombolo.FormPicker',
     editorUiAlias: 'Crombolo.PropertyEditorUi.FormPicker',
-    // The form's UUID, from `schema/forms/`. A string rather than a
+    // The form's UUID, from `components/forms/`. A string rather than a
     // reference: the definition is a file, so there is no row to point at.
     dbType: ValueStorageType.Nvarchar,
     config: {},

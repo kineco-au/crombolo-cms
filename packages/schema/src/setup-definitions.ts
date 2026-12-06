@@ -20,6 +20,7 @@ import {
 } from './definition-parse.ts'
 import type { SchemaProblem } from './model.ts'
 import { type ParseResult, Reader, type Table } from './reader.ts'
+import { FORM_EXTENSION } from './type-kind.ts'
 import { BUILT_IN_HANDLER_SETTINGS } from './validate-forms.ts'
 
 export type SetupKind =
@@ -460,7 +461,10 @@ export function readSetupDefinition(
       (module.definitions[1] as DefinitionStatement).statement.start,
       `this file holds ${NOUN[kind]} and nothing else`,
     )
-  const named = basename(file).slice(0, -SETUP_EXTENSION.length)
+  const named = basename(file).slice(
+    0,
+    -(file.endsWith(FORM_EXTENSION) ? FORM_EXTENSION : SETUP_EXTENSION).length,
+  )
   if (NAMED_BY_FILE.includes(kind) && first.name !== named)
     at(
       first.nameSpan.start,

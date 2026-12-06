@@ -584,6 +584,9 @@ function readPackage(dir: string, problems: BundleProblem[]): Record<string, unk
   return undefined
 }
 
+/** A definition an extension carries as data under components/: a type, a form or a workflow. */
+const EXTENSION_DEFINITION = /(\.type\.ts|\.form\.ts|^components\/workflows\/.+\.ts)$/
+
 export function loadBundle(dir: string): LoadedBundle {
   const problems: BundleProblem[] = []
   const blobs = new Map<string, string>()
@@ -602,15 +605,16 @@ export function loadBundle(dir: string): LoadedBundle {
       message:
         "it is an extension, which never carries the site's code, and it lists files under code/",
     })
-  // An extension's types are files under components/ (story 509); its views are its package's.
+  // An extension's types, forms and workflows are files under components/ (stories 509, 527);
+  // its views are its package's.
   if (
     manifest.bundleType === 'extension' &&
-    (manifest.carries?.components ?? []).some((path) => !path.endsWith('.type.ts'))
+    (manifest.carries?.components ?? []).some((path) => !EXTENSION_DEFINITION.test(path))
   )
     problems.push({
       file: MANIFEST_FILE,
       message:
-        "it is an extension, whose components live in its package and render in its own process, and it lists files under components/ that are not types' definitions",
+        'it is an extension, whose components live in its package and render in its own process, and it lists files under components/ that are not definitions',
     })
   if (
     manifest.bundleType === 'extension' &&

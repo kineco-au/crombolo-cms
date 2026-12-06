@@ -40,8 +40,8 @@ const ALIAS_IN_FILE = /^alias\s*=\s*"([^"]+)"/m
 
 /** Forms and workflows are also known by their alias, where their file holds no key. */
 const BY_ALIAS: Record<string, string> = {
-  'schema/forms/': 'form',
-  'schema/workflows/': 'workflow',
+  'components/forms/': 'form',
+  'components/workflows/': 'workflow',
 }
 
 /** The areas of files a tree lists by path: each file is named from its area's folder. */

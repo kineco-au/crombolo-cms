@@ -298,7 +298,8 @@ describe('a 0.92 site converted (story 507)', () => {
     expect(readFileSync(at('components/content-types/article.tsx'), 'utf8')).toContain(
       "export { default } from '../shared/listing.tsx'",
     )
-    expect(existsSync(at('schema/workflows/signOff.ts'))).toBe(true)
+    expect(existsSync(at('components/workflows/signOff.ts'))).toBe(true)
+    expect(existsSync(at('schema/workflows'))).toBe(false)
     expect(readFileSync(at('domains.ts'), 'utf8')).toContain('// Spanish at /es.')
     expect(readFileSync(at('content/pages/home.ts'), 'utf8')).toContain(
       '// The home page, as the site starts.',

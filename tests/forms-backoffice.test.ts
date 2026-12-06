@@ -78,15 +78,16 @@ export const home = pageType({ name: 'Home' })
 async function site(
   definition = CONTACT,
   config: Record<string, unknown> = {},
-  name = 'contactUs.ts',
+  name = 'contactUs.form.ts',
 ) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'forms-bo-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'forms'), { recursive: true })
+  mkdirSync(join(root, 'components', 'forms'), { recursive: true })
+  mkdirSync(join(root, 'schema'), { recursive: true })
   mkdirSync(join(root, 'components', 'content-types'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
   writeFileSync(join(root, 'components', 'content-types', 'home.type.ts'), HOME)
-  writeFileSync(join(root, 'schema', 'forms', name), definition)
+  writeFileSync(join(root, 'components', 'forms', name), definition)
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -253,11 +254,11 @@ describe('the designer', () => {
   test('the Harbourstone picker summary and field preview describe the same contact form', async () => {
     const { h } = await site(
       readFileSync(
-        join(import.meta.dir, '../sites/harbourstone/schema/forms/contactEnquiry.ts'),
+        join(import.meta.dir, '../sites/harbourstone/components/forms/contactEnquiry.form.ts'),
         'utf8',
       ),
       {},
-      'contactEnquiry.ts',
+      'contactEnquiry.form.ts',
     )
     const listed = await h.json<{
       items: { key: string; name: string; fieldCount: number; pageCount: number }[]
@@ -285,7 +286,7 @@ describe('the designer', () => {
     )
   })
 
-  test('a saved form is written to schema/forms', async () => {
+  test('a saved form is written to components/forms', async () => {
     const { h, root } = await site()
     const detail = await h.json<{ definition: Record<string, unknown> }>(`${FORMS}/${FORM_KEY}`)
     const definition = detail.definition
@@ -293,7 +294,7 @@ describe('the designer', () => {
     const saved = await h.call(FORMS, { method: 'PUT', body: JSON.stringify(definition) })
     expect(saved.status).toBe(200)
 
-    const file = readFileSync(join(root, 'schema', 'forms', 'contactUs.ts'), 'utf8')
+    const file = readFileSync(join(root, 'components', 'forms', 'contactUs.form.ts'), 'utf8')
     expect(file).toContain("name: 'Talk to us'")
     // And the API reports it at once rather than after the memo expires.
     const again = await h.json<{ items: { name: string }[] }>(FORMS)
@@ -314,7 +315,7 @@ describe('the designer', () => {
     } as never)
     const saved = await h.call(FORMS, { method: 'PUT', body: JSON.stringify(definition) })
     expect(saved.status).toBe(200)
-    const file = readFileSync(join(root, 'schema', 'forms', 'contactUs.ts'), 'utf8')
+    const file = readFileSync(join(root, 'components', 'forms', 'contactUs.form.ts'), 'utf8')
     expect(file.match(/groups: \[/g)).toHaveLength(2)
     expect(file).toContain("caption: 'More'")
     expect(file).toContain('columns: 2')
@@ -343,14 +344,14 @@ describe('the designer', () => {
       }),
     })
     expect(saved.status).toBe(200)
-    const file = readFileSync(join(root, 'schema', 'forms', 'jobApplication.ts'), 'utf8')
+    const file = readFileSync(join(root, 'components', 'forms', 'jobApplication.form.ts'), 'utf8')
     expect(file).toContain('export const jobApplication = form({')
     expect((await h.json<{ items: unknown[] }>(FORMS)).items).toHaveLength(2)
   })
 
   test('a definition the parser would refuse is not written', async () => {
     const { h, root } = await site()
-    const before = readFileSync(join(root, 'schema', 'forms', 'contactUs.ts'), 'utf8')
+    const before = readFileSync(join(root, 'components', 'forms', 'contactUs.form.ts'), 'utf8')
     const saved = await h.call(FORMS, {
       method: 'PUT',
       body: JSON.stringify({
@@ -377,7 +378,9 @@ describe('the designer', () => {
     const body = (await saved.json()) as { problems: { message: string }[] }
     expect(body.problems.some((p) => p.message.includes('duplicate field alias'))).toBe(true)
     // The file on disk is untouched, so a refused save cannot break the boot.
-    expect(readFileSync(join(root, 'schema', 'forms', 'contactUs.ts'), 'utf8')).toBe(before)
+    expect(readFileSync(join(root, 'components', 'forms', 'contactUs.form.ts'), 'utf8')).toBe(
+      before,
+    )
   })
 
   test('an unknown field type is refused by the strict parser, not coerced', async () => {
@@ -425,7 +428,9 @@ describe('the designer', () => {
       values: [{ fieldAlias: 'email', values: ['a@example.com'] }],
     })
     expect((await h.del(`${FORMS}/${FORM_KEY}`)).status).toBe(200)
-    expect(() => readFileSync(join(root, 'schema', 'forms', 'contactUs.ts'), 'utf8')).toThrow()
+    expect(() =>
+      readFileSync(join(root, 'components', 'forms', 'contactUs.form.ts'), 'utf8'),
+    ).toThrow()
     // The entries are the business record; the definition going does not take them.
     expect(await entries.byId(created.id)).toBeDefined()
   })

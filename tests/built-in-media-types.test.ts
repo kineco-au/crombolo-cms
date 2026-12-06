@@ -54,7 +54,8 @@ const VIDEO = BUILT_IN_MEDIA_TYPES.find((t) => t.alias === 'umbracoMediaVideo')?
 async function site(options: { withSiteMediaTypes?: boolean } = {}) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'built-in-media-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'media-types'), { recursive: true })
+  mkdirSync(join(root, 'components', 'media-types'), { recursive: true })
+  mkdirSync(join(root, 'schema'), { recursive: true })
   mkdirSync(join(root, 'components'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
   if (options.withSiteMediaTypes ?? true)
@@ -176,7 +177,7 @@ describe('built-in media types', () => {
     )
 
     // The file is a top-level group, round-trips, and the site can delete the type
-    const file = join(schemaDir, 'media-types', 'umbracoMediaVideo.type.ts')
+    const file = join(schemaDir, '..', 'components', 'media-types', 'umbracoMediaVideo.type.ts')
     const source = readFileSync(file, 'utf8')
     expect(source).toContain('export const umbracoMediaVideo = mediaType({')
     expect(source).toContain("name: 'Video'")
@@ -217,8 +218,10 @@ describe('built-in media types', () => {
       compositions: [],
     })
     expect(changed.status).toBe(200)
-    const imageFile = join(schemaDir, 'media-types', 'Image.type.ts')
-    expect(readdirSync(join(schemaDir, 'media-types'))).toContain('Image.type.ts')
+    const imageFile = join(schemaDir, '..', 'components', 'media-types', 'Image.type.ts')
+    expect(readdirSync(join(schemaDir, '..', 'components', 'media-types'))).toContain(
+      'Image.type.ts',
+    )
     const loaded = loadSchemaDirectory(schemaDir)
     expect(loaded.set.mediaTypes?.find((t) => t.alias === 'Image')).toMatchObject({
       name: 'Picture',
@@ -307,12 +310,17 @@ describe('Folder on a site never started (story 180)', () => {
   async function siteNeverStarted(files: Record<string, string> = {}) {
     const root = mkdtempSync(join(process.cwd(), 'output', 'never-started-'))
     dirs.push(root)
-    mkdirSync(join(root, 'schema', 'media-types'), { recursive: true })
+    mkdirSync(join(root, 'components', 'media-types'), { recursive: true })
+    mkdirSync(join(root, 'schema'), { recursive: true })
     writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
     for (const [path, content] of Object.entries(files)) writeFileSync(join(root, path), content)
     const db = await freshDb()
     dbs.push(db)
-    const config = loadConfig({ schemaDir: join(root, 'schema'), development: true })
+    const config = loadConfig({
+      schemaDir: join(root, 'schema'),
+      componentsDir: join(root, 'components'),
+      development: true,
+    })
     // What every command does when it opens the database: no server, no boot.
     await installDatabase(db, config)
     const folderAllows = async () => {
@@ -338,7 +346,7 @@ describe('Folder on a site never started (story 180)', () => {
 
   test('a file that defines Folder says itself what it allows', async () => {
     const site = await siteNeverStarted({
-      'schema/media-types/Folder.type.ts': `import { mediaType } from '@crombolo/crombolo/schema'
+      'components/media-types/Folder.type.ts': `import { mediaType } from '@crombolo/crombolo/schema'
 
 export const Folder = mediaType({
   name: 'Folder',

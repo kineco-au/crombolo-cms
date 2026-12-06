@@ -118,14 +118,14 @@ const TYPE_KEYS_FOR: Record<Exclude<DefinedKind, 'data'>, string[]> = {
   page: [...COMMON, ...PAGE_ONLY, ...SHAPE],
   block: [...COMMON, 'allowInLibrary', ...SHAPE],
   composition: [...COMMON, ...SHAPE],
-  media: [...written(MEDIA_TYPE_KEYS, DROPPED), ...SHAPE],
-  member: [...written(MEMBER_TYPE_KEYS, DROPPED), ...SHAPE],
+  media: [...written(MEDIA_TYPE_KEYS, [...DROPPED, 'folder']), ...SHAPE],
+  member: [...written(MEMBER_TYPE_KEYS, [...DROPPED, 'folder']), ...SHAPE],
 }
 const PROPERTY = written(PROPERTY_KEYS, ['alias'])
 const GROUP = written(GROUP_KEYS)
 const TAB = written(TAB_KEYS)
 const CLEANUP = written(CLEANUP_KEYS)
-const DATA_TYPE = written(DATA_TYPE_KEYS, ['alias'])
+const DATA_TYPE = written(DATA_TYPE_KEYS, ['alias', 'folder'])
 // A block's `group` is the name of the group it is listed under, one text, not a list.
 const BLOCK = written(BLOCK_KEYS).map((k) => (k === 'groups' ? 'group' : k))
 const AREA = written(AREA_KEYS)
@@ -518,8 +518,8 @@ class Shaper extends TableShaper {
     const root: Table = {}
     const placed = kind === 'page' || kind === 'block' || kind === 'composition'
     const allowed = TYPE_KEYS_FOR[kind]
-    const said: Record<string, string> = { ...SAID_ELSEWHERE }
-    if (placed) said.folder = FOLDER_SAID
+    // Every definition's folder is the folder its file is in (stories 520, 527).
+    const said: Record<string, string> = { ...SAID_ELSEWHERE, folder: FOLDER_SAID }
     for (const other of ['page', 'block'] as const)
       for (const key of TYPE_KEYS_FOR[other])
         if (placed && !allowed.includes(key)) said[key] ??= `\`${key}\` is for ${NOUN[other].one}`
@@ -563,7 +563,7 @@ class Shaper extends TableShaper {
     root[header] = {
       alias: this.def.alias,
       ...(kind === 'block' ? { 'is-element': true } : {}),
-      ...(placed && this.type.folder ? { folder: this.type.folder } : {}),
+      ...(this.type.folder ? { folder: this.type.folder } : {}),
       ...table,
     }
     return root
@@ -603,9 +603,15 @@ class Shaper extends TableShaper {
       'data-type',
       '',
       { blocks: (value, at, to) => this.tables(value, to, at, this.block) },
-      { alias: SAID_ELSEWHERE.alias as string },
+      { alias: SAID_ELSEWHERE.alias as string, folder: FOLDER_SAID },
     )
-    return { 'data-type': { alias: this.def.alias, ...table } }
+    return {
+      'data-type': {
+        alias: this.def.alias,
+        ...(this.type.folder ? { folder: this.type.folder } : {}),
+        ...table,
+      },
+    }
   }
 }
 

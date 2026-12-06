@@ -8,7 +8,7 @@ import {
   textarea,
   textstring,
 } from '@crombolo/crombolo/schema'
-import { personPicker } from '../../schema/data-types/personPicker.type.ts'
+import { personPicker } from '../data-types/personPicker.type.ts'
 
 export const blogPost = pageType({
   name: 'Blog Post',

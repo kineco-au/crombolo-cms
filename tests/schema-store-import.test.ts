@@ -1,6 +1,6 @@
 /**
  * Story 106: an imported schema reaches the schema store. With a store, the
- * schema directory is only a copy, so an import that writes types there and not
+ * schema directory is only a copy, so an import that writes schema there and not
  * to the store loses them at the next boot — and an import run from the CLI
  * must read the store's schema, not whatever local directory there is.
  */
@@ -8,7 +8,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { contentCheck, contentImport } from '@crombolo/cli'
-import { DataTypeRepository } from '@crombolo/data'
+import { UserGroupRepository } from '@crombolo/data'
 import {
   fileSystemMediaStore,
   installBundleContent,
@@ -28,10 +28,10 @@ import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer } from './support/harness.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
-const dataType = (alias: string, name: string) =>
-  `import { dataType } from '@crombolo/crombolo/schema'\n\nexport const ${alias} = dataType({ name: '${name}', editor: 'Umbraco.TextBox' })\n`
-const HEADLINE = dataType('headline', 'Headline')
-const BROCHURE = dataType('brochure', 'Brochure')
+const userGroup = (alias: string, name: string) =>
+  `import { userGroup } from '@crombolo/crombolo/schema'\n\nexport const ${alias} = userGroup({ name: '${name}', icon: 'icon-users', sections: ['content'], permissions: ['Umb.Document.Read'], languages: 'all' })\n`
+const REVIEWERS = userGroup('reviewers', 'Reviewers')
+const BROCHURE = userGroup('brochureEditors', 'Brochure editors')
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -52,16 +52,16 @@ const temp = (name: string) => {
 
 const storeIn = (dir: string): SchemaStore => schemaStoreOver(fileSystemMediaStore(dir))
 
-/** A store holding a schema with the headline data type in it. */
-function storeWithHeadline() {
+/** A store holding a schema with the reviewers group in it. */
+function storeWithReviewers() {
   const remote = temp('store')
-  mkdirSync(join(remote, 'data-types'), { recursive: true })
+  mkdirSync(join(remote, 'user-groups'), { recursive: true })
   writeFileSync(join(remote, 'schema.ts'), SCHEMA_TS)
-  writeFileSync(join(remote, 'data-types', 'headline.type.ts'), HEADLINE)
+  writeFileSync(join(remote, 'user-groups', 'reviewers.ts'), REVIEWERS)
   return remote
 }
 
-/** A bundle package carrying the brochure data type, and no content. */
+/** A bundle package carrying the brochure editors' group, and no content. */
 async function brochurePackage(h: Harness): Promise<string> {
   const { set } = await exportBundle(h.server.db, {
     roots: [],
@@ -73,7 +73,7 @@ async function brochurePackage(h: Harness): Promise<string> {
     siteName: 'Source',
     nodeId: 'source',
   })
-  const sections: BundleFile[] = [{ path: 'schema/data-types/brochure.type.ts', text: BROCHURE }]
+  const sections: BundleFile[] = [{ path: 'schema/user-groups/brochureEditors.ts', text: BROCHURE }]
   const dir = temp('brochure-kit')
   for (const file of writeBundlePackage(writeBundle(set as ContentSet, undefined, sections), {
     name: '@acme/brochure',
@@ -91,8 +91,8 @@ async function brochurePackage(h: Harness): Promise<string> {
 }
 
 describe(`an import with a schema store (${dialectUnderTest})`, () => {
-  test('publishes the types it brings, so they survive a restart', async () => {
-    const remote = storeWithHeadline()
+  test('publishes the schema it brings, so it survives a restart', async () => {
+    const remote = storeWithReviewers()
     const config = { schemaStore: storeIn(remote), schemaCacheDir: temp('cache') }
     const h = await signedInServer({ config })
     open.push(h)
@@ -101,7 +101,7 @@ describe(`an import with a schema store (${dialectUnderTest})`, () => {
       backupTaken: true,
     })
     expect(result.problems).toEqual([])
-    expect(await storeIn(remote).list()).toContain('data-types/brochure.type.ts')
+    expect(await storeIn(remote).list()).toContain('user-groups/brochureEditors.ts')
     await h.db.close()
     open.pop()
 
@@ -111,13 +111,13 @@ describe(`an import with a schema store (${dialectUnderTest})`, () => {
       keepDatabase: true,
     })
     open.push(next)
-    const types = new DataTypeRepository(next.server.db)
-    expect(await types.byAlias('brochure')).toBeDefined()
-    expect(await types.byAlias('headline')).toBeDefined()
+    const groups = new UserGroupRepository(next.server.db)
+    expect(await groups.byAlias('brochureEditors')).toBeDefined()
+    expect(await groups.byAlias('reviewers')).toBeDefined()
   })
 
   test('the CLI reads the store, not an empty local directory', async () => {
-    const remote = storeWithHeadline()
+    const remote = storeWithReviewers()
     const root = temp('site')
     const sqliteFile = join(root, 'site.sqlite')
     const settings = {
@@ -126,7 +126,7 @@ describe(`an import with a schema store (${dialectUnderTest})`, () => {
       schemaStore: storeIn(remote),
       schemaCacheDir: temp('cache'),
     }
-    // The site as it runs: booted from the store, so the headline is in its database.
+    // The site as it runs: booted from the store, so the reviewers are in its database.
     const h = await signedInServer({ config: settings })
     const bundle = await brochurePackage(h)
     await h.db.close()
@@ -135,16 +135,16 @@ describe(`an import with a schema store (${dialectUnderTest})`, () => {
     const emptyLocal = temp('schema')
     const cli = () => loadConfig({ ...settings, schemaDir: emptyLocal })
     const checked = await contentCheck(cli(), { bundle })
-    // Against the store the new type is additive; against nothing, the headline
+    // Against the store the new group is additive; against nothing, the reviewers
     // would read as removed.
     expect(checked.sections?.schema?.classification).toBe('additive')
 
     const imported = await contentImport(cli(), { bundle, backupTaken: true })
     expect(imported.problems).toEqual([])
     expect((await storeIn(remote).list()).sort()).toEqual([
-      'data-types/brochure.type.ts',
-      'data-types/headline.type.ts',
       'schema.ts',
+      'user-groups/brochureEditors.ts',
+      'user-groups/reviewers.ts',
     ])
   }, 10_000)
 })

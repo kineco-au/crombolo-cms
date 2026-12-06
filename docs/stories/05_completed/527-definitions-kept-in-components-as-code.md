@@ -74,11 +74,46 @@ schema/webhooks/…
 
 ## Acceptance criteria
 
-- [ ] A data, media and member type, a form and a workflow are read from `components/`,
+- [x] A data, media and member type, a form and a workflow are read from `components/`,
       saved from the back office, and pass `types check`.
-- [ ] A form's definition and component sit side by side and both are type-checked.
-- [ ] Someone without Code cannot change any of them; neither can anyone where the code is
+- [x] A form's definition and component sit side by side and both are type-checked.
+- [x] Someone without Code cannot change any of them; neither can anyone where the code is
       locked, in Shared or a workspace.
-- [ ] "Install code" installs them, and the schema export no longer includes them.
-- [ ] `docs/schema-as-code.md`, `docs/forms.md`, `docs/workflows.md` and
+- [x] "Install code" installs them, and the schema export no longer includes them.
+- [x] `docs/schema-as-code.md`, `docs/forms.md`, `docs/workflows.md` and
       `docs/workspaces.md` describe where they are and who may change them.
+
+## Implementation
+
+- **The folders.** `@crombolo/schema` reads `components/data-types/`, `media-types/`,
+  `member-types/`, `forms/` (`<alias>.form.ts`, `FORM_EXTENSION`) and `workflows/`
+  (`type-kind.ts`, `load.ts`, `locate.ts`). A definition's folder is the sub-folder its
+  file sits in, for every kind; a `folder` line is refused. The writers (`definition-write.ts`,
+  `setup-write.ts`, `site-files.ts`) write there, with the shorter relative imports.
+  `followingSetup` follows a moved type into `components/forms/` and `workflows/`.
+- **They are code.** The Management API asks for Code beside Structure for a data, media or
+  member type write (`authorization.ts`); a type save or delete is refused where the code is
+  locked (`codeLockedRefusal`, `adapters/schema-files.ts`). The form designer needs "Design
+  forms" and Code, the workflow designer Structure and Code; both answer `readOnlyBecause`
+  `code` or `locked` (new), and the plugin says each (`definition-tree-model.js`).
+- **What carries them.** A workspace's copy holds them by `components/` key
+  (`isComponentSetupKey`, `workspace-schema-dir.ts`). A bundle carries them in its
+  `components` section; an install places them with the schema half and syncs
+  (`applySections`), an extension keeps them in its payload (`created-extension.ts`, and the
+  reader allows them, `transfer/load.ts`), and they are not templates needing the
+  install-code permission, being read and never run (`componentChanges`). Picked forms and
+  workflows travel from `components/` (`schemaPickFiles`). The schema export and upload,
+  the schema store, the remote schema edits and the back office's source control carry
+  `schema/` only (`schema-transfer.ts`).
+- **The Code tree** leaves out `data-types/`, `media-types/`, `member-types/`,
+  `workflows/` at its top and a `.form.ts` at any depth (`routes.ts`, `file-systems.ts`).
+- **Upgrade.** `upgrade-definitions.ts` (story 507) writes the new layout; moving an
+  existing site is story `521`. Every site in `sites/`, `apps/site` and the `init`
+  templates were moved.
+- **Tests:** `tests/definitions-as-code.test.ts`, with the schema transfer, store, import,
+  remote schema, bundle, workspace and designer tests moved onto the new layout. The
+  harness gives a test site its own `components/` beside `schema/`.
+- **Left for later, found while building:** a broken webhook sent through the schema edits
+  is not refused (the check reads the definition tree, which does not parse `webhooks/`);
+  and on a site with a schema store, a site replace writes type files only to the node's
+  own disk, as it has since `520` for page types.

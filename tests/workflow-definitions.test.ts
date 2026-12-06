@@ -46,8 +46,8 @@ export const subEditors = userGroup({
 })
 `
 const DESK_TS = `import { editor, workflow } from '@crombolo/crombolo/schema'
-import { article } from '../../../components/content-types/article.type.ts'
-import { subEditors } from '../../user-groups/subEditors.ts'
+import { subEditors } from '../../../schema/user-groups/subEditors.ts'
+import { article } from '../../content-types/article.type.ts'
 
 export const articleApproval = workflow({
   name: 'Article approval',
@@ -76,10 +76,10 @@ export const articleApproval = workflow({
   ],
 })
 `
-/** The workflow at the top of `schema/workflows/`, a folder nearer the site's root. */
-const WORKFLOW_TS = DESK_TS.replace('../../../components', '../../components').replace(
-  '../../user-groups',
-  '../user-groups',
+/** The workflow at the top of `components/workflows/`, a folder nearer the site's root. */
+const WORKFLOW_TS = DESK_TS.replace('../../content-types', '../content-types').replace(
+  '../../../schema',
+  '../../schema',
 )
 const BASE = {
   'components/content-types/article.type.ts': ARTICLE,
@@ -92,11 +92,11 @@ const workflowIn = (schemaDir: string) => {
   return loaded.set.workflows?.[0]
 }
 const desk = () =>
-  workflowIn(site({ ...BASE, 'schema/workflows/desk/articleApproval.ts': DESK_TS }))
+  workflowIn(site({ ...BASE, 'components/workflows/desk/articleApproval.ts': DESK_TS }))
 
 describe('an approval workflow written in TypeScript', () => {
   test('is read from a folder of its own', () => {
-    const ts = site({ ...BASE, 'schema/workflows/desk/articleApproval.ts': DESK_TS })
+    const ts = site({ ...BASE, 'components/workflows/desk/articleApproval.ts': DESK_TS })
     expect(workflowIn(ts)).toMatchObject({
       alias: 'articleApproval',
       name: 'Article approval',
@@ -116,18 +116,15 @@ describe('an approval workflow written in TypeScript', () => {
   test('refuses an approver that is not a group, and a type it does not import', () => {
     const schemaDir = site({
       ...BASE,
-      'schema/workflows/desk/articleApproval.ts': DESK_TS.replace(
+      'components/workflows/desk/articleApproval.ts': DESK_TS.replace(
         'approvers: [subEditors]',
         "approvers: ['subEditors']",
-      ).replace(
-        "import { article } from '../../../components/content-types/article.type.ts'\n",
-        '',
-      ),
+      ).replace("import { article } from '../../content-types/article.type.ts'\n", ''),
     })
     expect(said(schemaDir)).toEqual([
-      'schema/workflows/desk/articleApproval.ts:6 appliesTo.contentTypes[0]: `article` is not imported',
-      'schema/workflows/desk/articleApproval.ts:17 stages[0].approvers[0]: expected a user group by name, imported at the top of the file',
-      'schema/workflows/desk/articleApproval.ts:17 stages[0].approvers: a stage needs an approver group',
+      'components/workflows/desk/articleApproval.ts:6 appliesTo.contentTypes[0]: `article` is not imported',
+      'components/workflows/desk/articleApproval.ts:17 stages[0].approvers[0]: expected a user group by name, imported at the top of the file',
+      'components/workflows/desk/articleApproval.ts:17 stages[0].approvers: a stage needs an approver group',
     ])
   })
 })
@@ -144,7 +141,7 @@ describe('a save', () => {
   test('writes a new workflow importing its groups and types', () => {
     const schemaDir = site(BASE)
     const workflow = desk()
-    const file = join(schemaDir, 'workflows', 'desk', 'articleApproval.ts')
+    const file = join(schemaDir, '..', 'components', 'workflows', 'desk', 'articleApproval.ts')
     const text = setupText(
       file,
       undefined,
@@ -159,9 +156,9 @@ describe('a save', () => {
       '  stages: [',
       '  // The desk reads every article first.\n  stages: [',
     )
-    const schemaDir = site({ ...BASE, 'schema/workflows/articleApproval.ts': commented })
+    const schemaDir = site({ ...BASE, 'components/workflows/articleApproval.ts': commented })
     const workflow = workflowIn(schemaDir)
-    const file = join(schemaDir, 'workflows', 'articleApproval.ts')
+    const file = join(schemaDir, '..', 'components', 'workflows', 'articleApproval.ts')
     const next = { ...workflow, name: 'Desk approval', onChange: 'keep' } as never
     expect(
       setupText(file, commented, { kind: 'workflow', workflow: next }, places(schemaDir)),
@@ -175,7 +172,7 @@ describe('a save', () => {
   test('refuses an approver group with no file of its own', () => {
     const schemaDir = site(BASE)
     const workflow = desk()
-    const file = join(schemaDir, 'workflows', 'articleApproval.ts')
+    const file = join(schemaDir, '..', 'components', 'workflows', 'articleApproval.ts')
     const legacy = {
       ...workflow,
       stages: workflow?.stages.map((s) => ({ ...s, approvers: ['legacyDesk'] })),
@@ -188,18 +185,18 @@ describe('a save', () => {
 
 describe('a type moved or renamed', () => {
   test('is followed into the workflows that import it, at any depth', () => {
-    const schemaDir = site({ ...BASE, 'schema/workflows/desk/articleApproval.ts': DESK_TS })
+    const schemaDir = site({ ...BASE, 'components/workflows/desk/articleApproval.ts': DESK_TS })
     const root = dirname(schemaDir)
     const [edit] = followingSetup(
-      schemaDir,
+      { schemaDir, componentsDir: join(root, 'components') },
       { file: join(root, 'components/content-types/article.type.ts'), alias: 'article' },
       { file: join(root, 'components/content-types/news/story.type.ts'), alias: 'story' },
     )
     expect(edit?.file).toEndWith('workflows/desk/articleApproval.ts')
     expect(edit?.next).toBe(
       DESK_TS.replace(
-        "import { article } from '../../../components/content-types/article.type.ts'",
-        "import { story } from '../../../components/content-types/news/story.type.ts'",
+        "import { article } from '../../content-types/article.type.ts'",
+        "import { story } from '../../content-types/news/story.type.ts'",
       ).replace('[article]', '[story]'),
     )
   })
@@ -242,14 +239,14 @@ describe('the designer', () => {
 
   test('saves a workflow kept in TypeScript in place, its comments kept', async () => {
     const commented = `// The desk's own rules.\n${WORKFLOW_TS}`
-    const { h, schemaDir } = await server({ 'schema/workflows/articleApproval.ts': commented })
+    const { h, schemaDir } = await server({ 'components/workflows/articleApproval.ts': commented })
     const listed = await h.json<{ items: { alias: string }[] }>(api)
     const workflow = listed.items.find((w) => w.alias === 'articleApproval')
     const saved = await h.put(`${api}/articleApproval`, {
       workflow: { ...workflow, name: 'Desk approval' },
     })
     expect(saved.status, await saved.clone().text()).toBe(200)
-    const file = join(schemaDir, 'workflows', 'articleApproval.ts')
+    const file = join(schemaDir, '..', 'components', 'workflows', 'articleApproval.ts')
     expect(readFileSync(file, 'utf8')).toBe(
       commented.replace("name: 'Article approval'", "name: 'Desk approval'"),
     )
@@ -259,22 +256,27 @@ describe('the designer', () => {
     const { h, schemaDir } = await server({})
     const saved = await h.put(`${api}/articleApproval`, { workflow: desk(), folder: 'desk' })
     expect(saved.status, await saved.clone().text()).toBe(200)
-    expect(readFileSync(join(schemaDir, 'workflows', 'desk', 'articleApproval.ts'), 'utf8')).toBe(
-      DESK_TS,
-    )
+    expect(
+      readFileSync(
+        join(schemaDir, '..', 'components', 'workflows', 'desk', 'articleApproval.ts'),
+        'utf8',
+      ),
+    ).toBe(DESK_TS)
   })
 
   test('shows its source, and refuses a source that breaks it, putting the file back', async () => {
-    const { h, schemaDir } = await server({ 'schema/workflows/articleApproval.ts': WORKFLOW_TS })
+    const { h, schemaDir } = await server({
+      'components/workflows/articleApproval.ts': WORKFLOW_TS,
+    })
     const read = await h.json<{ source: { path: string; language: string; content: string } }>(
       `${api}/articleApproval/source`,
     )
     expect(read.source).toEqual({
-      path: 'schema/workflows/articleApproval.ts',
+      path: 'components/workflows/articleApproval.ts',
       language: 'typescript',
       content: WORKFLOW_TS,
     })
-    const file = join(schemaDir, 'workflows', 'articleApproval.ts')
+    const file = join(schemaDir, '..', 'components', 'workflows', 'articleApproval.ts')
     const broken = await h.put(`${api}/articleApproval/source`, {
       content: WORKFLOW_TS.replace("onEdit: 'approve-latest'", "onEdit: 'whenever'"),
     })
@@ -308,9 +310,9 @@ describe('the command line', () => {
       'subEditors',
     ])
     expect(created.code, created.out + created.err).toBe(0)
-    const file = join(local.dir, 'schema', 'workflows', 'deskCheck.ts')
+    const file = join(local.dir, 'components', 'workflows', 'deskCheck.ts')
     const written = readFileSync(file, 'utf8')
-    expect(written).toContain("import { subEditors } from '../user-groups/subEditors.ts'")
+    expect(written).toContain("import { subEditors } from '../../schema/user-groups/subEditors.ts'")
     expect(written).toContain('appliesTo: { contentTypes: [article] },')
     writeFileSync(file, `// Kept by the desk.\n${written}`)
     const changed = cli(local, ['workflows', 'update', 'deskCheck', '--name', 'Copy check'])

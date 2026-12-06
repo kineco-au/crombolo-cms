@@ -160,7 +160,7 @@ describe('every data type preset, from the command line', () => {
   }
   const fileName = (alias: string) => `${alias}.type.ts`
   const file = (site: string, alias: string) =>
-    readFileSync(join(site, 'schema', 'data-types', fileName(alias)), 'utf8')
+    readFileSync(join(site, 'components', 'data-types', fileName(alias)), 'utf8')
   const dataTypeOf = (site: string, alias: string) => {
     const loaded = loadSchemaDirectory(join(site, 'schema'))
     expect(loaded.problems).toEqual([])
@@ -288,7 +288,7 @@ describe('every data type preset, from the command line', () => {
 
   test("each new editor's value is saved, read back as sent, and rendered", async () => {
     const type = `import { pageType } from '@crombolo/crombolo/schema'
-${NEW.map((preset) => `import { ${aliasOf(preset)} } from '../../schema/data-types/${fileName(aliasOf(preset))}'\n`).join('')}
+${NEW.map((preset) => `import { ${aliasOf(preset)} } from '../../components/data-types/${fileName(aliasOf(preset))}'\n`).join('')}
 export const everyPreset = pageType({
   name: 'Every preset',
   allowAtRoot: true,
@@ -298,11 +298,12 @@ ${NEW.map((preset) => `    ${aliasOf(preset)}: { type: ${aliasOf(preset)}, name:
 `
     const page = site('page')
     groups.push({ name: page, full: page })
-    mkdirSync(join(page, 'schema', 'data-types'), { recursive: true })
+    mkdirSync(join(page, 'components', 'data-types'), { recursive: true })
+    mkdirSync(join(page, 'schema'), { recursive: true })
     for (const preset of NEW)
       cpSync(
-        join(groupOf(preset).name, 'schema', 'data-types', fileName(aliasOf(preset))),
-        join(page, 'schema', 'data-types', fileName(aliasOf(preset))),
+        join(groupOf(preset).name, 'components', 'data-types', fileName(aliasOf(preset))),
+        join(page, 'components', 'data-types', fileName(aliasOf(preset))),
       )
     writeFiles(page, {
       'components/content-types/everyPreset.type.ts': type,

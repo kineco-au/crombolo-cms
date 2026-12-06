@@ -64,7 +64,7 @@ export const enUS = language({ iso: 'en-US', name: 'English', default: true })
 
 export const frFR = language({ iso: 'fr-FR', name: 'French' })
 `,
-  'schema/data-types/cardPicker.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+  'components/data-types/cardPicker.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
 
 export const cardPicker = dataType({
   name: 'Card Picker',
@@ -73,7 +73,7 @@ export const cardPicker = dataType({
   config: { allowedContentTypes: ['card'] },
 })
 `,
-  'schema/data-types/cardBlocks.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+  'components/data-types/cardBlocks.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
 import { card } from '../../components/content-types/card.type.ts'
 
 export const cardBlocks = dataType({
@@ -104,8 +104,8 @@ export const card = blockType({
   textstring,
   trueFalse,
 } from '@crombolo/crombolo/schema'
-import { cardBlocks } from '../../schema/data-types/cardBlocks.type.ts'
-import { cardPicker } from '../../schema/data-types/cardPicker.type.ts'
+import { cardBlocks } from '../../components/data-types/cardBlocks.type.ts'
+import { cardPicker } from '../../components/data-types/cardPicker.type.ts'
 
 export const contentPage = pageType({
   name: 'Page',
@@ -400,7 +400,7 @@ export default page(contentPage, { name: })
 
 const FORM_KEY = '5d1c2b0a-1111-4c2e-9a3b-7e6f5d4c3b2a'
 const FORMS_SCHEMA: Record<string, string> = {
-  'schema/forms/contact.ts': `import { form } from '@crombolo/crombolo/schema'
+  'components/forms/contact.form.ts': `import { form } from '@crombolo/crombolo/schema'
 
 export const contact = form({
   key: '${FORM_KEY}',
@@ -420,9 +420,9 @@ export const contactPage = pageType({
 `,
 }
 const LIBRARY_SEED: Record<string, string> = {
-  // A Library form element is written over the form it shows, imported from schema/forms.
+  // A Library form element is written over the form it shows, imported from components/forms.
   'library/forms/sales.ts': `import { element } from '@crombolo/crombolo/content'
-import { contact } from '../../../schema/forms/contact.ts'
+import { contact } from '../../../components/forms/contact.form.ts'
 
 export default element(contact, { name: 'Contact – Sales' })
 `,
@@ -521,9 +521,9 @@ export default page(contactPage, {
     expect(Object.keys(files)).toContain('library/forms/nested/blurb.ts')
     // Named after the element, as every exported file is, and keeping its key.
     expect(files['content/contact.ts']).toContain("enquiryForm: 'forms/contact-sales'")
-    // The Library form element is written over its form, imported from schema/forms.
+    // The Library form element is written over its form, imported from components/forms.
     const sales = files['library/forms/contact-sales.ts'] as string
-    expect(sales).toContain("import { contact } from '../../../schema/forms/contact.ts'")
+    expect(sales).toContain("import { contact } from '../../../components/forms/contact.form.ts'")
     expect(sales).toContain('element(contact, {')
     expect(sales).toContain("name: 'Contact – Sales'")
 

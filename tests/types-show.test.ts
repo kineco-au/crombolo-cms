@@ -44,7 +44,7 @@ export const quote = blockType({
 })
 `,
   'components/content-types/article.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
-import { pageBlocks } from '../../schema/data-types/pageBlocks.type.ts'
+import { pageBlocks } from '../../components/data-types/pageBlocks.type.ts'
 import { seo } from './seo.type.ts'
 
 export const article = pageType({
@@ -63,7 +63,7 @@ export const article = pageType({
 })
 `,
   'components/content-types/home.type.ts': HOME,
-  'schema/data-types/pageBlocks.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+  'components/data-types/pageBlocks.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
 import { quote } from '../../components/content-types/quote.type.ts'
 
 export const pageBlocks = dataType({
@@ -72,7 +72,7 @@ export const pageBlocks = dataType({
   blocks: [{ element: quote, label: 'Quote' }],
 })
 `,
-  'schema/data-types/articlePicker.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+  'components/data-types/articlePicker.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
 
 export const articlePicker = dataType({
   name: 'Article picker',
@@ -169,7 +169,7 @@ describe('describing a schema', () => {
 
   test('an alias two kinds share is not guessed', () => {
     writeFileSync(
-      join(site, 'schema', 'data-types', 'home.type.ts'),
+      join(site, 'components', 'data-types', 'home.type.ts'),
       `import { dataType } from '@crombolo/crombolo/schema'\n\nexport const home = dataType({ name: 'Home text', editor: 'Umbraco.TextBox' })\n`,
     )
     try {
@@ -186,7 +186,7 @@ describe('describing a schema', () => {
       expect(refused.code).toBe(ERROR_KINDS.usage.exitCode)
       expect(refused.out + refused.err).toContain('--kind content or --kind data')
     } finally {
-      rmSync(join(site, 'schema', 'data-types', 'home.type.ts'))
+      rmSync(join(site, 'components', 'data-types', 'home.type.ts'))
     }
   })
 })

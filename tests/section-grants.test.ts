@@ -26,9 +26,8 @@ const allows = (held: string, method: string, path: string) =>
 
 describe('what each place opens on the server', () => {
   test.each([
-    ['structure', 'put', 'data-type/{id}'],
-    ['structure', 'post', 'media-type'],
-    ['structure', 'put', 'member-type/{id}'],
+    ['structure', 'get', 'data-type/{id}'],
+    ['structure', 'post', 'media-type/folder'],
     // Story 419: languages are Translation's, beside the dictionary.
     ['translation', 'post', 'language'],
     ['translation', 'put', 'language/{isoCode}'],
@@ -55,6 +54,10 @@ describe('what each place opens on the server', () => {
     ['components', 'post', 'document-type'],
     // Story 501: a page or block type is changed with its template, so it needs Code as well.
     ['structure', 'post', 'document-type'],
+    // Story 527: a data, media or member type is kept with the code, so it needs Code as well.
+    ['structure', 'put', 'data-type/{id}'],
+    ['structure', 'post', 'media-type'],
+    ['structure', 'put', 'member-type/{id}'],
     ['content', 'post', 'document-type'],
     ['content', 'get', 'document/{id}'],
     ['structure', 'post', 'webhook'],

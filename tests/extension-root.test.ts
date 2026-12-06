@@ -593,7 +593,7 @@ describe(`an extension's page types (${dialectUnderTest}, story 509)`, () => {
     }
     const fixture = { ...SHOP, writtenWith: [...SCHEMA, view] }
     expect(loadBundle(packageFor(fixture).dir).problems.map((p) => p.message)).toContain(
-      "it is an extension, whose components live in its package and render in its own process, and it lists files under components/ that are not types' definitions",
+      'it is an extension, whose components live in its package and render in its own process, and it lists files under components/ that are not definitions',
     )
     const outcome = await install(fixture)
     expect(outcome.content?.applied).toBe(false)

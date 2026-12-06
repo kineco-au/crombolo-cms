@@ -1,6 +1,6 @@
 /**
- * Folders for forms and workflows (story 289): real subfolders of `schema/forms/`
- * and `schema/workflows/`, so a folder travels with the code and shows in a diff.
+ * Folders for forms and workflows (story 289): real subfolders of `components/forms/`
+ * and `components/workflows/` (story 527), so a folder travels with the code and shows in a diff.
  * Nothing finds a definition by its path, so moving one changes only where its
  * file sits. `docs/forms.md`, "Folders".
  */
@@ -8,15 +8,12 @@ import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync } from 'node:
 import { dirname, join, relative, sep } from 'node:path'
 import { CONTENT_TYPES_DIR, TYPE_KINDS, type TypeKind } from '@crombolo/schema'
 
-/**
- * A folder of `schema/`, or, for a kind of type (story 500), of `components/`: every
- * kind of type shares `content-types/` (story 520).
- */
+/** A folder of `components/`: every kind of page, block or composition shares `content-types/` (story 520). */
 export type DefinitionKind = 'forms' | 'workflows' | TypeKind
 
 export interface FolderOptions {
   /** The directory the kind's folder is in. */
-  schemaDir: string
+  componentsDir: string
   writable: boolean
   /** Publishes the directory to a shared store, when there is one. */
   onChanged?: () => Promise<void>
@@ -41,12 +38,12 @@ export function folderPath(raw: unknown): string | undefined {
   return safe ? parts.join('/') : undefined
 }
 
-const rootOf = (schemaDir: string, kind: DefinitionKind) =>
-  join(schemaDir, (TYPE_KINDS as readonly string[]).includes(kind) ? CONTENT_TYPES_DIR : kind)
+const rootOf = (componentsDir: string, kind: DefinitionKind) =>
+  join(componentsDir, (TYPE_KINDS as readonly string[]).includes(kind) ? CONTENT_TYPES_DIR : kind)
 
 /** Every folder under the kind's directory, parents first, empty ones included. */
-export function foldersIn(schemaDir: string, kind: DefinitionKind): string[] {
-  const root = rootOf(schemaDir, kind)
+export function foldersIn(componentsDir: string, kind: DefinitionKind): string[] {
+  const root = rootOf(componentsDir, kind)
   if (!existsSync(root)) return []
   const out: string[] = []
   const walk = (dir: string) => {
@@ -62,8 +59,8 @@ export function foldersIn(schemaDir: string, kind: DefinitionKind): string[] {
 }
 
 /** The folder a definition's file sits in, `''` at the top. */
-export const folderOf = (schemaDir: string, kind: DefinitionKind, file: string): string => {
-  const folder = relative(rootOf(schemaDir, kind), dirname(file))
+export const folderOf = (componentsDir: string, kind: DefinitionKind, file: string): string => {
+  const folder = relative(rootOf(componentsDir, kind), dirname(file))
   return folder === '' ? '' : folder.split(sep).join('/')
 }
 
@@ -80,7 +77,7 @@ export async function createFolder(
   if (!options.writable) return READ_ONLY
   const path = folderPath(raw)
   if (!path) return { ok: false, status: 'invalid', message: 'That is not a name for a folder.' }
-  const target = join(rootOf(options.schemaDir, kind), path)
+  const target = join(rootOf(options.componentsDir, kind), path)
   if (existsSync(target))
     return { ok: false, status: 'conflict', message: `There is already a folder ${path}.` }
   mkdirSync(target, { recursive: true })
@@ -98,7 +95,7 @@ export async function renameFolder(
   const to = folderPath(rawTo)
   if (!from || !to)
     return { ok: false, status: 'invalid', message: 'That is not a name for a folder.' }
-  const root = rootOf(options.schemaDir, kind)
+  const root = rootOf(options.componentsDir, kind)
   if (!existsSync(join(root, from)))
     return { ok: false, status: 'notFound', message: `There is no folder ${from}.` }
   if (to === from || to.startsWith(`${from}/`))
@@ -119,7 +116,7 @@ export async function deleteFolder(
   if (!options.writable) return READ_ONLY
   const path = folderPath(raw)
   if (!path) return { ok: false, status: 'invalid', message: 'That is not a name for a folder.' }
-  const target = join(rootOf(options.schemaDir, kind), path)
+  const target = join(rootOf(options.componentsDir, kind), path)
   if (!existsSync(target))
     return { ok: false, status: 'notFound', message: `There is no folder ${path}.` }
   if (readdirSync(target).some((name) => !name.startsWith('.')))
@@ -141,7 +138,7 @@ export async function moveDefinition(
   const folder = folderPath(rawFolder)
   if (folder === undefined)
     return { ok: false, status: 'invalid', message: 'That is not a name for a folder.' }
-  const dir = join(rootOf(options.schemaDir, kind), folder)
+  const dir = join(rootOf(options.componentsDir, kind), folder)
   const target = join(dir, file.slice(dirname(file).length + 1))
   if (target === file) return { ok: true, path: folder }
   if (existsSync(target))

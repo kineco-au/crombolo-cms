@@ -48,7 +48,7 @@ async function site() {
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
     'components/content-types/quote.type.ts': QUOTE,
-    'schema/data-types/quoteBlocks.type.ts': BLOCKS,
+    'components/data-types/quoteBlocks.type.ts': BLOCKS,
   })
   const h = await signedInServer({
     config: {

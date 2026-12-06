@@ -585,7 +585,7 @@ describe('a type moved or renamed', () => {
     })
     const root = dirname(schemaDir)
     const [edit] = followingSetup(
-      schemaDir,
+      { schemaDir, componentsDir: join(root, 'components') },
       { file: join(root, 'components/content-types/blogPost.type.ts'), alias: 'blogPost' },
       { file: join(root, 'components/content-types/news/article.type.ts'), alias: 'article' },
     )

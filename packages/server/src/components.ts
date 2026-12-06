@@ -2,7 +2,15 @@ import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync 
 import { createRequire } from 'node:module'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { isClientModule } from '@crombolo/render'
-import { CONTENT_TYPES_DIR } from '@crombolo/schema'
+import {
+  CONTENT_TYPES_DIR,
+  DATA_TYPES_DIR,
+  FORM_EXTENSION,
+  FORMS_DIR,
+  MEDIA_TYPES_DIR,
+  MEMBER_TYPES_DIR,
+  WORKFLOWS_DIR,
+} from '@crombolo/schema'
 import { isServerOnly } from './islands.ts'
 
 /**
@@ -29,10 +37,15 @@ const SOURCE = /\.(tsx|jsx)$/
 /** Folders whose files are one component each, where a `page.tsx` is just a component named page. */
 const FLAT_FOLDERS = new Set(['blocks', 'emails'])
 
-/** Whether a file under `components/` is a page type's, a block type's or a composition's definition. */
+/** Whether a file under `components/` is a definition: a type's, a form's or a workflow's (story 527). */
 function isDefinitionFile(componentsDir: string, file: string): boolean {
   const [folder] = relative(componentsDir, file).split(sep)
-  if (!file.endsWith('.type.ts') || folder !== CONTENT_TYPES_DIR) return false
+  if (folder === FORMS_DIR) return file.endsWith(FORM_EXTENSION)
+  if (folder === WORKFLOWS_DIR) return file.endsWith('.ts') && !file.endsWith('.d.ts')
+  if (!file.endsWith('.type.ts')) return false
+  if (folder === DATA_TYPES_DIR || folder === MEDIA_TYPES_DIR || folder === MEMBER_TYPES_DIR)
+    return true
+  if (folder !== CONTENT_TYPES_DIR) return false
   try {
     return /=\s*(pageType|blockType|composition)\s*\(/.test(readFileSync(file, 'utf8'))
   } catch {

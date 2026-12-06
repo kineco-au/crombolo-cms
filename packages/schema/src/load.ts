@@ -46,7 +46,15 @@ import {
   type SetupKind,
   setupModel,
 } from './setup-definitions.ts'
-import { CONTENT_TYPES_DIR } from './type-kind.ts'
+import {
+  CONTENT_TYPES_DIR,
+  DATA_TYPES_DIR,
+  FORM_EXTENSION,
+  FORMS_DIR,
+  MEDIA_TYPES_DIR,
+  MEMBER_TYPES_DIR,
+  WORKFLOWS_DIR,
+} from './type-kind.ts'
 import { canonicalUserGroup, type SchemaUserGroup, userGroupFromTable } from './user-groups.ts'
 import { canonicalWorkflow, workflowFromTable } from './workflows.ts'
 
@@ -106,14 +114,13 @@ export interface LoadSchemaOptions {
 /** The folders under `components/` whose `.type.ts` files are definitions, and what each holds. */
 export const COMPONENT_DEFINITION_DIRS: Record<string, readonly DefinedKind[]> = {
   [CONTENT_TYPES_DIR]: CONTENT_KINDS,
+  [DATA_TYPES_DIR]: ['data'],
+  [MEDIA_TYPES_DIR]: ['media'],
+  [MEMBER_TYPES_DIR]: ['member'],
 }
 
-/** The folders under `schema/` that may hold definitions in TypeScript. */
-const SCHEMA_DEFINITION_DIRS: Record<string, DefinedKind> = {
-  'data-types': 'data',
-  'media-types': 'media',
-  'member-types': 'member',
-}
+/** A form's file: `<alias>.form.ts`. */
+const isFormFile = (name: string): boolean => name.endsWith(FORM_EXTENSION)
 
 /** True for a type's file written in TypeScript, which nothing writes yet (story 497). */
 export const isDefinitionFile = (file: string | undefined): boolean =>
@@ -156,7 +163,7 @@ function definitionFiles(dir: string, deep: boolean): { file: string; folder?: s
 }
 
 /** Every definition file of a site, with the kind its folder holds. */
-function findDefinitions(schemaDir: string, componentsDir: string): FoundDefinition[] {
+function findDefinitions(componentsDir: string): FoundDefinition[] {
   const found: FoundDefinition[] = []
   for (const [dir, kind] of Object.entries(COMPONENT_DEFINITION_DIRS))
     for (const { file, folder } of definitionFiles(join(componentsDir, dir), true))
@@ -166,13 +173,6 @@ function findDefinitions(schemaDir: string, componentsDir: string): FoundDefinit
         kind,
         ...(folder ? { folder } : {}),
         hint: `In components/${dir}/ a .type.ts file is a type's definition`,
-      })
-  for (const [dir, kind] of Object.entries(SCHEMA_DEFINITION_DIRS))
-    for (const { file } of definitionFiles(join(schemaDir, dir), false))
-      found.push({
-        file,
-        shown: `schema/${dir}/${file.slice(join(schemaDir, dir).length + 1)}`,
-        kind,
       })
   return found
 }
@@ -194,7 +194,11 @@ export function loadSchemaDirectory(
   const shownAs = new Map<string, string>()
   const rel = (file: string) =>
     shownAs.get(file) ??
-    (file.startsWith(schemaDir) ? `schema${file.slice(schemaDir.length)}` : file)
+    (file.startsWith(schemaDir)
+      ? `schema${file.slice(schemaDir.length)}`
+      : file.startsWith(componentsDir)
+        ? `components${file.slice(componentsDir.length)}`
+        : file)
 
   const cache: ModuleCache = new Map()
   const builtInTypes = new Set(
@@ -237,7 +241,7 @@ export function loadSchemaDirectory(
   const memberTypes: SchemaContentType[] = []
   const definitions: DefinitionFile[] = []
   const unread = new Set<string>()
-  for (const found of findDefinitions(schemaDir, componentsDir)) {
+  for (const found of findDefinitions(componentsDir)) {
     shownAs.set(found.file, found.shown)
     const read = readDefinition(
       found.file,
@@ -293,7 +297,7 @@ export function loadSchemaDirectory(
       })
     else files.set(key, file)
   }
-  for (const file of filesDeep(join(schemaDir, 'forms'), isSetupFile)) {
+  for (const file of filesDeep(join(componentsDir, FORMS_DIR), isFormFile)) {
     const parsed = setup(file, 'form', (r, root) => formFromTable(r, root, options.formTypes))
     problems.push(...parsed.problems)
     if (parsed.value) {
@@ -302,7 +306,7 @@ export function loadSchemaDirectory(
     }
   }
   const workflows: SchemaWorkflow[] = []
-  for (const file of filesDeep(join(schemaDir, 'workflows'), isSetupFile)) {
+  for (const file of filesDeep(join(componentsDir, WORKFLOWS_DIR), isSetupFile)) {
     const parsed = setup(file, 'workflow', workflowFromTable)
     problems.push(...parsed.problems)
     if (parsed.value) {

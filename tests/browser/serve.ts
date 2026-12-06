@@ -69,10 +69,11 @@ const blocks = join(root, 'components', 'content-types')
 mkdirSync(blocks, { recursive: true })
 
 // The demo's real contact form, for the page editor's form picker regression.
-mkdirSync(join(root, 'schema', 'forms'), { recursive: true })
+mkdirSync(join(root, 'components', 'forms'), { recursive: true })
+mkdirSync(join(root, 'schema'), { recursive: true })
 cpSync(
-  join(repo, 'sites/harbourstone/schema/forms/contactEnquiry.ts'),
-  join(root, 'schema/forms/contactEnquiry.ts'),
+  join(repo, 'sites/harbourstone/components/forms/contactEnquiry.form.ts'),
+  join(root, 'components/forms/contactEnquiry.form.ts'),
 )
 writeFileSync(
   join(pages, 'contactFormTest.type.ts'),
@@ -160,7 +161,7 @@ export const blockOnly = blockType({
 
 // A page with a block list of that element type, for the block alias test (story 253)
 writeFileSync(
-  join(root, 'schema', 'data-types', 'aliasedBlocks.type.ts'),
+  join(root, 'components', 'data-types', 'aliasedBlocks.type.ts'),
   `import { dataType } from '${SCHEMA}'
 import { blockOnly } from '../../components/content-types/blockOnly.type.ts'
 
@@ -175,7 +176,7 @@ export const aliasedBlocks = dataType({
 writeFileSync(
   join(pages, 'aliasedBlocksPage.type.ts'),
   `import { pageType } from '${SCHEMA}'
-import { aliasedBlocks } from '../../schema/data-types/aliasedBlocks.type.ts'
+import { aliasedBlocks } from '../../components/data-types/aliasedBlocks.type.ts'
 
 export const aliasedBlocksPage = pageType({
   name: 'Aliased blocks page',

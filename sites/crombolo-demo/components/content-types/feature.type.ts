@@ -6,7 +6,7 @@ import {
   textarea,
   textstring,
 } from '@crombolo/crombolo/schema'
-import { featureCategory } from '../../schema/data-types/featureCategory.type.ts'
+import { featureCategory } from '../data-types/featureCategory.type.ts'
 
 export const feature = pageType({
   name: 'Feature',

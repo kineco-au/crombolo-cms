@@ -27,7 +27,7 @@ bunx crombolo types property add eventsPage feedUrl --name "Events feed URL" --t
 A new type starts with a mandatory `title` on a Content tab. `--type` names a data
 type by alias; the built-in ones include `textstring`, `textarea`, `richtext`,
 `numeric`, `trueFalse`, `datePicker`, `contentPicker` and `mediaPicker`, and a site
-can add its own under `schema/data-types/`.
+can add its own under `components/data-types/`.
 
 The result is `components/content-types/eventsPage.type.ts`:
 

@@ -87,8 +87,8 @@ export const heroBlock = blockType({
   test('the file map names each definition by its alias', () => {
     const { files } = load(TS)
     expect(files.get('contentPage')).toEndWith('components/content-types/contentPage.type.ts')
-    expect(files.get('data-type:pageBlocks')).toEndWith('schema/data-types/pageBlocks.type.ts')
-    expect(files.get('media-type:diagram')).toEndWith('schema/media-types/diagram.type.ts')
+    expect(files.get('data-type:pageBlocks')).toEndWith('components/data-types/pageBlocks.type.ts')
+    expect(files.get('media-type:diagram')).toEndWith('components/media-types/diagram.type.ts')
   })
 
   test('the components folder may be elsewhere', () => {

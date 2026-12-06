@@ -102,7 +102,7 @@ export function newType(
 
 export interface AddPropertyOptions {
   alias: string
-  /** A data type alias: built in, or one of `schema/data-types/`. */
+  /** A data type alias: built in, or one of `components/data-types/`. */
   type: string
   name?: string
   description?: string

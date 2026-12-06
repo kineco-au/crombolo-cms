@@ -1,5 +1,5 @@
 /**
- * `schema/workflows/*.ts` — approval workflows (story 028): read from their tables,
+ * `components/workflows/`, any depth, — approval workflows (story 028): read from their tables,
  * strict as the type reader is. The graph rules are `@crombolo/core`'s.
  * `docs/workflows.md`.
  */
@@ -178,7 +178,7 @@ export function validateWorkflows(
   contentTypeAliases: ReadonlySet<string>,
 ): SchemaProblem[] {
   const problems: SchemaProblem[] = []
-  const file = (w: SchemaWorkflow) => `schema/workflows/${w.alias}.ts`
+  const file = (w: SchemaWorkflow) => `components/workflows/${w.alias}.ts`
   const aliases = new Map<string, string>()
   const branches = new Map<string, string>()
   const types = new Map<string, string>()

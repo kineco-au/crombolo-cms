@@ -1527,7 +1527,7 @@ does to Search & sharing:
 // components/content-types/article.type.ts
 compositions: [seoFields, cacheFields],
 
-// schema/media-types/document.type.ts
+// components/media-types/document.type.ts
 compositions: [mediaCacheFields],
 ```
 

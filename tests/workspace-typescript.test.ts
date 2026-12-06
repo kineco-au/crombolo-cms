@@ -67,16 +67,17 @@ describe('what a change carries (story 505)', () => {
     for (const path of [
       'schema.ts',
       'languages.ts',
+      'user-groups/editors.ts',
+      'webhooks/nextRevalidate.ts',
+    ])
+      expect(schemaPathOf(path)).toBe(path)
+    // Story 527: these are code, in components/.
+    for (const path of [
       'data-types/stars.type.ts',
       'media-types/photo.type.ts',
       'member-types/customer.type.ts',
-      'user-groups/editors.ts',
-      'webhooks/nextRevalidate.ts',
-      'forms/contact/enquiry.ts',
+      'forms/contact/enquiry.form.ts',
       'workflows/signOff.ts',
-    ])
-      expect(schemaPathOf(path)).toBe(path)
-    for (const path of [
       'data-types/stars.ts',
       'content-types/blogPost.type.ts',
       'user-groups/editors.type.ts',
@@ -86,16 +87,21 @@ describe('what a change carries (story 505)', () => {
     ])
       expect(schemaPathOf(path)).toBeUndefined()
     expect(changeFileProblem('schema/schema.ts')).toBeUndefined()
-    expect(changeFileProblem('schema/data-types/stars.type.ts')).toBeUndefined()
+    expect(changeFileProblem('components/data-types/stars.type.ts')).toBeUndefined()
     expect(changeFileProblem('components/content-types/blogPost.type.ts')).toBeUndefined()
-    expect(changeFileProblem('schema/data-types/stars.ts')).toBe(
+    expect(changeFileProblem('components/forms/contact/enquiry.form.ts')).toBeUndefined()
+    expect(changeFileProblem('components/workflows/signOff.ts')).toBeUndefined()
+    expect(changeFileProblem('schema/data-types/stars.type.ts')).toBe(
       'has no place among the definitions',
     )
     expect(changeFileProblem('site/handlers/notify.ts')).toBeUndefined()
   })
 
-  test('a definition is anything in schema/, and a type’s file in components/', () => {
-    expect(isDefinitionKey('schema/forms/contact.ts')).toBe(true)
+  test('a definition is anything in schema/, and a type’s, form’s or workflow’s file in components/', () => {
+    expect(isDefinitionKey('components/forms/contact.form.ts')).toBe(true)
+    expect(isDefinitionKey('components/forms/contact.tsx')).toBe(false)
+    expect(isDefinitionKey('components/workflows/desk/signOff.ts')).toBe(true)
+    expect(isDefinitionKey('components/member-types/customer.type.ts')).toBe(true)
     expect(isDefinitionKey('components/content-types/blog/blogPost.type.ts')).toBe(true)
     expect(isDefinitionKey('components/content-types/blogPost.tsx')).toBe(false)
     expect(isDefinitionKey('components/shared/card.type.ts')).toBe(false)
@@ -104,9 +110,9 @@ describe('what a change carries (story 505)', () => {
       'block',
       'composition',
     ])
-    expect(definedKindOfKey('schema/media-types/photo.type.ts')).toBe('media')
-    expect(definedKindOfKey('schema/data-types/stars.type.ts')).toBe('data')
-    expect(definedKindOfKey('schema/forms/contact.ts')).toBeUndefined()
+    expect(definedKindOfKey('components/media-types/photo.type.ts')).toBe('media')
+    expect(definedKindOfKey('components/data-types/stars.type.ts')).toBe('data')
+    expect(definedKindOfKey('components/forms/contact.form.ts')).toBeUndefined()
   })
 
   test('a definition the lines left unreadable is said so, with its line', () => {
@@ -207,7 +213,7 @@ afterEach(async () => {
 
 const SITE = {
   'schema/schema.ts': SCHEMA_TS,
-  'schema/data-types/stars.type.ts': STARS,
+  'components/data-types/stars.type.ts': STARS,
   'components/content-types/byline.type.ts': BYLINE,
   'components/content-types/blogPost.type.ts': BLOG_POST,
   'components/content-types/blogPost.tsx': `export default () => <html><body>Post</body></html>\n`,
@@ -282,7 +288,7 @@ describe(`a workspace with its definitions in TypeScript (story 505)`, () => {
     const { h, at, opened, merge } = await site()
     const sale = await opened('Sale')
     const store = new WorkspaceFileRepository(h.server.db)
-    const key = 'schema/data-types/stars.type.ts'
+    const key = 'components/data-types/stars.type.ts'
     // Both sides change neighbouring lines of the data type, which the lines cannot join.
     await store.write(sale.id, key, STARS.replace("name: 'Stars'", "name: 'Rating'"), 'additive')
     writeFileSync(at(key), STARS.replace("editor: 'Umbraco.TextBox'", "editor: 'Umbraco.TextArea'"))

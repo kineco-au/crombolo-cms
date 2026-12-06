@@ -152,11 +152,11 @@ describe('aliases in config', () => {
     const dir = schemaDir({
       'components/content-types/feature.type.ts': ELEMENT('feature'),
       'components/content-types/contentPage.type.ts': PAGE,
-      'schema/data-types/picker.type.ts': DATA_TYPE(
+      'components/data-types/picker.type.ts': DATA_TYPE(
         'picker',
         "{\n  name: 'Picker',\n  editor: 'Umbraco.ElementPicker',\n  config: { allowedContentTypes: ['feature', 'contentPage', 'nothing'] },\n}",
       ),
-      'schema/data-types/images.type.ts': DATA_TYPE(
+      'components/data-types/images.type.ts': DATA_TYPE(
         'images',
         "{\n  name: 'Images',\n  editor: 'Umbraco.MediaPicker3',\n  config: { filter: ['contentPage'] },\n}",
       ),
@@ -164,13 +164,13 @@ describe('aliases in config', () => {
     const loaded = loadSchemaDirectory(dir)
     const problems = validateSchemaSet(loaded.set).map((p) => `${p.file} ${p.path}: ${p.message}`)
     expect(problems).toContain(
-      'schema/data-types/picker data-type.config.allowedContentTypes: "contentPage" is not an element type',
+      'components/data-types/picker data-type.config.allowedContentTypes: "contentPage" is not an element type',
     )
     expect(problems).toContain(
-      'schema/data-types/picker data-type.config.allowedContentTypes: unknown element type "nothing"',
+      'components/data-types/picker data-type.config.allowedContentTypes: unknown element type "nothing"',
     )
     expect(problems).toContain(
-      'schema/data-types/images data-type.config.filter: unknown media type "contentPage"',
+      'components/data-types/images data-type.config.filter: unknown media type "contentPage"',
     )
   })
 })
@@ -200,7 +200,10 @@ describe('block tables', () => {
       schemaDir({
         'components/content-types/feature.type.ts': ELEMENT('feature'),
         'components/content-types/quote.type.ts': ELEMENT('quote'),
-        'schema/data-types/pageBlocks.type.ts': DATA_TYPE('pageBlocks', body, ['feature', 'quote']),
+        'components/data-types/pageBlocks.type.ts': DATA_TYPE('pageBlocks', body, [
+          'feature',
+          'quote',
+        ]),
       }),
     )
     return {
@@ -264,11 +267,11 @@ describe(`syncing aliases (${dialectUnderTest})`, () => {
     const dir = schemaDir({
       'components/content-types/feature.type.ts': ELEMENT('feature'),
       'components/content-types/quote.type.ts': ELEMENT('quote'),
-      'schema/data-types/picker.type.ts': DATA_TYPE(
+      'components/data-types/picker.type.ts': DATA_TYPE(
         'picker',
         "{\n  name: 'Picker',\n  editor: 'Umbraco.ElementPicker',\n  config: { allowedContentTypes: ['feature'] },\n}",
       ),
-      'schema/data-types/blocks.type.ts': DATA_TYPE(
+      'components/data-types/blocks.type.ts': DATA_TYPE(
         'blocks',
         "{\n  name: 'Blocks',\n  editor: 'Umbraco.BlockList',\n  config: {},\n  blocks: [{ element: quote, label: 'Quote' }],\n}",
         ['quote'],

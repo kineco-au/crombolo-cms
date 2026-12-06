@@ -1,6 +1,6 @@
 import { dataType } from '@crombolo/crombolo/schema'
-import { expandableBlock } from '../../components/content-types/expandableBlock.type.ts'
-import { textBlock } from '../../components/content-types/textBlock.type.ts'
+import { expandableBlock } from '../content-types/expandableBlock.type.ts'
+import { textBlock } from '../content-types/textBlock.type.ts'
 
 export const pageSections = dataType({
   name: 'Page Sections',

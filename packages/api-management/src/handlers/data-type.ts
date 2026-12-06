@@ -121,6 +121,14 @@ export function registerDataTypeHandlers(router: ManagementApiRouter, port: Data
   router.handle('DeleteDataTypeById', async (ctx) => {
     const force = ctx.url.searchParams.get('force') === 'true' && ctx.principal?.isAdmin === true
     const removed = await port.remove(ctx.params.id as string, { force, by: ctx.principal?.id })
+    if (typeof removed === 'object')
+      return problemResponse(
+        problemDetails({
+          title: 'The data type was not deleted',
+          status: removed.status ?? 400,
+          detail: removed.reason,
+        }),
+      )
     if (removed === 'in-workspace')
       return problemResponse(
         problemDetails({

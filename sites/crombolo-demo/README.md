@@ -29,8 +29,12 @@ The back office is at <http://localhost:8080/crombolo>, and the start prints how
 ├── actions/             code the pages call on the server
 ├── components/          the types of page and block, and their views
 │   ├── content-types/   each type of page and block, beside its view
-│   ├── forms/           each form's markup
-│   └── shared/          the parts pages share
+│   ├── data-types/      the editors fields use
+│   ├── forms/           forms and their fields, beside their views
+│   ├── media-types/     types of media
+│   ├── member-types/    types of member
+│   ├── shared/          the parts pages share
+│   └── workflows/       approvals
 ├── content/             the starting content, as files
 │   ├── library/         shared content
 │   ├── media/           pictures, each with a file describing it
@@ -38,12 +42,7 @@ The back office is at <http://localhost:8080/crombolo>, and the start prints how
 │   └── dictionary.ts    the words the views print, in each language
 ├── css/                 tailwind.css: the theme and plugins
 ├── public/              files served as they are
-├── schema/              what the site can hold
-│   ├── data-types/      the editors fields use
-│   ├── forms/           forms and their fields
-│   ├── media-types/     types of media
-│   ├── member-types/    types of member
-│   ├── workflows/       approvals
+├── schema/              the site's own settings
 │   ├── languages.ts     the site's languages
 │   └── schema.ts        the version of these definitions
 ├── scripts/             scripts for the browser

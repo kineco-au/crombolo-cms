@@ -1,5 +1,5 @@
 /**
- * Writing a form definition back to `schema/forms/`. `docs/forms.md`.
+ * Writing a form definition back to `components/forms/` (story 527). `docs/forms.md`.
  *
  * The designer saves a form the way the type editors save a content type: the
  * file is the truth, so the write goes to the file and `onChanged` publishes it
@@ -15,6 +15,8 @@ import { dirname, join, relative, sep } from 'node:path'
 import type { FormTypes, SchemaForm } from '@crombolo/core'
 import {
   DefinitionWriteError,
+  FORM_EXTENSION,
+  FORMS_DIR,
   formFromTable,
   isExportName,
   loadSchemaDirectory,
@@ -30,6 +32,8 @@ import { folderPath } from './definition-folders.ts'
 
 export interface FormFileOptions {
   schemaDir: string
+  /** Where forms are kept, in `forms/` (story 527). */
+  componentsDir: string
   /** False on a deployed node with no schema store: the write would not last. */
   writable: boolean
   /** Publishes the directory to a shared store, when there is one. */
@@ -56,16 +60,15 @@ const readOnly = (): FormWriteResult => ({
   status: 'readOnly',
   problems: [
     {
-      file: 'schema/forms',
+      file: 'components/forms',
       path: '',
-      message:
-        'The schema directory is read-only on this node, so a form cannot be saved. Configure a schema store, or change the file in the repository.',
+      message: "This site's code cannot be changed here, so a form cannot be saved.",
     },
   ],
 })
 
 /** Where a form's file goes: its alias, as its export is named. */
-export const formFileName = (alias: string): string => `${alias}.ts`
+export const formFileName = (alias: string): string => `${alias}${FORM_EXTENSION}`
 
 /**
  * The designer's JSON as a definition.
@@ -250,24 +253,27 @@ export async function saveForm(
       status: 'invalid',
       problems: [
         {
-          file: 'schema/forms',
+          file: 'components/forms',
           path: 'form.alias',
           message: `"${candidate.alias}" cannot name a form: use letters and digits, as in contactUs.`,
         },
       ],
     }
-  const loaded = loadSchemaDirectory(options.schemaDir, { formTypes: options.formTypes })
+  const loaded = loadSchemaDirectory(options.schemaDir, {
+    componentsDir: options.componentsDir,
+    formTypes: options.formTypes,
+  })
   const kept = loaded.files.get(`form:${candidate.alias}`)
   // A form stays in its folder (story 289); a new one goes in the folder it was made in.
   const file =
     kept ??
     join(
-      options.schemaDir,
-      'forms',
+      options.componentsDir,
+      FORMS_DIR,
       folderPath(options.folder) ?? '',
       formFileName(candidate.alias),
     )
-  const shown = `schema/${relative(options.schemaDir, file).split(sep).join('/')}`
+  const shown = `components/${relative(options.componentsDir, file).split(sep).join('/')}`
   const places = setupPlacesOf(loaded)
   // Written then read back with the strict reader, so the file the designer
   // would produce is held to exactly what a hand-written one is.
@@ -339,15 +345,18 @@ export async function deleteForm(
   options: FormFileOptions,
 ): Promise<FormWriteResult> {
   if (!options.writable) return readOnly()
-  const loaded = loadSchemaDirectory(options.schemaDir, { formTypes: options.formTypes })
+  const loaded = loadSchemaDirectory(options.schemaDir, {
+    componentsDir: options.componentsDir,
+    formTypes: options.formTypes,
+  })
   const file =
-    loaded.files.get(`form:${alias}`) ?? join(options.schemaDir, 'forms', formFileName(alias))
+    loaded.files.get(`form:${alias}`) ?? join(options.componentsDir, FORMS_DIR, formFileName(alias))
   if (!existsSync(file))
     return {
       ok: false,
       status: 'notFound',
       problems: [
-        { file: `schema/forms/${formFileName(alias)}`, path: '', message: 'is not there' },
+        { file: `components/forms/${formFileName(alias)}`, path: '', message: 'is not there' },
       ],
     }
   // The entries stay: they are the business record, and deleting a definition

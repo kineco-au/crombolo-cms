@@ -52,7 +52,7 @@ import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const media = (db: Db) => new ContentTypeRepository(db, { kind: 'media' })
 
-// A media type: it lives in schema/, so a bundle carries it in the schema section.
+// A media type: it is code under components/, so a bundle carries it with the views (story 527).
 const BROCHURE_TYPE = `import { mediaType, textstring } from '@crombolo/crombolo/schema'
 
 export const brochure = mediaType({
@@ -135,7 +135,7 @@ async function bundleWith(h: Harness, sections: BundleFile[]): Promise<CarriedSe
 }
 
 const SECTIONS = (): BundleFile[] => [
-  { path: 'schema/media-types/brochure.type.ts', text: BROCHURE_TYPE },
+  { path: 'components/media-types/brochure.type.ts', text: BROCHURE_TYPE },
   { path: 'components/brochure.tsx', text: VIEW },
   // A nested one: there is one section and one root, so a bundle can carry a
   // component in the folder its author put it in.
@@ -159,12 +159,7 @@ describe('what a bundle carries', () => {
     const { h } = await site()
     const carried = await bundleWith(h, SECTIONS())
     expect(carriesSections(carried)).toBe(true)
-    expect(Object.keys(carried.carries).sort()).toEqual([
-      'components',
-      'schema',
-      'scripts',
-      'styles',
-    ])
+    expect(Object.keys(carried.carries).sort()).toEqual(['components', 'scripts', 'styles'])
   })
 })
 
@@ -180,8 +175,8 @@ describe('planning, before anything is written', () => {
     )
     expect(target('styles/brochure.css')).toBe(join(root, 'css', 'brochure.css'))
     expect(target('scripts/brochure.js')).toBe(join(root, 'scripts', 'brochure.js'))
-    expect(target('schema/media-types/brochure.type.ts')).toBe(
-      join(root, 'schema', 'media-types', 'brochure.type.ts'),
+    expect(target('components/media-types/brochure.type.ts')).toBe(
+      join(root, 'components', 'media-types', 'brochure.type.ts'),
     )
   })
 
@@ -189,7 +184,7 @@ describe('planning, before anything is written', () => {
     const { h, config, db, root } = await site()
     await planSections(db, config, await bundleWith(h, SECTIONS()))
     expect(existsSync(join(root, 'components', 'brochure.tsx'))).toBe(false)
-    expect(existsSync(join(root, 'schema', 'media-types', 'brochure.type.ts'))).toBe(false)
+    expect(existsSync(join(root, 'components', 'media-types', 'brochure.type.ts'))).toBe(false)
     // And the type it describes has not been created either.
     expect(await media(db).byAlias('brochure')).toBeUndefined()
   })
@@ -219,6 +214,7 @@ describe('planning, before anything is written', () => {
 
     const noSchema = await planSections(db, config, carried, { withoutSchema: true })
     expect(noSchema.files.some((f) => f.path.startsWith('schema/'))).toBe(false)
+    expect(noSchema.files.some((f) => f.path.includes('/media-types/'))).toBe(false)
     expect(noSchema.schema).toBeUndefined()
 
     const noFiles = await planSections(db, config, carried, { withoutFiles: true })
@@ -239,7 +235,10 @@ describe('applying', () => {
     expect(readFileSync(join(root, 'scripts', 'brochure.js'), 'utf8')).toContain('brochure')
     // Exactly as the bundle carried it: the sync derives the type's key from its
     // alias, the same on every environment, so nothing is written back (story 161).
-    const written = readFileSync(join(root, 'schema', 'media-types', 'brochure.type.ts'), 'utf8')
+    const written = readFileSync(
+      join(root, 'components', 'media-types', 'brochure.type.ts'),
+      'utf8',
+    )
     expect(written).toBe(BROCHURE_TYPE)
     expect(result.written).toHaveLength(5)
 
@@ -283,17 +282,20 @@ describe('applying', () => {
   test('declining the schema leaves the site’s structure alone', async () => {
     const { h, config, db, root } = await site()
     await applySections(db, config, await bundleWith(h, SECTIONS()), { withoutSchema: true })
-    expect(existsSync(join(root, 'schema', 'media-types', 'brochure.type.ts'))).toBe(false)
+    expect(existsSync(join(root, 'components', 'media-types', 'brochure.type.ts'))).toBe(false)
     expect(await media(db).byAlias('brochure')).toBeUndefined()
     // The views still arrived.
     expect(existsSync(join(root, 'components', 'brochure.tsx'))).toBe(true)
   })
 
-  test('declining the files applies only the schema', async () => {
+  test('declining the files leaves the types too, since they are code (story 527)', async () => {
     const { h, config, db, root } = await site()
-    await applySections(db, config, await bundleWith(h, SECTIONS()), { withoutFiles: true })
+    const result = await applySections(db, config, await bundleWith(h, SECTIONS()), {
+      withoutFiles: true,
+    })
     expect(existsSync(join(root, 'components', 'brochure.tsx'))).toBe(false)
-    expect(await media(db).byAlias('brochure')).toBeDefined()
+    expect(await media(db).byAlias('brochure')).toBeUndefined()
+    expect(result.schema).toBeUndefined()
   })
 
   test('imports the dictionary items it carries', async () => {
@@ -403,11 +405,14 @@ describe('permission to replace a file', () => {
   test('a schema file the backoffice changed is protected too', async () => {
     const { h, config, db, root } = await site()
     writeFiles(root, {
-      'schema/media-types/brochure.type.ts': BROCHURE_TYPE.replace("'Brochure'", "'Edited here'"),
+      'components/media-types/brochure.type.ts': BROCHURE_TYPE.replace(
+        "'Brochure'",
+        "'Edited here'",
+      ),
     })
     const plan = await planSections(db, config, await bundleWith(h, SECTIONS()))
     expect(replacementsNeedingPermission(plan).map((f) => f.path)).toContain(
-      'schema/media-types/brochure.type.ts',
+      'components/media-types/brochure.type.ts',
     )
   })
 })

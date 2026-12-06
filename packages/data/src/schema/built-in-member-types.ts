@@ -7,7 +7,7 @@
  *
  * It is a **system** type, like the Folder, Image and File media types: shipped
  * with the framework, ensured at every boot, exempt from schema retirement. A
- * site that wants its own member types adds files under `schema/member-types/`;
+ * site that wants its own member types adds files under `components/member-types/`;
  * this one is what makes "create a member" work on a fresh install.
  */
 import { type ContentTypeAggregate, SYSTEM_MEMBER_TYPE_KEY } from '@crombolo/core'

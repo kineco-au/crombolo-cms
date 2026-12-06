@@ -78,8 +78,8 @@ async function site() {
     'components/content-types/contentPage.type.ts': PAGE,
     'components/content-types/contentPage.tsx':
       'export default function Page({ model }) { return <h1>{model.name}</h1> }\n',
-    'schema/media-types/photo.type.ts': PHOTO,
-    'schema/member-types/customer.type.ts': CUSTOMER,
+    'components/media-types/photo.type.ts': PHOTO,
+    'components/member-types/customer.type.ts': CUSTOMER,
   })
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },

@@ -67,7 +67,7 @@ function schemaDir(version: string, files: Record<string, string>): string {
 }
 
 const ARTICLE_FILE = 'components/content-types/article.type.ts'
-const BIG_TEXT_FILE = 'schema/data-types/bigText.type.ts'
+const BIG_TEXT_FILE = 'components/data-types/bigText.type.ts'
 
 /** The keys a deploy to production carries, where the files have them. */
 const KEYS = {
@@ -101,7 +101,7 @@ function articleFile(o: ArticleOptions = {}): string {
   return [
     `import { ${[...builtIns].sort().join(', ')} } from '@crombolo/crombolo/schema'`,
     ...(o.summary === 'bigText'
-      ? ["import { bigText } from '../../schema/data-types/bigText.type.ts'"]
+      ? ["import { bigText } from '../../components/data-types/bigText.type.ts'"]
       : []),
     ...(o.imports ?? []),
     '',

@@ -14,7 +14,7 @@
  */
 
 export interface RepositoryFile {
-  /** Repository-relative, e.g. `schema/media-types/photo.type.ts`. */
+  /** Repository-relative, e.g. `schema/user-groups/editors.ts`. */
   path: string
   contents: string
 }

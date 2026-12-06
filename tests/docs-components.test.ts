@@ -49,7 +49,7 @@ export const showcasePage = pageType({
 
 // The Blocks example's page and its block's element type (story 184).
 const LANDING = `import { pageType } from '@crombolo/crombolo/schema'
-import { landingSections } from '../../schema/data-types/landingSections.type.ts'
+import { landingSections } from '../../components/data-types/landingSections.type.ts'
 
 export const landingPage = pageType({
   name: 'Landing Page',
@@ -96,7 +96,7 @@ function siteFromGuide(): string {
     'components/content-types/showcasePage.type.ts': SHOWCASE,
     'components/content-types/landingPage.type.ts': LANDING,
     'components/content-types/quote.type.ts': QUOTE,
-    'schema/data-types/landingSections.type.ts': SECTIONS,
+    'components/data-types/landingSections.type.ts': SECTIONS,
   })
   writeFileSync(
     join(root, 'schema', 'content-types.d.ts'),

@@ -7,6 +7,7 @@
  */
 import { CONTENT_TYPES_DIR } from '@crombolo/schema'
 import type { BundleFile, BundlePackageInfo, ContentSet } from '@crombolo/transfer'
+import { isDefinitionKey } from './definition-tree.ts'
 
 const COMPONENTS = 'components/'
 
@@ -35,8 +36,8 @@ export function createdExtension(
   sections: readonly BundleFile[],
   set: ContentSet,
 ): { payload: BundleFile[]; set: ContentSet; code?: BundlePackageInfo['code'] } {
-  // A type's definition under components/ is data, and stays in the payload (story 509).
-  const isCode = (path: string) => path.startsWith(COMPONENTS) && !path.endsWith('.type.ts')
+  // A definition under components/ is data, and stays in the payload (stories 509, 527).
+  const isCode = (path: string) => path.startsWith(COMPONENTS) && !isDefinitionKey(path)
   const components = sections.filter((file) => isCode(file.path))
   if (components.length === 0) return { payload: [...sections], set }
   const payload = sections.filter((file) => !isCode(file.path))

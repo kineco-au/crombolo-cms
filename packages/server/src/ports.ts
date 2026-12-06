@@ -943,12 +943,14 @@ export { backOfficeUrl, documentEditUrl } from './back-office-url.ts'
  * is saved, and written back where the schema files are writable.
  */
 function declaredGroups(
-  config: Pick<CromboloConfig, 'schemaDir' | 'schemaWritable'>,
+  config: Pick<CromboloConfig, 'schemaDir' | 'schemaWritable' | 'componentsDir'>,
 ): DeclaredGroups {
   const dir = join(config.schemaDir, 'user-groups')
   const groups = new Map<string, SchemaUserGroup>()
   const fileOf = new Map<string, string>()
-  const loaded = existsSync(dir) ? loadSchemaDirectory(config.schemaDir) : undefined
+  const loaded = existsSync(dir)
+    ? loadSchemaDirectory(config.schemaDir, { componentsDir: config.componentsDir })
+    : undefined
   for (const group of loaded?.set.userGroups ?? []) {
     const file = loaded?.files.get(`user-group:${group.alias}`)
     if (!file) continue

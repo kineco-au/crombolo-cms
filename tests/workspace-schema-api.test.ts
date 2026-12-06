@@ -621,7 +621,7 @@ describe(`a Shared delete of a type a workspace changed (${dialectUnderTest})`, 
     expect(said).not.toContain('Spring sale')
   })
 
-  test('a data type a workspace changed is refused, naming no workspace, from the command line too', async () => {
+  test('a data type a workspace changed is refused, naming no workspace', async () => {
     const { h, send, opened } = await site({ remote: true })
     const made = await send('POST', `${V1}/data-type`, {
       name: 'Big Text',
@@ -659,14 +659,11 @@ describe(`a Shared delete of a type a workspace changed (${dialectUnderTest})`, 
           body: JSON.stringify({ edits: { 'data-types/bigText.type.ts': null }, force }),
         }),
       )
+    // Story 527: a data type is code, so the command line's schema edits never reach it.
     const fromCli = await edit(false)
-    expect(fromCli.status, await fromCli.clone().text()).toBe(409)
-    expect(await fromCli.json()).toMatchObject({
-      code: 'in-workspace',
-      items: ['data-types/bigText.type.ts'],
-    })
-    expect(JSON.stringify(body)).not.toContain('Spring sale')
-    expect((await edit(true)).status).toBe(200)
+    expect(fromCli.status, await fromCli.clone().text()).toBe(400)
+    expect(await fromCli.json()).toMatchObject({ code: 'refused' })
+    expect((await send('GET', `${V1}/data-type/${key}`)).status).toBe(200)
   })
 })
 

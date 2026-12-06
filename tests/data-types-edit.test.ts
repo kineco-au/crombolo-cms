@@ -123,7 +123,7 @@ describe('the commands, on a site with a page', () => {
     const proc = Bun.spawnSync(['bun', BIN, ...args], { cwd: site, env: env(), stdin: 'ignore' })
     return { code: proc.exitCode, out: proc.stdout.toString() + proc.stderr.toString() }
   }
-  const file = (name: string) => readFileSync(join(site, 'schema', 'data-types', name), 'utf8')
+  const file = (name: string) => readFileSync(join(site, 'components', 'data-types', name), 'utf8')
 
   beforeAll(() => {
     site = mkdtempSync(join(process.cwd(), 'output', 'data-types-edit-'))
@@ -144,9 +144,9 @@ export const feature = blockType({
 })
 `,
       'components/content-types/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
-import { pageBlocks } from '../../schema/data-types/pageBlocks.type.ts'
-import { pagePicker } from '../../schema/data-types/pagePicker.type.ts'
-import { shortText } from '../../schema/data-types/shortText.type.ts'
+import { pageBlocks } from '../../components/data-types/pageBlocks.type.ts'
+import { pagePicker } from '../../components/data-types/pagePicker.type.ts'
+import { shortText } from '../../components/data-types/shortText.type.ts'
 
 export const contentPage = pageType({
   name: 'Page',
@@ -162,7 +162,7 @@ export const contentPage = pageType({
 })
 `,
       'components/content-types/contentPage.tsx': 'export default () => <main />\n',
-      'schema/data-types/shortText.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+      'components/data-types/shortText.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
 
 export const shortText = dataType({
   name: 'Short text',
@@ -170,7 +170,7 @@ export const shortText = dataType({
   config: { maxChars: 100 },
 })
 `,
-      'schema/data-types/pageBlocks.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+      'components/data-types/pageBlocks.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
 import { quote } from '../../components/content-types/quote.type.ts'
 
 export const pageBlocks = dataType({
@@ -179,7 +179,7 @@ export const pageBlocks = dataType({
   blocks: [{ element: quote }],
 })
 `,
-      'schema/data-types/pagePicker.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+      'components/data-types/pagePicker.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
 
 export const pagePicker = dataType({
   name: 'Page picker',
@@ -187,7 +187,7 @@ export const pagePicker = dataType({
   config: { startNode: { type: 'content' } },
 })
 `,
-      'schema/data-types/rating.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+      'components/data-types/rating.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
 
 export const rating = dataType({
   name: 'Rating',
@@ -196,7 +196,7 @@ export const rating = dataType({
   config: { maxVal: 100, minVal: 0, step: 1 },
 })
 `,
-      'schema/data-types/unused.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+      'components/data-types/unused.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
 
 export const unused = dataType({ name: 'Unused', editor: 'Umbraco.TextArea' })
 `,

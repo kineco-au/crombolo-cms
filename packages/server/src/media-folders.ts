@@ -5,19 +5,20 @@
  * links any type it adds in its own transaction (`syncSchema`).
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { type Db, ensureSystemMediaTypes } from '@crombolo/data'
-import { DEFINITION_EXTENSION, saidOfText } from '@crombolo/schema'
+import { DEFINITION_EXTENSION, MEDIA_TYPES_DIR, saidOfText } from '@crombolo/schema'
 
-/** Whether a file under `schema/media-types/` defines Folder. */
-export function folderDefinedInFiles(schemaDir: string): boolean {
-  const dir = join(schemaDir, 'media-types')
+/** Whether a file under `components/media-types/`, at any depth, defines Folder. */
+export function folderDefinedInFiles(componentsDir: string): boolean {
+  const dir = join(componentsDir, MEDIA_TYPES_DIR)
   if (!existsSync(dir)) return false
-  return readdirSync(dir)
+  return readdirSync(dir, { recursive: true, encoding: 'utf8' })
     .filter((name) => name.endsWith(DEFINITION_EXTENSION))
     .some((name) => {
       try {
-        const said = saidOfText(`schema/media-types/${name}`, readFileSync(join(dir, name), 'utf8'))
+        const path = `components/${MEDIA_TYPES_DIR}/${relative(dir, join(dir, name)).split(sep).join('/')}`
+        const said = saidOfText(path, readFileSync(join(dir, name), 'utf8'))
         return said?.what === 'type' && said.value.alias.toLowerCase() === 'folder'
       } catch {
         return false
@@ -25,6 +26,6 @@ export function folderDefinedInFiles(schemaDir: string): boolean {
     })
 }
 
-export async function linkMediaFolders(db: Db, schemaDir: string): Promise<void> {
-  await ensureSystemMediaTypes(db, { linkFolderChildren: !folderDefinedInFiles(schemaDir) })
+export async function linkMediaFolders(db: Db, componentsDir: string): Promise<void> {
+  await ensureSystemMediaTypes(db, { linkFolderChildren: !folderDefinedInFiles(componentsDir) })
 }

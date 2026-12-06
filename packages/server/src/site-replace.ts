@@ -143,7 +143,10 @@ export async function replaceSchema(
   const dir = mkdtempSync(join(tmpdir(), 'crombolo-replace-check-'))
   try {
     const staged = stagedConfig(config, stageSections(config, carried, { replace: true }, dir))
-    const loaded = loadSchemaDirectory(staged.schemaDir, { formTypes: formTypesFor(staged) })
+    const loaded = loadSchemaDirectory(staged.schemaDir, {
+      componentsDir: staged.componentsDir,
+      formTypes: formTypesFor(staged),
+    })
     const report = await syncSchema(
       db,
       loaded,

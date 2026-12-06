@@ -293,7 +293,7 @@ export function createPackagePort(db: Db, options: PackagePortOptions): PackageP
       const from = definition(row)
       const pkg = bundlePackageOf(row)
       const declared = options.schemaDir
-        ? loadSchemaDirectory(options.schemaDir)
+        ? loadSchemaDirectory(options.schemaDir, { componentsDir: options.componentsDir })
         : { set: undefined, files: new Map<string, string>() }
       const carried = declared.set ? carriedPicks(declared.set, await bundles.schemaPicks(id)) : []
       const broughtTypes = carried
@@ -328,7 +328,7 @@ export function createPackagePort(db: Db, options: PackagePortOptions): PackageP
         sections.push(
           ...schemaPickFiles(
             declared,
-            options.schemaDir,
+            { schemaDir: options.schemaDir, componentsDir: options.componentsDir },
             carried.filter((pick) => pick.kind !== 'documentType'),
           ),
         )
@@ -456,10 +456,11 @@ export interface SchemaPickChoices {
   userGroups: { alias: string; name: string }[]
 }
 
-const declaredSet = (schemaDir: string): SchemaSet => loadSchemaDirectory(schemaDir).set
+const declaredSet = (schemaDir: string, componentsDir?: string): SchemaSet =>
+  loadSchemaDirectory(schemaDir, { componentsDir }).set
 
-export function schemaPickChoices(schemaDir: string): SchemaPickChoices {
-  const set = declaredSet(schemaDir)
+export function schemaPickChoices(schemaDir: string, componentsDir?: string): SchemaPickChoices {
+  const set = declaredSet(schemaDir, componentsDir)
   const named = (list: readonly { alias: string; name: string }[] | undefined) =>
     (list ?? []).map(({ alias, name }) => ({ alias, name }))
   return {
@@ -485,8 +486,12 @@ export function schemaPicksOf(body: Record<string, unknown>): BundleSchemaPicks 
 }
 
 /** What a set of picks carries, against the site's files as they stand. */
-export function carriedSchemaPicks(schemaDir: string, picks: BundleSchemaPicks) {
-  return carriedPicks(declaredSet(schemaDir), picks)
+export function carriedSchemaPicks(
+  schemaDir: string,
+  picks: BundleSchemaPicks,
+  componentsDir?: string,
+) {
+  return carriedPicks(declaredSet(schemaDir, componentsDir), picks)
 }
 
 /** A created bundle's forms, workflows and user groups, or undefined when it is gone. */

@@ -38,7 +38,12 @@ import type {
   SchemaTab,
   SchemaTypeKind,
 } from './model.ts'
-import { CONTENT_TYPES_DIR } from './type-kind.ts'
+import {
+  CONTENT_TYPES_DIR,
+  DATA_TYPES_DIR,
+  MEDIA_TYPES_DIR,
+  MEMBER_TYPES_DIR,
+} from './type-kind.ts'
 
 /** A write that cannot be made; nothing was written. */
 export class DefinitionWriteError extends Error {}
@@ -295,7 +300,6 @@ function contentType(kind: TypeKind, t: SchemaContentType): Desired & { kind: 'o
   if (tree)
     out.some('allowChildren', names(t.allowChildren, page ? 'page' : 'media'), { getter: true })
   if (!placed || page) out.add('collection', t.collection ? name(t.collection, 'data') : undefined)
-  if (!placed) out.set('folder', t.folder)
   out.set('since', t.since)
   if (page) {
     out.set('siteSearch', t.siteSearch === false ? false : undefined)
@@ -394,7 +398,6 @@ function dataType(d: SchemaDataType): Desired & { kind: 'object' } {
     .set('notes', d.notes)
     .set('editor', d.editor)
     .set('editorUi', d.editorUi)
-    .set('folder', d.folder)
     .set('since', d.since)
     .some('config', plain(config) as Desired & { kind: 'object' })
     .add(
@@ -1082,18 +1085,27 @@ export function followDefinition(
   return edits.length > 0 ? applied(source, 0, source.length, edits) : undefined
 }
 
-/** Where a definition of a kind is kept: its kind's folder, its own folders, its alias. A content type's is `content-types/`. */
+/** Where a definition of a kind is kept under `components/`: its kind's folder, its own folders, its alias (stories 520, 527). */
 export function definitionPath(
-  places: Pick<DefinitionPlaces, 'schemaDir' | 'componentsDir'>,
+  places: Pick<DefinitionPlaces, 'componentsDir'>,
   kind: DefinedKind,
   alias: string,
   folder?: string,
 ): string {
-  const file = `${alias}${DEFINITION_EXTENSION}`
-  if (kind === 'data') return join(places.schemaDir, 'data-types', file)
-  if (kind === 'media') return join(places.schemaDir, 'media-types', file)
-  if (kind === 'member') return join(places.schemaDir, 'member-types', file)
-  return join(places.componentsDir, CONTENT_TYPES_DIR, ...(folder ? folder.split('/') : []), file)
+  const dir =
+    kind === 'data'
+      ? DATA_TYPES_DIR
+      : kind === 'media'
+        ? MEDIA_TYPES_DIR
+        : kind === 'member'
+          ? MEMBER_TYPES_DIR
+          : CONTENT_TYPES_DIR
+  return join(
+    places.componentsDir,
+    dir,
+    ...(folder ? folder.split('/') : []),
+    `${alias}${DEFINITION_EXTENSION}`,
+  )
 }
 
 /** Refuses a text that the reader would not take back as the definition it is meant to be. */

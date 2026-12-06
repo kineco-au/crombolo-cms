@@ -126,6 +126,7 @@ describe('section requirements', () => {
     expect(need('PostDataType')).toEqual([
       ['content', 'library', 'media', 'members', 'structure'],
       ['structure'],
+      ['components'],
     ])
     expect(need('GetTemplateById')).toEqual([['components', 'content']])
     expect(need('PutTemplateById')).toEqual([['components', 'content'], ['components']])

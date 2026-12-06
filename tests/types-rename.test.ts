@@ -176,7 +176,7 @@ export const quote = blockType({
 })
 `,
       'components/content-types/contentPage.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
-import { pageBlocks } from '../../schema/data-types/pageBlocks.type.ts'
+import { pageBlocks } from '../../components/data-types/pageBlocks.type.ts'
 
 export const contentPage = pageType({
   name: 'Content Page',
@@ -187,7 +187,7 @@ export const contentPage = pageType({
   },
 })
 `,
-      'schema/data-types/pageBlocks.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+      'components/data-types/pageBlocks.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
 import { quote } from '../../components/content-types/quote.type.ts'
 
 export const pageBlocks = dataType({
@@ -265,7 +265,7 @@ export default page(contentPage, {
     expect(run.out).toContain('content type "quote" is renamed "pullQuote"')
     expect(existsSync(join(site, 'components/content-types/quote.type.ts'))).toBe(false)
     expect(read('components/content-types/pullQuote.type.ts')).toContain('export const pullQuote')
-    expect(read('schema/data-types/pageBlocks.type.ts')).toContain('element: pullQuote')
+    expect(read('components/data-types/pageBlocks.type.ts')).toContain('element: pullQuote')
     expect(read('content/pages/home.ts')).toContain('type: pullQuote')
     const page = JSON.parse(cli('types', 'show', 'contentPage', '-o', 'json').out) as {
       items: number
@@ -281,7 +281,7 @@ export default page(contentPage, {
     const run = cli('types', 'rename', 'pageBlocks', 'sections', '--everywhere')
     expect(run.code, run.out).toBe(0)
     expect(read(PAGE_TYPE)).toContain('type: sections')
-    expect(read('schema/data-types/sections.type.ts')).toContain('export const sections')
+    expect(read('components/data-types/sections.type.ts')).toContain('export const sections')
   })
 
   test('a dry run writes nothing, and no output names a definition file', () => {

@@ -8,7 +8,7 @@ core. Story `028`.
 ## What a workflow is
 
 An acyclic graph of **stages**, drawn on a canvas in the Workflows section and
-kept as a file in `schema/workflows/`.
+kept as code, a file in `components/workflows/` (story 527).
 
 - **A stage** is approved by named **user groups**: ordinary user groups, so
   who approves changes with group membership and needs no deploy. Declare the
@@ -27,12 +27,12 @@ kept as a file in `schema/workflows/`.
   does every stage after it; their approvals are discarded.
 
 ```ts
-// schema/workflows/policySignOff.ts
+// components/workflows/policySignOff.ts
 import { workflow } from '@crombolo/crombolo/schema'
-import { policy } from '../../components/content-types/policy.type.ts'
-import { brand } from '../user-groups/brand.ts'
-import { compliance } from '../user-groups/compliance.ts'
-import { legal } from '../user-groups/legal.ts'
+import { brand } from '../../schema/user-groups/brand.ts'
+import { compliance } from '../../schema/user-groups/compliance.ts'
+import { legal } from '../../schema/user-groups/legal.ts'
+import { policy } from '../content-types/policy.type.ts'
 
 export const policySignOff = workflow({
   name: 'Policy sign-off',
@@ -279,8 +279,8 @@ Who may do what:
 
 ## The file (story 503)
 
-A workflow is `schema/workflows/**/<alias>.ts`, read and never run, its alias the
-export's name.
+A workflow is `components/workflows/**/<alias>.ts` (stories 503, 527), read and never run,
+its alias the export's name.
 
 - **It imports what it names:** the types it covers, and the groups that approve,
   from `schema/user-groups/` or built in (`editor`, `admin`, …). A wrong one is an
@@ -293,6 +293,10 @@ export's name.
 - **A type moved or renamed** is followed into the workflows that import it.
 - **In a workspace** a workflow is changed in the workspace's copy and merged by line;
   a merge that leaves it unreadable is a conflict (story 505).
+- **It changes as code does** (story 527): saving one needs the Code section as well as
+  Workflows, and nothing changes it where the code is locked (`contentFilesLocked`). Without
+  Code, or where the code cannot change, the designer opens read-only and says why. A schema
+  store carries `schema/` alone, so on a site with one a workflow arrives with a deploy.
 
 ## Where it lives
 
@@ -308,5 +312,5 @@ export's name.
 | The section's API | `packages/server/src/approvals-api.ts`, at `<backoffice>/crombolo/api/approvals/` |
 | The screens | `packages/backoffice-host/plugin/workflow-*.js` |
 
-A bundle that carries `schema/workflows/` installs them like any schema
-file; requests never travel.
+A bundle that carries `components/workflows/` installs them with its other definitions;
+requests never travel.

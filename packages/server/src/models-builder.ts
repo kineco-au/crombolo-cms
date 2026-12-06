@@ -34,9 +34,13 @@ export const GENERATED_FILE = 'content-types.d.ts'
 export type Intended = { types: string } | { problems: string[] }
 
 /** What `crombolo generate` would write now, or the problems stopping it. */
-export function intendedTypes(schemaDir: string, formTypes?: FormTypes): Intended {
+export function intendedTypes(
+  schemaDir: string,
+  formTypes?: FormTypes,
+  componentsDir?: string,
+): Intended {
   if (!existsSync(schemaDir)) return { problems: [`No schema directory at ${schemaDir}`] }
-  const loaded = loadSchemaDirectory(schemaDir, { formTypes })
+  const loaded = loadSchemaDirectory(schemaDir, { formTypes, componentsDir })
   const problems = [...loaded.problems, ...validateSchemaSet(loaded.set, { types: formTypes })]
   if (problems.length > 0)
     return {
@@ -49,8 +53,9 @@ export function intendedTypes(schemaDir: string, formTypes?: FormTypes): Intende
 export async function compareModels(
   schemaDir: string,
   formTypes?: FormTypes,
+  componentsDir?: string,
 ): Promise<{ outOfDate: boolean } | undefined> {
-  const intended = intendedTypes(schemaDir, formTypes)
+  const intended = intendedTypes(schemaDir, formTypes, componentsDir)
   if ('problems' in intended) return undefined
   const target = join(schemaDir, GENERATED_FILE)
   // Nothing to generate (story 499): a file left from before is the only thing out of date.
@@ -61,7 +66,8 @@ export async function compareModels(
 }
 
 export function createModelsBuilderPort(
-  config: Pick<CromboloConfig, 'schemaDir'> & Partial<Pick<CromboloConfig, 'bundles'>>,
+  config: Pick<CromboloConfig, 'schemaDir'> &
+    Partial<Pick<CromboloConfig, 'bundles' | 'componentsDir'>>,
 ): ModelsBuilderPort {
   // Umbraco keeps the last generation error in memory and shows it on the
   // dashboard; a build that succeeds clears it.
@@ -69,7 +75,11 @@ export function createModelsBuilderPort(
   const log = logger('models-builder')
 
   const describe = async (): Promise<ModelsBuilderInfo> => {
-    const compared = await compareModels(config.schemaDir, formTypesFor(config))
+    const compared = await compareModels(
+      config.schemaDir,
+      formTypesFor(config),
+      config.componentsDir,
+    )
     return {
       // The models are TypeScript source, written on request: Umbraco's mode for
       // exactly that. The client only explains its own four mode strings.
@@ -89,13 +99,17 @@ export function createModelsBuilderPort(
     info: describe,
 
     async status(): Promise<OutOfDateStatus> {
-      const compared = await compareModels(config.schemaDir, formTypesFor(config))
+      const compared = await compareModels(
+        config.schemaDir,
+        formTypesFor(config),
+        config.componentsDir,
+      )
       if (!compared) return 'Unknown'
       return compared.outOfDate ? 'OutOfDate' : 'Current'
     },
 
     async build() {
-      const intended = intendedTypes(config.schemaDir, formTypesFor(config))
+      const intended = intendedTypes(config.schemaDir, formTypesFor(config), config.componentsDir)
       if ('problems' in intended) {
         lastError = intended.problems.join('\n')
         log.warn('Models were not generated: {problems}', { problems: intended.problems.length })

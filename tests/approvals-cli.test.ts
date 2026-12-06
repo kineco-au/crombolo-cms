@@ -73,7 +73,7 @@ describe('approvals in a site folder (story 240)', () => {
     here = localSite('approvals-cli')
     writeFiles(here.dir, {
       'components/content-types/policy.type.ts': POLICY,
-      'schema/workflows/policySignOff.ts': WORKFLOW,
+      'components/workflows/policySignOff.ts': WORKFLOW,
       'groups/legal.ts': GROUP('legal'),
       'groups/brand.ts': GROUP('brand'),
     })

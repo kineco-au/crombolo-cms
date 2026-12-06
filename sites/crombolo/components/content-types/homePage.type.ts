@@ -1,5 +1,5 @@
 import { pageType, richtext, seoFields, textarea, textstring } from '@crombolo/crombolo/schema'
-import { featurePicker } from '../../schema/data-types/featurePicker.type.ts'
+import { featurePicker } from '../data-types/featurePicker.type.ts'
 import { developerPage } from './developerPage.type.ts'
 import { docsSection } from './docsSection.type.ts'
 

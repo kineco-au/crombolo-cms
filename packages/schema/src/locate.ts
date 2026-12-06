@@ -7,7 +7,15 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseDefinition, type ValueNode } from './definition-parse.ts'
 import type { SchemaProblem } from './model.ts'
-import { CONTENT_TYPES_DIR } from './type-kind.ts'
+import {
+  CONTENT_TYPES_DIR,
+  DATA_TYPES_DIR,
+  FORM_EXTENSION,
+  FORMS_DIR,
+  MEDIA_TYPES_DIR,
+  MEMBER_TYPES_DIR,
+  WORKFLOWS_DIR,
+} from './type-kind.ts'
 
 export type DefinitionKind =
   | 'content type'
@@ -41,15 +49,18 @@ export interface LocatedProblem extends SchemaProblem {
   line?: number
 }
 
-/** The folders of `schema/` that hold definitions, and the kind each holds. */
-const DIRS: ReadonlyArray<{ dir: string; kind: DefinitionKind }> = [
-  { dir: 'media-types', kind: 'media type' },
-  { dir: 'member-types', kind: 'member type' },
-  { dir: 'data-types', kind: 'data type' },
-  { dir: 'forms', kind: 'form' },
-  { dir: 'workflows', kind: 'workflow' },
-  { dir: 'user-groups', kind: 'user group' },
-]
+const isTypeFile = (file: string): boolean => file.endsWith('.type.ts')
+
+/** The folders that hold one kind of definition each, and the files there that are one (story 527). */
+const DIRS: ReadonlyArray<{ dir: string; kind: DefinitionKind; takes: (file: string) => boolean }> =
+  [
+    { dir: `components/${MEDIA_TYPES_DIR}`, kind: 'media type', takes: isTypeFile },
+    { dir: `components/${MEMBER_TYPES_DIR}`, kind: 'member type', takes: isTypeFile },
+    { dir: `components/${DATA_TYPES_DIR}`, kind: 'data type', takes: isTypeFile },
+    { dir: `components/${FORMS_DIR}`, kind: 'form', takes: (f) => f.endsWith(FORM_EXTENSION) },
+    { dir: `components/${WORKFLOWS_DIR}`, kind: 'workflow', takes: (f) => !isTypeFile(f) },
+    { dir: 'schema/user-groups', kind: 'user group', takes: () => true },
+  ]
 
 const SINGLE_FILES: Record<string, ProblemDefinition> = {
   'schema/schema.ts': { kind: 'site settings', alias: 'site' },
@@ -125,7 +136,7 @@ function readDefinitionFile(siteDir: string, file: string): DefinitionFile {
     return { file, dir, ...(claimed ? { claimedAlias: claimed } : {}) }
   }
   const kind: DefinitionKind | undefined =
-    DIRS.find((d) => `schema/${d.dir}` === dir)?.kind ??
+    DIRS.find((d) => d.dir === dir)?.kind ??
     (dir === `components/${CONTENT_TYPES_DIR}`
       ? syntax.helper === 'blockType'
         ? 'element type'
@@ -146,10 +157,8 @@ function definitionFiles(schemaDir: string): DefinitionFile[] {
   const siteDir = join(schemaDir, '..')
   const files = [
     ...Object.keys(SINGLE_FILES).filter((file) => existsSync(join(siteDir, file))),
-    ...DIRS.flatMap(({ dir }) => tsFiles(siteDir, `schema/${dir}`)),
-    ...tsFiles(siteDir, `components/${CONTENT_TYPES_DIR}`).filter((file) =>
-      file.endsWith('.type.ts'),
-    ),
+    ...DIRS.flatMap(({ dir, takes }) => tsFiles(siteDir, dir).filter(takes)),
+    ...tsFiles(siteDir, `components/${CONTENT_TYPES_DIR}`).filter(isTypeFile),
   ]
   return files.map((file) => readDefinitionFile(siteDir, file))
 }
@@ -207,9 +216,9 @@ function partOf(
 function unwritten(file: string): ProblemDefinition | undefined {
   const single = SINGLE_FILES[file]
   if (single) return single
-  const named = /^schema\/([a-z-]+)\/([^/]+)$/.exec(file.replace(/(?:\.type)?\.ts$/, '')) as
-    | [string, string, string]
-    | null
+  const named = /^((?:schema|components)\/[a-z-]+)\/([^/]+)$/.exec(
+    file.replace(/(?:\.type|\.form)?\.ts$/, ''),
+  ) as [string, string, string] | null
   if (!named) return undefined
   const kind = DIRS.find((d) => d.dir === named[1])?.kind
   return kind ? { kind, alias: named[2] } : undefined
@@ -231,13 +240,13 @@ export function locateProblems(
   const fileOf = (problem: SchemaProblem): DefinitionFile | undefined => {
     const direct = byFile.get(problem.file)
     if (direct) return direct
-    // Whole-set checks name a definition as `schema/<dir>/<alias>`
-    const named = /^schema\/([a-z-]+)\/(.+?)$/.exec(problem.file)
+    // Whole-set checks name a definition as `components/<dir>/<alias>` or `schema/<dir>/<alias>`
+    const named = /^(schema|components)\/([a-z-]+)\/(.+?)$/.exec(problem.file)
     if (!named) return undefined
-    const [, dir, alias] = named as unknown as [string, string, string]
+    const [, top, dir, alias] = named as unknown as [string, string, string, string]
     return files.find(
       (f) =>
-        f.definition?.alias === alias && (f.dir === `schema/${dir}` || dir === 'content-types'),
+        f.definition?.alias === alias && (f.dir === `${top}/${dir}` || dir === 'content-types'),
     )
   }
 

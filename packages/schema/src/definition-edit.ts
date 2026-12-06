@@ -109,9 +109,7 @@ export function definitionEdits(
   const file = definitionFileOf(loaded, change.kind, was)
   const def = file ? loaded.definitions.get(file) : undefined
   if (!file || !def) return undefined
-  const placed = def.kind === 'page' || def.kind === 'block' || def.kind === 'composition'
-  const folder = placed ? (change.model as SchemaContentType).folder : undefined
-  const target = definitionPath(dirs, def.kind, change.model.alias, folder)
+  const target = definitionPath(dirs, def.kind, change.model.alias, change.model.folder)
   if (target !== file && existsSync(target))
     throw new DefinitionWriteError(
       `Nothing was written: ${shownIn(dirs, target)} is already there.`,
@@ -140,7 +138,7 @@ export function definitionEdits(
     edits.push({ file: other.file, next: followed })
   }
   // A content file in TypeScript imports the type it is written against (story 504).
-  if (placed || def.kind === 'media')
+  if (def.kind !== 'data' && def.kind !== 'member')
     edits.push(
       ...followingContent(
         join(dirs.schemaDir, '..', 'content'),
@@ -148,15 +146,14 @@ export function definitionEdits(
         { file: target, alias: change.model.alias },
       ),
     )
-  // A webhook in TypeScript imports the types it names (story 502).
-  if (placed)
-    edits.push(
-      ...followingSetup(
-        dirs.schemaDir,
-        { file, alias: def.alias },
-        { file: target, alias: change.model.alias },
-      ),
-    )
+  // A webhook, a workflow or a form imports the definitions it names (stories 502, 503).
+  edits.push(
+    ...followingSetup(
+      dirs,
+      { file, alias: def.alias },
+      { file: target, alias: change.model.alias },
+    ),
+  )
   return edits
 }
 
@@ -187,13 +184,7 @@ export function newDefinitionEdit(
       return file
     },
   }
-  const placed = change.kind === 'document'
-  const file = definitionPath(
-    dirs,
-    kind,
-    change.model.alias,
-    placed ? (change.model as SchemaContentType).folder : undefined,
-  )
+  const file = definitionPath(dirs, kind, change.model.alias, change.model.folder)
   try {
     const next = printDefinition(kind, change.model, file, places)
     assertReadable(file, shownIn(dirs, file), next, kind)

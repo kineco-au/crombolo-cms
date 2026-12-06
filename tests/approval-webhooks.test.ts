@@ -79,7 +79,7 @@ async function site() {
     'schema/schema.ts': SCHEMA_TS,
     'components/content-types/policy.type.ts': POLICY,
     'components/content-types/policy.tsx': 'export default () => <main />\n',
-    'schema/workflows/signOff.ts': WORKFLOW,
+    'components/workflows/signOff.ts': WORKFLOW,
     'groups/legal.ts': LEGAL,
   })
   const admin = await signedInServer({

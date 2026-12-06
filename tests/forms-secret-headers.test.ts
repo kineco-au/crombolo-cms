@@ -54,14 +54,15 @@ export const leads = form({
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'forms-secret-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'forms'), { recursive: true })
+  mkdirSync(join(root, 'components', 'forms'), { recursive: true })
+  mkdirSync(join(root, 'schema'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
-  writeFileSync(join(root, 'schema', 'forms', 'leads.ts'), FORM)
+  writeFileSync(join(root, 'components', 'forms', 'leads.form.ts'), FORM)
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), secretKey: KEY, allowPrivateAddresses: false },
   })
   open.push(h)
-  return { h, file: join(root, 'schema', 'forms', 'leads.ts') }
+  return { h, file: join(root, 'components', 'forms', 'leads.form.ts') }
 }
 
 const secretUrl = `${FORMS}/${FORM_KEY}/handlers/${HANDLER_KEY}/secrets/Authorization`

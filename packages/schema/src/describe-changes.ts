@@ -22,7 +22,15 @@ import {
 import { languagesFromTable } from './parse.ts'
 import { formFromTable } from './parse-forms.ts'
 import { readSetupDefinition, setupModel } from './setup-definitions.ts'
-import { CONTENT_TYPES_DIR } from './type-kind.ts'
+import {
+  CONTENT_TYPES_DIR,
+  DATA_TYPES_DIR,
+  FORM_EXTENSION,
+  FORMS_DIR,
+  MEDIA_TYPES_DIR,
+  MEMBER_TYPES_DIR,
+  WORKFLOWS_DIR,
+} from './type-kind.ts'
 import { workflowFromTable } from './workflows.ts'
 
 /** One item of a change. */
@@ -67,9 +75,9 @@ export type DefinitionSaid =
 /** The folders of a site whose `.type.ts` files are definitions, and what each holds. */
 const DEFINED_FOLDERS: Record<string, DefinedKind | readonly DefinedKind[]> = {
   [`components/${CONTENT_TYPES_DIR}`]: CONTENT_KINDS,
-  'schema/data-types': 'data',
-  'schema/media-types': 'media',
-  'schema/member-types': 'member',
+  [`components/${DATA_TYPES_DIR}`]: 'data',
+  [`components/${MEDIA_TYPES_DIR}`]: 'media',
+  [`components/${MEMBER_TYPES_DIR}`]: 'member',
 }
 
 const definedKindOf = (path: string): DefinedKind | readonly DefinedKind[] | undefined =>
@@ -102,13 +110,13 @@ export function saidOfText(path: string, text: string): DefinitionSaid | undefin
     ).value
     return value && { what: 'languages', value }
   }
-  if (path.startsWith('schema/forms/')) {
+  if (path.startsWith(`components/${FORMS_DIR}/`) && path.endsWith(FORM_EXTENSION)) {
     const value = setupModel(readSetupDefinition(path, path, text, 'form'), path, (r, root) =>
       formFromTable(r, root),
     ).value
     return value && { what: 'form', value }
   }
-  if (path.startsWith('schema/workflows/')) {
+  if (path.startsWith(`components/${WORKFLOWS_DIR}/`)) {
     const value = setupModel(
       readSetupDefinition(path, path, text, 'workflow'),
       path,

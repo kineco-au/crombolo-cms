@@ -19,8 +19,8 @@ const HERO_KEY = '6f1d2c3b-0000-4000-8000-000000000001'
 const SITE: Record<string, string> = {
   'schema/schema.ts': SCHEMA_TS,
   'components/content-types/contentPage.type.ts': `import { approvedColor, contentPicker, datePicker, dropdown, dropdownMultiple, mediaPicker, memberPicker, multiUrlPicker, numeric, pageType, richtext, tags, textstring, trueFalse } from '@crombolo/crombolo/schema'
-import { heroBlocks } from '../../schema/data-types/heroBlocks.type.ts'
-import { mediaTree } from '../../schema/data-types/mediaTree.type.ts'
+import { heroBlocks } from '../../components/data-types/heroBlocks.type.ts'
+import { mediaTree } from '../../components/data-types/mediaTree.type.ts'
 import { seo } from './seo.type.ts'
 
 export const contentPage = pageType({
@@ -74,7 +74,7 @@ export const hero = blockType({
   },
 })
 `,
-  'schema/data-types/heroBlocks.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+  'components/data-types/heroBlocks.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
 import { hero } from '../../components/content-types/hero.type.ts'
 
 export const heroBlocks = dataType({
@@ -85,7 +85,7 @@ export const heroBlocks = dataType({
   blocks: [{ element: hero }],
 })
 `,
-  'schema/data-types/mediaTree.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+  'components/data-types/mediaTree.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
 
 export const mediaTree = dataType({
   name: 'Media tree',

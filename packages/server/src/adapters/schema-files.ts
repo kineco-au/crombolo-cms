@@ -33,7 +33,6 @@ import {
   type SchemaUrls,
   setupPaths,
   setupPlacesOf,
-  typeFileKey,
   validateSchemaSet,
   writeSetup,
 } from '@crombolo/schema'
@@ -125,19 +124,11 @@ const componentsDirOf = (files: SchemaFiles) =>
   files.componentsDir ?? join(dirname(files.schemaDir), 'components')
 
 /**
- * Where the site's code is locked, a type kept beside its template in `components/` is
- * code and is not changed, nor is a new one written there (story 505).
+ * Where the site's code is locked, no type is changed nor a new one written: every type is
+ * kept in `components/`, with the site's code (stories 505, 527).
  */
-function codeLockedRefusal(
-  files: SchemaFiles,
-  kind: SchemaTypeKind,
-  alias: string,
-): PortFailure | undefined {
+function codeLockedRefusal(files: SchemaFiles): PortFailure | undefined {
   if (!files.codeLocked || !existsSync(files.schemaDir)) return undefined
-  const loaded = loadSite(files)
-  const file = loaded.files.get(typeFileKey(kind, alias))
-  const inCode = file ? file.startsWith(componentsDirOf(files)) : kind === 'document'
-  if (!inCode) return undefined
   return {
     ok: false,
     status: 409,
@@ -190,11 +181,11 @@ export function createSchemaFileWriter(
   }
 
   return {
-    refuseDataType: () => undefined,
+    refuseDataType: () => (managed() ? codeLockedRefusal(files) : undefined),
 
     refuse(aggregate) {
       if (!managed()) return undefined
-      if (files.writable) return codeLockedRefusal(files, kind, aggregate.alias)
+      if (files.writable) return codeLockedRefusal(files)
       const file = definitionFileOf(load(), kind, aggregate.alias)
       const shown = file ? relative(process.cwd(), file) : 'its file'
       return {
@@ -420,7 +411,7 @@ export function createWorkspaceSchemaFileWriter(
   }
   return {
     refuse: (aggregate) => shared.refuse(aggregate),
-    refuseDataType: () => undefined,
+    refuseDataType: (alias) => shared.refuseDataType(alias),
     async bumpVersion(classification) {
       changeClass = classification
     },

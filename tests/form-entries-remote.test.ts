@@ -73,8 +73,8 @@ async function site() {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'schema/forms/contactUs.ts': CONTACT,
-    'schema/forms/newsletter.ts': NEWSLETTER,
+    'components/forms/contactUs.form.ts': CONTACT,
+    'components/forms/newsletter.form.ts': NEWSLETTER,
   })
   mkdirSync(join(root, 'components'), { recursive: true })
   const h = await signedInServer({

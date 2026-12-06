@@ -1,5 +1,5 @@
 import { dataType } from '@crombolo/crombolo/schema'
-import { highlight } from '../../components/content-types/highlight.type.ts'
+import { highlight } from '../content-types/highlight.type.ts'
 
 // Highlights are blocks of the one `highlight` element type, written in place on
 // the page rather than picked from the Library. The Next.js app renders each

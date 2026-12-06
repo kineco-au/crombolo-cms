@@ -21,7 +21,7 @@ afterEach(() => {
 
 describe("story 481: a change's files", () => {
   test('a path is one place: no empty, dot or dot-dot part, backslash or NUL', () => {
-    for (const path of ['components/a.tsx', 'schema/data-types/blocks.type.ts', 'a'])
+    for (const path of ['components/a.tsx', 'components/data-types/blocks.type.ts', 'a'])
       expect(isPlainFilePath(path), path).toBe(true)
     for (const path of ['', '/a', 'a/', 'a//b', 'a/./b', 'a/../b', '..', 'a\\b', 'a\0b', 7, null])
       expect(isPlainFilePath(path), String(path)).toBe(false)
@@ -52,9 +52,9 @@ describe("story 481: a change's files", () => {
       'components/content-types/contentPage.type.ts',
       'schema/schema.ts',
       'schema/languages.ts',
-      'schema/data-types/blocks.type.ts',
+      'components/data-types/blocks.type.ts',
       'schema/user-groups/editors.ts',
-      'schema/forms/jobs/apply.ts',
+      'components/forms/jobs/apply.form.ts',
       'content/dictionary.jsonl',
     ])
       expect(changeFileProblem(path), path).toBeUndefined()
@@ -66,7 +66,7 @@ describe("story 481: a change's files", () => {
       'site/.env',
       'site/routes/../crombolo.config.ts',
       'schema/migrations/evil.ts',
-      'schema/data-types/blocks.json',
+      'components/data-types/blocks.json',
       'schema/unknown/blocks.ts',
       'content/other.jsonl',
       'node_modules/x/index.js',
@@ -116,11 +116,11 @@ describe("story 481: a change's files", () => {
           'site/package.json': '{}',
           'scripts/menu.js': 'x',
           'stylesheets/plain.css': 'main {}',
-          'schema/data-types/blocks.type.ts': 'x',
+          'components/data-types/blocks.type.ts': 'x',
         }),
         config,
       ),
-    ).toEqual(['components/a.tsx', 'site/package.json'])
+    ).toEqual(['components/a.tsx', 'site/package.json', 'components/data-types/blocks.type.ts'])
     // A module the site's own stylesheet loads, changed without touching the stylesheet.
     expect(codeFilesOf(change({ 'scripts/plug.js': 'x', 'scripts/menu.js': 'x' }), config)).toEqual(
       ['scripts/plug.js'],

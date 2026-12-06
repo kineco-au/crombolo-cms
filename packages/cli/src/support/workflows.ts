@@ -13,7 +13,7 @@ import {
   type Db,
   UserGroupRepository,
 } from '@crombolo/data'
-import { DefinitionWriteError, setupPlacesOf, setupText } from '@crombolo/schema'
+import { DefinitionWriteError, setupPlacesOf, setupText, WORKFLOWS_DIR } from '@crombolo/schema'
 import type { CromboloConfig } from '@crombolo/server'
 import { CliError } from '../errors.ts'
 import { type Io, siteConfig } from './site.ts'
@@ -83,7 +83,7 @@ export async function findWorkflow(alias: string): Promise<FoundWorkflow> {
     all: workflows,
     file:
       loaded.files.get(`workflow:${workflow.alias}`) ??
-      join(config.schemaDir, 'workflows', `${workflow.alias}.ts`),
+      join(config.componentsDir, WORKFLOWS_DIR, `${workflow.alias}.ts`),
   }
 }
 

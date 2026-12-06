@@ -24,13 +24,13 @@ afterAll(() => {
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
 })
 
-/** `schema/workflows/check.ts` holding `workflow(<definition>)`, read as a site reads it. */
+/** `components/workflows/check.ts` holding `workflow(<definition>)`, read as a site reads it. */
 function readWorkflow(definition: string) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'workflows-'))
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'schema/workflows/check.ts': `import { editor, workflow } from '@crombolo/crombolo/schema'
+    'components/workflows/check.ts': `import { editor, workflow } from '@crombolo/crombolo/schema'
 
 export const check = workflow(${definition})
 `,

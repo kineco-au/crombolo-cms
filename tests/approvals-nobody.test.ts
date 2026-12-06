@@ -87,7 +87,7 @@ async function site(workflow: string) {
     'schema/schema.ts': SCHEMA_TS,
     'components/content-types/policy.type.ts': POLICY,
     'components/content-types/policy.tsx': 'export default () => <main />\n',
-    'schema/workflows/signOff.ts': workflow,
+    'components/workflows/signOff.ts': workflow,
     'groups/legal.ts': GROUP('legal'),
     'groups/compliance.ts': GROUP('compliance'),
   })

@@ -57,7 +57,7 @@ test('the Schema card exports, and an upload waits for approval on Changes', asy
     buffer: Buffer.from(
       writeZip([
         {
-          path: 'schema/data-types/browserSchemaNote.type.ts',
+          path: 'components/data-types/browserSchemaNote.type.ts',
           bytes: new TextEncoder().encode(NOTE_TYPE),
         },
       ]),

@@ -232,7 +232,8 @@ export function renameTypeFolder(
       if (readdirSync(dir).length === 0) rmdirSync(dir)
     }
     emptied(join(root, from))
-    if (moves.size === 0) await createFolder(kind, to, { schemaDir: dirname(root), writable: true })
+    if (moves.size === 0)
+      await createFolder(kind, to, { componentsDir: dirname(root), writable: true })
     await settle(change, moved)
     return { ok: true, path: to }
   })
@@ -250,7 +251,7 @@ export async function typeTreeAction(
   if (action !== 'tree-folders') return undefined
   if (!isTypeKind(body.kind)) return refused('invalid', 'That is not a kind of type.')
   const place = {
-    schemaDir: componentsDirOf(change.files),
+    componentsDir: componentsDirOf(change.files),
     writable: true,
     onChanged: change.files.onChanged?.bind(change.files),
   }

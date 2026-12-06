@@ -1,5 +1,5 @@
 import { pageType, seoFields, textarea, textstring } from '@crombolo/crombolo/schema'
-import { pageBlocks } from '../../schema/data-types/pageBlocks.type.ts'
+import { pageBlocks } from '../data-types/pageBlocks.type.ts'
 import { blogList } from './blogList.type.ts'
 import { contactPage } from './contactPage.type.ts'
 import { contentPage } from './contentPage.type.ts'

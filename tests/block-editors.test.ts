@@ -78,7 +78,7 @@ export const caption = blockType({
   },
 })
 `,
-  'schema/data-types/cards.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+  'components/data-types/cards.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
 import { card } from '${BLOCKS}/card.type.ts'
 import { cardSettings } from '${BLOCKS}/cardSettings.type.ts'
 
@@ -90,7 +90,7 @@ export const cards = dataType({
   blocks: [{ element: card, settings: cardSettings }],
 })
 `,
-  'schema/data-types/layout.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+  'components/data-types/layout.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
 import { columns } from '${BLOCKS}/columns.type.ts'
 import { quote } from '${BLOCKS}/quote.type.ts'
 
@@ -108,7 +108,7 @@ export const layout = dataType({
   ],
 })
 `,
-  'schema/data-types/captions.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+  'components/data-types/captions.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
 import { caption } from '${BLOCKS}/caption.type.ts'
 
 export const captions = dataType({
@@ -118,7 +118,7 @@ export const captions = dataType({
   blocks: [{ element: caption }],
 })
 `,
-  'schema/data-types/body.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+  'components/data-types/body.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
 import { quote } from '${BLOCKS}/quote.type.ts'
 
 export const body = dataType({
@@ -129,10 +129,10 @@ export const body = dataType({
 })
 `,
   'components/content-types/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
-import { body } from '../../schema/data-types/body.type.ts'
-import { captions } from '../../schema/data-types/captions.type.ts'
-import { cards } from '../../schema/data-types/cards.type.ts'
-import { layout } from '../../schema/data-types/layout.type.ts'
+import { body } from '../../components/data-types/body.type.ts'
+import { captions } from '../../components/data-types/captions.type.ts'
+import { cards } from '../../components/data-types/cards.type.ts'
+import { layout } from '../../components/data-types/layout.type.ts'
 
 export const contentPage = pageType({
   name: 'Page',

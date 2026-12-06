@@ -232,7 +232,7 @@ export async function installDatabase(
   await seedContent(db)
   // A database from an older version gains the built-ins it lacks.
   await ensureBuiltInDataTypes(db)
-  await linkMediaFolders(db, config.schemaDir)
+  await linkMediaFolders(db, config.componentsDir)
   await ensureSystemMemberTypes(db)
   await ensureSystemContentTypes(db)
   // Story 465: each template on the key its alias gives it.

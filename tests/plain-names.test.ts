@@ -206,7 +206,7 @@ describe('the commands', () => {
       '--subject',
       'Hello',
     )
-    const form = read('schema/forms/contact.ts')
+    const form = read('components/forms/contact.form.ts')
     expect(form).toContain("type: 'longAnswer'")
     expect(form).toContain("type: 'shortAnswer'")
     expect(form).toContain("type: 'sendEmail'")

@@ -560,8 +560,8 @@ export function planConversion(
   for (const file of written)
     if (file.path.endsWith('.type.ts'))
       definitionAt.set(basename(file.path, '.type.ts'), at(file.path))
-    else if (file.path.startsWith('schema/forms/') && file.path.endsWith('.ts'))
-      formAt.set(basename(file.path, '.ts'), at(file.path))
+    else if (file.path.startsWith('components/forms/') && file.path.endsWith('.form.ts'))
+      formAt.set(basename(file.path, '.form.ts'), at(file.path))
   const places: ContentPlaces = {
     builtIns: builtInDefinitions(),
     fileOf: (_kind: DefinedKind, alias: string) => definitionAt.get(alias),
@@ -623,24 +623,25 @@ function sourcesByPath(
   const put = (path: string | undefined, file: string | undefined) => {
     if (path && toml(file) && existsSync(file as string)) out.set(path, file as string)
   }
-  const typePath = (dir: string, alias: string) => `schema/${dir}/${alias}.type.ts`
+  const typePath = (dir: string, alias: string, folder?: string) =>
+    `components/${dir}/${folder ? `${folder}/` : ''}${alias}.type.ts`
   for (const t of set.dataTypes)
-    put(typePath('data-types', t.alias), loaded.files.get(`data-type:${t.alias}`))
+    put(typePath('data-types', t.alias, t.folder), loaded.files.get(`data-type:${t.alias}`))
   for (const t of set.mediaTypes ?? [])
-    put(typePath('media-types', t.alias), loaded.files.get(`media-type:${t.alias}`))
+    put(typePath('media-types', t.alias, t.folder), loaded.files.get(`media-type:${t.alias}`))
   for (const t of set.memberTypes ?? [])
-    put(typePath('member-types', t.alias), loaded.files.get(`member-type:${t.alias}`))
+    put(typePath('member-types', t.alias, t.folder), loaded.files.get(`member-type:${t.alias}`))
   for (const g of set.userGroups ?? [])
     put(`schema/user-groups/${g.alias}.ts`, loaded.files.get(`user-group:${g.alias}`))
   for (const [alias, file] of webhookFiles) put(`schema/webhooks/${alias}.ts`, file)
-  const under = (key: string, kindDir: string, alias: string) => {
+  const under = (key: string, kindDir: string, name: string) => {
     const file = loaded.files.get(key)
     if (!file) return
     const folder = relative(join(dirs.schemaDir, kindDir), dirname(file)).split(sep).join('/')
-    put(`schema/${kindDir}/${folder ? `${folder}/` : ''}${alias}.ts`, file)
+    put(`components/${kindDir}/${folder ? `${folder}/` : ''}${name}`, file)
   }
-  for (const f of set.forms ?? []) under(`form:${f.alias}`, 'forms', f.alias)
-  for (const w of set.workflows ?? []) under(`workflow:${w.alias}`, 'workflows', w.alias)
+  for (const f of set.forms ?? []) under(`form:${f.alias}`, 'forms', `${f.alias}.form.ts`)
+  for (const w of set.workflows ?? []) under(`workflow:${w.alias}`, 'workflows', `${w.alias}.ts`)
   put('schema/schema.ts', join(dirs.schemaDir, 'schema.toml'))
   put('schema/languages.ts', join(dirs.schemaDir, 'languages.toml'))
   // Document types: their written path is found by alias, wherever their kind puts them.

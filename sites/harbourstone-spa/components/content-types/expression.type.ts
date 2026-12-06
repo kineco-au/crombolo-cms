@@ -6,7 +6,7 @@ import {
   textarea,
   textstring,
 } from '@crombolo/crombolo/schema'
-import { tastingNotePicker } from '../../schema/data-types/tastingNotePicker.type.ts'
+import { tastingNotePicker } from '../data-types/tastingNotePicker.type.ts'
 
 export const expression = pageType({
   name: 'Expression',

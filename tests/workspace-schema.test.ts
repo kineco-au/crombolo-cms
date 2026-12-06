@@ -119,7 +119,7 @@ const WITH_SUBTITLE = PAGE_TS.replace(
 const articleTs = (type: 'short' | 'textstring') =>
   type === 'short'
     ? `import { pageType } from '@crombolo/crombolo/schema'
-import { short } from '../../schema/data-types/short.type.ts'
+import { short } from '../../components/data-types/short.type.ts'
 
 export const article = pageType({
   name: 'Article',
@@ -229,7 +229,7 @@ describe(`a workspace's types (${dialectUnderTest})`, () => {
     const sale = await workspace()
     await syncIn(h, root, sale, {
       [ARTICLE]: articleTs('short'),
-      'schema/data-types/short.type.ts': SHORT_TS,
+      'components/data-types/short.type.ts': SHORT_TS,
     })
     const types = new ContentTypeRepository(db)
     const article = await types.inWorkspace(sale).byAlias('article')
@@ -287,7 +287,7 @@ describe(`a workspace's types (${dialectUnderTest})`, () => {
     const sale = await workspace()
     await syncIn(h, root, sale, {
       [ARTICLE]: articleTs('short'),
-      'schema/data-types/short.type.ts': SHORT_TS,
+      'components/data-types/short.type.ts': SHORT_TS,
     })
     await workspaces.discard(sale.id)
     const left = await db.q

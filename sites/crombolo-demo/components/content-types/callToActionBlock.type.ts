@@ -1,5 +1,5 @@
 import { blockType, textarea, textstring } from '@crombolo/crombolo/schema'
-import { linkPicker } from '../../schema/data-types/linkPicker.type.ts'
+import { linkPicker } from '../data-types/linkPicker.type.ts'
 
 export const callToActionBlock = blockType({
   name: 'Call to Action',

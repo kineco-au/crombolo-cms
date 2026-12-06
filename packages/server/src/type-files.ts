@@ -111,7 +111,7 @@ export async function readSource(
     alias: string
     name: string
     source?: TypeFilesRead['source']
-    editable: { template: false; type: true; source: boolean }
+    editable: { template: false; type: boolean; source: boolean }
   }>
 > {
   const defined = await definedAs(options, of, key)
@@ -126,7 +126,7 @@ export async function readSource(
     ...sourceOf(options, file),
     editable: {
       template: false,
-      type: true,
+      type: options.may.type,
       source: options.may.source && !options.inWorkspace && Boolean(file),
     },
   }

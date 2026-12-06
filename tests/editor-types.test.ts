@@ -312,17 +312,20 @@ describe('a view’s relative imports', () => {
     ])
   })
 
-  test('carry the site’s forms, so a form’s component can import its form for its types', async () => {
+  test('carry the site’s forms, beside their components, so a component can import its form for its types (527)', async () => {
     const schemaDir = schemaFiles()
-    mkdirSync(join(schemaDir, 'forms', 'support'), { recursive: true })
+    mkdirSync(join(schemaDir, '..', 'components', 'forms', 'support'), { recursive: true })
     writeFileSync(
-      join(schemaDir, 'forms', 'support', 'contactUs.ts'),
+      join(schemaDir, '..', 'components', 'forms', 'support', 'contactUs.form.ts'),
       'export const contactUs = 1\n',
     )
-    const libs = await editorTypeLibs({ schemaDir })
-    expect(libs.filter((lib) => lib.path.startsWith('file:///schema/forms/'))).toEqual([
+    const libs = await editorTypeLibs({
+      schemaDir,
+      componentsDir: join(schemaDir, '..', 'components'),
+    })
+    expect(libs.filter((lib) => lib.path.startsWith('file:///components/forms/'))).toEqual([
       {
-        path: 'file:///schema/forms/support/contactUs.ts',
+        path: 'file:///components/forms/support/contactUs.form.ts',
         content: 'export const contactUs = 1\n',
       },
     ])

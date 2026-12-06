@@ -37,7 +37,7 @@ const element = (alias: string, key: string, name: string, body: string) => [
 
 /** A data type whose config names its blocks by key, as the back office stores it. */
 const blockData = (alias: string, name: string, editor: string, ui: string, config: object) => [
-  `schema/data-types/${alias}.type.ts`,
+  `components/data-types/${alias}.type.ts`,
   `${SCHEMA}\n\nexport const ${alias} = dataType({\n  name: '${name}',\n  editor: '${editor}',\n  editorUi: '${ui}',\n  config: ${JSON.stringify(config, null, 2)},\n})\n`,
 ]
 
@@ -50,7 +50,7 @@ const RICH_TEXT_EXTENSIONS = [
 ]
 
 const dataTypeImport = (alias: string) =>
-  `import { ${alias} } from '../../schema/data-types/${alias}.type.ts'`
+  `import { ${alias} } from '../../components/data-types/${alias}.type.ts'`
 
 export function writeBlockSite(root: string): void {
   const k = BLOCK_KEYS

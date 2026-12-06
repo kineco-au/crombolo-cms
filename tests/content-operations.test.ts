@@ -83,7 +83,7 @@ async function site() {
     'components/content-types/contentPage.type.ts': type('contentPage', 'Page', 'policy'),
     'components/content-types/contentPage.tsx': 'export default () => <main />\n',
     'components/content-types/policy.type.ts': type('policy', 'Policy', 'contentPage'),
-    'schema/workflows/signOff.ts': WORKFLOW,
+    'components/workflows/signOff.ts': WORKFLOW,
   })
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },

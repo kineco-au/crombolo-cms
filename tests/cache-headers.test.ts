@@ -89,7 +89,7 @@ async function site(cache: CacheOptions = {}, deliveryApi: DeliveryApiOptions = 
     'components/content-types/contentPage.type.ts': PAGE_TYPE,
     'components/content-types/contentPage.tsx': VIEW,
     'components/content-types/news.type.ts': NEWS_TYPE,
-    'schema/media-types/photo.type.ts': PHOTO_TYPE,
+    'components/media-types/photo.type.ts': PHOTO_TYPE,
   })
   const h = await signedInServer({
     config: {

@@ -67,7 +67,7 @@ async function site() {
     'components/content-types/policy.type.ts': POLICY,
     'components/content-types/policy.tsx': 'export default () => <main />\n',
     'components/content-types/quote.type.ts': QUOTE,
-    'schema/workflows/policySignOff.ts': WORKFLOW,
+    'components/workflows/policySignOff.ts': WORKFLOW,
     ...siteMediaTypeFiles(),
   })
   const admin = await signedInServer({

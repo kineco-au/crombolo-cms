@@ -101,7 +101,7 @@ async function site() {
     'schema/schema.ts': SCHEMA_TS,
     'components/content-types/contentPage.type.ts': PAGE_TYPE,
     'components/content-types/contentPage.tsx': 'export default () => <main />\n',
-    'schema/forms/signUp.ts': FORM,
+    'components/forms/signUp.form.ts': FORM,
   })
   const h = await signedInServer({
     config: {

@@ -43,6 +43,7 @@ import {
   type SetupKind,
   type SetupRead,
 } from './setup-definitions.ts'
+import { FORM_EXTENSION, FORMS_DIR, WORKFLOWS_DIR } from './type-kind.ts'
 import type { SchemaUserGroup } from './user-groups.ts'
 import { BUILT_IN_HANDLER_SETTINGS } from './validate-forms.ts'
 
@@ -91,12 +92,14 @@ export interface SetupPlaces {
 /** Where each set-up file is. */
 export function setupPaths(
   kind: SetupKind,
-  dirs: { schemaDir: string; siteDir: string },
+  dirs: { schemaDir: string; siteDir: string; componentsDir?: string },
   alias = '',
   /** The folder a workflow or form is kept in, under its kind's. */
   folder = '',
 ): { ts: string } {
   const at = (dir: string, name: string) => ({ ts: join(dir, `${name}.ts`) })
+  // Workflows and forms are kept in `components/` (story 527), the rest in `schema/`.
+  const components = dirs.componentsDir ?? join(dirs.schemaDir, '..', 'components')
   switch (kind) {
     case 'site':
       return at(dirs.schemaDir, 'schema')
@@ -109,9 +112,9 @@ export function setupPaths(
     case 'domains':
       return at(dirs.siteDir, 'domains')
     case 'workflow':
-      return at(join(dirs.schemaDir, 'workflows', folder), alias)
+      return at(join(components, WORKFLOWS_DIR, folder), alias)
     case 'form':
-      return at(join(dirs.schemaDir, 'forms', folder), alias)
+      return { ts: join(components, FORMS_DIR, folder, `${alias}${FORM_EXTENSION}`) }
   }
 }
 
@@ -703,14 +706,16 @@ function setupFilesDeep(dir: string): string[] {
  * moved or was renamed, following it: each import's path and the name where it is used.
  */
 export function followingSetup(
-  schemaDir: string,
+  dirs: { schemaDir: string; componentsDir: string },
   was: { file: string; alias: string },
   now: { file: string; alias: string },
 ): { file: string; next: string }[] {
   const out: { file: string; next: string }[] = []
-  const files = ['webhooks', 'workflows', 'forms'].flatMap((d) =>
-    setupFilesDeep(join(schemaDir, d)),
-  )
+  const files = [
+    ...setupFilesDeep(join(dirs.schemaDir, 'webhooks')),
+    ...setupFilesDeep(join(dirs.componentsDir, WORKFLOWS_DIR)),
+    ...setupFilesDeep(join(dirs.componentsDir, FORMS_DIR)),
+  ]
   for (const file of files) {
     const source = readFileSync(file, 'utf8')
     let module: DefinitionModule

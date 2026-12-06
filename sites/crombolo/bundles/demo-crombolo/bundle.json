@@ -1,11 +1,11 @@
 {
   "formatVersion": 10,
-  "id": "22896460-f784-547d-8623-13ead29c2f6f",
+  "id": "acc99764-d23b-586a-9b52-5fd771896eb0",
   "bundleType": "site",
   "label": "Crombolo",
   "createdAt": "1970-01-01T00:00:00.000Z",
   "createdBy": "crombolo site build",
-  "integrity": "sha256-26992846ecc1ebce88357a676583e6ee696dd468f72c23ce9ddcd43d9d461aca",
+  "integrity": "sha256-89944729b8be14c14521bdfe4c1d19917aff88a192ad7def9599a17bb9fc0b8b",
   "snapshot": "drafts",
   "provenance": {
     "siteName": "Crombolo",
@@ -158,12 +158,6 @@
   },
   "carries": {
     "schema": [
-      "schema/data-types/featurePicker.type.ts",
-      "schema/data-types/stepPicker.type.ts",
-      "schema/media-types/umbracoMediaArticle.type.ts",
-      "schema/media-types/umbracoMediaAudio.type.ts",
-      "schema/media-types/umbracoMediaVectorGraphics.type.ts",
-      "schema/media-types/umbracoMediaVideo.type.ts",
       "schema/schema.ts"
     ],
     "components": [
@@ -179,6 +173,12 @@
       "components/content-types/searchPage.tsx",
       "components/content-types/searchPage.type.ts",
       "components/content-types/step.type.ts",
+      "components/data-types/featurePicker.type.ts",
+      "components/data-types/stepPicker.type.ts",
+      "components/media-types/umbracoMediaArticle.type.ts",
+      "components/media-types/umbracoMediaAudio.type.ts",
+      "components/media-types/umbracoMediaVectorGraphics.type.ts",
+      "components/media-types/umbracoMediaVideo.type.ts",
       "components/shared/docs.tsx",
       "components/shared/features.tsx",
       "components/shared/layout.tsx",

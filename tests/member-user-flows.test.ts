@@ -158,7 +158,7 @@ async function site(
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'schema/member-types/recorder.type.ts': MEMBER_TYPE,
+    'components/member-types/recorder.type.ts': MEMBER_TYPE,
   })
   const provider = {
     ...oidc({

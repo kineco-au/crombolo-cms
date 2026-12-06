@@ -37,7 +37,8 @@ async function png(width = 4, height = 3): Promise<Uint8Array<ArrayBuffer>> {
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'media-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'media-types'), { recursive: true })
+  mkdirSync(join(root, 'components', 'media-types'), { recursive: true })
+  mkdirSync(join(root, 'schema'), { recursive: true })
   mkdirSync(join(root, 'components'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
   for (const [path, content] of Object.entries(siteMediaTypeFiles()))

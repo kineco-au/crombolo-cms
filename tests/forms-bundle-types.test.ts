@@ -157,7 +157,7 @@ export const signUp = form({
 function loadForm(text: string, formTypes?: typeof types) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'forms-bundle-types-'))
   dirs.push(root)
-  writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, 'schema/forms/signUp.ts': text })
+  writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, 'components/forms/signUp.form.ts': text })
   const loaded = loadSchemaDirectory(join(root, 'schema'), formTypes ? { formTypes } : {})
   return { problems: loaded.problems, value: loaded.set.forms?.[0] }
 }
@@ -245,7 +245,7 @@ async function site(endpoint: string) {
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
     'components/content-types/contentPage.type.ts': TYPE,
-    'schema/forms/signUp.ts': formFile(endpoint),
+    'components/forms/signUp.form.ts': formFile(endpoint),
     'components/content-types/contentPage.tsx': VIEW,
   })
   const h = await signedInServer({

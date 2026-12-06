@@ -28,7 +28,6 @@ import {
   writeReport,
 } from '@crombolo/data'
 import {
-  DEFINITION_EXTENSION,
   isSetupFile,
   loadSchemaDirectory,
   nextSchemaVersion,
@@ -36,7 +35,6 @@ import {
   type SchemaUrls,
   type SyncReport,
   setupText,
-  TYPE_KIND_FILES,
   validateSchemaSet,
 } from '@crombolo/schema'
 import { recordAudit } from './adapters/audit.ts'
@@ -63,21 +61,12 @@ export const UPLOAD_LIMITS = {
   maxTotalBytes: 20 * 1024 * 1024,
 }
 
-/** Folders whose files sit directly inside them. */
-const FLAT = new Set([
-  TYPE_KIND_FILES.media.dir,
-  TYPE_KIND_FILES.member.dir,
-  'data-types',
-  'user-groups',
-  'webhooks',
-])
-/** Forms and workflows may sit in folders of their own (story 289). */
-const DEEP = new Set(['forms', 'workflows'])
+/**
+ * Folders of set-up files (stories 502, 503), each file directly inside. Types, forms
+ * and workflows are code, kept in `components/` (stories 520, 527), so they are not here.
+ */
+const SET_UP = new Set(['user-groups', 'webhooks'])
 const TOP = ['schema.ts', 'languages.ts']
-/** Folders of types' files (story 497). */
-const TYPED = new Set([TYPE_KIND_FILES.media.dir, TYPE_KIND_FILES.member.dir, 'data-types'])
-/** Folders of set-up files (stories 502, 503). */
-const SET_UP = new Set(['user-groups', 'webhooks', 'forms', 'workflows'])
 
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 
@@ -89,11 +78,7 @@ export function schemaPathOf(path: string): string | undefined {
   const name = parts.at(-1) as string
   if (parts.length === 1) return TOP.includes(name) ? name : undefined
   const [folder = ''] = parts
-  const typed = TYPED.has(folder) && name.endsWith(DEFINITION_EXTENSION)
-  if (!typed && !(SET_UP.has(folder) && isSetupFile(name))) return undefined
-  if (FLAT.has(folder) && parts.length === 2) return parts.join('/')
-  if (DEEP.has(folder)) return parts.join('/')
-  return undefined
+  return SET_UP.has(folder) && parts.length === 2 && isSetupFile(name) ? parts.join('/') : undefined
 }
 
 /** Every definition under `dir` in the schema folder's layout, by its `/`-separated path in it. */

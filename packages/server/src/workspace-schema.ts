@@ -40,6 +40,7 @@ import {
   describeDefinitionChange,
   describeFileChange,
   exportSchemaSet,
+  FORMS_DIR,
   nextSchemaVersion,
   type SyncReport,
   setupText,
@@ -782,7 +783,7 @@ export function createWorkspaceSchema(
         const { files, next, settings } = await mergedDefinitions(tx, definitions, plan.change)
         const report = await inTree(files, async (tree) => {
           // Story 392: the Library's types made from forms follow them, as a sync's do.
-          if (definitions.some(([key]) => key.startsWith(`${WORKSPACE_SCHEMA_PREFIX}forms/`)))
+          if (definitions.some(([key]) => key.startsWith(`components/${FORMS_DIR}/`)))
             await ensureFormLibraryTypes(tx, tree.loaded.set.forms ?? [])
           return syncSchema(
             tx,

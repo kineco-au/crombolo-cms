@@ -65,7 +65,9 @@ export async function newFormComponent(
   const alias = aliasOf(options, form)
   if (await options.components.read(`/${alias}.tsx`))
     return refused(409, 'This form has a template already.')
-  const formFile = loadSchemaDirectory(options.schemaDir).files.get(`form:${form.alias}`)
+  const formFile = loadSchemaDirectory(options.schemaDir, {
+    componentsDir: options.componentsDir,
+  }).files.get(`form:${form.alias}`)
   const from = formFile
     ? relative(dirname(join(options.componentsDir, `${alias}.tsx`)), formFile)
         .split(sep)

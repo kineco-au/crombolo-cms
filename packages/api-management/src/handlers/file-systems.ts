@@ -93,7 +93,10 @@ export function registerFileSystemHandlers(
   area: FileArea,
   port: FileSystemPort,
   snippets: readonly Snippet[] = [],
-  /** Folders at the top that the tree leaves out: they are listed somewhere else. */
+  /**
+   * What the tree leaves out, being listed somewhere else: folders by name, and files by
+   * an ending that starts with a dot, such as `.form.ts`.
+   */
   leftOut: readonly string[] = [],
 ): void {
   const base = `/umbraco/management/api/v1/${ROUTE[area]}`
@@ -117,12 +120,20 @@ export function registerFileSystemHandlers(
     return Response.json(paged(all.slice(skip, skip + take), all.length))
   }
 
-  const shown = (entries: readonly FileEntry[] | undefined) =>
-    entries?.filter((entry) => !(entry.isFolder && leftOut.includes(entry.name)))
-  router.handle(`GetTree${area}Root`, async (ctx) => page(ctx, shown(await port.children(null))))
-  router.handle(`GetTree${area}Children`, async (ctx) =>
-    page(ctx, await port.children(ctx.url.searchParams.get('parentPath') || null)),
+  // A folder is left out at the top only; a file ending at any depth.
+  const shown = (entries: readonly FileEntry[] | undefined, top: boolean) =>
+    entries?.filter((entry) =>
+      entry.isFolder
+        ? !(top && leftOut.includes(entry.name))
+        : !leftOut.some((end) => end.startsWith('.') && entry.name.endsWith(end)),
+    )
+  router.handle(`GetTree${area}Root`, async (ctx) =>
+    page(ctx, shown(await port.children(null), true)),
   )
+  router.handle(`GetTree${area}Children`, async (ctx) => {
+    const parent = ctx.url.searchParams.get('parentPath') || null
+    return page(ctx, shown(await port.children(parent), parent === null))
+  })
   router.handle(`GetTree${area}Ancestors`, async (ctx) => {
     const path = ctx.url.searchParams.get('descendantPath')
     const chain: FileEntry[] = []
@@ -139,7 +150,7 @@ export function registerFileSystemHandlers(
     // As the tree answers for a path it cannot find: no siblings
     if (!target) return Response.json({ totalBefore: 0, totalAfter: 0, items: [] })
     const all = (await port.children(target.parentPath)) ?? []
-    const siblings = target.parentPath ? all : (shown(all) ?? [])
+    const siblings = shown(all, !target.parentPath) ?? []
     const index = siblings.findIndex((s) => s.path === target.path)
     const before = Math.max(0, Number(ctx.url.searchParams.get('before') ?? 0))
     const after = Math.max(0, Number(ctx.url.searchParams.get('after') ?? 0))

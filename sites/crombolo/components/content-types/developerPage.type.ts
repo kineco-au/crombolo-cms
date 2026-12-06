@@ -6,8 +6,8 @@ import {
   textarea,
   textstring,
 } from '@crombolo/crombolo/schema'
-import { featurePicker } from '../../schema/data-types/featurePicker.type.ts'
-import { stepPicker } from '../../schema/data-types/stepPicker.type.ts'
+import { featurePicker } from '../data-types/featurePicker.type.ts'
+import { stepPicker } from '../data-types/stepPicker.type.ts'
 
 export const developerPage = pageType({
   name: 'Developer Page',

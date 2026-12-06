@@ -6,7 +6,7 @@
  * Folder, Image and File are **system** media types (Umbraco's
  * `IsSystemMediaType`): shipped with the framework, ensured at every boot, not
  * deletable, alias fixed. Video, Audio, Article and Vector Graphics are
- * ordinary types a site owns as files in `schema/media-types/`; `crombolo
+ * ordinary types a site owns as files in `components/media-types/`; `crombolo
  * init` scaffolds them and deleting one deletes its file.
  *
  * `mediaCacheFields` ("Caching", story 057) is ours: a system type only ever

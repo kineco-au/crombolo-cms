@@ -50,7 +50,7 @@ const said = (root: string) =>
   )
 
 const CRM = `import { formHandler, formValidator } from '@crombolo/crombolo/server'
-import type { contactUs } from '../schema/forms/contactUs.ts'
+import type { contactUs } from '../components/forms/contactUs.form.ts'
 
 const seen = globalThis as unknown as { formSiteCode: { email: string; age?: number; attempt: number }[]; failing?: boolean }
 
@@ -91,7 +91,7 @@ export const contactUs = form({
   },
 })
 `
-const FILES = { 'handlers/crm.ts': CRM, 'schema/forms/contactUs.ts': FORM }
+const FILES = { 'handlers/crm.ts': CRM, 'components/forms/contactUs.form.ts': FORM }
 
 const formIn = (root: string): SchemaForm => {
   const loaded = loadSchemaDirectory(join(root, 'schema'))
@@ -112,31 +112,31 @@ describe("a form naming the site's code", () => {
     const root = site({
       'lib/crm.ts': CRM,
       'handlers/crm.ts': CRM.replace('formHandler<typeof contactUs>', 'helper<typeof contactUs>'),
-      'schema/forms/contactUs.ts': FORM.replace(
+      'components/forms/contactUs.form.ts': FORM.replace(
         "import { checkContact, tellCrm } from '../../handlers/crm.ts'",
         "import { tellCrm } from '../../handlers/crm.ts'\nimport { checkContact } from '../../lib/crm.ts'",
       ),
     })
     expect(said(root)).toEqual([
-      "schema/forms/contactUs.ts:8 validator: `checkContact` is imported from ../../lib/crm.ts: a form's code is imported from handlers/",
-      'schema/forms/contactUs.ts:23 handlers[0].run: `tellCrm` is not a handler ../../handlers/crm.ts exports made with `formHandler`',
+      "components/forms/contactUs.form.ts:8 validator: `checkContact` is imported from ../../lib/crm.ts: a form's code is imported from handlers/",
+      'components/forms/contactUs.form.ts:23 handlers[0].run: `tellCrm` is not a handler ../../handlers/crm.ts exports made with `formHandler`',
     ])
     const plain = site({
       ...FILES,
-      'schema/forms/contactUs.ts': FORM.replace(
+      'components/forms/contactUs.form.ts': FORM.replace(
         "  get handlers() {\n    return [{ run: tellCrm, name: 'Tell the CRM' }]\n  },",
         "  handlers: [{ run: tellCrm, name: 'Tell the CRM' }],",
       ),
     })
     expect(said(plain)).toEqual([
-      'schema/forms/contactUs.ts:21 handlers: `handlers` is written as a getter, so that a definition may name itself: `get handlers() { return [ … ] }`',
+      'components/forms/contactUs.form.ts:21 handlers: `handlers` is written as a getter, so that a definition may name itself: `get handlers() { return [ … ] }`',
     ])
   })
 
   test('is written back with its imports, as getters', () => {
     const root = site(FILES)
     const schemaDir = join(root, 'schema')
-    const file = join(schemaDir, 'forms', 'contactUs.ts')
+    const file = join(schemaDir, '..', 'components', 'forms', 'contactUs.form.ts')
     expect(setupText(file, undefined, { kind: 'form', form: formIn(root) }, { schemaDir })).toBe(
       FORM,
     )

@@ -370,7 +370,7 @@ export const contactUs = form({
 
   test('a component that leaves out a required field, at its file and line', async () => {
     const root = site({
-      'schema/forms/contactUs.ts': FORM_FILE,
+      'components/forms/contactUs.form.ts': FORM_FILE,
       'components/forms/contactUs.tsx':
         '// the layout\nexport default ({ fields }) => fields.phone\n',
     })
@@ -387,7 +387,7 @@ export const contactUs = form({
 
   test('default.tsx is held to every form without its own, and a component for no form is named', async () => {
     const root = site({
-      'schema/forms/contactUs.ts': FORM_FILE,
+      'components/forms/contactUs.form.ts': FORM_FILE,
       'components/forms/default.tsx': 'export default () => null\n',
       'components/forms/gone.tsx': 'export default ({ fields }) => fields.email\n',
     })
@@ -399,7 +399,7 @@ export const contactUs = form({
 
   test('a component that places what it must has no findings', async () => {
     const root = site({
-      'schema/forms/contactUs.ts': FORM_FILE,
+      'components/forms/contactUs.form.ts': FORM_FILE,
       'components/forms/contactUs.tsx':
         'export default ({ fields, submit }) => [fields.email, submit]\n',
     })
@@ -408,13 +408,14 @@ export const contactUs = form({
 
   test('the designer refuses to make required a field the component leaves out', async () => {
     const root = site({
-      'schema/forms/contactUs.ts': FORM_FILE,
+      'components/forms/contactUs.form.ts': FORM_FILE,
       'components/forms/contactUs.tsx': 'export default ({ fields }) => fields.email\n',
     })
     const schemaDir = join(root, 'schema')
     const componentsDir = join(root, 'components')
     const options = {
       schemaDir,
+      componentsDir,
       writable: true,
       componentPlaces: async (form: SchemaForm) =>
         (await formComponentPlacements({ componentsDir, forms: [form] })).get(form.alias),
@@ -450,7 +451,7 @@ describe('the scaffold', () => {
     roots.push(root)
     writeFiles(root, {
       'schema/schema.ts': SCHEMA_TS,
-      'schema/forms/support/contactUs.ts': `import { form } from '@crombolo/crombolo/schema'
+      'components/forms/support/contactUs.form.ts': `import { form } from '@crombolo/crombolo/schema'
 
 export const contactUs = form({
   name: 'Contact us',
@@ -463,7 +464,7 @@ export const contactUs = form({
 `,
       'components/forms/contactUs.tsx': formComponentScaffold(
         'contactUs',
-        '../../schema/forms/support/contactUs.ts',
+        '../../components/forms/support/contactUs.form.ts',
       ),
     })
     const forms = loadSchemaDirectory(join(root, 'schema')).set.forms ?? []

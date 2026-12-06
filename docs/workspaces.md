@@ -173,10 +173,9 @@ wrote it.
 - **A Shared delete of a type or data type an open workspace changed** is refused, 409,
   naming no workspace; an administrator may force it (`?force=true`), and the
   workspace's merge then finds the file changed on its side and removed on Shared's: a
-  conflict to answer. Removing its file from the command line (`schema/edits`) is
-  refused the same way (`in-workspace`), and forced the same way (`force`, an
-  administrator's); another workspace's merge removing it is refused until the work
-  changing it is merged or discarded.
+  conflict to answer. A type's file is code (story 527), so the command line's schema
+  edits (`schema/edits`) never reach it; another workspace's merge removing it is refused
+  until the work changing it is merged or discarded.
 - **A type that pages, media or members are made of is never deleted,** wherever they
   are: in Shared, in a workspace or in the recycle bin. The delete answers 409 `InUse`.
 - **Discarding or merging** removes the workspace's copies, its file list, and every
@@ -184,9 +183,11 @@ wrote it.
 
 ## Definitions in TypeScript (story 505)
 
-A workspace holds the site's definitions as the site keeps them: `schema/`, and each
-page type, block type and composition as its `.type.ts` under `components/`, beside its
-template.
+A workspace holds the site's definitions as the site keeps them: `schema/`, and under
+`components/` each page type, block type and composition as its `.type.ts` beside its
+template, each data, media and member type, each form as its `.form.ts` and each workflow
+(story 527). Those are code, so the workspace changes them only for someone with Code, and
+not at all where the code is locked.
 
 - **Its rows are built from both folders,** laid out as the site has them, so a
   definition finds what it imports. Shared's are read the same way for a merge's check.
@@ -312,7 +313,7 @@ template.
   workspace's, its delete waiting for the merge. Their folders, moves and history are
   Shared's.
 - **Forms and workflows** are set up through Crombolo's own routes, which read and write
-  `schema/` as files. With the header (the back office sends it on these calls too), a
+  `components/forms/` and `components/workflows/` as files. With the header (the back office sends it on these calls too), a
   request runs against a folder holding the workspace's copy (`inSchemaPlace`), and
   whatever the request changed there becomes the workspace's files. A workflow changed
   in a workspace is not in force until the merge.

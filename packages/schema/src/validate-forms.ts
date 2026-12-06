@@ -85,7 +85,7 @@ export function validateForms(
   const keys = new Map<string, string>()
 
   for (const form of forms) {
-    const file = `schema/forms/${form.alias}`
+    const file = `components/forms/${form.alias}`
 
     if (!ALIAS.test(form.alias))
       add(file, 'form.alias', `"${form.alias}" must start with a letter and be alphanumeric`)

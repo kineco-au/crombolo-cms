@@ -1,6 +1,6 @@
 /**
  * Media types (the Settings half of story 023): the same table, rules and files
- * as content types — `schema/media-types/*.type.ts`, made with `mediaType` — with
+ * as content types — `components/media-types/*.type.ts`, made with `mediaType` — with
  * no templates or cleanup, and references keyed `mediaType`.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -37,7 +37,7 @@ async function site(files: Record<string, string> = {}) {
   mkdirSync(join(root, 'components'), { recursive: true })
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'schema/data-types/note.type.ts': NOTE,
+    'components/data-types/note.type.ts': NOTE,
     ...files,
   })
   const h = await signedInServer({
@@ -128,7 +128,7 @@ describe('media types', () => {
       'caption',
     ])
 
-    const file = join(schemaDir, 'media-types', 'photo.type.ts')
+    const file = join(schemaDir, '..', 'components', 'media-types', 'photo.type.ts')
     const source = readFileSync(file, 'utf8')
     expect(source).toContain('export const photo = mediaType(')
     expect(source).not.toContain('templates')
@@ -259,14 +259,13 @@ describe('media types', () => {
 
   test('a media type defined in a file syncs at boot, and templates are not part of the vocabulary', async () => {
     const { h, schemaDir } = await site({
-      'schema/media-types/pdfDocument.type.ts': `import { mediaType, upload } from '@crombolo/crombolo/schema'
+      'components/media-types/System/pdfDocument.type.ts': `import { mediaType, upload } from '@crombolo/crombolo/schema'
 
 export const pdfDocument = mediaType({
   key: '0b1c8e3a-6666-4a5b-9c1d-000000000001',
   name: 'PDF document',
   icon: 'icon-document',
   allowAtRoot: true,
-  folder: 'System',
   properties: {
     umbracoFile: { key: '0b1c8e3a-6666-4a5b-9c1d-000000000002', type: upload, name: 'File' },
   },
@@ -285,7 +284,7 @@ export const pdfDocument = mediaType({
     expect(root.items[0]).toMatchObject({ name: 'System', isFolder: true })
 
     writeFiles(join(schemaDir, '..'), {
-      'schema/media-types/bad.type.ts':
+      'components/media-types/bad.type.ts':
         "import { mediaType } from '@crombolo/crombolo/schema'\n\nexport const bad = mediaType({ name: 'Bad', components: ['x'] })\n",
     })
     expect(loadSchemaDirectory(schemaDir).problems.map((p) => p.message)).toEqual([

@@ -110,19 +110,14 @@ export function siteFiles(set: SchemaSet, options: SiteFilesOptions = {}): SiteF
     written.push({
       kind,
       model,
-      file: definitionPath(
-        { schemaDir: SCHEMA, componentsDir: COMPONENTS },
-        kind,
-        model.alias,
-        folder,
-      ),
+      file: definitionPath({ componentsDir: COMPONENTS }, kind, model.alias, folder),
     })
   for (const type of set.contentTypes) {
     const kind = kindOf(type)
     place(kind, type, type.folder)
   }
-  for (const type of set.dataTypes) place('data', type)
-  for (const type of set.mediaTypes ?? []) place('media', type)
+  for (const type of set.dataTypes) place('data', type, type.folder)
+  for (const type of set.mediaTypes ?? []) place('media', type, type.folder)
   for (const type of set.memberTypes ?? []) place('member', type)
 
   const files = new Map(written.map((w) => [`${KEYED[w.kind]}:${w.model.alias}`, w.file]))
@@ -156,7 +151,7 @@ export function siteFiles(set: SchemaSet, options: SiteFilesOptions = {}): SiteF
     typeFile: (alias) => files.get(`document:${alias}`),
     fileText: (file) => out.find((f) => f.path === relative(ROOT, file).split(sep).join('/'))?.text,
   }
-  const dirs = { schemaDir: SCHEMA, siteDir: ROOT }
+  const dirs = { schemaDir: SCHEMA, siteDir: ROOT, componentsDir: COMPONENTS }
   const write = (file: string, value: SetupValue) =>
     add(file, setupText(file, undefined, value, setup, relative(ROOT, file)))
   write(setupPaths('site', dirs).ts, {
@@ -202,7 +197,7 @@ type SetDataType = SchemaSet['dataTypes'][number]
 
 /**
  * The media types a new site owns as files: Umbraco's Video, Audio, Article and
- * Vector Graphics, keyed as Umbraco keys them, each `schema/media-types/<alias>.type.ts`.
+ * Vector Graphics, keyed as Umbraco keys them, each `components/media-types/<alias>.type.ts`.
  */
 export function siteMediaTypeFiles(): Record<string, string> {
   const places: DefinitionPlaces = {

@@ -103,8 +103,8 @@ export const stars = dataType({
 
 const SITE = {
   'schema/schema.ts': SCHEMA_TS,
-  'schema/media-types/photo.type.ts': PHOTO,
-  'schema/data-types/stars.type.ts': STARS,
+  'components/media-types/photo.type.ts': PHOTO,
+  'components/data-types/stars.type.ts': STARS,
   'components/content-types/byline.type.ts': BYLINE,
   'components/content-types/blogPost.type.ts': BLOG_POST,
   'components/content-types/blogPost.tsx': TEMPLATE('Post'),
@@ -239,7 +239,11 @@ describe('a media, member or data type’s Source', () => {
     const stars = '9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f'
     expect(await read(`media/${photo}`)).toMatchObject({
       alias: 'photo',
-      source: { path: 'schema/media-types/photo.type.ts', language: 'typescript', content: PHOTO },
+      source: {
+        path: 'components/media-types/photo.type.ts',
+        language: 'typescript',
+        content: PHOTO,
+      },
       editable: { template: false, source: true },
     })
     expect((await read(`data/${stars}`)).source?.content).toBe(STARS)
@@ -252,7 +256,7 @@ describe('a media, member or data type’s Source', () => {
       })
     const renamed = STARS.replace("name: 'Stars'", "name: 'Star rating'")
     expect((await save(`data/${stars}`, `// Five at most.\n${renamed}`)).status).toBe(200)
-    expect(readFileSync(at('schema/data-types/stars.type.ts'), 'utf8')).toStartWith(
+    expect(readFileSync(at('components/data-types/stars.type.ts'), 'utf8')).toStartWith(
       '// Five at most.',
     )
     expect((await h.json<{ name: string }>(`${V1}/data-type/${stars}`)).name).toBe('Star rating')
@@ -262,7 +266,7 @@ describe('a media, member or data type’s Source', () => {
       PHOTO.replace("name: 'Photo',", "name: 'Photo',\n  icon: pick(),"),
     )
     expect(refused.status).toBe(400)
-    expect(readFileSync(at('schema/media-types/photo.type.ts'), 'utf8')).toBe(PHOTO)
+    expect(readFileSync(at('components/media-types/photo.type.ts'), 'utf8')).toBe(PHOTO)
   })
 })
 
@@ -499,7 +503,7 @@ describe('a type’s tabs, in the back office', () => {
     expect(editorPath('components/content-types/blogPost.type.ts')).toBe(
       '/content-types/blogPost.type.ts',
     )
-    expect(editorPath('schema/data-types/stars.type.ts')).toBeUndefined()
+    expect(editorPath('components/data-types/stars.type.ts')).toBe('/data-types/stars.type.ts')
   })
 
   test('marks a refusal at its whole line, and nothing without one', () => {

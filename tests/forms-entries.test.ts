@@ -63,13 +63,13 @@ export const contactUs = form({
 `
 
 /** A site with a forms directory, so the routes read real definitions. */
-async function site(forms: Record<string, string> = { 'contactUs.ts': CONTACT }) {
+async function site(forms: Record<string, string> = { 'contactUs.form.ts': CONTACT }) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'forms-'))
   dirs.push(root)
   mkdirSync(join(root, 'components'), { recursive: true })
   writeFiles(root, { 'schema/schema.ts': SCHEMA_TS })
   for (const [name, source] of Object.entries(forms))
-    writeFiles(root, { [`schema/forms/${name}`]: source })
+    writeFiles(root, { [`components/forms/${name}`]: source })
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -237,7 +237,7 @@ describe('the entry repository (sqlite and postgres)', () => {
     const entries = new FormEntryRepository(h.server.db)
     const created = await entries.create(entry())
     // The definition is a file; removing it must not take the submissions.
-    rmSync(join(root, 'schema', 'forms', 'contactUs.ts'))
+    rmSync(join(root, 'components', 'forms', 'contactUs.form.ts'))
     const read = await entries.byId(created.id)
     expect(read?.formKey).toBe(FORM_KEY)
     expect(read?.formAlias).toBe('contactUs')
@@ -383,7 +383,7 @@ describe('the forms endpoints', () => {
     const { h, root } = await site()
     const entries = new FormEntryRepository(h.server.db)
     const created = await entries.create(entry())
-    rmSync(join(root, 'schema', 'forms', 'contactUs.ts'))
+    rmSync(join(root, 'components', 'forms', 'contactUs.form.ts'))
 
     const read = await h.json<{
       formAlias: string
@@ -402,13 +402,13 @@ describe('the forms endpoints', () => {
     let message = ''
     try {
       await site({
-        'broken.ts':
+        'broken.form.ts':
           "import { form } from '@crombolo/crombolo/schema'\n\nexport const broken = form({ pages: [] })\n",
       })
     } catch (error) {
       message = error instanceof Error ? error.message : String(error)
     }
     expect(message).toContain('schema/ has problems')
-    expect(message).toContain('schema/forms/broken.ts')
+    expect(message).toContain('components/forms/broken.form.ts')
   })
 })

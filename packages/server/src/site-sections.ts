@@ -18,9 +18,11 @@ import {
 } from '@crombolo/data'
 import { templatesIn } from '@crombolo/render'
 import {
+  DATA_TYPES_DIR,
   DEFINITION_EXTENSION,
   exportSchemaSet,
   loadSchemaDirectory,
+  MEDIA_TYPES_DIR,
   type SchemaSet,
   type SetupValue,
   setupText,
@@ -63,7 +65,7 @@ const picks = (selected: readonly string[]) => {
     (type.key !== undefined && wanted.has(type.key.toLowerCase()))
 }
 
-/** The selected slice of the site's schema, as the files `schema/` would hold. */
+/** The selected slice of the site's definitions, as the files `schema/` and `components/` would hold. */
 function schemaEntries(
   set: SchemaSet,
   from: SectionPicks,
@@ -122,18 +124,21 @@ function schemaEntries(
     writtenAt('')
     return [...(written as Map<string, string>).keys()].find((p) => p.endsWith(suffix))
   }
+  /** A type's written path in its kind's folder of `components/`, at whatever depth (story 527). */
+  const generatedIn = (dir: string, alias: string) => () => {
+    writtenAt('')
+    return [...(written as Map<string, string>).keys()].find(
+      (p) =>
+        p.startsWith(`${BUNDLE_SECTIONS.components}/${dir}/`) &&
+        p.endsWith(`/${alias}${DEFINITION_EXTENSION}`),
+    )
+  }
   for (const type of contentTypes)
     ownOr(type.alias, generatedPath(`/${type.alias}${DEFINITION_EXTENSION}`))
   for (const type of mediaTypes)
-    ownOr(
-      `media-type:${type.alias}`,
-      () => `${BUNDLE_SECTIONS.schema}/media-types/${type.alias}${DEFINITION_EXTENSION}`,
-    )
+    ownOr(`media-type:${type.alias}`, generatedIn(MEDIA_TYPES_DIR, type.alias))
   for (const type of dataTypes)
-    ownOr(
-      `data-type:${type.alias}`,
-      () => `${BUNDLE_SECTIONS.schema}/data-types/${type.alias}${DEFINITION_EXTENSION}`,
-    )
+    ownOr(`data-type:${type.alias}`, generatedIn(DATA_TYPES_DIR, type.alias))
   if (languages.length > 0)
     ownOr(
       'site:languages',

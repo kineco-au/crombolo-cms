@@ -1,5 +1,5 @@
 /**
- * The approval workflows as last synced from `schema/workflows/` (story 028),
+ * The approval workflows as last synced from `components/workflows/` (story 028),
  * each with its version, so a running node reads them without the files and a
  * sync can tell which changed. docs/workflows.md.
  */

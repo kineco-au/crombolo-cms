@@ -530,7 +530,7 @@ describe('its one contact form', () => {
     try {
       for (const part of ['schema', 'components', 'css', 'content', 'package.json', 'site.json'])
         cpSync(join(SITE, part), join(copy, part), { recursive: true })
-      const file = join(copy, 'schema', 'forms', 'contact.ts')
+      const file = join(copy, 'components', 'forms', 'contact.form.ts')
       writeFileSync(file, readFileSync(file, 'utf8').replace('{#contact.send}', '{#contact.sned}'))
       const built = await buildBundleFromDirectory(copy, { media: false })
       expect(built.problems.join('\n')).toContain('{#contact.sned}')
@@ -586,7 +586,7 @@ describe('the Crombolo demo, as a template', () => {
       // Generated: the command line's words, which name the file formats it reads.
       .filter((file) => !file.includes(join('home', 'documentation')))
       .filter((file) => banned.test(readFileSync(file, 'utf8')))
-      .filter((file) => !file.includes(join('schema', 'data-types')))
+      .filter((file) => !file.includes(join('components', 'data-types')))
     expect(found).toEqual([])
   })
 })

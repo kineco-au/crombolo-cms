@@ -175,7 +175,7 @@ async function site(definition = STEPPED()) {
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
     'components/content-types/contentPage.type.ts': TYPE,
-    'schema/forms/application.ts': definition,
+    'components/forms/application.form.ts': definition,
     'components/content-types/contentPage.tsx': VIEW,
   })
   const mediaDir = join(root, 'media')
@@ -220,7 +220,7 @@ describe('the file', () => {
       dirs.push(root)
       writeFiles(root, {
         'schema/schema.ts': SCHEMA_TS,
-        'schema/forms/application.ts': STEPPED(step),
+        'components/forms/application.form.ts': STEPPED(step),
       })
       const loaded = loadSchemaDirectory(join(root, 'schema'))
       expect(loaded.problems).toEqual([])

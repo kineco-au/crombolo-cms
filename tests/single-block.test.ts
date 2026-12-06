@@ -115,7 +115,7 @@ export const hero = blockType({
 })
 `,
       'components/content-types/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
-import { heroBlock } from '../../schema/data-types/heroBlock.type.ts'
+import { heroBlock } from '../../components/data-types/heroBlock.type.ts'
 
 export const contentPage = pageType({
   name: 'Page',
@@ -123,7 +123,7 @@ export const contentPage = pageType({
   properties: { hero: { type: heroBlock, name: 'Hero' } },
 })
 `,
-      'schema/data-types/heroBlock.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+      'components/data-types/heroBlock.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
 import { hero } from '../../components/content-types/hero.type.ts'
 
 export const heroBlock = dataType({
@@ -207,8 +207,8 @@ export const hero = blockType({
 })
 `,
       'components/content-types/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
-import { heroBlock } from '../../schema/data-types/heroBlock.type.ts'
-import { heroGrid } from '../../schema/data-types/heroGrid.type.ts'
+import { heroBlock } from '../../components/data-types/heroBlock.type.ts'
+import { heroGrid } from '../../components/data-types/heroGrid.type.ts'
 
 export const contentPage = pageType({
   name: 'Page',
@@ -219,7 +219,7 @@ export const contentPage = pageType({
   },
 })
 `,
-      'schema/data-types/heroGrid.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+      'components/data-types/heroGrid.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
 import { hero } from '../../components/content-types/hero.type.ts'
 
 export const heroGrid = dataType({
@@ -228,7 +228,7 @@ export const heroGrid = dataType({
   blocks: [{ element: hero }],
 })
 `,
-      'schema/data-types/heroBlock.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+      'components/data-types/heroBlock.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
 import { hero } from '../../components/content-types/hero.type.ts'
 
 export const heroBlock = dataType({

@@ -24,20 +24,20 @@ The back office is at <http://localhost:8080/crombolo>, and the start prints how
 
 ```text
 ├── components/         the types of page and block, and their views
-│   └── content-types/  each type of page and block, beside its view
+│   ├── content-types/  each type of page and block, beside its view
+│   ├── data-types/     the editors fields use
+│   ├── forms/          forms and their fields, beside their views
+│   ├── media-types/    types of media
+│   ├── member-types/   types of member
+│   └── workflows/      approvals
 ├── content/            the starting content, as files
 │   ├── library/        shared content
 │   ├── media/          pictures, each with a file describing it
 │   └── pages/          pages, in folders as the site's tree is
 ├── css/                stylesheets
 ├── public/             files served as they are
-├── schema/             what the site can hold
-│   ├── data-types/     the editors fields use
-│   ├── forms/          forms and their fields
-│   ├── media-types/    types of media
-│   ├── member-types/   types of member
+├── schema/             the site's own settings
 │   ├── webhooks/       calls made when something is published
-│   ├── workflows/      approvals
 │   └── schema.ts       the version of these definitions
 ├── scripts/            scripts for the browser
 ├── web/                the front end

@@ -722,7 +722,7 @@ export function createHandlerRunner(
     if (!form) {
       // The definition is a file, and it is gone. There is nothing to run and
       // nothing to retry, so the row records why rather than sitting pending.
-      await runs.fail(run.id, `The form '${run.formAlias}' is no longer in schema/forms/.`)
+      await runs.fail(run.id, `The form '${run.formAlias}' is no longer in components/forms/.`)
       return 'failed'
     }
     const handler = form.handlers.find(

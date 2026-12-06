@@ -29,7 +29,7 @@ export const contactPage = pageType({
       properties: {
         // `formPicker` is seeded with the other built-in data types, so a property can
         // use it with no file of its own. The value is a form's UUID from
-        // `schema/forms/`, and the value converter hands the view the definition rather
+        // `components/forms/`, and the value converter hands the view the definition rather
         // than the key — see `components/contactPage.tsx`.
         enquiryForm: {
           type: formPicker,

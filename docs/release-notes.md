@@ -16,6 +16,15 @@ point at `docs/stories/`.
   block templates by the type's name, from its own `components/content-types/`.
 - **`crombolo components check` reports `strayTemplates`** (a file under `content-types/`
   named for no page or block type) in place of `orphanBlocks` (520).
+- **Data, media and member types, forms and workflows are code (527).** They are kept in
+  `components/data-types/`, `media-types/`, `member-types/`, `forms/` and `workflows/`, and
+  `schema/` keeps `schema.ts`, `languages.ts`, `user-groups/` and `webhooks/`. A form's file
+  is `<alias>.form.ts`, beside its component. A definition's folder is the folder its file is
+  in, and a `folder` line is refused. Changing one needs the Code section as well as its own
+  permission, the Management API included, and nothing changes one where the code is locked;
+  without Code the designers open read-only and say why. The schema export, upload, schema
+  store, remote schema edits and the backoffice's source control carry `schema/` only, so
+  these arrive with a deploy or a bundle.
 
 ### Upgrading
 
@@ -26,6 +35,13 @@ point at `docs/stories/`.
   of another kind (`'../compositions/seo.type.ts'` becomes `'./seo.type.ts'`). A
   command that does this, and a refusal at start for a site not moved, are story 521,
   which ships in the same release.
+- **Move the other definitions into `components/` (527).** Move `schema/data-types/`,
+  `media-types/`, `member-types/`, `forms/` and `workflows/` to the same folders under
+  `components/`, rename each form `<alias>.form.ts`, drop any `folder:` line from a data,
+  media or member type and put its file in that folder instead, and fix the relative
+  imports (a workflow's groups become `'../../schema/user-groups/…'`). A site whose forms
+  or workflows were edited in production through a schema store takes them into its code
+  first. Story 521's command does this too.
 
 ### New
 

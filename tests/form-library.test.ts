@@ -114,8 +114,8 @@ async function site() {
     'schema/schema.ts': SCHEMA_TS,
     'components/content-types/contentPage.type.ts': PAGE_TYPE,
     'components/content-types/contentPage.tsx': VIEW,
-    'schema/forms/contactUs.ts': CONTACT,
-    'schema/forms/feedback.ts': FEEDBACK,
+    'components/forms/contactUs.form.ts': CONTACT,
+    'components/forms/feedback.form.ts': FEEDBACK,
   })
   const h = await signedInServer({
     config: {
@@ -305,8 +305,8 @@ describe('the types made from forms', () => {
   test('a removed form’s type goes when unused, and stays while a Library form uses it', async () => {
     const { h, root, types, libraryType, libraryForm } = await site()
     await libraryForm('Contact – Sales', { heading: 'Sales' })
-    rmSync(join(root, 'schema', 'forms', 'contactUs.ts'))
-    rmSync(join(root, 'schema', 'forms', 'feedback.ts'))
+    rmSync(join(root, 'components', 'forms', 'contactUs.form.ts'))
+    rmSync(join(root, 'components', 'forms', 'feedback.form.ts'))
     const report = await ensureFormLibraryTypes(h.server.db, [])
     expect(report.retired).toEqual(['feedbackElement'])
     expect((await types.byKey(libraryType))?.alias).toBe('contactUsElement')

@@ -112,12 +112,12 @@ describe('where a problem is', () => {
     const dir = site('broken', {
       'components/content-types/contentPage.type.ts': PAGE_TS.replace(
         "import { pageType, richtext, textstring } from '@crombolo/crombolo/schema'",
-        "import { pageType, richtext, textstring } from '@crombolo/crombolo/schema'\nimport { shortText } from '../../schema/data-types/shortText.type.ts'",
+        "import { pageType, richtext, textstring } from '@crombolo/crombolo/schema'\nimport { shortText } from '../../components/data-types/shortText.type.ts'",
       ).replace(
         "body: { type: richtext, name: 'Body' },",
         "body: { type: richtext, name: 'Body' },\n        subtitle: { type: shortText, name: 'Subtitle' },",
       ),
-      'schema/data-types/shortText.type.ts': SHORT_TEXT.replace(
+      'components/data-types/shortText.type.ts': SHORT_TEXT.replace(
         'multiple: false },',
         'multiple: [ },',
       ),
@@ -126,23 +126,23 @@ describe('where a problem is', () => {
     expect(raw.some((p) => p.message.includes('"shortText"'))).toBe(true)
     const located = locateProblems(raw, dir)
     expect(located).toHaveLength(1)
-    expect(located[0]).toMatchObject({ file: 'schema/data-types/shortText.type.ts', line: 7 })
+    expect(located[0]).toMatchObject({ file: 'components/data-types/shortText.type.ts', line: 7 })
     expect(located[0]?.definition).toBeUndefined()
     expect(describeLocated(located[0] as never)).toStartWith(
-      'schema/data-types/shortText.type.ts, line 7: not a definition: ',
+      'components/data-types/shortText.type.ts, line 7: not a definition: ',
     )
   })
 
   test('a check that names a file by its alias still finds the definition', () => {
     const dir = site('by-alias', {
-      'schema/workflows/sign-off.ts': `import { workflow } from '@crombolo/crombolo/schema'\n\nexport const signOff = workflow({ name: 'Sign off' })\n`,
+      'components/workflows/sign-off.ts': `import { workflow } from '@crombolo/crombolo/schema'\n\nexport const signOff = workflow({ name: 'Sign off' })\n`,
     })
     const [out] = problemsOf(
-      [{ file: 'schema/workflows/signOff', path: '', message: 'is covered already' }],
+      [{ file: 'components/workflows/signOff', path: '', message: 'is covered already' }],
       dir,
     )
     expect(out?.definition).toEqual({ kind: 'workflow', alias: 'signOff', name: 'Sign off' })
-    expect(out?.file).toBe('schema/workflows/sign-off.ts')
+    expect(out?.file).toBe('components/workflows/sign-off.ts')
     expect(out?.text).toBe(
       'The workflow "Sign off": is covered already (`crombolo workflows update signOff`)',
     )
@@ -150,11 +150,11 @@ describe('where a problem is', () => {
 
   test('a definition checked before its file is written is named all the same', () => {
     const [out] = problemsOf(
-      [{ file: 'schema/forms/contact', path: 'form.name', message: 'is required' }],
+      [{ file: 'components/forms/contact', path: 'form.name', message: 'is required' }],
       join(root, 'nowhere'),
     )
     expect(out?.text).toBe('The form "contact": is required (`crombolo forms update contact`)')
-    expect(out?.file).toBe('schema/forms/contact')
+    expect(out?.file).toBe('components/forms/contact')
   })
 })
 

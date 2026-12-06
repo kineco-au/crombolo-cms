@@ -67,15 +67,15 @@ describe('a site written through the public package (story 508)', () => {
       'components/content-types/news/article.tsx',
       'components/content-types/news/article.type.ts',
       'components/content-types/pageMeta.type.ts',
+      'components/data-types/articlePicker.type.ts',
+      'components/data-types/heroBlocks.type.ts',
+      'components/forms/contact.form.ts',
+      'components/member-types/customer.type.ts',
+      'components/workflows/articleApproval.ts',
       'domains.ts',
-      'schema/data-types/articlePicker.type.ts',
-      'schema/data-types/heroBlocks.type.ts',
-      'schema/forms/contact.ts',
       'schema/languages.ts',
-      'schema/member-types/customer.type.ts',
       'schema/schema.ts',
       'schema/user-groups/editors.ts',
-      'schema/workflows/articleApproval.ts',
     ])
     const text = (path: string) => convertedFiles().find((f) => f.path === path)?.text ?? ''
     expect(text('components/content-types/news/article.type.ts')).toContain(

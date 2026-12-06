@@ -9,6 +9,8 @@ import type { FormCondition, FormSettingValue, SchemaForm } from '@crombolo/core
 import { connect, type Db, FormEntryRepository } from '@crombolo/data'
 import {
   DefinitionWriteError,
+  FORM_EXTENSION,
+  FORMS_DIR,
   type FormEditResult,
   type FormFieldChanges,
   formConditionFrom,
@@ -49,7 +51,8 @@ export async function findForm(alias: string): Promise<FoundForm> {
     config,
     form,
     file:
-      loaded.files.get(`form:${form.alias}`) ?? join(config.schemaDir, 'forms', `${form.alias}.ts`),
+      loaded.files.get(`form:${form.alias}`) ??
+      join(config.componentsDir, FORMS_DIR, `${form.alias}${FORM_EXTENSION}`),
   }
 }
 

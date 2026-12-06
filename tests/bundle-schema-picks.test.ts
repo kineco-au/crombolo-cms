@@ -193,13 +193,18 @@ describe('a created bundle with picks', () => {
     const response = await h.call(`${PLUGIN}/created/${id}/download`)
     expect(response.status).toBe(200)
     const entries = untar(new Uint8Array(await response.arrayBuffer()))
-    const paths = [...entries.keys()].filter((path) => path.startsWith('schema/'))
+    const paths = [...entries.keys()].filter(
+      (path) =>
+        path.startsWith('schema/') ||
+        path.startsWith('components/forms/') ||
+        path.startsWith('components/workflows/'),
+    )
     expect(paths.sort()).toEqual([
-      'schema/forms/writeToTheDesk.ts',
+      'components/forms/writeToTheDesk.form.ts',
+      'components/workflows/articleApproval.ts',
       'schema/schema.ts',
       'schema/user-groups/subEditors.ts',
       'schema/user-groups/writers.ts',
-      'schema/workflows/articleApproval.ts',
     ])
     // The type travels as its own file, as data rather than code (stories 507, 509).
     expect([...entries.keys()]).toContain('components/content-types/article.type.ts')
@@ -207,7 +212,7 @@ describe('a created bundle with picks', () => {
     const manifest = JSON.parse(new TextDecoder().decode(entries.get('bundle.json'))) as {
       carries: Record<string, string[]>
     }
-    expect(manifest.carries.schema).toContain('schema/workflows/articleApproval.ts')
+    expect(manifest.carries.components).toContain('components/workflows/articleApproval.ts')
   })
 
   test('a bundle that is gone has no picks to read or keep', async () => {
@@ -233,7 +238,11 @@ describe('a created bundle with picks', () => {
     try {
       mkdirSync(join(other, 'schema'))
       cpSync(join(SITE, 'schema', 'schema.ts'), join(other, 'schema', 'schema.ts'))
-      cpSync(join(SITE, 'components'), join(other, 'components'), { recursive: true })
+      // The forms and workflows are the bundle's to bring.
+      cpSync(join(SITE, 'components'), join(other, 'components'), {
+        recursive: true,
+        filter: (path) => !/[/\\]components[/\\](forms|workflows)([/\\]|$)/.test(path),
+      })
       const b = await signedInServer({
         config: {
           siteDir: other,
@@ -291,14 +300,13 @@ describe('a created bundle with picks', () => {
     }
   }, 60_000)
 
-  test('a site-directory bundle carries every form, workflow and group file', async () => {
+  test('a site-directory bundle carries every group file; forms and workflows come with the components (527)', async () => {
     const files = await siteSections(
       { db: h.server.db, componentFiles: undefined as never, schemaDir: join(root, 'schema') },
       'all',
     )
     const paths = files.map((file) => file.path)
-    expect(paths).toContain('schema/forms/writeToTheDesk.ts')
-    expect(paths).toContain('schema/workflows/articleApproval.ts')
     expect(paths).toContain('schema/user-groups/writers.ts')
+    expect(paths.filter((path) => !path.startsWith('schema/'))).toEqual([])
   })
 })

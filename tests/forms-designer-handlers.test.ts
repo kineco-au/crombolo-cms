@@ -143,13 +143,16 @@ describe('the handler operations', () => {
     try {
       const schemaDir = join(root, 'schema')
       const written = setupText(
-        join(schemaDir, 'forms', 'contactUs.ts'),
+        join(schemaDir, '..', 'components', 'forms', 'contactUs.form.ts'),
         undefined,
         { kind: 'form', form: form as never },
         { schemaDir },
       )
       expect(written).toContain("template: 'emails/receipt'")
-      writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, 'schema/forms/contactUs.ts': written })
+      writeFiles(root, {
+        'schema/schema.ts': SCHEMA_TS,
+        'components/forms/contactUs.form.ts': written,
+      })
       const loaded = loadSchemaDirectory(schemaDir)
       expect(loaded.problems).toEqual([])
       expect(loaded.set.forms?.[0]?.handlers[0]?.settings).toEqual({

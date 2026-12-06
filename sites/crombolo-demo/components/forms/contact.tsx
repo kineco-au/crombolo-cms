@@ -1,5 +1,5 @@
 import type { Child, FormFieldPart, FormLayoutProps } from '@crombolo/crombolo'
-import type { contact } from '../../schema/forms/contact.ts'
+import type { contact } from './contact.form.ts'
 
 /** The contact form's markup: drawn here, so styled here, element by element. */
 export default function Contact({ fields, submit }: FormLayoutProps<typeof contact>) {

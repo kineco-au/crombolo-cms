@@ -636,6 +636,7 @@ export async function importSchema(
   )
   if (report.action === 'applied') {
     boot.nodeState.version = loadSchemaDirectory(config.schemaDir, {
+      componentsDir: config.componentsDir,
       formTypes: formTypesFor(config),
     }).set.version
     boot.nodeState.revision = config.schemaRevision

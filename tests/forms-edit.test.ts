@@ -211,7 +211,8 @@ describe('the commands, on a site with a page using a form', () => {
       out: proc.stdout.toString() + proc.stderr.toString(),
     }
   }
-  const file = (alias: string) => readFileSync(join(site, 'schema', 'forms', `${alias}.ts`), 'utf8')
+  const file = (alias: string) =>
+    readFileSync(join(site, 'components', 'forms', `${alias}.form.ts`), 'utf8')
   const form = (alias: string) =>
     loadSchemaDirectory(join(site, 'schema')).set.forms?.find(
       (f) => f.alias === alias,
@@ -229,8 +230,8 @@ describe('the commands, on a site with a page using a form', () => {
       'schema/schema.ts': SCHEMA_TS,
       'components/content-types/contentPage.type.ts': CONTENT_PAGE,
       'components/content-types/contentPage.tsx': 'export default () => <main />\n',
-      'schema/forms/contact.ts': formFile('contact', 'Contact'),
-      'schema/forms/survey.ts': formFile('survey', 'Survey'),
+      'components/forms/contact.form.ts': formFile('contact', 'Contact'),
+      'components/forms/survey.form.ts': formFile('survey', 'Survey'),
       'content/pages/home.ts': `import { page } from '@crombolo/crombolo/content'
 import { contentPage } from '../../components/content-types/contentPage.type.ts'
 

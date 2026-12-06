@@ -179,14 +179,16 @@ describe('reading', () => {
   })
 
   test('reports a file that does not parse with its name', () => {
-    const { problems } = load({ 'schema/data-types/bad.type.ts': 'export const bad = dataType({' })
-    expect(problems[0]?.file).toBe('schema/data-types/bad.type.ts')
+    const { problems } = load({
+      'components/data-types/bad.type.ts': 'export const bad = dataType({',
+    })
+    expect(problems[0]?.file).toBe('components/data-types/bad.type.ts')
   })
 
   test('reads data types, languages and the schema version', () => {
     const { set, problems } = load({
       'schema/schema.ts': schemaTs('2.1'),
-      'schema/data-types/shortText.type.ts': `import { dataType } from '@crombolo/crombolo/schema'\n\nexport const shortText = dataType({\n  name: 'Short',\n  editor: 'Umbraco.TextBox',\n  config: { maxChars: 80 },\n})\n`,
+      'components/data-types/shortText.type.ts': `import { dataType } from '@crombolo/crombolo/schema'\n\nexport const shortText = dataType({\n  name: 'Short',\n  editor: 'Umbraco.TextBox',\n  config: { maxChars: 80 },\n})\n`,
       'schema/languages.ts': `import { language } from '@crombolo/crombolo/schema'\n\nexport const enUS = language({ iso: 'en-US', name: 'English', default: true })\n\nexport const daDK = language({ iso: 'da-DK', name: 'Danish', fallback: enUS })\n`,
     })
     expect(problems).toEqual([])
@@ -225,7 +227,7 @@ describe('reading', () => {
     ])
     expect(
       said({
-        'schema/media-types/m.type.ts': `import { mediaType } from '@crombolo/crombolo/schema'\n\nexport const m = mediaType({ name: 'M', seo: { title: 'x' } })\n`,
+        'components/media-types/m.type.ts': `import { mediaType } from '@crombolo/crombolo/schema'\n\nexport const m = mediaType({ name: 'M', seo: { title: 'x' } })\n`,
       }).length,
     ).toBeGreaterThan(0)
   })
@@ -384,7 +386,7 @@ describe('loading a directory', () => {
         'schema/schema.ts': schemaTs('1.2'),
         'components/content-types/homePage.type.ts': HOME_PAGE,
         'components/content-types/textPage.type.ts': TEXT_PAGE,
-        'schema/data-types/shortText.type.ts': `import { dataType } from '@crombolo/crombolo/schema'\n\nexport const shortText = dataType({ name: 'Short', editor: 'Umbraco.TextBox' })\n`,
+        'components/data-types/shortText.type.ts': `import { dataType } from '@crombolo/crombolo/schema'\n\nexport const shortText = dataType({ name: 'Short', editor: 'Umbraco.TextBox' })\n`,
         'schema/languages.ts': `import { language } from '@crombolo/crombolo/schema'\n\nexport const enUS = language({ iso: 'en-US', name: 'English', default: true })\n`,
       }),
       'schema',
@@ -407,11 +409,11 @@ describe('loading a directory', () => {
   test('problems carry a site-relative file path', () => {
     const dir = scaffold()
     writeFileSync(
-      join(dir, 'data-types', 'bad.type.ts'),
+      join(dir, '..', 'components', 'data-types', 'bad.type.ts'),
       "import { dataType } from '@crombolo/crombolo/schema'\n\nexport const bad = dataType({ name: 'Bad', editor: 'Umbraco.TextBox', colour: 'red' })\n",
     )
     const loaded = loadSchemaDirectory(dir)
-    expect(loaded.problems[0]?.file).toBe('schema/data-types/bad.type.ts')
+    expect(loaded.problems[0]?.file).toBe('components/data-types/bad.type.ts')
   })
 
   test('the hash ignores order, whitespace and comments, and notices meaning', () => {

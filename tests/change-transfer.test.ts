@@ -49,7 +49,7 @@ afterEach(async () => {
 /** The page type; with `children: false` it allows nothing under it. */
 const pageTypeTs = (children = true) =>
   `import { pageType, textstring } from '@crombolo/crombolo/schema'
-import { tags } from '../../schema/data-types/tags.type.ts'
+import { tags } from '../../components/data-types/tags.type.ts'
 
 export const contentPage = pageType({
   name: 'Page',
@@ -120,7 +120,7 @@ async function site(
     'components/content-types/contentPage.type.ts': options.pageType ?? PAGE_TS,
     'components/content-types/contentPage.tsx': 'export default () => <main />\n',
     'components/content-types/tag.type.ts': TAG_TS,
-    'schema/data-types/tags.type.ts': TAGS_TS,
+    'components/data-types/tags.type.ts': TAGS_TS,
     ...options.files,
   })
   if (options.styles !== undefined) {

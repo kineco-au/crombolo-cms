@@ -18,7 +18,7 @@ import {
   textstring,
   trueFalse,
 } from '@crombolo/crombolo/schema'
-import { pageBlocks } from '../../schema/data-types/pageBlocks.type.ts'
+import { pageBlocks } from '../data-types/pageBlocks.type.ts'
 import { pageMeta } from './pageMeta.type.ts'
 import { blogPost } from './blog/posts/blogPost.type.ts'
 
@@ -88,8 +88,8 @@ export const heroBlock = blockType({
   properties: { heading: { type: textstring, name: \`Heading\` } },
 });
 `,
-  'schema/data-types/pageBlocks.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
-import { heroBlock } from '../../components/content-types/heroBlock.type.ts'
+  'components/data-types/pageBlocks.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+import { heroBlock } from '../content-types/heroBlock.type.ts'
 
 export const pageBlocks = dataType({
   name: 'Page Blocks',
@@ -116,7 +116,7 @@ export const pageBlocks = dataType({
   ],
 })
 `,
-  'schema/media-types/diagram.type.ts': `import { Image, mediaType, textstring } from '@crombolo/crombolo/schema'
+  'components/media-types/diagram.type.ts': `import { Image, mediaType, textstring } from '@crombolo/crombolo/schema'
 
 export const diagram = mediaType({
   name: 'Diagram',
@@ -128,7 +128,7 @@ export const diagram = mediaType({
   properties: { caption: { type: textstring, name: 'Caption' } },
 })
 `,
-  'schema/member-types/subscriber.type.ts': `import { memberType, textstring } from '@crombolo/crombolo/schema'
+  'components/member-types/subscriber.type.ts': `import { memberType, textstring } from '@crombolo/crombolo/schema'
 
 export const subscriber = memberType({
   name: 'Subscriber',

@@ -5,7 +5,7 @@ import {
   textarea,
   textstring,
 } from '@crombolo/crombolo/schema'
-import { highlightBlocks } from '../../schema/data-types/highlightBlocks.type.ts'
+import { highlightBlocks } from '../data-types/highlightBlocks.type.ts'
 
 export const contentPage = pageType({
   name: 'Content Page',

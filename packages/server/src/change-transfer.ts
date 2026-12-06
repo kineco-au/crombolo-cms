@@ -61,6 +61,7 @@ import {
   WORKSPACE_DICTIONARY,
   writeDictionaryLines,
 } from './adapters/workspace-dictionary.ts'
+import { isDefinitionKey } from './definition-tree.ts'
 import {
   checkVersions,
   extensionsNamed,
@@ -73,9 +74,8 @@ import { groupLackingAt, groupsNotLookedUp } from './members-remote.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
 import { readUdt, type UdtItem } from './udt.ts'
 
-/** A type's file, by its alias; page, block and composition types' are under components/ (story 509). */
-const TYPE_FILE =
-  /^(?:components\/content-types\/(?:.+\/)?|schema\/(?:media|member)-types\/)([^/]+)\.type\.ts$/
+/** A content, media or member type's file, by its alias, at any depth in its folder (stories 509, 527). */
+const TYPE_FILE = /^components\/(?:content|media|member)-types\/(?:.+\/)?([^/]+)\.type\.ts$/
 
 type PageKind = ChangeBundlePage['kind']
 const PAGE_KINDS: readonly PageKind[] = ['document', 'media', 'element', 'blueprint']
@@ -972,7 +972,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           taken ? await sharedText(file.path) : earlier ? earlier.base : file.before,
           file.after,
         )
-        if (file.path.startsWith('schema/') || TYPE_FILE.test(file.path)) typesChanged = true
+        if (isDefinitionKey(file.path)) typesChanged = true
       }
       // Story 434: the types a change makes are there before its pages, which may be of them.
       if (typesChanged) await options.schema()?.build({ id: workspace.id, key: workspace.key })

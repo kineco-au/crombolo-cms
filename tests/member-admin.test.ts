@@ -57,7 +57,7 @@ const EDITOR = as(['admin'])
 
 async function site(): Promise<{ site: TreeSite; ports: MemberPorts }> {
   const root = writeTreeSite()
-  writeFiles(root, { 'schema/member-types/customer.type.ts': CUSTOMER })
+  writeFiles(root, { 'components/member-types/customer.type.ts': CUSTOMER })
   const made = await treeSite({ root })
   open.push({
     ...made,

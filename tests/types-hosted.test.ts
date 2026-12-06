@@ -1,43 +1,39 @@
 /**
- * Story 374: a hosted site's schema and a checkout's `schema/` changed together
- * from the command line. `types check --against` lists where they differ,
- * `types export --from` brings the site's into the files, and the type
- * commands' `--to` change the files and then the site, refusing before anything
- * is written where the site has moved on, unless --force; --all makes the site
- * match the files.
+ * Story 374: a hosted site's schema and a checkout's `schema/` compared from
+ * the command line. `types check --against` lists where they differ. Types are
+ * code (stories 520 and 527), so the type commands' `--to` is refused: a type
+ * reaches a hosted site only with a deploy.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ContentTypeRepository } from '@crombolo/data'
 import { fileKeychain, saveSignIn } from '@crombolo/server/remote-credentials'
-import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
+import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { laterVersion, schemaDiff } from '../packages/cli/src/support/hosted-schema.ts'
 import { ROOT } from '../scripts/packages.ts'
-import { ADMIN, BACKOFFICE, bootServer, type Harness, signIn, V1 } from './support/harness.ts'
+import { ADMIN, BACKOFFICE, bootServer, type Harness, signIn } from './support/harness.ts'
 import { SCHEMA_TS, schemaTs, writeFiles } from './support/schema-files.ts'
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const SECRET = 'a-test-secret-key-that-is-long-enough-to-use'
-/** A type kept under schema/, so it reaches a hosted site without a deploy (a page type is code). */
-const ARTICLE = 'schema/media-types/article.type.ts'
+const ARTICLE = 'components/media-types/article.type.ts'
 
 describe('comparing two schemas', () => {
   test('lists each file only here, only there or different; the version is not a difference', () => {
     const here = new Map([
       ['schema.ts', schemaTs('1.2.0')],
-      ['data-types/a.type.ts', 'a'],
-      ['data-types/b.type.ts', 'b'],
+      ['webhooks/a.ts', 'a'],
+      ['webhooks/b.ts', 'b'],
     ])
     const there = new Map([
       ['schema.ts', schemaTs('1.5.0')],
-      ['data-types/b.type.ts', 'b2'],
-      ['data-types/c.type.ts', 'c'],
+      ['webhooks/b.ts', 'b2'],
+      ['webhooks/c.ts', 'c'],
     ])
     expect(schemaDiff(here, there)).toEqual([
-      { path: 'data-types/a.type.ts', change: 'only-here' },
-      { path: 'data-types/b.type.ts', change: 'differs' },
-      { path: 'data-types/c.type.ts', change: 'only-there' },
+      { path: 'webhooks/a.ts', change: 'only-here' },
+      { path: 'webhooks/b.ts', change: 'differs' },
+      { path: 'webhooks/c.ts', change: 'only-there' },
     ])
   })
 
@@ -56,10 +52,6 @@ describe('a hosted site and the files, together (story 374)', () => {
   let listening: ReturnType<typeof Bun.serve>
   let admin: Harness
   let token: string
-
-  const read = (root: string, path: string) => readFileSync(join(root, path), 'utf8')
-  const there = (path: string) => read(hosted, path)
-  const here = (path: string) => read(local, path)
 
   /** Spawned, not spawnSync: the hosted site answering it runs in this process. */
   const cli = async (...args: string[]) => {
@@ -162,8 +154,6 @@ describe('a hosted site and the files, together (story 374)', () => {
     expect(same.out).toContain('prod has the same definitions as the files')
   })
 
-  const mediaTypes = () => new ContentTypeRepository(server.db, { kind: 'media' })
-
   test('a page type is code, and is refused with --to', async () => {
     const refused = await cli('types', 'new', 'content-type', 'story', '--at-root', '--to', 'prod')
     expect(refused.code, refused.out).toBe(ERROR_KINDS.refused.exitCode)
@@ -171,101 +161,13 @@ describe('a hosted site and the files, together (story 374)', () => {
     expect(existsSync(join(local, 'components/content-types/story.type.ts'))).toBe(false)
   })
 
-  test('a new type goes into the files, then onto the site, whose version the files take', async () => {
-    const made = await ok('types', 'new', 'media-type', 'article', '--to', 'prod', '-o', 'json')
-    const result = JSON.parse(made.out) as {
-      hosted: { site: string; applied: boolean; version: string }
-    }
-    expect(result.hosted).toMatchObject({ site: 'prod', applied: true, version: '1.1.0' })
-    expect(there(ARTICLE)).toBe(here(ARTICLE))
-    expect(here('schema/schema.ts')).toContain('1.1.0')
-    expect(await mediaTypes().byAlias('article')).toBeDefined()
-    await ok('types', 'check', '--against', 'prod')
-  }, 10_000)
-
-  test('a site changed since is refused before anything is written, and the difference listed', async () => {
-    writeFileSync(join(hosted, ARTICLE), there(ARTICLE).replace("name: 'Article'", "name: 'News'"))
-    const before = here(ARTICLE)
-    const refused = await cli('types', 'update', 'article', '--name', 'Story', '--to', 'prod')
-    expect(refused.code, refused.out).toBe(ERROR_KINDS.conflict.exitCode)
-    expect(refused.out).toContain('media-types/article.type.ts')
-    expect(refused.out).toContain('types export --from prod')
-    expect(here(ARTICLE)).toBe(before)
-
-    const differs = await cli('types', 'check', '--against', 'prod', '-o', 'json')
-    expect(differs.code).toBe(OUTCOMES.problems_found.code)
-    expect(
-      (JSON.parse(differs.out) as { against: { differences: unknown[] } }).against.differences,
-    ).toEqual([{ path: 'media-types/article.type.ts', change: 'differs' }])
-  }, 10_000)
-
-  test("types export --from brings the site's definitions into the files", async () => {
-    await ok('types', 'export', '--from', 'prod', '--yes')
-    expect(here(ARTICLE)).toContain("name: 'News'")
-    await ok('types', 'check', '--against', 'prod')
-    await ok('types', 'update', 'article', '--name', 'Story', '--to', 'prod')
-    expect(there(ARTICLE)).toContain("name: 'Story'")
-    expect(here(ARTICLE)).toBe(there(ARTICLE))
-  }, 10_000)
-
-  test('--force changes it there though the site has moved on', async () => {
-    writeFileSync(
-      join(hosted, ARTICLE),
-      there(ARTICLE).replace("name: 'Story'", "name: 'Elsewhere'"),
-    )
-    await ok('types', 'update', 'article', '--name', 'Feature', '--to', 'prod', '--force')
-    expect(there(ARTICLE)).toContain("name: 'Feature'")
-    expect(here(ARTICLE)).toBe(there(ARTICLE))
-  })
-
-  test('--all makes the site match the files, removing what only it has', async () => {
-    writeFiles(hosted, {
-      'schema/media-types/extra.type.ts':
-        "import { mediaType } from '@crombolo/crombolo/schema'\n\nexport const extra = mediaType({ name: 'Extra' })\n",
-    })
-    const unasked = await cli(
-      'types',
-      'update',
-      'article',
-      '--name',
-      'Piece',
-      '--to',
-      'prod',
-      '--all',
-    )
-    expect(unasked.code, unasked.out).toBe(ERROR_KINDS.confirmation_required.exitCode)
-    expect(unasked.out).toContain('media-types/extra.type.ts')
-    await ok('types', 'update', 'article', '--name', 'Piece', '--to', 'prod', '--all', '--yes')
-    expect(existsSync(join(hosted, 'schema/media-types/extra.type.ts'))).toBe(false)
-    expect(there(ARTICLE)).toContain("name: 'Piece'")
-    await ok('types', 'check', '--against', 'prod')
-  }, 20_000)
-
-  test('a rename goes to the site', async () => {
-    await ok('types', 'new', 'media-type', 'note', '--to', 'prod')
-    await ok('types', 'rename', 'note', 'memo', '--to', 'prod')
-    expect(await mediaTypes().byAlias('memo')).toBeDefined()
-    await ok('types', 'check', '--against', 'prod')
-  }, 20_000)
-
-  test('a type with items on the site is refused there before the files change, unless retired', async () => {
-    await ok('types', 'update', 'article', '--at-root', '--to', 'prod')
-    const type = await mediaTypes().byAlias('article')
-    const created = await admin.post(`${V1}/media`, {
-      mediaType: { id: type?.key },
-      parent: null,
-      values: [],
-      variants: [{ culture: null, segment: null, name: 'First' }],
-    })
-    expect(created.status, await created.clone().text()).toBe(201)
-    const refused = await cli('types', 'remove', 'article', '--to', 'prod')
-    expect(refused.code, refused.out).toBe(ERROR_KINDS.conflict.exitCode)
-    expect(refused.out).toContain('--retire')
-    expect(existsSync(join(local, ARTICLE))).toBe(true)
-    await ok('types', 'remove', 'article', '--retire', '--to', 'prod')
+  test('a media type is code too, and is refused with --to', async () => {
+    const refused = await cli('types', 'new', 'media-type', 'article', '--to', 'prod')
+    expect(refused.code, refused.out).toBe(ERROR_KINDS.refused.exitCode)
+    expect(refused.out).toContain('only with a deploy')
     expect(existsSync(join(local, ARTICLE))).toBe(false)
     expect(existsSync(join(hosted, ARTICLE))).toBe(false)
-  }, 20_000)
+  })
 
   test('the flags that go with --to are refused without it', async () => {
     const run = await cli('types', 'update', 'contentPage', '--name', 'Pages', '--force')

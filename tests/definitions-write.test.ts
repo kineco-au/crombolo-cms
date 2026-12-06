@@ -202,7 +202,7 @@ export const blogPost = pageType({
   tabs: [{ name: 'Content', properties: { title: { type: textstring, name: 'Title' } } }],
 })
 `)
-    expect(s.read('schema/media-types/diagram.type.ts')).toContain(
+    expect(s.read('components/media-types/diagram.type.ts')).toContain(
       '  get allowChildren() {\n    return [diagram, Image]\n  },\n',
     )
   })
@@ -456,8 +456,8 @@ describe('a save changes its own lines and no others (497)', () => {
     save(s, { kind: 'data', model })
     expect(
       changed(
-        TS['schema/data-types/pageBlocks.type.ts'] as string,
-        s.read('schema/data-types/pageBlocks.type.ts'),
+        TS['components/data-types/pageBlocks.type.ts'] as string,
+        s.read('components/data-types/pageBlocks.type.ts'),
       ),
     ).toEqual([
       "- config: { gridColumns: 12, layouts: ['wide', 'narrow'] },",
@@ -518,10 +518,10 @@ describe('a rename and a move take the file and every import of it (497)', () =>
         s.read('components/content-types/general/text/contentPage.type.ts'),
       ),
     ).toEqual([
-      "- import { pageBlocks } from '../../schema/data-types/pageBlocks.type.ts'",
+      "- import { pageBlocks } from '../data-types/pageBlocks.type.ts'",
       "- import { pageMeta } from './pageMeta.type.ts'",
       "- import { blogPost } from './blog/posts/blogPost.type.ts'",
-      "+ import { pageBlocks } from '../../../../schema/data-types/pageBlocks.type.ts'",
+      "+ import { pageBlocks } from '../../../data-types/pageBlocks.type.ts'",
       "+ import { pageMeta } from '../../pageMeta.type.ts'",
       "+ import { blogPost } from '../../blog/posts/blogPost.type.ts'",
     ])
@@ -531,10 +531,10 @@ describe('a rename and a move take the file and every import of it (497)', () =>
     expect(save(s, { kind: 'document', model: block })).toEqual([
       'removed components/content-types/heroBlock.type.ts',
       'wrote components/content-types/banners/heroBlock.type.ts',
-      'wrote schema/data-types/pageBlocks.type.ts',
+      'wrote components/data-types/pageBlocks.type.ts',
     ])
-    expect(s.read('schema/data-types/pageBlocks.type.ts')).toContain(
-      "import { heroBlock } from '../../components/content-types/banners/heroBlock.type.ts'",
+    expect(s.read('components/data-types/pageBlocks.type.ts')).toContain(
+      "import { heroBlock } from '../content-types/banners/heroBlock.type.ts'",
     )
   })
 })

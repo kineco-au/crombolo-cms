@@ -39,5 +39,9 @@ export function readOnlyWords(kind, because) {
   if (because === 'site')
     return `${kind} are kept with this site's files, so they can't be changed here. To change one, edit it in the site's code and deploy it.`
   if (because === 'permission') return `Your group can't change ${kind.toLowerCase()}.`
+  if (because === 'code')
+    return `${kind} are kept with the site's code, which your group can't change.`
+  if (because === 'locked')
+    return `${kind} are kept with the site's code, which can't be changed on this site.`
   return undefined
 }

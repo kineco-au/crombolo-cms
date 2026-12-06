@@ -85,7 +85,7 @@ async function site(definition = CONTACT) {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'schema/forms/contactUs.ts': definition,
+    'components/forms/contactUs.form.ts': definition,
     'components/content-types/contentPage.type.ts': TYPE,
     'components/content-types/contentPage.tsx': VIEW,
   })

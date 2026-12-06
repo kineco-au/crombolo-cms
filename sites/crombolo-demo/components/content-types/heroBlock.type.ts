@@ -5,7 +5,7 @@ import {
   textstring,
   trueFalse,
 } from '@crombolo/crombolo/schema'
-import { linkPicker } from '../../schema/data-types/linkPicker.type.ts'
+import { linkPicker } from '../data-types/linkPicker.type.ts'
 
 export const heroBlock = blockType({
   name: 'Hero',

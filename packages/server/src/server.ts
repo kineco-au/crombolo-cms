@@ -4191,10 +4191,12 @@ export async function createServer(
       // A created bundle's forms, workflows and user groups (story 226): the
       // site's files to choose from, what a choice brings, and the choice.
       if (action === 'schema' && request.method === 'GET')
-        return Response.json(schemaPickChoices(config.schemaDir))
+        return Response.json(schemaPickChoices(config.schemaDir, config.componentsDir))
       if (action === 'schema/carried' && request.method === 'POST') {
         const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
-        return Response.json({ carried: carriedSchemaPicks(config.schemaDir, schemaPicksOf(body)) })
+        return Response.json({
+          carried: carriedSchemaPicks(config.schemaDir, schemaPicksOf(body), config.componentsDir),
+        })
       }
       const picked = /^created\/([0-9a-f-]{36})\/schema$/i.exec(action)
       if (picked) {
@@ -4935,33 +4937,50 @@ export async function createServer(
       // Story 392: a site that takes its content by change shows its forms read-only.
       const shared = {
         schemaDir: config.schemaDir,
-        writable: config.schemaWritable && !contentLocked(config),
+        writable: config.schemaWritable && !contentFilesLocked(config),
       }
+      // Story 527: a form is code, so designing one needs Code as well as Design forms.
+      const mayDesignForms = () =>
+        (principal.isAdmin || principal.permissions.includes(FormPermissions.Manage)) &&
+        hasSection(principal, 'components') &&
+        !contentFilesLocked(config)
+      const formsReadOnlyBecause = (place: SchemaPlace) =>
+        contentFilesLocked(config)
+          ? 'locked'
+          : !place.writable
+            ? 'site'
+            : !(principal.isAdmin || principal.permissions.includes(FormPermissions.Manage))
+              ? 'permission'
+              : !hasSection(principal, 'components')
+                ? 'code'
+                : null
       const formsIn = async (place: SchemaPlace): Promise<Response> => {
         // Through the registry the renderer uses, so the designer and a render
         // cannot disagree; a save invalidates it rather than waiting out the memo.
         const definitions = place.inWorkspace
-          ? (loadSchemaDirectory(place.schemaDir, { formTypes: formTypes.types }).set.forms ?? [])
+          ? (loadSchemaDirectory(place.schemaDir, {
+              componentsDir: place.componentsDir,
+              formTypes: formTypes.types,
+            }).set.forms ?? [])
           : forms.all()
 
         // A definition is structure, like a content type: anyone who may open the
         // section may read it, and the picker needs it in the Content section too.
         if (action === '' && request.method === 'GET') {
-          const files = loadSchemaDirectory(place.schemaDir, { formTypes: formTypes.types }).files
+          const files = loadSchemaDirectory(place.schemaDir, {
+            componentsDir: place.componentsDir,
+            formTypes: formTypes.types,
+          }).files
           const file = (alias: string) => files.get(`form:${alias}`)
           return Response.json({
             items: definitions.map((form) => ({
               ...formSummary(form, formTypes.types),
               folder: file(form.alias)
-                ? folderOf(place.schemaDir, 'forms', file(form.alias) as string)
+                ? folderOf(place.componentsDir, 'forms', file(form.alias) as string)
                 : '',
             })),
-            folders: foldersIn(place.schemaDir, 'forms'),
-            readOnlyBecause: !place.writable
-              ? 'site'
-              : principal.isAdmin || principal.permissions.includes(FormPermissions.Manage)
-                ? null
-                : 'permission',
+            folders: foldersIn(place.componentsDir, 'forms'),
+            readOnlyBecause: formsReadOnlyBecause(place),
           })
         }
         // Hyphenated, so no form alias (letters and digits) can be mistaken for it.
@@ -5011,6 +5030,7 @@ export async function createServer(
         const may = (verb: string) => principal.isAdmin || principal.permissions.includes(verb)
         const formFiles = {
           schemaDir: place.schemaDir,
+          componentsDir: place.componentsDir,
           writable: place.writable,
           formTypes: formTypes.types,
           componentAliases: () => componentAliasesIn(config.componentsDir, config.siteDir),
@@ -5025,7 +5045,11 @@ export async function createServer(
                 }
               : undefined,
         }
-        const loadForms = () => loadSchemaDirectory(place.schemaDir, { formTypes: formTypes.types })
+        const loadForms = () =>
+          loadSchemaDirectory(place.schemaDir, {
+            componentsDir: place.componentsDir,
+            formTypes: formTypes.types,
+          })
         // The form's Template tab: its component (story 096), as a type's template is.
         const templateOf = /^([^/]+)\/(template|template\/new|template\/check)$/.exec(action)
         if (templateOf) {
@@ -5071,7 +5095,7 @@ export async function createServer(
         // The form's Source tab saves its file (story 503).
         const sourceOf = /^([^/]+)\/source$/.exec(action)
         if (sourceOf && request.method === 'PUT') {
-          if (!may(FormPermissions.Manage)) return new Response('Forbidden', { status: 403 })
+          if (!mayDesignForms()) return new Response('Forbidden', { status: 403 })
           const form = byKey.get(decodeURIComponent(sourceOf[1] as string))
           if (!form) return new Response('Not Found', { status: 404 })
           if (!place.writable || place.inWorkspace)
@@ -5348,18 +5372,19 @@ export async function createServer(
         // Designing a form is a developer's job, so it is its own verb rather
         // than something an entry reader can do.
         if (action === 'tree-folders' || action === 'tree-move') {
-          if (!may(FormPermissions.Manage)) return new Response('Forbidden', { status: 403 })
+          if (!mayDesignForms()) return new Response('Forbidden', { status: 403 })
           const response = await folderAction('forms', action, request, {
             ...formFiles,
             file: (alias) =>
-              loadSchemaDirectory(place.schemaDir, { formTypes: formTypes.types }).files.get(
-                `form:${alias}`,
-              ),
+              loadSchemaDirectory(place.schemaDir, {
+                componentsDir: place.componentsDir,
+                formTypes: formTypes.types,
+              }).files.get(`form:${alias}`),
           })
           if (response) return response
         }
         if (request.method === 'POST' || request.method === 'PUT') {
-          if (!may(FormPermissions.Manage)) return new Response('Forbidden', { status: 403 })
+          if (!mayDesignForms()) return new Response('Forbidden', { status: 403 })
           const body = await request.json().catch(() => ({}))
           const folder = url.searchParams.get('folder') ?? undefined
           const refused = await refusedSendAddresses(coerceForm(body), config.allowPrivateAddresses)
@@ -5397,7 +5422,7 @@ export async function createServer(
         }
 
         if (action && request.method === 'DELETE') {
-          if (!may(FormPermissions.Manage)) return new Response('Forbidden', { status: 403 })
+          if (!mayDesignForms()) return new Response('Forbidden', { status: 403 })
           const form = byKey.get(decodeURIComponent(action))
           if (!form) return new Response('Not Found', { status: 404 })
           const removed = await deleteForm(form.alias, formFiles)
@@ -5421,7 +5446,8 @@ export async function createServer(
         }
         return new Response('Not Found', { status: 404 })
       }
-      if (action === 'choices') return formsIn({ ...shared, inWorkspace: false })
+      if (action === 'choices')
+        return formsIn({ ...shared, componentsDir: config.componentsDir, inWorkspace: false })
       return inDesignerPlace(request, principal, 'CromboloFormDesigner', shared, formsIn)
     }
 
@@ -5564,8 +5590,10 @@ export async function createServer(
           approvals,
           principal,
           schemaDir: place.schemaDir,
+          componentsDir: place.componentsDir,
           writable: place.writable,
           inWorkspace: place.inWorkspace,
+          codeLocked: contentFilesLocked(config),
           onChanged:
             config.schemaStore && !place.inWorkspace
               ? async () => {
@@ -5581,12 +5609,13 @@ export async function createServer(
             'CromboloWorkflowDesigner',
             {
               schemaDir: config.schemaDir,
-              writable: config.schemaWritable && !contentLocked(config),
+              writable: config.schemaWritable && !contentFilesLocked(config),
             },
             approvalsIn,
           )
         : await approvalsIn({
             schemaDir: config.schemaDir,
+            componentsDir: config.componentsDir,
             writable: config.schemaWritable,
             inWorkspace: false,
           })

@@ -1,5 +1,5 @@
 import { pageType, seoFields, textarea, textstring } from '@crombolo/crombolo/schema'
-import { pageBlocks } from '../../schema/data-types/pageBlocks.type.ts'
+import { pageBlocks } from '../data-types/pageBlocks.type.ts'
 
 export const landingPage = pageType({
   name: 'Landing Page',

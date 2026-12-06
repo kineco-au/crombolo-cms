@@ -6,6 +6,7 @@ import {
   newWorkflow,
   setupPlacesOf,
   setupText,
+  WORKFLOWS_DIR,
 } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
@@ -61,7 +62,7 @@ export default class WorkflowsNew extends BaseCommand {
     })
     refuseOwnProblems(
       { ...loaded.set, workflows: [...(loaded.set.workflows ?? []), workflow] },
-      `schema/workflows/${args.alias}`,
+      `components/workflows/${args.alias}`,
       config.schemaDir,
     )
     if (!isExportName(args.alias))
@@ -70,7 +71,7 @@ export default class WorkflowsNew extends BaseCommand {
         `"${args.alias}" cannot name a workflow: use letters and digits, as in policySignOff.`,
       )
     const places = setupPlacesOf(loaded)
-    const file = join(config.schemaDir, 'workflows', `${args.alias}.ts`)
+    const file = join(config.componentsDir, WORKFLOWS_DIR, `${args.alias}.ts`)
     let text = ''
     try {
       text = setupText(file, undefined, { kind: 'workflow', workflow }, places)

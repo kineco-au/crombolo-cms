@@ -75,7 +75,7 @@ async function site() {
     'schema/schema.ts': SCHEMA_TS,
     'components/content-types/policy.type.ts': POLICY,
     'components/content-types/policy.tsx': 'export default () => <main />\n',
-    'schema/workflows/policySignOff.ts': WORKFLOW,
+    'components/workflows/policySignOff.ts': WORKFLOW,
     'groups/legal.ts': GROUP('legal'),
     'groups/brand.ts': GROUP('brand'),
   })

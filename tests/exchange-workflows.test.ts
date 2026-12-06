@@ -88,7 +88,7 @@ async function site(onEdit = 'withdraw') {
   dirs.push(root)
   const files: Record<string, string> = {
     'schema/schema.ts': SCHEMA_TS,
-    'schema/workflows/policySignOff.ts': WORKFLOW(onEdit),
+    'components/workflows/policySignOff.ts': WORKFLOW(onEdit),
   }
   for (const alias of ['policy', 'note']) {
     files[`components/content-types/${alias}.type.ts`] = TYPE(alias)

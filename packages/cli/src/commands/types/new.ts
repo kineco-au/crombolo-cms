@@ -262,7 +262,7 @@ export default class TypesNew extends BaseCommand {
     if (!built.ok) this.fail('refused', `${built.reason}.`)
     refuseOwnProblems(
       { ...set, dataTypes: [...set.dataTypes, built.dataType] },
-      `schema/data-types/${alias}`,
+      `components/data-types/${alias}`,
       config.schemaDir,
     )
     const { file, next: text } = this.newDefinition(loaded, {

@@ -8,7 +8,7 @@ import {
   textstring,
 } from '@crombolo/crombolo/schema'
 
-// Every article is approved before it is published: schema/workflows/
+// Every article is approved before it is published: components/workflows/
 // articleApproval.ts covers this type.
 export const article = pageType({
   name: 'Article',

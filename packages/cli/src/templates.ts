@@ -407,11 +407,11 @@ export const SITE_FOLDERS: readonly string[] = [
   'content/media',
   'css',
   'public',
-  'schema/data-types',
-  'schema/forms',
-  'schema/media-types',
-  'schema/member-types',
-  'schema/workflows',
+  'components/data-types',
+  'components/forms',
+  'components/media-types',
+  'components/member-types',
+  'components/workflows',
   'scripts',
 ]
 

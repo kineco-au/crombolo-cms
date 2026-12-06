@@ -727,7 +727,7 @@ export interface FormHandlerDefinition {
   settings?: Readonly<Record<string, any>>
 }
 
-/** `schema/forms/<alias>.ts`: a form (story 503). See docs/forms.md. */
+/** `components/forms/<alias>.form.ts`: a form (story 503). See docs/forms.md. */
 export interface FormDefinition {
   key?: string
   name: string
@@ -780,7 +780,7 @@ export interface WorkflowStageDefinition {
   position?: { x: number; y: number }
 }
 
-/** `schema/workflows/<alias>.ts`: an approval workflow (story 503). See docs/workflows.md. */
+/** `components/workflows/<alias>.ts`: an approval workflow (story 503). See docs/workflows.md. */
 export interface WorkflowDefinition {
   key?: string
   name: string

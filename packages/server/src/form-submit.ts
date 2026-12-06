@@ -74,7 +74,7 @@ export interface FormRegistry {
  */
 export function createFormRegistry(
   schemaDir: string,
-  options: { ttlMs?: number; formTypes?: FormTypes } = {},
+  options: { ttlMs?: number; formTypes?: FormTypes; componentsDir?: string } = {},
 ): FormRegistry {
   const types = options.formTypes ?? BUILT_IN_FORM_TYPES
   const ttl = options.ttlMs ?? 1000
@@ -85,7 +85,11 @@ export function createFormRegistry(
   const refresh = () => {
     if (at !== 0 && Date.now() - at < ttl) return
     try {
-      forms = loadSchemaDirectory(schemaDir, { formTypes: types }).set.forms ?? []
+      forms =
+        loadSchemaDirectory(schemaDir, {
+          componentsDir: options.componentsDir,
+          formTypes: types,
+        }).set.forms ?? []
       byKey = new Map(forms.map((form) => [form.key ?? form.alias, form]))
     } catch (error) {
       // A broken schema directory fails the boot, so reaching here means it

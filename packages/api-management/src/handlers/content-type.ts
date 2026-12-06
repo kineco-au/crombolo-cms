@@ -551,6 +551,14 @@ export function registerContentTypeHandlers(
       )
     const force = ctx.url.searchParams.get('force') === 'true' && ctx.principal?.isAdmin === true
     const removed = await port.remove(ctx.params.id as string, { force, by: ctx.principal?.id })
+    if (typeof removed === 'object')
+      return problemResponse(
+        problemDetails({
+          title: `Could not delete the ${noun}`,
+          status: removed.status ?? 400,
+          detail: removed.reason,
+        }),
+      )
     if (removed === 'in-workspace') return inWorkspace(noun)
     if (removed === 'in-use')
       return problemResponse(

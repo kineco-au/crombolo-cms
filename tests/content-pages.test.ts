@@ -138,7 +138,7 @@ export const highlight = blockType({
   textstring,
   trueFalse,
 } from '@crombolo/crombolo/schema'
-import { pageBlocks } from '../../schema/data-types/pageBlocks.type.ts'
+import { pageBlocks } from '../../components/data-types/pageBlocks.type.ts'
 
 export const contentPage = pageType({
   name: 'Page',
@@ -159,7 +159,7 @@ export const contentPage = pageType({
 
 export const note = pageType({ name: 'Note' })
 `,
-      'schema/data-types/pageBlocks.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+      'components/data-types/pageBlocks.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
 import { highlight } from '../../components/content-types/highlight.type.ts'
 
 export const pageBlocks = dataType({

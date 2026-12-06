@@ -37,7 +37,7 @@ const ENQUIRY = `import { pageType } from '@crombolo/crombolo/schema'
 export const enquiry = pageType({ name: 'Enquiry' })
 `
 const FORM_TS = `import { form } from '@crombolo/crombolo/schema'
-import { enquiry } from '../../components/content-types/enquiry.type.ts'
+import { enquiry } from '../content-types/enquiry.type.ts'
 
 export const contactUs = form({
   name: 'Contact us',
@@ -93,7 +93,7 @@ const formIn = (schemaDir: string): SchemaForm => {
   expect(loaded.problems).toEqual([])
   return loaded.set.forms?.[0] as SchemaForm
 }
-const fromTs = () => formIn(site({ ...BASE, 'schema/forms/contactUs.ts': FORM_TS }))
+const fromTs = () => formIn(site({ ...BASE, 'components/forms/contactUs.form.ts': FORM_TS }))
 const places = (schemaDir: string) => ({
   schemaDir,
   typeFile: (alias: string) =>
@@ -106,16 +106,19 @@ describe('a form written in TypeScript', () => {
   test('refuses a setting a built-in handler has not got, and a type by its name', () => {
     const schemaDir = site({
       ...BASE,
-      'schema/forms/contactUs.ts': FORM_TS.replace("replyTo: 'email'", "replyTo: 'email', cc2: 'x'")
+      'components/forms/contactUs.form.ts': FORM_TS.replace(
+        "replyTo: 'email'",
+        "replyTo: 'email', cc2: 'x'",
+      )
         .replace('contentType: enquiry', "contentType: 'enquiry'")
-        .replace("import { enquiry } from '../../components/content-types/enquiry.type.ts'\n", ''),
+        .replace("import { enquiry } from '../content-types/enquiry.type.ts'\n", ''),
     })
     const problems = said(schemaDir)
     expect(problems[0]).toStartWith(
-      'schema/forms/contactUs.ts:36 handlers[0].settings.cc2: unknown key; expected one of to, subject, cc,',
+      'components/forms/contactUs.form.ts:36 handlers[0].settings.cc2: unknown key; expected one of to, subject, cc,',
     )
     expect(problems[1]).toBe(
-      'schema/forms/contactUs.ts:44 handlers[1].settings.contentType: expected a type by name, imported at the top of the file',
+      'components/forms/contactUs.form.ts:44 handlers[1].settings.contentType: expected a type by name, imported at the top of the file',
     )
   })
 })
@@ -123,7 +126,7 @@ describe('a form written in TypeScript', () => {
 describe('a save', () => {
   test('writes a new form as it would be written by hand', () => {
     const schemaDir = site(BASE)
-    const file = join(schemaDir, 'forms', 'contactUs.ts')
+    const file = join(schemaDir, '..', 'components', 'forms', 'contactUs.form.ts')
     expect(setupText(file, undefined, { kind: 'form', form: fromTs() }, places(schemaDir))).toBe(
       FORM_TS,
     )
@@ -134,7 +137,7 @@ describe('a save', () => {
       "            { alias: 'email'",
       "            // Where the reply goes.\n            { alias: 'email'",
     )
-    const schemaDir = site({ ...BASE, 'schema/forms/contactUs.ts': commented })
+    const schemaDir = site({ ...BASE, 'components/forms/contactUs.form.ts': commented })
     const form = formIn(schemaDir)
     const group = form.pages[0]?.groups[0] as SchemaForm['pages'][number]['groups'][number]
     const next: SchemaForm = {
@@ -162,7 +165,7 @@ describe('a save', () => {
         },
       ],
     }
-    const file = join(schemaDir, 'forms', 'contactUs.ts')
+    const file = join(schemaDir, '..', 'components', 'forms', 'contactUs.form.ts')
     expect(setupText(file, commented, { kind: 'form', form: next }, places(schemaDir))).toBe(
       commented
         .replace("name: 'Contact us'", "name: 'Get in touch'")
@@ -176,15 +179,18 @@ describe('a save', () => {
   test('a type moved is followed into the forms that import it', () => {
     const schemaDir = site({
       ...BASE,
-      'schema/forms/desk/contactUs.ts': FORM_TS.replace('../../components', '../../../components'),
+      'components/forms/desk/contactUs.form.ts': FORM_TS.replace(
+        '../content-types',
+        '../../content-types',
+      ),
     })
     const root = dirname(schemaDir)
     const [edit] = followingSetup(
-      schemaDir,
+      { schemaDir, componentsDir: join(root, 'components') },
       { file: join(root, 'components/content-types/enquiry.type.ts'), alias: 'enquiry' },
       { file: join(root, 'components/content-types/lead.type.ts'), alias: 'lead' },
     )
-    expect(edit?.file).toEndWith('forms/desk/contactUs.ts')
+    expect(edit?.file).toEndWith('forms/desk/contactUs.form.ts')
     expect(edit?.next).toContain('settings: { contentType: lead,')
   })
 })
@@ -230,25 +236,25 @@ describe('the designer', () => {
 
   test('saves a form kept in TypeScript in place, and shows its source', async () => {
     const commented = `// The site's one form.\n${FORM_TS}`
-    const { h, schemaDir } = await server({ 'schema/forms/contactUs.ts': commented })
+    const { h, schemaDir } = await server({ 'components/forms/contactUs.form.ts': commented })
     const key = await keyOf(h)
     const detail = await h.json<{
       definition: SchemaForm
       source: { path: string; content: string }
     }>(`${api}/${key}`)
-    expect(detail.source.path).toBe('schema/forms/contactUs.ts')
+    expect(detail.source.path).toBe('components/forms/contactUs.form.ts')
     expect(detail.source.content).toBe(commented)
     const saved = await h.put(api, { ...detail.definition, name: 'Get in touch' })
     expect(saved.status, await saved.clone().text()).toBe(200)
-    expect(readFileSync(join(schemaDir, 'forms', 'contactUs.ts'), 'utf8')).toBe(
-      commented.replace("name: 'Contact us'", "name: 'Get in touch'"),
-    )
+    expect(
+      readFileSync(join(schemaDir, '..', 'components', 'forms', 'contactUs.form.ts'), 'utf8'),
+    ).toBe(commented.replace("name: 'Contact us'", "name: 'Get in touch'"))
   })
 
   test('refuses a source that breaks the form, putting the file back', async () => {
-    const { h, schemaDir } = await server({ 'schema/forms/contactUs.ts': FORM_TS })
+    const { h, schemaDir } = await server({ 'components/forms/contactUs.form.ts': FORM_TS })
     const key = await keyOf(h)
-    const file = join(schemaDir, 'forms', 'contactUs.ts')
+    const file = join(schemaDir, '..', 'components', 'forms', 'contactUs.form.ts')
     const broken = await h.put(`${api}/${key}/source`, {
       content: FORM_TS.replace("type: 'dropdown'", "type: 'carousel'"),
     })
@@ -279,7 +285,7 @@ describe('the Template tab (story 096)', () => {
         'components/content-types/enquiry.tsx':
           'export default function Enquiry({ model }) { return <main>{model.name}</main> }\n',
         ...BASE,
-        'schema/forms/contactUs.ts': FORM_TS,
+        'components/forms/contactUs.form.ts': FORM_TS,
       },
       join(process.cwd(), 'output'),
     )
@@ -310,7 +316,7 @@ describe('the Template tab (story 096)', () => {
     expect(made.status, await made.clone().text()).toBe(200)
     const file = join(root, 'components', 'forms', 'contactUs.tsx')
     expect(readFileSync(file, 'utf8')).toContain(
-      "import type { contactUs } from '../../schema/forms/contactUs.ts'",
+      "import type { contactUs } from './contactUs.form.ts'",
     )
     expect((await h.post(`${api}/${key}/template/new`, {})).status).toBe(409)
 
@@ -337,7 +343,7 @@ describe('the command line', () => {
     }
     const created = cli(local, ['forms', 'new', 'feedback', '--name', 'Feedback'])
     expect(created.code, created.out + created.err).toBe(0)
-    const file = join(local.dir, 'schema', 'forms', 'feedback.ts')
+    const file = join(local.dir, 'components', 'forms', 'feedback.form.ts')
     const written = readFileSync(file, 'utf8')
     expect(written).toContain("export const feedback = form({\n  name: 'Feedback',")
     writeFileSync(file, `// Kept by the web team.\n${written}`)

@@ -1,5 +1,5 @@
 import { blockType, imageMediaPicker, richtext, textstring } from '@crombolo/crombolo/schema'
-import { linkPicker } from '../../schema/data-types/linkPicker.type.ts'
+import { linkPicker } from '../data-types/linkPicker.type.ts'
 
 export const featureRowBlock = blockType({
   name: 'Feature Row',

@@ -2,8 +2,8 @@
  * A signed-in server for tests: boots the real app, completes the OAuth flow, and
  * carries cookies so subsequent calls are authenticated.
  */
-import { rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, rmSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { deriveChallenge, generateToken, parseCookies } from '@crombolo/auth'
 import { MANAGEMENT_API_PATH, managementApiPath, RemotePermissions } from '@crombolo/core'
 import { UserGroupRepository } from '@crombolo/data'
@@ -95,11 +95,25 @@ export interface HarnessOptions {
   server?: ServerOptions
 }
 
+/**
+ * A site's own `components/`, beside its `schemaDir`, where a test gives the one and not the
+ * other: its types, forms and workflows are kept there (stories 520, 527).
+ */
+function siteComponents(config: Partial<CromboloConfig> = {}): Partial<CromboloConfig> {
+  if (!config.schemaDir || config.componentsDir) return {}
+  const componentsDir = join(dirname(config.schemaDir), 'components')
+  return existsSync(componentsDir) ? { componentsDir } : {}
+}
+
 /** A server nobody has signed in to: for what a visitor, or a site with no administrator, sees. */
 export async function bootServer(options: HarnessOptions = {}): Promise<ServerHandle> {
   if (!options.keepDatabase) await resetPostgresSchema()
   const server = await createServer(
-    loadConfig({ componentsCacheDir: VIEWS_CACHE, ...options.config }),
+    loadConfig({
+      componentsCacheDir: VIEWS_CACHE,
+      ...siteComponents(options.config),
+      ...options.config,
+    }),
     options.server,
   )
   // Closing a test's database closes its server first, so its jobs stop with it.

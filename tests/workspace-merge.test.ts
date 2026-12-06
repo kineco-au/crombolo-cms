@@ -380,12 +380,12 @@ describe(`a workspace page Shared's definitions no longer fit (${dialectUnderTes
   test('a block whose element type Shared took out of the allowed blocks is named at merge, not taken in silently', async () => {
     const { h, db, shared, input, page, valuesOf, workspace } = await site({
       'components/content-types/contentPage.type.ts': pageTypeTs({
-        imports: "import { tags } from '../../schema/data-types/tags.type.ts'\n",
+        imports: "import { tags } from '../../components/data-types/tags.type.ts'\n",
         extra: "\n    tags: { type: tags, name: 'Tags' },",
       }),
       'components/content-types/tag.type.ts': tagType('tag', 'Tag', TAG),
       'components/content-types/badge.type.ts': tagType('badge', 'Badge', BADGE),
-      'schema/data-types/tags.type.ts': TAGS_TS,
+      'components/data-types/tags.type.ts': TAGS_TS,
     })
     const home = await page('Home', { title: 'Welcome' })
     const ws = await workspace()

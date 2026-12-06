@@ -1,6 +1,6 @@
 /**
  * Story 392: forms and workflows in a workspace. Their designers, given the workspace,
- * read and write its copy of `schema/`; Shared's files and its workflows are left
+ * read and write its copy of `components/` (story 527); Shared's files and its workflows are left
  * alone until the merge brings them in.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -89,8 +89,8 @@ async function site(extra: Record<string, unknown> = {}) {
     'schema/schema.ts': SCHEMA_TS,
     'components/content-types/contentPage.type.ts': PAGE,
     'components/content-types/news.type.ts': NEWS,
-    'schema/forms/contactUs.ts': CONTACT,
-    'schema/workflows/signOff.ts': SIGN_OFF,
+    'components/forms/contactUs.form.ts': CONTACT,
+    'components/workflows/signOff.ts': SIGN_OFF,
   })
   const h = await signedInServer({
     config: {
@@ -117,7 +117,7 @@ async function site(extra: Record<string, unknown> = {}) {
     expect(response.status).toBe(201)
     return (await response.json()) as { key: string }
   }
-  const file = (...path: string[]) => join(root, 'schema', ...path)
+  const file = (...path: string[]) => join(root, 'components', ...path)
   return { h, send, opened, file }
 }
 
@@ -142,7 +142,7 @@ describe(`the designers in a workspace (${dialectUnderTest})`, () => {
     const { send, opened, file } = await site()
     const sale = await opened('Spring sale')
     expect((await send('PUT', FORMS, JOBS, sale.key)).status).toBe(200)
-    expect(existsSync(file('forms', 'jobApplication.ts'))).toBe(false)
+    expect(existsSync(file('forms', 'jobApplication.form.ts'))).toBe(false)
 
     const aliases = async (workspace?: string) =>
       (
@@ -154,7 +154,7 @@ describe(`the designers in a workspace (${dialectUnderTest})`, () => {
     expect(await aliases()).toEqual(['contactUs'])
 
     expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
-    expect(readFileSync(file('forms', 'jobApplication.ts'), 'utf8')).toContain(
+    expect(readFileSync(file('forms', 'jobApplication.form.ts'), 'utf8')).toContain(
       'export const jobApplication = form(',
     )
   }, 20_000)
@@ -169,14 +169,14 @@ describe(`the designers in a workspace (${dialectUnderTest})`, () => {
       sale.key,
     )
     expect(removed.status).toBe(200)
-    expect(existsSync(file('forms', 'contactUs.ts'))).toBe(true)
+    expect(existsSync(file('forms', 'contactUs.form.ts'))).toBe(true)
     // Removing a definition loses it, so the merge asks for that to be accepted.
     expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(409)
     const merged = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {
-      accept: ['file-removed:forms/contactUs.ts'],
+      accept: ['file-removed:components/forms/contactUs.form.ts'],
     })
     expect(merged.status).toBe(200)
-    expect(existsSync(file('forms', 'contactUs.ts'))).toBe(false)
+    expect(existsSync(file('forms', 'contactUs.form.ts'))).toBe(false)
   }, 20_000)
 
   test('a workflow changed there leaves Shared’s, in its file and in force, until the merge', async () => {
@@ -506,8 +506,8 @@ describe(`a direct edit in Shared (${dialectUnderTest})`, () => {
       for (const item of await changes.itemsOf(change.id, { pages: true })) paths.push(item.path)
     expect(paths).toEqual(
       expect.arrayContaining([
-        'schema/forms/jobApplication.ts',
-        'schema/workflows/signOff.ts',
+        'components/forms/jobApplication.form.ts',
+        'components/workflows/signOff.ts',
         'schema/languages.ts',
       ]),
     )
@@ -544,7 +544,7 @@ describe(`with content locked (${dialectUnderTest})`, () => {
     ]
     expect(tries.map((r) => r.status)).toEqual([409, 409, 409, 409])
     const forms = (await (await send('GET', FORMS)).json()) as { readOnlyBecause: string | null }
-    expect(forms.readOnlyBecause).toBe('site')
+    expect(forms.readOnlyBecause).toBe('locked')
     const workflows = (await (await send('GET', WORKFLOWS)).json()) as { editable: boolean }
     expect(workflows.editable).toBe(false)
   })

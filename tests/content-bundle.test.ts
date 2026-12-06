@@ -403,12 +403,12 @@ describe('the media a bundle carries', () => {
  * hash covers them.
  */
 describe('the sections a bundle can carry', () => {
-  const SCHEMA = 'schema/data-types/campaignPicker.type.ts'
+  const SCHEMA = 'schema/user-groups/campaigners.ts'
   const VIEW = 'components/content-types/campaignPage.tsx'
   const sections = (): BundleFile[] => [
     {
       path: SCHEMA,
-      text: "import { dataType } from '@crombolo/crombolo/schema'\n\nexport const campaignPicker = dataType({ name: 'Campaign Picker', editor: 'Umbraco.TextBox' })\n",
+      text: "import { userGroup } from '@crombolo/crombolo/schema'\n\nexport const campaigners = userGroup({ name: 'Campaigners', sections: ['content'] })\n",
     },
     { path: VIEW, text: 'export default () => <h1>Campaign</h1>\n' },
   ]
@@ -436,7 +436,7 @@ describe('the sections a bundle can carry', () => {
   test('reads the sections back, as paths on disk', () => {
     const loaded = loadBundle(onDisk(set([node()]), undefined, sections()))
     expect(loaded.problems).toEqual([])
-    expect([...loaded.files.keys()].sort()).toEqual([VIEW, SCHEMA])
+    expect([...loaded.files.keys()].sort()).toEqual([VIEW, SCHEMA].sort())
     expect(loaded.set?.manifest.carries).toEqual({ schema: [SCHEMA], components: [VIEW] })
   })
 

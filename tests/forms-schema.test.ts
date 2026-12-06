@@ -86,14 +86,14 @@ afterAll(() => {
   for (const dir of made) rmSync(dir, { recursive: true, force: true })
 })
 
-/** A site's schema folder holding `forms`, by file name under `schema/forms/`. */
+/** A site's schema folder holding `forms`, by file name under `components/forms/`. */
 const site = (forms: Record<string, string>) => {
   const root = mkdtempSync(join(process.cwd(), 'output', 'forms-schema-'))
   made.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
     ...Object.fromEntries(
-      Object.entries(forms).map(([name, text]) => [`schema/forms/${name}`, text]),
+      Object.entries(forms).map(([name, text]) => [`components/forms/${name}`, text]),
     ),
   })
   return join(root, 'schema')
@@ -102,11 +102,11 @@ const site = (forms: Record<string, string>) => {
 /** A form file read as a site reads it: its problems, and the form when it has none. */
 const parsed = (source: string) => {
   const name = /export const (\w+)/.exec(source)?.[1]
-  const loaded = loadSchemaDirectory(site({ [`${name}.ts`]: source }))
+  const loaded = loadSchemaDirectory(site({ [`${name}.form.ts`]: source }))
   return { problems: loaded.problems, value: loaded.set.forms?.[0] }
 }
 
-/** `schema/forms/f.ts` holding `form(<definition>)`. */
+/** `components/forms/f.form.ts` holding `form(<definition>)`. */
 const formFile = (definition: string) => `import { form } from '@crombolo/crombolo/schema'
 
 export const f = form(${definition})
@@ -115,9 +115,9 @@ export const f = form(${definition})
 /** A form written as the back office writes it, and read back. */
 const writtenAndRead = (subject: SchemaForm) => {
   const schemaDir = site({})
-  const file = join(schemaDir, 'forms', `${subject.alias}.ts`)
+  const file = join(schemaDir, '..', 'components', 'forms', `${subject.alias}.form.ts`)
   const text = setupText(file, undefined, { kind: 'form', form: subject }, { schemaDir })
-  writeFiles(schemaDir, { [`forms/${subject.alias}.ts`]: text })
+  writeFiles(join(schemaDir, '..'), { [`components/forms/${subject.alias}.form.ts`]: text })
   const loaded = loadSchemaDirectory(schemaDir)
   return { text, problems: loaded.problems, value: loaded.set.forms?.[0] }
 }
@@ -630,7 +630,7 @@ describe('validating forms', () => {
       })
       expect(found).toEqual([
         {
-          file: 'schema/forms/basic',
+          file: 'components/forms/basic',
           path: 'handler[0].settings.template',
           message: 'there is no components/emails/nope.tsx',
         },
@@ -723,10 +723,10 @@ describe('validating forms', () => {
 
 describe('forms in a schema directory', () => {
   test('a forms directory loads, and names the file each form came from', () => {
-    const loaded = loadSchemaDirectory(site({ 'contactUs.ts': CONTACT }))
+    const loaded = loadSchemaDirectory(site({ 'contactUs.form.ts': CONTACT }))
     expect(loaded.problems).toEqual([])
     expect(loaded.set.forms?.map((f) => f.alias)).toEqual(['contactUs'])
-    expect(loaded.files.get('form:contactUs')).toContain('contactUs.ts')
+    expect(loaded.files.get('form:contactUs')).toContain('contactUs.form.ts')
   })
 
   test('a site with no forms directory is not a problem', () => {
@@ -743,7 +743,7 @@ describe('forms in a schema directory', () => {
 
   test('a form changes the set hash, and reordering files does not', () => {
     const base = loadSchemaDirectory(site({})).set
-    const withForm = loadSchemaDirectory(site({ 'contactUs.ts': CONTACT })).set
+    const withForm = loadSchemaDirectory(site({ 'contactUs.form.ts': CONTACT })).set
     expect(hashSchemaSet(withForm)).not.toBe(hashSchemaSet(base))
     // The hash is over meaning, so the same forms in another order match.
     const reversed = { ...withForm, forms: [...(withForm.forms ?? [])].reverse() }

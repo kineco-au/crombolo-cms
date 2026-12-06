@@ -6,7 +6,7 @@
  * What its author unticked stays out. docs/bundles.md, "The Bundle Editor".
  */
 import { readFileSync } from 'node:fs'
-import { relative, sep } from 'node:path'
+import { relative, resolve, sep } from 'node:path'
 import type { BundleSchemaPicks } from '@crombolo/data'
 import type { LoadedSchema, SchemaSet } from '@crombolo/schema'
 import type { BundleFile } from '@crombolo/transfer'
@@ -68,20 +68,30 @@ const FILE_KEY: Record<SchemaPickKind, (alias: string) => string> = {
   documentType: (alias) => alias,
 }
 
-/** The site's own files for what is carried, at their `schema/` paths. */
+/**
+ * The site's own files for what is carried, at their `schema/` paths, or their `components/`
+ * paths for a form or workflow, which is code (story 527).
+ */
 export function schemaPickFiles(
   loaded: Pick<LoadedSchema, 'files'>,
-  schemaDir: string,
+  dirs: { schemaDir: string; componentsDir?: string },
   carried: readonly CarriedPick[],
   read: (file: string) => string = (file) => readFileSync(file, 'utf8'),
 ): BundleFile[] {
   const files: BundleFile[] = []
+  const within = (dir: string | undefined, file: string) =>
+    dir !== undefined && resolve(file).startsWith(resolve(dir) + sep)
+      ? relative(resolve(dir), resolve(file)).split(sep).join('/')
+      : undefined
   for (const pick of carried) {
     if (pick.excluded) continue
     const file = loaded.files.get(FILE_KEY[pick.kind](pick.alias))
-    if (!file?.startsWith(schemaDir)) continue
-    const rel = relative(schemaDir, file).split(sep).join('/')
-    files.push({ path: `schema/${rel}`, text: read(file) })
+    if (!file) continue
+    const inSchema = within(dirs.schemaDir, file)
+    const inComponents = within(dirs.componentsDir, file)
+    if (inSchema !== undefined) files.push({ path: `schema/${inSchema}`, text: read(file) })
+    else if (inComponents !== undefined)
+      files.push({ path: `components/${inComponents}`, text: read(file) })
   }
   return files
 }

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DEFAULT_BACKOFFICE_PATH } from '@crombolo/core'
-import { DataTypeRepository } from '@crombolo/data'
+import { UserGroupRepository } from '@crombolo/data'
 import { schemaPathOf } from '@crombolo/server'
 import { readZip, writeZip, ZipError } from '../packages/server/src/zip.ts'
 import { type Harness, signedInServer } from './support/harness.ts'
@@ -29,6 +29,8 @@ afterEach(async () => {
 })
 
 const encoder = new TextEncoder()
+const group = (alias: string, name: string) =>
+  `import { userGroup } from '@crombolo/crombolo/schema'\n\nexport const ${alias} = userGroup({ name: '${name}', icon: 'icon-users', sections: ['content'], permissions: ['Umb.Document.Read'], languages: 'all' })\n`
 const type = (alias: string, name: string) =>
   `import { dataType } from '@crombolo/crombolo/schema'\n\nexport const ${alias} = dataType({ name: '${name}', editor: 'Umbraco.TextBox' })\n`
 const LANGUAGES = `import { language } from '@crombolo/crombolo/schema'
@@ -40,13 +42,22 @@ export const daDK = language({ iso: 'da-DK', name: 'Danish', fallback: enUS })
 
 async function site(options: { writable?: boolean } = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
-  const schemaDir = mkdtempSync(join(process.cwd(), 'output', 'schema-transfer-'))
-  dirs.push(schemaDir)
-  mkdirSync(join(schemaDir, 'data-types'), { recursive: true })
+  const root = mkdtempSync(join(process.cwd(), 'output', 'schema-transfer-'))
+  dirs.push(root)
+  const schemaDir = join(root, 'schema')
+  const componentsDir = join(root, 'components')
+  mkdirSync(join(schemaDir, 'user-groups'), { recursive: true })
+  mkdirSync(join(componentsDir, 'data-types'), { recursive: true })
   writeFileSync(join(schemaDir, 'schema.ts'), SCHEMA_TS)
-  writeFileSync(join(schemaDir, 'data-types', 'headline.type.ts'), type('headline', 'Headline'))
+  writeFileSync(join(schemaDir, 'user-groups', 'reviewers.ts'), group('reviewers', 'Reviewers'))
+  writeFileSync(join(componentsDir, 'data-types', 'headline.type.ts'), type('headline', 'Headline'))
   const h = await signedInServer({
-    config: { schemaDir, schemaWritable: options.writable ?? true, development: false },
+    config: {
+      schemaDir,
+      componentsDir,
+      schemaWritable: options.writable ?? true,
+      development: false,
+    },
   })
   open.push(h)
   return { h, schemaDir }
@@ -73,19 +84,32 @@ const audited = async (h: Harness) =>
 
 describe('the schema layout an import accepts (story 342)', () => {
   test('TypeScript in the folders a schema has, with or without the schema folder around it', () => {
-    expect(schemaPathOf('schema/data-types/article.type.ts')).toBe('data-types/article.type.ts')
-    expect(schemaPathOf('data-types/article.type.ts')).toBe('data-types/article.type.ts')
+    expect(schemaPathOf('schema/user-groups/reviewers.ts')).toBe('user-groups/reviewers.ts')
+    expect(schemaPathOf('user-groups/reviewers.ts')).toBe('user-groups/reviewers.ts')
+    expect(schemaPathOf('webhooks/published.ts')).toBe('webhooks/published.ts')
     expect(schemaPathOf('languages.ts')).toBe('languages.ts')
     expect(schemaPathOf('schema.ts')).toBe('schema.ts')
-    expect(schemaPathOf('forms/contact/enquiry.ts')).toBe('forms/contact/enquiry.ts')
     // Code never arrives this way, nor anything outside the layout, nor the old format.
     expect(schemaPathOf('migrations/001-rename.ts')).toBeUndefined()
-    expect(schemaPathOf('data-types/nested/article.type.ts')).toBeUndefined()
-    expect(schemaPathOf('../data-types/article.type.ts')).toBeUndefined()
+    expect(schemaPathOf('user-groups/nested/reviewers.ts')).toBeUndefined()
+    expect(schemaPathOf('../user-groups/reviewers.ts')).toBeUndefined()
     expect(schemaPathOf('elsewhere.ts')).toBeUndefined()
-    expect(schemaPathOf('data-types/.hidden.type.ts')).toBeUndefined()
-    expect(schemaPathOf('data-types/article.toml')).toBeUndefined()
+    expect(schemaPathOf('user-groups/.hidden.ts')).toBeUndefined()
+    expect(schemaPathOf('user-groups/reviewers.toml')).toBeUndefined()
     expect(schemaPathOf('languages.toml')).toBeUndefined()
+  })
+
+  test('types, forms and workflows are code, kept in components (story 527)', () => {
+    for (const path of [
+      'data-types/x.type.ts',
+      'media-types/x.type.ts',
+      'member-types/x.type.ts',
+      'content-types/x.type.ts',
+      'forms/x.form.ts',
+      'workflows/x.ts',
+      'components/data-types/x.type.ts',
+    ])
+      expect(schemaPathOf(path), path).toBeUndefined()
   })
 })
 
@@ -115,7 +139,8 @@ describe('exporting the schema (story 342)', () => {
     expect(response.status).toBe(200)
     expect(response.headers.get('content-type')).toBe('application/zip')
     const paths = readZip(new Uint8Array(await response.arrayBuffer()), LIMITS).map((e) => e.path)
-    expect(paths).toEqual(['schema/data-types/headline.type.ts', 'schema/schema.ts'])
+    expect(paths).toEqual(['schema/schema.ts', 'schema/user-groups/reviewers.ts'])
+    expect(paths.some((path) => path.startsWith('components/'))).toBe(false)
   })
 
   test('importing it back into the same site finds nothing to change', async () => {
@@ -133,28 +158,26 @@ describe('importing the schema (story 342)', () => {
     const response = await upload(
       h,
       'from-staging.zip',
-      zipOf({ 'schema/data-types/article.type.ts': type('article', 'Article') }),
+      zipOf({ 'schema/user-groups/authors.ts': group('authors', 'Authors') }),
     )
     expect(response.status).toBe(200)
-    expect(await response.json()).toMatchObject({ ok: true, added: ['data-types/article.type.ts'] })
-    expect(existsSync(join(schemaDir, 'data-types', 'article.type.ts'))).toBe(false)
-    expect(await new DataTypeRepository(h.server.db).byAlias('article')).toBeUndefined()
+    expect(await response.json()).toMatchObject({ ok: true, added: ['user-groups/authors.ts'] })
+    expect(existsSync(join(schemaDir, 'user-groups', 'authors.ts'))).toBe(false)
+    expect(await new UserGroupRepository(h.server.db).byAlias('authors')).toBeUndefined()
 
     // The Changes dashboard shows it to an administrator.
     const report = await h.json<{ schemaImport: { added: string[]; blocked: boolean } }>(
       `${API}/change-report`,
     )
     expect(report.schemaImport).toMatchObject({
-      added: ['data-types/article.type.ts'],
+      added: ['user-groups/authors.ts'],
       blocked: false,
     })
 
     const applied = await h.call(`${IMPORT}/apply`, { method: 'POST' })
     expect(applied.status).toBe(200)
-    expect(readFileSync(join(schemaDir, 'data-types', 'article.type.ts'), 'utf8')).toContain(
-      'article',
-    )
-    expect(await new DataTypeRepository(h.server.db).byAlias('article')).toBeDefined()
+    expect(readFileSync(join(schemaDir, 'user-groups', 'authors.ts'), 'utf8')).toContain('authors')
+    expect(await new UserGroupRepository(h.server.db).byAlias('authors')).toBeDefined()
     expect((await h.json<{ pending: unknown }>(IMPORT)).pending).toBeNull()
   })
 
@@ -165,10 +188,10 @@ describe('importing the schema (story 342)', () => {
     expect(await response.json()).toMatchObject({ added: ['languages.ts'] })
     expect((await h.call(`${IMPORT}/apply`, { method: 'POST' })).status).toBe(200)
     expect(readFileSync(join(schemaDir, 'languages.ts'), 'utf8')).toBe(LANGUAGES)
-    const alone = await upload(h, 'article.type.ts', encoder.encode(type('article', 'Article')))
+    const alone = await upload(h, 'authors.ts', encoder.encode(group('authors', 'Authors')))
     expect(alone.status).toBe(400)
     expect(((await alone.json()) as { problems: string[] }).problems).toEqual([
-      'article.type.ts: not a schema file',
+      'authors.ts: not a schema file',
     ])
   })
 
@@ -177,11 +200,24 @@ describe('importing the schema (story 342)', () => {
     const old = await upload(
       h,
       's.zip',
-      zipOf({ 'schema/data-types/article.toml': '[data-type]\nalias = "article"\n' }),
+      zipOf({ 'schema/user-groups/authors.toml': '[user-group]\nalias = "authors"\n' }),
     )
     expect(old.status).toBe(400)
     expect(((await old.json()) as { problems: string[] }).problems).toEqual([
-      'schema/data-types/article.toml: not a schema file',
+      'schema/user-groups/authors.toml: not a schema file',
+    ])
+  })
+
+  test('a type is refused: it is changed as code (story 527)', async () => {
+    const { h } = await site()
+    const refused = await upload(
+      h,
+      's.zip',
+      zipOf({ 'components/data-types/article.type.ts': type('article', 'Article') }),
+    )
+    expect(refused.status).toBe(400)
+    expect(((await refused.json()) as { problems: string[] }).problems).toEqual([
+      'components/data-types/article.type.ts: not a schema file',
     ])
   })
 
@@ -190,14 +226,14 @@ describe('importing the schema (story 342)', () => {
     await upload(
       h,
       'rename.zip',
-      zipOf({ 'data-types/headline.type.ts': type('headline', 'Landing Headline') }),
+      zipOf({ 'user-groups/reviewers.ts': group('reviewers', 'Senior reviewers') }),
     )
     expect((await h.json<{ pending: { changed: string[] } }>(IMPORT)).pending.changed).toEqual([
-      'data-types/headline.type.ts',
+      'user-groups/reviewers.ts',
     ])
     expect((await h.call(IMPORT, { method: 'DELETE' })).status).toBe(200)
-    expect(readFileSync(join(schemaDir, 'data-types', 'headline.type.ts'), 'utf8')).toContain(
-      "'Headline'",
+    expect(readFileSync(join(schemaDir, 'user-groups', 'reviewers.ts'), 'utf8')).toContain(
+      "'Reviewers'",
     )
     expect((await h.call(`${IMPORT}/apply`, { method: 'POST' })).status).toBe(404)
   })
@@ -213,8 +249,8 @@ describe('importing the schema (story 342)', () => {
       h,
       's.zip',
       zipOf({
-        'data-types/broken.type.ts':
-          "import { dataType } from '@crombolo/crombolo/schema'\n\nexport const broken = dataType({ name: 'No editor' })\n",
+        'user-groups/broken.ts':
+          "import { userGroup } from '@crombolo/crombolo/schema'\n\nexport const broken = userGroup({ icon: 'icon-users' })\n",
       }),
     )
     expect(broken.status).toBe(400)
@@ -231,14 +267,14 @@ describe('importing the schema (story 342)', () => {
 
   test('each upload, apply and discard is audited once, saying what it changed', async () => {
     const { h } = await site()
-    const one = zipOf({ 'data-types/article.type.ts': type('article', 'Article') })
+    const one = zipOf({ 'user-groups/authors.ts': group('authors', 'Authors') })
     await upload(h, 'one.zip', one)
     await h.call(IMPORT, { method: 'DELETE' })
     await upload(h, 'two.zip', one)
     await h.call(`${IMPORT}/apply`, { method: 'POST' })
     const rows = (await audited(h)).filter((row) => row.entity_type === 'Schema')
     expect(rows.map((row) => row.action)).toEqual(['Upload', 'Discard', 'Upload', 'Apply'])
-    expect(rows.at(-1)?.detail).toContain('two.zip: 1 new file (data-types/article.type.ts)')
+    expect(rows.at(-1)?.detail).toContain('two.zip: 1 new file (user-groups/authors.ts)')
   })
 })
 

@@ -1084,7 +1084,7 @@ export const notices = workflow({
 
     const served = await site(LOCKED, {
       'components/content-types/notice.type.ts': NOTICE,
-      'schema/workflows/notices.ts': WORKFLOW,
+      'components/workflows/notices.ts': WORKFLOW,
     })
     await served.merge(await stagedAndMerged(served, made.bundle))
     expect(await entriesOf(served, key)).toEqual([])

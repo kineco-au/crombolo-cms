@@ -38,7 +38,7 @@ async function site(files: Record<string, string> = {}) {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'schema/media-types/photo.type.ts': PHOTO,
+    'components/media-types/photo.type.ts': PHOTO,
     ...files,
   })
   mkdirSync(join(root, 'components'), { recursive: true })
@@ -444,7 +444,7 @@ describe('story 021 data types', () => {
     })
     expect(created.status).toBe(201)
     const key = created.headers.get('umb-generated-resource') as string
-    const file = join(schemaDir, 'data-types', 'bigText.type.ts')
+    const file = join(schemaDir, '..', 'components', 'data-types', 'bigText.type.ts')
     expect(existsSync(file)).toBe(true)
     expect(written(schemaDir).set.dataTypes.find((d) => d.alias === 'bigText')).toMatchObject({
       key,
@@ -478,7 +478,7 @@ describe('story 021 data types', () => {
       values: [{ alias: 'maxChars', value: 80 }],
     })
     expect(written(schemaDir).fileOf('data-type:textstring')).toBe(
-      'schema/data-types/textstring.type.ts',
+      'components/data-types/textstring.type.ts',
     )
 
     // Delete removes the file
@@ -526,7 +526,7 @@ describe('story 021 data types', () => {
       'Short Text (copy)',
     )
     expect(written(schemaDir).fileOf('data-type:shortTextCopy')).toBe(
-      'schema/data-types/shortTextCopy.type.ts',
+      'components/data-types/shortTextCopy.type.ts',
     )
 
     expect((await h.put(`${V1}/data-type/${key}/move`, { target: null })).status).toBe(200)

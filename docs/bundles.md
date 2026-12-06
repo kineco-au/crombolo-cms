@@ -214,7 +214,7 @@ migration 068). Every definition before it is an extension.
 Umbraco's definition has no fields for these, so the three tabs keep their
 picks in the `bundle` table's `schema_picks` column (migration 058), through
 `<backoffice>/crombolo/api/extensions/created/<id>/schema`. Each tab lists the
-site's own files (`schema/forms/`, `schema/workflows/`, `schema/user-groups/`)
+site's own files (`components/forms/`, `components/workflows/`, `schema/user-groups/`)
 by name, from `<backoffice>/crombolo/api/extensions/schema`.
 
 A pick brings what it needs (`carriedPicks`, `server/src/schema-picks.ts`):

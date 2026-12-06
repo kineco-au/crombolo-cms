@@ -232,9 +232,9 @@ describe('creating a site, end to end through the CLI', () => {
     ])
       expect(existsSync(join(siteDir('bare'), file)), file).toBe(true)
     // The media types a site owns as files, rather than inheriting silently.
-    expect(existsSync(join(siteDir('bare'), 'schema/media-types/umbracoMediaVideo.type.ts'))).toBe(
-      true,
-    )
+    expect(
+      existsSync(join(siteDir('bare'), 'components/media-types/umbracoMediaVideo.type.ts')),
+    ).toBe(true)
     // Said in the site's terms, with the files named only as what to commit (story 252)
     expect(out).toContain('A site called')
     expect(out).not.toContain('created  ')

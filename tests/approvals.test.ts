@@ -50,8 +50,8 @@ const workflowFile = (
   stages: string,
 ) => `import { admin, editor, workflow } from '@crombolo/crombolo/schema'
 import { policy } from '../../components/content-types/policy.type.ts'
-import { brand } from '../user-groups/brand.ts'
-import { legal } from '../user-groups/legal.ts'
+import { brand } from '../../schema/user-groups/brand.ts'
+import { legal } from '../../schema/user-groups/legal.ts'
 
 export const ${alias} = workflow({
   name: '${name}',
@@ -113,7 +113,7 @@ async function site(workflow = WORKFLOW()) {
     'schema/schema.ts': SCHEMA_TS,
     'schema/user-groups/legal.ts': group('legal'),
     'schema/user-groups/brand.ts': group('brand'),
-    [`schema/workflows/${alias}.ts`]: workflow,
+    [`components/workflows/${alias}.ts`]: workflow,
     'components/content-types/policy.type.ts': POLICY,
     'components/content-types/policy.tsx': 'export default () => <main />\n',
   })
