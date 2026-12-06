@@ -134,6 +134,7 @@ requests, only server-side and build-time front ends can call it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `092` | Form entries are deleted on a schedule | should | S | ready | — |
+| `096` | A form's markup is a component typed from the form | should | L | ready | 094, 499, 501, 503 |
 
 ### Epic K — Moving content
 
