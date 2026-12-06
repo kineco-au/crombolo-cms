@@ -157,6 +157,10 @@ export class UmbDocumentTypeDetailServerDataSource
 			collection: model.collection?.unique ? { id: model.collection?.unique } : null,
 		};
 
+		// Crombolo: the kind chosen and the folder it was made from, from the create address (story 523).
+		const crombolo = cromboloNewTypePlace(model.isElement);
+		if (crombolo) (body as CreateDocumentTypeRequestModel & { crombolo?: object }).crombolo = crombolo;
+
 		const { data, error } = await this.#detailRequestManager.create(body);
 
 		return { data: data ? this.#mapServerResponseModelToEntityDetailModel(data) : undefined, error };
@@ -289,4 +293,17 @@ export class UmbDocumentTypeDetailServerDataSource
 			collection: data.collection ? { unique: data.collection?.id } : null,
 		};
 	}
+}
+
+/**
+ * Crombolo (story 523): what the create address says of the new type: its kind and its folder.
+ * @param {boolean} isElement - Whether the new type is made as a block type.
+ * @returns {{ kind: string, folder?: string } | undefined} The kind and folder, or undefined off a create address.
+ */
+function cromboloNewTypePlace(isElement: boolean): { kind: string; folder?: string } | undefined {
+	const preset = /\/create\/parent\/[^/]+\/[^/]+\/([^/?#]+)/.exec(window.location.pathname)?.[1];
+	if (!preset) return undefined;
+	const folder = new URLSearchParams(window.location.search).get('folder') ?? undefined;
+	const kind = preset === 'composition' ? 'composition' : isElement ? 'block' : 'page';
+	return { kind, ...(folder ? { folder } : {}) };
 }
