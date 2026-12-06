@@ -68,6 +68,9 @@ test('Settings opens on cards, and each tool or tree opens from one', async ({ p
   // A tree shown a second time once threw "reading 'forEach'" as its menu reopened.
   const menu = page.locator('crombolo-content-strip')
   await menu.getByRole('link', { name: 'Content' }).first().click()
+  // Content opened in full first: leaving its workspace half made is not what is tried here.
+  await expect(page.getByTestId('section-sidebar:Umb.SidebarMenu.Content')).toBeVisible()
+  await expect(page.locator('umb-workspace')).toBeVisible()
   await menu.getByRole('link', { name: 'Components' }).click()
   await expect(page.getByTestId(STRUCTURE_TREE)).toBeVisible()
   await expect(
