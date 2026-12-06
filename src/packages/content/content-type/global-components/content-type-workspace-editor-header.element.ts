@@ -137,17 +137,22 @@ export class UmbContentTypeWorkspaceEditorHeaderElement extends UmbLitElement {
 				display: contents;
 			}
 
+			/* Crombolo: the row fits the header's height, whatever the section sets it to. */
 			#header {
 				display: flex;
 				flex: 1 1 auto;
+				align-items: center;
 				gap: var(--uui-size-space-2);
+				height: 100%;
+				min-height: 0;
 			}
 
 			#editors {
 				display: flex;
 				flex: 1 1 auto;
 				flex-direction: column;
-				gap: 1px;
+				justify-content: center;
+				min-height: 0;
 			}
 
 			#name {
@@ -157,7 +162,7 @@ export class UmbContentTypeWorkspaceEditorHeaderElement extends UmbLitElement {
 
 			#description {
 				width: 100%;
-				--uui-input-height: var(--uui-size-8);
+				--uui-input-height: var(--uui-size-7);
 				--uui-input-border-color: transparent;
 			}
 
@@ -166,9 +171,10 @@ export class UmbContentTypeWorkspaceEditorHeaderElement extends UmbLitElement {
 			}
 
 			#icon {
-				font-size: var(--uui-size-8);
-				height: 60px;
-				width: 60px;
+				font-size: var(--uui-size-7);
+				flex: none;
+				height: 44px;
+				width: 44px;
 				--uui-button-border-color: transparent;
 				--uui-button-border-color-hover: var(--uui-color-border);
 			}
