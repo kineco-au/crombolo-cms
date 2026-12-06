@@ -483,6 +483,7 @@ declare global {
 		content_isPublished: string;
 		content_isSensitiveValue: string;
 		content_isSensitiveValue_short: string;
+		content_isSensitiveValueNotice: string;
 		content_itemChanged: string;
 		content_itemNotPublished: string;
 		content_languagesToPublish: string;
@@ -671,6 +672,7 @@ declare global {
 		contentTypeEditor_folderToMove: string;
 		contentTypeEditor_group: string;
 		contentTypeEditor_groupReorderSameAliasError: string;
+		contentTypeEditor_historyCleanupCleanUp: string;
 		contentTypeEditor_historyCleanupDescription: string;
 		contentTypeEditor_historyCleanupEnableCleanup: string;
 		contentTypeEditor_historyCleanupGloballyDisabled: string;
@@ -2017,6 +2019,14 @@ declare global {
 		speechBubbles_contentCultureUnpublished: string;
 		speechBubbles_contentCultureValidationError: string;
 		speechBubbles_contentMandatoryCultureUnpublished: string;
+		speechBubbles_contentNotSavedForbidden: string;
+		speechBubbles_contentNotSavedGone: string;
+		speechBubbles_contentNotSavedHeader: string;
+		speechBubbles_contentNotSavedInvalid: string;
+		speechBubbles_contentNotSavedNoName: string;
+		speechBubbles_contentNotSavedNoNameIn: (languages: string) => string;
+		speechBubbles_contentNotSavedSignedOut: string;
+		speechBubbles_contentNotSavedText: string;
 		speechBubbles_contentPublishedFailedByEvent: string;
 		speechBubbles_contentReqCulturePublishError: string;
 		speechBubbles_contentTypeDublicatePropertyType: string;

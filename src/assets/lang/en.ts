@@ -2007,8 +2007,9 @@ export default {
 		usingEditor: 'using this editor will get updated with the new settings.',
 		historyCleanupHeading: 'History cleanup',
 		historyCleanupDescription: 'Allow overriding the global history cleanup settings.',
-		historyCleanupKeepAllVersionsNewerThanDays: 'Keep all versions newer than days',
-		historyCleanupKeepLatestVersionPerDayForDays: 'Keep latest version per day for days',
+		historyCleanupKeepAllVersionsNewerThanDays: 'Keep all versions for … days',
+		historyCleanupKeepLatestVersionPerDayForDays: 'Then keep one a day for … days',
+		historyCleanupCleanUp: 'Clean up old versions',
 		historyCleanupPreventCleanup: 'Prevent cleanup',
 		historyCleanupEnableCleanup: 'Enable cleanup',
 		historyCleanupGloballyDisabled:

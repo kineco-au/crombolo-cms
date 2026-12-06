@@ -34,6 +34,9 @@ export interface UmbCromboloThemeOverride {
 	colors?: Record<string, string>;
 }
 
+/** What a document type is made as: it decides what its Settings tab shows. */
+export type UmbCromboloTypeKind = 'page' | 'block' | 'composition';
+
 export interface UmbCromboloHooks {
 	/** Additions to the code editor's themes, by name (`umb-light`, `umb-dark`), merged in when each is defined. */
 	codeEditorThemes?(): Record<string, UmbCromboloThemeOverride> | undefined;
@@ -68,6 +71,8 @@ export interface UmbCromboloHooks {
 	 * change it, or undefined. Set, the page's Info offers nothing to choose or remove.
 	 */
 	typeTemplateHref?(documentTypeUnique: string): Promise<string | undefined>;
+	/** A document type's kind, or undefined to take it from whether it is an element type. */
+	typeKind?(documentTypeUnique: string): Promise<UmbCromboloTypeKind | undefined>;
 }
 
 export const umbCromboloHooks: UmbCromboloHooks = {};

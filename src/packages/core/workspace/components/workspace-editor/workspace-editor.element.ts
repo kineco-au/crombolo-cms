@@ -161,6 +161,14 @@ export class UmbWorkspaceEditorElement extends UmbLitElement {
 				});
 			});
 
+			// Crombolo: a type's Structure tab is part of its Settings (story 526), so its old address opens Settings.
+			const has = (pathname: string) => this._workspaceViews.some((view) => view.manifest.meta.pathname === pathname);
+			if (has('settings') && !has('structure'))
+				newRoutes.push({
+					path: UMB_WORKSPACE_VIEW_PATH_PATTERN.generateLocal({ viewPathname: 'structure' }),
+					redirectTo: UMB_WORKSPACE_VIEW_PATH_PATTERN.generateLocal({ viewPathname: 'settings' }),
+				});
+
 			// Duplicate first workspace and use it for the empty path scenario. [NL]
 			newRoutes.push({ ...newRoutes[0], unique: newRoutes[0].path, path: '' });
 		}

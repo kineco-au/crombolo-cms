@@ -10,8 +10,8 @@ import type {
 import type { UmbWorkspaceViewElement } from '@umbraco-cms/backoffice/workspace';
 import type { UUIToggleElement } from '@umbraco-cms/backoffice/external/uui';
 
-@customElement('umb-media-type-workspace-view-structure')
-export class UmbMediaTypeWorkspaceViewStructureElement extends UmbLitElement implements UmbWorkspaceViewElement {
+@customElement('umb-media-type-workspace-view-settings')
+export class UmbMediaTypeWorkspaceViewSettingsElement extends UmbLitElement implements UmbWorkspaceViewElement {
 	#workspaceContext?: typeof UMB_MEDIA_TYPE_WORKSPACE_CONTEXT.TYPE;
 
 	@state()
@@ -135,10 +135,10 @@ export class UmbMediaTypeWorkspaceViewStructureElement extends UmbLitElement imp
 	];
 }
 
-export default UmbMediaTypeWorkspaceViewStructureElement;
+export default UmbMediaTypeWorkspaceViewSettingsElement;
 
 declare global {
 	interface HTMLElementTagNameMap {
-		'umb-media-type-workspace-view-structure': UmbMediaTypeWorkspaceViewStructureElement;
+		'umb-media-type-workspace-view-settings': UmbMediaTypeWorkspaceViewSettingsElement;
 	}
 }
