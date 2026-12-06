@@ -6,6 +6,8 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.94.0 — 2026-12-06
+
 ### Breaking changes
 
 - **Page types, block types and compositions share one folder (520).** They are kept in
@@ -20,7 +22,7 @@ point at `docs/stories/`.
   `components/data-types/`, `media-types/`, `member-types/`, `forms/` and `workflows/`, and
   `schema/` keeps `schema.ts`, `languages.ts`, `user-groups/` and `webhooks/`. A form's file
   is `<alias>.form.ts`, beside its component. A definition's folder is the folder its file is
-  in, and a `folder` line is refused. Changing one needs the Code section as well as its own
+  in, and a `folder` line is refused. Changing one needs the Code permission as well as its own
   permission, the Management API included, and nothing changes one where the code is locked;
   without Code the designers open read-only and say why. The schema export, upload, schema
   store, remote schema edits and the backoffice's source control carry `schema/` only, so
@@ -51,8 +53,21 @@ point at `docs/stories/`.
   block types and compositions are one row, Content types, closed until opened, listed
   together by name with each kind's icon, folders last. A folder holds any kind. Choosing
   Content types or a folder lists its types with their kind and folder; an open type says
-  its kind beside its name. "New page type" and "New block type" are on the row's menu.
-  The addresses are unchanged.
+  its kind beside its name. The addresses are unchanged.
+- **A new content type asks for its kind first (523).** "New content type" on Content
+  types and on each folder opens a dialog with Page type, Block type and Composition; the
+  new type is written with that kind, in the folder it was made from. Closing the dialog
+  makes nothing.
+- **The Code tab is now Shared code, a row of Components (524).** It holds shared
+  components, stylesheets and scripts, opened and changed as before. Components' rows are
+  Content types, Forms, Shared code, Media types, Member types, Data types and Workflows.
+  A link to a file under Code opens it under Components. Someone with Code and not
+  Components still opens their shared code, under Components.
+- **Media types, member types and data types are rows of the tree (525).** Each is closed
+  until opened, with a count: the site's own by name, its folders on disk, then a Built in
+  folder of what ships. Folders are made, renamed and deleted there, a type is moved
+  between them with its imports following, and a new one is made in the folder it was
+  asked for in. In a workspace, the types it has made or changed are marked in every row.
 - **A form's markup is a component (096).** `components/forms/<alias>.tsx` draws the form
   of that alias, typed from the form's file, and `components/forms/default.tsx` every form
   without its own. A form has a Template tab to edit it, and `crombolo components new
