@@ -49,8 +49,10 @@ test('a page type has Template and Source tabs, and no Templates', async ({ page
   const key = await typeKey(page, 'homePage')
   await page.goto(typeAt(key, 'template'))
   const tabs = page.locator('umb-workspace-editor uui-tab')
-  for (const name of ['Design', 'Structure', 'Settings', 'Template', 'Source'])
-    await expect(tabs.filter({ hasText: new RegExp(`^\\s*${name}\\s*$`) })).toHaveCount(1)
+  // Template follows Design: the two a developer moves between.
+  await expect
+    .poll(async () => (await tabs.allInnerTexts()).map((text) => text.trim()))
+    .toEqual(['Design', 'Template', 'Structure', 'Settings', 'Source'])
   await expect(tabs.filter({ hasText: 'Templates' })).toHaveCount(0)
 
   await expect(page.locator('umb-code-editor .monaco-editor')).toBeVisible()
@@ -216,6 +218,17 @@ test('the properties panel opens from its rail, finds, and writes a property at 
   await setEditorText(page, '')
   await panel.getByRole('button', { name: /^Title/ }).click()
   await expect.poll(async () => (await editorText(page)).text).toBe("{model.value('title')}")
+
+  // It slides in over the editor's right edge, all of it on screen, and away again.
+  const width = page.viewportSize()?.width ?? 0
+  await expect
+    .poll(async () => {
+      const box = await panel.boundingBox()
+      return box ? Math.round(box.x + box.width) <= width && box.x >= 0 : false
+    })
+    .toBe(true)
+  await panel.getByRole('button', { name: 'Close' }).click()
+  await expect(page.getByRole('textbox', { name: 'Find' })).toHaveCount(0)
 })
 
 test('a property the type has not got is underlined, saying so', async ({ page }) => {

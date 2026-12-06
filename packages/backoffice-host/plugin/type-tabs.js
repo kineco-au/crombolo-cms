@@ -116,7 +116,7 @@ export const TEMPLATE_VIEW = {
   alias: 'Crombolo.WorkspaceView.DocumentType.Template',
   name: 'Crombolo Type Template',
   element: () => import('./type-template-view.js'),
-  weight: 400,
+  weight: 900,
   meta: { label: 'Template', pathname: 'template', icon: 'icon-layout' },
   conditions: [ON_TYPES, { alias: TYPE_HAS_TEMPLATE_CONDITION.alias }],
 }

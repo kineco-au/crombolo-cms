@@ -54,12 +54,15 @@ export default class CromboloTypeTemplateViewElement extends UmbLitElement {
   }
 
   #properties() {
-    if (!this._panel)
-      return html`<button id="rail" type="button" @click=${() => (this._panel = true)}>
-        Properties
-      </button>`
     const found = propertiesFound(this._files.properties ?? [], this._find ?? '')
-    return html`<aside id="panel" aria-label="Properties">
+    return html`<button
+        id="rail"
+        type="button"
+        aria-expanded=${this._panel ? 'true' : 'false'}
+        @click=${() => (this._panel = true)}>
+        Properties
+      </button>
+      <aside id="panel" aria-label="Properties" ?open=${this._panel} ?inert=${!this._panel}>
       <div id="panel-top">
         <uui-input
           label="Find"
@@ -110,23 +113,23 @@ export default class CromboloTypeTemplateViewElement extends UmbLitElement {
     :host {
       display: block;
       height: 100%;
-      padding: var(--uui-size-layout-1);
-      box-sizing: border-box;
     }
     #layout {
+      position: relative;
       display: flex;
-      gap: var(--uui-size-space-3);
       height: 100%;
+      overflow: hidden;
     }
     crombolo-type-file-editor {
       flex: 1;
       min-width: 0;
+      isolation: isolate;
     }
     #rail {
       writing-mode: vertical-rl;
       padding: var(--uui-size-space-3) var(--uui-size-space-1);
-      border: 1px solid var(--uui-color-border);
-      border-radius: var(--uui-border-radius);
+      border: 0;
+      border-left: 1px solid var(--uui-color-border);
       background: var(--uui-color-surface);
       color: var(--uui-color-text);
       font: inherit;
@@ -136,12 +139,32 @@ export default class CromboloTypeTemplateViewElement extends UmbLitElement {
       background: var(--uui-color-surface-emphasis);
     }
     #panel {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 1;
       width: 260px;
+      max-width: 100%;
       display: flex;
       flex-direction: column;
-      border: 1px solid var(--uui-color-border);
-      border-radius: var(--uui-border-radius);
+      border-left: 1px solid var(--uui-color-border);
       background: var(--uui-color-surface);
+      box-shadow: var(--uui-shadow-depth-3);
+      transform: translateX(100%);
+      visibility: hidden;
+      transition:
+        transform 200ms ease,
+        visibility 200ms;
+    }
+    #panel[open] {
+      transform: none;
+      visibility: visible;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #panel {
+        transition: none;
+      }
     }
     #panel-top {
       display: flex;

@@ -6,6 +6,13 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### Fixes
+
+- **A type's Template tab fills the tab and follows Design.** The template editor has no
+  margin around it, the Properties panel slides in over its right edge rather than
+  opening off the screen, and the tabs read Design, Template, Structure, Settings,
+  Source.
+
 ## v0.93.0 — 2026-12-06
 
 ### Breaking changes
