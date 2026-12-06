@@ -152,6 +152,7 @@ export class UmbContentTypeWorkspaceEditorHeaderElement extends UmbLitElement {
 				flex: 1 1 auto;
 				flex-direction: column;
 				justify-content: center;
+				gap: var(--uui-size-space-1);
 				min-height: 0;
 			}
 
@@ -162,7 +163,7 @@ export class UmbContentTypeWorkspaceEditorHeaderElement extends UmbLitElement {
 
 			#description {
 				width: 100%;
-				--uui-input-height: var(--uui-size-7);
+				--uui-input-height: 28px;
 				--uui-input-border-color: transparent;
 			}
 
@@ -171,10 +172,10 @@ export class UmbContentTypeWorkspaceEditorHeaderElement extends UmbLitElement {
 			}
 
 			#icon {
-				font-size: var(--uui-size-7);
+				font-size: var(--uui-size-8);
 				flex: none;
-				height: 44px;
-				width: 44px;
+				height: 52px;
+				width: 52px;
 				--uui-button-border-color: transparent;
 				--uui-button-border-color-hover: var(--uui-color-border);
 			}
