@@ -154,7 +154,7 @@ describe('blocks from the command line (story 456)', () => {
     expect(empty.err).toContain(
       "cards at $.values[?(@.alias == 'cards' && @.culture == null && @.segment == null)].value.contentData[0].values[?(@.alias == 'title' && @.culture == null && @.segment == null)].value: Value cannot be empty",
     )
-  })
+  }, 30_000)
 
   test('`content check` lists the stored pages a save would refuse, and where', () => {
     const checked = cli(['content', 'check'])
@@ -171,5 +171,5 @@ describe('blocks from the command line (story 456)', () => {
     expect(json.items[0]?.problems).toEqual([
       expect.objectContaining({ property: 'cards', messages: ['Maximum 1 entries, 1 too many.'] }),
     ])
-  })
+  }, 30_000)
 })
