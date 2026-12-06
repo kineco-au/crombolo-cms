@@ -54,17 +54,24 @@ function siteEnv(extra: Record<string, string> = {}): Record<string, string> {
   return { ...env, NEXT_TELEMETRY_DISABLED: '1', ...extra }
 }
 
+const BUSY = 'Someone else is changing this content right now'
+
+/** Runs a command, trying again, as its message asks, while a just-started site is still writing. */
 function run(command: string[], cwd: string, env = siteEnv(), stdin?: string): string {
-  const result = Bun.spawnSync(command, {
-    cwd,
-    env,
-    stdin: stdin === undefined ? 'ignore' : Buffer.from(stdin),
-    stdout: 'pipe',
-    stderr: 'pipe',
-  })
-  if (result.exitCode !== 0)
-    throw new Error(`${command.join(' ')} failed in ${cwd}:\n${result.stdout}\n${result.stderr}`)
-  return result.stdout.toString()
+  for (let attempt = 1; ; attempt++) {
+    const result = Bun.spawnSync(command, {
+      cwd,
+      env,
+      stdin: stdin === undefined ? 'ignore' : Buffer.from(stdin),
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    if (result.exitCode === 0) return result.stdout.toString()
+    const said = `${result.stdout}\n${result.stderr}`
+    if (!said.includes(BUSY) || attempt >= 5)
+      throw new Error(`${command.join(' ')} failed in ${cwd}:\n${said}`)
+    Bun.sleepSync(2_000)
+  }
 }
 
 const freePort = () => {
