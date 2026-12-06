@@ -23,17 +23,17 @@ function siteDir(): string {
   return join(tmp, newest)
 }
 
-const NOTE_TYPE = `import { dataType } from '@crombolo/crombolo/schema'
+const NOTE_WEBHOOK = `import { webhook } from '@crombolo/crombolo/schema'
 
-export const browserSchemaNote = dataType({
+export const browserSchemaNote = webhook({
   name: 'Browser schema note',
-  editor: 'Umbraco.TextBox',
-  editorUi: 'Umb.PropertyEditorUi.TextBox',
+  url: 'https://example.com/hook',
+  events: ['Crombolo.ContentPublish'],
 })
 `
 
 test('the Schema card exports, and an upload waits for approval on Changes', async ({ page }) => {
-  const target = join(siteDir(), 'schema', 'data-types', 'browserSchemaNote.type.ts')
+  const target = join(siteDir(), 'schema', 'webhooks', 'browserSchemaNote.ts')
   await signIn(page)
   await page.goto('/crombolo/section/settings')
   const card = page.locator('crombolo-settings-card[heading="Schema"]')
@@ -57,8 +57,8 @@ test('the Schema card exports, and an upload waits for approval on Changes', asy
     buffer: Buffer.from(
       writeZip([
         {
-          path: 'components/data-types/browserSchemaNote.type.ts',
-          bytes: new TextEncoder().encode(NOTE_TYPE),
+          path: 'schema/webhooks/browserSchemaNote.ts',
+          bytes: new TextEncoder().encode(NOTE_WEBHOOK),
         },
       ]),
     ),

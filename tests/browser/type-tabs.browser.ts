@@ -71,7 +71,7 @@ test('a page type has Content and Template tabs, Source on Content, and no Templ
   // Template follows Content: the two a developer moves between.
   await expect
     .poll(async () => (await tabs.allInnerTexts()).map((text) => text.trim()))
-    .toEqual(['Content', 'Template', 'Structure', 'Settings'])
+    .toEqual(['Content', 'Template', 'Settings'])
   await expect(tabs.filter({ hasText: 'Templates' })).toHaveCount(0)
 
   await expect(page.locator('umb-code-editor .monaco-editor')).toBeVisible()
@@ -105,7 +105,7 @@ test('a media type has Content with Design and Source, and no Source tab', async
   const tabs = page.locator('umb-workspace-editor uui-tab')
   await expect
     .poll(async () => (await tabs.allInnerTexts()).map((text) => text.trim()))
-    .toEqual(['Content', 'Structure'])
+    .toEqual(['Content', 'Settings'])
   await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Source' }).click()
   await expect(page.locator('umb-code-editor .monaco-editor')).toBeVisible()
   await expect.poll(async () => (await editorText(page)).text).toContain('Video')
