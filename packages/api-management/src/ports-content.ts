@@ -185,9 +185,33 @@ export interface TreePort {
   items(keys: readonly string[]): Promise<TreeItem[]>
 }
 
+/**
+ * Story 523: where a new type was asked for, sent by the back office beside Umbraco's own
+ * create: the kind chosen for a content type, and the folder on disk it was made from.
+ */
+export interface NewTypePlace {
+  kind?: 'page' | 'block' | 'composition'
+  folder?: string
+}
+
+/** The place a create body says, or undefined for one that says none. */
+export function newTypePlace(body: Record<string, unknown>): NewTypePlace | undefined {
+  const said = body.crombolo
+  if (!said || typeof said !== 'object') return undefined
+  const { kind, folder } = said as Record<string, unknown>
+  const place: NewTypePlace = {}
+  if (kind === 'page' || kind === 'block' || kind === 'composition') place.kind = kind
+  if (typeof folder === 'string' && folder.trim()) place.folder = folder.trim()
+  return place.kind || place.folder ? place : undefined
+}
+
 export interface ContentTypePort extends TreePort {
   byKey(key: string): Promise<ContentTypeAggregate | undefined>
-  create(aggregate: ContentTypeAggregate, principal: Principal): Promise<{ ok: true } | PortFailure>
+  create(
+    aggregate: ContentTypeAggregate,
+    principal: Principal,
+    place?: NewTypePlace,
+  ): Promise<{ ok: true } | PortFailure>
   update(
     key: string,
     aggregate: ContentTypeAggregate,

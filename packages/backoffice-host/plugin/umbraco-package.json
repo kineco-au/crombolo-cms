@@ -1358,6 +1358,48 @@
           "alias": "Crombolo.Condition.ApprovalsActive"
         }
       ]
+    },
+    {
+      "type": "entityCreateOptionAction",
+      "alias": "Crombolo.EntityCreateOptionAction.ContentType.Page",
+      "name": "New page type",
+      "weight": 300,
+      "api": "/crombolo-plugin/type-create.js",
+      "forEntityTypes": ["crombolo-new-content-type"],
+      "meta": {
+        "icon": "icon-document",
+        "label": "Page type",
+        "description": "Pages of the site",
+        "preset": "page"
+      }
+    },
+    {
+      "type": "entityCreateOptionAction",
+      "alias": "Crombolo.EntityCreateOptionAction.ContentType.Block",
+      "name": "New block type",
+      "weight": 200,
+      "api": "/crombolo-plugin/type-create.js",
+      "forEntityTypes": ["crombolo-new-content-type"],
+      "meta": {
+        "icon": "icon-box",
+        "label": "Block type",
+        "description": "Parts placed on a page",
+        "preset": "element"
+      }
+    },
+    {
+      "type": "entityCreateOptionAction",
+      "alias": "Crombolo.EntityCreateOptionAction.ContentType.Composition",
+      "name": "New composition",
+      "weight": 100,
+      "api": "/crombolo-plugin/type-create.js",
+      "forEntityTypes": ["crombolo-new-content-type"],
+      "meta": {
+        "icon": "icon-merge",
+        "label": "Composition",
+        "description": "Properties other types share",
+        "preset": "composition"
+      }
     }
   ]
 }

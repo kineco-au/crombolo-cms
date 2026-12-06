@@ -178,6 +178,56 @@ test('a folder is made, holds any kind, and is deleted in the tree', async ({ pa
   await expect(folder).toHaveCount(0)
 })
 
+test('a new content type asks for its kind first, and opens where it was asked for (523)', async ({
+  page,
+}) => {
+  const name = `zz${Math.random().toString(36).slice(2, 7)}`
+  await signIn(page)
+  await page.goto('/crombolo/section/content/structure')
+  const types = page.locator('crombolo-type-tree')
+  const root = types.locator('uui-menu-item[label="Content types"]')
+  await root.hover()
+  await root.getByRole('button', { name: 'Actions for Content types' }).first().click()
+  await types.getByText('New folder…', { exact: true }).click()
+  await types.getByLabel('Folder name').fill(name)
+  await types.getByRole('button', { name: 'Add' }).click()
+  const folder = types.locator(`uui-menu-item[label="${name}"]`)
+  await expect(folder).toBeVisible()
+
+  const ask = async () => {
+    await folder.hover()
+    await folder
+      .getByRole('button', { name: `Actions for ${name}` })
+      .first()
+      .click()
+    await types.getByText('New content type…', { exact: true }).locator('visible=true').click()
+    const dialog = page.locator('umb-entity-create-option-action-list-modal')
+    await expect(dialog.locator('umb-ref-item')).toHaveCount(3)
+    return dialog
+  }
+  // Closing the dialog makes nothing and goes nowhere.
+  const first = await ask()
+  await expect(first.getByText('Page type')).toBeVisible()
+  await expect(first.getByText('Block type')).toBeVisible()
+  await first.getByRole('button', { name: 'Cancel' }).click()
+  await expect(first).toHaveCount(0)
+  await expect(page).toHaveURL(/\/section\/content\/structure$/)
+
+  const second = await ask()
+  await second.getByText('Composition').click()
+  await expect(page).toHaveURL(new RegExp(`/document-type/create/.*/composition\\?folder=${name}$`))
+  await expect(page.locator('crombolo-type-kind')).toHaveText('Composition')
+
+  await page.goto('/crombolo/section/content/structure/content-types')
+  await folder.hover()
+  await folder
+    .getByRole('button', { name: `Actions for ${name}` })
+    .first()
+    .click()
+  await types.getByText('Delete', { exact: true }).click()
+  await expect(folder).toHaveCount(0)
+})
+
 test('Forms has no tab of its own in the header, Approvals has one, and Settings no Build cards', async ({
   page,
 }) => {

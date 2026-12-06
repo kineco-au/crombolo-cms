@@ -40,7 +40,13 @@ export interface DefinitionFileEdit {
 }
 
 export type DefinitionChange =
-  | { kind: SchemaTypeKind; model: SchemaContentType; previousAlias?: string }
+  | {
+      kind: SchemaTypeKind
+      model: SchemaContentType
+      previousAlias?: string
+      /** A new content type's kind, where it was chosen rather than given by its use (story 523). */
+      as?: 'page' | 'block' | 'composition'
+    }
   | { kind: 'data'; model: SchemaDataType; previousAlias?: string }
 
 const fileKey = (kind: SchemaTypeKind | 'data', alias: string) =>
@@ -171,9 +177,8 @@ export function newDefinitionEdit(
 ): DefinitionFileEdit | undefined {
   const kind: DefinedKind =
     change.kind === 'document'
-      ? (change.model as SchemaContentType).isElement
-        ? 'block'
-        : 'page'
+      ? (('as' in change ? change.as : undefined) ??
+        ((change.model as SchemaContentType).isElement ? 'block' : 'page'))
       : change.kind
   const references = definitionPlaces(loaded, dirs)
   const places: DefinitionPlaces = {

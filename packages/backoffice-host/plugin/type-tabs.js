@@ -308,6 +308,10 @@ export const TYPE_TEMPLATE_HOOKS = {
     return files?.editable?.template ? templateHref(typeKey) : undefined
   },
   async typeKind(typeKey) {
+    // Story 523: a new type, not yet saved, is the kind its address says.
+    const { kindOfNewTypeHref } = await import('./type-tree-model.js')
+    const chosen = kindOfNewTypeHref(window.location.pathname)
+    if (chosen) return KIND_SHOWN[chosen]
     const { typeFiles } = await import('./types-client.js')
     return settingsKind(await typeFiles(typeKey))
   },

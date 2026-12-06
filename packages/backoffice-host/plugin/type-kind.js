@@ -6,7 +6,7 @@
 import { UMB_DOCUMENT_TYPE_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/document-type'
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
-import { kindByKey, kindOfType } from './type-tree-model.js'
+import { kindByKey, kindOfNewTypeHref, kindOfType } from './type-tree-model.js'
 import { listTypes } from './types-client.js'
 
 export class CromboloTypeKindElement extends UmbLitElement {
@@ -37,7 +37,9 @@ export class CromboloTypeKindElement extends UmbLitElement {
     const unique = this.#unique
     const kind = kindByKey(await this.#listed, unique)
     if (unique !== this.#unique) return
-    this._kind = kind ?? (this.#isElement ? 'blocks' : 'pages')
+    // Story 523: a new one, not yet saved, is the kind its address says.
+    this._kind =
+      kind ?? kindOfNewTypeHref(window.location.pathname) ?? (this.#isElement ? 'blocks' : 'pages')
   }
 
   render() {

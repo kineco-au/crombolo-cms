@@ -8,6 +8,7 @@ import type {
   ContentTypePort,
   DataTypePort,
   FolderPort,
+  NewTypePlace,
   PortFailure,
   Principal,
   SkipTake,
@@ -40,6 +41,7 @@ import {
 } from '@crombolo/data'
 import { aliasFromName } from '@crombolo/schema'
 import { readContentTypeUdt, writeContentTypeUdt } from '../content-type-udt.ts'
+import { folderPath } from '../definition-folders.ts'
 import { classifyTypeChange } from '../schema-classify.ts'
 import { contentTypeJsonSchema, schemaForStorage, valueTypeName } from '../value-schemas.ts'
 import { recordEdit } from './change-recording.ts'
@@ -325,7 +327,7 @@ export function createContentTypePort(
       byKey: (key) => repo.byKey(key),
       byKeys: (keys) => repo.byKeys(keys),
 
-      async create(aggregate, principal: Principal) {
+      async create(aggregate, principal: Principal, place?: NewTypePlace) {
         if (await repo.aliasExists(aggregate.alias)) {
           return { ok: false as const, reason: `The alias '${aggregate.alias}' is already in use.` }
         }
@@ -337,7 +339,12 @@ export function createContentTypePort(
         // A new type can only be additive, and the version moves before the file is
         // written so the file that lands carries the version it belongs to.
         await files?.bumpVersion('additive')
-        await files?.write(aggregate)
+        // Story 523: made from a folder, it is in that folder, which is made where it is
+        // only on disk; a workspace has no folders of its own, only its file's.
+        const folder = place?.folder === undefined ? undefined : folderPath(place.folder)
+        if (folder && !workspace)
+          await repo.move(aggregate.key, await folders.ensurePath(folder.split('/')))
+        await files?.write(aggregate, undefined, place)
         // Story 381: a direct edit of Shared is a change, by its author.
         if (!workspace) {
           const after = files?.fileOf(kind, aggregate.alias)

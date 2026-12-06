@@ -7,7 +7,7 @@
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
-import type { PortFailure } from '@crombolo/api-management/domain'
+import type { NewTypePlace, PortFailure } from '@crombolo/api-management/domain'
 import type { ContentTypeAggregate, DataTypeModel, FormTypes } from '@crombolo/core'
 import {
   currentSchemaState,
@@ -37,6 +37,7 @@ import {
   writeSetup,
 } from '@crombolo/schema'
 import { type CromboloConfig, contentFilesLocked } from '../config.ts'
+import { folderPath } from '../definition-folders.ts'
 import { COMPONENTS_PREFIX, type DefinitionTree, withDefinitionTree } from '../definition-tree.ts'
 import { formTypesFor } from '../form-types.ts'
 import { logger } from '../logging.ts'
@@ -61,6 +62,20 @@ export interface SchemaFiles {
   onChanged?(): Promise<void>
 }
 
+/** A change with where a new type was asked for: its kind, and its folder on disk (story 523). */
+function placed(
+  change: DefinitionChange & { kind: SchemaTypeKind },
+  place: NewTypePlace | undefined,
+): DefinitionChange {
+  if (!place) return change
+  const folder = place.folder === undefined ? undefined : folderPath(place.folder)
+  return {
+    ...change,
+    model: folder === undefined ? change.model : { ...change.model, folder: folder || undefined },
+    ...(change.kind === 'document' && place.kind ? { as: place.kind } : {}),
+  }
+}
+
 export interface SchemaFileWriter {
   /** A read-only directory refuses the save before the database changes. */
   refuse(aggregate: { alias: string }): PortFailure | undefined
@@ -72,8 +87,15 @@ export interface SchemaFileWriter {
    * `breaking` is a major: getting there converted data.
    */
   bumpVersion(classification: ChangeClass): Promise<void>
-  /** Writes the saved type canonically; an alias change removes the old file. */
-  write(aggregate: ContentTypeAggregate, previousAlias?: string): Promise<void>
+  /**
+   * Writes the saved type canonically; an alias change removes the old file. A new one
+   * goes where `place` says, of the kind it says (story 523).
+   */
+  write(
+    aggregate: ContentTypeAggregate,
+    previousAlias?: string,
+    place?: NewTypePlace,
+  ): Promise<void>
   remove(alias: string): Promise<void>
   writeDataType(model: DataTypeModel): Promise<void>
   removeDataType(alias: string): Promise<void>
@@ -219,7 +241,7 @@ export function createSchemaFileWriter(
       })
     },
 
-    async write(aggregate, previousAlias) {
+    async write(aggregate, previousAlias, place) {
       if (!managed() || !files.writable) return
       const set = await exportSchemaSet(db, loadSite(files).set.version)
       const list =
@@ -233,7 +255,7 @@ export function createSchemaFileWriter(
       // Checked before the save, which `schemaProblems` refuses, so the file always
       // follows the database.
       const loaded = load()
-      const change = { kind, model: type, previousAlias }
+      const change = placed({ kind, model: type, previousAlias }, place)
       // Story 498: a renamed type's template is renamed with it.
       if (kind === 'document' && previousAlias && files.componentsDir)
         write(templateRenameEdits(files.componentsDir, previousAlias, type.alias))
@@ -415,7 +437,7 @@ export function createWorkspaceSchemaFileWriter(
     async bumpVersion(classification) {
       changeClass = classification
     },
-    async write(aggregate, previousAlias) {
+    async write(aggregate, previousAlias, place) {
       const set = await exported()
       const list =
         kind === 'document'
@@ -428,7 +450,7 @@ export function createWorkspaceSchemaFileWriter(
       const cls = changeClass
       const typed = await inWorkspaceTree(
         (tree) => {
-          const edits = typedEdits(tree, { kind, model: type, previousAlias })
+          const edits = typedEdits(tree, placed({ kind, model: type, previousAlias }, place))
           // Story 498: a renamed type's template is renamed with it, in the workspace's copy.
           return kind === 'document' && previousAlias
             ? [...templateRenameEdits(tree.dirs.componentsDir, previousAlias, type.alias), ...edits]

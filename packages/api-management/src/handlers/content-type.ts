@@ -20,7 +20,13 @@ import {
   type TreeItem,
   typeTemplateKey,
 } from '@crombolo/core'
-import type { ContentTypeKind, ContentTypePort, FolderPort, SkipTake } from '../ports-content.ts'
+import {
+  type ContentTypeKind,
+  type ContentTypePort,
+  type FolderPort,
+  newTypePlace,
+  type SkipTake,
+} from '../ports-content.ts'
 import type { ManagementApiRouter, RequestContext } from '../router.ts'
 
 type DocumentTypeResponse = ResponseOf<'GetDocumentTypeById'>
@@ -460,6 +466,7 @@ export function registerContentTypeHandlers(
     const result = await port.create(
       fromContentTypeRequest(key, body, kind),
       ctx.principal as NonNullable<typeof ctx.principal>,
+      newTypePlace(body),
     )
     if (!result.ok) {
       return problemResponse(

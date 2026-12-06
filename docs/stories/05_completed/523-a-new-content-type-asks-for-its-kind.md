@@ -62,10 +62,33 @@ Template tab or any other tab of its editor. Changing a type's kind later is `51
 
 ## Acceptance criteria
 
-- [ ] New content type asks for the kind before anything else.
-- [ ] Each kind makes a type of that kind, in the folder it was made from, and its file
+- [x] New content type asks for the kind before anything else.
+- [x] Each kind makes a type of that kind, in the folder it was made from, and its file
       calls `pageType`, `blockType` or `composition`.
-- [ ] Cancelling makes nothing.
-- [ ] It is not offered where types cannot be changed.
-- [ ] A new type made in a folder that exists only on disk is saved into it.
-- [ ] An open new type says the kind chosen.
+- [x] Cancelling makes nothing.
+- [x] It is not offered where types cannot be changed.
+- [x] A new type made in a folder that exists only on disk is saved into it.
+- [x] An open new type says the kind chosen.
+
+## Implementation
+
+- **The dialog:** Umbraco's create-option list (`Umb.Modal.Entity.CreateOptionActionList`),
+  opened by `askNewContentType` (`type-create.js`) for the entity type
+  `crombolo-new-content-type`, with the folder as its unique. Three
+  `entityCreateOptionAction`s, Page type, Block type and Composition, each a link to
+  `newTypeHref(preset, folder)` (`type-tree-model.js`). "New content type…" is on the
+  Content types row and every folder where `creatable`; the per-kind items went.
+- **The kind on screen:** `crombolo-type-kind`, and the kind Settings shows (`typeKind`
+  in `type-tabs.js`), say the kind the address names (`kindOfNewTypeHref`) until the type
+  is saved, so an unsaved type asks the server for no files.
+- **A path, not a URL:** the dialog opens an href starting `http` in a new tab, so each
+  option answers the address's path.
+- **The fork** (`575e5a53`): the document-type create adds `crombolo: { kind, folder }`
+  to its body, read from the create address; a create elsewhere sends nothing.
+- **The server:** `newTypePlace` reads it in the document-type create
+  (`handlers/content-type.ts`); the port moves the new type into the folder
+  (`FolderRepository.ensurePath`, so a folder only on disk is made) and the file writers
+  write it there with the kind's call (`as` on a `DefinitionChange`, which
+  `newDefinitionEdit` prefers to `isElement`). In a workspace only the file is placed.
+- **Tests:** `tests/type-create.test.ts`, `tests/type-tree-model.test.ts`, and the
+  browser test "a new content type asks for its kind first" in `content-menu`.

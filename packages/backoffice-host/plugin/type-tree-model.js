@@ -12,26 +12,14 @@ export const CONTENT_TYPES_PATH = 'section/content/structure/content-types'
 
 /** The three kinds, with the icon and words for each, and what a new type of each starts as. */
 export const TYPE_KINDS = [
-  {
-    kind: 'pages',
-    word: 'Page type',
-    icon: 'icon-document',
-    create: 'New page type',
-    preset: 'null',
-  },
-  {
-    kind: 'blocks',
-    word: 'Block type',
-    icon: 'icon-box',
-    create: 'New block type',
-    preset: 'element',
-  },
-  { kind: 'compositions', word: 'Composition', icon: 'icon-merge' },
+  { kind: 'pages', word: 'Page type', icon: 'icon-document', preset: 'page' },
+  { kind: 'blocks', word: 'Block type', icon: 'icon-box', preset: 'element' },
+  { kind: 'compositions', word: 'Composition', icon: 'icon-merge', preset: 'composition' },
 ]
 
 const KIND = Object.fromEntries(TYPE_KINDS.map((kind) => [kind.kind, kind]))
 
-/** @returns {{ kind: string, word: string, icon: string, create?: string, preset?: string }} */
+/** @returns {{ kind: string, word: string, icon: string, preset: string }} */
 export const kindOfType = (kind) => KIND[kind]
 
 /** A type's kind by its key, from what the tree lists; undefined for one not listed. */
@@ -43,7 +31,17 @@ export function kindByKey(kinds, key) {
 
 export const typeHref = (key) => `${EDITOR}/edit/${key}`
 
-export const newTypeHref = (preset) => `${EDITOR}/create/parent/document-type-root/null/${preset}`
+/** A new type's editor, of the kind `preset` names, made in `folder` (story 523). */
+export const newTypeHref = (preset, folder = '') =>
+  `${EDITOR}/create/parent/document-type-root/null/${preset}${
+    folder ? `?folder=${encodeURIComponent(folder)}` : ''
+  }`
+
+/** The kind a new type's editor address names, or undefined for another address. */
+export function kindOfNewTypeHref(pathname) {
+  const preset = /\/document-type\/create\/parent\/[^/]+\/[^/]+\/([^/?#]+)/.exec(pathname)?.[1]
+  return TYPE_KINDS.find((kind) => kind.preset === preset)?.kind
+}
 
 /** The list's address for a folder, or for Content types when there is none. */
 export const contentTypesHref = (folder = '') =>

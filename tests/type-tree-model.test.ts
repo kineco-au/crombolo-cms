@@ -13,6 +13,7 @@ import {
   folderNode,
   foldersTo,
   kindByKey,
+  kindOfNewTypeHref,
   kindOfType,
   moveTargets,
   newTypeHref,
@@ -117,11 +118,28 @@ describe('the list of a row chosen', () => {
 describe('an open type', () => {
   test('opens in its editor, a new one starting as its kind', () => {
     expect(typeHref('abc')).toBe('section/content/structure/workspace/document-type/edit/abc')
-    expect(TYPE_KINDS.map((kind) => kind.preset && newTypeHref(kind.preset))).toEqual([
-      'section/content/structure/workspace/document-type/create/parent/document-type-root/null/null',
-      'section/content/structure/workspace/document-type/create/parent/document-type-root/null/element',
-      undefined,
+    const NEW =
+      'section/content/structure/workspace/document-type/create/parent/document-type-root/null'
+    expect(TYPE_KINDS.map((kind) => newTypeHref(kind.preset))).toEqual([
+      `${NEW}/page`,
+      `${NEW}/element`,
+      `${NEW}/composition`,
     ])
+    expect(newTypeHref('composition', 'Spring sale/Old')).toBe(
+      `${NEW}/composition?folder=Spring%20sale%2FOld`,
+    )
+  })
+
+  test('a new one says the kind its address names (523)', () => {
+    const at = (preset: string) => `/umbraco/${newTypeHref(preset, 'Shop')}`
+    expect(TYPE_KINDS.map((kind) => kindOfNewTypeHref(at(kind.preset)))).toEqual([
+      'pages',
+      'blocks',
+      'compositions',
+    ])
+    expect(
+      kindOfNewTypeHref('/umbraco/section/content/structure/workspace/document-type/edit/abc'),
+    ).toBeUndefined()
   })
 
   test('says its kind, found by its key', () => {

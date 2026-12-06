@@ -217,6 +217,10 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'workspaceAction:Crombolo.WorkspaceAction.Document.SendForApproval',
       'workspaceActionMenuItem:Crombolo.WorkspaceActionMenuItem.Document.RequestUnpublish',
       'workspaceView:Crombolo.WorkspaceView.Document.Workflow',
+      // A new content type's kind, asked first (story 523).
+      'entityCreateOptionAction:Crombolo.EntityCreateOptionAction.ContentType.Page',
+      'entityCreateOptionAction:Crombolo.EntityCreateOptionAction.ContentType.Block',
+      'entityCreateOptionAction:Crombolo.EntityCreateOptionAction.ContentType.Composition',
     ])
     // Content's home takes the place of Umbraco's news dashboard through the
     // registry's own `overwrites`, rather than mutating it while rendering.

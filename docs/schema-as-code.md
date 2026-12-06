@@ -218,8 +218,17 @@ content tree and its header, where the kind is written beside its name
   type. With nothing chosen the main area is empty.
 - **A folder in the tree is one folder on disk,** of `components/content-types/`, named
   as it was typed, and holds any kind. Making, renaming and deleting it does that to the
-  folder; one with anything in it is not deleted. "New page type" and "New block type"
-  are on the Content types row's menu, with "New folder".
+  folder; one with anything in it is not deleted.
+- **"New content type" asks for the kind first** (story 523), on Content types and on
+  each folder: the back office's create dialog, with Page type, Block type and
+  Composition (`type-create.js`, options for `crombolo-new-content-type`). Each opens a
+  new, unsaved editor at `…/document-type/create/parent/document-type-root/null/<preset>`,
+  the preset `page`, `element` or `composition`, with `?folder=<path>` when it was made
+  from a folder; closing the dialog makes nothing. The fork's create sends
+  `crombolo: { kind, folder }` from that address beside Umbraco's body, and the server
+  writes the file with that kind's call in that folder, making the database folder
+  where the folder is only on disk (`newTypePlace`, `ports-content.ts`). A create without
+  it is written as before, its kind from `isElement`.
 - **A type moved takes its definition and its template,** and every relative import
   that named either, or that either wrote, is written for where things now are
   (`file-moves.ts`). Only the text inside an import's quotes changes. The database's

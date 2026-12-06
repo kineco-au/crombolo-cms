@@ -8,6 +8,7 @@ import { UMB_ACTION_EVENT_CONTEXT } from '@umbraco-cms/backoffice/action'
 import { css, html, nothing, repeat } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { actionButtons } from './dialog-actions.js'
+import { askNewContentType } from './type-create.js'
 import {
   contentTypesHref,
   contentTypeTree,
@@ -17,7 +18,6 @@ import {
   foldersTo,
   kindOfType,
   moveTargets,
-  newTypeHref,
   TYPE_KINDS,
   typeHref,
 } from './type-tree-model.js'
@@ -199,22 +199,24 @@ export default class CromboloTypeTreeElement extends UmbLitElement {
   }
 
   #rootChoices() {
-    const go = (to) => () => window.history.pushState(null, '', url(to))
+    return [...this.#newType(''), ...(this._editable ? [this.#newFolder('')] : [])]
+  }
+
+  #newType(folder) {
+    if (!this._creatable) return []
     return [
-      ...(this._creatable
-        ? TYPE_KINDS.filter((kind) => kind.create).map((kind) => ({
-            label: kind.create,
-            icon: kind.icon,
-            run: go(newTypeHref(kind.preset)),
-          }))
-        : []),
-      ...(this._editable ? [this.#newFolder('')] : []),
+      {
+        label: 'New content type…',
+        icon: 'icon-add',
+        run: () => askNewContentType(this, folder),
+      },
     ]
   }
 
   #folderChoices(path) {
-    if (!this._editable) return []
+    if (!this._editable) return this.#newType(path)
     return [
+      ...this.#newType(path),
       this.#newFolder(path),
       {
         label: 'Rename…',
