@@ -43,6 +43,10 @@ point at `docs/stories/`.
 
 ### New
 
+- **A type's kind is changed from its menu in Components (510).** A page type becomes a
+  block type or a composition, and back. It is refused while the type is used as what it
+  is, naming each use, and the settings the new kind can't hold are listed before they
+  are dropped. A template becoming a composition's is kept as shared code or deleted.
 - **Structure is now Components, with content types in one list (522).** Page types,
   block types and compositions are one row, Content types, closed until opened, listed
   together by name with each kind's icon, folders last. A folder holds any kind. Choosing

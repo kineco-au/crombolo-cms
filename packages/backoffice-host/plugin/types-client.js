@@ -37,6 +37,16 @@ export const sendTypeFolder = (method, body) => send('/tree-folders', method, bo
 
 export const moveType = (alias, folder) => send('/tree-move', 'POST', { alias, folder })
 
+/** What a type may become, and what each would take (story 510); null when it cannot be asked. */
+export async function kindChoices(key) {
+  const response = await call(`/${encodeURIComponent(key)}/kind`)
+  return response.ok ? response.json() : null
+}
+
+/** The type made `to`; `template` is 'keep' or 'delete' for one becoming a composition. */
+export const changeKind = (key, to, template) =>
+  send(`/${encodeURIComponent(key)}/kind`, 'POST', { to, template })
+
 /** A media, member or data type is asked for under its kind; a page or block type is not. */
 const ofPath = (of) => (of && of !== 'document' ? `/${of}` : '')
 

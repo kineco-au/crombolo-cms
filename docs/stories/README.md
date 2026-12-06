@@ -287,7 +287,6 @@ locked where the code is locked. The stories record decisions to settle before e
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `506` | A type imported with several templates keeps one | should | S | abandoned | superseded by 498, 508 |
-| `510` | A type's kind changed from the back office | could | M | in progress | 500, 520 |
 | `512` | A big site's content checked by the compiler | could | M | backlog | 504, 373 |
 
 ### Epic U — The Components tab

@@ -55,11 +55,33 @@ What a change can lose:
 
 ## Acceptance criteria
 
-- [ ] A page type with no pages becomes a block type: its call is `blockType`, its
+- [x] A page type with no pages becomes a block type: its call is `blockType`, its
       page-only settings are gone, its template stays beside it, and `types check` passes.
-- [ ] A page type becomes a composition, its template kept under `components/shared/` or
+- [x] A page type becomes a composition, its template kept under `components/shared/` or
       deleted as chosen.
-- [ ] A block type no data type allows becomes a page type.
-- [ ] A type in use as what it is is refused, with what uses it, and nothing changes.
-- [ ] The settings that go are listed before the change.
-- [ ] Nothing is offered where code is locked, in a workspace, or without Code.
+- [x] A block type no data type allows becomes a page type.
+- [x] A type in use as what it is is refused, with what uses it, and nothing changes.
+- [x] The settings that go are listed before the change.
+- [x] Nothing is offered where code is locked, in a workspace, or without Code.
+
+## Implementation
+
+- **The file:** `kind-change.ts` in `@crombolo/schema`. `settingsLost` lists, in words,
+  the settings a type has that the new kind cannot hold (`KIND_SETTINGS`); `asKind` drops
+  them and sets the element flag; `changeKindText` renames the call at its span, parses
+  the text again and patches it with `patchDefinition`, whose imports follow what the
+  text calls, so the old helper's import goes and comments stay.
+- **The server:** `type-kind-change.ts`, at `<backoffice>/crombolo/api/types/<key>/kind`:
+  GET answers each other kind with what uses the type as it is and what it would lose;
+  POST changes it. Uses are content made of it (`contentCount`: pages, or Library items)
+  and the definitions naming it (`usesOf`: a type allowing it as a child, a data type's
+  blocks, a type composed of it). The change is written and applied as a Source save is,
+  and everything is put back when the site refuses it. A template becoming a
+  composition's is moved to `components/shared/<alias>.tsx` with `moveFiles`, or
+  deleted. Refused without Code, where the code is locked or the files are the site's,
+  and in a workspace; the types list answers `kindChangeable` for the tree.
+- **The tree:** "Make a page type", "Make a block type", "Make a composition" in a type's
+  menu; the uses, or what it loses and the template's choice, said in the tree before
+  anything changes.
+- **Tests:** `tests/type-kind-change.test.ts`, on SQLite and Postgres. The tree's form
+  has no browser test.

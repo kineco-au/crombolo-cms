@@ -231,7 +231,24 @@ content tree and its header, where the kind is written beside its name
   in Shared.
 - **Code lists "Shared components":** `components/` without `content-types/`, whose files
   are listed with their types.
-- Changing a type's kind is story 510.
+- **A type's kind is changed from its menu** (story 510): "Make a page type", "Make a
+  block type" or "Make a composition", offered where a type may be moved and not in a
+  workspace (`kindChangeable`). `<backoffice>/crombolo/api/types/<key>/kind` answers
+  what each kind would take (`type-kind-change.ts`), and the tree says it before
+  anything changes:
+  - **Refused while the type is used as what it is,** each use named: pages or Library
+    items made of it, a type allowing it as a child, a data type's blocks, a type composed
+    of it. Nothing else is changed with it, as Umbraco's own element switch refuses.
+  - **The settings the new kind cannot hold are listed, then dropped** (`settingsLost`,
+    `kind-change.ts` in `@crombolo/schema`): a page type's root, children, list, cleanup,
+    site search, site settings and search and sharing; a block type's Library.
+  - **The file is rewritten in place:** the call (`pageType`, `blockType`,
+    `composition`) and its import, the dropped keys taken out, comments kept
+    (`changeKindText`, through `patchDefinition`). It is applied as a Source save is,
+    so the database's element flag follows, and put back if the site refuses it.
+  - **A template becoming a composition's** is kept as shared code, moved to
+    `components/shared/<alias>.tsx` with its imports following, or deleted, as chosen. A
+    page or block type keeps its template; a composition becoming either gets none.
 
 ### The form
 

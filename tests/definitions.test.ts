@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { OLD_LAYOUT_MESSAGE } from '@crombolo/core'
 import {
   DefinitionSyntaxError,
   hashSchemaSet,
@@ -245,9 +246,11 @@ describe('a definition is held to its folder, its name and its kind (496)', () =
     ])
   })
 
-  test('the old kind folders are not read (520)', () => {
+  test('the old kind folders are not read (520), and are named for the command that moves them (521)', () => {
     const loaded = load({ 'components/pages/home.type.ts': page('home') })
-    expect(loaded.problems).toEqual([])
+    expect(loaded.problems).toEqual([
+      { file: 'components/pages/', path: '', message: OLD_LAYOUT_MESSAGE },
+    ])
     expect(loaded.set.contentTypes).toEqual([])
   })
 

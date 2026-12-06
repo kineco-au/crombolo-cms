@@ -21,7 +21,7 @@ import {
   TYPE_KINDS,
   typeHref,
 } from './type-tree-model.js'
-import { listTypes, moveType, sendTypeFolder } from './types-client.js'
+import { changeKind, kindChoices, listTypes, moveType, sendTypeFolder } from './types-client.js'
 
 const url = (path) => new URL(path, document.baseURI).pathname
 
@@ -42,6 +42,8 @@ export default class CromboloTypeTreeElement extends UmbLitElement {
     _creatable: { state: true },
     _asking: { state: true },
     _problem: { state: true },
+    _kindChangeable: { state: true },
+    _changing: { state: true },
   }
 
   #events
@@ -78,10 +80,11 @@ export default class CromboloTypeTreeElement extends UmbLitElement {
   }
 
   async #load() {
-    const { kinds, editable, creatable } = await listTypes()
+    const { kinds, editable, creatable, kindChangeable } = await listTypes()
     this._types = contentTypeTree(kinds)
     this._editable = editable
     this._creatable = creatable
+    this._kindChangeable = kindChangeable
     this.#openToAddress()
   }
 
@@ -230,11 +233,93 @@ export default class CromboloTypeTreeElement extends UmbLitElement {
 
   #itemChoices(item) {
     if (!this._editable) return []
-    return moveTargets(item, this._types.folders).map((folder) => ({
+    const moves = moveTargets(item, this._types.folders).map((folder) => ({
       label: folder ? `Move to ${folder}` : 'Move to the top',
       icon: 'icon-enter',
       run: () => this.#send(() => moveType(item.alias, folder)),
     }))
+    // Story 510: a type kept in a file may become another kind.
+    const kinds =
+      this._kindChangeable && item.movable
+        ? TYPE_KINDS.filter((kind) => kind.kind !== item.kind).map((kind) => ({
+            label: `Make ${kind.word === 'Composition' ? 'a composition' : `a ${kind.word.toLowerCase()}`}`,
+            icon: kind.icon,
+            run: () => this.#askKind(item, kind.kind),
+          }))
+        : []
+    return [...moves, ...kinds]
+  }
+
+  /** What becoming `to` takes, asked before anything changes. */
+  async #askKind(item, to) {
+    this._problem = undefined
+    const asked = await kindChoices(item.key)
+    const choice = asked?.choices.find((c) => c.kind === to)
+    if (!choice) {
+      this._problem = 'That could not be done.'
+      return
+    }
+    this._changing = {
+      item,
+      to,
+      usedBy: choice.usedBy,
+      loses: choice.loses,
+      template: to === 'compositions' && asked.template,
+    }
+  }
+
+  #changeKind(event) {
+    event.preventDefault()
+    const { item, to, template } = this._changing
+    const kept = template ? new FormData(event.target).get('template')?.toString() : undefined
+    this._changing = undefined
+    this.#send(() => changeKind(item.key, to, kept))
+  }
+
+  #changingKind() {
+    const changing = this._changing
+    if (!changing) return nothing
+    const word = kindOfType(changing.to).word.toLowerCase()
+    const close = {
+      kind: 'secondary',
+      label: changing.usedBy.length > 0 ? 'Close' : 'Cancel',
+      onClick: () => {
+        this._changing = undefined
+      },
+    }
+    if (changing.usedBy.length > 0)
+      return html`<div class="ask" role="alert">
+        <p>${changing.item.name} can't be a ${word} while it is used:</p>
+        <ul>
+          ${changing.usedBy.map((use) => html`<li>${use}</li>`)}
+        </ul>
+        ${actionButtons(close)}
+      </div>`
+    return html`<form class="ask" @submit=${(event) => this.#changeKind(event)}>
+      <p>Make ${changing.item.name} a ${word}?</p>
+      ${
+        changing.loses.length > 0
+          ? html`<p>It loses:</p>
+              <ul>
+                ${changing.loses.map((setting) => html`<li>${setting}</li>`)}
+              </ul>`
+          : nothing
+      }
+      ${
+        changing.template
+          ? html`<label
+                ><input type="radio" name="template" value="keep" checked /> Keep its template
+                as shared code</label
+              >
+              <label><input type="radio" name="template" value="delete" /> Delete its template</label>`
+          : nothing
+      }
+      ${actionButtons(close, {
+        kind: 'primary',
+        label: 'Change',
+        onClick: (event) => event.currentTarget.closest('form')?.requestSubmit(),
+      })}
+    </form>`
   }
 
   #id(...parts) {
@@ -298,7 +383,7 @@ export default class CromboloTypeTreeElement extends UmbLitElement {
       choices: this.#rootChoices(),
       count: countIn(this._types.tree),
     })
-    return html`${this.#asking()}
+    return html`${this.#asking()}${this.#changingKind()}
       ${this._problem ? html`<p class="problem" role="alert">${this._problem}</p>` : nothing}
       <uui-menu-item-list>${root}</uui-menu-item-list>${this.#popovers}`
   }
@@ -317,9 +402,18 @@ export default class CromboloTypeTreeElement extends UmbLitElement {
       gap: var(--uui-size-space-2);
       padding: var(--uui-size-space-2) var(--uui-size-space-4);
     }
-    .ask input {
+    .ask input:not([type='radio']) {
       flex: 1 1 100%;
       font: inherit;
+    }
+    .ask p,
+    .ask ul,
+    .ask label {
+      flex: 1 1 100%;
+      margin: 0;
+    }
+    .ask ul {
+      padding-left: var(--uui-size-space-5);
     }
     .problem {
       margin: 0;

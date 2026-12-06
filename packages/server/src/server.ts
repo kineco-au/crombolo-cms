@@ -362,6 +362,7 @@ import {
   saveTypeTemplate,
   type TypeFilesOptions,
 } from './type-files.ts'
+import { changeKind, kindChoices } from './type-kind-change.ts'
 import { inWorkspaceTypes, typeTree, typeTreeAction } from './type-tree.ts'
 import { changeUrlOptions, urlSettingEditable } from './url-settings.ts'
 import type { JobsStatus } from './worker-watch.ts'
@@ -3913,13 +3914,19 @@ export async function createServer(
       if (action === '' && request.method === 'GET')
         return inOwnCopy(async (own, workspace) =>
           Response.json(
-            { kinds: await typeTree(db, own, workspace), editable, creatable },
+            {
+              kinds: await typeTree(db, own, workspace),
+              editable,
+              creatable,
+              // Story 510: a kind is changed in Shared alone.
+              kindChangeable: editable && !named,
+            },
             { headers: { 'cache-control': 'no-store' } },
           ),
         )
       // Story 501: a type's template and the file it is defined in, by its key.
       const own =
-        /^(?:(media|member|data)\/)?([0-9a-f-]{36})\/(files|template|template\/check|template\/new|source)$/i.exec(
+        /^(?:(media|member|data)\/)?([0-9a-f-]{36})\/(files|template|template\/check|template\/new|source|kind)$/i.exec(
           action,
         )
       if (own) {
@@ -3975,7 +3982,17 @@ export async function createServer(
                     ? await saveTypeTemplate(options, key, await body(), true)
                     : part === 'source' && request.method === 'PUT'
                       ? await saveTypeSource(options, key, await body())
-                      : undefined
+                      : part === 'kind' && request.method === 'GET'
+                        ? await kindChoices(options, key)
+                        : part === 'kind' && request.method === 'POST'
+                          ? await (async () => {
+                              const asked = (await request.json().catch(() => ({}))) as {
+                                to?: unknown
+                                template?: unknown
+                              }
+                              return changeKind(options, key, asked.to, asked.template)
+                            })()
+                          : undefined
           if (!result) return new Response('Method Not Allowed', { status: 405 })
           if (!result.ok)
             return Response.json(
