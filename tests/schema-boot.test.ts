@@ -92,6 +92,15 @@ async function boot(
       sqliteFile: options.sqliteFile ?? s.sqliteFile,
       schemaRevision: options.revision ?? '1',
       nodeId: options.nodeId ?? 'test-node',
+      // Two nodes are two processes: neither clears the other's views when it starts.
+      ...(options.nodeId
+        ? {
+            componentsCacheDir: join(
+              '.crombolo',
+              `views-${Bun.env.CROMBOLO_TEST_RUN ?? process.pid}-${options.nodeId}`,
+            ),
+          }
+        : {}),
       development: options.development ?? true,
       schemaWritable: options.development ?? true,
     },

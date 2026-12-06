@@ -396,7 +396,7 @@ describe('creating a site, end to end through the CLI', () => {
       'Install Bun',
       'Create a site',
       'Install and start',
-      'Model your content',
+      'Model your content in code',
       'Write a template',
       'Check before you ship',
     ])

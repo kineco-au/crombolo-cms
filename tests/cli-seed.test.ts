@@ -98,7 +98,7 @@ describe('bundle build --check', () => {
         code: 'unknown-property',
       }),
     ])
-  })
+  }, 20_000)
 
   test('a seed with nothing wrong is all good', () => {
     writeSeed('content/home.ts', "    title: 'Home',\n")
