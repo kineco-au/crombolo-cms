@@ -139,6 +139,10 @@ export class UmbMemberTypeDetailServerDataSource
 			}),
 		};
 
+		// Crombolo: the folder it was made from, from the create address (story 525).
+		const folder = new URLSearchParams(window.location.search).get('folder');
+		if (folder) (body as CreateMemberTypeRequestModel & { crombolo?: object }).crombolo = { folder };
+
 		const { data, error } = await this.#detailRequestManager.create(body);
 
 		return { data: data ? this.#mapServerResponseModelToEntityDetailModel(data) : undefined, error };
