@@ -64,10 +64,13 @@ schema/webhooks/…
 - **The sites in `sites/`** and the templates `crombolo init` writes are in the new
   layout.
 
-## To decide when planning
-
-- What someone without Code is shown for a form: the designer with nothing to change, or
-  the form's entries alone.
+- **Without Code, a form opens in the designer, read-only** (decided 2026-12-06): its
+  pages, fields, conditions and handlers as now, with nothing to change, Create and Save
+  hidden, and the existing read-only line saying why. It is the read-only mode forms and
+  workflows already have (`readOnlyBecause`), given a reason for Code and for locked code.
+  Entries stay on their own view.
+- **Changing one needs Code as well as the permission it needs now,** as `501` made a page
+  type need Structure and Code: designing a form needs "Design forms" and Code.
 
 ## Acceptance criteria
 
