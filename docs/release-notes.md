@@ -6,6 +6,8 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.93.0 — 2026-12-06
+
 ### Breaking changes
 
 A site upgrading from 0.92 must convert its definitions before it starts on 0.93: see

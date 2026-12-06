@@ -16,7 +16,7 @@ export const formHandlerNamesMigration: Migration = {
   to: STATE_FORM_HANDLER_NAMES,
   name: 'RenameFormWorkflowsToHandlers',
   kind: 'expand',
-  release: '0.92.0',
+  release: '0.93.0',
   async up(db: Db) {
     const ops = schemaOps(db)
     // Dropped and made again: SQLite cannot rename an index, nor drop a column one holds.
