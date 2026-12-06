@@ -28,10 +28,33 @@ items above Structure's tree (`Umb.Menu.StructureSettings`).
 - **The rows in order:** Content types, Forms, Shared code, Media types, Member types,
   Data types, Workflows.
 
-## To decide when planning
+## Decided when planning (2026-12-06)
 
-- Whether the tab is shown to someone without Code, now that all it holds is code (`527`),
-  and what they can do there.
+- **Components is shown as today:** to whoever holds it. Without Code, Content types,
+  Forms, Workflows and the type rows are read-only, saying why (as `527` built), and the
+  Shared code row is not there; a form's submissions still open. The Code permission
+  stays, and is what changes code. Not taken: the tab needing Code as well, and Code and
+  Components made one permission, which would grant or take away changing code from
+  existing groups.
+- **Shared code opens to three rows:** Shared components (with e-mail designs),
+  Stylesheets and Scripts, each Umbraco's own tree as the Code tab shows it today, moved
+  under one row of ours, so every file opens, is made, renamed and deleted where it is
+  now. Not taken: one list of the folders on disk in our own tree, which would rebuild
+  each file system's actions, and the three as top-level rows.
+
+## What to build (as decided)
+
+- **The rows,** in order, as items of Components' menu (`Umb.Menu.StructureSettings`):
+  Content types, Forms, Shared code, Media types, Member types, Data types, Workflows.
+- **Shared code** is a menu item of ours whose children are the partial-view,
+  stylesheet and script trees (`Umb.Menu.Templating`'s items), shown with Code
+  (`Crombolo.Section.Components`).
+- **The Code tab goes:** its section, sidebar and strip item; the strip is Content, Media,
+  Library, Translation, Components. `section/content/code/...` opens the same address
+  under `section/content/structure/...`, as Settings' old addresses do (story 385).
+- **A workspace** holds Components alone where it held Structure and Code (`419`).
+- **The documents** naming the Code tab say Components; the group editor keeps Code, the
+  permission that changes code.
 
 ## Acceptance criteria
 
@@ -41,3 +64,4 @@ items above Structure's tree (`Umb.Menu.StructureSettings`).
 - [ ] There is no Code tab, and an old address of a file under it opens that file.
 - [ ] Someone without Code sees no Shared code row.
 - [ ] The documents that name the Code tab say Components.
+- [ ] Someone with Components and not Code sees types, forms and workflows read-only.
