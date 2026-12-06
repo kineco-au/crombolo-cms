@@ -5,7 +5,7 @@
  * and media writes record their audit entry with the change.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   createMediaOperations,
@@ -20,10 +20,10 @@ import {
   MediaPermissions as M,
   ROOT_ACCESS,
   type StartNodes,
+  typeTemplateKey,
 } from '@crombolo/core'
 import {
   AuditLog,
-  ComponentRepository,
   ContentTypeRepository,
   DocumentRepository,
   NodeRepository,
@@ -31,6 +31,7 @@ import {
 } from '@crombolo/data'
 import { createMediaEventSink, siteDocumentOperations } from '@crombolo/server'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -43,38 +44,37 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page", "post"]
+const PAGE_TYPE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
+import { post } from './post.type.ts'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage, post]
+  },
+  properties: { title: { type: textstring, name: 'Title' } },
+})
 `
 
 /** A post sits under a page, never at the top, and holds nothing. */
-const POST_TOML = `[content-type]
-alias = "post"
-name = "Post"
+const POST_TYPE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
+export const post = pageType({
+  name: 'Post',
+  properties: { title: { type: textstring, name: 'Title' } },
+})
 `
 
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'content-tree-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'schema', 'content-types', 'post.toml'), POST_TOML)
-  writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE_TYPE,
+    'components/pages/post.type.ts': POST_TYPE,
+    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+  })
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
@@ -83,9 +83,9 @@ async function site() {
   const nodeState = h.server.schema.nodeState
   const docs = new DocumentRepository(db, { nodeState })
   const types = new ContentTypeRepository(db)
-  const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
   const typeKey = async (alias: string) => (await types.byAlias(alias))?.key as string
-  const input = async (name: string, parentKey: string | null, type = 'page') => ({
+  const componentKey = typeTemplateKey(await typeKey('contentPage'))
+  const input = async (name: string, parentKey: string | null, type = 'contentPage') => ({
     key: crypto.randomUUID(),
     contentTypeKey: await typeKey(type),
     componentKey,
@@ -93,7 +93,12 @@ async function site() {
     values: [{ alias: 'title', culture: null, segment: null, value: `${name} title` }],
     variants: [{ culture: null, segment: null, name }],
   })
-  const page = async (name: string, parentKey: string | null, type = 'page', publish = true) => {
+  const page = async (
+    name: string,
+    parentKey: string | null,
+    type = 'contentPage',
+    publish = true,
+  ) => {
     const doc = await docs.create(await input(name, parentKey, type))
     if (publish) await docs.publish(doc.key, null)
     h.server.cache.invalidate()

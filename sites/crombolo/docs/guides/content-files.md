@@ -4,7 +4,7 @@ summary: Write a site's starting pages, Library elements and media as files, and
 order: 5
 ---
 
-A site's content files are its starting content kept in the repository: pages, Library elements and media, written as small TOML files under `content/`. `crombolo site apply` turns them into content. A fresh clone plus one command is a populated site, and content that belongs with the code, such as legal pages or a docs section, is reviewed like the code is.
+A site's content files are its starting content kept in the repository: pages, Library elements and media, written as small TypeScript files under `content/`. `crombolo site apply` turns them into content. A fresh clone plus one command is a populated site, and content that belongs with the code, such as legal pages or a docs section, is reviewed like the code is.
 
 The back office is still where content is edited. The files are where it is declared.
 
@@ -13,20 +13,24 @@ The back office is still where content is edited. The files are where it is decl
 Each page is a file named for its URL segment, under `content/pages/`. Its children go in a folder of the same name:
 
 ```
-content/pages/home.toml
-content/pages/home/about.toml
+content/pages/home.ts
+content/pages/home/about.ts
 ```
 
-```toml
-type = "page"
-name = "Home"
+```ts
+import { page } from '@crombolo/crombolo/content'
+import { homePage } from '../../components/pages/homePage.type.ts'
 
-[values]
-title = "Welcome"
-body = "Read [about us](/home/about)."
+export default page(homePage, {
+  name: 'Home',
+  values: {
+    title: 'Welcome',
+    body: 'Read [about us](/home/about).',
+  },
+})
 ```
 
-`type` is the content type. `name` is optional and comes from the file name otherwise. `order` sorts siblings, and `published = false` keeps a page a draft.
+`page` takes the page's type, imported from its file, so your editor points out a property the type hasn't got. `name` is optional and comes from the file name otherwise. `order` sorts siblings, and `published: false` keeps a page a draft.
 
 ## Values
 
@@ -36,14 +40,26 @@ Give each value by its property alias, in the form it reads most naturally:
 - **Content pickers:** a path such as `/home/about`.
 - **Media pickers:** a path under `content/media/`.
 - **Element pickers:** a path under `content/library/`.
-- **Blocks:** `[{ type = "card", values = { heading = "One" } }]`. Give a block an `alias = "hero"` to name it by: unique within its list, it is what a view's `byAlias` and `crombolo content block` find it by.
-- **Tags, dates, numbers and toggles:** as TOML writes them.
+- **Blocks:** `[{ type: card, values: { heading: 'One' } }]`, with the block's type imported like the page's. Give a block an `alias: 'hero'` to name it by: unique within its list, it is what a view's `byAlias` and `crombolo content block` find it by.
+- **Rich text as HTML:** `` html`<h2>Hello</h2>` ``, with `html` imported beside `page`.
+- **Tags, numbers and toggles:** as TypeScript writes them. **Dates:** as text, such as `'2026-12-05'`.
 
-For another culture, add a `[values.fr-FR]` table and give `name` per culture.
+For another culture, put its values under `'fr-FR'` inside `values`, and give `name` per culture: `{ 'en-US': 'Home', 'fr-FR': 'Accueil' }`.
 
 ## Media
 
-Put the files under `content/media/`, in the folders they should sit in. Each file becomes a media item of the type its extension implies. A sidecar file beside it, `photo.jpg.toml`, can give its name and focal point.
+Put the files under `content/media/`, in the folders they should sit in. Each file becomes a media item of the type its extension implies. A sidecar file beside it, `photo.jpg.ts`, can give its name, its focal point and an image's alt text:
+
+```ts
+import { media } from '@crombolo/crombolo/content'
+
+export default media({
+  name: 'Our shop front',
+  values: { altText: 'The shop front in the morning' },
+})
+```
+
+A Library folder can have a `.folder.ts` to name it, and `content/dictionary.ts` holds the dictionary.
 
 ## Commands
 

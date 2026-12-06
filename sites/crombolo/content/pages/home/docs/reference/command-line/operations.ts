@@ -69,9 +69,6 @@ export default page(docsPage, {
 <p>Print migration_history: every migration, sync and import applied here. Changes nothing.</p>
 <pre><code>crombolo upgrade ledger [--limit &lt;limit&gt;] [--offset &lt;offset&gt;] [--fields &lt;fields&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--limit</code></td><td>How many to list. Default <code>1000</code>.</td></tr><tr><td><code>--offset</code></td><td>How many to skip first. Default <code>0</code>.</td></tr><tr><td><code>--fields</code></td><td>Only these fields of each item, comma-separated.</td></tr></tbody></table>
-<h2 id="upgrade-schema"><code>crombolo upgrade schema</code></h2>
-<p>Rewrite every schema/ file canonically. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo upgrade schema</code></pre>
 <h2 id="restart"><code>crombolo restart</code></h2>
 <p>Restart the site, so code installed since it started runs. Each run acts again.</p>
 <pre><code>crombolo restart [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>

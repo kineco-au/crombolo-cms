@@ -49,15 +49,13 @@ const BUDGETS = {
   'empty the bin of it, done': dialectUnderTest === 'postgres' ? 60_000 : 10_000,
 } as const
 
-const PAGE = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const PAGE = `import { multipleMediaPicker, pageType } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "photos"
-name = "Photos"
-type = "multipleMediaPicker"
+export const textPage = pageType({
+  name: 'Text Page',
+  allowAtRoot: true,
+  properties: { photos: { type: multipleMediaPicker, name: 'Photos' } },
+})
 `
 
 const VIEW = `export default async function Page({ model }) {
@@ -90,12 +88,15 @@ const heapMb = () => {
 
 beforeAll(async () => {
   root = mkdtempSync(join(process.cwd(), 'output', 'media-library-'))
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
+  mkdirSync(join(root, 'schema'), { recursive: true })
+  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
   mkdirSync(join(root, 'media', 'generated'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE)
-  writeFileSync(join(root, 'components', 'page.tsx'), VIEW)
+  writeFileSync(
+    join(root, 'schema', 'schema.ts'),
+    "import { siteSettings } from '@crombolo/crombolo/schema'\n\nexport const settings = siteSettings({ version: '1.0.0' })\n",
+  )
+  writeFileSync(join(root, 'components', 'pages', 'textPage.type.ts'), PAGE)
+  writeFileSync(join(root, 'components', 'pages', 'textPage.tsx'), VIEW)
   h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -121,8 +122,10 @@ afterAll(async () => {
 
 describe(`a library of ${LIBRARY.toLocaleString('en')} media items (${dialectUnderTest})`, () => {
   test('boots, renders, serves a file and pages the Delivery API within budget', async () => {
-    const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
-    const componentKey = (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string
+    const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('textPage'))
+      ?.key as string
+    const componentKey = (await new ComponentRepository(h.server.db).byAlias('textPage'))
+      ?.key as string
     const created = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },
       template: { id: componentKey },

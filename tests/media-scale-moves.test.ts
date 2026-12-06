@@ -20,6 +20,7 @@ import { createMediaEventSink } from '../packages/server/src/content-events.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { type GeneratedLibrary, generateMediaLibrary } from './support/media-library.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const ITEMS = Number(Bun.env.CROMBOLO_MEDIA_SCALE_ITEMS ?? 20_000)
 /** However large the folder: a move, a trash or an empty takes no more statements than this. */
@@ -87,7 +88,7 @@ const countWhere = async (pathLike: string, trashed?: boolean) => {
 beforeAll(async () => {
   root = mkdtempSync(join(process.cwd(), 'output', 'media-scale-moves-'))
   mkdirSync(join(root, 'schema'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+  writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
   h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), mediaDir: join(root, 'media') },
   })

@@ -11,11 +11,9 @@ import {
   DefinitionWriteError,
   type FormEditResult,
   type FormFieldChanges,
-  fileNameFor,
   formConditionFrom,
   setupPlacesOf,
   setupText,
-  writeForm,
 } from '@crombolo/schema'
 import type { CromboloConfig } from '@crombolo/server'
 import { Flags } from '@oclif/core'
@@ -51,21 +49,18 @@ export async function findForm(alias: string): Promise<FoundForm> {
     config,
     form,
     file:
-      loaded.files.get(`form:${form.alias}`) ??
-      join(config.schemaDir, 'forms', fileNameFor(form.alias)),
+      loaded.files.get(`form:${form.alias}`) ?? join(config.schemaDir, 'forms', `${form.alias}.ts`),
   }
 }
 
 /**
- * A form's file before and after a change, in the form it is kept in: one in
- * TypeScript is changed where it differs, keeping its comments (story 503).
+ * A form's file before and after a change, changed where it
+ * differs, keeping its comments (story 503).
  */
 function formTexts(
   found: FoundForm,
   next: SchemaForm | null,
 ): { current: string; next: string | null } {
-  if (!found.file.endsWith('.ts'))
-    return { current: writeForm(found.form), next: next ? writeForm(next) : null }
   const current = readFileSync(found.file, 'utf8')
   if (!next) return { current, next: null }
   try {
@@ -76,6 +71,7 @@ function formTexts(
         current,
         { kind: 'form', form: next },
         setupPlacesOf(loadTypes(found.config)),
+        `the form "${next.alias}"`,
       ),
     }
   } catch (error) {

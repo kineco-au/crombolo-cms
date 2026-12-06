@@ -6,13 +6,14 @@
  * read that workspace's content and take no visitor's write.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { USER_DELEGATE } from '@crombolo/backoffice-host'
-import { ComponentRepository, ContentTypeRepository } from '@crombolo/data'
+import { typeTemplateKey } from '@crombolo/core'
+import { ContentTypeRepository } from '@crombolo/data'
 import { linkedDependencies, siteDeclaring } from './support/bundles.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 afterEach(async () => {
@@ -23,16 +24,16 @@ afterEach(async () => {
       .catch(() => {})
 })
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+const PAGE_TYPE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  properties: { title: { type: textstring, name: 'Title' } },
+})
 `
 
 /** Makes a page through `api` from a back-office route, as the person calling it. */
@@ -122,7 +123,7 @@ async function site() {
           name: 'Shop',
           server: 'shop',
           migrations: 'compatible',
-          root: { path: '/shop', type: 'page' },
+          root: { path: '/shop', type: 'contentPage' },
           permissions: {
             'content.read': 'Shows the pages it sells',
             'routes.public': 'Answers under /shop',
@@ -134,11 +135,11 @@ async function site() {
     },
   })
   linkedDependencies(dir)
-  for (const folder of ['schema/content-types', 'components'])
-    mkdirSync(join(dir, folder), { recursive: true })
-  writeFileSync(join(dir, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(dir, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(dir, 'components', 'page.tsx'), 'export default () => <main />\n')
+  writeFiles(dir, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE_TYPE,
+    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+  })
   const config = {
     siteDir: dir,
     schemaDir: join(dir, 'schema'),
@@ -158,8 +159,9 @@ async function site() {
   await first.db.close()
   const h = await signedInServer({ config, keepDatabase: true })
   open.push(h)
-  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+    ?.key as string
+  const componentKey = typeTemplateKey(typeKey)
   const pageBody = (name: string) => ({
     documentType: { id: typeKey },
     template: { id: componentKey },

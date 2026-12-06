@@ -6,7 +6,6 @@ import {
   DATA_TYPE_PRESETS,
   type DefinitionChange,
   effectiveProperties,
-  fileNameFor,
   type LoadedSchema,
   newDefinitionEdit,
   newType,
@@ -14,11 +13,7 @@ import {
   presetDataType,
   type SchemaTypeKind,
   TYPE_KIND_FILES,
-  templateAliasFor,
   viewScaffold,
-  writeContentType,
-  writeDataType,
-  writesDefinitions,
 } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
@@ -200,10 +195,7 @@ export default class TypesNew extends BaseCommand {
     )
 
     const created: string[] = []
-    const inCode = flags.to ? undefined : newDefinition(loaded, { kind, model: type })
-    const file =
-      inCode?.file ?? join(config.schemaDir, TYPE_KIND_FILES[kind].dir, fileNameFor(args.alias))
-    const text = inCode?.next ?? writeContentType(type, kind)
+    const { file, next: text } = this.newDefinition(loaded, { kind, model: type })
     const hosted = await toHosted(this, config, file, text, flags)
     await mkdir(join(file, '..'), { recursive: true })
     await writeFile(file, text)
@@ -225,14 +217,12 @@ export default class TypesNew extends BaseCommand {
     }
 
     if (kind === 'document' && !element && !flags['no-view']) {
-      // Beside a definition just written in TypeScript, which it is typed from (story 499).
-      const view = inCode
-        ? inCode.file.replace(/\.type\.ts$/, '.tsx')
-        : join(config.componentsDir, `${templateAliasFor(loaded, type)}.tsx`)
+      // Beside its definition, which it is typed from (story 499).
+      const view = file.replace(/\.type\.ts$/, '.tsx')
       if (existsSync(view)) this.say(`  exists   ${here(view)}`)
       else {
         await mkdir(join(view, '..'), { recursive: true })
-        await writeFile(view, viewScaffold(type, { beside: Boolean(inCode) }))
+        await writeFile(view, viewScaffold(type, { beside: true }))
         created.push(here(view))
         this.say(`  created  ${here(view)}`)
         if (flags.to) this.say(`  note     the view reaches ${flags.to} with a deploy`)
@@ -275,11 +265,10 @@ export default class TypesNew extends BaseCommand {
       `schema/data-types/${alias}`,
       config.schemaDir,
     )
-    const inCode = (flags as ToFlags).to
-      ? undefined
-      : newDefinition(loaded, { kind: 'data', model: built.dataType })
-    const file = inCode?.file ?? join(config.schemaDir, 'data-types', fileNameFor(alias))
-    const text = inCode?.next ?? writeDataType(built.dataType)
+    const { file, next: text } = this.newDefinition(loaded, {
+      kind: 'data',
+      model: built.dataType,
+    })
     const hosted = await toHosted(this, config, file, text, flags as ToFlags)
     await mkdir(join(file, '..'), { recursive: true })
     await writeFile(file, text)
@@ -288,19 +277,14 @@ export default class TypesNew extends BaseCommand {
     )
     return { created: [here(file)], ...(await applyBoth(this, config, hosted)) }
   }
-}
 
-/**
- * A new definition as TypeScript, on a site that keeps its definitions so
- * (story 497); undefined where it is kept in TOML, or names something that is.
- */
-function newDefinition(
-  loaded: LoadedSchema,
-  change: DefinitionChange,
-): { file: string; next: string } | undefined {
-  if (!writesDefinitions(loaded)) return undefined
-  const edit = newDefinitionEdit(loaded, loaded.dirs, change)
-  return edit?.next ? { file: edit.file, next: edit.next } : undefined
+  /** A new definition's file and text; refused where it names something with no file to import. */
+  private newDefinition(loaded: LoadedSchema, change: DefinitionChange) {
+    const edit = newDefinitionEdit(loaded, loaded.dirs, change)
+    if (!edit?.next)
+      this.fail('refused', 'It names a definition the site keeps nowhere it can be imported from.')
+    return { file: edit.file, next: edit.next }
+  }
 }
 
 /** With --to, the new definition checked on that site before its file is written. */

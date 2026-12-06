@@ -3,6 +3,7 @@
  * database through a connection that cannot write, and from a hosted site
  * through the remote protocol's `audit` capability. Reading writes nothing.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -11,6 +12,7 @@ import { type Keychain, memoryKeychain } from '@crombolo/server'
 import { discover, RemoteClient, RemoteError, signIn } from '../packages/cli/src/remote/client.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, ORIGIN, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -148,7 +150,7 @@ describe(`a connection that cannot write (${dialectUnderTest})`, () => {
 async function remoteSite() {
   const root = temp('audit-remote')
   mkdirSync(join(root, 'schema'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+  writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),

@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { exportSchemaSet, writeSchemaFiles } from '@crombolo/schema'
+import { exportSchemaSet, siteFiles } from '@crombolo/schema'
 import { bootstrapDatabase, schemaFilesIn } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
@@ -18,7 +18,7 @@ const CHANGE_WORDS = {
 
 export default class TypesExport extends BaseCommand {
   static override summary =
-    "write the database's definitions as schema/ files, or a hosted site's with --from"
+    "write the database's definitions as the site's files, or a hosted site's with --from"
   static override description = [
     "--from brings a hosted site's definitions into schema/ as they are there: it lists what it adds, changes and removes, and asks unless --yes. Files outside the definitions, such as migrations/, are left alone.",
     'The files are not applied to this database: `crombolo types sync` does that.',
@@ -75,7 +75,14 @@ export default class TypesExport extends BaseCommand {
     const { db } = await bootstrapDatabase(config)
     try {
       const version = existsSync(config.schemaDir) ? loadTypes(config).set.version : '1.0.0'
-      const wrote = writeSchemaFiles(config.schemaDir, await exportSchemaSet(db, version)).map(here)
+      const files = siteFiles(await exportSchemaSet(db, version), { scaffold: false, check: false })
+      const wrote: string[] = []
+      for (const { path, text } of files) {
+        const file = join(config.siteDir, path)
+        mkdirSync(dirname(file), { recursive: true })
+        writeFileSync(file, text)
+        wrote.push(here(file))
+      }
       for (const file of wrote) this.say(`  wrote  ${file}`)
       return { wrote, removed: [], version: null }
     } finally {
@@ -95,7 +102,7 @@ export default class TypesExport extends BaseCommand {
     const mine = schemaFilesIn(config.schemaDir)
     const differences = schemaDiff(mine, there)
     const versionHere = versionIn(mine)
-    const versionChanges = mine.get('schema.toml') !== there.get('schema.toml')
+    const versionChanges = mine.get('schema.ts') !== there.get('schema.ts')
     if (differences.length === 0 && !versionChanges) {
       this.say(`schema/ is already as ${from} has it (${read.version}).`)
       this.changedNothing = true
@@ -113,7 +120,7 @@ export default class TypesExport extends BaseCommand {
     const wrote: string[] = []
     const removed: string[] = []
     const writes = differences.filter((d) => d.change !== 'only-here').map((d) => d.path)
-    if (versionChanges && !writes.includes('schema.toml')) writes.push('schema.toml')
+    if (versionChanges && !writes.includes('schema.ts')) writes.push('schema.ts')
     for (const path of writes) {
       const file = join(config.schemaDir, path)
       mkdirSync(dirname(file), { recursive: true })

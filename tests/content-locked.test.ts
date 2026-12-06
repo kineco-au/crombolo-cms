@@ -6,12 +6,11 @@
  * naming it, for a host to pass on.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { normaliseUuid, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
+import { normaliseUuid, SYSTEM_MEDIA_TYPE_KEYS, typeTemplateKey } from '@crombolo/core'
 import {
   ChangeRepository,
-  ComponentRepository,
   ContentTypeRepository,
   DocumentRepository,
   NodeRepository,
@@ -25,6 +24,7 @@ import {
 } from '../packages/backoffice-host/plugin/content-locked.js'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -37,21 +37,22 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+const pageTypeFile = (
+  alias: string,
+  name: string,
+) => `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-
-[[property]]
-alias = "intro"
-name = "Intro"
-type = "textstring"
+export const ${alias} = pageType({
+  name: '${name}',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [${alias}]
+  },
+  properties: {
+    title: { type: textstring, name: 'Title' },
+    intro: { type: textstring, name: 'Intro' },
+  },
+})
 `
 
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
@@ -67,15 +68,12 @@ async function site(extra: Record<string, unknown> = {}, files: Record<string, s
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'content-locked-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
-  for (const [path, text] of Object.entries(files)) {
-    mkdirSync(join(root, path, '..'), { recursive: true })
-    writeFileSync(join(root, path), text)
-  }
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': pageTypeFile('contentPage', 'Page'),
+    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+    ...files,
+  })
   const h = await signedInServer({
     config: {
       siteDir: root,
@@ -97,8 +95,8 @@ async function site(extra: Record<string, unknown> = {}, files: Record<string, s
   })
   open.push(h)
   const db = h.server.db
-  const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
+  const componentKey = typeTemplateKey(typeKey)
   const send = (method: string, path: string, body?: unknown, headers = {}) =>
     h.call(path, {
       method,
@@ -304,7 +302,7 @@ describe(`a site that takes its content by change (${dialectUnderTest})`, () => 
       variants: [{ culture: null, segment: null, name: 'Folder' }],
     })
     expect(media.status).toBe(409)
-    const typeKey = (await new ContentTypeRepository(s.h.server.db).byAlias('page'))?.key
+    const typeKey = (await new ContentTypeRepository(s.h.server.db).byAlias('contentPage'))?.key
     const type = await s.send('GET', `${V1}/document-type/${typeKey}`)
     const typeSaved = await s.send('PUT', `${V1}/document-type/${typeKey}`, await type.json())
     expect(typeSaved.status).toBe(409)
@@ -471,7 +469,7 @@ describe(`a locked site's refusal names where content is edited (${dialectUnderT
         variants: [{ culture: null, segment: null, name: 'Folder' }],
       }),
     )
-    const typeKey = (await new ContentTypeRepository(s.h.server.db).byAlias('page'))?.key
+    const typeKey = (await new ContentTypeRepository(s.h.server.db).byAlias('contentPage'))?.key
     const type = await (await s.send('GET', `${V1}/document-type/${typeKey}`)).json()
     await take('type', await s.send('PUT', `${V1}/document-type/${typeKey}`, type))
     await take(
@@ -760,7 +758,9 @@ describe(`an unpublish, a move, a reorder and a delete are passed on (${dialectU
       'POST',
       `${V1}/document`,
       {
-        documentType: { id: (await new ContentTypeRepository(s.h.server.db).byAlias('page'))?.key },
+        documentType: {
+          id: (await new ContentTypeRepository(s.h.server.db).byAlias('contentPage'))?.key,
+        },
         parent: { id: HOME },
         values: [],
         variants: [{ culture: null, segment: null, name: 'Draft only' }],
@@ -909,7 +909,9 @@ describe(`a schedule set in a workspace goes with its change (${dialectUnderTest
       'POST',
       `${V1}/document`,
       {
-        documentType: { id: (await new ContentTypeRepository(s.h.server.db).byAlias('page'))?.key },
+        documentType: {
+          id: (await new ContentTypeRepository(s.h.server.db).byAlias('contentPage'))?.key,
+        },
         parent: { id: HOME },
         values: [],
         variants: [{ culture: null, segment: null, name: 'Coming soon' }],
@@ -1013,7 +1015,7 @@ describe(`a staged change’s schedule is set however it is merged (${dialectUnd
     const told = announcements(source)
     await told.fresh()
     const at = inAnHour()
-    const key = await madeScheduled(source, 'page', HOME, at)
+    const key = await madeScheduled(source, 'contentPage', HOME, at)
     const made = await lastBundle(source, told)
     expect((await schedule(source, ALPHA, { unpublishTime: at.toISOString() })).status).toBe(200)
     const down = await lastBundle(source, told)
@@ -1058,24 +1060,21 @@ describe(`a staged change’s schedule is set however it is merged (${dialectUnd
   }, 90_000)
 
   test('a page a workflow covers is not scheduled: its time waits with its approval', async () => {
-    const NOTICE = PAGE_TOML.replace('alias = "page"', 'alias = "notice"').replace(
-      'name = "Page"',
-      'name = "Notice"',
-    )
-    const WORKFLOW = `[workflow]
-alias = "notices"
-name = "Notices"
-applies-to = { branches = [], content-types = ["notice"] }
-publishers-may-skip = false
-scheduling = true
-# Story 229: the administrator sending is the stage's only approver.
-self-approval = "allowed"
+    const NOTICE = pageTypeFile('notice', 'Notice')
+    const WORKFLOW = `import { admin, workflow } from '@crombolo/crombolo/schema'
+import { notice } from '../../components/pages/notice.type.ts'
 
-[[stage]]
-alias = "legal"
-approvers = ["admin"]
+export const notices = workflow({
+  name: 'Notices',
+  appliesTo: { contentTypes: [notice] },
+  publishersMaySkip: false,
+  scheduling: true,
+  // Story 229: the administrator sending is the stage's only approver.
+  selfApproval: 'allowed',
+  stages: [{ alias: 'legal', approvers: [admin] }],
+})
 `
-    const source = await site({}, { 'schema/content-types/notice.toml': NOTICE })
+    const source = await site({}, { 'components/pages/notice.type.ts': NOTICE })
     const told = announcements(source)
     await told.fresh()
     const at = inAnHour()
@@ -1084,8 +1083,8 @@ approvers = ["admin"]
     await source.close()
 
     const served = await site(LOCKED, {
-      'schema/content-types/notice.toml': NOTICE,
-      'schema/workflows/notices.toml': WORKFLOW,
+      'components/pages/notice.type.ts': NOTICE,
+      'schema/workflows/notices.ts': WORKFLOW,
     })
     await served.merge(await stagedAndMerged(served, made.bundle))
     expect(await entriesOf(served, key)).toEqual([])
@@ -1416,8 +1415,14 @@ describe(`a promoted delete goes to the recycle bin (${dialectUnderTest}, story 
   }, 60_000)
 
   const CARD = {
-    'schema/content-types/card.toml':
-      '[content-type]\nalias = "card"\nname = "Card"\nis-element = true\nallow-in-library = true\n\n[[property]]\nalias = "title"\nname = "Title"\ntype = "textstring"\n',
+    'components/blocks/card.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
+
+export const card = blockType({
+  name: 'Card',
+  allowInLibrary: true,
+  properties: { title: { type: textstring, name: 'Title' } },
+})
+`,
   }
   test('a blueprint is deleted, and a Library item binned', async () => {
     for (const kind of ['blueprint', 'element'] as const) {
@@ -1426,7 +1431,7 @@ describe(`a promoted delete goes to the recycle bin (${dialectUnderTest}, story 
       const source = await site({}, CARD)
       const typeKey = (
         await new ContentTypeRepository(source.h.server.db).byAlias(
-          kind === 'element' ? 'card' : 'page',
+          kind === 'element' ? 'card' : 'contentPage',
         )
       )?.key as string
       const step = async (

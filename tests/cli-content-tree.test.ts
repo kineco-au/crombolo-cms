@@ -5,12 +5,11 @@
  */
 
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { ObjectTypes } from '@crombolo/core'
+import { ObjectTypes, typeTemplateKey } from '@crombolo/core'
 import {
   AuditLog,
-  ComponentRepository,
   ContentTypeRepository,
   connect,
   currentSchemaState,
@@ -22,6 +21,7 @@ import {
 } from '@crombolo/data'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 // Each test runs the CLI several times, which the default 5s leaves no room for under load.
 setDefaultTimeout(30_000)
@@ -65,10 +65,21 @@ async function withDb<T>(work: (db: Db) => Promise<T>): Promise<T> {
   }
 }
 
-const TYPE = (alias: string, name: string, extra: string) => `[content-type]
-alias = "${alias}"
-name = "${name}"
-${extra}
+const PAGE_TYPE = `import { pageType } from '@crombolo/crombolo/schema'
+import { post } from './post.type.ts'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage, post]
+  },
+})
+`
+
+const POST_TYPE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const post = pageType({ name: 'Post' })
 `
 
 type Item = { key: string; name: string; changed: boolean }
@@ -92,15 +103,12 @@ const audited = (key: string, action: string) =>
 
 beforeAll(async () => {
   site = mkdtempSync(join(process.cwd(), 'output', 'cli-content-tree-'))
-  mkdirSync(join(site, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(site, 'components'), { recursive: true })
-  writeFileSync(join(site, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(
-    join(site, 'schema', 'content-types', 'page.toml'),
-    TYPE('page', 'Page', 'allow-at-root = true\nallow-children = ["page", "post"]'),
-  )
-  writeFileSync(join(site, 'schema', 'content-types', 'post.toml'), TYPE('post', 'Post', ''))
-  writeFileSync(join(site, 'components', 'page.tsx'), 'export default () => <main />\n')
+  writeFiles(site, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE_TYPE,
+    'components/pages/post.type.ts': POST_TYPE,
+    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+  })
   const synced = cli(['types', 'sync'])
   expect(synced.code, synced.err).toBe(0)
 
@@ -111,8 +119,8 @@ beforeAll(async () => {
     const nodeState = { version: state.version, revision: state.revision }
     const docs = new DocumentRepository(db, { nodeState })
     const types = new ContentTypeRepository(db)
-    const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
-    const page = async (name: string, parent: string | null, type = 'page') => {
+    const componentKey = typeTemplateKey((await types.byAlias('contentPage'))?.key as string)
+    const page = async (name: string, parent: string | null, type = 'contentPage') => {
       const doc = await docs.create({
         key: crypto.randomUUID(),
         contentTypeKey: (await types.byAlias(type))?.key as string,

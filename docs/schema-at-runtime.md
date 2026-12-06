@@ -12,9 +12,9 @@ follows moves the line without giving up the guarantees.
 
 Three things, each deliberate on its own:
 
-**The files were a projection of the database.** `schema-files.ts` writes by
-calling `exportSchemaSet(db, …)` — it derives canonical TOML *from the database*
-after the database has been written. Two writers, and the file always lost.
+**The files were a projection of the database.** `schema-files.ts` wrote by
+calling `exportSchemaSet(db, …)` — it derived the files *from the database*
+after the database had been written. Two writers, and the file always lost.
 
 **A deployed site had nowhere durable to write.** `schemaWritable` defaults to
 `NODE_ENV !== 'production'` because a container's disk does not survive a
@@ -62,7 +62,7 @@ directory there is (story `106`).
 ## Importing at runtime
 
 `importSchema` applies the files to the database while the node is running, which
-is what makes the files the source of truth rather than a projection: a TOML
+is what makes the files the source of truth rather than a projection: a file
 edited in a commit, published by another node, or written by the backoffice
 arrives the same way, through one path.
 
@@ -118,7 +118,7 @@ arriving on `main` is not. `pullRequest: false` commits straight to the branch f
 a site that would rather the repository simply mirrored reality.
 
 Over the provider's HTTP API rather than a `git` binary — the CMS image has no git
-and should not grow one, and a shallow clone per diff to compare a handful of TOML
+and should not grow one, and a shallow clone per diff to compare a handful of definition
 files would be absurd. The commit is built the long way, from blobs to a tree to a
 commit to moving a ref, so the whole change lands as **one commit**: that is what a
 reviewer wants to see, and a partly-applied change is not a state that can happen.
@@ -135,7 +135,7 @@ An editor on a deployed site can add a field, and:
 - the change is written to the shared store, so it outlives the container
 - the schema version moves by what the change cost the content
 - every other node picks it up at its next import
-- a pull request carries the TOML to the repository for a developer to review
+- a pull request carries the files to the repository for a developer to review
 
 None of it is on by default. Without a schema store, schema stays a directory in
 the image and a deployed site refuses to write it — which remains the right
@@ -164,13 +164,13 @@ through all of it for no gain. The local copy is a cache, the store is the truth
 and "the files are the schema" stays literally true.
 
 Configuring a store turns `schemaWritable` on, because that is what it is for: an
-editor changes a content type on a deployed site, the canonical TOML is published
+editor changes a content type on a deployed site, the changed file is published
 back, and the next node to boot has it. A store is any `MediaStore`, so the S3 and
 Azure implementations serve both with nothing duplicated.
 
 ### Importing at runtime
 
-Files are the source of truth, so a TOML changed by a commit, published by another
+Files are the source of truth, so a file changed by a commit, published by another
 node, or written by the backoffice has to reach the database without a restart:
 
 ```

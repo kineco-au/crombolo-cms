@@ -257,6 +257,11 @@ export async function planSections(
   }
 
   const schemaPaths = options.withoutSchema ? [] : (carried.carries.schema ?? [])
+  // Page, block and composition types are files under components/ (story 509).
+  const typePaths =
+    options.withoutSchema || options.withoutFiles
+      ? []
+      : (carried.carries.components ?? []).filter((path) => path.endsWith('.type.ts'))
   if (!options.withoutSchema) {
     for (const path of schemaPaths) {
       const target = join(config.schemaDir, withinSection(path, 'schema'))
@@ -269,8 +274,8 @@ export async function planSections(
     dictionaryItems: (carried.carries.dictionary ?? []).length,
     migrations: schemaPaths.filter(isMigration),
     schema:
-      schemaPaths.length > 0
-        ? await checkSchemaOverlay(db, config, carried, schemaPaths)
+      schemaPaths.length + typePaths.length > 0
+        ? await checkSchemaOverlay(db, config, carried, schemaPaths, typePaths)
         : undefined,
     sections,
   }
@@ -289,19 +294,33 @@ async function checkSchemaOverlay(
   config: CromboloConfig,
   carried: CarriedSections,
   paths: readonly string[],
+  types: readonly string[] = [],
 ): Promise<{ classification: string; findings: string[] }> {
-  const overlay = mkdtempSync(join(tmpdir(), 'crombolo-schema-overlay-'))
+  const root = mkdtempSync(join(tmpdir(), 'crombolo-schema-overlay-'))
+  const overlay = join(root, 'schema')
+  // The site's components' definitions with the bundle's types over them; views are not read.
+  const components = types.length > 0 ? join(root, 'components') : config.componentsDir
   try {
     if (existsSync(config.schemaDir)) cpSync(config.schemaDir, overlay, { recursive: true })
-    for (const path of paths) {
-      const target = join(overlay, withinSection(path, 'schema'))
-      mkdirSync(dirname(target), { recursive: true })
-      writeFileSync(target, read(carried, path))
-    }
+    if (types.length > 0 && existsSync(config.componentsDir))
+      cpSync(config.componentsDir, components, {
+        recursive: true,
+        filter: (source) => !/\.[cm]?[jt]sx$/i.test(source),
+      })
+    for (const [section, within, list] of [
+      ['schema', overlay, paths],
+      ['components', components, types],
+    ] as const)
+      for (const path of list) {
+        const target = join(within, withinSection(path, section))
+        mkdirSync(dirname(target), { recursive: true })
+        writeFileSync(target, read(carried, path))
+      }
+    mkdirSync(overlay, { recursive: true })
     // The site's own migrations only: a check never imports a module the bundle brings.
     const report = await checkSchemaDirectory(
       db,
-      { ...config, schemaDir: overlay },
+      { ...config, schemaDir: overlay, componentsDir: components },
       { nodeId: config.nodeId, revision: config.schemaRevision },
       { migrationsDir: config.schemaDir },
     )
@@ -313,7 +332,7 @@ async function checkSchemaOverlay(
       )
     return { classification: report.classification, findings }
   } finally {
-    rmSync(overlay, { recursive: true, force: true })
+    rmSync(root, { recursive: true, force: true })
   }
 }
 
@@ -794,18 +813,31 @@ export function typesAfter(
   carried: CarriedSections,
   input: { replace?: unknown; withoutSchema?: boolean },
 ): Pick<CheckOptions, 'typesAfter'> {
+  // Page, block and composition types are files under components/ (story 509).
+  const types = (carried.carries.components ?? []).filter((path) => path.endsWith('.type.ts'))
   const paths = carried.carries.schema ?? []
-  if (paths.length === 0 || input.withoutSchema) return {}
-  const dir = mkdtempSync(join(tmpdir(), 'crombolo-types-after-'))
+  if (paths.length + types.length === 0 || input.withoutSchema) return {}
+  const root = mkdtempSync(join(tmpdir(), 'crombolo-types-after-'))
+  const dir = join(root, 'schema')
+  const components = join(root, 'components')
   try {
     if (!input.replace && existsSync(config.schemaDir))
       cpSync(config.schemaDir, dir, { recursive: true })
-    for (const path of paths) {
-      const target = join(dir, withinSection(path, 'schema'))
-      mkdirSync(dirname(target), { recursive: true })
-      copyFileSync(sourceOf(carried, path), target)
-    }
-    const { set } = loadSchemaDirectory(dir)
+    if (!input.replace && existsSync(config.componentsDir))
+      cpSync(config.componentsDir, components, {
+        recursive: true,
+        filter: (source) => !/\.[cm]?[jt]sx$/i.test(source),
+      })
+    for (const [section, within, list] of [
+      ['schema', dir, paths],
+      ['components', components, types],
+    ] as const)
+      for (const path of list) {
+        const target = join(within, withinSection(path, section))
+        mkdirSync(dirname(target), { recursive: true })
+        copyFileSync(sourceOf(carried, path), target)
+      }
+    const { set } = loadSchemaDirectory(dir, { componentsDir: components })
     return {
       typesAfter: new Map(
         set.contentTypes.map((type) => [
@@ -818,7 +850,7 @@ export function typesAfter(
     // Definitions that do not read are the import's to refuse; placement is asked of the site's.
     return {}
   } finally {
-    rmSync(dir, { recursive: true, force: true })
+    rmSync(root, { recursive: true, force: true })
   }
 }
 

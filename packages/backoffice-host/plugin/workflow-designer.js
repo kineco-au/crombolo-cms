@@ -1,7 +1,7 @@
 /**
  * The workflow designer (story 028): stages drawn on a canvas and connected by
  * arrows, each stage's approvers and send-back beside it, and the workflow's
- * own settings on a tab of their own. Saving writes `schema/workflows/<alias>.toml`; before it
+ * own settings on a tab of their own. Saving writes `schema/workflows/<alias>.ts`; before it
  * does, the requests in flight that the change affects are named.
  *
  * An arrow that would close a loop is refused as it is drawn. The server holds

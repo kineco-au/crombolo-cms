@@ -10,7 +10,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ContentTypeRepository } from '@crombolo/data'
+import { DataTypeRepository } from '@crombolo/data'
 import {
   fileSystemMediaStore,
   materialiseSchema,
@@ -19,6 +19,7 @@ import {
   schemaStoreOver,
 } from '@crombolo/server'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, schemaTs } from './support/schema-files.ts'
 
 const dirs: string[] = []
 const open: Harness[] = []
@@ -40,53 +41,49 @@ const temp = (name: string) => {
 /** A store backed by a directory, which is what the file-system media store is. */
 const storeIn = (dir: string): SchemaStore => schemaStoreOver(fileSystemMediaStore(dir))
 
-const HOME = `[content-type]
-alias = "homePage"
-name = "Home Page"
-`
-const ARTICLE = `[content-type]
-alias = "article"
-name = "Article"
-`
+const dataType = (alias: string, name: string) =>
+  `import { dataType } from '@crombolo/crombolo/schema'\n\nexport const ${alias} = dataType({ name: '${name}', editor: 'Umbraco.TextBox' })\n`
+const HOME = dataType('headline', 'Headline')
+const ARTICLE = dataType('summary', 'Summary')
 
 describe('materialising a store', () => {
   test('copies every schema file into the directory the loader reads', async () => {
     const remote = temp('store')
     const local = temp('cache')
-    mkdirSync(join(remote, 'content-types'), { recursive: true })
-    writeFileSync(join(remote, 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-    writeFileSync(join(remote, 'content-types', 'home-page.toml'), HOME)
+    mkdirSync(join(remote, 'data-types'), { recursive: true })
+    writeFileSync(join(remote, 'schema.ts'), SCHEMA_TS)
+    writeFileSync(join(remote, 'data-types', 'headline.type.ts'), HOME)
 
     const keys = await materialiseSchema(storeIn(remote), local)
 
-    expect(keys.sort()).toEqual(['content-types/home-page.toml', 'schema.toml'])
-    expect(readFileSync(join(local, 'content-types', 'home-page.toml'), 'utf8')).toBe(HOME)
+    expect(keys.sort()).toEqual(['data-types/headline.type.ts', 'schema.ts'])
+    expect(readFileSync(join(local, 'data-types', 'headline.type.ts'), 'utf8')).toBe(HOME)
   })
 
   test('is a mirror: a type deleted from the store is deleted from a stale cache', async () => {
     const remote = temp('store')
     const local = temp('cache')
-    mkdirSync(join(remote, 'content-types'), { recursive: true })
-    writeFileSync(join(remote, 'content-types', 'home-page.toml'), HOME)
-    writeFileSync(join(remote, 'content-types', 'article.toml'), ARTICLE)
+    mkdirSync(join(remote, 'data-types'), { recursive: true })
+    writeFileSync(join(remote, 'data-types', 'headline.type.ts'), HOME)
+    writeFileSync(join(remote, 'data-types', 'summary.type.ts'), ARTICLE)
     await materialiseSchema(storeIn(remote), local)
-    expect(existsSync(join(local, 'content-types', 'article.toml'))).toBe(true)
+    expect(existsSync(join(local, 'data-types', 'summary.type.ts'))).toBe(true)
 
     // Somebody removes the type; this node restarts with yesterday's cache.
-    rmSync(join(remote, 'content-types', 'article.toml'))
+    rmSync(join(remote, 'data-types', 'summary.type.ts'))
     await materialiseSchema(storeIn(remote), local)
 
-    expect(existsSync(join(local, 'content-types', 'article.toml'))).toBe(false)
-    expect(existsSync(join(local, 'content-types', 'home-page.toml'))).toBe(true)
+    expect(existsSync(join(local, 'data-types', 'summary.type.ts'))).toBe(false)
+    expect(existsSync(join(local, 'data-types', 'headline.type.ts'))).toBe(true)
   })
 
   test('ignores anything in the bucket that is not schema', async () => {
     const remote = temp('store')
     const local = temp('cache')
-    writeFileSync(join(remote, 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+    writeFileSync(join(remote, 'schema.ts'), SCHEMA_TS)
     writeFileSync(join(remote, 'notes.txt'), 'not schema')
     const keys = await materialiseSchema(storeIn(remote), local)
-    expect(keys).toEqual(['schema.toml'])
+    expect(keys).toEqual(['schema.ts'])
     expect(existsSync(join(local, 'notes.txt'))).toBe(false)
   })
 
@@ -101,64 +98,63 @@ describe('publishing back', () => {
   test('sends what the node wrote, so it outlives the container', async () => {
     const remote = temp('store')
     const local = temp('cache')
-    mkdirSync(join(local, 'content-types'), { recursive: true })
-    writeFileSync(join(local, 'content-types', 'home-page.toml'), HOME)
+    mkdirSync(join(local, 'data-types'), { recursive: true })
+    writeFileSync(join(local, 'data-types', 'headline.type.ts'), HOME)
 
     const report = await publishSchema(storeIn(remote), local)
 
-    expect(report.written).toEqual(['content-types/home-page.toml'])
-    expect(readFileSync(join(remote, 'content-types', 'home-page.toml'), 'utf8')).toBe(HOME)
+    expect(report.written).toEqual(['data-types/headline.type.ts'])
+    expect(readFileSync(join(remote, 'data-types', 'headline.type.ts'), 'utf8')).toBe(HOME)
   })
 
   test('skips files that have not changed, so a rewrite of everything is cheap', async () => {
     const remote = temp('store')
     const local = temp('cache')
-    mkdirSync(join(local, 'content-types'), { recursive: true })
-    writeFileSync(join(local, 'content-types', 'home-page.toml'), HOME)
+    mkdirSync(join(local, 'data-types'), { recursive: true })
+    writeFileSync(join(local, 'data-types', 'headline.type.ts'), HOME)
     const store = storeIn(remote)
     await publishSchema(store, local)
 
     // `rewriteAll` rewrites every file after a move; nothing should be re-sent.
     expect(await publishSchema(store, local)).toEqual({ written: [], removed: [] })
 
-    writeFileSync(join(local, 'content-types', 'home-page.toml'), `${HOME}icon = "icon-home"\n`)
-    expect((await publishSchema(store, local)).written).toEqual(['content-types/home-page.toml'])
+    writeFileSync(
+      join(local, 'data-types', 'headline.type.ts'),
+      HOME.replace('Headline', 'Heading'),
+    )
+    expect((await publishSchema(store, local)).written).toEqual(['data-types/headline.type.ts'])
   })
 
   test('removes from the store what the node deleted', async () => {
     const remote = temp('store')
     const local = temp('cache')
-    mkdirSync(join(local, 'content-types'), { recursive: true })
-    writeFileSync(join(local, 'content-types', 'home-page.toml'), HOME)
-    writeFileSync(join(local, 'content-types', 'article.toml'), ARTICLE)
+    mkdirSync(join(local, 'data-types'), { recursive: true })
+    writeFileSync(join(local, 'data-types', 'headline.type.ts'), HOME)
+    writeFileSync(join(local, 'data-types', 'summary.type.ts'), ARTICLE)
     const store = storeIn(remote)
     await publishSchema(store, local)
 
-    rmSync(join(local, 'content-types', 'article.toml'))
+    rmSync(join(local, 'data-types', 'summary.type.ts'))
     const report = await publishSchema(store, local)
 
-    expect(report.removed).toEqual(['content-types/article.toml'])
-    expect(await store.list()).toEqual(['content-types/home-page.toml'])
+    expect(report.removed).toEqual(['data-types/summary.type.ts'])
+    expect(await store.list()).toEqual(['data-types/headline.type.ts'])
   })
 
   test('a round trip leaves both sides identical', async () => {
     const remote = temp('store')
     const local = temp('cache')
-    mkdirSync(join(local, 'content-types'), { recursive: true })
-    writeFileSync(join(local, 'schema.toml'), '[schema]\nversion = "2.1.0"\n')
-    writeFileSync(join(local, 'content-types', 'home-page.toml'), HOME)
-    writeFileSync(join(local, 'content-types', 'article.toml'), ARTICLE)
+    mkdirSync(join(local, 'data-types'), { recursive: true })
+    writeFileSync(join(local, 'schema.ts'), schemaTs('2.1.0'))
+    writeFileSync(join(local, 'data-types', 'headline.type.ts'), HOME)
+    writeFileSync(join(local, 'data-types', 'summary.type.ts'), ARTICLE)
     const store = storeIn(remote)
     await publishSchema(store, local)
 
     const elsewhere = temp('other-node')
     await materialiseSchema(store, elsewhere)
 
-    for (const key of [
-      'schema.toml',
-      'content-types/home-page.toml',
-      'content-types/article.toml',
-    ]) {
+    for (const key of ['schema.ts', 'data-types/headline.type.ts', 'data-types/summary.type.ts']) {
       expect(readFileSync(join(elsewhere, ...key.split('/')), 'utf8')).toBe(
         readFileSync(join(local, ...key.split('/')), 'utf8'),
       )
@@ -192,11 +188,29 @@ describe('a node backed by a store', () => {
     parent: null,
   }
 
+  const MEDIA_TYPE = {
+    alias: 'brochure',
+    name: 'Brochure',
+    icon: 'icon-document',
+    description: null,
+    allowedAsRoot: true,
+    variesByCulture: false,
+    variesBySegment: false,
+    isElement: false,
+    allowedInLibrary: false,
+    collection: null,
+    properties: [],
+    containers: [],
+    compositions: [],
+    allowedMediaTypes: [],
+    parent: null,
+  }
+
   test('loads its schema from the store, and publishes a change back for other nodes', async () => {
     const remote = temp('store')
-    mkdirSync(join(remote, 'content-types'), { recursive: true })
-    writeFileSync(join(remote, 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-    writeFileSync(join(remote, 'content-types', 'home-page.toml'), HOME)
+    mkdirSync(join(remote, 'data-types'), { recursive: true })
+    writeFileSync(join(remote, 'schema.ts'), SCHEMA_TS)
+    writeFileSync(join(remote, 'data-types', 'headline.type.ts'), HOME)
 
     const h = await signedInServer({
       config: { schemaStore: storeIn(remote), schemaCacheDir: temp('cache') },
@@ -204,27 +218,29 @@ describe('a node backed by a store', () => {
     open.push(h)
 
     // It booted from the store rather than from a directory in the image.
-    expect(await new ContentTypeRepository(h.server.db).byAlias('homePage')).toBeDefined()
+    expect(await new DataTypeRepository(h.server.db).byAlias('headline')).toBeDefined()
 
     // A store says the nodes' disks do not last, so installing packages on one is off.
     expect(h.server.config.runtimeInstalls).toBe(false)
     // A store makes writes durable, so the environment is writable without asking.
-    const created = await h.post(`${V1}/document-type`, DOCUMENT_TYPE)
+    // A media type's file is under schema/, which the store holds.
+    const created = await h.post(`${V1}/media-type`, MEDIA_TYPE)
     expect(created.status).toBe(201)
 
     // The new type is in the store, so the next node to boot has it.
     const store = storeIn(remote)
-    expect(await store.list()).toContain('content-types/landing-page.toml')
+    const file = (await store.list()).find((key) => key.startsWith('media-types/'))
+    expect(file).toEndWith('.type.ts')
 
     const elsewhere = temp('other-node')
     await materialiseSchema(store, elsewhere)
-    const carried = readFileSync(join(elsewhere, 'content-types', 'landing-page.toml'), 'utf8')
-    expect(carried).toContain('alias = "landingPage"')
+    const carried = readFileSync(join(elsewhere, ...(file as string).split('/')), 'utf8')
+    expect(carried).toContain('export const brochure = mediaType(')
   })
 
   test('a webhook kept with the files goes to the store, and survives a restart', async () => {
     const remote = temp('store')
-    writeFileSync(join(remote, 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+    writeFileSync(join(remote, 'schema.ts'), SCHEMA_TS)
     const config = { schemaStore: storeIn(remote), schemaCacheDir: temp('cache') }
     const h = await signedInServer({ config })
     open.push(h)
@@ -239,7 +255,7 @@ describe('a node backed by a store', () => {
     expect(created.status).toBe(201)
     const key = created.headers.get('umb-generated-resource') as string
     // Named for the alias its name gives it (story 161).
-    expect(await storeIn(remote).list()).toContain('webhooks/search.toml')
+    expect(await storeIn(remote).list()).toContain('webhooks/search.ts')
 
     // The first node stops, as in a restart, before the next one resets the database.
     open.splice(open.indexOf(h), 1)
@@ -255,9 +271,9 @@ describe('a node backed by a store', () => {
     // The refusal is about a schema directory this environment does not own, so
     // there has to be one for it to be refused over.
     const schemaDir = temp('schema')
-    mkdirSync(join(schemaDir, 'content-types'), { recursive: true })
-    writeFileSync(join(schemaDir, 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-    writeFileSync(join(schemaDir, 'content-types', 'home-page.toml'), HOME)
+    mkdirSync(join(schemaDir, 'data-types'), { recursive: true })
+    writeFileSync(join(schemaDir, 'schema.ts'), SCHEMA_TS)
+    writeFileSync(join(schemaDir, 'data-types', 'headline.type.ts'), HOME)
 
     const h = await signedInServer({ config: { schemaDir, schemaWritable: false } })
     open.push(h)

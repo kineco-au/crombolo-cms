@@ -33,13 +33,13 @@ import {
   type shorthandReader,
   siteDocumentOperations,
   siteValueRefs,
-  tomlValue,
   typedValue,
   valueWriter,
 } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { commandActor, signedInPerson } from './acting.ts'
+import { shownValue } from './describe.ts'
 import { libraryHint, notALibraryPath } from './library.ts'
 import { type Io, siteConfig } from './site.ts'
 
@@ -338,9 +338,9 @@ export function sayValues(
       for (const block of v.value) {
         io.say(`    ${block.alias ?? '(no alias)'}  ${block.type}  ${block.key}`)
         for (const [alias, value] of Object.entries(block.values))
-          io.say(`      ${alias.padEnd(20)} ${tomlValue(value) ?? ''}`)
+          io.say(`      ${alias.padEnd(20)} ${shownValue(value)}`)
       }
-    } else io.say(`  ${label.padEnd(22)} ${tomlValue(v.value) ?? ''}`)
+    } else io.say(`  ${label.padEnd(22)} ${shownValue(v.value)}`)
   }
 }
 

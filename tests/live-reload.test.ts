@@ -6,7 +6,7 @@
  * pages, and with live reload off nothing is added.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository } from '@crombolo/data'
 import {
@@ -28,6 +28,7 @@ import {
   typesOf,
 } from '@crombolo/server'
 import { bootServer, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, schemaTs, writeFiles } from './support/schema-files.ts'
 
 interface Event {
   event: string
@@ -297,11 +298,15 @@ describe('the error page', () => {
   })
 })
 
-const TYPE = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+const TYPE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+})
 `
 const VIEW = `function Card({ name }) {
   if (name === 'Broken') throw new Error('the card broke')
@@ -337,11 +342,11 @@ describe('on a real site', () => {
   beforeAll(async () => {
     root = mkdtempSync(join(process.cwd(), 'output', 'live-reload-'))
     sqliteFile = join(root, 'site.sqlite')
-    mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-    mkdirSync(join(root, 'components', 'pages'), { recursive: true })
-    writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-    writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), TYPE)
-    writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
+    writeFiles(root, {
+      'schema/schema.ts': SCHEMA_TS,
+      'components/pages/contentPage.type.ts': TYPE,
+      'components/pages/contentPage.tsx': VIEW,
+    })
     config = {
       siteDir: root,
       sqliteFile,
@@ -351,7 +356,7 @@ describe('on a real site', () => {
     h = await signedInServer({
       config: { ...config, liveReload: true, errors: { showDetails: true } },
     })
-    typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+    typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))?.key as string
     home = await page('Home')
     await publish(home)
     await publish(await page('Broken'))
@@ -386,7 +391,7 @@ describe('on a real site', () => {
     expect(html).toContain(
       '<span class="at">&gt; 2 |   if (name === &#39;Broken&#39;) throw new Error(&#39;the card broke&#39;)</span>',
     )
-    expect(html).toContain('While rendering <code>pages/page › Card</code>')
+    expect(html).toContain('While rendering <code>pages/contentPage › Card</code>')
     expect(html).toContain(LIVE_RELOAD_TAG)
   })
 
@@ -407,11 +412,13 @@ describe('on a real site', () => {
     writeFileSync(join(root, 'components', 'extra.tsx'), 'export const Extra = () => <b>new</b>\n')
     await reloadFor('views')
 
-    writeFileSync(
-      join(root, 'schema', 'content-types', 'note.toml'),
-      '[content-type]\nalias = "note"\nname = "Note"\n',
-    )
-    writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.1.0"\n')
+    writeFiles(root, {
+      'components/pages/note.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+
+export const note = pageType({ name: 'Note' })
+`,
+      'schema/schema.ts': schemaTs('1.1.0'),
+    })
     await reloadFor('schema')
 
     await publish(await page('Later'))

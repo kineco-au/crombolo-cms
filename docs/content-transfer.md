@@ -60,9 +60,9 @@ defaults to the output directory's. A directory holding a `bundle.json` and no
 there is one kind of bundle, not two.
 
 One file per node, so a bundle is reviewable in a diff and committable — the
-same reasoning that puts schema in files. JSON rather than TOML because TOML was
-chosen for files a person edits by hand, and these are machine-produced and hold
-arbitrary editor payloads.
+same reasoning that puts schema in files. JSON rather than TypeScript because
+TypeScript is for files a person edits by hand, and these are machine-produced and
+hold arbitrary editor payloads.
 
 The writer is canonical: fields in a declared order, collections sorted, so the
 same content always serialises identically. A property's `value` is **passed
@@ -215,7 +215,7 @@ What a users file can do to a site is held tighter than a members file:
 
 Everything above describes a bundle that carries **content** and *names* the
 structure it needs — which is the normal case, because a deploy has already put
-the same `schema/*.toml` in both environments.
+the same definition files in both environments.
 
 **How its paths are written (story 483).** Every path a bundle lists, a media key and a
 public file's path among them, names one place: parts joined by `/`, none empty, `.` or
@@ -231,7 +231,7 @@ has none of it. That is what the Bundle Editor in Settings → Extensions builds
 ([`bundles.md`](bundles.md)): the same format, with optional sections.
 
 ```
-├── schema/*.toml        types and languages
+├── schema/…             types and languages
 ├── views/<alias>.tsx    templates
 ├── partials/, styles/, scripts/
 └── dictionary.udt
@@ -263,7 +263,7 @@ because ids differ between environments and keys do not.
 | Thing | Travels as | Why |
 | --- | --- | --- |
 | A node | `unique_id` | stable everywhere |
-| A content type | key **and** alias | tooling writes keys into `schema/*.toml`, so they are stable; the alias is what a person reads |
+| A content type | key **and** alias | keys are derived from aliases, or written into the type's file, so they are stable; the alias is what a person reads |
 | A template | alias, its key derived from it | a template's definition *is* `components/<alias>.tsx`; its key is derived from its alias, the same everywhere (story 465) |
 | A property | alias, culture, segment | the wire format the API already uses |
 | A media file | the store key, with an etag | the blob itself moves separately |
@@ -622,8 +622,8 @@ in production, where `schema/` is read-only — and promised these two commands 
 how a lower environment gets the translations:
 
 ```
-crombolo dictionary export --out <file.udt|file.toml> [--key <name|uuid>]
-crombolo dictionary import <file.udt|file.toml> [--dry-run]
+crombolo dictionary export --out <file.udt|file.ts> [--key <name|uuid>]
+crombolo dictionary import <file.udt|file.ts> [--dry-run]
 ```
 
 A `.udt` is Umbraco's own, so a file exported from an Umbraco site imports here
@@ -650,17 +650,16 @@ sites outside a change.
 ### The dictionary as a file
 
 `.udt` is for carrying a dictionary between sites, and nobody writes it by hand.
-A `.toml` file is for that (story 168), chosen by its extension. A table is an
-item, and inside it a string is a translation and a table is a child:
+A `.ts` file is for that (stories 168, 504), chosen by its extension, read and never
+run. An object is an item, and inside it a string is a translation and an object is a
+child:
 
-```toml
-[Nav]
-en-US = "Navigation"
-fr-FR = "Navigation"
+```ts
+import { dictionary } from '@crombolo/crombolo/content'
 
-[Nav."Nav.Home"]
-en-US = "Home"
-fr-FR = "Accueil"
+export default dictionary({
+  Nav: { 'en-US': 'Navigation', 'fr-FR': 'Navigation', 'Nav.Home': { 'en-US': 'Home', 'fr-FR': 'Accueil' } },
+})
 ```
 
 - **A name is the item's whole name,** not a path: names are unique across the
@@ -670,7 +669,7 @@ fr-FR = "Accueil"
   and leaves the old one, and the output says what it created.
 - **It adds and changes, and never deletes.** A language the file does not name
   is kept. An item the file places under another parent moves, so a top-level
-  table in the file moves that item to the top; `--dry-run` shows moves.
+  item in the file moves that item to the top; `--dry-run` shows moves.
 - **A file with a problem applies nothing.**
 
 One translation at a time, and finding what is left:
@@ -689,23 +688,9 @@ Every command here tells running servers in the transaction that writes, so a
 change shows without a restart. A dry run is the write itself, undone, so it
 reports exactly what would happen.
 
-`content/dictionary.toml` is the same format among a site's content files
-(`docs/bundles.md`, "Content files"). A language the site has not got is a
-finding there.
-
-**In TypeScript** (story 504), `dictionary.ts` says the same, read and never run: an
-object is an item, a string a translation, an object inside it a child.
-
-```ts
-import { dictionary } from '@crombolo/crombolo/content'
-
-export default dictionary({
-  Nav: { 'en-US': 'Navigation', 'Nav.Home': { 'en-US': 'Home', 'fr-FR': 'Accueil' } },
-})
-```
-
-`crombolo dictionary import` takes either, by its extension, and so does a checkout's
-`dictionary.ts` or `dictionary.toml`.
+`content/dictionary.ts` is the same format among a site's content files
+(`docs/bundles.md`, "Content files"), and so is a checkout's `dictionary.ts`. A
+language the site has not got is a finding there.
 
 ## Findings
 
@@ -786,8 +771,8 @@ crombolo site revert <run-id>
                         [--resolve <key>=discard|skip] [--resolve-all <choice>]
                         [--force] [--backup-taken] [--profile <name> [--env <id>]]
 
-crombolo dictionary export --out <file.udt|file.toml> [--key <name|uuid>]
-crombolo dictionary import <file.udt|file.toml> [--dry-run]
+crombolo dictionary export --out <file.udt|file.ts> [--key <name|uuid>]
+crombolo dictionary import <file.udt|file.ts> [--dry-run]
 crombolo dictionary set <key> --culture <iso> <value> [--parent <name>] [--dry-run]
 crombolo dictionary list [--missing <iso>]
 
@@ -918,7 +903,7 @@ manifest fields beyond the usual:
 `provenance.cmsVersion` records the CMS that wrote it, and the package's peer range
 (`>=` that version) is what makes an older CMS refuse it with the version named.
 
-**What it carries:** the schema directory as it stands (every `.toml`, member
+**What it carries:** the schema directory as it stands (every definition, member
 types and forms included), every component, stylesheet and script, the whole
 dictionary, every document, media item, element and blueprint with their values
 (published by default, `--drafts` for the latest), and the media files. It never
@@ -1027,10 +1012,10 @@ does, applies those over the replace; deploy it with the replaced schema.
 `--replace-all` asks for the site's name typed back (or `--yes`), and refuses
 outright when the file carries no enabled back-office administrator. Both take the
 file's side of every difference, make each node's values exactly the file's, and
-publish what the file says was live. Neither touches domains: `domains.toml`, when
+publish what the file says was live. Neither touches domains: `domains.ts`, when
 the site has one, is re-applied afterwards; a domain bound only in the backoffice
 to a page the file does not carry goes with that page. A site that others are copied
-onto should declare its hostnames in `domains.toml` for that reason
+onto should declare its hostnames in `domains.ts` for that reason
 (`tests/site-replace.test.ts` › "hostnames").
 
 **What the file carries comes back out of the recycle bin** (story `476`). A replace

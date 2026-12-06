@@ -5,7 +5,7 @@
  * node's name, place and order follow the bundle by the same rule.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   ContentAppliedRepository,
@@ -16,17 +16,28 @@ import {
 import { type ContentSet, exportBundle, importBundle, revertRun } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
-const TYPE = (alias: string, name: string, extra: string) => `[content-type]
-alias = "${alias}"
-name = "${name}"
-allow-at-root = true
-${extra}
+const PAGE_TYPE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
+import { leaf } from './leaf.type.ts'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage, leaf]
+  },
+  properties: { title: { type: textstring, name: 'Title' } },
+})
+`
+
+const LEAF_TYPE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const leaf = pageType({
+  name: 'Leaf',
+  allowAtRoot: true,
+  properties: { title: { type: textstring, name: 'Title' } },
+})
 `
 
 const open: Harness[] = []
@@ -43,22 +54,19 @@ afterEach(async () => {
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'three-way-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(
-    join(root, 'schema', 'content-types', 'page.toml'),
-    TYPE('page', 'Page', 'allow-children = ["page", "leaf"]'),
-  )
-  writeFileSync(join(root, 'schema', 'content-types', 'leaf.toml'), TYPE('leaf', 'Leaf', ''))
-  writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE_TYPE,
+    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+    'components/pages/leaf.type.ts': LEAF_TYPE,
+  })
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
   open.push(h)
   const types = new ContentTypeRepository(h.server.db)
   const docs = new DocumentRepository(h.server.db, { nodeState: h.server.schema.nodeState })
-  const make = async (name: string, parent: string | null, title: string, type = 'page') =>
+  const make = async (name: string, parent: string | null, title: string, type = 'contentPage') =>
     (
       await docs.create({
         key: crypto.randomUUID(),

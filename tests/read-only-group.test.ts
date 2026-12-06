@@ -4,54 +4,48 @@
  * its sections show; and a property a group may only read cannot be changed.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
 import { siteMediaTypeFiles } from '@crombolo/schema'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const APPROVALS = `${BACKOFFICE}/crombolo/api/approvals`
 
-const POLICY_TOML = `[content-type]
-alias = "policy"
-name = "Policy"
-allow-at-root = true
+const POLICY = `import { pageType, textarea } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "body"
-name = "Body"
-type = "textarea"
-
-[[property]]
-alias = "summary"
-name = "Summary"
-type = "textarea"
+export const policy = pageType({
+  name: 'Policy',
+  allowAtRoot: true,
+  properties: {
+    body: { type: textarea, name: 'Body' },
+    summary: { type: textarea, name: 'Summary' },
+  },
+})
 `
 
-const QUOTE_TOML = `[content-type]
-alias = "quote"
-name = "Quote"
-is-element = true
-allow-in-library = true
+const QUOTE = `import { blockType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "body"
-name = "Body"
-type = "textstring"
+export const quote = blockType({
+  name: 'Quote',
+  allowInLibrary: true,
+  properties: { body: { type: textstring, name: 'Body' } },
+})
 `
 
-const WORKFLOW_TOML = `[workflow]
-alias = "policy-sign-off"
-name = "Policy sign-off"
-applies-to = { branches = [], content-types = ["policy"] }
-publishers-may-skip = false
-unpublish = true
+const WORKFLOW = `import { admin, workflow } from '@crombolo/crombolo/schema'
+import { policy } from '../../components/pages/policy.type.ts'
 
-[[stage]]
-alias = "final"
-approvers = ["admin"]
+export const policySignOff = workflow({
+  name: 'Policy sign-off',
+  appliesTo: { contentTypes: [policy] },
+  publishersMaySkip: false,
+  unpublish: true,
+  stages: [{ alias: 'final', approvers: [admin] }],
+})
 `
 
 const open: Harness[] = []
@@ -68,16 +62,14 @@ afterEach(async () => {
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'read-only-'))
   dirs.push(root)
-  for (const dir of ['content-types', 'media-types', 'workflows'])
-    mkdirSync(join(root, 'schema', dir), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'policy.toml'), POLICY_TOML)
-  writeFileSync(join(root, 'schema', 'content-types', 'quote.toml'), QUOTE_TOML)
-  writeFileSync(join(root, 'schema', 'workflows', 'policy-sign-off.toml'), WORKFLOW_TOML)
-  for (const [path, content] of Object.entries(siteMediaTypeFiles()))
-    writeFileSync(join(root, path), content)
-  writeFileSync(join(root, 'components', 'policy.tsx'), 'export default () => <main />\n')
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/policy.type.ts': POLICY,
+    'components/pages/policy.tsx': 'export default () => <main />\n',
+    'components/blocks/quote.type.ts': QUOTE,
+    'schema/workflows/policySignOff.ts': WORKFLOW,
+    ...siteMediaTypeFiles(),
+  })
   const admin = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),

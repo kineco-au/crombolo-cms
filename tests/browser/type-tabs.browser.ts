@@ -98,11 +98,11 @@ test('Source saves the file the type is defined in', async ({ page }) => {
   const key = await typeKey(page, 'contact')
   await page.goto(typeAt(key, 'source'))
   await expect(page.locator('umb-code-editor .monaco-editor')).toBeVisible()
-  await typeInEditor(page, '\n# kept by the Source tab\n')
+  await typeInEditor(page, '\n// kept by the Source tab\n')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect
     .poll(async () => (await files(page, key)).source?.content)
-    .toContain('# kept by the Source tab')
+    .toContain('// kept by the Source tab')
 })
 
 test('someone with Structure and without Code opens a type read-only, with no Save', async ({
@@ -225,9 +225,9 @@ test('a property the type has not got is underlined, saying so', async ({ page }
   await setEditorText(
     page,
     `import type { PageProps } from '@crombolo/crombolo'
-import type { HomePage } from '../../schema/content-types'
+import type { homePage } from './homePage.type.ts'
 
-export default function Home({ model }: PageProps<HomePage>) {
+export default function Home({ model }: PageProps<typeof homePage>) {
   return <p>{model.value('subtitle')}</p>
 }
 `,
@@ -291,5 +291,7 @@ test('a data type has Source, its file', async ({ page }) => {
     .filter({ hasText: /^\s*Source\s*$/ })
     .click()
   await expect(page.locator('umb-code-editor .monaco-editor')).toBeVisible()
-  await expect.poll(async () => (await editorText(page)).text).toContain('alias = "quotePicker"')
+  await expect
+    .poll(async () => (await editorText(page)).text)
+    .toContain('export const quotePicker = dataType({')
 })

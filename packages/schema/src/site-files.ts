@@ -45,6 +45,8 @@ export interface SiteFilesOptions {
   webhooks?: readonly SetupWebhook[]
   /** What `validateSchemaSet` is given. */
   validate?: ValidateOptions
+  /** False writes a set without validating it first, as one exported from a database is. */
+  check?: boolean
 }
 
 /** A file of the site, by its `/`-separated path from the site's folder. */
@@ -83,7 +85,7 @@ const KEYED: Record<DefinedKind, string> = {
  * finds a problem or a file would not read back.
  */
 export function siteFiles(set: SchemaSet, options: SiteFilesOptions = {}): SiteFile[] {
-  const problems = validateSchemaSet(set, options.validate)
+  const problems = options.check === false ? [] : validateSchemaSet(set, options.validate)
   if (problems.length > 0)
     throw new SiteFilesError(
       `The set has ${problems.length} problem${problems.length === 1 ? '' : 's'}: ${problems

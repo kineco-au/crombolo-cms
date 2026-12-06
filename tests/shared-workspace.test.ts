@@ -29,14 +29,14 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
 const SHARED = `${WORKSPACES}/shared`
 
-const TYPE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const PAGE_TYPE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({ name: 'Page', allowAtRoot: true })
 `
 
 /** A browser with a cookie jar of its own and no back-office session. */
@@ -99,17 +99,15 @@ describe(`Shared under the workspace routes (${dialectUnderTest})`, () => {
   beforeAll(async () => {
     mkdirSync(join(process.cwd(), 'output'), { recursive: true })
     root = mkdtempSync(join(process.cwd(), 'output', 'shared-workspace-'))
-    mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-    mkdirSync(join(root, 'components', 'pages'), { recursive: true })
-    writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-    writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), TYPE_TOML)
-    writeFileSync(
-      join(root, 'components', 'pages', 'page.tsx'),
-      'export default () => <h1>Welcome</h1>\n',
-    )
+    writeFiles(root, {
+      'schema/schema.ts': SCHEMA_TS,
+      'components/pages/contentPage.type.ts': PAGE_TYPE,
+      'components/pages/contentPage.tsx': 'export default () => <h1>Welcome</h1>\n',
+    })
     writeFileSync(join(root, 'package.json'), '{ "name": "site" }\n')
     h = await signedInServer({ config: siteConfig() })
-    const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+    const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+      ?.key as string
     const created = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },
       parent: null,

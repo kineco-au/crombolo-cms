@@ -538,8 +538,7 @@ refused without a session and for an unsupported protocol; tree ancestors
 answering `[]` for a missing id, as Umbraco does.
 
 **Media types** — `tests/media-types.test.ts`: a save reads back in the
-media-type shape and writes `schema/media-types/<alias>.toml` under
-`[media-type]`; update and delete follow the file; allowed children,
+media-type shape and writes `schema/media-types/<alias>.type.ts`; update and delete follow the file; allowed children,
 compositions (keyed `mediaType`), allowed parents, composition references,
 the tree, items, search, configuration, folders and moves; media and
 content types kept apart but sharing one alias space; a file syncing at
@@ -555,7 +554,7 @@ and the sync creating a path a file names; copy; "create template" writing
 the view and attaching it; the editor picker's filter, data-type search,
 referenced-by, the data type's file (and the built-in's only once changed),
 in-use refusal, folders/copy/move; the template tree by `layout`; languages
-CRUD with `languages.toml` following; and every Settings tree answering.
+CRUD with `languages.ts` following; and every Settings tree answering.
 
 **Users and permissions** — `tests/users.test.ts`: user CRUD with Umbraco's
 validation and derived states; list and filter; update with start nodes and
@@ -854,14 +853,14 @@ method and path, and a running count.
 2. Content Types → create a folder "Pages"; inside it a type with a tab,
    three properties on three editors — one via *Select editor → create a new
    data type* — a composition, an allowed child, and *Create template* on.
-   Save → `schema/content-types/<alias>.toml` has `folder = "Pages"`, the
-   data type's file is in `schema/data-types/`, the component in `components/`.
+   Save → `components/pages/Pages/<alias>.type.ts` is written with the component
+   beside it, and the data type's file is in `schema/data-types/`.
 3. Reload → the tree shows the folder and the type; the Compositions tab lists
    the other types with their folder paths; the Templates tab shows the new
    template as default.
-4. Rename the folder → the type's file follows; move the type to the root →
-   the `folder` key disappears; delete the folder.
-5. Languages → add Danish with English as fallback → `schema/languages.toml`
+4. Rename the folder → the type's files follow; move the type to the root →
+   they move to `components/pages/`; delete the folder.
+5. Languages → add Danish with English as fallback → `schema/languages.ts`
    lists both; delete English → refused (Danish falls back to it).
 
 **Story `025` — variants and localisation**

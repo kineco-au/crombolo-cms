@@ -8,11 +8,12 @@
  * here rather than in production.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { FORM_HONEYPOT_FIELD, FORM_RENDERED_FIELD, FORM_TOKEN_FIELD } from '@crombolo/core'
 import { ContentTypeRepository, FormEntryRepository } from '@crombolo/data'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -27,15 +28,13 @@ afterEach(async () => {
 
 const FORM_KEY = '9c4a7d1e-0001-4b2a-9f31-6d8e2c5a7b40'
 
-const TYPE = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const TYPE = `import { formPicker, pageType } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "contactForm"
-name = "Contact form"
-type = "formPicker"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: { contactForm: { type: formPicker, name: 'Contact form' } },
+})
 `
 
 const VIEW = `import { Form } from '@crombolo/crombolo'
@@ -48,50 +47,48 @@ export default function Page({ model, submission }) {
 }
 `
 
-const form = (body: string) => `[form]
-key = "${FORM_KEY}"
-alias = "contactUs"
-name = "Contact us"
-${body}`
+const form = (body: string) => `import { form } from '@crombolo/crombolo/schema'
 
-const CONTACT = form(`message-on-submit = "Thanks, we will be in touch."
+export const contactUs = form({
+  key: '${FORM_KEY}',
+  name: 'Contact us',
+${body}})
+`
 
-[[page]]
-
-  [[page.group]]
-
-    [[page.group.field]]
-    alias = "email"
-    type = "email"
-    caption = "Email address"
-    mandatory = true
-
-    [[page.group.field]]
-    alias = "topic"
-    type = "dropdown"
-    caption = "Topic"
-    values = ["Sales", "Support"]
-
-    [[page.group.field]]
-    alias = "orderNumber"
-    type = "shortAnswer"
-    caption = "Order number"
-
-      [page.group.field.condition]
-      action = "show"
-      match = "all"
-      rule = [{ field = "topic", operator = "is", value = "Support" }]
+const CONTACT = form(`  messageOnSubmit: 'Thanks, we will be in touch.',
+  pages: [
+    {
+      groups: [
+        {
+          fields: [
+            { alias: 'email', type: 'email', caption: 'Email address', mandatory: true },
+            { alias: 'topic', type: 'dropdown', caption: 'Topic', values: ['Sales', 'Support'] },
+            {
+              alias: 'orderNumber',
+              type: 'shortAnswer',
+              caption: 'Order number',
+              condition: {
+                action: 'show',
+                match: 'all',
+                rules: [{ field: 'topic', operator: 'is', value: 'Support' }],
+              },
+            },
+          ],
+        },
+      ],
+    },
+  ],
 `)
 
 async function site(definition = CONTACT) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'forms-e2e-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'schema/forms', 'components/pages'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), TYPE)
-  writeFileSync(join(root, 'schema', 'forms', 'contact-us.toml'), definition)
-  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'schema/forms/contactUs.ts': definition,
+    'components/pages/contentPage.type.ts': TYPE,
+    'components/pages/contentPage.tsx': VIEW,
+  })
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -101,7 +98,8 @@ async function site(definition = CONTACT) {
   })
   open.push(h)
 
-  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+    ?.key as string
   const created = await h.post(`${V1}/document`, {
     documentType: { id: typeKey },
     parent: null,
@@ -172,7 +170,8 @@ describe('a form on a page', () => {
 
   test('a form that is not picked renders nothing rather than failing', async () => {
     const { h, visit } = await site()
-    const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+    const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+      ?.key as string
     const created = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },
       parent: null,
@@ -288,7 +287,7 @@ describe('the guards', () => {
 
   test('a submission faster than the form allows is spam', async () => {
     const { post, entries } = await site(
-      CONTACT.replace('[[page]]', 'minimum-submit-seconds = 3\n\n[[page]]'),
+      CONTACT.replace('  pages: [', '  minimumSubmitSeconds: 3,\n  pages: ['),
     )
     const response = await post({ email: 'a@example.com', topic: 'Sales' })
     expect(response.status).toBe(303)
@@ -319,7 +318,9 @@ describe('the guards', () => {
   })
 
   test('a form at its entry cap refuses rather than growing', async () => {
-    const { post, entries } = await site(CONTACT.replace('[[page]]', 'max-entries = 1\n\n[[page]]'))
+    const { post, entries } = await site(
+      CONTACT.replace('  pages: [', '  maxEntries: 1,\n  pages: ['),
+    )
     expect((await post({ email: 'a@example.com', topic: 'Sales' })).status).toBe(303)
     const full = await post({ email: 'b@example.com', topic: 'Sales' })
     expect(full.status).toBe(409)
@@ -369,24 +370,21 @@ describe('the headless path', () => {
 describe('a form that keeps nothing', () => {
   test('runs without storing an entry', async () => {
     const { post, entries } = await site(
-      form(`store-entries = false
-
-[[handler]]
-type = "sendToUrl"
-name = "Tell the API"
-
-  [handler.settings]
-  url = "https://example.com/hook"
-
-[[page]]
-
-  [[page.group]]
-
-    [[page.group.field]]
-    alias = "email"
-    type = "email"
-    caption = "Email address"
-    mandatory = true
+      form(`  storeEntries: false,
+  get handlers() {
+    return [
+      { type: 'sendToUrl', name: 'Tell the API', settings: { url: 'https://example.com/hook' } },
+    ]
+  },
+  pages: [
+    {
+      groups: [
+        {
+          fields: [{ alias: 'email', type: 'email', caption: 'Email address', mandatory: true }],
+        },
+      ],
+    },
+  ],
 `),
     )
     const response = await post({ email: 'a@example.com' }, { json: true })
@@ -397,16 +395,13 @@ name = "Tell the API"
 })
 
 describe('an uploaded file', () => {
-  const WITH_UPLOAD = form(`
-[[page]]
-
-  [[page.group]]
-
-    [[page.group.field]]
-    alias = "cv"
-    type = "fileUpload"
-    caption = "Your CV"
-    max-size-kb = 1
+  const WITH_UPLOAD = form(`  pages: [
+    {
+      groups: [
+        { fields: [{ alias: 'cv', type: 'fileUpload', caption: 'Your CV', maxSizeKb: 1 }] },
+      ],
+    },
+  ],
 `)
 
   test('is placed in the media store and recorded by its path', async () => {

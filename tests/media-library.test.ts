@@ -6,7 +6,7 @@
  * Permissions dialog's rules.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Principal } from '@crombolo/api-management/domain'
 import { operatorActor, userActor } from '@crombolo/content'
@@ -34,6 +34,7 @@ import { summarise } from '../packages/backoffice-host/plugin/media-access-rules
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer } from './support/harness.ts'
 import { mediaMaker, png, writeArticleSchema } from './support/media-commands.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -78,7 +79,7 @@ async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'media-library-'))
   dirs.push(root)
   writeArticleSchema(join(root, 'schema'), join(root, 'components'))
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+  writeFiles(root, { 'schema/schema.ts': SCHEMA_TS })
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),

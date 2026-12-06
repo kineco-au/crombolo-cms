@@ -118,9 +118,9 @@ tail of 1–3 each.
   ([`delivery-api.md`](delivery-api.md)); cache headers, ETags and purge tags for
   pages, the API and media, set per site, type, page or media item
   ([`operations.md`](operations.md), "Behind a CDN")
-- **ModelsBuilder equivalent**: generate TypeScript types per content type so TSX
-  templates are type-safe end to end — built as `crombolo generate`
-  ([`schema-as-code.md`](schema-as-code.md)); `crombolo generate --delivery` types
+- **ModelsBuilder equivalent**: a TSX template is typed from its type's own file,
+  `PageProps<typeof article>`, so it is type-safe end to end
+  ([`rendering.md`](rendering.md), "Typed pages"); `crombolo generate --delivery` types
   the Delivery API's JSON for an app using `@crombolo/delivery-client`
   ([`delivery-api.md`](delivery-api.md), story `052`)
 - SignalR-compatible server-events channel (the client peer-depends on

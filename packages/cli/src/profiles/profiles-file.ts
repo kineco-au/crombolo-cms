@@ -52,17 +52,48 @@ export const expandHome = (path: string): string =>
     ? join(homedir(), path.slice(1))
     : path
 
-/** The first line from which the file no longer reads: Bun's error does not say where. */
-function syntaxLine(text: string): number {
-  const lines = text.split('\n')
-  for (let n = 1; n <= lines.length; n++) {
-    try {
-      Bun.TOML.parse(lines.slice(0, n).join('\n'))
-    } catch {
-      return n
+const SECTION = /^\[\s*(?:"([^"]*)"|'([^']*)'|([^\]\s]+))\s*\]\s*(?:#.*)?$/
+const ENTRY = /^([A-Za-z0-9_-]+)\s*=\s*(.*)$/
+const QUOTED = /^(?:"((?:[^"\\]|\\.)*)"|'([^']*)')\s*(?:#.*)?$/
+
+/**
+ * The file's sections, each a name over its `key = "value"` lines. A value that is not
+ * quoted text is kept as it is written, for the check to name; a line that is neither
+ * a section, an entry, a comment nor blank is refused with its line.
+ */
+function parseProfiles(
+  file: string,
+  text: string,
+): Map<string, Record<string, string | { unquoted: string }>> {
+  const sections = new Map<string, Record<string, string | { unquoted: string }>>()
+  let current: Record<string, string | { unquoted: string }> | undefined
+  for (const [index, raw] of text.split('\n').entries()) {
+    const line = raw.trim()
+    if (line === '' || line.startsWith('#')) continue
+    const section = SECTION.exec(line)
+    if (section) {
+      const name = section[1] ?? section[2] ?? section[3] ?? ''
+      if (sections.has(name)) throw malformed(file, `profile "${name}" is there twice.`, index + 1)
+      current = {}
+      sections.set(name, current)
+      continue
     }
+    const entry = ENTRY.exec(line)
+    if (!entry || !current)
+      throw malformed(
+        file,
+        current ? 'this line is not `key = "value"`.' : 'this line is not under a [profile].',
+        index + 1,
+      )
+    const [, key, rest] = entry as unknown as [string, string, string]
+    const quoted = QUOTED.exec(rest)
+    current[key] = quoted
+      ? quoted[2] !== undefined
+        ? quoted[2]
+        : (JSON.parse(`"${quoted[1]}"`) as string)
+      : { unquoted: rest }
   }
-  return lines.length
+  return sections
 }
 
 const headerOf = (name: string) => {
@@ -85,20 +116,12 @@ function malformed(file: string, message: string, line?: number): CliError {
 export function readProfiles(file: string = profilesFile()): Profile[] {
   if (!existsSync(file)) return []
   const text = readFileSync(file, 'utf8')
-  let parsed: Record<string, unknown>
-  try {
-    parsed = Bun.TOML.parse(text) as Record<string, unknown>
-  } catch {
-    throw malformed(file, 'this is not TOML that can be read.', syntaxLine(text))
-  }
   const profiles: Profile[] = []
-  for (const [name, table] of Object.entries(parsed)) {
+  for (const [name, table] of parseProfiles(file, text)) {
     const line = lineOf(text, name)
     const bad = (message: string) => malformed(file, `profile "${name}" ${message}`, line)
     if (!PROFILE_NAME.test(name))
       throw bad('is not a name: lower case letters, digits and dashes, starting with a letter.')
-    if (typeof table !== 'object' || table === null || Array.isArray(table))
-      throw bad('is not a table of url, environment or path.')
     const entry = table as Record<string, unknown>
     const unknown = Object.keys(entry).filter((key) => !KEYS.includes(key))
     if (unknown.length > 0)

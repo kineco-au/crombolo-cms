@@ -5,7 +5,7 @@
  * read-only; and a bundle carrying a group's definition is refused.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository, UserGroupRepository, UserRepository } from '@crombolo/data'
 import { type CromboloConfig, exportUsers, loadConfig } from '@crombolo/server'
@@ -16,6 +16,7 @@ import {
 } from '../packages/backoffice-host/plugin/users-managed.js'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const DIRECTORY = { id: 'crombolo-back-office-directory', secret: 'a-directory-secret-1' }
 const AT = 'https://people.example.test/groups/{alias}'
@@ -127,13 +128,10 @@ describe(`user groups defined outside the site (${dialectUnderTest})`, () => {
 
   test('a start node not here yet waits, giving no start, and applies when its item arrives', async () => {
     const root = mkdtempSync(join(process.cwd(), 'output', 'groups-managed-site-'))
-    for (const dir of ['schema/content-types', 'components'])
-      mkdirSync(join(root, dir), { recursive: true })
-    writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-    writeFileSync(
-      join(root, 'schema', 'content-types', 'page.toml'),
-      '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\n',
-    )
+    writeFiles(root, {
+      'schema/schema.ts': SCHEMA_TS,
+      'components/pages/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'\n\nexport const contentPage = pageType({ name: 'Page', allowAtRoot: true })\n`,
+    })
     const { h, directory } = await site({
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),

@@ -6,7 +6,7 @@
  * allow-list below, which is the one place that list lives.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository } from '@crombolo/data'
 import {
@@ -25,6 +25,7 @@ import {
 } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 /**
  * Every attribute anything sent may carry: shapes, ids and names the site
@@ -109,33 +110,20 @@ afterEach(async () => {
 async function site(telemetry: Record<string, string> | undefined) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'telemetry-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components/pages'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(
-    join(root, 'schema', 'content-types', 'page.toml'),
-    `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({ name: 'Page', allowAtRoot: true })
 `,
-  )
-  writeFileSync(
-    join(root, 'schema', 'content-types', 'broken.toml'),
-    `[content-type]
-alias = "broken"
-name = "Broken"
-allow-at-root = true
+    'components/pages/broken.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+
+export const broken = pageType({ name: 'Broken', allowAtRoot: true })
 `,
-  )
-  writeFileSync(
-    join(root, 'components', 'pages', 'page.tsx'),
-    'export default ({ model }) => <main>{model.name}</main>\n',
-  )
-  writeFileSync(
-    join(root, 'components', 'pages', 'broken.tsx'),
-    "export default () => { throw new Error('a@b.example is not here') }\n",
-  )
+    'components/pages/contentPage.tsx': 'export default ({ model }) => <main>{model.name}</main>\n',
+    'components/pages/broken.tsx':
+      "export default () => { throw new Error('a@b.example is not here') }\n",
+  })
   // JSON, so the stub can read what arrives; a site's default is protobuf.
   process.env.OTEL_EXPORTER_OTLP_PROTOCOL = 'http/json'
   const h = await signedInServer({
@@ -149,7 +137,9 @@ allow-at-root = true
   })
   open.push(h)
   const created = await h.post(`${V1}/document`, {
-    documentType: { id: (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key },
+    documentType: {
+      id: (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))?.key,
+    },
     parent: null,
     values: [],
     variants: [{ culture: null, segment: null, name: 'Home' }],
@@ -230,10 +220,10 @@ describe(`telemetry (${dialectUnderTest})`, () => {
     ) as Span
     expect(request).toBeDefined()
     expect(attributeOf(request, 'http.response.status_code')).toEqual({ intValue: 200 })
-    expect(attributeOf(request, 'crombolo.content.type')).toEqual({ stringValue: 'page' })
+    expect(attributeOf(request, 'crombolo.content.type')).toEqual({ stringValue: 'contentPage' })
     const render = spans.find((s) => s.name === 'render' && s.traceId === request.traceId) as Span
     expect(render?.parentSpanId).toBe(request.spanId)
-    expect(attributeOf(render, 'crombolo.template')).toEqual({ stringValue: 'pages/page' })
+    expect(attributeOf(render, 'crombolo.template')).toEqual({ stringValue: 'pages/contentPage' })
     const statements = spans.filter(
       (s) => s.traceId === request.traceId && attributeOf(s, 'db.system.name'),
     )

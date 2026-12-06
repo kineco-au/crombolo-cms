@@ -34,9 +34,11 @@ export function createdExtension(
   sections: readonly BundleFile[],
   set: ContentSet,
 ): { payload: BundleFile[]; set: ContentSet; code?: BundlePackageInfo['code'] } {
-  const components = sections.filter((file) => file.path.startsWith(COMPONENTS))
+  // A type's definition under components/ is data, and stays in the payload (story 509).
+  const isCode = (path: string) => path.startsWith(COMPONENTS) && !path.endsWith('.type.ts')
+  const components = sections.filter((file) => isCode(file.path))
   if (components.length === 0) return { payload: [...sections], set }
-  const payload = sections.filter((file) => !file.path.startsWith(COMPONENTS))
+  const payload = sections.filter((file) => !isCode(file.path))
   const declared = components.filter((file) => file.path.endsWith('.tsx'))
   const entry = [
     '// Written by the Bundle Editor (story 312): the components this extension brings.',

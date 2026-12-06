@@ -1,11 +1,10 @@
 /**
  * The first file, and the repetitive edit.
  *
- * Schema-as-code means a type is a TOML file somebody writes — which leaves a
- * new site with nothing to copy from, and leaves adding a property a matter of
- * remembering the vocabulary and inventing a uuid. These build the model; the
- * canonical writer turns it into the file, so what the CLI writes is byte for
- * byte what `types rewrite` would.
+ * Schema-as-code means a type is a file somebody writes — which leaves a new
+ * site with nothing to copy from, and leaves adding a property a matter of
+ * remembering the vocabulary and inventing a uuid. These build the model, which
+ * the definition writer turns into the file.
  */
 import type { SchemaForm, SchemaFormField, SchemaWorkflow } from '@crombolo/core'
 import { pascal } from './generate.ts'

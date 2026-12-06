@@ -2,6 +2,7 @@
  * Context in page templates: the page from any component, a template's own
  * values handed down without props, and ids unique to the render.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -16,6 +17,7 @@ import {
 } from '@crombolo/render'
 import { type Child, renderToString } from '@crombolo/render/jsx-runtime'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const later = <T,>(value: T, ms = 2): Promise<T> =>
   new Promise((resolve) => setTimeout(() => resolve(value), ms))
@@ -150,20 +152,18 @@ describe('a page rendered by the server', () => {
   test('lets a nested component and the layout read the page', async () => {
     const root = mkdtempSync(join(process.cwd(), 'output', 'context-'))
     dirs.push(root)
-    for (const dir of ['schema/content-types', 'components/pages', 'components/shared'])
+    for (const dir of ['schema', 'components/pages', 'components/shared'])
       mkdirSync(join(root, dir), { recursive: true })
-    writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+    writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
     writeFileSync(
-      join(root, 'schema', 'content-types', 'home.toml'),
-      `[content-type]
-alias = "homePage"
-name = "Home page"
-allow-at-root = true
+      join(root, 'components', 'pages', 'homePage.type.ts'),
+      `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "heading"
-name = "Heading"
-type = "textstring"
+export const homePage = pageType({
+  name: 'Home page',
+  allowAtRoot: true,
+  properties: { heading: { type: textstring, name: 'Heading' } },
+})
 `,
     )
     writeFileSync(

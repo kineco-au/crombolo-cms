@@ -1,14 +1,15 @@
 /**
  * Member types: the same table, rules and files as document and media types —
- * `schema/member-types/*.toml` under `[member-type]` — with no templates,
+ * `schema/member-types/*.type.ts` as `memberType(...)` — with no templates,
  * cleanup or allowed children, and per-property visibility and sensitivity.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { SYSTEM_MEMBER_TYPE } from '@crombolo/data'
-import { parseContentType, parseMemberType, validateSchemaSet } from '@crombolo/schema'
+import { loadSchemaDirectory, validateSchemaSet } from '@crombolo/schema'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -21,16 +22,24 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
+const PAGE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({ name: 'Page' })
+`
+
+const memberTypeOf = (schemaDir: string, alias: string) =>
+  loadSchemaDirectory(schemaDir).set.memberTypes?.find((t) => t.alias === alias)
+
 const TEXTSTRING = '0cc0eba1-9960-42c9-bf9b-60e150b429ae'
 
 async function site(files: Record<string, string> = {}) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'member-types-'))
   dirs.push(root)
-  for (const dir of ['content-types', 'member-types'])
-    mkdirSync(join(root, 'schema', dir), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  for (const [name, content] of Object.entries(files)) writeFileSync(join(root, name), content)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE,
+    ...files,
+  })
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
@@ -135,13 +144,11 @@ describe('member types', () => {
       ['notes', { memberCanView: false, memberCanEdit: false }, false],
     ])
 
-    const file = join(schemaDir, 'member-types', 'customer.toml')
-    const source = readFileSync(file, 'utf8')
-    expect(source.startsWith('[member-type]\n')).toBe(true)
-    const parsed = parseMemberType('customer', source)
-    expect(parsed.problems).toEqual([])
+    const file = join(schemaDir, 'member-types', 'customer.type.ts')
+    expect(readFileSync(file, 'utf8')).toContain('export const customer = memberType(')
+    expect(loadSchemaDirectory(schemaDir).problems).toEqual([])
     expect(
-      parsed.value?.properties.map((p) => [
+      memberTypeOf(schemaDir, 'customer')?.properties.map((p) => [
         p.alias,
         p.memberCanView === true,
         p.memberCanEdit === true,
@@ -218,10 +225,7 @@ describe('member types', () => {
     expect(
       (await h.put(`${V1}/member-type/${customer}/move`, { target: { id: shop } })).status,
     ).toBe(200)
-    expect(
-      parseMemberType('x', readFileSync(join(schemaDir, 'member-types', 'customer.toml'), 'utf8'))
-        .value?.folder,
-    ).toBe('Shop')
+    expect(memberTypeOf(schemaDir, 'customer')?.folder).toBe('Shop')
 
     // Not a content type, and the member-type contract has no allowed children
     expect((await h.call(`${V1}/document-type/${customer}`)).status).toBe(404)
@@ -229,9 +233,24 @@ describe('member types', () => {
   })
 
   test('a member type defined in a file syncs at boot; visibility keys belong to member types only', async () => {
-    const { h } = await site({
-      'schema/member-types/partner.toml':
-        '[member-type]\nkey = "0b1c8e3a-8888-4a5b-9c1d-000000000001"\nalias = "partner"\nname = "Partner"\nicon = "icon-user"\n\n[[property]]\nkey = "0b1c8e3a-8888-4a5b-9c1d-000000000002"\nalias = "company"\nname = "Company"\ntype = "textstring"\nmember-can-view = true\nsensitive = true\n',
+    const { h, schemaDir } = await site({
+      'schema/member-types/partner.type.ts': `import { memberType, textstring } from '@crombolo/crombolo/schema'
+
+export const partner = memberType({
+  key: '0b1c8e3a-8888-4a5b-9c1d-000000000001',
+  name: 'Partner',
+  icon: 'icon-user',
+  properties: {
+    company: {
+      key: '0b1c8e3a-8888-4a5b-9c1d-000000000002',
+      type: textstring,
+      name: 'Company',
+      memberCanView: true,
+      sensitive: true,
+    },
+  },
+})
+`,
     })
     const read = await h.json<MemberTypeResponse>(
       `${V1}/member-type/0b1c8e3a-8888-4a5b-9c1d-000000000001`,
@@ -240,24 +259,24 @@ describe('member types', () => {
       ['company', { memberCanView: true, memberCanEdit: false }, true],
     ])
 
-    expect(
-      parseMemberType(
-        'x',
-        '[member-type]\nalias = "x"\nname = "X"\nallow-children = ["y"]\n',
-      ).problems.map((p) => p.message),
-    ).toEqual([expect.stringContaining('unknown key')])
-    const onDocument = parseContentType(
-      'page',
-      '[content-type]\nalias = "page"\nname = "Page"\n\n[[property]]\nalias = "t"\nname = "T"\ntype = "textstring"\nsensitive = true\n',
-    )
-    expect(onDocument.problems).toEqual([])
-    const problems = validateSchemaSet({
-      version: '1.0.0',
-      contentTypes: [onDocument.value as NonNullable<typeof onDocument.value>],
-      dataTypes: [],
-      languages: [],
+    writeFiles(join(schemaDir, '..'), {
+      'schema/member-types/other.type.ts': `import { memberType } from '@crombolo/crombolo/schema'
+
+export const other = memberType({ name: 'Other', allowChildren: [] })
+`,
+      'components/pages/contentPage.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  properties: { t: { type: textstring, name: 'T', sensitive: true } },
+})
+`,
     })
-    expect(problems.map((p) => p.message)).toEqual([
+    const loaded = loadSchemaDirectory(schemaDir)
+    expect(loaded.problems.map((p) => [p.file, p.message])).toEqual([
+      ['schema/member-types/other.type.ts', expect.stringContaining('unknown key')],
+    ])
+    expect(validateSchemaSet(loaded.set).map((p) => p.message)).toEqual([
       'member-can-view, member-can-edit and sensitive belong to member types',
     ])
   })

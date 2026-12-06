@@ -110,8 +110,8 @@ export async function generateMediaLibrary(
         [now, t, f, folderId, from, to],
       )
       await tx.exec(
-        `INSERT INTO document_version (id, template_id, published)
-         SELECT cv.id, NULL, ? FROM content_version cv JOIN (${fresh}) f ON f.id = cv.node_id`,
+        `INSERT INTO document_version (id, published)
+         SELECT cv.id, ? FROM content_version cv JOIN (${fresh}) f ON f.id = cv.node_id`,
         [f, folderId, from, to],
       )
       await tx.exec(

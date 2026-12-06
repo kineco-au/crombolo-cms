@@ -16,12 +16,10 @@ import {
 } from '@crombolo/data'
 import {
   DefinitionWriteError,
-  fileNameFor,
   type LoadedSchema,
   type SchemaUserGroup,
   setupPlacesOf,
   setupText,
-  writeUserGroup,
 } from '@crombolo/schema'
 import { bootstrapDatabase, type CromboloConfig } from '@crombolo/server'
 import { CliError } from '../errors.ts'
@@ -90,30 +88,19 @@ export async function pagesIn(db: Db, iso: string): Promise<number> {
 }
 
 export const groupFile = (config: CromboloConfig, files: Map<string, string>, alias: string) =>
-  files.get(`user-group:${alias}`) ?? join(config.schemaDir, 'user-groups', fileNameFor(alias))
+  files.get(`user-group:${alias}`) ?? join(config.schemaDir, 'user-groups', `${alias}.ts`)
 
-/**
- * A group's file and its text before and after, in the form the file is in: a
- * new one in the form the site's types are in (story 502). `next` null removes it.
- */
+/** A group's file and its text before and after; `next` null removes it. */
 export function groupEdit(
   config: CromboloConfig,
   loaded: LoadedSchema,
   alias: string,
-  current: SchemaUserGroup | undefined,
+  _current: SchemaUserGroup | undefined,
   next: SchemaUserGroup | null,
 ): { file: string; current: string; next: string | null } {
   const there = loaded.files.get(`user-group:${alias}`)
-  const ts = join(config.schemaDir, 'user-groups', `${alias}.ts`)
   const places = setupPlacesOf(loaded)
-  const typescript = there ? !there.endsWith('.toml') : places.typesInTypeScript
-  const file = there ?? (typescript ? ts : groupFile(config, loaded.files, alias))
-  if (!typescript)
-    return {
-      file,
-      current: current ? writeUserGroup(current) : '',
-      next: next ? writeUserGroup(next) : null,
-    }
+  const file = there ?? groupFile(config, loaded.files, alias)
   const before = there && existsSync(there) ? readFileSync(there, 'utf8') : ''
   try {
     return {

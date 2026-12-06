@@ -1,31 +1,39 @@
 /**
  * Story 342: Settings → Schema, in place of Umbraco's Models Builder. The
- * schema downloads as TOML; an uploaded file waits on the Changes dashboard
- * and applies only from there.
+ * schema downloads as a zip of its files; an uploaded one waits on the Changes
+ * dashboard and applies only from there.
  */
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { writeZip } from '../../packages/server/src/zip.ts'
 import { expect, settle, signIn, test } from './fixtures.ts'
 
-/** The throwaway site this run's server was given. */
+/** The throwaway site this run's server was given: the one its other sites are not. */
 function siteDir(): string {
   const tmp = join(process.cwd(), 'output')
   const newest = readdirSync(tmp)
-    .filter((entry) => entry.startsWith('browser-site-'))
+    .filter(
+      (entry) =>
+        entry.startsWith('browser-site-') &&
+        existsSync(join(tmp, entry, 'components', 'pages', 'everyEditor.type.ts')),
+    )
     .map((entry) => ({ entry, at: statSync(join(tmp, entry)).mtimeMs }))
     .sort((a, b) => b.at - a.at)[0]?.entry
   if (!newest) throw new Error('no browser site directory')
   return join(tmp, newest)
 }
 
-const NOTE_TYPE = `[content-type]
-alias = "browserSchemaNote"
-name = "Browser schema note"
-allow-at-root = true
+const NOTE_TYPE = `import { dataType } from '@crombolo/crombolo/schema'
+
+export const browserSchemaNote = dataType({
+  name: 'Browser schema note',
+  editor: 'Umbraco.TextBox',
+  editorUi: 'Umb.PropertyEditorUi.TextBox',
+})
 `
 
 test('the Schema card exports, and an upload waits for approval on Changes', async ({ page }) => {
-  const target = join(siteDir(), 'schema', 'content-types', 'browser-schema-note.toml')
+  const target = join(siteDir(), 'schema', 'data-types', 'browserSchemaNote.type.ts')
   await signIn(page)
   await page.goto('/crombolo/section/settings')
   const card = page.locator('crombolo-settings-card[heading="Schema"]')
@@ -44,9 +52,16 @@ test('the Schema card exports, and an upload waits for approval on Changes', asy
   expect((await download).suggestedFilename()).toBe('schema.zip')
 
   await screen.locator('input[type=file]').setInputFiles({
-    name: 'browser-schema-note.toml',
-    mimeType: 'application/toml',
-    buffer: Buffer.from(NOTE_TYPE),
+    name: 'browser-schema-note.zip',
+    mimeType: 'application/zip',
+    buffer: Buffer.from(
+      writeZip([
+        {
+          path: 'schema/data-types/browserSchemaNote.type.ts',
+          bytes: new TextEncoder().encode(NOTE_TYPE),
+        },
+      ]),
+    ),
   })
   await expect(screen.getByRole('status')).toContainText('waiting for approval')
   expect(existsSync(target)).toBe(false)
@@ -55,7 +70,7 @@ test('the Schema card exports, and an upload waits for approval on Changes', asy
   await settle(page)
   const changes = page.locator('crombolo-changes-dashboard')
   await expect(changes).toContainText('Schema import')
-  await expect(changes).toContainText('browser-schema-note')
+  await expect(changes).toContainText('browserSchemaNote')
   await changes.getByRole('button', { name: 'Apply' }).click()
   await expect(changes).toContainText('The schema import was applied.')
   expect(existsSync(target)).toBe(true)

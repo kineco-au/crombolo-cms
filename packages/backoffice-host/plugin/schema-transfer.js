@@ -1,6 +1,6 @@
 /**
- * Settings → Schema (story 342): the site's types and definitions downloaded
- * as TOML, and schema files uploaded to wait for approval on the Changes
+ * Settings → Schema (story 342): the site's types and definitions downloaded,
+ * and schema files uploaded to wait for approval on the Changes
  * dashboard. Administrators only.
  */
 

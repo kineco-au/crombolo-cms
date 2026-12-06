@@ -8,11 +8,12 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
-import { ComponentRepository, ContentTypeRepository } from '@crombolo/data'
+import { SYSTEM_MEDIA_TYPE_KEYS, typeTemplateKey } from '@crombolo/core'
+import { ContentTypeRepository } from '@crombolo/data'
 import { encodePng } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -33,10 +34,14 @@ const halves = () => {
   return encodePng({ width: 16, height: 8, data }) as Uint8Array<ArrayBuffer>
 }
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const PAGE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({ name: 'Page', allowAtRoot: true })
+`
+
+const PROMO = `import { blockType } from '@crombolo/crombolo/schema'
+
+export const promo = blockType({ name: 'Promo', allowInLibrary: true })
 `
 
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
@@ -45,18 +50,15 @@ async function site(options: { components?: number } = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'workspace-media-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components/parts', 'css', 'scripts'])
+  for (const dir of ['components/parts', 'css', 'scripts'])
     mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(
-    join(root, 'schema', 'content-types', 'promo.toml'),
-    '[content-type]\nalias = "promo"\nname = "Promo"\nis-element = true\nallow-in-library = true\n',
-  )
-  writeFileSync(
-    join(root, 'components', 'page.tsx'),
-    "import Heading from './parts/heading.tsx'\nexport default () => <main><Heading /></main>\n",
-  )
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE,
+    'components/pages/contentPage.tsx':
+      "import Heading from '../parts/heading.tsx'\nexport default () => <main><Heading /></main>\n",
+    'components/blocks/promo.type.ts': PROMO,
+  })
   writeFileSync(
     join(root, 'components', 'parts', 'heading.tsx'),
     'export default () => <h1>Welcome</h1>\n',
@@ -99,8 +101,8 @@ async function site(options: { components?: number } = {}) {
     expect(response.status).toBe(201)
     return (await response.json()) as { key: string }
   }
-  const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
+  const componentKey = typeTemplateKey(typeKey)
   const created = await send('POST', `${V1}/document`, {
     documentType: { id: typeKey },
     template: { id: componentKey },

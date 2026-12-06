@@ -25,6 +25,7 @@ import {
   listEmailTemplates,
   loadConfig,
 } from '@crombolo/server'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const GOOD = `import type { PageProps } from '@crombolo/crombolo'
 
@@ -68,7 +69,7 @@ describe('what is in components/', () => {
   })
 
   test('is nothing at all when there is no components directory', () => {
-    const { root } = site({ 'schema/schema.toml': '[schema]\nversion = "1.0.0"\n' })
+    const { root } = site({ 'schema/schema.ts': SCHEMA_TS })
     expect(listComponents(join(root, 'components'))).toEqual([])
   })
 

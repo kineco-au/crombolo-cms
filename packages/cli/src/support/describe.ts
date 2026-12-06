@@ -124,15 +124,11 @@ function fixFor({ definition, part }: LocatedProblem): string | undefined {
   }
 }
 
-const SYNTAX = /^invalid TOML: (?:TOML Parse error: )?/
-
 /** One problem in words: its definition and part, or its file and line when the file does not read. */
 export function describeLocated(problem: LocatedProblem): string {
   if (!problem.definition) {
     const at = `${problem.file}${problem.line ? `, line ${problem.line}` : ''}`
-    return SYNTAX.test(problem.message)
-      ? `${at} does not read: ${problem.message.replace(SYNTAX, '')}`
-      : `${at}: ${problem.message}`
+    return `${at}: ${problem.message}`
   }
   const what = describeDefinition(problem.definition)
   const part = problem.part ? `, its ${problem.part.kind} "${problem.part.name}"` : ''
@@ -296,3 +292,7 @@ export function describeContentMode(io: Io, content: 'omitted' | 'sealed' | 'ope
   else if (content === 'sealed') io.say('  content  encrypted: importing needs the passphrase')
   else io.say('  content  unencrypted')
 }
+
+/** A value on one line, as `content show` prints it; nothing for a null. */
+export const shownValue = (value: unknown): string =>
+  value === null || value === undefined ? '' : JSON.stringify(value)

@@ -7,7 +7,7 @@
  * that a later one built on.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   ContentTypeRepository,
@@ -24,17 +24,20 @@ import {
 } from '@crombolo/transfer'
 import { canConnect, dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+const PAGE_TYPE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  properties: {
+    title: { type: textstring, name: 'Title' },
+  },
+})
 `
 
 const VIEW = `export default function Page({ model }) {
@@ -56,16 +59,17 @@ afterEach(async () => {
 async function site(): Promise<{ h: Harness; typeKey: string }> {
   const root = mkdtempSync(join(process.cwd(), 'output', 'crombolo-revert-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'components', 'page.tsx'), VIEW)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE_TYPE,
+    'components/pages/contentPage.tsx': VIEW,
+  })
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
   open.push(h)
-  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+    ?.key as string
   return { h, typeKey }
 }
 

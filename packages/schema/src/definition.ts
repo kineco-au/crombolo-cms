@@ -1,6 +1,5 @@
 /**
- * A definition file's syntax → the tables the model is built from, so a type
- * written in TypeScript and the same type in TOML give one model. A reference
+ * A definition file's syntax → the tables the model is built from. A reference
  * is an imported name, followed to the file it names and checked by kind.
  */
 import { basename, dirname, resolve } from 'node:path'
@@ -32,7 +31,7 @@ import {
   TAB_KEYS,
   TYPE_KEYS,
 } from './parse.ts'
-import { Reader, type Toml } from './reader.ts'
+import { Reader, type Table } from './reader.ts'
 
 export type DefinedKind = 'page' | 'block' | 'composition' | 'data' | 'media' | 'member'
 
@@ -75,7 +74,7 @@ export interface DefinitionFile {
 const kebab = (key: string) => key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)
 const camel = (key: string) => key.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase())
 
-/** The TOML's `property`, `tab`, `block` are lists here, so they are plural. */
+/** A file's `properties`, `tabs`, `blocks` are the tables' `property`, `tab`, `block`. */
 const PLURAL: Record<string, string> = {
   property: 'properties',
   group: 'groups',
@@ -127,7 +126,8 @@ const GROUP = written(GROUP_KEYS)
 const TAB = written(TAB_KEYS)
 const CLEANUP = written(CLEANUP_KEYS)
 const DATA_TYPE = written(DATA_TYPE_KEYS, ['alias'])
-const BLOCK = written(BLOCK_KEYS)
+// A block's `group` is the name of the group it is listed under, one text, not a list.
+const BLOCK = written(BLOCK_KEYS).map((k) => (k === 'groups' ? 'group' : k))
 const AREA = written(AREA_KEYS)
 /** Written as a getter, always: the one place a definition may name itself. */
 const GETTERS = ['allowChildren']
@@ -243,7 +243,7 @@ export interface ShapedFile {
   syntax: { imports: readonly ImportNode[] }
 }
 
-/** Turns a file's objects into the tables the TOML gives, keeping where each line was written. */
+/** Turns a file's objects into the model's tables, keeping where each line was written. */
 export class TableShaper {
   readonly problems: SchemaProblem[] = []
   /** Each table path given to the model's builder, with where it was written. */
@@ -339,7 +339,7 @@ export class TableShaper {
 
   /**
    * An object's lines into a table, key by key. `special` handles the keys
-   * that are not plain values; the rest are copied under their TOML names.
+   * that are not plain values; the rest are copied under the tables' names.
    */
   table(
     node: ObjectNode,
@@ -348,8 +348,8 @@ export class TableShaper {
     shown: string,
     special: Record<string, (value: ValueNode, at: string, to: string) => unknown> = {},
     said: Record<string, string> = {},
-  ): Toml {
-    const out: Toml = {}
+  ): Table {
+    const out: Table = {}
     this.place(path, node, shown)
     for (const entry of node.entries) {
       const at = shown ? `${shown}.${entry.key}` : entry.key
@@ -386,8 +386,8 @@ export class TableShaper {
     node: ValueNode,
     path: string,
     shown: string,
-    each: (item: ObjectNode, path: string, shown: string) => Toml,
-  ): Toml[] {
+    each: (item: ObjectNode, path: string, shown: string) => Table,
+  ): Table[] {
     return this.list(node, shown).flatMap((item, i) => {
       const object = this.object(item, `${shown}[${i}]`)
       return object ? [each(object, `${path}[${i}]`, `${shown}[${i}]`)] : []
@@ -448,7 +448,7 @@ class Shaper extends TableShaper {
       this.problem(node, shown, `${from} exports \`${other.alias}\`, not \`${node.name}\``)
       return undefined
     }
-    // A page type may be composed, as Umbraco and the TOML form allow (story 507).
+    // A page type may be composed, as Umbraco allows (story 507).
     if (other.kind !== takes && !(takes === 'composition' && other.kind === 'page')) {
       this.problem(
         node,
@@ -473,7 +473,7 @@ class Shaper extends TableShaper {
   }
 
   /** `properties: { title: { … } }`: each key is a property's alias, in the order written. */
-  properties(node: ValueNode, path: string, shown: string): Toml[] {
+  properties(node: ValueNode, path: string, shown: string): Table[] {
     const object = this.object(node, shown)
     if (!object) return []
     return object.entries.flatMap((entry, i) => {
@@ -494,20 +494,20 @@ class Shaper extends TableShaper {
     })
   }
 
-  group = (node: ObjectNode, path: string, shown: string): Toml =>
+  group = (node: ObjectNode, path: string, shown: string): Table =>
     this.table(node, GROUP, path, shown, {
       properties: (value, at, to) => this.properties(value, to, at),
     })
 
-  tab = (node: ObjectNode, path: string, shown: string): Toml =>
+  tab = (node: ObjectNode, path: string, shown: string): Table =>
     this.table(node, TAB, path, shown, {
       properties: (value, at, to) => this.properties(value, to, at),
       groups: (value, at, to) => this.tables(value, to, at, this.group),
     })
 
-  contentType(kind: Exclude<DefinedKind, 'data'>): Toml {
+  contentType(kind: Exclude<DefinedKind, 'data'>): Table {
     const header = TYPE_KIND_FILES[SCHEMA_KIND[kind]].header
-    const root: Toml = {}
+    const root: Table = {}
     const placed = kind === 'page' || kind === 'block' || kind === 'composition'
     const allowed = TYPE_KEYS_FOR[kind]
     const said: Record<string, string> = { ...SAID_ELSEWHERE }
@@ -561,17 +561,17 @@ class Shaper extends TableShaper {
     return root
   }
 
-  private block = (node: ObjectNode, path: string, shown: string): Toml =>
+  private block = (node: ObjectNode, path: string, shown: string): Table =>
     this.table(node, BLOCK, path, shown, {
       element: (value, at) => this.reference(value, at, 'block'),
       settings: (value, at) => this.reference(value, at, 'block'),
       areas: (value, at, to) => this.tables(value, to, at, this.area),
     })
 
-  private area = (node: ObjectNode, path: string, shown: string): Toml =>
+  private area = (node: ObjectNode, path: string, shown: string): Table =>
     this.table(node, AREA, path, shown, {
       allow: (value, at, to) =>
-        this.list(value, at).flatMap((item, i): (string | Toml)[] => {
+        this.list(value, at).flatMap((item, i): (string | Table)[] => {
           const where = `${at}[${i}]`
           if (item.kind === 'name') {
             const alias = this.reference(item, where, 'block')
@@ -588,7 +588,7 @@ class Shaper extends TableShaper {
         }),
     })
 
-  dataType(): Toml {
+  dataType(): Table {
     const table = this.table(
       this.type.syntax.argument,
       DATA_TYPE,
@@ -601,7 +601,7 @@ class Shaper extends TableShaper {
   }
 }
 
-/** A definition's model: the one the same type written in TOML gives. */
+/** A definition's model. */
 export function definitionModel(
   def: DefinitionFile & { kind: 'data' },
   index: DefinitionIndex,

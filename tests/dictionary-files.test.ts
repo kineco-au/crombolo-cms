@@ -1,6 +1,6 @@
 /**
- * Story 168: the dictionary as a file a person can write. A table is an item, a
- * string a translation and a table inside it a child; items are matched by name,
+ * Story 168: the dictionary as a file a person can write. An object is an item, a
+ * string a translation and an object inside it a child; items are matched by name,
  * nothing is deleted, and a running server hears of every change. Driven through
  * the data layer on both dialects, and through the commands on SQLite.
  */
@@ -12,29 +12,32 @@ import {
   applyDictionaryEntries,
   dictionaryKey,
   dictionaryToUdt,
-  readDictionaryToml,
-  writeDictionaryToml,
+  printDictionaryFile,
+  readDictionaryFile,
 } from '@crombolo/server'
 import { ROOT } from '../scripts/packages.ts'
 import { type Harness, signedInServer } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
-const FILE = `[Nav]
-en-US = "Navigation"
-fr-FR = "Navigation"
+/** A dictionary file holding this object literal. */
+const dictionaryTs = (body: string) =>
+  `import { dictionary } from '@crombolo/crombolo/content'\n\nexport default dictionary(${body})\n`
 
-[Nav."Nav.Home"]
-en-US = "Home"
-fr-FR = "Accueil"
+const FILE = dictionaryTs(`{
+  Nav: {
+    'en-US': 'Navigation',
+    'fr-FR': 'Navigation',
+    'Nav.Home': { 'en-US': 'Home', 'fr-FR': 'Accueil' },
+    'Nav.About': { 'en-US': 'About "us"' },
+  },
+  Footer: {},
+}`)
 
-[Nav."Nav.About"]
-en-US = "About \\"us\\""
-
-[Footer]
-`
+const read = (text: string) => readDictionaryFile('dictionary.ts', text)
 
 describe('the file', () => {
-  test('a string is a translation, and a table a child', () => {
-    const { entries, problems } = readDictionaryToml(FILE)
+  test('a string is a translation, and an object a child', () => {
+    const { entries, problems } = read(FILE)
     expect(problems).toEqual([])
     expect(entries.map((e) => e.name)).toEqual(['Nav', 'Footer'])
     const nav = entries[0]
@@ -46,8 +49,8 @@ describe('the file', () => {
   })
 
   test('what is written reads back as the same items', () => {
-    const { entries } = readDictionaryToml(FILE)
-    const written = writeDictionaryToml([
+    const { entries } = read(FILE)
+    const written = printDictionaryFile('dictionary.ts', [
       ...entries,
       {
         name: 'with "quotes" and\nlines',
@@ -55,20 +58,20 @@ describe('the file', () => {
         children: [],
       },
     ])
-    const again = readDictionaryToml(written)
+    const again = read(written)
     expect(again.problems).toEqual([])
-    expect(writeDictionaryToml(again.entries)).toBe(written)
+    expect(printDictionaryFile('dictionary.ts', again.entries)).toBe(written)
     expect(again.entries.find((e) => e.name.startsWith('with'))?.translations[0]?.translation).toBe(
       'Line one\nLine "two" é',
     )
   })
 
   test('says what is wrong with one', () => {
-    const messages = (text: string) => readDictionaryToml(text).problems.map((p) => p.message)
-    expect(messages('[Nav\n').join()).toContain('not valid TOML')
-    expect(messages('stray = "x"\n').join()).toContain('belongs to no item')
-    expect(messages('[Nav]\nen-US = 1\n').join()).toContain('neither a translation')
-    expect(messages('[A.Same]\n[B.Same]\n').join()).toContain('appears twice')
+    const messages = (body: string) => read(dictionaryTs(body)).problems.map((p) => p.message)
+    expect(messages('{ Nav: {').length).toBeGreaterThan(0)
+    expect(messages("{ stray: 'x' }").join()).toContain('belongs to no item')
+    expect(messages("{ Nav: { 'en-US': 1 } }").join()).toContain('neither a translation')
+    expect(messages('{ A: { Same: {} }, B: { Same: {} } }').join()).toContain('appears twice')
   })
 })
 
@@ -87,7 +90,7 @@ describe('applying one', () => {
     const db = h.server.db
     return { db, repo: new DictionaryRepository(db) }
   }
-  const entries = (text: string) => readDictionaryToml(text).entries
+  const entries = (text: string) => read(text).entries
   const en = (name: string, translation: string, children: ReturnType<typeof entries> = []) => ({
     name,
     translations: [{ isoCode: 'en-US', translation }],
@@ -99,7 +102,7 @@ describe('applying one', () => {
     const before = (await cacheInstructionsAfter(db, 0)).length
     const change = await applyDictionaryEntries(
       db,
-      entries('[Nav]\nen-US = "N"\n[Nav.Home]\nen-US = "H"\n'),
+      entries(dictionaryTs("{ Nav: { 'en-US': 'N', Home: { 'en-US': 'H' } } }")),
     )
     expect(change).toMatchObject({ ok: true, created: ['Nav', 'Home'] })
     const home = await repo.byName('Home')
@@ -111,7 +114,7 @@ describe('applying one', () => {
 
   test('a second run changes nothing, and tells nobody', async () => {
     const { db } = await site()
-    const file = entries('[Nav]\nen-US = "N"\n')
+    const file = entries(dictionaryTs("{ Nav: { 'en-US': 'N' } }"))
     await applyDictionaryEntries(db, file)
     const before = (await cacheInstructionsAfter(db, 0)).length
     expect(await applyDictionaryEntries(db, file)).toMatchObject({
@@ -182,7 +185,7 @@ describe('applying one', () => {
   test('exports as a file that applies to nothing new', async () => {
     const { db, repo } = await site()
     await applyDictionaryEntries(db, [en('Nav', 'N', [en('Home', 'H')])])
-    const text = writeDictionaryToml(await dictionaryToUdt(repo))
+    const text = printDictionaryFile('dictionary.ts', await dictionaryToUdt(repo))
     expect(await applyDictionaryEntries(db, entries(text))).toMatchObject({ unchanged: 2 })
   })
 })
@@ -219,8 +222,8 @@ describe('the commands', () => {
   beforeAll(() => {
     root = mkdtempSync(join(process.cwd(), 'output', 'dictionary-files-'))
     mkdirSync(join(root, 'schema'), { recursive: true })
-    writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-    writeFileSync(join(root, 'dictionary.toml'), FILE)
+    writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
+    writeFileSync(join(root, 'dictionary.ts'), FILE)
     expect(cli(['users', 'list', '-o', 'json']).code).toBe(0)
     const added = cli(['languages', 'add', 'fr-FR'])
     expect(added.code, added.err).toBe(0)
@@ -228,15 +231,15 @@ describe('the commands', () => {
   afterAll(() => rmSync(root, { recursive: true, force: true }))
 
   test('import --dry-run changes nothing, and import does', () => {
-    const dry = cli(['dictionary', 'import', 'dictionary.toml', '--dry-run', '-o', 'json'])
+    const dry = cli(['dictionary', 'import', 'dictionary.ts', '--dry-run', '-o', 'json'])
     expect(dry.code, dry.err).toBe(0)
     expect(dry.json()).toMatchObject({ imported: 4, changed: false })
     expect(cli(['dictionary', 'list', '-o', 'json']).json<unknown>()).toEqual({ items: [] })
-    expect(cli(['dictionary', 'import', 'dictionary.toml', '-o', 'json']).json()).toMatchObject({
+    expect(cli(['dictionary', 'import', 'dictionary.ts', '-o', 'json']).json()).toMatchObject({
       created: ['Nav', 'Nav.Home', 'Nav.About', 'Footer'],
       changed: true,
     })
-    expect(cli(['dictionary', 'import', 'dictionary.toml', '-o', 'json']).json()).toMatchObject({
+    expect(cli(['dictionary', 'import', 'dictionary.ts', '-o', 'json']).json()).toMatchObject({
       imported: 0,
       changed: false,
     })
@@ -291,9 +294,9 @@ describe('the commands', () => {
   }, 60_000)
 
   test('export chooses its format by extension, and takes a name', () => {
-    expect(cli(['dictionary', 'export', '--out', 'out.toml', '--key', 'Nav']).code).toBe(0)
-    const written = readFileSync(join(root, 'out.toml'), 'utf8')
-    expect(written).toContain('[Nav."Nav.Home"]')
+    expect(cli(['dictionary', 'export', '--out', 'out.ts', '--key', 'Nav']).code).toBe(0)
+    const written = readFileSync(join(root, 'out.ts'), 'utf8')
+    expect(read(written).entries[0]?.children.map((c) => c.name)).toEqual(['Nav.About', 'Nav.Home'])
     expect(written).not.toContain('Footer')
     expect(cli(['dictionary', 'export', '--out', 'out.udt']).code).toBe(0)
     expect(readFileSync(join(root, 'out.udt'), 'utf8')).toContain('<DictionaryItem')
@@ -305,9 +308,19 @@ describe('the commands', () => {
   }, 60_000)
 
   test('a file with a problem applies nothing', () => {
-    writeFileSync(join(root, 'bad.toml'), '[Fine]\nen-US = "x"\n[Bad]\nen-US = 1\n')
-    const bad = cli(['dictionary', 'import', 'bad.toml'])
+    writeFileSync(
+      join(root, 'bad.ts'),
+      dictionaryTs("{ Fine: { 'en-US': 'x' }, Bad: { 'en-US': 1 } }"),
+    )
+    const bad = cli(['dictionary', 'import', 'bad.ts'])
     expect(bad.code).not.toBe(0)
     expect(cli(['dictionary', 'list', '-o', 'json']).out).not.toContain('Fine')
+  }, 60_000)
+
+  test('a file in another format is refused, naming the two it takes', () => {
+    writeFileSync(join(root, 'old.toml'), '[Nav]\nen-US = "x"\n')
+    const old = cli(['dictionary', 'import', 'old.toml'])
+    expect(old.code).not.toBe(0)
+    expect(old.err).toContain('neither a .udt nor a .ts file')
   }, 60_000)
 })

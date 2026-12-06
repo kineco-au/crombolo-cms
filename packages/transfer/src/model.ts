@@ -4,7 +4,7 @@
  *
  * Everything travels by uuid and alias, never by integer id, because the ids
  * differ between environments and the keys do not. A content type is matched by
- * key first — tooling writes keys into `schema/*.toml`, so they are stable
+ * key first — tooling writes keys into the site's definitions, so they are stable
  * across environments — with the alias as the readable fallback.
  */
 

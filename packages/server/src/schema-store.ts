@@ -36,8 +36,11 @@ export interface SchemaStore {
   remove(key: string): Promise<void>
 }
 
-/** Schema is TOML and nothing else; anything else in the bucket is ignored. */
-const isSchemaFile = (key: string) => key.toLowerCase().endsWith('.toml')
+/** Schema is its TypeScript definitions and nothing else; anything else in the bucket is ignored. */
+const isSchemaFile = (key: string) => {
+  const name = key.toLowerCase()
+  return name.endsWith('.ts') && !name.endsWith('.d.ts')
+}
 
 /** Keys are always `/`-separated, whatever the host platform writes. */
 const toKey = (path: string) => path.split(sep).join('/')
@@ -71,7 +74,7 @@ export const s3SchemaStore = (options: S3SchemaStoreOptions): SchemaStore =>
 export const azureSchemaStore = (options: AzureSchemaStoreOptions): SchemaStore =>
   schemaStoreOver(azureMediaStore({ ...options, prefix: options.prefix ?? 'schema' }))
 
-/** Every `.toml` under `dir`, as store keys. */
+/** Every definition under `dir`, as store keys. */
 async function localFiles(dir: string): Promise<string[]> {
   if (!existsSync(dir)) return []
   const found: string[] = []

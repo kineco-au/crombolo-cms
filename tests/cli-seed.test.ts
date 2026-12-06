@@ -12,6 +12,7 @@ import { connect, type Db, DocumentRepository } from '@crombolo/data'
 import { seedKey } from '@crombolo/server'
 import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 let site: string
@@ -50,47 +51,58 @@ const title = (key: string) =>
     return doc?.values.find((v) => v.alias === 'title')?.value
   })
 
-const writeSeed = (path: string, text: string) => {
+const writeSeed = (path: string, values: string) => {
   const file = join(site, 'content', path.replace(/^content\//, 'pages/'))
+  const depth = path.split('/').length
   mkdirSync(join(file, '..'), { recursive: true })
-  writeFileSync(file, text)
+  writeFileSync(
+    file,
+    `import { page } from '@crombolo/crombolo/content'\nimport { contentPage } from '${'../'.repeat(depth)}components/pages/contentPage.type.ts'\n\nexport default page(contentPage, {\n  values: {\n${values}  },\n})\n`,
+  )
 }
 
 beforeAll(() => {
   site = mkdtempSync(join(process.cwd(), 'output', 'cli-seed-'))
-  mkdirSync(join(site, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(site, 'components'), { recursive: true })
-  writeFileSync(join(site, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(
-    join(site, 'schema', 'content-types', 'page.toml'),
-    '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\nallow-children = ["page"]\n\n[[property]]\nalias = "title"\nname = "Title"\ntype = "textstring"\n',
-  )
-  writeFileSync(join(site, 'components', 'page.tsx'), 'export default () => <main />\n')
+  writeFiles(site, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  properties: { title: { type: textstring, name: 'Title' } },
+})
+`,
+    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+  })
   expect(cli(['types', 'sync']).code).toBe(0)
 }, 60_000)
 afterAll(() => rmSync(site, { recursive: true, force: true }))
 
 describe('bundle build --check', () => {
   test('names each problem by file and line, and exits 20', () => {
-    writeSeed('content/home.toml', 'type = "page"\n\n[values]\ntitle = "Home"\nsubtitle = "x"\n')
+    writeSeed('content/home.ts', "    title: 'Home',\n    subtitle: 'x',\n")
     const run = cli(['site', 'build', '--check'])
     expect(run.code).toBe(OUTCOMES.problems_found.code)
-    expect(run.out).toContain('content/pages/home.toml:5  "page" has no property "subtitle"')
+    expect(run.out).toContain('content/pages/home.ts:7  "contentPage" has no property "subtitle"')
     const json = JSON.parse(cli(['site', 'build', '--check', '-o', 'json']).out) as {
       findings: Array<{ file: string; line: number; code: string }>
     }
     expect(json.findings).toEqual([
       expect.objectContaining({
-        file: 'content/pages/home.toml',
-        line: 5,
+        file: 'content/pages/home.ts',
+        line: 7,
         code: 'unknown-property',
       }),
     ])
   })
 
   test('a seed with nothing wrong is all good', () => {
-    writeSeed('content/home.toml', 'type = "page"\n\n[values]\ntitle = "Home"\n')
-    writeSeed('content/home/about.toml', 'type = "page"\n\n[values]\ntitle = "About"\n')
+    writeSeed('content/home.ts', "    title: 'Home',\n")
+    writeSeed('content/home/about.ts', "    title: 'About',\n")
     const run = cli(['site', 'build', '--check'])
     expect(run.code, run.err).toBe(0)
     expect(run.out).toContain('2 page(s)')
@@ -103,7 +115,7 @@ describe('bundle build and apply', () => {
     const run = cli(['site', 'build', '--out', out])
     expect(run.code, run.err).toBe(0)
     expect(existsSync(join(out, 'package.json'))).toBe(true)
-    expect(existsSync(join(out, 'schema', 'content-types', 'page.toml'))).toBe(true)
+    expect(existsSync(join(out, 'components', 'pages', 'contentPage.type.ts'))).toBe(true)
     expect(JSON.parse(readFileSync(join(out, 'bundle.json'), 'utf8')).counts).toEqual({
       document: 2,
     })
@@ -129,7 +141,7 @@ describe('bundle build and apply', () => {
   }, 20_000)
 
   test('a changed seed file updates its page', async () => {
-    writeSeed('content/home/about.toml', 'type = "page"\n\n[values]\ntitle = "About us"\n')
+    writeSeed('content/home/about.ts', "    title: 'About us',\n")
     const run = cli(['site', 'apply'])
     expect(run.code, run.err).toBe(0)
     expect(run.out).toContain('changed in the bundle since it was last imported')
@@ -139,7 +151,7 @@ describe('bundle build and apply', () => {
 
 describe('content find (story 183)', () => {
   test('finds the seeded pages by type, place and value, and refuses what names nothing', () => {
-    const found = cli(['content', 'find', '--type', 'page', '-o', 'json'])
+    const found = cli(['content', 'find', '--type', 'contentPage', '-o', 'json'])
     expect(found.code, found.err).toBe(0)
     const result = JSON.parse(found.out) as {
       total: number
@@ -157,7 +169,7 @@ describe('content find (story 183)', () => {
       ['About', ['Home']],
     ])
 
-    const text = cli(['content', 'find', '--type', 'page'])
+    const text = cli(['content', 'find', '--type', 'contentPage'])
     expect(text.out).toContain('Home / About')
 
     expect(cli(['content', 'find', '--where', 'nothing exists']).code).toBe(
@@ -172,9 +184,9 @@ describe('bundle export --source', () => {
     rmSync(join(site, 'content'), { recursive: true, force: true })
     const run = cli(['content', 'export', '--root', '/Home'])
     expect(run.code, run.err).toBe(0)
-    const about = readFileSync(join(site, 'content', 'pages', 'home', 'about.toml'), 'utf8')
-    expect(about).toContain('type = "page"')
-    expect(about).toContain('title = "About us"')
+    const about = readFileSync(join(site, 'content', 'pages', 'home', 'about.ts'), 'utf8')
+    expect(about).toContain('page(contentPage, {')
+    expect(about).toContain("title: 'About us'")
     // Exported from where its file is, so the key it derives is the one it has.
     expect(about).not.toContain('key =')
     expect(cli(['site', 'build', '--check']).code).toBe(0)
@@ -225,7 +237,7 @@ describe('start --bundle .', () => {
       await proc.exited
       return banner
     }
-    writeSeed('content/home/team.toml', 'type = "page"\n\n[values]\ntitle = "Team"\n')
+    writeSeed('content/home/team.ts', "    title: 'Team',\n")
     const first = await start()
     expect(first).toMatch(/bundle\s+\S+: 1 created/)
     expect(await title(seedKey('content/home/team'))).toBe('Team')

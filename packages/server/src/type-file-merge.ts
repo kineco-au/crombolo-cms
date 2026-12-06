@@ -2,29 +2,13 @@
  * A type's file merged three ways as a type rather than by line (story 474): Shared's is
  * the base, and what the workspace has that Shared lacks is laid over it.
  */
-import {
-  parseContentType,
-  type SchemaContentType,
-  type SchemaGroup,
-  type SchemaProperty,
-  type SchemaTab,
-  type SchemaTypeKind,
-  TYPE_KIND_FILES,
-  writeContentType,
-} from '@crombolo/schema'
+import type { SchemaContentType, SchemaGroup, SchemaProperty, SchemaTab } from '@crombolo/schema'
 
 export type TypeFileMerge =
   | { text: string }
   | { conflict: 'contradiction' }
   /** The two are different types under one alias: only updating from Shared can join them. */
   | { conflict: 'other-type' }
-
-/** The kind of type a schema file holds, by its path in the schema folder. */
-export function typeKindOfPath(path: string): SchemaTypeKind | undefined {
-  for (const [kind, { dir }] of Object.entries(TYPE_KIND_FILES))
-    if (path.startsWith(`${dir}/`) && path.endsWith('.toml')) return kind as SchemaTypeKind
-  return undefined
-}
 
 const SCALARS = [
   'name',
@@ -116,33 +100,12 @@ function remove(t: SchemaContentType, alias: string): void {
 }
 
 /**
- * Merges a type's file: Shared's (`theirs`) is the base, and the workspace's properties,
- * list entries and settings that Shared lacks or left as they were are laid over it. A
- * property or setting both changed differently, or a property removed on one side and
- * changed on the other, is a contradiction. Two types of different keys under one alias (made in two workspaces)
- * merge only when `otherType` allows, as updating from Shared does.
- */
-export function mergeTypeFile(
-  path: string,
-  base: string | null,
-  mine: string,
-  theirs: string,
-  options: { otherType: boolean },
-): TypeFileMerge | undefined {
-  const kind = typeKindOfPath(path)
-  if (!kind) return undefined
-  const read = (text: string) => parseContentType(path, text, kind).value
-  const b = base === null ? undefined : read(base)
-  const m = read(mine)
-  const t = read(theirs)
-  if (!m || !t || (base !== null && !b)) return undefined
-  const merged = mergeTypeModels(b, m, t, options)
-  return 'model' in merged ? { text: writeContentType(merged.model, kind) } : merged
-}
-
-/**
- * The model merge of `mergeTypeFile`, for a type in either form: `theirs` is Shared's,
- * `base` what the workspace started from, undefined where it made the type.
+ * A type's three sides merged as a model: `theirs` is Shared's, the base; `base` what the
+ * workspace started from, undefined where it made the type. What the workspace has that
+ * Shared lacks or left as it was is laid over it; a property or setting both changed
+ * differently, or one removed on one side and changed on the other, is a contradiction.
+ * Two types of different keys under one alias merge only when `otherType` allows, as
+ * updating from Shared does.
  */
 export function mergeTypeModels(
   b: SchemaContentType | undefined,

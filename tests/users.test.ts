@@ -4,7 +4,7 @@
  * cannot delete.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Principal } from '@crombolo/api-management/domain'
 import {
@@ -21,6 +21,7 @@ import {
   type UserLinkSender,
 } from '@crombolo/server'
 import { BACKOFFICE, type Harness, signedInServer, signIn, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -33,16 +34,16 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const TYPE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+const TYPE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  properties: { title: { type: textstring, name: 'Title' } },
+})
 `
 
 const GROUPS = {
@@ -70,11 +71,11 @@ interface UserBody {
 async function site(config: Record<string, unknown> = {}) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'users-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), TYPE_TOML)
-  writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': TYPE,
+    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+  })
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -84,8 +85,10 @@ async function site(config: Record<string, unknown> = {}) {
     },
   })
   open.push(h)
-  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+    ?.key as string
+  const componentKey = (await new ComponentRepository(h.server.db).byAlias('contentPage'))
+    ?.key as string
   const page = async (name: string, parent: string | null = null, client = h) => {
     const response = await client.post(`${V1}/document`, {
       documentType: { id: typeKey },
@@ -987,7 +990,8 @@ describe('who may do what', () => {
   test('sections gate whole areas: a writer reaches content, not settings or users', async () => {
     const { h, user } = await site()
     const writer = await user('writer@example.com', [GROUPS.writer])
-    const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+    const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+      ?.key as string
     expect((await writer.client.call(`${V1}/user?skip=0&take=10`)).status).toBe(403)
     expect((await writer.client.call(`${V1}/user-group?skip=0&take=10`)).status).toBe(403)
     expect((await writer.client.call(`${V1}/dictionary?skip=0&take=10`)).status).toBe(403)
@@ -1182,7 +1186,8 @@ describe('who may do what', () => {
     const current = await c.json<{ values: unknown[]; variants: Array<{ name: string }> }>(
       `${V1}/document/${about}`,
     )
-    const componentKey = (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string
+    const componentKey = (await new ComponentRepository(h.server.db).byAlias('contentPage'))
+      ?.key as string
     expect(
       (
         await c.put(`${V1}/document/${about}`, {

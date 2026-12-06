@@ -12,7 +12,6 @@ import {
 } from '@crombolo/core'
 import { convertValue, type ValueContext } from '@crombolo/render'
 import { wordsByLanguage } from '../packages/server/src/dictionary-words-api.ts'
-import { braceFormWords } from '../packages/server/src/form-word-upgrade.ts'
 
 const WORDS: Record<string, string> = { 'site.name': 'Harbourstone', greeting: 'Kia ora' }
 const word = (name: string) => WORDS[name.toLowerCase()]
@@ -69,30 +68,6 @@ describe('a page’s values', () => {
     expect(convertValue('Umbraco.TextBox', '{#greeting}', { ...context, word: undefined })).toBe(
       '{#greeting}',
     )
-  })
-})
-
-describe('upgrading forms written #key', () => {
-  test('rewrites a word that is wholly "#key" naming an item, and nothing else', () => {
-    const toml = [
-      'submit-label = "#send"',
-      "  caption = '#contact.name'  # the field's label",
-      'help-text = "#1 choice"',
-      'placeholder = "#unknown"',
-      '# submit-label = "#send"',
-      'values = ["#kept"]',
-      'default = "#kept"',
-    ].join('\n')
-    const items = new Set(['send', 'contact.name', 'kept'])
-    expect(braceFormWords(toml, (name) => items.has(name)).split('\n')).toEqual([
-      'submit-label = "{#send}"',
-      "  caption = '{#contact.name}'  # the field's label",
-      'help-text = "#1 choice"',
-      'placeholder = "#unknown"',
-      '# submit-label = "#send"',
-      'values = ["#kept"]',
-      'default = "#kept"',
-    ])
   })
 })
 

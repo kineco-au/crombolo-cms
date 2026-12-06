@@ -35,13 +35,23 @@ export type ValidateOptions = ValidateFormsOptions
 
 const VERSION = /^\d+(\.\d+)*$/
 
+/** What a content file imports from the package, which no page, block or media type may be called (story 507). */
+export const CONTENT_HELPERS: ReadonlySet<string> = new Set([
+  'page',
+  'element',
+  'media',
+  'folder',
+  'dictionary',
+  'html',
+])
+
 export function validateSchemaSet(set: SchemaSet, options: ValidateOptions = {}): SchemaProblem[] {
   const problems: SchemaProblem[] = []
   const add = (file: string, path: string, message: string) =>
     problems.push({ file, path, message })
 
   if (!VERSION.test(set.version))
-    add('schema/schema.toml', 'schema.version', `"${set.version}" is not a dotted number`)
+    add('schema/schema.ts', 'schema.version', `"${set.version}" is not a dotted number`)
 
   const dataTypeAliases = new Set(BUILTIN_DATA_TYPE_ALIASES)
   const seenDataTypes = new Set<string>()
@@ -67,6 +77,12 @@ export function validateSchemaSet(set: SchemaSet, options: ValidateOptions = {})
   for (const { types, header, dir } of kinds) {
     for (const t of types) {
       const file = `schema/${dir}/${t.alias}`
+      if (dir !== 'member-types' && CONTENT_HELPERS.has(t.alias))
+        add(
+          file,
+          `${header}.alias`,
+          `"${t.alias}" is a name content files use, so it cannot be a type's: choose another alias`,
+        )
       // A system type's alias belongs to it; a file may override it only by its key.
       const system = SYSTEM_MEDIA_TYPES.find((s) => s.alias.toLowerCase() === t.alias.toLowerCase())
       if (system && (dir !== 'media-types' || (t.key && t.key.toLowerCase() !== system.key)))
@@ -237,23 +253,19 @@ export function validateSchemaSet(set: SchemaSet, options: ValidateOptions = {})
   const defaults = set.languages.filter((l) => l.default)
   if (set.languages.length > 0 && defaults.length !== 1)
     add(
-      'schema/languages.toml',
+      'schema/languages.ts',
       'language',
       `exactly one language must be default; found ${defaults.length}`,
     )
   const isos = new Set<string>()
   for (const l of set.languages) {
     if (isos.has(l.iso.toLowerCase()))
-      add('schema/languages.toml', `language "${l.iso}"`, 'duplicate language')
+      add('schema/languages.ts', `language "${l.iso}"`, 'duplicate language')
     isos.add(l.iso.toLowerCase())
   }
   for (const l of set.languages) {
     if (l.fallback && !isos.has(l.fallback.toLowerCase()))
-      add(
-        'schema/languages.toml',
-        `language "${l.iso}".fallback`,
-        `unknown language "${l.fallback}"`,
-      )
+      add('schema/languages.ts', `language "${l.iso}".fallback`, `unknown language "${l.fallback}"`)
   }
   // Forms are validated against the types they reach into, so this happens
   // after the type aliases are known.

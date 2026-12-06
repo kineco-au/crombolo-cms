@@ -28,6 +28,7 @@ import {
 import { loadBundle, membersFilePeople, openBundle } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const PASSPHRASE = 'a passphrase long enough to use'
 
@@ -48,20 +49,15 @@ const temp = (name: string) => {
   return dir
 }
 
-const CLUB = `[member-type]
-alias = "club"
-name = "Club"
+const CLUB = `import { memberType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "nickname"
-name = "Nickname"
-type = "textstring"
-
-[[property]]
-alias = "phone"
-name = "Phone"
-type = "textstring"
-sensitive = true
+export const club = memberType({
+  name: 'Club',
+  properties: {
+    nickname: { type: textstring, name: 'Nickname' },
+    phone: { type: textstring, name: 'Phone', sensitive: true },
+  },
+})
 `
 
 /** A site with the Club member type unless told otherwise, and members made in it. */
@@ -69,10 +65,11 @@ async function site(
   options: { club?: boolean; config?: Partial<CromboloConfig> } = {},
 ): Promise<{ h: Harness; add: (name: string, groups?: string[]) => Promise<string> }> {
   const root = temp('site')
-  for (const dir of ['schema/member-types', 'schema/content-types', 'components'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  if (options.club !== false) writeFileSync(join(root, 'schema', 'member-types', 'club.toml'), CLUB)
+  mkdirSync(join(root, 'components'), { recursive: true })
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    ...(options.club !== false ? { 'schema/member-types/club.type.ts': CLUB } : {}),
+  })
   const h = await signedInServer({
     config: {
       siteDir: root,

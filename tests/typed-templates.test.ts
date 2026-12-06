@@ -9,7 +9,6 @@ import { dirname, join } from 'node:path'
 import {
   BUILTIN_DATA_TYPES,
   blockScaffold,
-  definedInTypeScript,
   generateTypes,
   loadSchemaDirectory,
   parseDefinition,
@@ -153,7 +152,7 @@ describe('a template and its type’s file', () => {
     )
   })
 
-  test('a new template beside a TypeScript type imports it; one for a TOML type does not', () => {
+  test('a new template beside its type imports it; one written elsewhere does not', () => {
     const loaded = loadSchemaDirectory(typed().config.schemaDir)
     const type = loaded.set.contentTypes.find((t) => t.alias === 'blogPost')
     if (!type) throw new Error('blogPost did not load')
@@ -262,25 +261,7 @@ describe('a data type’s value', () => {
 })
 
 describe('generate', () => {
-  test('writes interfaces for the types still in TOML, and none for a TypeScript one', () => {
-    const site = typed()
-    mkdirSync(join(site.dir, 'schema/content-types'), { recursive: true })
-    writeFileSync(
-      join(site.dir, 'schema/content-types/legacy.toml'),
-      '[content-type]\nalias = "legacy"\nname = "Legacy"\n\n[[property]]\nalias = "title"\nname = "Title"\ntype = "textstring"\n',
-    )
-    const loaded = loadSchemaDirectory(site.config.schemaDir)
-    expect([...definedInTypeScript(loaded.files)].sort()).toEqual(['blogPost', 'byline'])
-
-    const run = cli(site, ['generate'])
-    expect(run.code, run.out + run.err).toBe(0)
-    const written = readFileSync(join(site.dir, 'schema/content-types.d.ts'), 'utf8')
-    expect(written).toContain('export interface Legacy {')
-    expect(written).not.toContain('BlogPost')
-    expect(written).not.toContain('Byline')
-  })
-
-  test('with no TOML type writes nothing and removes the file it wrote before', () => {
+  test('with every type in TypeScript writes nothing and removes the file it wrote before', () => {
     const site = typed()
     const target = join(site.dir, 'schema/content-types.d.ts')
     writeFileSync(target, '// from before\n')

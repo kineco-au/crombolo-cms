@@ -4,7 +4,7 @@
  * line, the scheduled job, an approval or a form.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   type Actor,
@@ -17,10 +17,9 @@ import {
   userActor,
   webhookFor,
 } from '@crombolo/content'
-import { DocumentPermissions as D, ROOT_ACCESS } from '@crombolo/core'
+import { DocumentPermissions as D, ROOT_ACCESS, typeTemplateKey } from '@crombolo/core'
 import {
   AuditLog,
-  ComponentRepository,
   ContentTypeRepository,
   currentSchemaState,
   DocumentRepository,
@@ -29,6 +28,7 @@ import {
 import { siteDocumentOperations } from '@crombolo/server'
 import { scheduleTimes } from '../packages/cli/src/support/publish.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -41,50 +41,50 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page", "policy"]
+const type = (
+  alias: string,
+  name: string,
+  other: string,
+) => `import { pageType, textstring } from '@crombolo/crombolo/schema'
+import { ${other} } from './${other}.type.ts'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
+export const ${alias} = pageType({
+  name: '${name}',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage, policy]
+  },
+  properties: { title: { type: textstring, name: 'Title' } },
+})
 `
 
-const POLICY_TOML = PAGE_TOML.replace(
-  'alias = "page"\nname = "Page"',
-  'alias = "policy"\nname = "Policy"',
-).replace('default-component = "page"', 'default-component = "page"')
-
 /** Policies need an administrator's sign-off before they go live. */
-const WORKFLOW_TOML = `[workflow]
-alias = "sign-off"
-name = "Sign-off"
-applies-to = { branches = [], content-types = ["policy"] }
-publishers-may-skip = false
-on-edit = "withdraw"
-self-approval = "allowed"
-comments = "optional"
-unpublish = true
-on-change = "restart"
+const WORKFLOW = `import { admin, workflow } from '@crombolo/crombolo/schema'
+import { policy } from '../../components/pages/policy.type.ts'
 
-[[stage]]
-alias = "final"
-approvers = ["admin"]
+export const signOff = workflow({
+  name: 'Sign-off',
+  appliesTo: { branches: [], contentTypes: [policy] },
+  publishersMaySkip: false,
+  onEdit: 'withdraw',
+  selfApproval: 'allowed',
+  comments: 'optional',
+  unpublish: true,
+  onChange: 'restart',
+  stages: [{ alias: 'final', approvers: [admin] }],
+})
 `
 
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'content-operations-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'schema/workflows', 'components'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'schema', 'content-types', 'policy.toml'), POLICY_TOML)
-  writeFileSync(join(root, 'schema', 'workflows', 'sign-off.toml'), WORKFLOW_TOML)
-  writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': type('contentPage', 'Page', 'policy'),
+    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+    'components/pages/policy.type.ts': type('policy', 'Policy', 'contentPage'),
+    'schema/workflows/signOff.ts': WORKFLOW,
+  })
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
@@ -92,8 +92,8 @@ async function site() {
   const db = h.server.db
   const docs = new DocumentRepository(db, { nodeState: h.server.schema.nodeState })
   const types = new ContentTypeRepository(db)
-  const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
-  const input = async (name: string, parentKey: string | null, type = 'page') => ({
+  const componentKey = typeTemplateKey((await types.byAlias('contentPage'))?.key as string)
+  const input = async (name: string, parentKey: string | null, type = 'contentPage') => ({
     key: crypto.randomUUID(),
     contentTypeKey: (await types.byAlias(type))?.key as string,
     componentKey,
@@ -101,7 +101,12 @@ async function site() {
     values: [{ alias: 'title', culture: null, segment: null, value: `${name} title` }],
     variants: [{ culture: null, segment: null, name }],
   })
-  const page = async (name: string, parentKey: string | null, type = 'page', publish = true) => {
+  const page = async (
+    name: string,
+    parentKey: string | null,
+    type = 'contentPage',
+    publish = true,
+  ) => {
     const doc = await docs.create(await input(name, parentKey, type))
     if (publish) await docs.publish(doc.key, null)
     h.server.cache.invalidate()
@@ -235,7 +240,7 @@ describe('a user is held to the rules from every entry point', () => {
 describe('one change, one transaction', () => {
   test('creating and publishing under an unpublished parent leaves no draft behind', async () => {
     const { db, page, input, recorded } = await site()
-    const parent = await page('Draft', null, 'page', false)
+    const parent = await page('Draft', null, 'contentPage', false)
     const { operations } = recorded()
     const sent = await input('Child', parent)
     const result = await operations.createAndPublish(systemActor('test'), sent, null)
@@ -246,8 +251,13 @@ describe('one change, one transaction', () => {
   test('publishing several pages checks all first, then writes all or none', async () => {
     const { db, page, recorded } = await site()
     const home = await page('Home', null)
-    const ready = await page('Ready', home, 'page', false)
-    const orphan = await page('Orphan', await page('Hidden', home, 'page', false), 'page', false)
+    const ready = await page('Ready', home, 'contentPage', false)
+    const orphan = await page(
+      'Orphan',
+      await page('Hidden', home, 'contentPage', false),
+      'contentPage',
+      false,
+    )
     const { operations, heard } = recorded()
     const result = await operations.publishMany(
       systemActor('test'),
@@ -416,7 +426,7 @@ describe('an older copy cannot overwrite a newer one (story 172)', () => {
 
   test('an approval publishes only the version it was given for', async () => {
     const { db, h, page, input, recorded } = await site()
-    const home = await page('Home', null, 'page', false)
+    const home = await page('Home', null, 'contentPage', false)
     const docs = new DocumentRepository(db, { nodeState: h.server.schema.nodeState })
     const approvedOn = (await docs.eventMarkers(home))?.head as number
     const { operations } = recorded()

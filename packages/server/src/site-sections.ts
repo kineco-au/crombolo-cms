@@ -18,15 +18,13 @@ import {
 } from '@crombolo/data'
 import { templatesIn } from '@crombolo/render'
 import {
+  DEFINITION_EXTENSION,
   exportSchemaSet,
-  fileNameFor,
   loadSchemaDirectory,
   type SchemaSet,
-  writeContentType,
-  writeDataType,
-  writeLanguages,
-  writeMediaType,
-  writeSchemaVersion,
+  type SetupValue,
+  setupText,
+  siteFiles,
 } from '@crombolo/schema'
 import { BUNDLE_SECTIONS, type BundleFile, type BundleSection } from '@crombolo/transfer'
 import { dictionaryToUdt, writeDictionaryUdt } from './dictionary-transfer.ts'
@@ -72,8 +70,6 @@ function schemaEntries(
   own: (key: string) => BundleFile | undefined = () => undefined,
 ): BundleFile[] {
   const entries: BundleFile[] = []
-  const put = (path: string, text: string) =>
-    entries.push({ path: `${BUNDLE_SECTIONS.schema}/${path}`, text })
 
   const contentTypes = set.contentTypes.filter(picks(from.contentTypes))
   const mediaTypes = (set.mediaTypes ?? []).filter(picks(from.mediaTypes))
@@ -92,41 +88,70 @@ function schemaEntries(
   )
     return entries
 
-  // A definition in TypeScript travels as its own file (story 507), imports and all.
-  const ownOr = (key: string, write: () => void) => {
-    const file = own(key)
-    if (file) entries.push(file)
-    else write()
-  }
-  ownOr('site:settings', () =>
-    put('schema.toml', writeSchemaVersion(set.version, undefined, set.environments)),
-  )
-  for (const type of contentTypes)
-    ownOr(type.alias, () =>
-      put(join('content-types', fileNameFor(type.alias)), writeContentType(type)),
+  // A definition travels as its own file (story 507), imports and all; one the site has
+  // no file for, as the whole set would write it.
+  let written: Map<string, string> | undefined
+  const writtenAt = (path: string) => {
+    written ??= new Map(
+      siteFiles(set, { scaffold: false, check: false }).map((f) => [f.path, f.text]),
     )
+    return written.get(path)
+  }
+  const ownOr = (key: string, path: () => string | undefined, text?: () => string) => {
+    const file = own(key)
+    if (file) return entries.push(file)
+    const at = path()
+    const said = text ? text() : at && writtenAt(at)
+    if (at && said !== undefined) entries.push({ path: at, text: said })
+  }
+  const SITE = '/site/schema'
+  const setup = (name: string, value: SetupValue) => () =>
+    setupText(`${SITE}/${name}`, undefined, value, { schemaDir: SITE })
+  ownOr(
+    'site:settings',
+    () => `${BUNDLE_SECTIONS.schema}/schema.ts`,
+    setup('schema.ts', {
+      kind: 'site',
+      settings: {
+        version: set.version,
+        ...(set.environments ? { environments: set.environments } : {}),
+      },
+    }),
+  )
+  const generatedPath = (suffix: string) => () => {
+    writtenAt('')
+    return [...(written as Map<string, string>).keys()].find((p) => p.endsWith(suffix))
+  }
+  for (const type of contentTypes)
+    ownOr(type.alias, generatedPath(`/${type.alias}${DEFINITION_EXTENSION}`))
   for (const type of mediaTypes)
-    ownOr(`media-type:${type.alias}`, () =>
-      put(join('media-types', fileNameFor(type.alias)), writeMediaType(type)),
+    ownOr(
+      `media-type:${type.alias}`,
+      () => `${BUNDLE_SECTIONS.schema}/media-types/${type.alias}${DEFINITION_EXTENSION}`,
     )
   for (const type of dataTypes)
-    ownOr(`data-type:${type.alias}`, () =>
-      put(join('data-types', fileNameFor(type.alias)), writeDataType(type)),
+    ownOr(
+      `data-type:${type.alias}`,
+      () => `${BUNDLE_SECTIONS.schema}/data-types/${type.alias}${DEFINITION_EXTENSION}`,
     )
   if (languages.length > 0)
-    ownOr('site:languages', () => put('languages.toml', writeLanguages(languages)))
+    ownOr(
+      'site:languages',
+      () => `${BUNDLE_SECTIONS.schema}/languages.ts`,
+      setup('languages.ts', { kind: 'languages', languages }),
+    )
   return entries
 }
 
 /** A file of the schema directory's own: a definition or set-up file, not generated types. */
 const isSchemaFile = (name: string): boolean => {
   const lower = name.toLowerCase()
-  return lower.endsWith('.toml') || (lower.endsWith('.ts') && !lower.endsWith('.d.ts'))
+  return lower.endsWith('.ts') && !lower.endsWith('.d.ts')
 }
 
 /**
- * The site's own TypeScript file for a definition, by its loader key, at its path in
- * the bundle; settings and languages as `site:settings` and `site:languages`.
+ * The site's own file for a definition, by its loader key, at its path in the bundle;
+ * settings and languages as `site:settings` and `site:languages`.
  */
 function ownFiles(sources: SiteSectionSources): (key: string) => BundleFile | undefined {
   const { schemaDir, componentsDir } = sources

@@ -4,7 +4,7 @@
  * the form's, whose entries record it, and whose recipients the e-mail uses.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   applyLibraryForm,
@@ -26,6 +26,7 @@ import {
 import { loadSchemaDirectory, syncSchema } from '@crombolo/schema'
 import { createHandlerRunner, type EmailMessage, type EmailPort } from '@crombolo/server'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, schemaTs, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -41,56 +42,50 @@ afterEach(async () => {
 const FORM_KEY = '9c4a7d1e-0239-4b2a-9f31-6d8e2c5a7b40'
 const FORMS_API = `${BACKOFFICE}/crombolo/api/forms`
 
-const CONTACT = `[form]
-key = "${FORM_KEY}"
-alias = "contactUs"
-name = "Contact us"
-submit-label = "Send"
-message-on-submit = "Thanks from the form."
+const CONTACT = `import { form } from '@crombolo/crombolo/schema'
 
-[[page]]
-
-  [[page.group]]
-
-    [[page.group.field]]
-    alias = "email"
-    type = "email"
-    caption = "Email address"
-    mandatory = true
-
-[[handler]]
-type = "sendEmail"
-name = "Tell the team"
-on = "submit"
-
-  [handler.settings]
-  to = "team@example.com"
-  subject = "A message"
+export const contactUs = form({
+  key: '${FORM_KEY}',
+  name: 'Contact us',
+  submitLabel: 'Send',
+  messageOnSubmit: 'Thanks from the form.',
+  pages: [
+    {
+      groups: [
+        { fields: [{ alias: 'email', type: 'email', caption: 'Email address', mandatory: true }] },
+      ],
+    },
+  ],
+  get handlers() {
+    return [
+      {
+        type: 'sendEmail',
+        name: 'Tell the team',
+        on: 'submit',
+        settings: { to: 'team@example.com', subject: 'A message' },
+      },
+    ]
+  },
+})
 `
 
-const FEEDBACK = `[form]
-alias = "feedback"
-name = "Feedback"
+const FEEDBACK = `import { form } from '@crombolo/crombolo/schema'
 
-[[page]]
-
-  [[page.group]]
-
-    [[page.group.field]]
-    alias = "comment"
-    type = "shortAnswer"
-    caption = "Comment"
+export const feedback = form({
+  name: 'Feedback',
+  pages: [{ groups: [{ fields: [{ alias: 'comment', type: 'shortAnswer', caption: 'Comment' }] }] }],
+})
 `
 
-const PAGE_TYPE = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const PAGE_TYPE = `import { formPicker, pageType } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "contactForm"
-name = "Contact form"
-type = "formPicker"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: {
+    contactForm: { type: formPicker, name: 'Contact form' },
+  },
+})
 `
 
 const VIEW = `import { Form } from '@crombolo/crombolo'
@@ -115,13 +110,13 @@ function recordingEmail(): EmailPort & { sent: EmailMessage[] } {
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'form-library-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'schema/forms', 'components/pages'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TYPE)
-  writeFileSync(join(root, 'schema', 'forms', 'contact-us.toml'), CONTACT)
-  writeFileSync(join(root, 'schema', 'forms', 'feedback.toml'), FEEDBACK)
-  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE_TYPE,
+    'components/pages/contentPage.tsx': VIEW,
+    'schema/forms/contactUs.ts': CONTACT,
+    'schema/forms/feedback.ts': FEEDBACK,
+  })
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -159,7 +154,7 @@ async function site() {
 
   /** The home page, picking `value`. */
   const page = async (value: string) => {
-    const typeKey = (await types.byAlias('page'))?.key as string
+    const typeKey = (await types.byAlias('contentPage'))?.key as string
     const created = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },
       parent: null,
@@ -252,7 +247,7 @@ describe('the types made from forms', () => {
     const { h, types, libraryType } = await site()
     const type = await types.byKey(libraryType)
     expect(type).toMatchObject({
-      alias: 'contactUsForm',
+      alias: 'contactUsElement',
       name: 'Contact us',
       isElement: true,
       allowedInLibrary: true,
@@ -267,7 +262,7 @@ describe('the types made from forms', () => {
       'recipients',
     ])
     // A form with no key is named by its alias.
-    expect((await types.byAlias('feedbackForm'))?.formKey).toBe('feedback')
+    expect((await types.byAlias('feedbackElement'))?.formKey).toBe('feedback')
     const folder = await h.json<{ name: string }>(`${V1}/document-type/folder/${type?.parentKey}`)
     expect(folder.name).toBe(FORM_LIBRARY_FOLDER)
     // Forms sit beside content types in Structure, so the tree doesn't show them twice.
@@ -310,23 +305,23 @@ describe('the types made from forms', () => {
   test('a removed form’s type goes when unused, and stays while a Library form uses it', async () => {
     const { h, root, types, libraryType, libraryForm } = await site()
     await libraryForm('Contact – Sales', { heading: 'Sales' })
-    rmSync(join(root, 'schema', 'forms', 'contact-us.toml'))
-    rmSync(join(root, 'schema', 'forms', 'feedback.toml'))
+    rmSync(join(root, 'schema', 'forms', 'contactUs.ts'))
+    rmSync(join(root, 'schema', 'forms', 'feedback.ts'))
     const report = await ensureFormLibraryTypes(h.server.db, [])
-    expect(report.retired).toEqual(['feedbackForm'])
-    expect((await types.byKey(libraryType))?.alias).toBe('contactUsForm')
-    expect(await types.byAlias('feedbackForm')).toBeUndefined()
+    expect(report.retired).toEqual(['feedbackElement'])
+    expect((await types.byKey(libraryType))?.alias).toBe('contactUsElement')
+    expect(await types.byAlias('feedbackElement')).toBeUndefined()
 
     // The schema sync leaves both alone: neither has a file of its own.
-    writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.1"\n')
+    writeFileSync(join(root, 'schema', 'schema.ts'), schemaTs('1.0.1'))
     const synced = await syncSchema(
       h.server.db,
       loadSchemaDirectory(join(root, 'schema')),
       { nodeId: 'test', version: '1.0.1', revision: '0' },
-      { mode: 'development', componentAliases: new Set(['page']) },
+      { mode: 'development', componentAliases: new Set(['contentPage']) },
     )
     expect(synced.action).toBe('applied')
-    expect(synced.retiredTypes).not.toContain('contactUsForm')
+    expect(synced.retiredTypes).not.toContain('contactUsElement')
   })
 })
 

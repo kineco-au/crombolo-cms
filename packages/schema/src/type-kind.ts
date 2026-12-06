@@ -1,14 +1,14 @@
 /**
  * The three kinds a content type is listed under (story 500), each a folder of
- * `components/`. A type written in TypeScript has the kind of its folder; one
- * still in TOML has the kind its use gives it.
+ * `components/`. A type has the kind of its folder; one being written for the
+ * first time has the kind its use gives it.
  */
 export const TYPE_KINDS = ['pages', 'blocks', 'compositions'] as const
 
 export type TypeKind = (typeof TYPE_KINDS)[number]
 
 /**
- * A TOML type's kind: a block type is an element; of the rest, one another type
+ * A type's kind by its use: a block type is an element; of the rest, one another type
  * composes and that has no template is a composition. Pure.
  */
 export function kindByUse(

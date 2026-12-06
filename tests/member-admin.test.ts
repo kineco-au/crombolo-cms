@@ -5,8 +5,6 @@
  * may see a page, set by group or by member, kept, cleared and inherited.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import type { Principal } from '@crombolo/api-management'
 import { operatorActor } from '@crombolo/content'
 import {
@@ -28,26 +26,18 @@ import {
   siteMemberPorts,
 } from '@crombolo/server'
 import { createPage, type TreeSite, treeSite, writeTreeSite } from './support/content-tree.ts'
+import { writeFiles } from './support/schema-files.ts'
 
-const CUSTOMER = `[member-type]
-alias = "customer"
-name = "Customer"
+const CUSTOMER = `import { memberType, textstring, trueFalse } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "nickname"
-name = "Nickname"
-type = "textstring"
-
-[[property]]
-alias = "newsletter"
-name = "Newsletter"
-type = "trueFalse"
-
-[[property]]
-alias = "creditLimit"
-name = "Credit limit"
-type = "textstring"
-sensitive = true
+export const customer = memberType({
+  name: 'Customer',
+  properties: {
+    nickname: { type: textstring, name: 'Nickname' },
+    newsletter: { type: trueFalse, name: 'Newsletter' },
+    creditLimit: { type: textstring, name: 'Credit limit', sensitive: true },
+  },
+})
 `
 
 const open: TreeSite[] = []
@@ -67,8 +57,7 @@ const EDITOR = as(['admin'])
 
 async function site(): Promise<{ site: TreeSite; ports: MemberPorts }> {
   const root = writeTreeSite()
-  mkdirSync(join(root, 'schema', 'member-types'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'member-types', 'customer.toml'), CUSTOMER)
+  writeFiles(root, { 'schema/member-types/customer.type.ts': CUSTOMER })
   const made = await treeSite({ root })
   open.push({
     ...made,

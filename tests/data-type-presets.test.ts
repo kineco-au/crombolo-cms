@@ -7,24 +7,29 @@
  * data types.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository } from '@crombolo/data'
 import {
   DATA_TYPE_PRESETS,
-  fileNameFor,
-  parseDataType,
+  loadSchemaDirectory,
   presetDataType,
   type SchemaDataType,
-  writeDataType,
 } from '@crombolo/schema'
 import { ROOT } from '../scripts/packages.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 
-const ARTICLE =
-  '[content-type]\nalias = "article"\nname = "Article"\nallow-at-root = true\n\n[[property]]\nalias = "title"\nname = "Title"\ntype = "textstring"\n'
+const ARTICLE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const article = pageType({
+  name: 'Article',
+  allowAtRoot: true,
+  properties: { title: { type: textstring, name: 'Title' } },
+})
+`
 
 /** Each preset and the flags it is made with. */
 const FLAGS: Record<string, string[]> = {
@@ -153,16 +158,19 @@ describe('every data type preset, from the command line', () => {
     ])
     return { code, out: out + err }
   }
+  const fileName = (alias: string) => `${alias}.type.ts`
   const file = (site: string, alias: string) =>
-    readFileSync(join(site, 'schema', 'data-types', fileNameFor(alias)), 'utf8')
-  const site = (name: string) => {
-    const dir = mkdtempSync(join(process.cwd(), 'output', `data-type-presets-${name}-`))
-    mkdirSync(join(dir, 'schema', 'content-types'), { recursive: true })
-    mkdirSync(join(dir, 'components', 'pages'), { recursive: true })
-    writeFileSync(join(dir, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-    writeFileSync(join(dir, 'schema', 'content-types', 'article.toml'), ARTICLE)
-    return dir
+    readFileSync(join(site, 'schema', 'data-types', fileName(alias)), 'utf8')
+  const dataTypeOf = (site: string, alias: string) => {
+    const loaded = loadSchemaDirectory(join(site, 'schema'))
+    expect(loaded.problems).toEqual([])
+    return loaded.set.dataTypes.find((d) => d.alias === alias)
   }
+  const site = (name: string) =>
+    writeFiles(mkdtempSync(join(process.cwd(), 'output', `data-type-presets-${name}-`)), {
+      'schema/schema.ts': SCHEMA_TS,
+      'components/pages/article.type.ts': ARTICLE,
+    })
 
   /** The `--set` pairs that make from the full name what the flags made. */
   const setsFor = (preset: string, made: SchemaDataType) => {
@@ -195,7 +203,7 @@ describe('every data type preset, from the command line', () => {
         const { name, full } = groupOf(preset)
         await make(name, preset, [preset, ...(FLAGS[preset] ?? [])])
         const p = DATA_TYPE_PRESETS[preset]
-        const parsed = parseDataType('x.toml', byName(preset)).value
+        const parsed = dataTypeOf(name, aliasOf(preset))
         if (!p || !parsed) throw new Error(`${preset}: no file`)
         const index = Object.keys(FLAGS).indexOf(preset)
         const editor = [index % 2 === 0 ? p.editor : p.editorUi, ...setsFor(preset, parsed)]
@@ -219,12 +227,12 @@ describe('every data type preset, from the command line', () => {
     expect(Object.keys(FLAGS).sort()).toEqual(Object.keys(DATA_TYPE_PRESETS).sort())
   })
 
-  test('each is shown as written, round-trips through its file, and is the same from its full name', () => {
+  test('each is shown as written, read back from its file, and is the same from its full name', () => {
     expect(shown.size).toBe(Object.keys(FLAGS).length)
     for (const [preset, detail] of shown) {
       const p = DATA_TYPE_PRESETS[preset]
       const text = byName(preset)
-      const parsed = parseDataType('x.toml', text).value as SchemaDataType
+      const parsed = dataTypeOf(groupOf(preset).name, aliasOf(preset)) as SchemaDataType
       expect([preset, detail.editor, detail.editorUi, detail.preset]).toEqual([
         preset,
         p?.editor,
@@ -240,16 +248,15 @@ describe('every data type preset, from the command line', () => {
         ),
         preset,
       ).toEqual(parsed.config)
-      expect(writeDataType(parsed), preset).toBe(text)
       expect(byFullName(preset), preset).toBe(text)
     }
   })
 
   test('the flags reach the file', () => {
-    expect(byName('slider')).toContain('step = 0.5')
-    expect(byName('decimal')).toContain('step = 0.25')
-    expect(byName('document-picker')).toContain('allowedContentTypes = ["article"]')
-    expect(byName('color-picker')).toContain('useLabel = true')
+    expect(byName('slider')).toContain('step: 0.5')
+    expect(byName('decimal')).toContain('step: 0.25')
+    expect(byName('document-picker')).toContain("allowedContentTypes: ['article']")
+    expect(byName('color-picker')).toContain('useLabel: true')
   })
 
   test('a fraction where a whole number goes, and an unknown editor, are refused', async () => {
@@ -280,24 +287,32 @@ describe('every data type preset, from the command line', () => {
   }, 30_000)
 
   test("each new editor's value is saved, read back as sent, and rendered", async () => {
-    const type = `[content-type]\nalias = "everyPreset"\nname = "Every preset"\nallow-at-root = true\n${NEW.map((preset) => `\n[[property]]\nalias = "${aliasOf(preset)}"\nname = "${preset}"\ntype = "${aliasOf(preset)}"\n`).join('')}`
+    const type = `import { pageType } from '@crombolo/crombolo/schema'
+${NEW.map((preset) => `import { ${aliasOf(preset)} } from '../../schema/data-types/${fileName(aliasOf(preset))}'\n`).join('')}
+export const everyPreset = pageType({
+  name: 'Every preset',
+  allowAtRoot: true,
+  properties: {
+${NEW.map((preset) => `    ${aliasOf(preset)}: { type: ${aliasOf(preset)}, name: '${preset}' },\n`).join('')}  },
+})
+`
     const page = site('page')
     groups.push({ name: page, full: page })
+    mkdirSync(join(page, 'schema', 'data-types'), { recursive: true })
     for (const preset of NEW)
       cpSync(
-        join(groupOf(preset).name, 'schema', 'data-types', fileNameFor(aliasOf(preset))),
-        join(page, 'schema', 'data-types', fileNameFor(aliasOf(preset))),
+        join(groupOf(preset).name, 'schema', 'data-types', fileName(aliasOf(preset))),
+        join(page, 'schema', 'data-types', fileName(aliasOf(preset))),
       )
-    writeFileSync(join(page, 'schema', 'content-types', 'every-preset.toml'), type)
-    writeFileSync(
-      join(page, 'components', 'pages', 'everyPreset.tsx'),
-      `export default async function EveryPreset({ model }) {
+    writeFiles(page, {
+      'components/pages/everyPreset.type.ts': type,
+      'components/pages/everyPreset.tsx': `export default async function EveryPreset({ model }) {
   const show = (v) => (v === null || v === undefined ? 'null' : typeof v === 'object' ? JSON.stringify(v) : String(v))
   const values = await Promise.all(model.properties.map((p) => model.value(p.alias)))
   return <dl>{model.properties.map((p, i) => <><dt>{p.alias}</dt><dd>{show(values[i])}</dd></>)}</dl>
 }
 `,
-    )
+    })
     const h: Harness = await signedInServer({
       config: {
         schemaDir: join(page, 'schema'),

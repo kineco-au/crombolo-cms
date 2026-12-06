@@ -16,6 +16,7 @@ import {
 } from '@crombolo/server'
 import { localBundlePath, selectCodeFiles } from '@crombolo/transfer'
 import { scaffoldFiles } from '../packages/cli/src/templates.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -164,8 +165,7 @@ describe('a site bundle', () => {
   const lock = '{\n  "lockfileVersion": 1,\n  "workspaces": { "": { "name": "a-site" } }\n}\n'
   const siteNaming = (present: boolean) => {
     const root = temp('local-bundles-build')
-    mkdirSync(join(root, 'schema'), { recursive: true })
-    writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+    writeFiles(root, { 'schema/schema.ts': SCHEMA_TS })
     writeFileSync(
       join(root, 'package.json'),
       JSON.stringify({

@@ -2,14 +2,14 @@
  * Importing schema files into a running node.
  *
  * The point of the feature is that the files are the source of truth and the
- * database is a view of them, so a TOML changed by a commit, or by another
+ * database is a view of them, so a definition changed by a commit, or by another
  * node publishing to the shared store, reaches the runtime without a restart — and says first what it is about to do.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DEFAULT_BACKOFFICE_PATH } from '@crombolo/core'
-import { ContentTypeRepository } from '@crombolo/data'
+import { DataTypeRepository } from '@crombolo/data'
 import {
   fileSystemMediaStore,
   publishSchema,
@@ -17,6 +17,7 @@ import {
   schemaStoreOver,
 } from '@crombolo/server'
 import { type Harness, signedInServer, signInAsGroup } from './support/harness.ts'
+import { SCHEMA_TS, schemaTs } from './support/schema-files.ts'
 
 const dirs: string[] = []
 const open: Harness[] = []
@@ -39,18 +40,19 @@ const temp = (name: string) => {
 
 const storeIn = (dir: string): SchemaStore => schemaStoreOver(fileSystemMediaStore(dir))
 
-const type = (alias: string, name: string, extra = '') => `[content-type]
-alias = "${alias}"
-name = "${name}"
-allow-at-root = true
-${extra}`
+const type = (alias: string, name: string) =>
+  `import { dataType } from '@crombolo/crombolo/schema'\n\nexport const ${alias} = dataType({ name: '${name}', editor: 'Umbraco.TextBox' })\n`
 
-/** A schema directory with one content type, and the server reading it. */
+/** Writes a definition into a schema directory's data types. */
+const define = (schemaDir: string, alias: string, name: string) =>
+  writeFileSync(join(schemaDir, 'data-types', `${alias}.type.ts`), type(alias, name))
+
+/** A schema directory with one data type, and the server reading it. */
 async function site(options: { store?: boolean } = {}) {
   const schemaDir = temp('schema')
-  mkdirSync(join(schemaDir, 'content-types'), { recursive: true })
-  writeFileSync(join(schemaDir, 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(schemaDir, 'content-types', 'home-page.toml'), type('homePage', 'Home Page'))
+  mkdirSync(join(schemaDir, 'data-types'), { recursive: true })
+  writeFileSync(join(schemaDir, 'schema.ts'), SCHEMA_TS)
+  define(schemaDir, 'headline', 'Headline')
 
   if (!options.store) {
     const h = await signedInServer({ config: { schemaDir } })
@@ -76,12 +78,12 @@ interface ImportResult {
 }
 
 const aliases = async (h: Harness, alias: string) =>
-  await new ContentTypeRepository(h.server.db).byAlias(alias)
+  await new DataTypeRepository(h.server.db).byAlias(alias)
 
 describe('asking what an import would do', () => {
   test('a GET reports the classification and changes nothing', async () => {
     const { h, schemaDir } = await site()
-    writeFileSync(join(schemaDir, 'content-types', 'article.toml'), type('article', 'Article'))
+    define(schemaDir, 'article', 'Article')
 
     const asked = await h.json<ImportResult>(IMPORT)
     expect(asked.dryRun).toBe(true)
@@ -101,7 +103,7 @@ describe('importing', () => {
     const { h, schemaDir } = await site()
     expect(await aliases(h, 'article')).toBeUndefined()
 
-    writeFileSync(join(schemaDir, 'content-types', 'article.toml'), type('article', 'Article'))
+    define(schemaDir, 'article', 'Article')
     const applied = await h.json<ImportResult>(IMPORT, { method: 'POST' })
 
     // The node's own watcher may take the file first, and then this finds nothing to do.
@@ -111,18 +113,15 @@ describe('importing', () => {
 
   test('a change to an existing type is applied', async () => {
     const { h, schemaDir } = await site()
-    writeFileSync(
-      join(schemaDir, 'content-types', 'home-page.toml'),
-      type('homePage', 'Renamed Home'),
-    )
+    define(schemaDir, 'headline', 'Renamed Headline')
     await h.json<ImportResult>(IMPORT, { method: 'POST' })
-    expect((await aliases(h, 'homePage'))?.name).toBe('Renamed Home')
+    expect((await aliases(h, 'headline'))?.name).toBe('Renamed Headline')
   })
 
   test('the node does not then judge itself behind and drain', async () => {
     const { h, schemaDir } = await site()
-    writeFileSync(join(schemaDir, 'schema.toml'), '[schema]\nversion = "1.1.0"\n')
-    writeFileSync(join(schemaDir, 'content-types', 'article.toml'), type('article', 'Article'))
+    writeFileSync(join(schemaDir, 'schema.ts'), schemaTs('1.1.0'))
+    define(schemaDir, 'article', 'Article')
 
     const applied = await h.json<ImportResult>(IMPORT, { method: 'POST' })
     expect(applied.state.version).toBe('1.1.0')
@@ -160,10 +159,10 @@ describe('with a shared store', () => {
 
     // Another node writes a new type and publishes it.
     const elsewhere = temp('other-node')
-    mkdirSync(join(elsewhere, 'content-types'), { recursive: true })
-    writeFileSync(join(elsewhere, 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-    writeFileSync(join(elsewhere, 'content-types', 'home-page.toml'), type('homePage', 'Home Page'))
-    writeFileSync(join(elsewhere, 'content-types', 'article.toml'), type('article', 'Article'))
+    mkdirSync(join(elsewhere, 'data-types'), { recursive: true })
+    writeFileSync(join(elsewhere, 'schema.ts'), SCHEMA_TS)
+    define(elsewhere, 'headline', 'Headline')
+    define(elsewhere, 'article', 'Article')
     await publishSchema(store as SchemaStore, elsewhere)
     expect(remote).toBeTruthy()
 

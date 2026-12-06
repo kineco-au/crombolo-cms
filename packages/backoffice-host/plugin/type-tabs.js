@@ -21,7 +21,7 @@ export const hasTemplateTab = (files) => Boolean(files) && 'template' in files
 export const hasSourceTab = (files) => Boolean(files?.source)
 
 /** The language Source is edited in. */
-export const sourceLanguage = (source) => (source?.language === 'toml' ? 'plaintext' : 'tsx')
+export const sourceLanguage = () => 'tsx'
 
 /** A path under `components/` as the code editor names its file, or undefined outside it. */
 export const editorPath = (shown) =>
@@ -52,7 +52,7 @@ export const propertiesFound = (properties, find) => {
 }
 
 const NOT_A_PROPERTY =
-  /^Argument of type '"([^"]+)"' is not assignable to parameter of type '[^']*'\.?$/
+  /^Argument of type '"([^"]+)"' is not assignable to parameter of type '.*'\.?$/s
 
 /**
  * TypeScript's complaint at a property the type has not got, said plainly:

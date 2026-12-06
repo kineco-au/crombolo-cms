@@ -4,13 +4,13 @@
  * delivered once across a cluster — and a bundle's handlers on the same queue.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   bundleEventProblems,
   MASKED,
   openSecret,
-  parseWebhookFile,
+  readWebhookFile,
   type ServerBundle,
   sealSecret,
   subscribersFor,
@@ -19,7 +19,6 @@ import {
   webhookKeyFor,
   webhookProblems,
   webhookStoreView,
-  writeWebhookFile,
 } from '@crombolo/server'
 import { siteDeclaring } from './support/bundles.ts'
 import {
@@ -31,15 +30,18 @@ import {
 } from './support/content-tree.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const KEY = 'a-secret-key-that-is-long-enough-to-use-0123'
 
 const sites: TreeSite[] = []
+const dirs: string[] = []
 const listeners: Array<{ stop(force?: boolean): void }> = []
 afterEach(async () => {
   while (sites.length > 0) await sites.pop()?.close()
   while (listeners.length > 0) listeners.pop()?.stop(true)
   delete Bun.env.WEBHOOK_TEST_TOKEN
+  while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
 const definition = (over: Partial<WebhookDefinition> = {}): WebhookDefinition => ({
@@ -92,52 +94,68 @@ describe('the rules a webhook is held to', () => {
   })
 })
 
-describe('a webhook as a file', () => {
-  test('writes and reads back unchanged', () => {
-    const webhook = definition({
-      alias: 'searchIndex',
-      description: 'For the search index',
-      enabled: false,
-      contentTypeKeys: ['0c1d2e3f-4a5b-4c6d-8e7f-001122334455'],
-      headers: { Authorization: 'env:SEARCH_TOKEN' },
-    })
-    expect(parseWebhookFile('w.toml', writeWebhookFile(webhook))).toEqual({ webhook, problems: [] })
-  })
+/** A webhook's file, `schema/webhooks/<alias>.ts`, as the site holds it. */
+const webhookTs = (
+  alias: string,
+  fields: { url: string; events?: string[]; headers?: Record<string, string>; payload?: string },
+  extra = '',
+) => {
+  const lines = [
+    `  url: ${JSON.stringify(fields.url)},`,
+    `  events: ${JSON.stringify(fields.events ?? ['Crombolo.ContentPublish'])},`,
+    ...(fields.headers ? [`  headers: ${JSON.stringify(fields.headers)},`] : []),
+    ...(fields.payload ? [`  payload: ${JSON.stringify(fields.payload)},`] : []),
+  ]
+  return `import { webhook } from '@crombolo/crombolo/schema'\n${extra}\nexport const ${alias} = webhook({\n${lines.join('\n')}\n})\n`
+}
 
+/** One webhook file, read as the server reads `schema/webhooks/`. */
+const readOne = (name: string, text: string, files: Record<string, string> = {}) => {
+  const root = mkdtempSync(join(process.cwd(), 'output', 'webhook-file-'))
+  dirs.push(root)
+  writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, ...files, [`schema/webhooks/${name}`]: text })
+  return readWebhookFile(join(root, 'schema', 'webhooks'), name)
+}
+
+describe('a webhook as a file', () => {
   test('a file names itself by alias, derives its key, and names content types by alias', () => {
-    const source = `[webhook]
-alias = "searchIndex"
-url = "https://search.example/hook"
-events = ["Crombolo.ContentPublish"]
-content-types = ["article"]
-`
-    const parsed = parseWebhookFile('schema/webhooks/searchIndex.toml', source)
+    const parsed = readOne(
+      'searchIndex.ts',
+      `import { webhook } from '@crombolo/crombolo/schema'
+import { article } from '../../components/pages/article.type.ts'
+
+export const searchIndex = webhook({
+  url: 'https://search.example/hook',
+  events: ['Crombolo.ContentPublish'],
+  contentTypes: [article],
+})
+`,
+      {
+        'components/pages/article.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+
+export const article = pageType({ name: 'Article' })
+`,
+      },
+    )
     expect(parsed.problems).toEqual([])
     expect(parsed.webhook).toMatchObject({
       alias: 'searchIndex',
       key: webhookKeyFor('searchIndex'),
       contentTypeKeys: ['article'],
     })
-    // Written back, the derived key stays out of the file.
-    expect(writeWebhookFile(parsed.webhook as WebhookDefinition, ['article'])).not.toContain(
-      'key =',
-    )
-    // A legacy file, keyed and with no alias, still reads.
-    expect(
-      parseWebhookFile('w.toml', writeWebhookFile(definition()).replace(/alias = .*\n/, ''))
-        .problems,
-    ).toEqual([])
   })
 
-  test('an unknown key and a typed-in secret are refused, with the file named', () => {
-    const source = `${writeWebhookFile(definition())}colour = "red"\n`.replace(
-      'events =',
-      'colour2 = 1\nevents =',
+  test('an unknown setting is refused, with the file named', () => {
+    const parsed = readOne(
+      'w.ts',
+      webhookTs('w', { url: 'https://search.example/hook' }).replace(
+        'events:',
+        'colour2: 1,\n  events:',
+      ),
     )
-    const parsed = parseWebhookFile('schema/webhooks/w.toml', source)
     expect(parsed.webhook).toBeUndefined()
     expect(
-      parsed.problems.some((p) => p.includes('webhook.colour2 is not a webhook setting')),
+      parsed.problems.some((p) => p.includes('schema/webhooks/w.ts') && p.includes('colour2')),
     ).toBe(true)
   })
 })
@@ -406,11 +424,10 @@ describe('delivery', () => {
 
 describe("Crombolo's payload (story 208)", () => {
   test('a file may ask for it, the database may not hold it, and it reads back', () => {
-    const file = writeWebhookFile(definition({ payload: 'crombolo' }))
-    expect(file).toContain('payload = "crombolo"')
-    expect(parseWebhookFile('x.toml', file).webhook?.payload).toBe('crombolo')
-    expect(parseWebhookFile('x.toml', file.replace('"crombolo"', '"full"')).problems).toEqual([
-      'x.toml: webhook.payload must be "minimal" or "crombolo"',
+    const asked = { url: 'https://search.example/hook', payload: 'crombolo' }
+    expect(readOne('x.ts', webhookTs('x', asked)).webhook?.payload).toBe('crombolo')
+    expect(readOne('x.ts', webhookTs('x', { ...asked, payload: 'full' })).problems).toEqual([
+      'schema/webhooks/x.ts: webhook.payload must be "minimal" or "crombolo"',
     ])
     expect(webhookProblems(definition({ payload: 'crombolo' }), 'database')).toEqual([
       "This webhook sends Crombolo's payload, which is set in its file, so it stays with the site's files.",
@@ -423,8 +440,16 @@ describe("Crombolo's payload (story 208)", () => {
     const dir = join(s.h.server.config.schemaDir, 'webhooks')
     mkdirSync(dir, { recursive: true })
     writeFileSync(
-      join(dir, 'next.toml'),
-      `[webhook]\nalias = "next"\nurl = "${remote.url}"\nevents = ["Crombolo.ContentPublish", "Crombolo.ContentUnpublish", "Crombolo.ContentMovedToRecycleBin"]\npayload = "crombolo"\n`,
+      join(dir, 'next.ts'),
+      webhookTs('next', {
+        url: remote.url,
+        events: [
+          'Crombolo.ContentPublish',
+          'Crombolo.ContentUnpublish',
+          'Crombolo.ContentMovedToRecycleBin',
+        ],
+        payload: 'crombolo',
+      }),
     )
     const home = await createPage(s, 'Home')
     const section = await createPage(s, 'Section', home)
@@ -467,9 +492,9 @@ describe('where a webhook is kept', () => {
     const id = created.headers.get('umb-generated-resource') as string
     // One file, named for the alias the webhook was given (story 161).
     const files = readdirSync(join(s.root, 'schema', 'webhooks'))
-    expect(files).toEqual([`webhook${id.replaceAll('-', '').slice(0, 8)}.toml`])
+    expect(files).toEqual([`webhook${id.replaceAll('-', '').slice(0, 8)}.ts`])
     const file = join(s.root, 'schema', 'webhooks', files[0] as string)
-    expect(readFileSync(file, 'utf8')).toContain('Authorization = "env:TOKEN"')
+    expect(readFileSync(file, 'utf8')).toContain("Authorization: 'env:TOKEN'")
     const view = await s.h.json<{ store: string; available: { database: boolean } }>(store(s, id))
     expect(view).toMatchObject({ store: 'files', available: { database: false } })
     expect((await s.h.put(store(s, id), { store: 'database' })).status).toBe(400)
@@ -628,13 +653,10 @@ test.skipIf(dialectUnderTest !== 'postgres')(
 
 describe('what a webhook may reach (story 301)', () => {
   /** A webhook written straight to the site's files, as a deploy or an older version left it. */
-  const filed = (s: TreeSite, over: Partial<WebhookDefinition>) => {
+  const filed = (s: TreeSite, over: { url: string; headers?: Record<string, string> }) => {
     const dir = join(s.h.server.config.schemaDir, 'webhooks')
     mkdirSync(dir, { recursive: true })
-    writeFileSync(
-      join(dir, 'filed.toml'),
-      writeWebhookFile(definition({ alias: 'filed', ...over })),
-    )
+    writeFileSync(join(dir, 'filed.ts'), webhookTs('filed', over))
   }
 
   const publishOnce = async (s: TreeSite) => {

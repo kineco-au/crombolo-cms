@@ -696,7 +696,6 @@ export class DocumentRepository {
     kind: EventKind,
     name: string,
     userId: number | undefined,
-    templateId: number | null,
   ): Promise<number> {
     const workspace = this.#workspace as number
     await this.#db.q
@@ -723,28 +722,19 @@ export class DocumentRepository {
       .insertInto('document_version')
       .values({
         id: eventId,
-        template_id: templateId,
         published: this.#db.dialect.boolValue(false) as boolean,
       })
       .execute()
     return eventId
   }
 
-  /** The workspace's latest event for a page, with its name, template and date. */
   /** A version as a page's head reads it (story 411): for a workspace page with none of its own. */
   async #versionHead(versionId: number | null) {
     if (versionId === null) return undefined
     const rows = await this.#db.q
       .selectFrom('content_version as cv')
       .innerJoin('document_version as dv', 'dv.id', 'cv.id')
-      .leftJoin('node as tn', 'tn.id', 'dv.template_id')
-      .select([
-        'cv.id',
-        'cv.text',
-        'cv.version_date',
-        'dv.template_id',
-        'tn.unique_id as template_key',
-      ])
+      .select(['cv.id', 'cv.text', 'cv.version_date'])
       .where('cv.id', '=', versionId)
       .execute()
     return rows[0]
@@ -754,14 +744,7 @@ export class DocumentRepository {
     const rows = await this.#db.q
       .selectFrom('content_version as cv')
       .innerJoin('document_version as dv', 'dv.id', 'cv.id')
-      .leftJoin('node as tn', 'tn.id', 'dv.template_id')
-      .select([
-        'cv.id',
-        'cv.text',
-        'cv.version_date',
-        'dv.template_id',
-        'tn.unique_id as template_key',
-      ])
+      .select(['cv.id', 'cv.text', 'cv.version_date'])
       .where('cv.node_id', '=', nodeId)
       .where('cv.workspace_id', '=', this.#workspace as number)
       .orderBy('cv.id', 'desc')
@@ -1064,11 +1047,6 @@ export class DocumentRepository {
       'publish',
       String(head?.text ?? shared?.name ?? node.text ?? ''),
       undefined,
-      head
-        ? head.template_id === null
-          ? null
-          : Number(head.template_id)
-        : (shared?.templateId ?? null),
     )
     await this.#setWorkspaceDocument(node.id, {
       published: true,
@@ -1588,22 +1566,8 @@ export class DocumentRepository {
             .where('node_id', '=', node.id)
             .execute()
         }
-        const name = answers['@name'] === 'theirs'
-        const template = answers['@template'] === 'theirs'
-        if ((name || template) && head) {
-          const mineHead = await repo.#workspaceHead(node.id)
-          await repo.#insertWorkspaceEvent(
-            node.id,
-            'save',
-            name ? head.name : String(mineHead?.text ?? head.name),
-            undefined,
-            template
-              ? head.templateId
-              : mineHead?.template_id === null || mineHead?.template_id === undefined
-                ? null
-                : Number(mineHead.template_id),
-          )
-        }
+        if (answers['@name'] === 'theirs' && head)
+          await repo.#insertWorkspaceEvent(node.id, 'save', head.name, undefined)
         return true
       }),
     )
@@ -2267,7 +2231,6 @@ export class DocumentRepository {
           })
           .execute()
 
-        const templateId = null
         if (workspace !== undefined) {
           const f = tx.dialect.boolValue(false) as boolean
           await tx.q
@@ -2282,13 +2245,7 @@ export class DocumentRepository {
               edited: tx.dialect.boolValue(true) as boolean,
             })
             .execute()
-          const eventId = await repo.#insertWorkspaceEvent(
-            node.id,
-            'save',
-            name,
-            input.userId,
-            templateId,
-          )
+          const eventId = await repo.#insertWorkspaceEvent(node.id, 'save', name, input.userId)
           await repo.#appendValues(
             node.id,
             eventId,
@@ -2302,14 +2259,7 @@ export class DocumentRepository {
           if (!made) throw new Error('Document could not be read back after creation.')
           return made
         }
-        const eventId = await repo.#insertEvent(
-          node.id,
-          'save',
-          name,
-          input.userId,
-          templateId,
-          false,
-        )
+        const eventId = await repo.#insertEvent(node.id, 'save', name, input.userId, false)
         await repo.#appendValues(
           node.id,
           eventId,
@@ -2530,31 +2480,17 @@ export class DocumentRepository {
       if (!contentTypeNodeId) return undefined
 
       const name = input.variants[0]?.name ?? node.text ?? ''
-      const templateId = null
       if (repo.#workspace !== undefined) {
         // Shared's node, its tree name and its files are untouched until a merge.
         await repo.#touch(node)
-        const eventId = await repo.#insertWorkspaceEvent(
-          node.id,
-          'save',
-          name,
-          input.userId,
-          templateId,
-        )
+        const eventId = await repo.#insertWorkspaceEvent(node.id, 'save', name, input.userId)
         await repo.#appendValues(node.id, eventId, state, contentTypeNodeId, input.values, node.key)
         await repo.#writeWorkspaceCultures(node.id, eventId, input.variants)
         await repo.#setWorkspaceDocument(node.id, { edited: true })
         return repo.#load(node)
       }
       await repo.nodes.rename(node.id, name)
-      const eventId = await repo.#insertEvent(
-        node.id,
-        'save',
-        name,
-        input.userId,
-        templateId,
-        false,
-      )
+      const eventId = await repo.#insertEvent(node.id, 'save', name, input.userId, false)
 
       await repo.#appendValues(
         node.id,
@@ -2656,7 +2592,6 @@ export class DocumentRepository {
           'publish',
           head?.name ?? node.text ?? '',
           head?.userId,
-          head?.templateId ?? null,
           true,
         )
         // Story 470: its names in each language, as the version it publishes has them.
@@ -2886,7 +2821,7 @@ export class DocumentRepository {
       if (!contentTypeNodeId) return undefined
 
       const name = String(target.text ?? node.text ?? '')
-      const eventId = await repo.#insertEvent(node.id, 'rollback', name, undefined, null, false)
+      const eventId = await repo.#insertEvent(node.id, 'rollback', name, undefined, false)
 
       const snapshot = await repo.#valueRowsAsOf(node.id, { eventId: targetId })
       const current = await repo.#currentValueRows(node.id)
@@ -3740,7 +3675,6 @@ export class DocumentRepository {
         join.onRef('head.node_id', '=', 'n.id').on('head.current', '=', t),
       )
       .innerJoin('document_version as hv', 'hv.id', 'head.id')
-      .leftJoin('node as tn', 'tn.id', 'hv.template_id')
       .leftJoin(
         (eb) =>
           eb
@@ -3765,8 +3699,6 @@ export class DocumentRepository {
         'd.edited',
         'head.text as draft_name',
         'head.version_date as draft_date',
-        'hv.template_id',
-        'tn.unique_id as template_key',
         'pub.version_date as published_date',
         eb
           .selectFrom('content_version as cvm')
@@ -4842,7 +4774,6 @@ export class DocumentRepository {
     kind: EventKind,
     name: string,
     userId: number | undefined,
-    templateId: number | null,
     published: boolean,
   ): Promise<number> {
     const t = this.#db.dialect.boolValue(true) as boolean
@@ -4876,7 +4807,6 @@ export class DocumentRepository {
       .insertInto('document_version')
       .values({
         id: eventId,
-        template_id: templateId,
         published: this.#db.dialect.boolValue(published) as boolean,
       })
       .execute()
@@ -4887,13 +4817,11 @@ export class DocumentRepository {
 
   async #headEvent(
     nodeId: number,
-  ): Promise<
-    { id: number; name: string; userId: number | undefined; templateId: number | null } | undefined
-  > {
+  ): Promise<{ id: number; name: string; userId: number | undefined } | undefined> {
     const rows = await this.#db.q
       .selectFrom('content_version as cv')
       .innerJoin('document_version as dv', 'dv.id', 'cv.id')
-      .select(['cv.id', 'cv.text', 'cv.user_id', 'dv.template_id'])
+      .select(['cv.id', 'cv.text', 'cv.user_id'])
       .where('cv.node_id', '=', nodeId)
       .where('cv.workspace_id', 'is', null)
       .orderBy('cv.id', 'desc')
@@ -4905,8 +4833,6 @@ export class DocumentRepository {
       id: Number(row.id),
       name: String(row.text ?? ''),
       userId: row.user_id === null || row.user_id === undefined ? undefined : Number(row.user_id),
-      templateId:
-        row.template_id === null || row.template_id === undefined ? null : Number(row.template_id),
     }
   }
 

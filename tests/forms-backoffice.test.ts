@@ -27,6 +27,7 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -42,45 +43,49 @@ afterEach(async () => {
 const FORMS = `${BACKOFFICE}/crombolo/api/forms`
 const FORM_KEY = '9c4a7d1e-0001-4b2a-9f31-6d8e2c5a7b40'
 
-const CONTACT = `[form]
-key = "${FORM_KEY}"
-alias = "contactUs"
-name = "Contact us"
+const contact = (more = '') => `import { form } from '@crombolo/crombolo/schema'
 
-[[page]]
-
-  [[page.group]]
-
-    [[page.group.field]]
-    alias = "email"
-    type = "email"
-    caption = "Email address"
-    mandatory = true
-
-    [[page.group.field]]
-    alias = "note"
-    type = "longAnswer"
-    caption = "Note"
+export const contactUs = form({
+  key: '${FORM_KEY}',
+  name: 'Contact us',
+  pages: [
+    {
+      groups: [
+        {
+          fields: [
+            { alias: 'email', type: 'email', caption: 'Email address', mandatory: true },
+            { alias: 'note', type: 'longAnswer', caption: 'Note' },
+${more}          ],
+        },
+      ],
+    },
+  ],
+})
 `
 
-const SENSITIVE = CONTACT.concat(`
-    [[page.group.field]]
-    alias = "orderNumber"
-    type = "shortAnswer"
-    caption = "Order number"
-    sensitive = true
-`)
+const CONTACT = contact()
+
+const SENSITIVE = contact(
+  "            { alias: 'orderNumber', type: 'shortAnswer', caption: 'Order number', sensitive: true },\n",
+)
+
+/** A type in TypeScript, so a new form is written in TypeScript too. */
+const HOME = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const home = pageType({ name: 'Home' })
+`
 
 async function site(
   definition = CONTACT,
   config: Record<string, unknown> = {},
-  name = 'contact-us.toml',
+  name = 'contactUs.ts',
 ) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'forms-bo-'))
   dirs.push(root)
   mkdirSync(join(root, 'schema', 'forms'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
+  writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
+  writeFileSync(join(root, 'components', 'pages', 'home.type.ts'), HOME)
   writeFileSync(join(root, 'schema', 'forms', name), definition)
   const h = await signedInServer({
     config: {
@@ -280,7 +285,7 @@ describe('the designer', () => {
     )
   })
 
-  test('a saved form is written to schema/forms as TOML', async () => {
+  test('a saved form is written to schema/forms', async () => {
     const { h, root } = await site()
     const detail = await h.json<{ definition: Record<string, unknown> }>(`${FORMS}/${FORM_KEY}`)
     const definition = detail.definition
@@ -288,8 +293,8 @@ describe('the designer', () => {
     const saved = await h.call(FORMS, { method: 'PUT', body: JSON.stringify(definition) })
     expect(saved.status).toBe(200)
 
-    const file = readFileSync(join(root, 'schema', 'forms', 'contact-us.toml'), 'utf8')
-    expect(file).toContain('name = "Talk to us"')
+    const file = readFileSync(join(root, 'schema', 'forms', 'contactUs.ts'), 'utf8')
+    expect(file).toContain("name: 'Talk to us'")
     // And the API reports it at once rather than after the memo expires.
     const again = await h.json<{ items: { name: string }[] }>(FORMS)
     expect(again.items[0]?.name).toBe('Talk to us')
@@ -309,10 +314,10 @@ describe('the designer', () => {
     } as never)
     const saved = await h.call(FORMS, { method: 'PUT', body: JSON.stringify(definition) })
     expect(saved.status).toBe(200)
-    const file = readFileSync(join(root, 'schema', 'forms', 'contact-us.toml'), 'utf8')
-    expect(file.match(/^\[\[page\]\]$/gm)).toHaveLength(2)
-    expect(file).toContain('caption = "More"')
-    expect(file).toContain('columns = 2')
+    const file = readFileSync(join(root, 'schema', 'forms', 'contactUs.ts'), 'utf8')
+    expect(file.match(/groups: \[/g)).toHaveLength(2)
+    expect(file).toContain("caption: 'More'")
+    expect(file).toContain('columns: 2')
     const reread = await h.json<{ definition: { pages: unknown[] } }>(`${FORMS}/${FORM_KEY}`)
     expect(reread.definition.pages).toHaveLength(2)
   })
@@ -338,14 +343,14 @@ describe('the designer', () => {
       }),
     })
     expect(saved.status).toBe(200)
-    const file = readFileSync(join(root, 'schema', 'forms', 'job-application.toml'), 'utf8')
-    expect(file).toContain('alias = "jobApplication"')
+    const file = readFileSync(join(root, 'schema', 'forms', 'jobApplication.ts'), 'utf8')
+    expect(file).toContain('export const jobApplication = form({')
     expect((await h.json<{ items: unknown[] }>(FORMS)).items).toHaveLength(2)
   })
 
   test('a definition the parser would refuse is not written', async () => {
     const { h, root } = await site()
-    const before = readFileSync(join(root, 'schema', 'forms', 'contact-us.toml'), 'utf8')
+    const before = readFileSync(join(root, 'schema', 'forms', 'contactUs.ts'), 'utf8')
     const saved = await h.call(FORMS, {
       method: 'PUT',
       body: JSON.stringify({
@@ -372,7 +377,7 @@ describe('the designer', () => {
     const body = (await saved.json()) as { problems: { message: string }[] }
     expect(body.problems.some((p) => p.message.includes('duplicate field alias'))).toBe(true)
     // The file on disk is untouched, so a refused save cannot break the boot.
-    expect(readFileSync(join(root, 'schema', 'forms', 'contact-us.toml'), 'utf8')).toBe(before)
+    expect(readFileSync(join(root, 'schema', 'forms', 'contactUs.ts'), 'utf8')).toBe(before)
   })
 
   test('an unknown field type is refused by the strict parser, not coerced', async () => {
@@ -420,7 +425,7 @@ describe('the designer', () => {
       values: [{ fieldAlias: 'email', values: ['a@example.com'] }],
     })
     expect((await h.del(`${FORMS}/${FORM_KEY}`)).status).toBe(200)
-    expect(() => readFileSync(join(root, 'schema', 'forms', 'contact-us.toml'), 'utf8')).toThrow()
+    expect(() => readFileSync(join(root, 'schema', 'forms', 'contactUs.ts'), 'utf8')).toThrow()
     // The entries are the business record; the definition going does not take them.
     expect(await entries.byId(created.id)).toBeDefined()
   })

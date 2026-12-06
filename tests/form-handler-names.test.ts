@@ -1,8 +1,10 @@
 /**
- * Story 511: a form's workflows are its handlers. Old files, bundles and queued runs
- * from before the rename still work.
+ * Story 511: a form's workflows are its handlers. Bundles and queued runs from before
+ * the rename still work.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
 import { BUILT_IN_FORM_TYPES } from '@crombolo/core'
 import {
   cromboloPlan,
@@ -13,54 +15,52 @@ import {
   migrate,
   STATE_SITE_FILES,
 } from '@crombolo/data'
-import { parseForm, writeForm } from '@crombolo/schema'
+import { loadSchemaDirectory } from '@crombolo/schema'
 import { collectFormTypes, type FormHandlerTypeDefinition } from '@crombolo/server'
-import { canConnect, dialectUnderTest, migratedDb, undoFormHandlerNames } from './support/db.ts'
+import {
+  canConnect,
+  dialectUnderTest,
+  migratedDb,
+  undoFormHandlerNames,
+  undoPageTemplatesDropped,
+} from './support/db.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
-const FORM = (key: 'handler' | 'workflow') => `[form]
-alias = "contactUs"
-name = "Contact us"
-store-entries = true
+const FORM = (key: 'handlers' | 'workflows') => `import { form } from '@crombolo/crombolo/schema'
 
-[[page]]
-
-  [[page.group]]
-
-    [[page.group.field]]
-    alias = "email"
-    type = "email"
-    caption = "Email"
-
-[[${key}]]
-type = "sendEmail"
-name = "Tell the team"
-
-[${key}.settings]
-to = "team@example.com"
+export const contactUs = form({
+  name: 'Contact us',
+  storeEntries: true,
+  pages: [{ groups: [{ fields: [{ alias: 'email', type: 'email', caption: 'Email' }] }] }],
+  get ${key}() {
+    return [{ type: 'sendEmail', name: 'Tell the team', settings: { to: 'team@example.com' } }]
+  },
+})
 `
 
 describe('a form file', () => {
-  test('is written with [[handler]], and one with [[workflow]] reads the same', () => {
-    const written = parseForm('contact.toml', FORM('handler'))
-    const old = parseForm('contact.toml', FORM('workflow'))
-    expect(written.problems).toEqual([])
-    expect(old.problems).toEqual([])
-    expect(old.value).toEqual(written.value)
-    expect(old.value?.handlers).toMatchObject([{ type: 'sendEmail', name: 'Tell the team' }])
-    const out = writeForm(old.value as NonNullable<typeof old.value>)
-    expect(out).toContain('[[handler]]')
-    expect(out).not.toContain('workflow')
+  const dirs: string[] = []
+  afterEach(() => {
+    while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
+  })
+  const load = (text: string) => {
+    const site = mkdtempSync(join(process.cwd(), 'output', 'form-handlers-'))
+    dirs.push(site)
+    writeFiles(site, { 'schema/schema.ts': SCHEMA_TS, 'schema/forms/contactUs.ts': text })
+    return loadSchemaDirectory(join(site, 'schema'))
+  }
+
+  test('says its handlers as handlers', () => {
+    const loaded = load(FORM('handlers'))
+    expect(loaded.problems).toEqual([])
+    expect(loaded.set.forms?.[0]?.handlers).toMatchObject([
+      { type: 'sendEmail', name: 'Tell the team' },
+    ])
   })
 
-  test('holding both is refused', () => {
-    const both = parseForm(
-      'contact.toml',
-      `${FORM('handler')}\n[[workflow]]\ntype = "sendEmail"\nname = "Again"\n`,
-    )
-    expect(both.value).toBeUndefined()
-    expect(both.problems.map((p) => p.message)).toContain(
-      'write the handlers as [[handler]] only, not [[workflow]] as well',
-    )
+  test('one saying workflows is refused, naming the key', () => {
+    const loaded = load(FORM('workflows'))
+    expect(loaded.problems.map((p) => `${p.path}: ${p.message}`).join('\n')).toContain('workflows')
   })
 })
 
@@ -93,6 +93,7 @@ describe(`migration 117 (${dialectUnderTest})`, () => {
   test('renames the tables, keeps their rows, and a run queued before still runs', async () => {
     if (!(await canConnect())) throw new Error(`no ${dialectUnderTest} to test against`)
     db = await migratedDb()
+    await undoPageTemplatesDropped(db)
     await undoFormHandlerNames(db)
     await db.exec('UPDATE key_value SET value = ? WHERE key = ?', [
       STATE_SITE_FILES,
@@ -112,7 +113,10 @@ describe(`migration 117 (${dialectUnderTest})`, () => {
       [at],
     )
 
-    expect((await migrate(db, cromboloPlan)).applied).toEqual(['RenameFormWorkflowsToHandlers'])
+    expect((await migrate(db, cromboloPlan)).applied).toEqual([
+      'RenameFormWorkflowsToHandlers',
+      'DropPageTemplates',
+    ])
 
     const [due] = await new FormHandlerRepository(db).due(new Date())
     expect(due).toMatchObject({

@@ -19,7 +19,7 @@ export default page(contentPage, {
 <pre><code>crombolo types editors [&lt;editor&gt;] [--all]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>editor</code></td><td>One editor, by a name \`types new data-type --editor\` takes.</td></tr><tr><td><code>--all</code></td><td>Every editor the back office offers, with its full name and settings.</td></tr></tbody></table>
 <h2 id="types-export"><code>crombolo types export</code></h2>
-<p>Write the database's definitions as schema/ files, or a hosted site's with --from. Safe to run again: a second run changes nothing more.</p>
+<p>Write the database's definitions as the site's files, or a hosted site's with --from. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo types export [--from &lt;from&gt;] [--env &lt;env&gt;] [--yes] [--dry-run]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--from</code></td><td>The hosted site to bring them from, by its profile.</td></tr><tr><td><code>--env</code></td><td>The --from site's environment.</td></tr><tr><td><code>--yes</code></td><td>With --from: change the files without asking.</td></tr><tr><td><code>--dry-run</code></td><td>With --from: say what would change, and change nothing.</td></tr></tbody></table>
 <h2 id="types-list"><code>crombolo types list</code></h2>
@@ -62,9 +62,6 @@ export default page(contentPage, {
 <p>Rename a type's or a data type's alias, keeping its content. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo types rename &lt;alias&gt; &lt;to&gt; [--kind &lt;kind&gt;] [--dry-run] [--no-apply] [--to &lt;to&gt;] [--env &lt;env&gt;] [--force] [--all] [--yes] [--everywhere]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>Its alias now. Required.</td></tr><tr><td><code>to</code></td><td>Its new alias. Required.</td></tr><tr><td><code>--kind</code></td><td>The kind, when two share the alias. One of <code>content</code>, <code>element</code>, <code>media</code>, <code>member</code>, <code>data</code>.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--no-apply</code></td><td>Change it, and leave applying it here to \`crombolo types sync\`.</td></tr><tr><td><code>--to</code></td><td>Change this hosted site too, by its profile, after the files.</td></tr><tr><td><code>--env</code></td><td>The --to site's environment.</td></tr><tr><td><code>--force</code></td><td>With --to: change it there though the site's copy differs from these files.</td></tr><tr><td><code>--all</code></td><td>With --to: make the site's definitions match these files, not only this change.</td></tr><tr><td><code>--yes</code></td><td>With --to --all: overwrite them there without asking.</td></tr><tr><td><code>--everywhere</code></td><td>Rename it wherever the site names it too: definitions, content files and views.</td></tr></tbody></table>
-<h2 id="types-rewrite"><code>crombolo types rewrite</code></h2>
-<p>Rewrite every schema/ file canonically. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo types rewrite</code></pre>
 <h2 id="types-show"><code>crombolo types show</code></h2>
 <p>One content, element, media, member or data type, and what uses it. Changes nothing.</p>
 <pre><code>crombolo types show &lt;alias&gt; [--kind &lt;kind&gt;] [--from-database]</code></pre>
@@ -273,7 +270,7 @@ export default page(contentPage, {
 <pre><code>crombolo types editors [&lt;editor&gt;] [--all]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>editor</code></td><td>One editor, by a name \`types new data-type --editor\` takes.</td></tr><tr><td><code>--all</code></td><td>Every editor the back office offers, with its full name and settings.</td></tr></tbody></table>
 <h2 id="types-export"><code>crombolo types export</code></h2>
-<p>Write the database's definitions as schema/ files, or a hosted site's with --from. Safe to run again: a second run changes nothing more.</p>
+<p>Write the database's definitions as the site's files, or a hosted site's with --from. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo types export [--from &lt;from&gt;] [--env &lt;env&gt;] [--yes] [--dry-run]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--from</code></td><td>The hosted site to bring them from, by its profile.</td></tr><tr><td><code>--env</code></td><td>The --from site's environment.</td></tr><tr><td><code>--yes</code></td><td>With --from: change the files without asking.</td></tr><tr><td><code>--dry-run</code></td><td>With --from: say what would change, and change nothing.</td></tr></tbody></table>
 <h2 id="types-list"><code>crombolo types list</code></h2>
@@ -316,9 +313,6 @@ export default page(contentPage, {
 <p>Rename a type's or a data type's alias, keeping its content. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo types rename &lt;alias&gt; &lt;to&gt; [--kind &lt;kind&gt;] [--dry-run] [--no-apply] [--to &lt;to&gt;] [--env &lt;env&gt;] [--force] [--all] [--yes] [--everywhere]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>alias</code></td><td>Its alias now. Required.</td></tr><tr><td><code>to</code></td><td>Its new alias. Required.</td></tr><tr><td><code>--kind</code></td><td>The kind, when two share the alias. One of <code>content</code>, <code>element</code>, <code>media</code>, <code>member</code>, <code>data</code>.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--no-apply</code></td><td>Change it, and leave applying it here to \`crombolo types sync\`.</td></tr><tr><td><code>--to</code></td><td>Change this hosted site too, by its profile, after the files.</td></tr><tr><td><code>--env</code></td><td>The --to site's environment.</td></tr><tr><td><code>--force</code></td><td>With --to: change it there though the site's copy differs from these files.</td></tr><tr><td><code>--all</code></td><td>With --to: make the site's definitions match these files, not only this change.</td></tr><tr><td><code>--yes</code></td><td>With --to --all: overwrite them there without asking.</td></tr><tr><td><code>--everywhere</code></td><td>Rename it wherever the site names it too: definitions, content files and views.</td></tr></tbody></table>
-<h2 id="types-rewrite"><code>crombolo types rewrite</code></h2>
-<p>Rewrite every schema/ file canonically. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo types rewrite</code></pre>
 <h2 id="types-show"><code>crombolo types show</code></h2>
 <p>One content, element, media, member or data type, and what uses it. Changes nothing.</p>
 <pre><code>crombolo types show &lt;alias&gt; [--kind &lt;kind&gt;] [--from-database]</code></pre>

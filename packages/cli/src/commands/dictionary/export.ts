@@ -1,10 +1,10 @@
 import { mkdir, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { DictionaryRepository } from '@crombolo/data'
 import {
   bootstrapDatabase,
   dictionaryToUdt,
-  writeDictionaryToml,
+  printDictionaryFile,
   writeDictionaryUdt,
 } from '@crombolo/server'
 import { Flags } from '@oclif/core'
@@ -19,10 +19,10 @@ import { siteConfig } from '../../support/site.ts'
  */
 export default class DictionaryExport extends BaseCommand {
   static override summary =
-    "the dictionary as Umbraco's .udt or a readable .toml, to fill another environment"
+    "the dictionary as Umbraco's .udt or a readable .ts, to fill another environment"
   static override flags = {
     out: Flags.string({
-      summary: 'the file to write, .toml or .udt',
+      summary: 'the file to write, .ts or .udt',
       helpValue: '<file>',
       required: true,
     }),
@@ -53,8 +53,11 @@ export default class DictionaryExport extends BaseCommand {
       if (items.length === 0)
         this.fail('not_found', 'Nothing to export: this site has no dictionary items.')
       await mkdir(join(flags.out, '..'), { recursive: true })
-      const toml = flags.out.toLowerCase().endsWith('.toml')
-      await writeFile(flags.out, toml ? writeDictionaryToml(items) : writeDictionaryUdt(items))
+      const readable = flags.out.toLowerCase().endsWith('.ts')
+      await writeFile(
+        flags.out,
+        readable ? printDictionaryFile(resolve(flags.out), items) : writeDictionaryUdt(items),
+      )
       const count = (list: typeof items): number =>
         list.reduce((total, item) => total + 1 + count(item.children), 0)
       this.say(`  wrote    ${here(flags.out)}`)

@@ -1,13 +1,14 @@
 /**
  * Media types (the Settings half of story 023): the same table, rules and files
- * as content types — `schema/media-types/*.toml` under `[media-type]` — with
+ * as content types — `schema/media-types/*.type.ts`, made with `mediaType` — with
  * no templates or cleanup, and references keyed `mediaType`.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { parseMediaType } from '@crombolo/schema'
+import { loadSchemaDirectory } from '@crombolo/schema'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 import { SHIPPED_TYPE_KEYS } from './support/shipped.ts'
 
 const open: Harness[] = []
@@ -24,14 +25,21 @@ afterEach(async () => {
 const TEXTSTRING = '0cc0eba1-9960-42c9-bf9b-60e150b429ae'
 const UPLOAD = '84c6b441-31df-4ffe-b67e-67d5bc3ae65a'
 
+/** A data type, so the site is one written in TypeScript. */
+const NOTE = `import { dataType } from '@crombolo/crombolo/schema'
+
+export const note = dataType({ name: 'Note', editor: 'Umbraco.TextBox' })
+`
+
 async function site(files: Record<string, string> = {}) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'media-types-'))
   dirs.push(root)
-  for (const dir of ['content-types', 'media-types', 'data-types'])
-    mkdirSync(join(root, 'schema', dir), { recursive: true })
   mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  for (const [name, content] of Object.entries(files)) writeFileSync(join(root, name), content)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'schema/data-types/note.type.ts': NOTE,
+    ...files,
+  })
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
@@ -77,6 +85,13 @@ function mediaType(alias: string, overrides: Record<string, unknown> = {}) {
   }
 }
 
+/** A media type as the site's files say it. */
+const fromFiles = (schemaDir: string, alias: string) => {
+  const loaded = loadSchemaDirectory(schemaDir)
+  expect(loaded.problems).toEqual([])
+  return loaded.set.mediaTypes?.find((t) => t.alias === alias)
+}
+
 async function create(h: Harness, body: Record<string, unknown>): Promise<string> {
   const response = await h.post(`${V1}/media-type`, body)
   if (response.status !== 201)
@@ -113,14 +128,13 @@ describe('media types', () => {
       'caption',
     ])
 
-    const file = join(schemaDir, 'media-types', 'photo.toml')
+    const file = join(schemaDir, 'media-types', 'photo.type.ts')
     const source = readFileSync(file, 'utf8')
-    expect(source.startsWith('[media-type]\n')).toBe(true)
+    expect(source).toContain('export const photo = mediaType(')
     expect(source).not.toContain('templates')
-    const parsed = parseMediaType('photo', source)
-    expect(parsed.problems).toEqual([])
-    expect(parsed.value).toMatchObject({ key, alias: 'photo', name: 'Photo' })
-    expect(parsed.value?.properties.map((p) => [p.alias, p.type])).toEqual([
+    const parsed = fromFiles(schemaDir, 'photo')
+    expect(parsed).toMatchObject({ key, alias: 'photo', name: 'Photo' })
+    expect(parsed?.properties.map((p) => [p.alias, p.type])).toEqual([
       ['umbracoFile', 'upload'],
       ['caption', 'textstring'],
     ])
@@ -131,7 +145,7 @@ describe('media types', () => {
       mediaType('photo', { name: 'Photograph' }),
     )
     expect(updated.status).toBe(200)
-    expect(parseMediaType('photo', readFileSync(file, 'utf8')).value?.name).toBe('Photograph')
+    expect(fromFiles(schemaDir, 'photo')?.name).toBe('Photograph')
     expect((await h.del(`${V1}/media-type/${key}`)).status).toBe(200)
     expect(existsSync(file)).toBe(false)
     expect((await h.call(`${V1}/media-type/${key}`)).status).toBe(404)
@@ -168,9 +182,7 @@ describe('media types', () => {
     expect(imageType.compositions).toEqual([
       { mediaType: { id: seo }, compositionType: 'Composition' },
     ])
-    expect(readFileSync(join(schemaDir, 'media-types', 'media-folder.toml'), 'utf8')).toContain(
-      'allow-children = ["photo"]',
-    )
+    expect(fromFiles(schemaDir, 'mediaFolder')?.allowChildren).toEqual(['photo'])
 
     const atRoot = await h.json<{ items: Array<{ id: string }> }>(
       `${V1}/media-type/allowed-at-root?skip=0&take=10`,
@@ -215,10 +227,7 @@ describe('media types', () => {
     expect((await h.put(`${V1}/media-type/${image}/move`, { target: { id: assets } })).status).toBe(
       200,
     )
-    expect(
-      parseMediaType('x', readFileSync(join(schemaDir, 'media-types', 'photo.toml'), 'utf8')).value
-        ?.folder,
-    ).toBe('Assets')
+    expect(fromFiles(schemaDir, 'photo')?.folder).toBe('Assets')
     const inside = await h.json<{ items: Array<{ id: string }> }>(
       `${V1}/tree/media-type/children?parentId=${assets}&skip=0&take=10`,
     )
@@ -249,9 +258,20 @@ describe('media types', () => {
   })
 
   test('a media type defined in a file syncs at boot, and templates are not part of the vocabulary', async () => {
-    const { h } = await site({
-      'schema/media-types/file.toml':
-        '[media-type]\nkey = "0b1c8e3a-6666-4a5b-9c1d-000000000001"\nalias = "pdfDocument"\nname = "PDF document"\nicon = "icon-document"\nallow-at-root = true\nfolder = "System"\n\n[[property]]\nkey = "0b1c8e3a-6666-4a5b-9c1d-000000000002"\nalias = "umbracoFile"\nname = "File"\ntype = "upload"\n',
+    const { h, schemaDir } = await site({
+      'schema/media-types/pdfDocument.type.ts': `import { mediaType, upload } from '@crombolo/crombolo/schema'
+
+export const pdfDocument = mediaType({
+  key: '0b1c8e3a-6666-4a5b-9c1d-000000000001',
+  name: 'PDF document',
+  icon: 'icon-document',
+  allowAtRoot: true,
+  folder: 'System',
+  properties: {
+    umbracoFile: { key: '0b1c8e3a-6666-4a5b-9c1d-000000000002', type: upload, name: 'File' },
+  },
+})
+`,
     })
     expect(h.server.schema.report?.created.types).toBe(1)
     const read = await h.json<{ alias: string; properties: Array<{ alias: string }> }>(
@@ -264,12 +284,12 @@ describe('media types', () => {
     // Folders first, then the system types, which live at the root
     expect(root.items[0]).toMatchObject({ name: 'System', isFolder: true })
 
-    const withTemplates = parseMediaType(
-      'bad',
-      '[media-type]\nalias = "bad"\nname = "Bad"\ncomponents = ["x"]\n',
-    )
-    expect(withTemplates.problems.map((p) => p.message)).toEqual([
-      expect.stringContaining('unknown key'),
+    writeFiles(join(schemaDir, '..'), {
+      'schema/media-types/bad.type.ts':
+        "import { mediaType } from '@crombolo/crombolo/schema'\n\nexport const bad = mediaType({ name: 'Bad', components: ['x'] })\n",
+    })
+    expect(loadSchemaDirectory(schemaDir).problems.map((p) => p.message)).toEqual([
+      "a type's template is the file of its name beside it",
     ])
   })
 })

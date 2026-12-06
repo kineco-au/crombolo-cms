@@ -1,14 +1,15 @@
 /**
  * Models Builder over `crombolo generate`: the dashboard reports whether
- * `schema/content-types.d.ts` still matches the TOML, and its Generate button
+ * `schema/content-types.d.ts` still matches the schema, and its Generate button
  * writes the file. Umbraco flags staleness from a marker file; here the schema
  * is compared with what it would generate, so the answer cannot go stale.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { compareModels, createModelsBuilderPort, intendedTypes } from '@crombolo/server'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -21,74 +22,40 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const ARTICLE = `[content-type]
-key = "0b1c8e3a-1111-4a5b-9c1d-000000000001"
-alias = "article"
-name = "Article"
-allow-at-root = true
+const ARTICLE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-key = "0b1c8e3a-2222-4a5b-9c1d-000000000002"
-alias = "title"
-name = "Title"
-type = "textstring"
+export const article = pageType({
+  name: 'Article',
+  allowAtRoot: true,
+  properties: { title: { type: textstring, name: 'Title' } },
+})
+`
+
+const BROKEN = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const article = pageType({
 `
 
 function schemaDir(article = ARTICLE): string {
   const root = mkdtempSync(join(process.cwd(), 'output', 'models-'))
   dirs.push(root)
-  const dir = join(root, 'schema')
-  mkdirSync(join(dir, 'content-types'), { recursive: true })
-  writeFileSync(join(dir, 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(dir, 'content-types', 'article.toml'), article)
-  return dir
+  writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, 'components/pages/article.type.ts': article })
+  return join(root, 'schema')
 }
 
 describe('the generated models', () => {
-  test('are out of date until they are written, then current', async () => {
+  test('a type in TypeScript is its own model: nothing to generate, and a file left from before is out of date', async () => {
     const dir = schemaDir()
     const port = createModelsBuilderPort({ schemaDir: dir })
+    expect(await port.status()).toBe('Current')
+    expect((await port.info()).outOfDateModels).toBe(false)
 
+    writeFiles(dir, { 'content-types.d.ts': 'export interface Article {}\n' })
     expect(await port.status()).toBe('OutOfDate')
-    expect((await port.info()).outOfDateModels).toBe(true)
-
-    expect(await port.build()).toEqual({ ok: true })
-    const written = readFileSync(join(dir, 'content-types.d.ts'), 'utf8')
-    expect(written).toContain('interface Article')
-    expect(written).toContain('title')
-
-    expect(await port.status()).toBe('Current')
-    const info = await port.info()
-    expect(info.outOfDateModels).toBe(false)
-    expect(info.lastError).toBeNull()
-  })
-
-  test('go stale when the schema changes underneath them', async () => {
-    const dir = schemaDir()
-    const port = createModelsBuilderPort({ schemaDir: dir })
-    await port.build()
-    expect(await port.status()).toBe('Current')
-
-    writeFileSync(
-      join(dir, 'content-types', 'article.toml'),
-      `${ARTICLE}
-[[property]]
-key = "0b1c8e3a-3333-4a5b-9c1d-000000000003"
-alias = "summary"
-name = "Summary"
-type = "textarea"
-`,
-    )
-    expect(await port.status()).toBe('OutOfDate')
-    expect(readFileSync(join(dir, 'content-types.d.ts'), 'utf8')).not.toContain('summary')
-
-    await port.build()
-    expect(readFileSync(join(dir, 'content-types.d.ts'), 'utf8')).toContain('summary')
-    expect(await port.status()).toBe('Current')
   })
 
   test('report Unknown, not a guess, when the schema will not generate', async () => {
-    const dir = schemaDir('[content-type]\nalias = "broken"\n')
+    const dir = schemaDir(BROKEN)
     const port = createModelsBuilderPort({ schemaDir: dir })
 
     expect(await compareModels(dir)).toBeUndefined()
@@ -103,12 +70,12 @@ type = "textarea"
   })
 
   test('a build that succeeds clears the error a previous one recorded', async () => {
-    const dir = schemaDir('[content-type]\nalias = "broken"\n')
+    const dir = schemaDir(BROKEN)
     const port = createModelsBuilderPort({ schemaDir: dir })
     await port.build()
     expect((await port.info()).lastError).toBeTruthy()
 
-    writeFileSync(join(dir, 'content-types', 'article.toml'), ARTICLE)
+    writeFiles(join(dir, '..'), { 'components/pages/article.type.ts': ARTICLE })
     expect(await port.build()).toEqual({ ok: true })
     expect((await port.info()).lastError).toBeNull()
   })

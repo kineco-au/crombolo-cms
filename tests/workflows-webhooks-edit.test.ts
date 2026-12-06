@@ -4,7 +4,7 @@
  * on a SQLite site with an approval request waiting.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SchemaWorkflow } from '@crombolo/core'
 import { ApprovalRepository, connect } from '@crombolo/data'
@@ -12,6 +12,7 @@ import { addStage, removeStage, updateStage, updateWorkflow } from '@crombolo/sc
 import { updateWebhook, type WebhookDefinition, webhookKeyFor } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 // Each test runs the CLI a dozen times, which the default 5s leaves no room for under load.
 setDefaultTimeout(30_000)
@@ -176,25 +177,36 @@ describe('the commands, on a site with a request waiting', () => {
 
   beforeAll(() => {
     site = mkdtempSync(join(process.cwd(), 'output', 'workflows-webhooks-edit-'))
-    const files: Record<string, string> = {
-      'schema/schema.toml': '[schema]\nversion = "1.0.0"\n',
-      'schema/content-types/page.toml':
-        '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\n\n[[property]]\nalias = "title"\nname = "Title"\ntype = "textstring"\n',
-      'schema/content-types/news.toml':
-        '[content-type]\nalias = "news"\nname = "News"\nallow-at-root = true\n',
-      'schema/content-types/article.toml':
-        '[content-type]\nalias = "article"\nname = "Article"\nallow-at-root = true\n',
-      'schema/webhooks/searchIndex.toml':
-        '[webhook]\nalias = "searchIndex"\nurl = "https://search.example/hook"\nevents = ["Crombolo.ContentPublish"]\n',
-      'components/page.tsx': 'export default () => <main />\n',
-    }
-    for (const [path, body] of Object.entries(files)) {
-      mkdirSync(join(site, path, '..'), { recursive: true })
-      writeFileSync(join(site, path), body)
-    }
+    writeFiles(site, {
+      'schema/schema.ts': SCHEMA_TS,
+      'components/pages/contentPage.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: { title: { type: textstring, name: 'Title' } },
+})
+`,
+      'components/pages/contentPage.tsx': 'export default () => <main />\n',
+      'components/pages/news.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+
+export const news = pageType({ name: 'News', allowAtRoot: true })
+`,
+      'components/pages/article.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+
+export const article = pageType({ name: 'Article', allowAtRoot: true })
+`,
+      'schema/webhooks/searchIndex.ts': `import { webhook } from '@crombolo/crombolo/schema'
+
+export const searchIndex = webhook({
+  url: 'https://search.example/hook',
+  events: ['Crombolo.ContentPublish'],
+})
+`,
+    })
     expect(cli('types', 'sync').code).toBe(0)
     for (const [alias, type] of [
-      ['signOff', 'page'],
+      ['signOff', 'contentPage'],
       ['legalReview', 'news'],
     ] as const) {
       const made = cli('workflows', 'new', alias, '--content-type', type)
@@ -214,7 +226,7 @@ describe('the commands, on a site with a request waiting', () => {
   })
 
   test('rules changed, idempotently, and a dry run changes nothing', () => {
-    const file = schema('workflows/sign-off.toml')
+    const file = schema('workflows/signOff.ts')
     const before = existsSync(file) ? readFileSync(file, 'utf8') : ''
     const dry = run('workflows', 'update', 'signOff', '--content-type', 'article', '--dry-run')
     expect(dry.code, dry.out).toBe(0)
@@ -233,7 +245,7 @@ describe('the commands, on a site with a request waiting', () => {
     const shown = JSON.parse(
       run('workflows', 'show', 'signOff', '-o', 'json').stdout,
     ) as SchemaWorkflow
-    expect(shown.appliesTo.contentTypes).toEqual(['page', 'article'])
+    expect(shown.appliesTo.contentTypes).toEqual(['contentPage', 'article'])
     expect(shown.scheduling).toBe(true)
     const again = run('workflows', 'update', 'signOff', '--content-type', 'article', '--scheduling')
     expect(again.code).toBe(0)
@@ -298,7 +310,7 @@ describe('the commands, on a site with a request waiting', () => {
   })
 
   test('a webhook changed; a secret as a value refused; idempotent; removed', () => {
-    const file = schema('webhooks/searchIndex.toml')
+    const file = schema('webhooks/searchIndex.ts')
     const changed = run(
       'webhooks',
       'update',
@@ -306,7 +318,7 @@ describe('the commands, on a site with a request waiting', () => {
       '--event',
       'Crombolo.ContentUnpublish',
       '--content-type',
-      'page',
+      'contentPage',
       '--header',
       'Authorization=env:SEARCH_TOKEN',
       '--no-enabled',
@@ -314,15 +326,16 @@ describe('the commands, on a site with a request waiting', () => {
     expect(changed.code, changed.out).toBe(0)
     expect(readFileSync(file, 'utf8')).toBe(
       [
-        '[webhook]',
-        'alias = "searchIndex"',
-        'url = "https://search.example/hook"',
-        'enabled = false',
-        'events = ["Crombolo.ContentPublish", "Crombolo.ContentUnpublish"]',
-        'content-types = ["page"]',
+        "import { webhook } from '@crombolo/crombolo/schema'",
+        "import { contentPage } from '../../components/pages/contentPage.type.ts'",
         '',
-        '[webhook.headers]',
-        'Authorization = "env:SEARCH_TOKEN"',
+        'export const searchIndex = webhook({',
+        "  url: 'https://search.example/hook',",
+        '  enabled: false,',
+        "  events: ['Crombolo.ContentPublish', 'Crombolo.ContentUnpublish'],",
+        '  contentTypes: [contentPage],',
+        "  headers: { Authorization: 'env:SEARCH_TOKEN' },",
+        '})',
         '',
       ].join('\n'),
     )
@@ -372,6 +385,6 @@ describe('the commands, on a site with a request waiting', () => {
     expect(runs.length).toBeGreaterThan(10)
     // The last line for scripts carries each problem's file, for tools (story 252)
     for (const { out } of runs)
-      expect(out.replace(/^\{"error".*$/m, '')).not.toMatch(/\.toml|schema\//i)
+      expect(out.replace(/^\{"error".*$/m, '')).not.toMatch(/\.ts\b|schema\//i)
   })
 })

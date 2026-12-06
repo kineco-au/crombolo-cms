@@ -5,21 +5,59 @@
  * accepts — parsed back to the same type, and valid — because a scaffold that writes something subtly
  * wrong is worse than no scaffold at all.
  */
-import { describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { join, relative } from 'node:path'
 import {
   addProperty,
   allProperties,
+  builtInDefinitions,
+  type DefinedKind,
+  definitionPath,
+  loadSchemaDirectory,
   nameFor,
   newType,
-  parseContentType,
-  parseDataType,
-  parseMediaType,
   presetDataType,
+  printDefinition,
+  type SchemaContentType,
+  type SchemaDataType,
   validateSchemaSet,
   viewScaffold,
-  writeContentType,
-  writeDataType,
 } from '@crombolo/schema'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+
+const dirs: string[] = []
+afterAll(() => {
+  for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
+})
+
+/** The definitions written as a site's TypeScript files, and the site read back. */
+function writtenAndRead(...entries: Array<[DefinedKind, SchemaContentType | SchemaDataType]>) {
+  const root = mkdtempSync(join(process.cwd(), 'output', 'schema-scaffold-'))
+  dirs.push(root)
+  const at = { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') }
+  const fileOf = new Map(
+    entries.map(([kind, model]) => [model.alias, definitionPath(at, kind, model.alias)]),
+  )
+  const places = {
+    ...at,
+    builtIns: builtInDefinitions(),
+    fileOf: (_: DefinedKind, alias: string) => fileOf.get(alias),
+  }
+  const files: Record<string, string> = { 'schema/schema.ts': SCHEMA_TS }
+  for (const [kind, model] of entries) {
+    const file = fileOf.get(model.alias) as string
+    files[relative(root, file).split('\\').join('/')] = printDefinition(kind, model, file, places)
+  }
+  writeFiles(root, files)
+  const loaded = loadSchemaDirectory(at.schemaDir)
+  return {
+    problems: loaded.problems,
+    type: (alias: string) => loaded.set.contentTypes.find((t) => t.alias === alias),
+    mediaType: (alias: string) => loaded.set.mediaTypes?.find((t) => t.alias === alias),
+    dataType: (alias: string) => loaded.set.dataTypes.find((t) => t.alias === alias),
+  }
+}
 
 /** Deterministic keys, so a test reads as what it is about. */
 const keys = () => {
@@ -66,9 +104,10 @@ describe('scaffolding a type', () => {
 
   test('the file it writes parses back to the same type, and validates', () => {
     const type = newType({ alias: 'article', allowAtRoot: true, tab: 'Content' }, keys())
-    const parsed = parseContentType('schema/content-types/article.toml', writeContentType(type))
-    expect(parsed.problems).toEqual([])
-    // The parser fills every optional key in, so the shapes differ where the
+    const read = writtenAndRead(['page', type])
+    expect(read.problems).toEqual([])
+    const parsed = { value: read.type('article') }
+    // The reader fills every optional key in, so the shapes differ where the
     // values do not; what matters is that nothing was lost or invented.
     expect(parsed.value).toMatchObject({
       key: type.key,
@@ -93,12 +132,9 @@ describe('scaffolding a type', () => {
 
   test('a media type file round-trips under its own header', () => {
     const type = newType({ alias: 'brochure', kind: 'media' }, keys())
-    const parsed = parseMediaType(
-      'schema/media-types/brochure.toml',
-      writeContentType(type, 'media'),
-    )
-    expect(parsed.problems).toEqual([])
-    expect(parsed.value?.alias).toBe('brochure')
+    const read = writtenAndRead(['media', type])
+    expect(read.problems).toEqual([])
+    expect(read.mediaType('brochure')?.alias).toBe('brochure')
   })
 
   test('every key production asks for is already in the file', () => {
@@ -161,9 +197,9 @@ describe('adding a property', () => {
     )
     expect(result.ok).toBe(true)
     if (!result.ok) return
-    const parsed = parseContentType('article.toml', writeContentType(result.type))
-    expect(parsed.problems).toEqual([])
-    const summary = allProperties(parsed.value as never).find((p) => p.alias === 'summary')
+    const read = writtenAndRead(['page', result.type])
+    expect(read.problems).toEqual([])
+    const summary = allProperties(read.type('article') as never).find((p) => p.alias === 'summary')
     expect(summary).toMatchObject({
       name: 'Summary',
       type: 'textarea',
@@ -174,7 +210,7 @@ describe('adding a property', () => {
 })
 
 describe('the options a new type takes (story 161)', () => {
-  test('compositions, children, variation, the Library and a list view reach the file', () => {
+  test('compositions, children, variation and a list view reach the file', () => {
     const type = newType({
       alias: 'blog',
       allowAtRoot: true,
@@ -182,16 +218,20 @@ describe('the options a new type takes (story 161)', () => {
       compose: ['seo'],
       allowChildren: ['article'],
       variesByCulture: true,
-      library: true,
       listView: 'listViewContent',
     })
-    const parsed = parseContentType('blog.toml', writeContentType(type)).value
+    const read = writtenAndRead(
+      ['page', type],
+      ['composition', newType({ alias: 'seo' })],
+      ['page', newType({ alias: 'article' })],
+    )
+    expect(read.problems).toEqual([])
+    const parsed = read.type('blog')
     expect(parsed).toMatchObject({
       compositions: ['seo'],
       allowChildren: ['article'],
       variesByCulture: true,
       variesBySegment: false,
-      allowInLibrary: true,
       collection: 'listViewContent',
     })
     // A page that varies by language has a title that does too.
@@ -227,8 +267,8 @@ describe('data types by preset (story 161)', () => {
       ['dropdown', { option: ['a', 'b'], multiple: true }, { multiple: true, items: ['a', 'b'] }],
       [
         'content-picker',
-        { allow: ['page'] },
-        { startNode: { type: 'content' }, filter: ['page'], minNumber: 0, maxNumber: 0 },
+        { allow: ['contentPage'] },
+        { startNode: { type: 'content' }, filter: ['contentPage'], minNumber: 0, maxNumber: 0 },
       ],
       [
         'content-picker',
@@ -397,9 +437,13 @@ describe('data types by preset (story 161)', () => {
       config: { validationLimit: { min: 1 } },
       blocks: [{ element: 'feature' }, { element: 'quote' }],
     })
-    expect(parseDataType('page-blocks', writeDataType(built.dataType)).value).toEqual(
-      built.dataType,
+    const read = writtenAndRead(
+      ['data', built.dataType],
+      ['block', newType({ alias: 'feature', element: true })],
+      ['block', newType({ alias: 'quote', element: true })],
     )
+    expect(read.problems).toEqual([])
+    expect(read.dataType('pageBlocks')).toEqual(built.dataType)
   })
 
   test('an unknown preset, or a flag it does not take, is refused', () => {

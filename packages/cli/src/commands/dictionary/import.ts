@@ -12,15 +12,15 @@ import { dryRun } from '../../support/flags.ts'
 import { siteConfig } from '../../support/site.ts'
 
 export default class DictionaryImport extends BaseCommand {
-  static override summary = 'apply a .udt, .ts or .toml file: items upsert, and none is deleted'
+  static override summary = 'apply a .udt or .ts file: items upsert, and none is deleted'
   static override description = [
-    'A .ts or .toml file is written by hand: an object or table for each item, a string for each translation, an object or table inside it for each child. Its items are matched by name, and one the file places under another parent moves. A .ts file is read, never run.',
+    'A .ts file is written by hand, as `content/dictionary.ts` is: an object for each item, a string for each translation, an object inside it for each child. Its items are matched by name, and one the file places under another parent moves. It is read, never run.',
     "A .udt file is Umbraco's, and its items are matched by key.",
     'A translation for a language this site has not got is skipped, and said so. A language the file does not name is kept.',
   ].join('\n\n')
-  static override examples = ['<%= config.bin %> dictionary import dictionary.toml --dry-run']
+  static override examples = ['<%= config.bin %> dictionary import dictionary.ts --dry-run']
   static override args = {
-    file: Args.string({ required: true, description: 'the .udt, .ts or .toml file' }),
+    file: Args.string({ required: true, description: 'the .udt or .ts file' }),
   }
   static override flags = { 'dry-run': dryRun }
   static override audit = {
@@ -40,19 +40,19 @@ export default class DictionaryImport extends BaseCommand {
         name: 'created',
         type: 'array',
         items: { type: 'string' },
-        description: 'from a .toml file: the items made',
+        description: 'from a .ts file: the items made',
       },
       {
         name: 'updated',
         type: 'array',
         items: { type: 'string' },
-        description: 'from a .toml file: the items changed',
+        description: 'from a .ts file: the items changed',
       },
       {
         name: 'moved',
         type: 'array',
         items: { type: 'string' },
-        description: 'from a .ts or .toml file: the items placed under another parent',
+        description: 'from a .ts file: the items placed under another parent',
       },
       { name: 'changed', type: 'boolean' },
     ],
@@ -62,6 +62,9 @@ export default class DictionaryImport extends BaseCommand {
   async run() {
     const { args, flags } = await this.parse(DictionaryImport)
     if (!existsSync(args.file)) this.fail('not_found', `No file at ${args.file}.`)
+    const readable = args.file.toLowerCase().endsWith('.ts')
+    if (!readable && !args.file.toLowerCase().endsWith('.udt'))
+      this.fail('refused', `${args.file} is neither a .udt nor a .ts file.`)
     const config = await siteConfig()
     const dry = flags['dry-run']
     if (dry) this.changedNothing = true
@@ -69,8 +72,7 @@ export default class DictionaryImport extends BaseCommand {
     const text = await Bun.file(args.file).text()
     const { db } = await bootstrapDatabase(config)
     try {
-      const lower = args.file.toLowerCase()
-      if (!lower.endsWith('.toml') && !lower.endsWith('.ts')) {
+      if (!readable) {
         const outcome = await writingDictionary(
           db,
           { dryRun: dry, by },

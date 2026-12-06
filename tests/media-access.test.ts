@@ -3,6 +3,7 @@
  * items, the defaults new files get, their creator, serving `/media/…`, the
  * Delivery API, the back office's endpoints, transfer and the migration.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -43,6 +44,7 @@ import {
 } from '../packages/backoffice-host/plugin/media-access-rules.js'
 import { dialectUnderTest, undoMediaAccess } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const FOLDER = SYSTEM_MEDIA_TYPE_KEYS.Folder
 const IMAGE = SYSTEM_MEDIA_TYPE_KEYS.Image
@@ -310,20 +312,16 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const PAGE = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const PAGE = `import { imageMediaPicker, pageType, upload } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "photo"
-name = "Photo"
-type = "imageMediaPicker"
-
-[[property]]
-alias = "attachment"
-name = "Attachment"
-type = "upload"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: {
+    photo: { type: imageMediaPicker, name: 'Photo' },
+    attachment: { type: upload, name: 'Attachment' },
+  },
+})
 `
 
 async function png(): Promise<Uint8Array<ArrayBuffer>> {
@@ -334,11 +332,14 @@ async function png(): Promise<Uint8Array<ArrayBuffer>> {
 async function site(config: Partial<CromboloConfig> = {}) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'media-access-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE)
-  writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
+  mkdirSync(join(root, 'schema'), { recursive: true })
+  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
+  writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
+  writeFileSync(join(root, 'components', 'pages', 'contentPage.type.ts'), PAGE)
+  writeFileSync(
+    join(root, 'components', 'pages', 'contentPage.tsx'),
+    'export default () => <main />\n',
+  )
   const mediaDir = join(root, 'media')
   const h = await signedInServer({
     config: {
@@ -438,7 +439,8 @@ async function site(config: Partial<CromboloConfig> = {}) {
     form.set('Id', id)
     form.set('File', new File(['%PDF-1.7'], `${name}.pdf`))
     expect((await h.call(`${V1}/temporary-file`, { method: 'POST', body: form })).status).toBe(201)
-    const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+    const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+      ?.key as string
     const created = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },
       template: null,
@@ -962,7 +964,8 @@ describe(`protected media in the Delivery API (${dialectUnderTest})`, () => {
     expect((await s.visit(photo.src, outsider)).status).toBe(404)
 
     // A page picking it: only its key and name for someone who cannot read it.
-    const typeKey = (await new ContentTypeRepository(s.h.server.db).byAlias('page'))?.key as string
+    const typeKey = (await new ContentTypeRepository(s.h.server.db).byAlias('contentPage'))
+      ?.key as string
     const page = await s.h.post(`${V1}/document`, {
       documentType: { id: typeKey },
       template: null,
@@ -1151,6 +1154,7 @@ describe(`the migration (${dialectUnderTest})`, () => {
       'AddPublishVersionNames',
       'AddSiteFiles',
       'RenameFormWorkflowsToHandlers',
+      'DropPageTemplates',
     ])
     const found = await new MediaAccessRepository(db).byUrl(photo.src)
     expect(found?.key).toBe(photo.key)

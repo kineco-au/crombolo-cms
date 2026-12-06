@@ -39,6 +39,7 @@ import {
 import { runLine } from '../packages/cli/src/commands/site/runs.ts'
 import { dialectUnderTest, freshDb } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -277,7 +278,7 @@ describe('applying a site package in production', () => {
     const root = outputDir('site-trust-site-')
     for (const dir of ['schema', 'components', 'css', 'scripts'])
       mkdirSync(join(root, dir), { recursive: true })
-    writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+    writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
     const h = await signedInServer({
       config: {
         secretKey: KEY,
@@ -326,7 +327,7 @@ describe('a site package the host vouches for (story 319)', () => {
     const root = outputDir('site-trust-host-')
     for (const dir of ['schema', 'components', 'css', 'scripts'])
       mkdirSync(join(root, dir), { recursive: true })
-    writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+    writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
     const h = await signedInServer({
       config: {
         secretKey: KEY,

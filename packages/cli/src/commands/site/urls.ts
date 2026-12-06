@@ -1,4 +1,4 @@
-import { updateUrls, writeSchemaVersion } from '@crombolo/schema'
+import { updateUrls } from '@crombolo/schema'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
@@ -35,36 +35,20 @@ export default class SiteUrls extends BaseCommand {
     if (!flags['hide-top-level'] && !flags['show-top-level'])
       throw new CliError('usage', 'Say which: --hide-top-level or --show-top-level.')
     const { config, loaded } = await siteDefinitions()
-    const hide = flags['hide-top-level']
+    const hide = flags['hide-top-level'] === true
     return commitDefinitionEdit(
       this,
       {
         config,
         alias: 'URLs',
-        ...setupFileEdit(
-          config,
-          loaded,
-          {
-            kind: 'site',
-            settings: {
-              version: loaded.set.version,
-              urls: updateUrls(loaded.set.urls, hide),
-              ...(loaded.set.environments ? { environments: loaded.set.environments } : {}),
-            },
+        ...setupFileEdit(config, loaded, {
+          kind: 'site',
+          settings: {
+            version: loaded.set.version,
+            urls: updateUrls(loaded.set.urls, hide),
+            ...(loaded.set.environments ? { environments: loaded.set.environments } : {}),
           },
-          {
-            current: writeSchemaVersion(
-              loaded.set.version,
-              loaded.set.urls,
-              loaded.set.environments,
-            ),
-            next: writeSchemaVersion(
-              loaded.set.version,
-              updateUrls(loaded.set.urls, hide),
-              loaded.set.environments,
-            ),
-          },
-        ),
+        }),
       },
       [
         hide

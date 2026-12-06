@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { ContentTypeRepository } from '@crombolo/data'
 import { loadConfig } from '@crombolo/server'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -21,19 +22,19 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const PAGE = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const PAGE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({ name: 'Page', allowAtRoot: true })
 `
 
 async function site(locked: boolean) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'content-files-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components', 'css', 'scripts'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE)
+  for (const dir of ['css', 'scripts']) mkdirSync(join(root, dir), { recursive: true })
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE,
+  })
   writeFileSync(join(root, 'components', 'nav.tsx'), 'export default () => <nav />\n')
   writeFileSync(join(root, 'css', 'site.css'), 'body { margin: 0 }\n')
   writeFileSync(join(root, 'scripts', 'site.js'), 'console.log(1)\n')
@@ -86,17 +87,18 @@ describe('read-only content files (story 337)', () => {
     expect(created.status).toBe(403)
     expect(((await created.json()) as { operationStatus: string }).operationStatus).toBe('ReadOnly')
     expect(existsSync(join(root, 'components', 'home.tsx'))).toBe(false)
-    const type = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+    const type = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+      ?.key as string
     const withTemplate = await h.post(`${V1}/document-type/${type}/template`, {
-      alias: 'page',
+      alias: 'contentPage',
       name: 'Page',
       isDefault: true,
     })
-    expect(withTemplate.status).toBe(403)
+    expect(withTemplate.status).toBe(409)
     expect(((await withTemplate.json()) as { detail: string }).detail).toContain(
-      "Add the template to the site's code",
+      "kept with the site's code",
     )
-    expect(existsSync(join(root, 'components', 'page.tsx'))).toBe(false)
+    expect(existsSync(join(root, 'components', 'pages', 'contentPage.tsx'))).toBe(false)
   })
 
   test('the back office is told production mode exactly when the files are read-only', async () => {

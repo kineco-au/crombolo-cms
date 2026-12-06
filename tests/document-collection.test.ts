@@ -3,11 +3,13 @@
  * name, sorted by a column in the culture shown, paged, and naming who created
  * and last edited each child.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository } from '@crombolo/data'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -20,28 +22,21 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const PAGE = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
-varies-by-culture = true
+const PAGE = `import { datePicker, numeric, pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "price"
-name = "Price"
-type = "numeric"
-
-[[property]]
-alias = "opens"
-name = "Opens"
-type = "datePicker"
-
-[[property]]
-alias = "tagline"
-name = "Tagline"
-type = "textstring"
-varies-by-culture = true
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  variesByCulture: true,
+  properties: {
+    price: { type: numeric, name: 'Price' },
+    opens: { type: datePicker, name: 'Opens' },
+    tagline: { type: textstring, name: 'Tagline', variesByCulture: true },
+  },
+})
 `
 
 type Row = {
@@ -55,10 +50,13 @@ type Row = {
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'document-collection-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE)
-  const h = await signedInServer({ config: { schemaDir: join(root, 'schema') } })
+  mkdirSync(join(root, 'schema'), { recursive: true })
+  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
+  writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
+  writeFileSync(join(root, 'components', 'pages', 'contentPage.type.ts'), PAGE)
+  const h = await signedInServer({
+    config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
+  })
   open.push(h)
   expect(
     (
@@ -71,7 +69,8 @@ async function site() {
       })
     ).status,
   ).toBe(201)
-  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+    ?.key as string
   const page = async (
     en: string,
     da: string,

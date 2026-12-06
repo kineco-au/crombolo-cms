@@ -14,6 +14,7 @@ import type { CromboloConfig, ServerHandle } from '@crombolo/server'
 import { isReservedPublicPath, PublicFiles, publicClashes } from '@crombolo/server'
 import { scaffoldFiles } from '../packages/cli/src/templates.ts'
 import { bootServer, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const open: ServerHandle[] = []
 const harnesses: Harness[] = []
@@ -35,10 +36,9 @@ const write = (root: string, path: string, body: string | Uint8Array) => {
   writeFileSync(join(root, path), body)
 }
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const PAGE_TYPE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({ name: 'Page', allowAtRoot: true })
 `
 
 const LOGO = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0xff, 0xfe, 0x00, 0x80])
@@ -48,7 +48,7 @@ function folder() {
   dirs.push(root)
   mkdirSync(join(root, 'schema'), { recursive: true })
   mkdirSync(join(root, 'components', 'pages'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+  writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
   return root
 }
 
@@ -222,9 +222,8 @@ describe.each(['all', 'web'] as const)('a public file on an `%s` node', (role) =
 describe('a page at the same address', () => {
   test('loses to the file', async () => {
     const root = folder()
-    mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-    write(root, 'schema/content-types/page.toml', PAGE_TOML)
-    write(root, 'components/pages/page.tsx', 'export default () => <h1>The page</h1>\n')
+    write(root, 'components/pages/contentPage.type.ts', PAGE_TYPE)
+    write(root, 'components/pages/contentPage.tsx', 'export default () => <h1>The page</h1>\n')
     const h = await signedInServer({
       config: {
         siteDir: root,
@@ -237,7 +236,9 @@ describe('a page at the same address', () => {
     harnesses.push(h)
     const page = async (name: string) => {
       const created = await h.post(`${V1}/document`, {
-        documentType: { id: (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key },
+        documentType: {
+          id: (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))?.key,
+        },
         parent: null,
         values: [],
         variants: [{ culture: null, segment: null, name }],

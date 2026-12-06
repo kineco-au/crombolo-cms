@@ -22,7 +22,12 @@ import {
   restoreSectionFiles,
   stageBackups,
 } from '@crombolo/cli'
-import { ContentTypeRepository, DictionaryRepository, TransferRunRepository } from '@crombolo/data'
+import {
+  ContentTypeRepository,
+  type Db,
+  DictionaryRepository,
+  TransferRunRepository,
+} from '@crombolo/data'
 import {
   CommandError,
   checkBundleContent,
@@ -43,16 +48,27 @@ import {
 } from '@crombolo/transfer'
 import { stylesheetCodeChanges } from '../packages/server/src/bundle-sections.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
-const PAGE_TOML = `[content-type]
-alias = "brochure"
-name = "Brochure"
-allow-at-root = true
+const media = (db: Db) => new ContentTypeRepository(db, { kind: 'media' })
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
+// A media type: it lives in schema/, so a bundle carries it in the schema section.
+const BROCHURE_TYPE = `import { mediaType, textstring } from '@crombolo/crombolo/schema'
+
+export const brochure = mediaType({
+  name: 'Brochure',
+  allowAtRoot: true,
+  properties: { title: { type: textstring, name: 'Title' } },
+})
+`
+
+const PAGE_TYPE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const brochure = pageType({
+  name: 'Brochure',
+  allowAtRoot: true,
+  properties: { title: { type: textstring, name: 'Title' } },
+})
 `
 
 const VIEW = `export default function Brochure({ model }) {
@@ -80,7 +96,7 @@ async function site(dependencies: Record<string, string> = {}) {
   mkdirSync(join(root, 'components'), { recursive: true })
   mkdirSync(join(root, 'css'), { recursive: true })
   mkdirSync(join(root, 'scripts'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+  writeFiles(root, { 'schema/schema.ts': SCHEMA_TS })
   const h = await signedInServer({
     config: {
       siteDir: root,
@@ -119,7 +135,7 @@ async function bundleWith(h: Harness, sections: BundleFile[]): Promise<CarriedSe
 }
 
 const SECTIONS = (): BundleFile[] => [
-  { path: 'schema/content-types/brochure.toml', text: PAGE_TOML },
+  { path: 'schema/media-types/brochure.type.ts', text: BROCHURE_TYPE },
   { path: 'components/brochure.tsx', text: VIEW },
   // A nested one: there is one section and one root, so a bundle can carry a
   // component in the folder its author put it in.
@@ -164,8 +180,8 @@ describe('planning, before anything is written', () => {
     )
     expect(target('styles/brochure.css')).toBe(join(root, 'css', 'brochure.css'))
     expect(target('scripts/brochure.js')).toBe(join(root, 'scripts', 'brochure.js'))
-    expect(target('schema/content-types/brochure.toml')).toBe(
-      join(root, 'schema', 'content-types', 'brochure.toml'),
+    expect(target('schema/media-types/brochure.type.ts')).toBe(
+      join(root, 'schema', 'media-types', 'brochure.type.ts'),
     )
   })
 
@@ -173,9 +189,9 @@ describe('planning, before anything is written', () => {
     const { h, config, db, root } = await site()
     await planSections(db, config, await bundleWith(h, SECTIONS()))
     expect(existsSync(join(root, 'components', 'brochure.tsx'))).toBe(false)
-    expect(existsSync(join(root, 'schema', 'content-types', 'brochure.toml'))).toBe(false)
+    expect(existsSync(join(root, 'schema', 'media-types', 'brochure.type.ts'))).toBe(false)
     // And the type it describes has not been created either.
-    expect(await new ContentTypeRepository(db).byAlias('brochure')).toBeUndefined()
+    expect(await media(db).byAlias('brochure')).toBeUndefined()
   })
 
   test('says what the schema would do, from an overlay rather than the site', async () => {
@@ -223,15 +239,14 @@ describe('applying', () => {
     expect(readFileSync(join(root, 'scripts', 'brochure.js'), 'utf8')).toContain('brochure')
     // Exactly as the bundle carried it: the sync derives the type's key from its
     // alias, the same on every environment, so nothing is written back (story 161).
-    const written = readFileSync(join(root, 'schema', 'content-types', 'brochure.toml'), 'utf8')
-    expect(written).toContain('alias = "brochure"')
-    expect(written).not.toContain('key = ')
+    const written = readFileSync(join(root, 'schema', 'media-types', 'brochure.type.ts'), 'utf8')
+    expect(written).toBe(BROCHURE_TYPE)
     expect(result.written).toHaveLength(5)
 
     // The file is the truth and the database follows it: the sync is what makes
     // the type exist, so an install cannot leave a database the files do not describe.
     expect(result.schema?.action).toBe('applied')
-    const type = await new ContentTypeRepository(db).byAlias('brochure')
+    const type = await media(db).byAlias('brochure')
     expect(type?.name).toBe('Brochure')
   })
 
@@ -246,10 +261,10 @@ describe('applying', () => {
     const { h, config, db } = await site()
     const carried = await bundleWith(h, SECTIONS())
     await applySections(db, config, carried)
-    const first = await new ContentTypeRepository(db).byAlias('brochure')
+    const first = await media(db).byAlias('brochure')
 
     await applySections(db, config, carried)
-    const second = await new ContentTypeRepository(db).byAlias('brochure')
+    const second = await media(db).byAlias('brochure')
     expect(second?.key).toBe(first?.key as string)
 
     const all = await db.query<{ n: number }>(
@@ -268,8 +283,8 @@ describe('applying', () => {
   test('declining the schema leaves the site’s structure alone', async () => {
     const { h, config, db, root } = await site()
     await applySections(db, config, await bundleWith(h, SECTIONS()), { withoutSchema: true })
-    expect(existsSync(join(root, 'schema', 'content-types', 'brochure.toml'))).toBe(false)
-    expect(await new ContentTypeRepository(db).byAlias('brochure')).toBeUndefined()
+    expect(existsSync(join(root, 'schema', 'media-types', 'brochure.type.ts'))).toBe(false)
+    expect(await media(db).byAlias('brochure')).toBeUndefined()
     // The views still arrived.
     expect(existsSync(join(root, 'components', 'brochure.tsx'))).toBe(true)
   })
@@ -278,7 +293,7 @@ describe('applying', () => {
     const { h, config, db, root } = await site()
     await applySections(db, config, await bundleWith(h, SECTIONS()), { withoutFiles: true })
     expect(existsSync(join(root, 'components', 'brochure.tsx'))).toBe(false)
-    expect(await new ContentTypeRepository(db).byAlias('brochure')).toBeDefined()
+    expect(await media(db).byAlias('brochure')).toBeDefined()
   })
 
   test('imports the dictionary items it carries', async () => {
@@ -387,14 +402,12 @@ describe('permission to replace a file', () => {
   /** Schema is as editable from the backoffice as a stylesheet is. */
   test('a schema file the backoffice changed is protected too', async () => {
     const { h, config, db, root } = await site()
-    mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-    writeFileSync(
-      join(root, 'schema', 'content-types', 'brochure.toml'),
-      '[content-type]\nalias = "brochure"\nname = "Edited here"\n',
-    )
+    writeFiles(root, {
+      'schema/media-types/brochure.type.ts': BROCHURE_TYPE.replace("'Brochure'", "'Edited here'"),
+    })
     const plan = await planSections(db, config, await bundleWith(h, SECTIONS()))
     expect(replacementsNeedingPermission(plan).map((f) => f.path)).toContain(
-      'schema/content-types/brochure.toml',
+      'schema/media-types/brochure.type.ts',
     )
   })
 })
@@ -600,10 +613,10 @@ describe('an environment’s export', () => {
   test('is a private package that installs on another site, and round trips', async () => {
     const root = mkdtempSync(join(process.cwd(), 'output', 'export-source-'))
     dirs.push(root)
-    mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-    mkdirSync(join(root, 'components'), { recursive: true })
-    writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-    writeFileSync(join(root, 'schema', 'content-types', 'brochure.toml'), PAGE_TOML)
+    writeFiles(root, {
+      'schema/schema.ts': SCHEMA_TS,
+      'components/pages/brochure.type.ts': PAGE_TYPE,
+    })
     const source = await signedInServer({
       config: {
         siteDir: root,
@@ -644,8 +657,7 @@ describe('an environment’s export', () => {
 
     const destination = await site()
     // The destination has the type already, as a deploy would have given it.
-    mkdirSync(join(destination.root, 'schema', 'content-types'), { recursive: true })
-    writeFileSync(join(destination.root, 'schema', 'content-types', 'brochure.toml'), PAGE_TOML)
+    writeFiles(destination.root, { 'components/pages/brochure.type.ts': PAGE_TYPE })
     await syncSchemaDirectory(destination.db, destination.config, {
       nodeId: destination.config.nodeId,
       revision: destination.config.schemaRevision,

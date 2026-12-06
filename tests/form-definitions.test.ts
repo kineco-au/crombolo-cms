@@ -1,9 +1,9 @@
 /**
- * Story 503: a form written in TypeScript, read and never run, is the form its TOML
- * gives; a save changes it where it differs.
+ * Story 503: a form written in TypeScript, read and never run; a save changes it where
+ * it differs.
  */
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { SchemaForm } from '@crombolo/core'
@@ -35,61 +35,6 @@ const said = (schemaDir: string) =>
 const ENQUIRY = `import { pageType } from '@crombolo/crombolo/schema'
 
 export const enquiry = pageType({ name: 'Enquiry' })
-`
-const FORM_TOML = `[form]
-alias = "contactUs"
-name = "Contact us"
-requires-approval = true
-submit-label = "Send"
-
-[[page]]
-caption = "About you"
-
-[[page.group]]
-caption = "Details"
-columns = 2
-
-[[page.group.field]]
-alias = "email"
-type = "email"
-caption = "Your e-mail"
-mandatory = true
-
-[[page.group.field]]
-alias = "topic"
-type = "dropdown"
-caption = "Topic"
-values = ["Sales", "Support"]
-
-[[page.group.field]]
-alias = "order"
-type = "shortAnswer"
-caption = "Order number"
-
-[page.group.field.condition]
-action = "show"
-match = "all"
-rule = [{ field = "topic", operator = "is", value = "Support" }]
-
-[[handler]]
-type = "sendEmail"
-name = "Tell the team"
-
-[handler.settings]
-to = "team@example.com"
-subject = "A new enquiry"
-reply-to = "email"
-include-sensitive = false
-
-[[handler]]
-type = "saveAsContent"
-name = "Keep it"
-on = "approve"
-
-[handler.settings]
-content-type = "enquiry"
-parent = "/enquiries"
-map = { email = "senderEmail" }
 `
 const FORM_TS = `import { form } from '@crombolo/crombolo/schema'
 import { enquiry } from '../../components/pages/enquiry.type.ts'
@@ -148,7 +93,7 @@ const formIn = (schemaDir: string): SchemaForm => {
   expect(loaded.problems).toEqual([])
   return loaded.set.forms?.[0] as SchemaForm
 }
-const fromToml = () => formIn(site({ ...BASE, 'schema/forms/contact-us.toml': FORM_TOML }))
+const fromTs = () => formIn(site({ ...BASE, 'schema/forms/contactUs.ts': FORM_TS }))
 const places = (schemaDir: string) => ({
   schemaDir,
   typeFile: (alias: string) =>
@@ -156,11 +101,6 @@ const places = (schemaDir: string) => ({
 })
 
 describe('a form written in TypeScript', () => {
-  test('is the form written in TOML: built-in settings camelCase, its type imported', () => {
-    const ts = site({ ...BASE, 'schema/forms/contactUs.ts': FORM_TS })
-    expect(formIn(ts)).toEqual(fromToml())
-  })
-
   test('refuses a setting a built-in handler has not got, and a type by its name', () => {
     const schemaDir = site({
       ...BASE,
@@ -182,7 +122,7 @@ describe('a save', () => {
   test('writes a new form as it would be written by hand', () => {
     const schemaDir = site(BASE)
     const file = join(schemaDir, 'forms', 'contactUs.ts')
-    expect(setupText(file, undefined, { kind: 'form', form: fromToml() }, places(schemaDir))).toBe(
+    expect(setupText(file, undefined, { kind: 'form', form: fromTs() }, places(schemaDir))).toBe(
       FORM_TS,
     )
   })
@@ -301,7 +241,6 @@ describe('the designer', () => {
     expect(readFileSync(join(schemaDir, 'forms', 'contactUs.ts'), 'utf8')).toBe(
       commented.replace("name: 'Contact us'", "name: 'Get in touch'"),
     )
-    expect(existsSync(join(schemaDir, 'forms', 'contact-us.toml'))).toBe(false)
   })
 
   test('refuses a source that breaks the form, putting the file back', async () => {
@@ -324,9 +263,7 @@ describe('the command line', () => {
   test('starts a form in TypeScript where the types are, and changes it in place', () => {
     const local = localSite('form-definitions')
     made.push(local.dir)
-    rmSync(join(local.dir, 'schema', 'schema.toml'), { force: true })
     for (const [path, text] of Object.entries({
-      'schema/schema.ts': `import { siteSettings } from '@crombolo/crombolo/schema'\n\nexport const settings = siteSettings({ version: '1.0.0' })\n`,
       'components/pages/enquiry.tsx':
         'export default function Enquiry({ model }) { return <main>{model.name}</main> }\n',
       ...BASE,

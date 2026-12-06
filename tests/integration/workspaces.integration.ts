@@ -248,11 +248,11 @@ beforeAll(async () => {
   database = await siteDatabase(dir, 'workspaces')
   mkdirSync(site())
   await ok('init', '--name', 'Harbour', '--empty')
-  await ok('types', 'new', 'content-type', 'page', '--name', 'Page', '--at-root')
+  await ok('types', 'new', 'content-type', 'textPage', '--name', 'Text page', '--at-root')
   mkdirSync(join(site(), 'components', 'parts'), { recursive: true })
-  writeFileSync(join(site(), 'components', 'pages', 'page.tsx'), TEMPLATE)
+  writeFileSync(join(site(), 'components', 'pages', 'textPage.tsx'), TEMPLATE)
   writeFileSync(join(site(), 'components', 'parts', 'banner.tsx'), BANNER)
-  await ok('content', 'new', '/Home', '--type', 'page', '--set', 'title=Home', '--publish')
+  await ok('content', 'new', '/Home', '--type', 'textPage', '--set', 'title=Home', '--publish')
   await start()
   await signIn()
 }, 180_000)
@@ -266,7 +266,8 @@ afterAll(async () => {
 
 describe('a workspace on a running site, end to end', () => {
   test('a type, a page and a template changed apart, then merged into the live site at once', async () => {
-    const pageFile = () => readFileSync(join(site(), 'components', 'pages', 'page.type.ts'), 'utf8')
+    const pageFile = () =>
+      readFileSync(join(site(), 'components', 'pages', 'textPage.type.ts'), 'utf8')
     const bannerFile = () => readFileSync(join(site(), 'components', 'parts', 'banner.tsx'), 'utf8')
     const sale = await open('Spring sale')
 
@@ -347,7 +348,7 @@ describe('a workspace on a running site, end to end', () => {
       await call('GET', `${WORKSPACES}/${sale.key}/merge`),
     )
     expect(preview.files.writes).toEqual(
-      expect.arrayContaining(['components/pages/page.type.ts', 'components/parts/banner.tsx']),
+      expect.arrayContaining(['components/pages/textPage.type.ts', 'components/parts/banner.tsx']),
     )
     expect(preview.pages).toHaveLength(1)
     await json(await call('POST', `${WORKSPACES}/${sale.key}/merge`, {}))
@@ -386,16 +387,16 @@ describe('a workspace on a running site, end to end', () => {
     const refused = await call('POST', `${WORKSPACES}/${rebrand.key}/merge`, {})
     expect(refused.status).toBe(409)
     expect(((await refused.json()) as { blockers: string[] }).blockers).toEqual([
-      'The definition components/pages/page.type.ts was changed in both the workspace and Shared.',
+      'The definition components/pages/textPage.type.ts was changed in both the workspace and Shared.',
     ])
     await json(
       await call('POST', `${WORKSPACES}/${rebrand.key}/files/resolve`, {
-        path: 'components/pages/page.type.ts',
+        path: 'components/pages/textPage.type.ts',
         side: 'mine',
       }),
     )
     await json(await call('POST', `${WORKSPACES}/${rebrand.key}/merge`, {}))
-    expect(readFileSync(join(site(), 'components', 'pages', 'page.type.ts'), 'utf8')).toContain(
+    expect(readFileSync(join(site(), 'components', 'pages', 'textPage.type.ts'), 'utf8')).toContain(
       "name: 'Landing page'",
     )
   }, 120_000)
@@ -435,9 +436,11 @@ describe('a workspace on a running site, end to end', () => {
     await json(await call('POST', `${WORKSPACES}/${later.key}/update`))
     expect(await aliases()).toContain('footnote')
 
-    const before = readFileSync(join(site(), 'components', 'pages', 'page.type.ts'), 'utf8')
+    const before = readFileSync(join(site(), 'components', 'pages', 'textPage.type.ts'), 'utf8')
     expect((await call('DELETE', `${WORKSPACES}/${later.key}`)).status).toBe(204)
-    expect(readFileSync(join(site(), 'components', 'pages', 'page.type.ts'), 'utf8')).toBe(before)
+    expect(readFileSync(join(site(), 'components', 'pages', 'textPage.type.ts'), 'utf8')).toBe(
+      before,
+    )
     expect(
       (await call('GET', `${API}/stylesheet/${encodeURIComponent('/later.css')}`)).status,
     ).toBe(404)

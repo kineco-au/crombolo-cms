@@ -3,12 +3,14 @@
  * search and collection, sorting and moving, the recycle bin, and the lookups
  * the dropzone uses to choose a media type.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import { siteMediaTypeFiles } from '@crombolo/schema'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -37,7 +39,7 @@ async function site() {
   dirs.push(root)
   mkdirSync(join(root, 'schema', 'media-types'), { recursive: true })
   mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+  writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
   for (const [path, content] of Object.entries(siteMediaTypeFiles()))
     writeFileSync(join(root, path), content)
   const mediaDir = join(root, 'media')

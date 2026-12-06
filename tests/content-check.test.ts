@@ -6,7 +6,7 @@
  * person finding waits for a decision rather than guessing one.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   ContentTypeRepository,
@@ -25,33 +25,30 @@ import {
 } from '@crombolo/transfer'
 import { canConnect, dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+const PAGE_TYPE = `import { contentPicker, pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-
-[[property]]
-alias = "related"
-name = "Related"
-type = "contentPicker"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  properties: {
+    title: { type: textstring, name: 'Title' },
+    related: { type: contentPicker, name: 'Related' },
+  },
+})
 `
 
-const NOTE_TOML = `[content-type]
-alias = "note"
-name = "Note"
-allow-in-library = true
+const NOTE_TYPE = `import { blockType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "text"
-name = "Text"
-type = "textstring"
+export const note = blockType({
+  name: 'Note',
+  allowInLibrary: true,
+  properties: { text: { type: textstring, name: 'Text' } },
+})
 `
 
 const VIEW = `export default function Page({ model }) {
@@ -61,12 +58,12 @@ const VIEW = `export default function Page({ model }) {
 
 function pageSite() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'crombolo-check-'))
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'schema', 'content-types', 'note.toml'), NOTE_TOML)
-  writeFileSync(join(root, 'components', 'page.tsx'), VIEW)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE_TYPE,
+    'components/pages/contentPage.tsx': VIEW,
+    'components/blocks/note.type.ts': NOTE_TYPE,
+  })
   return { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components'), root }
 }
 
@@ -109,7 +106,7 @@ describe(`checking a bundle (${dialectUnderTest})`, () => {
     h = await signedInServer({
       config: { schemaDir: site.schemaDir, componentsDir: site.componentsDir },
     })
-    typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+    typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))?.key as string
     const root = await make('Campaigns', null, [
       { alias: 'title', culture: null, segment: null, value: 'Campaigns' },
     ])

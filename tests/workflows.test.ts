@@ -1,8 +1,10 @@
 /**
  * Story 028: an approval workflow is an acyclic graph of stages, kept as a
- * TOML file. The graph rules and the file format, without a database.
+ * file. The graph rules and what the file is held to, without a database.
  */
-import { describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   approvalsNeeded,
   descendantStages,
@@ -14,7 +16,36 @@ import {
   workflowGraphProblems,
   wouldLoop,
 } from '@crombolo/core'
-import { parseWorkflow, validateWorkflows, workflowVersion, writeWorkflow } from '@crombolo/schema'
+import { loadSchemaDirectory, validateWorkflows, workflowVersion } from '@crombolo/schema'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+
+const dirs: string[] = []
+afterAll(() => {
+  for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
+})
+
+/** `schema/workflows/check.ts` holding `workflow(<definition>)`, read as a site reads it. */
+function readWorkflow(definition: string) {
+  const root = mkdtempSync(join(process.cwd(), 'output', 'workflows-'))
+  dirs.push(root)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'schema/workflows/check.ts': `import { editor, workflow } from '@crombolo/crombolo/schema'
+
+export const check = workflow(${definition})
+`,
+  })
+  const loaded = loadSchemaDirectory(join(root, 'schema'))
+  return {
+    problems: loaded.problems.map((p) => `${p.path}: ${p.message}`),
+    value: loaded.set.workflows?.find((w) => w.alias === 'check'),
+  }
+}
+
+const STAGES = `[
+    { alias: 'legal', approvers: [editor], next: ['final'] },
+    { alias: 'final', approvers: [editor], next: [] },
+  ]`
 
 const SIGN_OFF: SchemaWorkflow = {
   key: '4f0c2a7e-0000-4000-8000-000000000001',
@@ -151,32 +182,20 @@ describe('the graph', () => {
 })
 
 describe('the file', () => {
-  test('round trips, and is canonical', () => {
-    const text = writeWorkflow(SIGN_OFF)
-    const parsed = parseWorkflow('schema/workflows/policy-sign-off.toml', text)
-    expect(parsed.problems).toEqual([])
-    expect(parsed.value).toEqual(SIGN_OFF)
-    expect(writeWorkflow(parsed.value as SchemaWorkflow)).toBe(text)
-  })
-
   test('is strict: an unknown key, a bad choice and a loop are each named', () => {
-    const problems = (source: string) =>
-      parseWorkflow('w.toml', source).problems.map((p) => `${p.path}: ${p.message}`)
-    const base = writeWorkflow(SIGN_OFF)
-    expect(problems(base.replace('unpublish = true', 'unpublish = true\nskip = 1'))[0]).toContain(
-      'workflow.skip',
+    const problems = (rest: string, stages = STAGES) =>
+      readWorkflow(`{\n  name: 'Check',\n  ${rest}stages: ${stages},\n}`).problems
+    expect(problems('')).toEqual([])
+    expect(problems('skip: 1,\n  ').join(' ')).toContain('skip')
+    expect(problems("onEdit: 'sometimes',\n  ").join(' ')).toContain('onEdit')
+    expect(problems('', STAGES.replace('next: [] }', "next: ['legal'] }")).join(' ')).toContain(
+      'loop',
     )
-    expect(problems(base.replace('on-edit = "withdraw"', 'on-edit = "sometimes"'))[0]).toContain(
-      'workflow.on-edit',
-    )
-    expect(problems(base.replace('next = []', 'next = ["legal"]')).join(' ')).toContain('loop')
   })
 
   test('defaults are the cautious ones', () => {
-    const parsed = parseWorkflow(
-      'w.toml',
-      '[workflow]\nalias = "x"\nname = "X"\n\n[[stage]]\nalias = "a"\napprovers = ["g"]\n',
-    )
+    const parsed = readWorkflow("{ name: 'X', stages: [{ alias: 'a', approvers: [editor] }] }")
+    expect(parsed.problems).toEqual([])
     expect(parsed.value).toMatchObject({
       publishersMaySkip: true,
       onEdit: 'withdraw',
@@ -197,22 +216,9 @@ describe('the file', () => {
     expect(workflowVersion({ ...SIGN_OFF, onEdit: 'lock' })).not.toBe(workflowVersion(SIGN_OFF))
   })
 
-  test('scheduling (story 029) is written only when on, so earlier files keep their version', () => {
-    const before = writeWorkflow(SIGN_OFF)
-    expect(before).not.toContain('scheduling')
-    expect(writeWorkflow({ ...SIGN_OFF, scheduling: false })).toBe(before)
+  test('scheduling (story 029) off is no new version, so earlier files keep theirs', () => {
     expect(workflowVersion({ ...SIGN_OFF, scheduling: false })).toBe(workflowVersion(SIGN_OFF))
-    const on = { ...SIGN_OFF, scheduling: true }
-    const text = writeWorkflow(on)
-    expect(text).toContain('scheduling = true')
-    expect(parseWorkflow('w.toml', text).value).toEqual(on)
-    expect(
-      parseWorkflow(
-        'w.toml',
-        before.replace('unpublish = true', 'unpublish = true\nscheduling = false'),
-      ).value,
-    ).toEqual(SIGN_OFF)
-    expect(workflowVersion(on)).not.toBe(workflowVersion(SIGN_OFF))
+    expect(workflowVersion({ ...SIGN_OFF, scheduling: true })).not.toBe(workflowVersion(SIGN_OFF))
   })
 
   test('two workflows may not claim the same branch or content type, or a type that is not there', () => {

@@ -5,7 +5,7 @@
  * every entry it writes says whose groups it was seen as.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   ContentTypeRepository,
@@ -24,41 +24,46 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const VIEW_AS = `${BACKOFFICE}/crombolo/api/view-as`
 const APPROVALS = `${BACKOFFICE}/crombolo/api/approvals`
 
-const POLICY_TOML = `[content-type]
-alias = "policy"
-name = "Policy"
-allow-at-root = true
-allow-children = ["policy"]
+const POLICY = `import { pageType, textarea } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "body"
-name = "Body"
-type = "textarea"
+export const policy = pageType({
+  name: 'Policy',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [policy]
+  },
+  properties: { body: { type: textarea, name: 'Body' } },
+})
 `
 
-const WORKFLOW_TOML = `[workflow]
-alias = "sign-off"
-name = "Sign-off"
-applies-to = { branches = [], content-types = ["policy"] }
-publishers-may-skip = false
-on-edit = "withdraw"
-self-approval = "automatic"
-comments = "on-send-back"
-unpublish = true
-on-change = "restart"
+const LEGAL = `import { userGroup } from '@crombolo/crombolo/schema'
 
-[[stage]]
-alias = "legal"
-approvers = ["legal"]
-next = ["final"]
+export const legal = userGroup({ name: 'Legal', sections: ['content'] })
+`
 
-[[stage]]
-alias = "final"
-approvers = ["admin"]
+const WORKFLOW = `import { admin, workflow } from '@crombolo/crombolo/schema'
+import { policy } from '../../components/pages/policy.type.ts'
+import { legal } from '../user-groups/legal.ts'
+
+export const signOff = workflow({
+  name: 'Sign-off',
+  appliesTo: { contentTypes: [policy] },
+  publishersMaySkip: false,
+  onEdit: 'withdraw',
+  selfApproval: 'automatic',
+  comments: 'on-send-back',
+  unpublish: true,
+  onChange: 'restart',
+  stages: [
+    { alias: 'legal', approvers: [legal], next: ['final'] },
+    { alias: 'final', approvers: [admin] },
+  ],
+})
 `
 
 interface CurrentUser {
@@ -94,13 +99,13 @@ afterEach(async () => {
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'view-as-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'schema', 'workflows'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'policy.toml'), POLICY_TOML)
-  writeFileSync(join(root, 'schema', 'workflows', 'sign-off.toml'), WORKFLOW_TOML)
-  writeFileSync(join(root, 'components', 'policy.tsx'), 'export default () => <main />\n')
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'schema/user-groups/legal.ts': LEGAL,
+    'schema/workflows/signOff.ts': WORKFLOW,
+    'components/pages/policy.type.ts': POLICY,
+    'components/pages/policy.tsx': 'export default () => <main />\n',
+  })
   const admin = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
@@ -108,7 +113,7 @@ async function site() {
   const groups = new UserGroupRepository(admin.server.db)
   const byAlias = async (alias: string) => (await groups.byAlias(alias)) as UserGroupRecord
   const writer = await byAlias('writer')
-  const legal = { ...writer, key: crypto.randomUUID(), alias: 'legal', name: 'Legal' }
+  const legal = { ...writer, key: (await byAlias('legal')).key, alias: 'legal', name: 'Legal' }
   expect(await groups.save({ ...legal, sections: [...writer.sections, 'workflow'] })).toBe('saved')
   const typeKey = (await new ContentTypeRepository(admin.server.db).byAlias('policy'))
     ?.key as string

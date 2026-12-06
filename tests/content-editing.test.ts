@@ -2,12 +2,14 @@
  * Story 024: the document action menu beyond save and publish — move, copy, sort,
  * the recycle bin, publishing a branch, and reading a past version.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { typeTemplateKey } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -20,23 +22,20 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const TYPE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-icon = "icon-document"
-allow-at-root = true
-allow-children = ["page"]
+const TYPE = `import { pageType, textarea, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-mandatory = true
-
-[[property]]
-alias = "body"
-name = "Body"
-type = "textarea"
+export const contentPage = pageType({
+  name: 'Page',
+  icon: 'icon-document',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  properties: {
+    title: { type: textstring, name: 'Title', mandatory: true },
+    body: { type: textarea, name: 'Body' },
+  },
+})
 `
 
 const VIEW = `export default function Page({ model, culture }) {
@@ -47,16 +46,17 @@ const VIEW = `export default function Page({ model, culture }) {
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'content-editing-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
+  mkdirSync(join(root, 'schema'), { recursive: true })
   mkdirSync(join(root, 'components', 'pages'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), TYPE_TOML)
-  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
+  writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
+  writeFileSync(join(root, 'components', 'pages', 'contentPage.type.ts'), TYPE)
+  writeFileSync(join(root, 'components', 'pages', 'contentPage.tsx'), VIEW)
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
   open.push(h)
-  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+    ?.key as string
 
   const create = async (
     name: string,

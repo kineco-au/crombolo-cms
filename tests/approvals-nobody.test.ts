@@ -5,7 +5,7 @@
  * Content status check names it, and administrators are told once.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { approvalsNeeded } from '@crombolo/core'
 import {
@@ -18,31 +18,42 @@ import type { EmailMessage, EmailPort } from '@crombolo/server'
 import { approversIn } from '../packages/server/src/approvals.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const API = `${BACKOFFICE}/crombolo/api/approvals`
 
-const POLICY_TOML = `[content-type]
-alias = "policy"
-name = "Policy"
-allow-at-root = true
+const POLICY = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const policy = pageType({ name: 'Policy', allowAtRoot: true })
 `
 
-const WORKFLOW = (approvers: string, self = 'refused') => `[workflow]
-alias = "sign-off"
-name = "Sign-off"
-applies-to = { branches = [], content-types = ["policy"] }
-publishers-may-skip = false
-on-edit = "withdraw"
-self-approval = "${self}"
-comments = "optional"
-unpublish = false
-on-change = "restart"
+/**
+ * A workflow whose one stage the group `approver` approves. The group's file sits
+ * outside `schema/user-groups/`, so the site does not create it: the test does, or not.
+ */
+const WORKFLOW = (
+  approver: string,
+  self = 'refused',
+) => `import { workflow } from '@crombolo/crombolo/schema'
+import { policy } from '../../components/pages/policy.type.ts'
+import { ${approver} } from '../../groups/${approver}.ts'
 
-[[stage]]
-alias = "legal"
-name = "Legal review"
-approvers = [${approvers}]
-required = "all"
+export const signOff = workflow({
+  name: 'Sign-off',
+  appliesTo: { branches: [], contentTypes: [policy] },
+  publishersMaySkip: false,
+  onEdit: 'withdraw',
+  selfApproval: '${self}',
+  comments: 'optional',
+  unpublish: false,
+  onChange: 'restart',
+  stages: [{ alias: 'legal', name: 'Legal review', approvers: [${approver}], required: 'all' }],
+})
+`
+
+const GROUP = (alias: string) => `import { userGroup } from '@crombolo/crombolo/schema'
+
+export const ${alias} = userGroup({ name: '${alias}', sections: ['content'] })
 `
 
 const open: Harness[] = []
@@ -72,12 +83,14 @@ function capturing(): EmailPort & { sent: EmailMessage[] } {
 async function site(workflow: string) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'approvals-nobody-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'schema/workflows', 'components'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'policy.toml'), POLICY_TOML)
-  writeFileSync(join(root, 'schema', 'workflows', 'sign-off.toml'), workflow)
-  writeFileSync(join(root, 'components', 'policy.tsx'), 'export default () => <main />\n')
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/policy.type.ts': POLICY,
+    'components/pages/policy.tsx': 'export default () => <main />\n',
+    'schema/workflows/signOff.ts': workflow,
+    'groups/legal.ts': GROUP('legal'),
+    'groups/compliance.ts': GROUP('compliance'),
+  })
   const email = capturing()
   const admin = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components'), email },
@@ -116,7 +129,7 @@ async function site(workflow: string) {
 
 describe(`a stage nobody can approve (${dialectUnderTest})`, () => {
   test('sending is refused naming the stage and its groups, a group not there included', async () => {
-    const empty = await site(WORKFLOW('"legal"'))
+    const empty = await site(WORKFLOW('legal'))
     const writer = await signInAsGroup(empty.admin, 'writer')
     open.push(writer)
     const refused = await empty.send(writer, await empty.page(writer))
@@ -127,7 +140,7 @@ describe(`a stage nobody can approve (${dialectUnderTest})`, () => {
     )
     expect(said).toContain('Ask an administrator to add someone who can approve to Legal')
 
-    const missing = await site(WORKFLOW('"compliance"'))
+    const missing = await site(WORKFLOW('compliance'))
     const other = await signInAsGroup(missing.admin, 'writer')
     open.push(other)
     const gone = await missing.send(other, await missing.page(other))
@@ -136,7 +149,7 @@ describe(`a stage nobody can approve (${dialectUnderTest})`, () => {
   })
 
   test('only enabled people count, never the sender where self-approval is refused', async () => {
-    const { admin, page, send } = await site(WORKFLOW('"legal"'))
+    const { admin, page, send } = await site(WORKFLOW('legal'))
     const db = admin.server.db
     const legal = await signInAsGroup(admin, 'legal')
     open.push(legal)
@@ -167,7 +180,7 @@ describe(`a stage nobody can approve (${dialectUnderTest})`, () => {
   })
 
   test('a page waiting there says so, the status check names it, and administrators are told once', async () => {
-    const { admin, email, page, send } = await site(WORKFLOW('"legal"'))
+    const { admin, email, page, send } = await site(WORKFLOW('legal'))
     const db = admin.server.db
     const writer = await signInAsGroup(admin, 'writer')
     const legal = await signInAsGroup(admin, 'legal')

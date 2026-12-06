@@ -9,21 +9,25 @@ export default page(docsPage, {
   values: {
     title: 'Content files',
     standfirst: `Write a site's starting pages, Library elements and media as files, and apply them from the command line.`,
-    body: html`<p>A site&#39;s content files are its starting content kept in the repository: pages, Library elements and media, written as small TOML files under <code>content/</code>. <code>crombolo site apply</code> turns them into content. A fresh clone plus one command is a populated site, and content that belongs with the code, such as legal pages or a docs section, is reviewed like the code is.</p>
+    body: html`<p>A site&#39;s content files are its starting content kept in the repository: pages, Library elements and media, written as small TypeScript files under <code>content/</code>. <code>crombolo site apply</code> turns them into content. A fresh clone plus one command is a populated site, and content that belongs with the code, such as legal pages or a docs section, is reviewed like the code is.</p>
 <p>The back office is still where content is edited. The files are where it is declared.</p>
 <h2 id="a-page">A page</h2>
 <p>Each page is a file named for its URL segment, under <code>content/pages/</code>. Its children go in a folder of the same name:</p>
-<pre><code>content/pages/home.toml
-content/pages/home/about.toml
+<pre><code>content/pages/home.ts
+content/pages/home/about.ts
 </code></pre>
-<pre><code class="language-toml">type = &quot;page&quot;
-name = &quot;Home&quot;
+<pre><code class="language-ts">import { page } from &#39;@crombolo/crombolo/content&#39;
+import { homePage } from &#39;../../components/pages/homePage.type.ts&#39;
 
-[values]
-title = &quot;Welcome&quot;
-body = &quot;Read [about us](/home/about).&quot;
+export default page(homePage, {
+  name: &#39;Home&#39;,
+  values: {
+    title: &#39;Welcome&#39;,
+    body: &#39;Read [about us](/home/about).&#39;,
+  },
+})
 </code></pre>
-<p><code>type</code> is the content type. <code>name</code> is optional and comes from the file name otherwise. <code>order</code> sorts siblings, and <code>published = false</code> keeps a page a draft.</p>
+<p><code>page</code> takes the page&#39;s type, imported from its file, so your editor points out a property the type hasn&#39;t got. <code>name</code> is optional and comes from the file name otherwise. <code>order</code> sorts siblings, and <code>published: false</code> keeps a page a draft.</p>
 <h2 id="values">Values</h2>
 <p>Give each value by its property alias, in the form it reads most naturally:</p>
 <ul>
@@ -31,12 +35,21 @@ body = &quot;Read [about us](/home/about).&quot;
 <li><strong>Content pickers:</strong> a path such as <code>/home/about</code>.</li>
 <li><strong>Media pickers:</strong> a path under <code>content/media/</code>.</li>
 <li><strong>Element pickers:</strong> a path under <code>content/library/</code>.</li>
-<li><strong>Blocks:</strong> <code>[{ type = &quot;card&quot;, values = { heading = &quot;One&quot; } }]</code>. Give a block an <code>alias = &quot;hero&quot;</code> to name it by: unique within its list, it is what a view&#39;s <code>byAlias</code> and <code>crombolo content block</code> find it by.</li>
-<li><strong>Tags, dates, numbers and toggles:</strong> as TOML writes them.</li>
+<li><strong>Blocks:</strong> <code>[{ type: card, values: { heading: &#39;One&#39; } }]</code>, with the block&#39;s type imported like the page&#39;s. Give a block an <code>alias: &#39;hero&#39;</code> to name it by: unique within its list, it is what a view&#39;s <code>byAlias</code> and <code>crombolo content block</code> find it by.</li>
+<li><strong>Rich text as HTML:</strong> <code>html\`&lt;h2&gt;Hello&lt;/h2&gt;\`</code>, with <code>html</code> imported beside <code>page</code>.</li>
+<li><strong>Tags, numbers and toggles:</strong> as TypeScript writes them. <strong>Dates:</strong> as text, such as <code>&#39;2026-12-05&#39;</code>.</li>
 </ul>
-<p>For another culture, add a <code>[values.fr-FR]</code> table and give <code>name</code> per culture.</p>
+<p>For another culture, put its values under <code>&#39;fr-FR&#39;</code> inside <code>values</code>, and give <code>name</code> per culture: <code>{ &#39;en-US&#39;: &#39;Home&#39;, &#39;fr-FR&#39;: &#39;Accueil&#39; }</code>.</p>
 <h2 id="media">Media</h2>
-<p>Put the files under <code>content/media/</code>, in the folders they should sit in. Each file becomes a media item of the type its extension implies. A sidecar file beside it, <code>photo.jpg.toml</code>, can give its name and focal point.</p>
+<p>Put the files under <code>content/media/</code>, in the folders they should sit in. Each file becomes a media item of the type its extension implies. A sidecar file beside it, <code>photo.jpg.ts</code>, can give its name, its focal point and an image&#39;s alt text:</p>
+<pre><code class="language-ts">import { media } from &#39;@crombolo/crombolo/content&#39;
+
+export default media({
+  name: &#39;Our shop front&#39;,
+  values: { altText: &#39;The shop front in the morning&#39; },
+})
+</code></pre>
+<p>A Library folder can have a <code>.folder.ts</code> to name it, and <code>content/dictionary.ts</code> holds the dictionary.</p>
 <h2 id="commands">Commands</h2>
 <pre><code class="language-bash">crombolo site build --check            # every problem, with its file and line
 crombolo site apply --dry-run          # what applying would change

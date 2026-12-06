@@ -32,6 +32,7 @@ import {
   selectCodeFiles,
 } from '@crombolo/transfer'
 import { type Harness, signedInServer } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -58,7 +59,7 @@ const write = (root: string, path: string, body: string | Uint8Array) => {
 }
 
 function siteFiles(root: string) {
-  write(root, 'schema/schema.toml', '[schema]\nversion = "1.0.0"\n')
+  write(root, 'schema/schema.ts', SCHEMA_TS)
   mkdirSync(join(root, 'components'), { recursive: true })
 }
 

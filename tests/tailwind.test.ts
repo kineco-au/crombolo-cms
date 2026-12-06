@@ -29,6 +29,7 @@ import {
 } from '@crombolo/server'
 import { scaffoldFiles } from '../packages/cli/src/templates.ts'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const CLASSES = `${DEFAULT_BACKOFFICE_PATH}/crombolo/api/tailwind-classes`
 
@@ -43,10 +44,9 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const PAGE_TYPE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({ name: 'Page', allowAtRoot: true })
 `
 
 const view = (classes: string, head = '') => `import { asset } from '@crombolo/crombolo'
@@ -61,14 +61,12 @@ export default () => (
 function siteFiles(options: { classes?: string; input?: string; head?: string } = {}) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'tailwind-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components/pages', 'css'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(
-    join(root, 'components', 'pages', 'page.tsx'),
-    view(options.classes ?? 'p-4 text-red-500', options.head),
-  )
+  mkdirSync(join(root, 'css'), { recursive: true })
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE_TYPE,
+    'components/pages/contentPage.tsx': view(options.classes ?? 'p-4 text-red-500', options.head),
+  })
   writeFileSync(join(root, 'css', 'site.css'), 'h1 { margin: 0 }\n')
   if (options.input !== undefined) writeFileSync(join(root, 'css', 'tailwind.css'), options.input)
   const config: Partial<CromboloConfig> = {
@@ -95,7 +93,9 @@ async function site(
 
 async function publishHome(h: Harness) {
   const created = await h.post(`${V1}/document`, {
-    documentType: { id: (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key },
+    documentType: {
+      id: (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))?.key,
+    },
     parent: null,
     values: [],
     variants: [{ culture: null, segment: null, name: 'Home' }],
@@ -186,11 +186,11 @@ describe('the classes a view uses', () => {
     const before = await linked(visit)
     expect(before.css).not.toContain('.text-fuchsia-700')
     const key = typeTemplateKey(
-      (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string,
+      (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))?.key as string,
     )
     const saved = await h.put(`${V1}/template/${key}`, {
       name: 'Page',
-      alias: 'page',
+      alias: 'contentPage',
       content: view('p-4 text-fuchsia-700'),
     })
     expect(saved.status).toBe(200)

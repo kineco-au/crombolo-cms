@@ -1,7 +1,4 @@
-/**
- * Story 504: a site's content files written in TypeScript, read without being run
- * and built into the same bundle as their TOML.
- */
+/** Story 504: a site's content files written in TypeScript, read without being run. */
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
   mkdirSync,
@@ -35,6 +32,7 @@ import {
 import { writeSeedPackage } from '../packages/cli/src/support/seed.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -53,9 +51,13 @@ const PIXEL = Buffer.from(
 )
 
 const TYPES: Record<string, string> = {
-  'schema/schema.toml': '[schema]\nversion = "1.0.0"\n',
-  'schema/languages.toml':
-    '[[language]]\niso = "en-US"\nname = "English"\ndefault = true\n\n[[language]]\niso = "fr-FR"\nname = "French"\n',
+  'schema/schema.ts': SCHEMA_TS,
+  'schema/languages.ts': `import { language } from '@crombolo/crombolo/schema'
+
+export const enUS = language({ iso: 'en-US', name: 'English', default: true })
+
+export const frFR = language({ iso: 'fr-FR', name: 'French' })
+`,
   'components/blocks/card.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
 
 export const card = blockType({
@@ -114,40 +116,6 @@ export const localised = pageType({
 }
 
 const MEDIA = { 'content/media/logos/mark.png': PIXEL }
-
-const TOML: Record<string, string | Buffer> = {
-  'content/pages/home.toml': `type = "contentPage"
-name = "Home"
-
-[values]
-title = "Welcome"
-body = "Read [about us](/home/about), or **not**."
-hero = "/logos/mark.png"
-featured = true
-cards = [{ type = "card", values = { heading = "One" } }]
-`,
-  'content/pages/home/about.toml': `type = "contentPage"
-order = 2
-published = false
-
-[values]
-related = "/home"
-body = { html = "<h2>Us</h2>" }
-`,
-  'content/pages/bonjour.toml': `type = "localised"
-name = { "en-US" = "Hello", "fr-FR" = "Bonjour" }
-
-[values.en-US]
-title = "Hello"
-
-[values.fr-FR]
-title = "Bonjour"
-`,
-  'content/library/hero-card.toml': 'type = "card"\n\n[values]\nheading = "The hero"\n',
-  'content/media/logos/mark.png.toml': 'name = "Mark"\nfocalPoint = { left = 0.5, top = 0.25 }\n',
-  'content/dictionary.toml': '[Nav]\nen-US = "Navigation"\n\n[Nav."Nav.Home"]\nen-US = "Home"\n',
-  ...MEDIA,
-}
 
 const TS: Record<string, string | Buffer> = {
   'content/pages/home.ts': `import { page } from '@crombolo/crombolo/content'
@@ -232,15 +200,24 @@ const nodesOf = (b: SeedBuild) =>
   [...(b.set?.nodes ?? [])].sort((x, y) => x.key.localeCompare(y.key))
 
 describe(`content files in TypeScript (${dialectUnderTest})`, () => {
-  test('build the same pages, Library, media and dictionary as their TOML', async () => {
-    const fromToml = await built(TOML)
+  test('build the pages, Library, media and dictionary', async () => {
     const fromTs = await built(TS)
-    expect(fromToml.findings).toEqual([])
     expect(fromTs.findings).toEqual([])
     const nodes = nodesOf
-    expect(nodes(fromTs)).toEqual(nodes(fromToml))
     expect(nodes(fromTs).length).toBe(6)
-    expect(fromTs.dictionary).toEqual(fromToml.dictionary)
+    expect(fromTs.dictionary).toEqual([
+      {
+        name: 'Nav',
+        translations: [{ isoCode: 'en-US', translation: 'Navigation' }],
+        children: [
+          {
+            name: 'Nav.Home',
+            translations: [{ isoCode: 'en-US', translation: 'Home' }],
+            children: [],
+          },
+        ],
+      },
+    ])
     const about = nodes(fromTs).find((n) => n.key === seedKey('content/home/about'))
     expect(about?.values.find((v) => v.property === 'body')?.value).toEqual({
       markup: '<h2>Us</h2>',
@@ -266,12 +243,6 @@ import { card } from '../../components/blocks/card.type.ts'
 
 export default page(card, { name: 'Other' })
 `,
-      'content/pages/twice.ts': `import { page } from '@crombolo/crombolo/content'
-import { contentPage } from '../../components/pages/contentPage.type.ts'
-
-export default page(contentPage, {})
-`,
-      'content/pages/twice.toml': 'type = "contentPage"\n',
       'content/pages/run.ts': `import { page } from '@crombolo/crombolo/content'
 import { contentPage } from '../../components/pages/contentPage.type.ts'
 
@@ -284,7 +255,6 @@ export default page(contentPage, {
     const found = (code: string) => build.findings.filter((f) => f.code === code)
     expect(found('unknown-property')).toMatchObject([{ file: 'content/pages/home.ts', line: 7 }])
     expect(found('bad-value')).toMatchObject([{ file: 'content/pages/home.ts', line: 8 }])
-    expect(found('two-forms')).toMatchObject([{ file: 'content/pages/twice.ts' }])
     expect(found('syntax')).toEqual([
       {
         file: 'content/pages/other.ts',
@@ -328,7 +298,7 @@ describe(`content export of a site whose types are in TypeScript (${dialectUnder
       0,
       100,
     )
-    const { written } = await exportSeed(source.h.server.db, elsewhere, {
+    await exportSeed(source.h.server.db, elsewhere, {
       pages: pages.items,
       library: true,
       media: true,
@@ -338,7 +308,6 @@ describe(`content export of a site whose types are in TypeScript (${dialectUnder
         componentsDir: join(elsewhere, 'components'),
       }),
     })
-    expect(written.filter((f) => f.endsWith('.toml'))).toEqual([])
     const read = (path: string) => readFileSync(join(elsewhere, path), 'utf8')
     expect(
       read('content/pages/home/about.ts'),
@@ -407,7 +376,7 @@ describe('reading a content file', () => {
     ).toEqual([{ line: 2, message: 'unknown key `type`; expected one of name, key' }])
   })
 
-  test('the dictionary is checked as its TOML is', () => {
+  test('the dictionary is checked, its problems named by line', () => {
     const file = readDictionaryFile(
       'content/dictionary.ts',
       "import { dictionary } from '@crombolo/crombolo/content'\n\nexport default dictionary({\n  Nav: { 'en-US': 'Navigation', bad: 1 },\n})\n",

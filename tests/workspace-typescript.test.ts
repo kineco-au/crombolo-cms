@@ -4,13 +4,12 @@
  * one the lines leave unreadable is a conflict. Changes and bundles carry no template.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { ContentTypeRepository, WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
 import type { CromboloConfig } from '@crombolo/server'
 import { ChangeBundleError, readChangeBundle, writeChangeBundle } from '@crombolo/transfer'
 import {
-  canonicalOf,
   definedKindOfKey,
   isDefinitionKey,
   mergeTypeDefinition,
@@ -64,7 +63,7 @@ export const stars = dataType({ name: 'Stars', editor: 'Umbraco.TextBox' })
 const LAYOUT = { siteDir: '/site', schemaDir: '/site/schema', componentsDir: '/site/components' }
 
 describe('what a change carries (story 505)', () => {
-  test('TypeScript where the layout reads it, and TOML as before', () => {
+  test('TypeScript where the layout reads it', () => {
     for (const path of [
       'schema.ts',
       'languages.ts',
@@ -75,7 +74,6 @@ describe('what a change carries (story 505)', () => {
       'webhooks/nextRevalidate.ts',
       'forms/contact/enquiry.ts',
       'workflows/signOff.ts',
-      'content-types/legacy.toml',
     ])
       expect(schemaPathOf(path)).toBe(path)
     for (const path of [
@@ -110,7 +108,6 @@ describe('what a change carries (story 505)', () => {
   test('a definition the lines left unreadable is said so, with its line', () => {
     expect(unreadable('components/pages/blogPost.type.ts', BLOG_POST)).toBeUndefined()
     expect(unreadable('schema/schema.ts', SCHEMA_TS)).toBeUndefined()
-    expect(unreadable('schema/schema.toml', 'not = [toml')).toBeUndefined()
     expect(unreadable('components/pages/blogPost.type.ts', BLOG_POST.replace('})\n', ''))).toMatch(
       /^line \d+: /,
     )
@@ -150,18 +147,6 @@ describe('a type in TypeScript merged as a type (story 505)', () => {
       expect(
         mergeTypeDefinition(shared, KEY, BLOG_POST, mine, theirs, { otherType: false }),
       ).toEqual({ conflict: 'contradiction' })
-    } finally {
-      shared.close()
-    }
-  })
-
-  test('is described by what its TOML would say', () => {
-    const shared = tree(withSummary(BLOG_POST))
-    try {
-      const said = canonicalOf(shared, KEY)
-      expect(said?.path).toBe('content-types/blog-post.toml')
-      expect(said?.text).toContain('alias = "summary"')
-      expect(canonicalOf(shared, 'components/pages/missing.type.ts')).toBeUndefined()
     } finally {
       shared.close()
     }
@@ -284,10 +269,9 @@ describe(`a workspace with its definitions in TypeScript (story 505)`, () => {
     expect(readFileSync(at('components/pages/blogPost.type.ts'), 'utf8')).toBe(
       withSummary(BLOG_POST).replace("name: 'Blog Post'", "name: 'Sale Post'"),
     )
-    // The version is moved in the site's own settings file, and no TOML one is made.
+    // The version is moved in the site's own settings file.
     expect(readFileSync(at('schema/schema.ts'), 'utf8')).toContain('// Bumped by every change.')
     expect(readFileSync(at('schema/schema.ts'), 'utf8')).not.toContain("version: '1.0.0'")
-    expect(existsSync(at('schema/schema.toml'))).toBe(false)
   }, 30_000)
 
   test('a data type both sides changed on one line is a conflict, Shared’s left as it is', async () => {

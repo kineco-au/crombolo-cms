@@ -26,21 +26,18 @@ import {
 } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const PAGE_TYPE = `import { pageType, textarea, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-
-[[property]]
-alias = "summary"
-name = "Summary"
-type = "textarea"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: {
+    title: { type: textstring, name: 'Title' },
+    summary: { type: textarea, name: 'Summary' },
+  },
+})
 `
 
 const API = `${BACKOFFICE}/crombolo/api`
@@ -78,16 +75,17 @@ interface Report {
 async function conflicted(sealedWith?: string) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'transfer-dashboard-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE_TYPE,
+    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+  })
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
   open.push(h)
-  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+    ?.key as string
   const created = await h.post(`${V1}/document`, {
     documentType: { id: typeKey },
     template: null,

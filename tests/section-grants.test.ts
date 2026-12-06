@@ -7,10 +7,14 @@
  * Structure's and is read and dropped.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { sectionRequirements } from '@crombolo/api-management'
 import { placesRefusal, RETIRED_SECTIONS, SECTION_ALIASES, SECTION_NAMES } from '@crombolo/core'
-import { parseUserGroup } from '@crombolo/schema'
+import { loadSchemaDirectory } from '@crombolo/schema'
 import { type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const allows = (held: string, method: string, path: string) =>
   sectionRequirements({
@@ -105,20 +109,23 @@ describe('the grants', () => {
   })
 
   test('a group file naming a place without Content is a problem; workflow set-up is dropped', () => {
-    const file = (sections: string) =>
-      parseUserGroup(
-        'user-groups/modellers.toml',
-        [
-          '[user-group]',
-          'alias = "modellers"',
-          'name = "Modellers"',
-          `sections = ${sections}`,
-        ].join('\n'),
-      )
-    const loaded = file('["content", "structure", "components", "workflowSetup", "packages"]')
+    const file = (sections: string) => {
+      const root = mkdtempSync(join(tmpdir(), 'crombolo-grants-'))
+      try {
+        writeFiles(root, {
+          'schema/schema.ts': SCHEMA_TS,
+          'schema/user-groups/modellers.ts': `import { userGroup } from '@crombolo/crombolo/schema'\n\nexport const modellers = userGroup({ name: 'Modellers', sections: ${sections} })\n`,
+        })
+        const loaded = loadSchemaDirectory(join(root, 'schema'))
+        return { problems: loaded.problems, value: loaded.set.userGroups?.[0] }
+      } finally {
+        rmSync(root, { recursive: true, force: true })
+      }
+    }
+    const loaded = file("['content', 'structure', 'components', 'workflowSetup', 'packages']")
     expect(loaded.problems).toEqual([])
     expect(loaded.value?.sections).toEqual(['content', 'structure', 'components'])
-    expect(file('["structure"]').problems.map((p) => p.message)).toEqual([
+    expect(file("['structure']").problems.map((p) => p.message)).toEqual([
       'Structure is a place under Content, so the group needs Content too.',
     ])
   })

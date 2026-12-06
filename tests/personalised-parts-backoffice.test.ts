@@ -40,6 +40,7 @@ import {
   withImport,
 } from '../packages/backoffice-host/plugin/view-parts.js'
 import { type Harness, ORIGIN, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -53,13 +54,21 @@ afterEach(async () => {
 })
 
 /** One type for each template the site has: a page is drawn by the file of its type's name. */
-const TYPES = ['page', 'greeted', 'visitor']
-const typeToml = (alias: string) => `[content-type]
-alias = "${alias}"
-name = "${alias}"
-allow-at-root = true
-allow-children = ${JSON.stringify(TYPES)}
+const TYPES = ['contentPage', 'greeted', 'visitor']
+const typeTs = (alias: string) => {
+  const others = TYPES.filter((other) => other !== alias)
+  return `import { pageType } from '@crombolo/crombolo/schema'
+${others.map((other) => `import { ${other} } from './${other}.type.ts'`).join('\n')}
+
+export const ${alias} = pageType({
+  name: '${alias}',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [${TYPES.join(', ')}]
+  },
+})
 `
+}
 
 const LAYOUT = `export const Layout = ({ children }) => <html><body>{children}</body></html>
 `
@@ -67,14 +76,13 @@ const LAYOUT = `export const Layout = ({ children }) => <html><body>{children}</
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'parts-backoffice-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components/pages', 'components/shared'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+  mkdirSync(join(root, 'components', 'shared'), { recursive: true })
+  writeFiles(root, { 'schema/schema.ts': SCHEMA_TS })
   for (const alias of TYPES)
-    writeFileSync(join(root, 'schema', 'content-types', `${alias}.toml`), typeToml(alias))
+    writeFiles(root, { [`components/pages/${alias}.type.ts`]: typeTs(alias) })
   writeFileSync(join(root, 'components', 'shared', 'layout.tsx'), LAYOUT)
   writeFileSync(
-    join(root, 'components', 'pages', 'page.tsx'),
+    join(root, 'components', 'pages', 'contentPage.tsx'),
     `import { Layout } from '../shared/layout.tsx'
 export default ({ model }) => <Layout><h1>{model.name}</h1></Layout>
 `,
@@ -136,7 +144,7 @@ const sharing = (h: Harness, key: string) =>
 describe('a page’s Info panel', () => {
   test('says how long shared copies are kept, and which files make a page each member’s', async () => {
     const { h, make } = await site()
-    const home = await make('Home', 'page')
+    const home = await make('Home', 'contentPage')
     expect(await sharing(h, home)).toEqual({
       status: 'shared',
       // Its type has no Caching tab, so the Info panel offers no link to one.
@@ -154,8 +162,8 @@ describe('a page’s Info panel', () => {
 
   test('says a members-only page is never shared, and answers nothing for a page the user cannot read', async () => {
     const { h, make } = await site()
-    const home = await make('Home', 'page')
-    const secret = await make('Secret', 'page', home)
+    const home = await make('Home', 'contentPage')
+    const secret = await make('Secret', 'contentPage', home)
     await new PublicAccessRepository(h.server.db).save({
       nodeKey: secret,
       loginNodeKey: home,
@@ -339,7 +347,7 @@ describe('previewing as a member of a group', () => {
   test('shows a protected page whatever the groups, and the live site never reads the choice', async () => {
     const { h, make, staff } = await withGroups()
     const open = await make('Open', 'greeted')
-    const home = await make('Home', 'page')
+    const home = await make('Home', 'contentPage')
     const secret = await make('Secret', 'greeted', home)
     await new PublicAccessRepository(h.server.db).save({
       nodeKey: secret,

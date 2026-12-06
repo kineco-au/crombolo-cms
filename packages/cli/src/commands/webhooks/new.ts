@@ -3,12 +3,10 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DefinitionWriteError, setupPlacesOf, setupText } from '@crombolo/schema'
 import {
-  parseWebhookFile,
   setupWebhookOf,
   type WebhookDefinition,
   webhookKeyFor,
   webhookProblems,
-  writeWebhookFile,
 } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
@@ -61,7 +59,6 @@ export default class WebhooksNew extends BaseCommand {
     needSchemaDir(config)
     const dir = join(config.schemaDir, 'webhooks')
     const taken =
-      existsSync(join(dir, `${args.alias}.toml`)) ||
       existsSync(join(dir, `${args.alias}.ts`)) ||
       fileWebhooks(config).some((found) => found.alias === args.alias)
     if (taken) this.fail('conflict', `There is already a webhook with the alias "${args.alias}".`)
@@ -93,14 +90,10 @@ export default class WebhooksNew extends BaseCommand {
       ...malformed,
       ...webhookProblems(webhook, 'files'),
     ]
-    // In TypeScript when the site's types are (story 502).
     const places = setupPlacesOf(loaded)
-    const file = join(dir, `${args.alias}.${places.typesInTypeScript ? 'ts' : 'toml'}`)
+    const file = join(dir, `${args.alias}.ts`)
     let source = ''
-    if (!places.typesInTypeScript) {
-      source = writeWebhookFile(webhook, contentTypes)
-      problems.push(...parseWebhookFile(here(file), source).problems)
-    } else if (problems.length === 0)
+    if (problems.length === 0)
       try {
         source = setupText(
           file,

@@ -3,7 +3,7 @@
  * alias — `menu('main')` in a template, `v2/menus/main` from the Delivery API.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { SYSTEM_CONTENT_TYPE_KEYS, safeAlias } from '@crombolo/core'
 import {
@@ -14,6 +14,7 @@ import {
 } from '@crombolo/data'
 import { exportBundle, importBundle } from '@crombolo/transfer'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -26,11 +27,15 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+const PAGE_TYPE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+})
 `
 
 /** Draws the main menu as `label=url`, items below in brackets. */
@@ -70,11 +75,11 @@ function blocks(entries: Entry[]): Record<string, unknown> {
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'menus-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE_TYPE,
+    'components/pages/contentPage.tsx': VIEW,
+  })
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -89,7 +94,7 @@ async function site() {
     nodeState: h.server.schema.nodeState,
     kind: 'element',
   })
-  const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
   const page = async (name: string, parentKey: string | null, publish = true) => {
     const doc = await docs.create({
       key: crypto.randomUUID(),

@@ -5,11 +5,12 @@
  * straight in Shared it closes the person's change and is announced, as a publish is.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -22,11 +23,15 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const PAGE = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+const PAGE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+})
 `
 
 const VIEW = `export default function Page({ model }) {
@@ -42,11 +47,11 @@ async function site() {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'page-access-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE)
-  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE,
+    'components/pages/contentPage.tsx': VIEW,
+  })
   const h = await signedInServer({
     config: {
       siteDir: root,
@@ -59,7 +64,8 @@ async function site() {
     },
   })
   open.push(h)
-  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+    ?.key as string
   const send = (method: string, path: string, body?: unknown, workspace?: string) =>
     h.call(path, {
       method,
@@ -257,7 +263,8 @@ describe(`who may see a page, in a workspace (${dialectUnderTest}, story 460)`, 
   test('a page made in a workspace takes its rule with it', async () => {
     const s = await site()
     const work = await s.opened('New section')
-    const typeKey = (await new ContentTypeRepository(s.h.server.db).byAlias('page'))?.key as string
+    const typeKey = (await new ContentTypeRepository(s.h.server.db).byAlias('contentPage'))
+      ?.key as string
     const made = await s.send(
       'POST',
       `${V1}/document`,

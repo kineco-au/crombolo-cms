@@ -38,11 +38,11 @@ import {
   WorkspaceFileRepository,
   type WorkspaceScope,
 } from '@crombolo/data'
-import { aliasFromName, fileNameFor, TYPE_KIND_FILES } from '@crombolo/schema'
+import { aliasFromName } from '@crombolo/schema'
 import { readContentTypeUdt, writeContentTypeUdt } from '../content-type-udt.ts'
 import { classifyTypeChange } from '../schema-classify.ts'
 import { contentTypeJsonSchema, schemaForStorage, valueTypeName } from '../value-schemas.ts'
-import { dataTypeFile, recordEdit, typeFile } from './change-recording.ts'
+import { recordEdit } from './change-recording.ts'
 import {
   createSchemaFileWriter,
   createWorkspaceSchemaFileWriter,
@@ -340,7 +340,7 @@ export function createContentTypePort(
         await files?.write(aggregate)
         // Story 381: a direct edit of Shared is a change, by its author.
         if (!workspace) {
-          const after = await typeFile(db, kind, aggregate.key)
+          const after = files?.fileOf(kind, aggregate.alias)
           if (after) await recordEdit(db, principal.id, after.path, null, after.text)
         }
         return { ok: true as const }
@@ -354,7 +354,7 @@ export function createContentTypePort(
         if (refused) return refused
         await options.beforeWrite?.()
         const before = await repo.byKey(key)
-        const fileBefore = workspace ? undefined : await typeFile(db, kind, key)
+        const fileBefore = workspace || !before ? undefined : files?.fileOf(kind, before.alias)
         // Classified here, while the database still holds the old type: once it is
         // saved there is nothing left to compare it with.
         const change = files ? await classifyTypeChange(db, before, { ...aggregate, key }) : 'none'
@@ -370,7 +370,7 @@ export function createContentTypePort(
         await files?.bumpVersion(change)
         await files?.write({ ...aggregate, key }, before?.alias)
         if (!workspace) {
-          const after = await typeFile(db, kind, key)
+          const after = files?.fileOf(kind, aggregate.alias)
           // A rename moves the file: the old one goes, the new one comes.
           if (fileBefore && after && fileBefore.path !== after.path) {
             await recordEdit(db, principal.id, fileBefore.path, fileBefore.text, null)
@@ -384,18 +384,15 @@ export function createContentTypePort(
       async remove(key, how = {}) {
         await options.beforeWrite?.()
         const before = await repo.byKey(key)
+        const fileBefore = workspace || !before ? undefined : files?.fileOf(kind, before.alias)
         if (
-          !workspace &&
-          before &&
+          fileBefore &&
           !how.force &&
-          (await new WorkspaceFileRepository(db).changedInOpenWorkspace(
-            `schema/${TYPE_KIND_FILES[kind].dir}/${fileNameFor(before.alias)}`,
-          ))
+          (await new WorkspaceFileRepository(db).changedInOpenWorkspace(fileBefore.path))
         )
           return 'in-workspace' as const
         // Items made of it, anywhere, keep it: a delete never takes them with it.
         if (!workspace && before && (await repo.contentCount(key)) > 0) return 'in-use' as const
-        const fileBefore = workspace ? undefined : await typeFile(db, kind, key)
         const removed = await repo.delete(key)
         if (removed && before) await files?.remove(before.alias)
         if (removed && fileBefore)
@@ -716,7 +713,8 @@ export function createDataTypePort(
         }
       },
       async save(model: DataTypeModel, principal: Principal) {
-        const fileBefore = workspace ? undefined : await dataTypeFile(db, model.key)
+        const was = workspace || !model.key ? undefined : (await repo.byKey(model.key))?.alias
+        const fileBefore = was ? files?.fileOf('data', was) : undefined
         const written = model.alias ? files?.refuseDataType(model.alias) : undefined
         if (written) return written
         if (workspace && schemaFiles) {
@@ -736,7 +734,7 @@ export function createDataTypePort(
         if (!saved.ok) return saved
         await files?.writeDataType(saved.value)
         if (!workspace) {
-          const after = await dataTypeFile(db, saved.value.key)
+          const after = saved.value.alias ? files?.fileOf('data', saved.value.alias) : undefined
           await recordEdit(
             db,
             principal?.id,
@@ -752,16 +750,14 @@ export function createDataTypePort(
         const before = await repo.byKey(key)
         if (!before) return false
         if ((await repo.referencedBy(key)).length > 0) return 'in-use'
+        const fileBefore =
+          workspace || !before.alias ? undefined : files?.fileOf('data', before.alias)
         if (
-          !workspace &&
-          before.alias &&
+          fileBefore &&
           !how.force &&
-          (await new WorkspaceFileRepository(db).changedInOpenWorkspace(
-            `schema/data-types/${fileNameFor(before.alias)}`,
-          ))
+          (await new WorkspaceFileRepository(db).changedInOpenWorkspace(fileBefore.path))
         )
           return 'in-workspace' as const
-        const fileBefore = workspace ? undefined : await dataTypeFile(db, key)
         const removed = await repo.delete(key)
         if (removed && before.alias) await files?.removeDataType(before.alias)
         if (removed && fileBefore)

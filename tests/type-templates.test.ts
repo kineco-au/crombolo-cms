@@ -7,22 +7,22 @@ import { dirname, join } from 'node:path'
 import { typeTemplateKey } from '@crombolo/core'
 import { ChangeRepository, ContentTypeRepository } from '@crombolo/data'
 import { duplicateTemplates, Renderer, templatesIn } from '@crombolo/render'
-import { loadSchemaDirectory, parseContentType } from '@crombolo/schema'
+import { loadSchemaDirectory } from '@crombolo/schema'
 import type { CromboloConfig } from '@crombolo/server'
 import {
   followTypeRename,
   templateRenameEdits,
 } from '../packages/server/src/type-template-rename.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
 
 const view = (says: string) =>
   `export default function Page({ model }: any) {\n  return <html><body><h1>${says}: {model.name}</h1></body></html>\n}\n`
 
-const type = (alias: string, extra = '') =>
-  `[content-type]\nalias = "${alias}"\nname = "${alias}"\nallow-at-root = true\n${extra}\n` +
-  '[[property]]\nalias = "title"\nname = "Title"\ntype = "textstring"\n'
+const type = (alias: string) =>
+  `import { pageType, textstring } from '@crombolo/crombolo/schema'\n\nexport const ${alias} = pageType({\n  name: '${alias}',\n  allowAtRoot: true,\n  properties: { title: { type: textstring, name: 'Title' } },\n})\n`
 
 const roots: string[] = []
 const open: Harness[] = []
@@ -43,7 +43,7 @@ function files(entries: Record<string, string>): string {
 }
 
 async function site(entries: Record<string, string>, config: Partial<CromboloConfig> = {}) {
-  const root = files({ 'schema/schema.toml': '[schema]\nversion = "1.0.0"\n', ...entries })
+  const root = files({ 'schema/schema.ts': SCHEMA_TS, ...entries })
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components'), ...config },
   })
@@ -131,19 +131,11 @@ describe('a type’s template is the file of its name', () => {
 })
 
 describe('a type file that names a template', () => {
-  for (const line of ['components = ["home"]', 'default-component = "home"'])
-    test(`is refused in TOML: ${line}`, () => {
-      const result = parseContentType('home.toml', type('home', line))
-      expect(result.problems.map((problem) => problem.message)).toEqual([
-        "a type's template is the file of its name; take this line out",
-      ])
-    })
-
   for (const line of ["components: ['home']", "defaultComponent: 'home'"])
-    test(`is refused in TypeScript: ${line}`, () => {
+    test(`is refused: ${line}`, () => {
       const source = `import { pageType } from '@crombolo/crombolo/schema'\nexport const home = pageType({ name: 'Home', ${line} })\n`
       const root = files({
-        'schema/schema.toml': '[schema]\nversion = "1.0.0"\n',
+        'schema/schema.ts': SCHEMA_TS,
         'components/pages/home.type.ts': source,
       })
       const problems = loadSchemaDirectory(join(root, 'schema')).problems
@@ -184,8 +176,8 @@ describe('a renamed type', () => {
 describe('a site', () => {
   test('draws a page with its type’s template, whatever template the save carried', async () => {
     const { h, page, visit, typeKey } = await site({
-      'schema/content-types/post.toml': type('post'),
-      'schema/content-types/home.toml': type('home'),
+      'components/pages/blog/post.type.ts': type('post'),
+      'components/pages/home.type.ts': type('home'),
       'components/pages/blog/post.tsx': view('Post'),
       'components/pages/home.tsx': view('Home'),
     })
@@ -208,8 +200,8 @@ describe('a site', () => {
 
   test('a type answers its one template, and none where it has no file', async () => {
     const { h, typeKey } = await site({
-      'schema/content-types/home.toml': type('home'),
-      'schema/content-types/settings.toml': type('settings'),
+      'components/pages/home.type.ts': type('home'),
+      'components/pages/settings.type.ts': type('settings'),
       'components/pages/home.tsx': view('Home'),
     })
     type Answer = { allowedTemplates: { id: string }[]; defaultTemplate: { id: string } | null }
@@ -224,8 +216,8 @@ describe('a site', () => {
 
   test('a type with no template has no page: not found, and out of the sitemap', async () => {
     const { h, page, visit } = await site({
-      'schema/content-types/home.toml': type('home'),
-      'schema/content-types/settings.toml': type('settings'),
+      'components/pages/home.type.ts': type('home'),
+      'components/pages/settings.type.ts': type('settings'),
       'components/pages/home.tsx': view('Home'),
     })
     await page('home', 'Home')
@@ -242,8 +234,8 @@ describe('a site', () => {
 
   test('the template routes read and write the type’s file', async () => {
     const { h, root, typeKey, send } = await site({
-      'schema/content-types/home.toml': type('home'),
-      'schema/content-types/post.toml': type('post'),
+      'components/pages/home.type.ts': type('home'),
+      'components/pages/post.type.ts': type('post'),
       'components/pages/home.tsx': view('Home'),
     })
     const home = typeTemplateKey(await typeKey('home'))
@@ -279,7 +271,7 @@ describe('a site', () => {
   test('in a workspace a template is the workspace’s until merged, and the change lists it', async () => {
     const { h, root, typeKey, send } = await site(
       {
-        'schema/content-types/home.toml': type('home'),
+        'components/pages/home.type.ts': type('home'),
         'components/pages/home.tsx': view('Home'),
       },
       { workspaces: true },
@@ -312,7 +304,7 @@ describe('a site', () => {
   test('on a locked site a template write with no workspace is refused, and nothing is written', async () => {
     const { root, typeKey, send } = await site(
       {
-        'schema/content-types/home.toml': type('home'),
+        'components/pages/home.type.ts': type('home'),
         'components/pages/home.tsx': view('Home'),
       },
       { contentEditing: 'locked' },

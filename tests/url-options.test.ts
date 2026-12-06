@@ -4,7 +4,7 @@
  * whenever the setting changes, and the importer carrying the source's across.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   ContentTypeRepository,
@@ -14,40 +14,36 @@ import {
   sameUrlOptions,
 } from '@crombolo/data'
 import { isRightToLeft, PublishedCache, type PublishedNode } from '@crombolo/render'
-import {
-  hashSchemaSet,
-  parseSchemaSettings,
-  type SchemaSet,
-  writeSchemaVersion,
-} from '@crombolo/schema'
+import { hashSchemaSet, loadSchemaDirectory, type SchemaSet } from '@crombolo/schema'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
-describe('the setting in schema.toml', () => {
-  test('is read from [urls], and left out when it is the default', () => {
-    expect(
-      parseSchemaSettings(
-        's.toml',
-        '[schema]\nversion = "1.0.0"\n\n[urls]\nhide-top-level = false\n',
-      ).value,
-    ).toEqual({ version: '1.0.0', urls: { hideTopLevel: false } })
-    expect(parseSchemaSettings('s.toml', '[schema]\nversion = "1.0.0"\n').value).toEqual({
-      version: '1.0.0',
-    })
-    expect(writeSchemaVersion('1.0.0', { hideTopLevel: false })).toBe(
-      '[schema]\nversion = "1.0.0"\n\n[urls]\nhide-top-level = false\n',
-    )
-    expect(writeSchemaVersion('1.0.0', { hideTopLevel: true })).toBe(
-      '[schema]\nversion = "1.0.0"\n',
-    )
+/** `schema/schema.ts` with `urls` as given. */
+const settingsTs = (urls = '') =>
+  `import { siteSettings } from '@crombolo/crombolo/schema'\n\nexport const settings = siteSettings({\n  version: '1.0.0',${urls}\n})\n`
+
+/** What `schema/schema.ts` reads as, in a site of its own. */
+function loaded(text: string) {
+  const root = mkdtempSync(join(process.cwd(), 'output', 'url-settings-'))
+  try {
+    writeFiles(root, { 'schema/schema.ts': text })
+    return loadSchemaDirectory(join(root, 'schema'), { componentsDir: join(root, 'components') })
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+}
+
+describe('the setting in schema.ts', () => {
+  test('is read from urls, and left out when it is not given', () => {
+    const shown = loaded(settingsTs('\n  urls: { hideTopLevel: false },'))
+    expect(shown.problems).toEqual([])
+    expect(shown.set.urls).toEqual({ hideTopLevel: false })
+    expect(loaded(SCHEMA_TS).set.urls).toBeUndefined()
   })
 
   test('a key it does not know is a problem, not ignored', () => {
-    const parsed = parseSchemaSettings(
-      's.toml',
-      '[schema]\nversion = "1.0.0"\n\n[urls]\nhide-top-levle = false\n',
-    )
-    expect(parsed.value).toBeUndefined()
-    expect(parsed.problems[0]?.path).toContain('urls')
+    const parsed = loaded(settingsTs('\n  urls: { hideTopLevle: false },'))
+    expect(parsed.problems.length).toBeGreaterThan(0)
   })
 
   test('a site on the default keeps the hash it had, so its next deploy is not a schema change', () => {
@@ -83,7 +79,7 @@ describe('routes', () => {
     path: '',
     sortOrder,
     name: names['en-US'] ?? Object.values(names)[0] ?? '',
-    contentTypeAlias: 'page',
+    contentTypeAlias: 'contentPage',
     createDate: new Date(0),
     updateDate: new Date(0),
     cultures: Object.keys(names),
@@ -134,11 +130,15 @@ describe('routes', () => {
   })
 })
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+const PAGE_TYPE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+})
 `
 
 const open: Harness[] = []
@@ -154,22 +154,17 @@ afterEach(async () => {
 
 const SETTING = `${BACKOFFICE}/crombolo/api/url-options`
 
-/** Home with News under it, published; `urls` is what schema.toml says. */
+/** Home with News under it, published; `urls` is what schema.ts says. */
 async function served(options: { urls?: string; writable?: boolean } = {}) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'url-options-'))
   dirs.push(root)
   const schemaDir = join(root, 'schema')
-  mkdirSync(join(schemaDir, 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
-  writeFileSync(
-    join(schemaDir, 'schema.toml'),
-    `[schema]\nversion = "1.0.0"\n${options.urls ?? ''}`,
-  )
-  writeFileSync(join(schemaDir, 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(
-    join(root, 'components', 'pages', 'page.tsx'),
-    'export default function Page({ model }) { return <main>{model.name}</main> }\n',
-  )
+  writeFiles(root, {
+    'schema/schema.ts': settingsTs(options.urls),
+    'components/pages/contentPage.type.ts': PAGE_TYPE,
+    'components/pages/contentPage.tsx':
+      'export default function Page({ model }) { return <main>{model.name}</main> }\n',
+  })
   const h = await signedInServer({
     config: {
       schemaDir,
@@ -180,7 +175,7 @@ async function served(options: { urls?: string; writable?: boolean } = {}) {
   open.push(h)
   const db = h.server.db
   const docs = new DocumentRepository(db, { nodeState: h.server.schema.nodeState })
-  const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
   const page = async (name: string, parentKey: string | null) => {
     const doc = await docs.create({
       key: crypto.randomUUID(),
@@ -201,8 +196,8 @@ async function served(options: { urls?: string; writable?: boolean } = {}) {
 }
 
 describe('a site that shows the top-level page', () => {
-  test('a schema.toml saying so is synced, and its pages answer on the full path', async () => {
-    const { h, visit } = await served({ urls: '\n[urls]\nhide-top-level = false\n' })
+  test('a schema.ts saying so is synced, and its pages answer on the full path', async () => {
+    const { h, visit } = await served({ urls: '\n  urls: { hideTopLevel: false },' })
     expect(await readUrlOptions(h.server.db)).toEqual({ hideTopLevel: false })
     expect((await visit('/home/news/')).status).toBe(200)
     expect((await visit('/')).status).toBe(200)
@@ -215,7 +210,7 @@ describe('a site that shows the top-level page', () => {
 
     const saved = await h.put(SETTING, { hideTopLevel: false })
     expect(saved.status).toBe(200)
-    expect(readFileSync(join(schemaDir, 'schema.toml'), 'utf8')).toContain('hide-top-level = false')
+    expect(readFileSync(join(schemaDir, 'schema.ts'), 'utf8')).toContain('hideTopLevel: false')
     expect((await visit('/home/news/')).status).toBe(200)
     const moved = await visit('/news/')
     expect(moved.status).toBe(301)
@@ -224,10 +219,7 @@ describe('a site that shows the top-level page', () => {
 
   test('a change to the file reaches the database on the next sync, with redirects', async () => {
     const { h, schemaDir, visit } = await served()
-    writeFileSync(
-      join(schemaDir, 'schema.toml'),
-      '[schema]\nversion = "1.0.0"\n\n[urls]\nhide-top-level = false\n',
-    )
+    writeFileSync(join(schemaDir, 'schema.ts'), settingsTs('\n  urls: { hideTopLevel: false },'))
     expect((await h.post(`${BACKOFFICE}/crombolo/api/schema-import`, {})).status).toBe(200)
     // The development watcher may have applied it first; either way it lands once.
     for (let n = 0; n < 50 && (await visit('/news/')).status !== 301; n++) await Bun.sleep(40)

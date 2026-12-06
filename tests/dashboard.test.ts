@@ -5,11 +5,12 @@
  * its manifest, not by clicking it. docs/10, "The upgrade dashboard ships in the first release".
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository, connect, readLedger, writeReport } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
+import { schemaTs, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -22,35 +23,35 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const ARTICLE = (extra: string) => `[content-type]
-key = "0b1c8e3a-4444-4a5b-9c1d-000000000001"
-alias = "article"
-name = "Article"
-allow-at-root = true
+const ARTICLE = (
+  extra: string,
+) => `import { pageType, textarea, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-key = "0b1c8e3a-4444-4a5b-9c1d-000000000002"
-alias = "title"
-name = "Title"
-type = "textstring"
-${extra}`
+export const article = pageType({
+  key: '0b1c8e3a-4444-4a5b-9c1d-000000000001',
+  name: 'Article',
+  allowAtRoot: true,
+  properties: {
+    title: { key: '0b1c8e3a-4444-4a5b-9c1d-000000000002', type: textstring, name: 'Title' },
+${extra}  },
+})
+`
 
-const REQUIRED_SUMMARY = `
-[[property]]
-key = "0b1c8e3a-4444-4a5b-9c1d-000000000003"
-alias = "summary"
-name = "Summary"
-type = "textarea"
-mandatory = true
+const REQUIRED_SUMMARY = `    summary: {
+      key: '0b1c8e3a-4444-4a5b-9c1d-000000000003',
+      type: textarea,
+      name: 'Summary',
+      mandatory: true,
+    },
 `
 
 function site(version: string, extra: string) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'dashboard-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), `[schema]\nversion = "${version}"\n`)
-  writeFileSync(join(root, 'schema', 'content-types', 'article.toml'), ARTICLE(extra))
+  writeFiles(root, {
+    'schema/schema.ts': schemaTs(version),
+    'components/pages/article.type.ts': ARTICLE(extra),
+  })
   return {
     root,
     schemaDir: join(root, 'schema'),
@@ -373,8 +374,10 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
     await between.close()
 
     // The developer adds a required property and restarts: pending-allowed, so boot proceeds and reports
-    writeFileSync(join(s.schemaDir, 'content-types', 'article.toml'), ARTICLE(REQUIRED_SUMMARY))
-    writeFileSync(join(s.schemaDir, 'schema.toml'), '[schema]\nversion = "1.1.0"\n')
+    writeFiles(s.root, {
+      'components/pages/article.type.ts': ARTICLE(REQUIRED_SUMMARY),
+      'schema/schema.ts': schemaTs('1.1.0'),
+    })
     const second = await signedInServer({
       keepDatabase: true,
       config: {
@@ -448,8 +451,10 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
     await live.db.close()
     open.pop()
 
-    writeFileSync(join(s.schemaDir, 'content-types', 'article.toml'), ARTICLE(REQUIRED_SUMMARY))
-    writeFileSync(join(s.schemaDir, 'schema.toml'), '[schema]\nversion = "1.1.0"\n')
+    writeFiles(s.root, {
+      'components/pages/article.type.ts': ARTICLE(REQUIRED_SUMMARY),
+      'schema/schema.ts': schemaTs('1.1.0'),
+    })
     const { createServer, loadConfig, UpgradeRequiredError } = await import('@crombolo/server')
     let failure: unknown
     try {
@@ -461,10 +466,11 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
     expect(failure).toBeInstanceOf(UpgradeRequiredError)
     expect((failure as Error).message).toContain('crombolo upgrade check')
     // An additive change (an optional property) rolls out at boot as before
-    writeFileSync(
-      join(s.schemaDir, 'content-types', 'article.toml'),
-      ARTICLE(REQUIRED_SUMMARY.replace('mandatory = true\n', '')),
-    )
+    writeFiles(s.root, {
+      'components/pages/article.type.ts': ARTICLE(
+        REQUIRED_SUMMARY.replace('      mandatory: true,\n', ''),
+      ),
+    })
     const rolled = await signedInServer({ keepDatabase: true, config })
     open.push(rolled)
     expect(rolled.server.schema.report?.action).toBe('applied')

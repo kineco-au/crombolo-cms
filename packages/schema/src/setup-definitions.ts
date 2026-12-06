@@ -1,7 +1,7 @@
 /**
  * A site's set-up in TypeScript (story 502): `schema/schema.ts`, `schema/languages.ts`,
  * `schema/user-groups/<alias>.ts`, `schema/webhooks/<alias>.ts` and `domains.ts`. Each is
- * read, never run, into the tables its TOML form gives, so one parser builds the model
+ * read, never run, into tables, so one parser builds the model
  * from either. See docs/schema-as-code.md, "Set-up in TypeScript".
  */
 import { existsSync, readFileSync } from 'node:fs'
@@ -19,7 +19,7 @@ import {
   type ValueNode,
 } from './definition-parse.ts'
 import type { SchemaProblem } from './model.ts'
-import { type ParseResult, Reader, type Toml } from './reader.ts'
+import { type ParseResult, Reader, type Table } from './reader.ts'
 import { BUILT_IN_HANDLER_SETTINGS } from './validate-forms.ts'
 
 export type SetupKind =
@@ -85,8 +85,8 @@ const TYPE_HELPERS = ['pageType', 'blockType', 'composition']
 export type ModuleCache = Map<string, DefinitionModule | null>
 
 export interface SetupRead {
-  /** The tables, as the file's TOML form would give them; absent when the file cannot be read. */
-  root?: Toml
+  /** The file's tables; absent when the file cannot be read. */
+  root?: Table
   problems: SchemaProblem[]
   /** A problem the model's builder found, said where the file says it. */
   located: (problem: SchemaProblem) => SchemaProblem
@@ -359,11 +359,11 @@ const FIELD_KEYS = [
 const camelCase = (key: string) => key.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase())
 
 /**
- * A form's tables: its pages, groups and fields as its TOML has them. A built-in
+ * A form's tables: its pages, groups and fields. A built-in
  * handler's settings are camelCase, and its content type imported; a bundle's are
  * as the bundle declares them.
  */
-function formTables(shaper: SetupShaper, node: ObjectNode, root: Toml): Toml {
+function formTables(shaper: SetupShaper, node: ObjectNode, root: Table): Table {
   const condition = (value: ValueNode, at: string, to: string) => {
     const c = shaper.object(value, at)
     return c && shaper.table(c, ['action', 'match', 'rules'], to, at)
@@ -416,7 +416,7 @@ function formTables(shaper: SetupShaper, node: ObjectNode, root: Toml): Toml {
   })
 }
 
-/** Reads one set-up file into the tables its TOML form gives. */
+/** Reads one set-up file into its tables. */
 export function readSetupDefinition(
   file: string,
   shown: string,
@@ -489,7 +489,7 @@ export function readSetupDefinition(
     kind === 'userGroup' ? ['owners'] : kind === 'form' ? ['handlers', 'validator'] : [],
   )
   const object = (statement: DefinitionStatement) => statement.argument as ObjectNode
-  const root: Toml = {}
+  const root: Table = {}
   switch (kind) {
     case 'site':
       root.schema = shaper.table(object(first), ['version', 'urls', 'environments'], 'schema', '', {
@@ -622,11 +622,11 @@ export function readSetupDefinition(
   }
 }
 
-/** A set-up file's model, built by the parser its TOML form uses. */
+/** A set-up file's model, built from its tables. */
 export function setupModel<T>(
   read: SetupRead,
   shown: string,
-  build: (r: Reader, root: Toml) => ParseResult<T>,
+  build: (r: Reader, root: Table) => ParseResult<T>,
 ): ParseResult<T> {
   if (!read.root) return { value: undefined, problems: read.problems }
   const reader = new Reader(shown)

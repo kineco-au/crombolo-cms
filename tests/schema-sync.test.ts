@@ -3,7 +3,7 @@
  * deletion safety. docs/schema-as-code.md, "Synchronisation".
  */
 import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { hashPassword, passwordConfigJson } from '@crombolo/auth'
@@ -24,15 +24,16 @@ import {
   loadSchemaDirectory,
   propertyKeyFor,
   type SchemaContentType,
+  type SchemaSet,
   type SyncOptions,
   type SyncReport,
+  siteFiles,
   syncSchema,
   typeKeyFor,
-  writeContentType,
   writeKeysBack,
-  writeSchemaFiles,
 } from '@crombolo/schema'
 import { canConnect, dialectUnderTest, migratedDb } from './support/db.ts'
+import { schemaTs, writeFiles } from './support/schema-files.ts'
 
 const open: Db[] = []
 const dirs: string[] = []
@@ -57,51 +58,90 @@ async function prepared(): Promise<Db> {
   return db
 }
 
-/** Writes a schema directory; `files` maps relative path → TOML source. */
+/** Writes a site, its settings at `version` and `files` by path from its root; gives its `schema/`. */
 function schemaDir(version: string, files: Record<string, string>): string {
-  const dir = mkdtempSync(join(tmpdir(), 'crombolo-sync-'))
-  dirs.push(dir)
-  mkdirSync(join(dir, 'content-types'), { recursive: true })
-  mkdirSync(join(dir, 'data-types'), { recursive: true })
-  writeFileSync(join(dir, 'schema.toml'), `[schema]\nversion = "${version}"\n`)
-  for (const [name, source] of Object.entries(files)) writeFileSync(join(dir, name), source)
-  return dir
+  const root = mkdtempSync(join(tmpdir(), 'crombolo-sync-'))
+  dirs.push(root)
+  writeFiles(root, { 'schema/schema.ts': schemaTs(version), ...files })
+  return join(root, 'schema')
 }
 
-const ARTICLE = (extra = '') => `
-[content-type]
-alias = "article"
-name = "Article"
-icon = "icon-article"
-allow-at-root = true
+const ARTICLE_FILE = 'components/pages/article.type.ts'
+const BIG_TEXT_FILE = 'schema/data-types/bigText.type.ts'
 
-[[tab]]
-name = "Content"
+/** The keys a deploy to production carries, where the files have them. */
+const KEYS = {
+  type: '0b1c8e3a-1111-4a5b-9c1d-000000000001',
+  title: '0b1c8e3a-1111-4a5b-9c1d-000000000002',
+  summary: '0b1c8e3a-1111-4a5b-9c1d-000000000003',
+}
 
-[[tab.property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-mandatory = true
-${extra}
+interface ArticleOptions {
+  alias?: string
+  /** Its summary property, and the data type it is. */
+  summary?: 'textarea' | 'bigText'
+  /** Keys on the type and its title, as `KEYS` has them. */
+  keyed?: boolean
+  summaryKeyed?: boolean
+  key?: string
+  titleType?: string
+  builtIns?: string[]
+  imports?: string[]
+  more?: string[]
+}
+
+/** The article page type's file. */
+function articleFile(o: ArticleOptions = {}): string {
+  const alias = o.alias ?? 'article'
+  const title = o.titleType ?? 'textstring'
+  const builtIns = new Set(['pageType', title, ...(o.builtIns ?? [])])
+  if (o.summary === 'textarea') builtIns.add('textarea')
+  const key = o.key ?? (o.keyed ? KEYS.type : undefined)
+  const keyOf = (k: string | undefined) => (k ? `key: '${k}', ` : '')
+  return [
+    `import { ${[...builtIns].sort().join(', ')} } from '@crombolo/crombolo/schema'`,
+    ...(o.summary === 'bigText'
+      ? ["import { bigText } from '../../schema/data-types/bigText.type.ts'"]
+      : []),
+    ...(o.imports ?? []),
+    '',
+    `export const ${alias} = pageType({`,
+    ...(key ? [`  key: '${key}',`] : []),
+    "  name: 'Article',",
+    "  icon: 'icon-article',",
+    '  allowAtRoot: true,',
+    ...(o.more ?? []),
+    '  tabs: [',
+    '    {',
+    "      name: 'Content',",
+    '      properties: {',
+    `        title: { ${keyOf(o.keyed ? KEYS.title : undefined)}type: ${title}, name: 'Title', mandatory: true },`,
+    ...(o.summary
+      ? [
+          `        summary: { ${keyOf(o.summaryKeyed ? KEYS.summary : undefined)}type: ${o.summary}, name: 'Summary' },`,
+        ]
+      : []),
+    '      },',
+    '    },',
+    '  ],',
+    '})',
+    '',
+  ].join('\n')
+}
+
+/** One file of the site `set` is written as. */
+function fileText(set: SchemaSet, path: string): string | undefined {
+  return siteFiles(set).find((f) => f.path === path)?.text
+}
+
+const BIG_TEXT = `import { dataType } from '@crombolo/crombolo/schema'
+
+export const bigText = dataType({
+  name: 'Big text',
+  editor: 'Umbraco.TextArea',
+  config: { maxChars: 500 },
+})
 `
-
-const SUMMARY = `
-[[tab.property]]
-alias = "summary"
-name = "Summary"
-type = "textarea"
-`
-
-/** The same type with keys everywhere, as a deploy to production carries. */
-const KEYED = (extra = '') =>
-  ARTICLE(extra)
-    .replace('alias = "article"', 'key = "0b1c8e3a-1111-4a5b-9c1d-000000000001"\nalias = "article"')
-    .replace('alias = "title"', 'key = "0b1c8e3a-1111-4a5b-9c1d-000000000002"\nalias = "title"')
-const SUMMARY_KEYED = SUMMARY.replace(
-  'alias = "summary"',
-  'key = "0b1c8e3a-1111-4a5b-9c1d-000000000003"\nalias = "summary"',
-)
 
 const NODE = { nodeId: 'node-a', version: '1.0.0', revision: '1' }
 const dev: SyncOptions = { mode: 'development' }
@@ -119,8 +159,13 @@ describe(`schema sync (${dialectUnderTest})`, () => {
   test('applies a fresh schema: types, properties, languages, and a new schema_state', async () => {
     const db = await prepared()
     const dir = schemaDir('1.0.0', {
-      'content-types/article.toml': ARTICLE(SUMMARY),
-      'languages.toml': `[[language]]\niso = "en-US"\nname = "English"\ndefault = true\n\n[[language]]\niso = "da-DK"\nname = "Danish"\nfallback = "en-US"\n`,
+      [ARTICLE_FILE]: articleFile({ summary: 'textarea' }),
+      'schema/languages.ts': `import { language } from '@crombolo/crombolo/schema'
+
+export const enUS = language({ iso: 'en-US', name: 'English', default: true })
+
+export const daDK = language({ iso: 'da-DK', name: 'Danish', fallback: enUS })
+`,
     })
     const report = await sync(db, dir)
     expect(report.action).toBe('applied')
@@ -146,10 +191,12 @@ describe(`schema sync (${dialectUnderTest})`, () => {
 
   test('a key this site never had, for an alias it has, is the same type and keeps its key', async () => {
     const db = await prepared()
-    await sync(db, schemaDir('1.0.0', { 'content-types/article.toml': ARTICLE() }))
+    await sync(db, schemaDir('1.0.0', { [ARTICLE_FILE]: articleFile() }))
     const before = await new ContentTypeRepository(db).byAlias('article')
     // The same type from a site that minted its own keys.
-    const dir = schemaDir('1.0.1', { 'content-types/article.toml': KEYED(SUMMARY) })
+    const dir = schemaDir('1.0.1', {
+      [ARTICLE_FILE]: articleFile({ keyed: true, summary: 'textarea' }),
+    })
     const report = await sync(db, dir, { ...NODE, version: '1.0.1' })
     expect(report.action).toBe('applied')
     const after = await new ContentTypeRepository(db).byAlias('article')
@@ -162,7 +209,7 @@ describe(`schema sync (${dialectUnderTest})`, () => {
 
   test('the same files a second time change nothing', async () => {
     const db = await prepared()
-    const dir = schemaDir('1.0.0', { 'content-types/article.toml': ARTICLE() })
+    const dir = schemaDir('1.0.0', { [ARTICLE_FILE]: articleFile() })
     const first = await sync(db, dir)
     const second = await sync(db, dir)
     expect(second.action).toBe('skipped-same')
@@ -171,13 +218,13 @@ describe(`schema sync (${dialectUnderTest})`, () => {
 
   test('older files skip: the node runs in compatibility mode', async () => {
     const db = await prepared()
-    await sync(db, schemaDir('2.0.0', { 'content-types/article.toml': ARTICLE() }), {
+    await sync(db, schemaDir('2.0.0', { [ARTICLE_FILE]: articleFile() }), {
       ...NODE,
       version: '2.0.0',
     })
     const older = await sync(
       db,
-      schemaDir('1.0.0', { 'content-types/article.toml': ARTICLE(SUMMARY) }),
+      schemaDir('1.0.0', { [ARTICLE_FILE]: articleFile({ summary: 'textarea' }) }),
     )
     expect(older.action).toBe('skipped-older')
     expect(older.reason).toContain('compatibility mode')
@@ -188,14 +235,16 @@ describe(`schema sync (${dialectUnderTest})`, () => {
 
   test('a replace takes the files though they are older, or the same version with other definitions (story 424)', async () => {
     const db = await prepared()
-    await sync(db, schemaDir('2.0.0', { 'content-types/article.toml': KEYED() }), {
+    await sync(db, schemaDir('2.0.0', { [ARTICLE_FILE]: articleFile({ keyed: true }) }), {
       ...NODE,
       version: '2.0.0',
     })
     const taking: SyncOptions = { mode: 'production', takeFiles: true }
     const older = await sync(
       db,
-      schemaDir('1.0.0', { 'content-types/article.toml': KEYED(SUMMARY_KEYED) }),
+      schemaDir('1.0.0', {
+        [ARTICLE_FILE]: articleFile({ keyed: true, summary: 'textarea', summaryKeyed: true }),
+      }),
       NODE,
       taking,
     )
@@ -205,7 +254,7 @@ describe(`schema sync (${dialectUnderTest})`, () => {
 
     const same = await sync(
       db,
-      schemaDir('1.0.0', { 'content-types/article.toml': KEYED() }),
+      schemaDir('1.0.0', { [ARTICLE_FILE]: articleFile({ keyed: true }) }),
       NODE,
       {
         ...taking,
@@ -219,8 +268,10 @@ describe(`schema sync (${dialectUnderTest})`, () => {
 
   test('a changed schema without a version bump applies in development and refuses in production', async () => {
     const db = await prepared()
-    await sync(db, schemaDir('1.0.0', { 'content-types/article.toml': KEYED() }))
-    const changed = schemaDir('1.0.0', { 'content-types/article.toml': KEYED(SUMMARY_KEYED) })
+    await sync(db, schemaDir('1.0.0', { [ARTICLE_FILE]: articleFile({ keyed: true }) }))
+    const changed = schemaDir('1.0.0', {
+      [ARTICLE_FILE]: articleFile({ keyed: true, summary: 'textarea', summaryKeyed: true }),
+    })
 
     const refused = await sync(db, changed, NODE, prod)
     expect(refused.action).toBe('refused')
@@ -233,10 +284,12 @@ describe(`schema sync (${dialectUnderTest})`, () => {
 
   test('a newer revision at the same version applies in production', async () => {
     const db = await prepared()
-    await sync(db, schemaDir('1.0.0', { 'content-types/article.toml': KEYED() }), NODE, prod)
+    await sync(db, schemaDir('1.0.0', { [ARTICLE_FILE]: articleFile({ keyed: true }) }), NODE, prod)
     const report = await sync(
       db,
-      schemaDir('1.0.0', { 'content-types/article.toml': KEYED(SUMMARY_KEYED) }),
+      schemaDir('1.0.0', {
+        [ARTICLE_FILE]: articleFile({ keyed: true, summary: 'textarea', summaryKeyed: true }),
+      }),
       { ...NODE, revision: '2' },
       prod,
     )
@@ -250,7 +303,7 @@ describe(`schema sync (${dialectUnderTest})`, () => {
     const report = await sync(
       db,
       schemaDir('1.0.0', {
-        'content-types/article.toml': ARTICLE().replace('textstring', 'nope'),
+        [ARTICLE_FILE]: articleFile({ titleType: 'nope' }),
       }),
     )
     expect(report.action).toBe('refused')
@@ -260,7 +313,7 @@ describe(`schema sync (${dialectUnderTest})`, () => {
 
   test('removing a property retires it; values survive; adding it back revives the same key', async () => {
     const db = await prepared()
-    await sync(db, schemaDir('1.0.0', { 'content-types/article.toml': ARTICLE(SUMMARY) }))
+    await sync(db, schemaDir('1.0.0', { [ARTICLE_FILE]: articleFile({ summary: 'textarea' }) }))
     const types = new ContentTypeRepository(db)
     const typeKey = (await types.byAlias('article'))?.key as string
     const summaryKey = (await types.byAlias('article'))?.properties.find(
@@ -281,14 +334,10 @@ describe(`schema sync (${dialectUnderTest})`, () => {
       userId: 1,
     })
 
-    const removed = await sync(
-      db,
-      schemaDir('1.0.1', { 'content-types/article.toml': ARTICLE() }),
-      {
-        ...NODE,
-        version: '1.0.1',
-      },
-    )
+    const removed = await sync(db, schemaDir('1.0.1', { [ARTICLE_FILE]: articleFile() }), {
+      ...NODE,
+      version: '1.0.1',
+    })
     expect(removed.action).toBe('applied')
     expect(removed.retired).toEqual(['article.summary'])
     expect((await types.byAlias('article'))?.properties.map((p) => p.alias)).toEqual(['title'])
@@ -302,7 +351,7 @@ describe(`schema sync (${dialectUnderTest})`, () => {
 
     const revived = await sync(
       db,
-      schemaDir('1.0.2', { 'content-types/article.toml': ARTICLE(SUMMARY) }),
+      schemaDir('1.0.2', { [ARTICLE_FILE]: articleFile({ summary: 'textarea' }) }),
       { ...NODE, version: '1.0.2' },
     )
     expect(revived.action).toBe('applied')
@@ -317,7 +366,7 @@ describe(`schema sync (${dialectUnderTest})`, () => {
 
   test('deleting a type file refuses while documents of it exist, and retires it when forced', async () => {
     const db = await prepared()
-    await sync(db, schemaDir('1.0.0', { 'content-types/article.toml': ARTICLE() }))
+    await sync(db, schemaDir('1.0.0', { [ARTICLE_FILE]: articleFile() }))
     const typeKey = (await new ContentTypeRepository(db).byAlias('article'))?.key as string
     await new DocumentRepository(db, { nodeState: NODE }).create({
       key: crypto.randomUUID(),
@@ -349,8 +398,8 @@ describe(`schema sync (${dialectUnderTest})`, () => {
   test('data types from files are created by alias and referenced by properties', async () => {
     const db = await prepared()
     const dir = schemaDir('1.0.0', {
-      'data-types/big-text.toml': `[data-type]\nalias = "bigText"\nname = "Big text"\neditor = "Umbraco.TextArea"\n\n[data-type.config]\nmaxChars = 500\n`,
-      'content-types/article.toml': ARTICLE(SUMMARY.replace('textarea', 'bigText')),
+      [BIG_TEXT_FILE]: BIG_TEXT,
+      [ARTICLE_FILE]: articleFile({ summary: 'bigText' }),
     })
     const report = await sync(db, dir)
     expect(report.action).toBe('applied')
@@ -364,11 +413,18 @@ describe(`schema sync (${dialectUnderTest})`, () => {
   test('compositions and allowed children resolve across files in any order', async () => {
     const db = await prepared()
     const dir = schemaDir('1.0.0', {
-      'content-types/article.toml': ARTICLE('').replace(
-        'allow-at-root = true',
-        'allow-at-root = true\ncompositions = ["seo"]\nallow-children = ["article"]',
-      ),
-      'content-types/seo.toml': `[content-type]\nalias = "seo"\nname = "SEO"\nicon = "icon-search"\nis-element = true\n\n[[property]]\nalias = "metaTitle"\nname = "Meta title"\ntype = "textstring"\n`,
+      [ARTICLE_FILE]: articleFile({
+        imports: ["import { seo } from '../compositions/seo.type.ts'"],
+        more: ['  compositions: [seo],', '  get allowChildren() {', '    return [article]', '  },'],
+      }),
+      'components/compositions/seo.type.ts': `import { composition, textstring } from '@crombolo/crombolo/schema'
+
+export const seo = composition({
+  name: 'SEO',
+  icon: 'icon-search',
+  properties: { metaTitle: { type: textstring, name: 'Meta title' } },
+})
+`,
     })
     const report = await sync(db, dir)
     expect(report.action).toBe('applied')
@@ -388,7 +444,7 @@ describe(`schema sync extras (${dialectUnderTest})`, () => {
     const before = await currentSchemaState(db)
     const report = await sync(
       db,
-      schemaDir('1.0.0', { 'content-types/article.toml': ARTICLE(SUMMARY) }),
+      schemaDir('1.0.0', { [ARTICLE_FILE]: articleFile({ summary: 'textarea' }) }),
       NODE,
       {
         ...dev,
@@ -402,7 +458,7 @@ describe(`schema sync extras (${dialectUnderTest})`, () => {
   })
 
   test('files without keys sync to the same keys in any database, production included', async () => {
-    const dir = schemaDir('1.0.0', { 'content-types/article.toml': ARTICLE(SUMMARY) })
+    const dir = schemaDir('1.0.0', { [ARTICLE_FILE]: articleFile({ summary: 'textarea' }) })
     const db = await prepared()
     expect((await sync(db, dir, NODE, prod)).action).toBe('applied')
     const first = await new ContentTypeRepository(db).byAlias('article')
@@ -418,16 +474,13 @@ describe(`schema sync extras (${dialectUnderTest})`, () => {
     const db = await prepared()
     const legacy = '0b1d2c3e-4f50-4a61-8b72-9c83d4e5f601'
     const keyed = schemaDir('1.0.0', {
-      'content-types/article.toml': ARTICLE(SUMMARY).replace(
-        '[content-type]\n',
-        `[content-type]\nkey = "${legacy}"\n`,
-      ),
+      [ARTICLE_FILE]: articleFile({ summary: 'textarea', key: legacy }),
     })
     await sync(db, keyed)
     expect((await new ContentTypeRepository(db).byAlias('article'))?.key).toBe(legacy)
     // The same type with its key line gone: the row is found by alias, and a
     // development sync writes its key back so other environments get it too.
-    const keyless = schemaDir('1.0.1', { 'content-types/article.toml': ARTICLE(SUMMARY) })
+    const keyless = schemaDir('1.0.1', { [ARTICLE_FILE]: articleFile({ summary: 'textarea' }) })
     const loaded = loadSchemaDirectory(keyless)
     const applied = await syncSchema(db, loaded, { ...NODE, version: '1.0.1' }, dev)
     expect(applied.assignedKeys.map((k) => [k.typeAlias, k.propertyAlias, k.key])).toContainEqual([
@@ -440,20 +493,23 @@ describe(`schema sync extras (${dialectUnderTest})`, () => {
   })
 
   test('the writer leaves out a derived key and keeps any other', () => {
-    const base = loadSchemaDirectory(
-      schemaDir('1.0.0', { 'content-types/article.toml': ARTICLE(SUMMARY) }),
-    ).set.contentTypes[0] as SchemaContentType
-    const derived = { ...base, key: typeKeyFor('document', 'article') }
-    expect(writeContentType(derived)).not.toContain('key =')
-    const legacy = { ...base, key: '0b1d2c3e-4f50-4a61-8b72-9c83d4e5f601' }
-    expect(writeContentType(legacy)).toContain('key = "0b1d2c3e-4f50-4a61-8b72-9c83d4e5f601"')
+    const loaded = loadSchemaDirectory(
+      schemaDir('1.0.0', { [ARTICLE_FILE]: articleFile({ summary: 'textarea' }) }),
+    ).set
+    const base = loaded.contentTypes[0] as SchemaContentType
+    const written = (type: SchemaContentType) =>
+      fileText({ ...loaded, contentTypes: [type] }, ARTICLE_FILE)
+    expect(written({ ...base, key: typeKeyFor('document', 'article') })).not.toContain('key:')
+    expect(written({ ...base, key: '0b1d2c3e-4f50-4a61-8b72-9c83d4e5f601' })).toContain(
+      "key: '0b1d2c3e-4f50-4a61-8b72-9c83d4e5f601'",
+    )
   })
 
   test('renaming an alias by hand makes a new type, and the old one is retired', async () => {
     const db = await prepared()
-    await sync(db, schemaDir('1.0.0', { 'content-types/article.toml': ARTICLE(SUMMARY) }))
+    await sync(db, schemaDir('1.0.0', { [ARTICLE_FILE]: articleFile({ summary: 'textarea' }) }))
     const renamed = schemaDir('1.0.1', {
-      'content-types/story.toml': ARTICLE(SUMMARY).replace('alias = "article"', 'alias = "story"'),
+      'components/pages/story.type.ts': articleFile({ alias: 'story', summary: 'textarea' }),
     })
     const report = await sync(db, renamed, { ...NODE, version: '1.0.1' })
     expect(report.action).toBe('applied')
@@ -466,9 +522,12 @@ describe(`schema sync extras (${dialectUnderTest})`, () => {
   test('export round-trips what sync applied, and generate names every property', async () => {
     const db = await prepared()
     const dir = schemaDir('1.0.0', {
-      'data-types/big-text.toml': `[data-type]\nalias = "bigText"\nname = "Big text"\neditor = "Umbraco.TextArea"\n\n[data-type.config]\nmaxChars = 500\n`,
-      'content-types/article.toml': ARTICLE(SUMMARY.replace('textarea', 'bigText')),
-      'languages.toml': `[[language]]\niso = "en-US"\nname = "English"\ndefault = true\nmandatory = true\n`,
+      [BIG_TEXT_FILE]: BIG_TEXT,
+      [ARTICLE_FILE]: articleFile({ summary: 'bigText' }),
+      'schema/languages.ts': `import { language } from '@crombolo/crombolo/schema'
+
+export const enUS = language({ iso: 'en-US', name: 'English', default: true, mandatory: true })
+`,
     })
     const loaded = loadSchemaDirectory(dir)
     const applied = await syncSchema(db, loaded, NODE, dev)
@@ -480,16 +539,9 @@ describe(`schema sync extras (${dialectUnderTest})`, () => {
 
     // Export writes what the files say, canonically: the same text a
     // canonical writing of the files gives, keys left out as derived.
-    const out = mkdtempSync(join(tmpdir(), 'crombolo-export-'))
-    const canonical = mkdtempSync(join(tmpdir(), 'crombolo-canonical-'))
-    dirs.push(out, canonical)
-    writeSchemaFiles(out, exported)
-    writeSchemaFiles(canonical, fromFiles.set)
-    for (const file of ['content-types/article.toml', 'data-types/big-text.toml'])
-      expect(readFileSync(join(out, file), 'utf8')).toBe(
-        readFileSync(join(canonical, file), 'utf8'),
-      )
-    expect(readFileSync(join(out, 'content-types/article.toml'), 'utf8')).not.toContain('key =')
+    for (const file of [ARTICLE_FILE, BIG_TEXT_FILE])
+      expect(fileText(exported, file)).toBe(fileText(fromFiles.set, file))
+    expect(fileText(exported, ARTICLE_FILE)).not.toContain('key:')
 
     const types = generateTypes(fromFiles.set)
     expect(types).toContain('export interface Article {')
@@ -502,23 +554,24 @@ describe(`schema sync extras (${dialectUnderTest})`, () => {
 
   test('generate includes what a built-in composition adds, though it has no file', () => {
     const dir = schemaDir('1.0.0', {
-      'content-types/article.toml': ARTICLE(SUMMARY).replace(
-        'alias = "article"',
-        'alias = "article"\ncompositions = ["seoFields"]',
-      ),
+      [ARTICLE_FILE]: articleFile({
+        summary: 'textarea',
+        builtIns: ['seoFields'],
+        more: ['  compositions: [seoFields],'],
+      }),
     })
     const types = generateTypes(loadSchemaDirectory(dir).set)
-    const article = types.slice(types.indexOf('export interface Article {'))
-    expect(article).toContain('"seoTitle"?: string')
-    expect(article).toContain('"seoNoindex"?: boolean')
-    expect(article).toContain('"summary"?: string')
+    const shape = types.slice(types.indexOf('export interface Article {'))
+    expect(shape).toContain('"seoTitle"?: string')
+    expect(shape).toContain('"seoNoindex"?: boolean')
+    expect(shape).toContain('"summary"?: string')
   })
 })
 
 describe(`schema contract steps (${dialectUnderTest})`, () => {
   test('purge deletes properties retired long enough ago, with their values, and nothing else', async () => {
     const db = await prepared()
-    await sync(db, schemaDir('1.0.0', { 'content-types/article.toml': ARTICLE(SUMMARY) }))
+    await sync(db, schemaDir('1.0.0', { [ARTICLE_FILE]: articleFile({ summary: 'textarea' }) }))
     const types = new ContentTypeRepository(db)
     const typeKey = (await types.byAlias('article'))?.key as string
     const docs = new DocumentRepository(db, { nodeState: { version: '1.0.0', revision: '1' } })
@@ -534,7 +587,7 @@ describe(`schema contract steps (${dialectUnderTest})`, () => {
       ],
       userId: 1,
     })
-    await sync(db, schemaDir('1.0.1', { 'content-types/article.toml': ARTICLE() }), {
+    await sync(db, schemaDir('1.0.1', { [ARTICLE_FILE]: articleFile() }), {
       ...NODE,
       version: '1.0.1',
     })
@@ -553,7 +606,7 @@ describe(`schema contract steps (${dialectUnderTest})`, () => {
     // Re-adding the alias now creates a fresh property: revival has nothing to revive
     const back = await sync(
       db,
-      schemaDir('1.0.2', { 'content-types/article.toml': ARTICLE(SUMMARY) }),
+      schemaDir('1.0.2', { [ARTICLE_FILE]: articleFile({ summary: 'textarea' }) }),
       {
         ...NODE,
         version: '1.0.2',

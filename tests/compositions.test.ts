@@ -4,7 +4,7 @@
  * everywhere, and `types new` gives a type a title only where it wants one.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   composedProperties,
@@ -14,8 +14,17 @@ import {
 } from '@crombolo/schema'
 import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
+
+const CONTENT_PAGE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Content page',
+  tabs: [{ name: 'Content', properties: { title: { type: textstring, name: 'Title' } } }],
+})
+`
 
 const prop = (alias: string) => ({
   alias,
@@ -87,7 +96,7 @@ describe('what a type takes from its compositions', () => {
       set(
         type('a', { properties: [prop('title')] }),
         type('b', { properties: [prop('title')] }),
-        type('page', { compositions: ['a', 'b'] }),
+        type('contentPage', { compositions: ['a', 'b'] }),
       ),
     )
     expect(both.map((p) => p.message)).toContain('"a" and "b" both have a property "title"')
@@ -97,7 +106,7 @@ describe('what a type takes from its compositions', () => {
         type('base', { properties: [prop('title')] }),
         type('a', { compositions: ['base'] }),
         type('b', { compositions: ['base'] }),
-        type('page', { compositions: ['a', 'b'] }),
+        type('contentPage', { compositions: ['a', 'b'] }),
       ),
     )
     expect(diamond.filter((p) => p.message.includes('both have'))).toEqual([])
@@ -134,9 +143,10 @@ describe('the commands', () => {
 
   beforeAll(() => {
     site = mkdtempSync(join(process.cwd(), 'output', 'compositions-'))
-    mkdirSync(join(site, 'schema'), { recursive: true })
-    writeFileSync(join(site, 'schema/schema.toml'), '[schema]\nversion = "1.0.0"\n')
-    ok('types', 'new', 'content-type', 'contentPage', '--name', 'Content page', '--no-view')
+    writeFiles(site, {
+      'schema/schema.ts': SCHEMA_TS,
+      'components/pages/contentPage.type.ts': CONTENT_PAGE,
+    })
     ok('types', 'property', 'add', 'contentPage', 'body', '--type', 'richtext', '--name', 'Body')
   }, 120_000)
   afterAll(() => rmSync(site, { recursive: true, force: true }))
@@ -161,13 +171,18 @@ describe('the commands', () => {
     ok('types', 'new', 'content-type', 'note', '--no-view')
     const composed = cli('types', 'update', 'note', '--compose', 'contentPage')
     expect(composed.code).toBe(ERROR_KINDS.refused.exitCode)
-    expect(composed.out).toContain('its property "title": "contentPage" has a property "title"')
+    expect(composed.out).toContain('"contentPage" has a property "title" already')
 
-    const file = join(site, 'schema/content-types/home-page.toml')
+    const file = join(site, 'components/pages/homePage.type.ts')
     const before = readFileSync(file, 'utf8')
     writeFileSync(
       file,
-      `${before}\n[[property]]\nalias = "body"\nname = "Body"\ntype = "textarea"\n`,
+      before
+        .replace('import { pageType }', 'import { pageType, textarea }')
+        .replace(
+          'compositions: [contentPage],',
+          "compositions: [contentPage],\n  properties: { body: { type: textarea, name: 'Body' } },",
+        ),
     )
     try {
       const checked = cli('types', 'check')

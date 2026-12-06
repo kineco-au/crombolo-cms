@@ -4,6 +4,7 @@
  * that starts at one still works. An import makes what is missing and leaves
  * what is here alone; a revert removes only what is left empty.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -26,6 +27,7 @@ import {
   writeBundle,
 } from '@crombolo/transfer'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -38,26 +40,23 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const QUOTE_TOML = `[content-type]
-key = "7a1c2e9e-4a3b-4c1d-9f10-0d6f1b2c3d4e"
-alias = "quote"
-name = "Quote"
-is-element = true
-allow-in-library = true
+const QUOTE = `import { blockType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "body"
-name = "Body"
-type = "textstring"
+export const quote = blockType({
+  key: '7a1c2e9e-4a3b-4c1d-9f10-0d6f1b2c3d4e',
+  name: 'Quote',
+  allowInLibrary: true,
+  properties: { body: { type: textstring, name: 'Body' } },
+})
 `
 
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'library-folders-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'quote.toml'), QUOTE_TOML)
+  mkdirSync(join(root, 'schema'), { recursive: true })
+  mkdirSync(join(root, 'components', 'blocks'), { recursive: true })
+  writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
+  writeFileSync(join(root, 'components', 'blocks', 'quote.type.ts'), QUOTE)
   const h = await signedInServer({
     config: {
       siteDir: root,

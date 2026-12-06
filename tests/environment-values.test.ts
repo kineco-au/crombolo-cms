@@ -6,7 +6,7 @@
  * line and content files.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { forEnvironment, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import { ContentTypeRepository, readEnvironments } from '@crombolo/data'
@@ -15,6 +15,7 @@ import { encodePng, REMOTE_API_PATH } from '@crombolo/server'
 import { rowsFor } from '../packages/backoffice-host/plugin/environment-values.js'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -27,25 +28,27 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const SCHEMA_TOML =
-  '[schema]\nversion = "1.0.0"\n\n[environments]\nnames = ["staging", "production"]\n'
+const SCHEMA = `import { siteSettings } from '@crombolo/crombolo/schema'
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+export const settings = siteSettings({
+  version: '1.0.0',
+  environments: ['staging', 'production'],
+})
+`
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-varies-by-environment = true
+const PAGE_TYPE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "intro"
-name = "Intro"
-type = "textstring"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  properties: {
+    title: { type: textstring, name: 'Title', variesByEnvironment: true },
+    intro: { type: textstring, name: 'Intro' },
+  },
+})
 `
 
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
@@ -61,14 +64,12 @@ async function site(extra: Record<string, unknown> = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'environment-values-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components/pages'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), SCHEMA_TOML)
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(
-    join(root, 'components', 'pages', 'page.tsx'),
-    "export default ({ model }) => <main><h1>{model.text('title')}</h1></main>\n",
-  )
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA,
+    'components/pages/contentPage.type.ts': PAGE_TYPE,
+    'components/pages/contentPage.tsx':
+      "export default ({ model }) => <main><h1>{model.text('title')}</h1></main>\n",
+  })
   const h = await signedInServer({
     config: {
       siteDir: root,
@@ -91,7 +92,7 @@ async function site(extra: Record<string, unknown> = {}) {
   })
   open.push(h)
   const db = h.server.db
-  const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
   const send = (method: string, path: string, body?: unknown, headers = {}) =>
     h.call(path, {
       method,
@@ -418,9 +419,15 @@ describe(`a property with a value per environment (${dialectUnderTest})`, () => 
   })
 
   test('turning it off is a lossy change, and drops each environment’s own value', async () => {
-    const before = PAGE_TOML
-    const after = PAGE_TOML.replace('varies-by-environment = true\n', '')
-    const items = describeFileChange('content-types/page.toml', before, after, { definition: true })
+    const before = `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  properties: { title: { type: textstring, name: 'Title', variesByEnvironment: true } },
+})
+`
+    const after = before.replace(', variesByEnvironment: true', '')
+    const items = describeFileChange('components/pages/contentPage.type.ts', before, after)
     expect(items.map((i) => i.kind)).toContain('property-environments-dropped')
 
     const s = await site()
@@ -430,7 +437,7 @@ describe(`a property with a value per environment (${dialectUnderTest})`, () => 
       value: 'Live',
     })
     const types = new ContentTypeRepository(s.h.server.db)
-    const page = await types.byAlias('page')
+    const page = await types.byAlias('contentPage')
     if (!page) throw new Error('no page type')
     await types.save({
       ...page,

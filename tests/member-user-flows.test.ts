@@ -3,7 +3,7 @@
  * are, against a fake issuer serving each policy's own metadata and keys.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { readMemberTicket, signMemberTicket } from '@crombolo/auth'
 import { externalSignInUrl } from '@crombolo/crombolo'
@@ -24,6 +24,7 @@ import {
 } from '@crombolo/server'
 import { type FakeOidc, startFakeOidc } from './support/fake-oidc.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Array<Pick<Harness, 'db'>> = []
 const fakes: FakeOidc[] = []
@@ -134,24 +135,16 @@ test('a link names its flow', () => {
   expect(externalSignInUrl('b2c')).toBe('/umbraco/members/external/b2c')
 })
 
-const MEMBER_TYPE = `[member-type]
-alias = "recorder"
-name = "Recorder"
+const MEMBER_TYPE = `import { memberType, textstring, trueFalse } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-
-[[property]]
-alias = "adult"
-name = "Adult"
-type = "trueFalse"
-
-[[property]]
-alias = "note"
-name = "Note"
-type = "textstring"
+export const recorder = memberType({
+  name: 'Recorder',
+  properties: {
+    title: { type: textstring, name: 'Title' },
+    adult: { type: trueFalse, name: 'Adult' },
+    note: { type: textstring, name: 'Note' },
+  },
+})
 `
 
 async function site(
@@ -163,9 +156,10 @@ async function site(
   fakes.push(fake)
   const root = mkdtempSync(join(process.cwd(), 'output', 'member-user-flows-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'member-types'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'member-types', 'recorder.toml'), MEMBER_TYPE)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'schema/member-types/recorder.type.ts': MEMBER_TYPE,
+  })
   const provider = {
     ...oidc({
       id: 'b2c',

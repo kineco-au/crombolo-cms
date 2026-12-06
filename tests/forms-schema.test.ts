@@ -6,8 +6,8 @@
  * The exit: a form with a condition on a later field is refused with a reason,
  * and a form written by the writer parses back to exactly what was written.
  */
-import { describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { afterAll, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   allFormFields,
@@ -16,63 +16,111 @@ import {
   formFieldType,
   hashSchemaSet,
   loadSchemaDirectory,
-  parseForm,
   type SchemaForm,
+  setupText,
   storingFormFields,
   validateForms,
   validateSchemaSet,
-  writeForm,
 } from '@crombolo/schema'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
-const CONTACT = `[form]
-key = "9c4a7d1e-0001-4b2a-9f31-6d8e2c5a7b40"
-alias = "contactUs"
-name = "Contact us"
-submit-label = "Send"
-message-on-submit = "Thanks."
+const CONTACT = `import { form } from '@crombolo/crombolo/schema'
 
-[[page]]
-caption = "Your details"
-
-  [[page.group]]
-  caption = "About you"
-  columns = 2
-
-    [[page.group.field]]
-    key = "9c4a7d1e-0002-4b2a-9f31-6d8e2c5a7b40"
-    alias = "email"
-    type = "email"
-    caption = "Email address"
-    mandatory = true
-    mandatory-message = "We need an address to reply to"
-
-    [[page.group.field]]
-    alias = "enquiryType"
-    type = "dropdown"
-    caption = "What is this about?"
-    values = ["Sales", "Support"]
-
-    [[page.group.field]]
-    alias = "orderNumber"
-    type = "shortAnswer"
-    caption = "Order number"
-    sensitive = true
-
-      [page.group.field.condition]
-      action = "show"
-      match = "all"
-      rule = [{ field = "enquiryType", operator = "is", value = "Support" }]
-
-[[handler]]
-type = "sendEmail"
-name = "Tell the team"
-
-  [handler.settings]
-  subject = "Contact form"
-  to = "enquiries@example.com"
+export const contactUs = form({
+  key: '9c4a7d1e-0001-4b2a-9f31-6d8e2c5a7b40',
+  name: 'Contact us',
+  submitLabel: 'Send',
+  messageOnSubmit: 'Thanks.',
+  pages: [
+    {
+      caption: 'Your details',
+      groups: [
+        {
+          caption: 'About you',
+          columns: 2,
+          fields: [
+            {
+              key: '9c4a7d1e-0002-4b2a-9f31-6d8e2c5a7b40',
+              alias: 'email',
+              type: 'email',
+              caption: 'Email address',
+              mandatory: true,
+              mandatoryMessage: 'We need an address to reply to',
+            },
+            {
+              alias: 'enquiryType',
+              type: 'dropdown',
+              caption: 'What is this about?',
+              values: ['Sales', 'Support'],
+            },
+            {
+              alias: 'orderNumber',
+              type: 'shortAnswer',
+              caption: 'Order number',
+              sensitive: true,
+              condition: {
+                action: 'show',
+                match: 'all',
+                rules: [{ field: 'enquiryType', operator: 'is', value: 'Support' }],
+              },
+            },
+          ],
+        },
+      ],
+    },
+  ],
+  get handlers() {
+    return [
+      {
+        type: 'sendEmail',
+        name: 'Tell the team',
+        settings: { subject: 'Contact form', to: 'enquiries@example.com' },
+      },
+    ]
+  },
+})
 `
 
-const parsed = (source: string) => parseForm('schema/forms/x.toml', source)
+const made: string[] = []
+afterAll(() => {
+  for (const dir of made) rmSync(dir, { recursive: true, force: true })
+})
+
+/** A site's schema folder holding `forms`, by file name under `schema/forms/`. */
+const site = (forms: Record<string, string>) => {
+  const root = mkdtempSync(join(process.cwd(), 'output', 'forms-schema-'))
+  made.push(root)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    ...Object.fromEntries(
+      Object.entries(forms).map(([name, text]) => [`schema/forms/${name}`, text]),
+    ),
+  })
+  return join(root, 'schema')
+}
+
+/** A form file read as a site reads it: its problems, and the form when it has none. */
+const parsed = (source: string) => {
+  const name = /export const (\w+)/.exec(source)?.[1]
+  const loaded = loadSchemaDirectory(site({ [`${name}.ts`]: source }))
+  return { problems: loaded.problems, value: loaded.set.forms?.[0] }
+}
+
+/** `schema/forms/f.ts` holding `form(<definition>)`. */
+const formFile = (definition: string) => `import { form } from '@crombolo/crombolo/schema'
+
+export const f = form(${definition})
+`
+
+/** A form written as the back office writes it, and read back. */
+const writtenAndRead = (subject: SchemaForm) => {
+  const schemaDir = site({})
+  const file = join(schemaDir, 'forms', `${subject.alias}.ts`)
+  const text = setupText(file, undefined, { kind: 'form', form: subject }, { schemaDir })
+  writeFiles(schemaDir, { [`forms/${subject.alias}.ts`]: text })
+  const loaded = loadSchemaDirectory(schemaDir)
+  return { text, problems: loaded.problems, value: loaded.set.forms?.[0] }
+}
 
 /** A minimal valid form, as a starting point for the validation cases. */
 const form = (overrides: Partial<SchemaForm> = {}): SchemaForm => ({
@@ -152,58 +200,58 @@ describe('parsing a form', () => {
   })
 
   test('consent is mandatory unless the file says otherwise', () => {
-    const value = parsed(`[form]
-alias = "f"
-name = "F"
-
-[[page]]
-  [[page.group]]
-    [[page.group.field]]
-    alias = "agree"
-    type = "dataConsent"
-    caption = "I agree"
-
-    [[page.group.field]]
-    alias = "maybe"
-    type = "dataConsent"
-    caption = "Optional"
-    mandatory = false
-`).value as SchemaForm
+    const value = parsed(
+      formFile(`{
+  name: 'F',
+  pages: [
+    {
+      groups: [
+        {
+          fields: [
+            { alias: 'agree', type: 'dataConsent', caption: 'I agree' },
+            { alias: 'maybe', type: 'dataConsent', caption: 'Optional', mandatory: false },
+          ],
+        },
+      ],
+    },
+  ],
+}`),
+    ).value as SchemaForm
     const fields = allFormFields(value)
     expect(fields[0]?.mandatory).toBe(true)
     expect(fields[1]?.mandatory).toBe(false)
   })
 
   test('a misspelt key is an error, not something silently ignored', () => {
-    const result = parsed(`[form]
-alias = "f"
-name = "F"
-store-entires = false
-`)
+    const result = parsed(formFile("{ name: 'F', storeEntires: false, pages: [] }"))
     expect(result.value).toBeUndefined()
-    expect(result.problems[0]?.path).toBe('form.store-entires')
+    expect(result.problems[0]?.path).toContain('storeEntires')
     expect(result.problems[0]?.message).toContain('unknown key')
   })
 
   test('an unknown field type and an unknown operator are both named', () => {
-    const result = parsed(`[form]
-alias = "f"
-name = "F"
-
-[[page]]
-  [[page.group]]
-    [[page.group.field]]
-    alias = "a"
-    type = "signature"
-    caption = "A"
-
-    [[page.group.field]]
-    alias = "b"
-    type = "shortAnswer"
-    caption = "B"
-      [page.group.field.condition]
-      rule = [{ field = "a", operator = "resembles", value = "x" }]
-`)
+    const result = parsed(
+      formFile(`{
+  name: 'F',
+  pages: [
+    {
+      groups: [
+        {
+          fields: [
+            { alias: 'a', type: 'signature', caption: 'A' },
+            {
+              alias: 'b',
+              type: 'shortAnswer',
+              caption: 'B',
+              condition: { rules: [{ field: 'a', operator: 'resembles', value: 'x' }] },
+            },
+          ],
+        },
+      ],
+    },
+  ],
+}`),
+    )
     const messages = result.problems.map((p) => p.message)
     expect(
       messages.some((m) =>
@@ -214,59 +262,49 @@ name = "F"
   })
 
   test('a condition with no rules is a condition that means nothing', () => {
-    const result = parsed(`[form]
-alias = "f"
-name = "F"
-
-[[page]]
-  [[page.group]]
-    [[page.group.field]]
-    alias = "a"
-    type = "shortAnswer"
-    caption = "A"
-      [page.group.field.condition]
-      action = "hide"
-`)
+    const result = parsed(
+      formFile(`{
+  name: 'F',
+  pages: [
+    {
+      groups: [
+        {
+          fields: [
+            { alias: 'a', type: 'shortAnswer', caption: 'A', condition: { action: 'hide', rules: [] } },
+          ],
+        },
+      ],
+    },
+  ],
+}`),
+    )
     expect(result.problems.map((p) => p.message)).toContain('a condition needs at least one rule')
-  })
-
-  test('invalid TOML is reported as such, with the parser message', () => {
-    const result = parsed('[form\nalias = "f"\n')
-    expect(result.value).toBeUndefined()
-    expect(result.problems[0]?.message).toContain('invalid TOML')
-  })
-
-  test('a missing [form] table is named rather than crashing', () => {
-    const result = parsed('[page]\ncaption = "x"\n')
-    expect(result.value).toBeUndefined()
-    expect(result.problems.some((p) => p.message.includes('[form] table is required'))).toBe(true)
   })
 })
 
 describe('writing a form', () => {
-  test('parse(write(x)) equals x, which is what lets the backoffice write files', () => {
+  test('read(write(x)) equals x, which is what lets the backoffice write files', () => {
     const original = parsed(CONTACT).value as SchemaForm
-    const written = writeForm(original)
-    const again = parseForm('schema/forms/x.toml', written)
+    const again = writtenAndRead(original)
     expect(again.problems).toEqual([])
     expect(again.value).toEqual(original)
   })
 
   test('writing is deterministic, so a save with no change is an empty diff', () => {
     const original = parsed(CONTACT).value as SchemaForm
-    expect(writeForm(original)).toBe(writeForm(original))
+    expect(writtenAndRead(original).text).toBe(writtenAndRead(original).text)
   })
 
   test('a default is not written, so a file stays as small as its meaning', () => {
-    const written = writeForm(form())
-    expect(written).not.toContain('store-entries')
+    const written = writtenAndRead(form()).text
+    expect(written).not.toContain('storeEntries')
     expect(written).not.toContain('honeypot')
-    expect(written).not.toContain('requires-approval')
+    expect(written).not.toContain('requiresApproval')
     expect(written).not.toContain('columns')
   })
 
-  test('store-entries and honeypot are written when they are off', () => {
-    const written = writeForm(
+  test('storeEntries and honeypot are written when they are off', () => {
+    const written = writtenAndRead(
       form({
         storeEntries: false,
         honeypot: false,
@@ -279,9 +317,9 @@ describe('writing a form', () => {
           },
         ],
       }),
-    )
-    expect(written).toContain('store-entries = false')
-    expect(written).toContain('honeypot = false')
+    ).text
+    expect(written).toContain('storeEntries: false')
+    expect(written).toContain('honeypot: false')
   })
 
   test("a consent field's mandatory flag round trips both ways", () => {
@@ -292,16 +330,9 @@ describe('writing a form', () => {
         field.type = 'dataConsent'
         field.mandatory = mandatory
       }
-      const again = parseForm('x', writeForm(subject)).value as SchemaForm
+      const again = writtenAndRead(subject).value as SchemaForm
       expect(allFormFields(again)[0]?.mandatory).toBe(mandatory)
     }
-  })
-
-  test('a condition writes as one readable line of inline tables', () => {
-    const written = writeForm(parsed(CONTACT).value as SchemaForm)
-    expect(written).toContain(
-      'rule = [{ field = "enquiryType", operator = "is", value = "Support" }]',
-    )
   })
 })
 
@@ -550,7 +581,7 @@ describe('validating forms', () => {
       ],
     })
     const messages = validateForms([subject], {
-      contentTypeAliases: new Set(['page']),
+      contentTypeAliases: new Set(['contentPage']),
     }).map((p) => p.message)
     expect(messages.some((m) => m.includes('unknown content type "nope"'))).toBe(true)
     expect(messages.some((m) => m.includes('unknown field "missing"'))).toBe(true)
@@ -691,31 +722,17 @@ describe('validating forms', () => {
 })
 
 describe('forms in a schema directory', () => {
-  const site = (files: Record<string, string>) => {
-    const root = mkdtempSync(join(process.cwd(), 'output', 'forms-schema-'))
-    mkdirSync(join(root, 'forms'), { recursive: true })
-    writeFileSync(join(root, 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-    for (const [name, source] of Object.entries(files))
-      writeFileSync(join(root, 'forms', name), source)
-    return root
-  }
-
   test('a forms directory loads, and names the file each form came from', () => {
-    const root = site({ 'contact-us.toml': CONTACT })
-    try {
-      const loaded = loadSchemaDirectory(root)
-      expect(loaded.problems).toEqual([])
-      expect(loaded.set.forms?.map((f) => f.alias)).toEqual(['contactUs'])
-      expect(loaded.files.get('form:contactUs')).toContain('contact-us.toml')
-    } finally {
-      rmSync(root, { recursive: true, force: true })
-    }
+    const loaded = loadSchemaDirectory(site({ 'contactUs.ts': CONTACT }))
+    expect(loaded.problems).toEqual([])
+    expect(loaded.set.forms?.map((f) => f.alias)).toEqual(['contactUs'])
+    expect(loaded.files.get('form:contactUs')).toContain('contactUs.ts')
   })
 
   test('a site with no forms directory is not a problem', () => {
     const root = mkdtempSync(join(process.cwd(), 'output', 'forms-none-'))
     try {
-      writeFileSync(join(root, 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+      writeFileSync(join(root, 'schema.ts'), SCHEMA_TS)
       const loaded = loadSchemaDirectory(root)
       expect(loaded.problems).toEqual([])
       expect(loaded.set.forms).toEqual([])
@@ -726,7 +743,7 @@ describe('forms in a schema directory', () => {
 
   test('a form changes the set hash, and reordering files does not', () => {
     const base = loadSchemaDirectory(site({})).set
-    const withForm = loadSchemaDirectory(site({ 'contact-us.toml': CONTACT })).set
+    const withForm = loadSchemaDirectory(site({ 'contactUs.ts': CONTACT })).set
     expect(hashSchemaSet(withForm)).not.toBe(hashSchemaSet(base))
     // The hash is over meaning, so the same forms in another order match.
     const reversed = { ...withForm, forms: [...(withForm.forms ?? [])].reverse() }
@@ -746,13 +763,15 @@ describe('forms in a schema directory', () => {
               type: 'saveAsContent',
               name: 'w',
               on: 'submit',
-              settings: { 'content-type': 'page', parent: 'x' },
+              settings: { 'content-type': 'contentPage', parent: 'x' },
             },
           ],
         }),
       ],
     })
-    expect(problems.some((p) => p.message.includes('unknown content type "page"'))).toBe(true)
+    expect(problems.some((p) => p.message.includes('unknown content type "contentPage"'))).toBe(
+      true,
+    )
   })
 })
 
@@ -766,7 +785,7 @@ describe('the form picker data type', () => {
       version: '1.0.0',
       contentTypes: [
         {
-          alias: 'page',
+          alias: 'contactPage',
           name: 'Page',
           icon: 'icon-document',
           allowAtRoot: true,

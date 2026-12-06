@@ -4,7 +4,7 @@
  * starts anywhere that has the bundles it chose itself.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   exportSite,
@@ -16,6 +16,7 @@ import {
 import { loadBundle } from '@crombolo/transfer'
 import { siteDeclaring } from './support/bundles.ts'
 import { type Harness, signedInServer } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const HOST = '@host/tool'
 const OWN = 'site-own-bundle'
@@ -52,8 +53,7 @@ async function hosted(): Promise<{ h: Harness; root: string }> {
     [OWN]: serverPackage('site-own'),
   })
   dirs.push(root)
-  mkdirSync(join(root, 'schema'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+  writeFiles(root, { 'schema/schema.ts': SCHEMA_TS })
   const h = await signedInServer({
     config: {
       siteDir: root,

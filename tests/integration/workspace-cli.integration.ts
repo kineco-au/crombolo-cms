@@ -296,9 +296,19 @@ beforeAll(async () => {
   dir = mkdtempSync(join(ROOT, 'output', 'workspace-cli-'))
   mkdirSync(local())
   await ok(local(), 'init', '--name', 'Harbour', '--empty')
-  await ok(local(), 'types', 'new', 'content-type', 'page', '--name', 'Page', '--at-root')
-  writeFileSync(join(local(), 'components', 'pages', 'page.tsx'), TEMPLATE)
-  await ok(local(), 'content', 'new', '/Home', '--type', 'page', '--set', 'title=Home', '--publish')
+  await ok(local(), 'types', 'new', 'content-type', 'textPage', '--name', 'Text page', '--at-root')
+  writeFileSync(join(local(), 'components', 'pages', 'textPage.tsx'), TEMPLATE)
+  await ok(
+    local(),
+    'content',
+    'new',
+    '/Home',
+    '--type',
+    'textPage',
+    '--set',
+    'title=Home',
+    '--publish',
+  )
   cpSync(local(), join(dir, 'served'), { recursive: true })
   served = new Site(join(dir, 'served'))
   await served.start()

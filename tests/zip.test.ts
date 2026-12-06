@@ -71,17 +71,22 @@ describe('writeZip', () => {
   test('round-trips several entries, directories included', () => {
     const archive = writeZip([
       { path: 'bundle.json', bytes: text('{"formatVersion":1}') },
-      { path: 'schema/content-types/home.toml', bytes: text('[content-type]\nalias = "home"\n') },
+      {
+        path: 'components/pages/home.type.ts',
+        bytes: text("export const home = pageType({ name: 'Home' })\n"),
+      },
       { path: 'files/components/Home.tsx', bytes: text('export default () => <h1>Home</h1>\n') },
     ])
 
     const entries = readZip(archive)
     expect(entries.map((e) => e.path)).toEqual([
       'bundle.json',
-      'schema/content-types/home.toml',
+      'components/pages/home.type.ts',
       'files/components/Home.tsx',
     ])
-    expect(decode(entries[1]?.bytes as Uint8Array)).toBe('[content-type]\nalias = "home"\n')
+    expect(decode(entries[1]?.bytes as Uint8Array)).toBe(
+      "export const home = pageType({ name: 'Home' })\n",
+    )
   })
 
   test('stores an empty entry rather than deflating it', () => {

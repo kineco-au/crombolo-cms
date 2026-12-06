@@ -5,8 +5,7 @@
  * another, the audit entries, and the sign-in rules the back office keeps.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
-import { rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { writeTreeSchema } from './support/content-tree.ts'
 import { ADMIN, signInAsGroup } from './support/harness.ts'
@@ -19,23 +18,19 @@ import {
   sessionFor,
   withSiteDb,
 } from './support/local-site.ts'
+import { writeFiles } from './support/schema-files.ts'
 
-const NEWS_TOML = `[content-type]
-alias = "news"
-name = "News page"
-allow-at-root = true
-varies-by-culture = true
+const NEWS = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-varies-by-culture = true
-
-[[property]]
-alias = "summary"
-name = "Summary"
-type = "textstring"
+export const news = pageType({
+  name: 'News page',
+  allowAtRoot: true,
+  variesByCulture: true,
+  properties: {
+    title: { type: textstring, name: 'Title', variesByCulture: true },
+    summary: { type: textstring, name: 'Summary' },
+  },
+})
 `
 
 const cleanup: Array<() => Promise<void> | void> = []
@@ -62,7 +57,7 @@ interface Shown {
 function blueprintSite(name: string): LocalSite {
   const site = localSite(name)
   writeTreeSchema(site.dir)
-  writeFileSync(join(site.dir, 'schema', 'content-types', 'news.toml'), NEWS_TOML)
+  writeFiles(site.dir, { 'components/pages/news.type.ts': NEWS })
   for (const args of [
     ['languages', 'add', 'fr-FR'],
     ['types', 'sync'],
@@ -113,7 +108,7 @@ describe('in a site folder', () => {
       '--set',
       'title=Bonjour',
     )
-    ok('content', 'new', '/About', '--type', 'page', '--set', 'title=About us')
+    ok('content', 'new', '/About', '--type', 'contentPage', '--set', 'title=About us')
   }, 120_000)
   afterAll(() => rmSync(here.dir, { recursive: true, force: true }))
 
@@ -177,7 +172,7 @@ describe('in a site folder', () => {
       ]),
     )
 
-    const wrong = run('content', 'new', '/Wrong', '--type', 'page', '--blueprint', 'Feature')
+    const wrong = run('content', 'new', '/Wrong', '--type', 'contentPage', '--blueprint', 'Feature')
     expect(wrong.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(wrong.err).toContain('“Feature” is a blueprint for News page, not Page.')
     expect(run('content', 'new', '/Wrong', '--blueprint', 'Nothing').code).toBe(
@@ -198,10 +193,12 @@ describe('in a site folder', () => {
     const all = json<Listed>(run('content', 'blueprint', 'list', '-o', 'json'))
     expect(all.items.map((b) => `${b.name} ${b.type}`).sort()).toEqual([
       'Feature news',
+      'Landing page contentPage',
       'Landing page news',
-      'Landing page page',
     ])
-    const pages = json<Listed>(run('content', 'blueprint', 'list', '--type', 'page', '-o', 'json'))
+    const pages = json<Listed>(
+      run('content', 'blueprint', 'list', '--type', 'contentPage', '-o', 'json'),
+    )
     expect(pages.items.map((b) => b.name)).toEqual(['Landing page'])
     expect(ok('content', 'blueprint', 'list', '--type', 'news').out).toContain('Feature  (news)')
     expect(run('content', 'blueprint', 'list', '--type', 'nope').code).toBe(
@@ -213,7 +210,7 @@ describe('in a site folder', () => {
     for (const b of all.items.filter((i) => i.name === 'Landing page'))
       expect(ambiguous.err).toContain(b.key)
 
-    const asked = run('content', 'blueprint', 'remove', 'Landing page', '--type', 'page')
+    const asked = run('content', 'blueprint', 'remove', 'Landing page', '--type', 'contentPage')
     expect(asked.code).toBe(ERROR_KINDS.confirmation_required.exitCode)
     const removed = json<{ key: string; changed: boolean }>(
       run(
@@ -222,7 +219,7 @@ describe('in a site folder', () => {
         'remove',
         'Landing page',
         '--type',
-        'page',
+        'contentPage',
         '--yes',
         '-o',
         'json',
@@ -256,7 +253,7 @@ describe('at sign-in', () => {
       expect(done.code, `${args.join(' ')}: ${done.err}`).toBe(0)
       return done
     }
-    ok(['content', 'new', '/About', '--type', 'page', '--set', 'title=About us'])
+    ok(['content', 'new', '/About', '--type', 'contentPage', '--set', 'title=About us'])
     ok(['content', 'blueprint', 'new', 'Landing page', '--from', '/About'])
     ok([
       'users',

@@ -768,6 +768,8 @@ export async function createServer(
       const result = await installBundleContent(db, config, {
         bundle: packageName,
         expects: 'extension',
+        // Its page types under components/ (story 509): installing an extension is installing code.
+        installTemplates: true,
       }).catch((error: unknown) => {
         if (error instanceof CommandError) return error
         throw error
@@ -1092,13 +1094,13 @@ export async function createServer(
         stored: configuredRedirects.stored,
         removed: configuredRedirects.removed,
       })
-    // The same bargain for hostnames, from `domains.toml`: the file is the truth,
+    // The same bargain for hostnames, from `domains.ts`: the file is the truth,
     // so an entry deleted from it is unbound here. A site without the file is left
     // alone, which is every site that has never written one.
     const domains = await syncDomainsFile(db, config.siteDir)
     for (const problem of domains.problems) domainLog.warn('{problem}', { problem })
     if (domains.action === 'applied')
-      domainLog.info('Domains from domains.toml: {applied} bound, {removed} removed', {
+      domainLog.info('Domains from domains.ts: {applied} bound, {removed} removed', {
         applied: domains.applied.length,
         removed: domains.removed,
       })
@@ -1180,7 +1182,7 @@ export async function createServer(
               // repositories hold `schema.nodeState`, and `assertNodeMayWrite`
               // refuses a write from a node behind the database — so without
               // this, a schema change made through this server's own API (the
-              // backoffice creating a type, which bumps `schema.toml` and lands
+              // backoffice creating a type, which bumps `schema.ts` and lands
               // here through the watcher) leaves every later write refused until
               // the process restarts. `importSchema` already does the same for
               // the path it owns.

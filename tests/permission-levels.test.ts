@@ -3,6 +3,9 @@
  * are rewritten wherever they were stored.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import {
   DocumentPermissions as D,
   ElementPermissions as E,
@@ -17,7 +20,7 @@ import {
   withoutPrunedPermissions,
 } from '@crombolo/core'
 import { type Db, prunedPermissionsMigration } from '@crombolo/data'
-import { parseUserGroup } from '@crombolo/schema'
+import { loadSchemaDirectory } from '@crombolo/schema'
 import {
   AREAS,
   exceptionSentence,
@@ -33,6 +36,7 @@ import {
   withLevel as wordsWithLevel,
 } from '../packages/backoffice-host/plugin/group-editor-words.js'
 import { migratedDb } from './support/db.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const KINDS: PermissionKind[] = ['pages', 'library', 'media', 'forms']
 
@@ -177,12 +181,27 @@ describe('pruned verbs (story 338)', () => {
   })
 
   test('a group file naming one loads with its replacement', () => {
-    const parsed = parseUserGroup(
-      'old.toml',
-      `[user-group]\nalias = "old"\nname = "Old"\npermissions = ["Umb.Document.Read", "Umb.Document.Notifications", "Umb.ElementContainer.Read", "Umb.Document.CreateBlueprint"]\n`,
-    )
-    expect(parsed.problems).toEqual([])
-    expect(parsed.value?.permissions.sort()).toEqual([D.Create, D.Read, E.Read].sort())
+    const root = mkdtempSync(join(tmpdir(), 'crombolo-pruned-'))
+    writeFiles(root, {
+      'schema/schema.ts': SCHEMA_TS,
+      'schema/user-groups/old.ts': `import { userGroup } from '@crombolo/crombolo/schema'
+
+export const old = userGroup({
+  name: 'Old',
+  permissions: [
+    'Umb.Document.Read',
+    'Umb.Document.Notifications',
+    'Umb.ElementContainer.Read',
+    'Umb.Document.CreateBlueprint',
+  ],
+})
+`,
+    })
+    const loaded = loadSchemaDirectory(join(root, 'schema'))
+    rmSync(root, { recursive: true, force: true })
+    expect(loaded.problems).toEqual([])
+    const group = loaded.set.userGroups?.[0]
+    expect(group?.permissions.sort()).toEqual([D.Create, D.Read, E.Read].sort())
   })
 })
 

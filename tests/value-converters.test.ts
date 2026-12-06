@@ -10,13 +10,16 @@ import { keyFromReference } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
 import { type BlockGridItem, convertValue, PublishedElement } from '@crombolo/render'
 import {
+  builtInDefinitions,
+  definitionPath,
   generateDeliveryTypes,
   generateTypes,
   loadSchemaDirectory,
   presetDataType,
-  writeDataType,
+  printDefinition,
 } from '@crombolo/schema'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -32,86 +35,76 @@ afterEach(async () => {
 const FEATURE = '5b1c9c1e-0d4b-4c35-9d0c-6f2a1e2b3c4d'
 
 const files: Record<string, string> = {
-  'schema/schema.toml': '[schema]\nversion = "1.0.0"\n',
-  'schema/content-types/feature.toml': `[content-type]
-key = "${FEATURE}"
-alias = "feature"
-name = "Feature"
-is-element = true
+  'schema/schema.ts': SCHEMA_TS,
+  'components/blocks/feature.type.ts': `import { blockType, contentPicker, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "headline"
-name = "Headline"
-type = "textstring"
-
-[[property]]
-alias = "target"
-name = "Target"
-type = "contentPicker"
+export const feature = blockType({
+  key: '${FEATURE}',
+  name: 'Feature',
+  properties: {
+    headline: { type: textstring, name: 'Headline' },
+    target: { type: contentPicker, name: 'Target' },
+  },
+})
 `,
-  'schema/data-types/feature-blocks.toml': `[data-type]
-alias = "featureBlocks"
-name = "Feature blocks"
-editor = "Umbraco.BlockList"
-editor-ui = "Umb.PropertyEditorUi.BlockList"
+  'schema/data-types/featureBlocks.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+import { feature } from '../../components/blocks/feature.type.ts'
 
-[[data-type.config.blocks]]
-contentElementTypeKey = "${FEATURE}"
+export const featureBlocks = dataType({
+  name: 'Feature blocks',
+  editor: 'Umbraco.BlockList',
+  editorUi: 'Umb.PropertyEditorUi.BlockList',
+  blocks: [{ element: feature }],
+})
 `,
-  'schema/data-types/feature-grid.toml': `[data-type]
-alias = "featureGrid"
-name = "Feature grid"
-editor = "Umbraco.BlockGrid"
-editor-ui = "Umb.PropertyEditorUi.BlockGrid"
+  'schema/data-types/featureGrid.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+import { feature } from '../../components/blocks/feature.type.ts'
 
-[[data-type.config.blocks]]
-contentElementTypeKey = "${FEATURE}"
-allowAtRoot = true
+export const featureGrid = dataType({
+  name: 'Feature grid',
+  editor: 'Umbraco.BlockGrid',
+  editorUi: 'Umb.PropertyEditorUi.BlockGrid',
+  blocks: [{ element: feature, allowAtRoot: true }],
+})
 `,
-  'schema/data-types/link-list.toml': `[data-type]
-alias = "linkList"
-name = "Link list"
-editor = "Umbraco.MultiUrlPicker"
-editor-ui = "Umb.PropertyEditorUi.MultiUrlPicker"
+  'schema/data-types/linkList.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+
+export const linkList = dataType({
+  name: 'Link list',
+  editor: 'Umbraco.MultiUrlPicker',
+  editorUi: 'Umb.PropertyEditorUi.MultiUrlPicker',
+})
 `,
-  'schema/data-types/related-pages.toml': `[data-type]
-alias = "relatedPages"
-name = "Related pages"
-editor = "Umbraco.MultiNodeTreePicker"
-editor-ui = "Umb.PropertyEditorUi.ContentPicker"
+  'schema/data-types/relatedPages.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+
+export const relatedPages = dataType({
+  name: 'Related pages',
+  editor: 'Umbraco.MultiNodeTreePicker',
+  editorUi: 'Umb.PropertyEditorUi.ContentPicker',
+})
 `,
-  'schema/content-types/page.toml': `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+  'components/pages/contentPage.type.ts': `import { contentPicker, pageType } from '@crombolo/crombolo/schema'
+import { featureBlocks } from '../../schema/data-types/featureBlocks.type.ts'
+import { featureGrid } from '../../schema/data-types/featureGrid.type.ts'
+import { linkList } from '../../schema/data-types/linkList.type.ts'
+import { relatedPages } from '../../schema/data-types/relatedPages.type.ts'
 
-[[property]]
-alias = "pick"
-name = "Pick"
-type = "contentPicker"
-
-[[property]]
-alias = "related"
-name = "Related"
-type = "relatedPages"
-
-[[property]]
-alias = "links"
-name = "Links"
-type = "linkList"
-
-[[property]]
-alias = "blocks"
-name = "Blocks"
-type = "featureBlocks"
-
-[[property]]
-alias = "grid"
-name = "Grid"
-type = "featureGrid"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  properties: {
+    pick: { type: contentPicker, name: 'Pick' },
+    related: { type: relatedPages, name: 'Related' },
+    links: { type: linkList, name: 'Links' },
+    blocks: { type: featureBlocks, name: 'Blocks' },
+    grid: { type: featureGrid, name: 'Grid' },
+  },
+})
 `,
-  'components/pages/page.tsx': `export default async function Page({ model }) {
+  'components/pages/contentPage.tsx': `export default async function Page({ model }) {
   const pick = model.value('pick')
   // Pickers that can name media are read asynchronously (story 197).
   const related = await model.value('related')
@@ -147,7 +140,8 @@ async function site() {
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
   open.push(h)
-  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+    ?.key as string
   const create = async (
     name: string,
     values: Record<string, unknown> = {},
@@ -385,25 +379,38 @@ describe('value converters', () => {
       owner: 'member-picker',
       answer: 'radio-list',
     }
-    mkdirSync(join(root, 'schema', 'data-types'), { recursive: true })
-    mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-    writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+    const places = {
+      schemaDir: join(root, 'schema'),
+      componentsDir: join(root, 'components'),
+      builtIns: builtInDefinitions(),
+      fileOf: () => undefined,
+    }
+    const written: Record<string, string> = { 'schema/schema.ts': SCHEMA_TS }
     for (const [alias, preset] of Object.entries(presets)) {
       const built = presetDataType(alias, preset)
       if (!built.ok) throw new Error(built.reason)
-      writeFileSync(
-        join(root, 'schema', 'data-types', `${alias}.toml`),
-        writeDataType(built.dataType),
+      const file = definitionPath(places, 'data', alias)
+      written[`schema/data-types/${alias}.type.ts`] = printDefinition(
+        'data',
+        built.dataType,
+        file,
+        places,
       )
     }
-    writeFileSync(
-      join(root, 'schema', 'content-types', 'page.toml'),
-      `[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\n${Object.keys(presets)
-        .map(
-          (alias) => `\n[[property]]\nalias = "${alias}"\nname = "${alias}"\ntype = "${alias}"\n`,
-        )
-        .join('')}`,
-    )
+    const aliases = Object.keys(presets)
+    written['components/pages/contentPage.type.ts'] =
+      `import { pageType } from '@crombolo/crombolo/schema'
+${aliases.map((alias) => `import { ${alias} } from '../../schema/data-types/${alias}.type.ts'`).join('\n')}
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: {
+${aliases.map((alias) => `    ${alias}: { type: ${alias}, name: '${alias}' },`).join('\n')}
+  },
+})
+`
+    writeFiles(root, written)
     const set = loadSchemaDirectory(join(root, 'schema')).set
     const types = generateTypes(set)
     for (const line of [

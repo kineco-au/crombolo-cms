@@ -13,7 +13,6 @@ import {
   ServedChangeRepository,
 } from '@crombolo/data'
 
-const TYPE_FILES = 'schema/content-types/'
 const COMPONENT_FILES = 'components/'
 
 /** What a page needs, by the kind a host is told. */
@@ -44,8 +43,9 @@ export interface ServedView {
   pending: ReadonlyMap<string, Item>
 }
 
-const firstLine = (text: string, name: string) =>
-  new RegExp(`^${name}\\s*=\\s*"([^"]*)"`, 'm').exec(text)?.[1]
+/** A type's definition: under components/ since story 509, as `<alias>.type.ts`. */
+const TYPE_DEFINITION = /^components\/(pages|blocks|compositions)\/(?:.+\/)?([^/]+)\.type\.ts$/
+const isTypeFile = (path: string) => TYPE_DEFINITION.test(path)
 
 const cache = new WeakMap<Db, { revision: string; view: ServedView | undefined }>()
 
@@ -67,11 +67,11 @@ async function build(db: Db, served: ServedChangeRepository): Promise<ServedView
   const isServed = (v: FileVersion) =>
     reported.has(normaliseUuid(v.changeKey)) || v.startedAt.getTime() < since
   const byPath = new Map<string, FileVersion[]>()
-  for (const v of await served.fileVersions([TYPE_FILES, COMPONENT_FILES]))
+  for (const v of await served.fileVersions([COMPONENT_FILES]))
     byPath.set(v.path, [...(byPath.get(v.path) ?? []), v])
   const latest = [...byPath.values()].map((vs) => vs[vs.length - 1] as FileVersion)
   const texts = await served.texts(
-    latest.flatMap((v) => (v.afterHash && v.path.startsWith(TYPE_FILES) ? [v.afterHash] : [])),
+    latest.flatMap((v) => (v.afterHash && isTypeFile(v.path) ? [v.afterHash] : [])),
   )
   const typeKeys = new Map(
     [...(await new ContentTypeRepository(db).aliasesByKey())].map(([key, alias]) => [alias, key]),
@@ -107,13 +107,14 @@ function identityOf(
   typeKeys: ReadonlyMap<string, string>,
   componentKeys: ReadonlyMap<string, string>,
 ): { kind: NeededKind; key: string; alias: string } | undefined {
-  if (path.startsWith(TYPE_FILES)) {
+  const definition = TYPE_DEFINITION.exec(path)
+  if (definition) {
+    const [, folder, alias = ''] = definition
     const text = last.afterHash ? texts.get(last.afterHash) : undefined
-    const alias = text ? firstLine(text, 'alias') : undefined
-    if (!text || !alias) return undefined
-    const key = firstLine(text, 'key') ?? typeKeys.get(alias)
+    const key =
+      (text && /^\s*key:\s*['"]([0-9a-f-]{36})['"]/im.exec(text)?.[1]) || typeKeys.get(alias)
     if (!key) return undefined
-    const element = /^is-element\s*=\s*true/m.test(text)
+    const element = folder === 'blocks' || Boolean(text?.includes('blockType('))
     return { kind: element ? 'elementType' : 'documentType', key: normaliseUuid(key), alias }
   }
   if (!path.startsWith(`${COMPONENT_FILES}pages/`)) return undefined

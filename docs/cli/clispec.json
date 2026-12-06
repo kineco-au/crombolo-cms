@@ -3615,7 +3615,7 @@
     },
     {
       "name": "dictionary export",
-      "description": "the dictionary as Umbraco's .udt or a readable .toml, to fill another environment",
+      "description": "the dictionary as Umbraco's .udt or a readable .ts, to fill another environment",
       "effects": "idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -3633,7 +3633,7 @@
           "name": "--out",
           "type": "string",
           "required": true,
-          "description": "the file to write, .toml or .udt"
+          "description": "the file to write, .ts or .udt"
         },
         {
           "name": "--key",
@@ -3645,7 +3645,7 @@
     },
     {
       "name": "dictionary import",
-      "description": "apply a .udt, .ts or .toml file: items upsert, and none is deleted",
+      "description": "apply a .udt or .ts file: items upsert, and none is deleted",
       "effects": "idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -3663,7 +3663,7 @@
         {
           "name": "created",
           "type": "array",
-          "description": "from a .toml file: the items made",
+          "description": "from a .ts file: the items made",
           "items": {
             "type": "string"
           }
@@ -3671,7 +3671,7 @@
         {
           "name": "updated",
           "type": "array",
-          "description": "from a .toml file: the items changed",
+          "description": "from a .ts file: the items changed",
           "items": {
             "type": "string"
           }
@@ -3679,7 +3679,7 @@
         {
           "name": "moved",
           "type": "array",
-          "description": "from a .ts or .toml file: the items placed under another parent",
+          "description": "from a .ts file: the items placed under another parent",
           "items": {
             "type": "string"
           }
@@ -3694,7 +3694,7 @@
           "name": "file",
           "type": "string",
           "required": true,
-          "description": "the .udt, .ts or .toml file"
+          "description": "the .udt or .ts file"
         },
         {
           "name": "--dry-run",
@@ -3799,7 +3799,7 @@
     },
     {
       "name": "domains apply",
-      "description": "apply domains.toml here, as a boot does",
+      "description": "apply domains.ts here, as a boot does",
       "effects": "idempotent",
       "cardinality": "bounded",
       "output_fields": [
@@ -3851,7 +3851,7 @@
     },
     {
       "name": "domains list",
-      "description": "the hostnames domains.toml declares, and what is bound here",
+      "description": "the hostnames domains.ts declares, and what is bound here",
       "effects": "read_only",
       "cardinality": "bounded",
       "output_fields": [
@@ -3915,7 +3915,7 @@
     },
     {
       "name": "domains set",
-      "description": "write a page's hostnames to domains.toml and apply it",
+      "description": "write a page's hostnames to domains.ts and apply it",
       "effects": "idempotent",
       "cardinality": "bounded",
       "output_fields": [
@@ -10316,40 +10316,6 @@
       "errors": ["usage", "internal", "conflict", "unavailable", "not_found"]
     },
     {
-      "name": "profile import",
-      "description": "copy this site's remotes.toml into your profiles",
-      "effects": "idempotent",
-      "cardinality": "bounded",
-      "output_fields": [
-        {
-          "name": "name",
-          "type": "string"
-        },
-        {
-          "name": "url",
-          "type": "string"
-        },
-        {
-          "name": "environment",
-          "type": "string",
-          "nullable": true
-        },
-        {
-          "name": "action",
-          "type": "string",
-          "enum": ["added", "replaced", "exists"]
-        }
-      ],
-      "args": [
-        {
-          "name": "--replace",
-          "type": "boolean",
-          "description": "replace profiles of the same names"
-        }
-      ],
-      "errors": ["usage", "internal", "not_found", "conflict"]
-    },
-    {
       "name": "profile list",
       "description": "the profiles in ~/.crombolo/profiles, and whether you are signed in to each",
       "effects": "read_only",
@@ -11548,7 +11514,7 @@
     },
     {
       "name": "schema export",
-      "description": "write the database's definitions as schema/ files, or a hosted site's with --from",
+      "description": "write the database's definitions as the site's files, or a hosted site's with --from",
       "effects": "idempotent",
       "cardinality": "bounded",
       "output_fields": [
@@ -11913,22 +11879,6 @@
           "name": "--backup-taken",
           "type": "boolean",
           "description": "a backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP"
-        }
-      ],
-      "errors": ["usage", "internal", "not_found", "refused"]
-    },
-    {
-      "name": "schema rewrite",
-      "description": "rewrite every schema/ file canonically",
-      "effects": "idempotent",
-      "cardinality": "bounded",
-      "output_fields": [
-        {
-          "name": "wrote",
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused"]
@@ -13585,7 +13535,7 @@
     },
     {
       "name": "types export",
-      "description": "write the database's definitions as schema/ files, or a hosted site's with --from",
+      "description": "write the database's definitions as the site's files, or a hosted site's with --from",
       "effects": "idempotent",
       "cardinality": "bounded",
       "output_fields": [
@@ -14856,22 +14806,6 @@
       "errors": ["usage", "internal", "not_found", "refused"]
     },
     {
-      "name": "types rewrite",
-      "description": "rewrite every schema/ file canonically",
-      "effects": "idempotent",
-      "cardinality": "bounded",
-      "output_fields": [
-        {
-          "name": "wrote",
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
-      ],
-      "errors": ["usage", "internal", "not_found", "refused"]
-    },
-    {
       "name": "types show",
       "description": "one content, element, media, member or data type, and what uses it",
       "effects": "read_only",
@@ -15908,22 +15842,6 @@
         }
       ],
       "errors": ["usage", "internal"]
-    },
-    {
-      "name": "upgrade schema",
-      "description": "rewrite every schema/ file canonically",
-      "effects": "idempotent",
-      "cardinality": "bounded",
-      "output_fields": [
-        {
-          "name": "wrote",
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
-      ],
-      "errors": ["usage", "internal", "not_found", "refused"]
     },
     {
       "name": "users disable",

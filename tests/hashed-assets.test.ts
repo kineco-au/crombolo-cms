@@ -5,7 +5,7 @@
  * hash that is no longer the file's.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository } from '@crombolo/data'
 import {
@@ -17,6 +17,7 @@ import {
   splitHashedAddress,
 } from '@crombolo/render'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -29,10 +30,12 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const PAGE_TYPE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+})
 `
 
 const PAGE = `import { asset } from '@crombolo/crombolo'
@@ -48,14 +51,14 @@ export default () => (
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'hashed-assets-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components/pages', 'css/parts', 'scripts'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), PAGE)
-  writeFileSync(join(root, 'css', 'site.css'), 'body { color: red }\n')
-  writeFileSync(join(root, 'css', 'parts', 'nav.css'), 'nav { color: blue }\n')
-  writeFileSync(join(root, 'scripts', 'site.js'), 'console.log(1)\n')
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE_TYPE,
+    'components/pages/contentPage.tsx': PAGE,
+    'css/site.css': 'body { color: red }\n',
+    'css/parts/nav.css': 'nav { color: blue }\n',
+    'scripts/site.js': 'console.log(1)\n',
+  })
   const h = await signedInServer({
     config: {
       siteDir: root,
@@ -74,7 +77,9 @@ async function site() {
 
 async function publishHome(h: Harness) {
   const created = await h.post(`${V1}/document`, {
-    documentType: { id: (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key },
+    documentType: {
+      id: (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))?.key,
+    },
     parent: null,
     values: [],
     variants: [{ culture: null, segment: null, name: 'Home' }],

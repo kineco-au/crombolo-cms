@@ -192,7 +192,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
     const site = JSON.parse((await ok('riverside-bakery', 'site', 'show', '-o', 'json')).out)
     expect(site.name).toBe('Riverside Bakery')
     expect(site.forms).toEqual([{ alias: 'contact', name: 'Contact us' }])
-    expect(site.workflows.map((w: { alias: string }) => w.alias)).toEqual(['sign-off'])
+    expect(site.workflows.map((w: { alias: string }) => w.alias)).toEqual(['signOff'])
     expect(site.userGroups).toContainEqual({ alias: 'editors', name: 'Editors', source: 'site' })
     expect(site.webhooks.map((w: { alias: string }) => w.alias)).toEqual(['published'])
     await ok('riverside-bakery', 'types', 'check')
@@ -203,7 +203,7 @@ describe('a site built from the command line, and shipped as a bundle', () => {
       const command = run.args.join(' ')
       if (FILE_COMMANDS.some((c) => command.startsWith(c))) continue
       const out = run.args[0] === 'init' ? run.out.replace(/^.*kept in schema\/.*$/m, '') : run.out
-      expect(out, `crombolo ${command}`).not.toMatch(/toml|schema\//i)
+      expect(out, `crombolo ${command}`).not.toMatch(/\.type\.ts|schema\//i)
     }
   }, 600_000)
 })

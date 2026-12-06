@@ -29,6 +29,7 @@ import {
   substitute,
 } from '@crombolo/server'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const BACKOFFICE_FORMS = `${BACKOFFICE}/crombolo/api/forms`
 
@@ -46,58 +47,54 @@ afterEach(async () => {
 const FORM_KEY = '9c4a7d1e-0001-4b2a-9f31-6d8e2c5a7b40'
 
 const FIELDS = `
-[[page]]
+          { alias: 'email', type: 'email', caption: 'Email address', mandatory: true },
+          { alias: 'topic', type: 'shortAnswer', caption: 'Topic' },`
 
-  [[page.group]]
-
-    [[page.group.field]]
-    alias = "email"
-    type = "email"
-    caption = "Email address"
-    mandatory = true
-
-    [[page.group.field]]
-    alias = "topic"
-    type = "shortAnswer"
-    caption = "Topic"
+/** The contact form, its handlers' entries in `handlers`; `head` and `imports` go before. */
+const definition = (
+  handlers: string,
+  head = '',
+  imports = '',
+  fields = FIELDS,
+) => `import { form } from '@crombolo/crombolo/schema'
+${imports}
+export const contactUs = form({
+  key: '${FORM_KEY}',
+  name: 'Contact us',
+  ${head}pages: [{ groups: [{ fields: [${fields}
+        ] }] }],
+  get handlers() {
+    return [${handlers}]
+  },
+})
 `
 
-const definition = (handlers: string, head = '') => `[form]
-key = "${FORM_KEY}"
-alias = "contactUs"
-name = "Contact us"
-${head}${FIELDS}${handlers}`
+const EMAIL_HANDLER = `{
+      type: 'sendEmail',
+      name: 'Tell the team',
+      settings: { to: 'enquiries@example.com', subject: 'Contact from {email} about {topic}' },
+    }`
 
-const EMAIL_HANDLER = `
-[[handler]]
-type = "sendEmail"
-name = "Tell the team"
+const TYPE = `import { formPicker, pageType } from '@crombolo/crombolo/schema'
 
-  [handler.settings]
-  to = "enquiries@example.com"
-  subject = "Contact from {email} about {topic}"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: {
+    contactForm: { type: formPicker, name: 'Contact form' },
+  },
+})
 `
 
-const TYPE = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const ENQUIRY_TYPE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "contactForm"
-name = "Contact form"
-type = "formPicker"
-`
-
-const ENQUIRY_TYPE = `[content-type]
-alias = "enquiry"
-name = "Enquiry"
-allow-at-root = true
-
-[[property]]
-alias = "fromAddress"
-name = "From"
-type = "textstring"
+export const enquiry = pageType({
+  name: 'Enquiry',
+  allowAtRoot: true,
+  properties: {
+    fromAddress: { type: textstring, name: 'From' },
+  },
+})
 `
 
 const VIEW = `import { Form } from '@crombolo/crombolo'
@@ -138,17 +135,14 @@ async function site(
 ) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'forms-wf-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'schema/forms', 'components/pages'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), TYPE)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': TYPE,
+    'components/pages/contentPage.tsx': VIEW,
+    'schema/forms/contactUs.ts': options.form ?? definition(EMAIL_HANDLER),
+  })
   for (const [name, content] of Object.entries(options.extraTypes ?? {}))
-    writeFileSync(join(root, 'schema', 'content-types', name), content)
-  writeFileSync(
-    join(root, 'schema', 'forms', 'contact-us.toml'),
-    options.form ?? definition(EMAIL_HANDLER),
-  )
-  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
+    writeFileSync(join(root, 'components', 'pages', name), content)
   for (const [alias, source] of Object.entries(options.components ?? {})) {
     mkdirSync(dirname(join(root, 'components', alias)), { recursive: true })
     writeFileSync(join(root, 'components', `${alias}.tsx`), source)
@@ -164,7 +158,8 @@ async function site(
   })
   open.push(h)
 
-  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+    ?.key as string
   const created = await h.post(`${V1}/document`, {
     documentType: { id: typeKey },
     parent: null,
@@ -371,14 +366,11 @@ describe('sendEmail', () => {
 const PUBLIC = { lookup: async () => ['93.184.216.34'] }
 
 describe('sendToUrl', () => {
-  const URL_HANDLER = `
-[[handler]]
-type = "sendToUrl"
-name = "Tell the API"
-
-  [handler.settings]
-  url = "https://hooks.example.com/forms"
-`
+  const URL_HANDLER = `{
+      type: 'sendToUrl',
+      name: 'Tell the API',
+      settings: { url: 'https://hooks.example.com/forms' },
+    }`
 
   test('posts the answers as JSON, with the standard fields', async () => {
     const { post, forms, h, entries } = await site({ form: definition(URL_HANDLER) })
@@ -566,25 +558,24 @@ describe('where a send-to-URL handler may go (story 304)', () => {
 })
 
 describe('saveAsContent', () => {
-  const CONTENT_HANDLER = `
-[[handler]]
-type = "saveAsContent"
-name = "File it"
+  const CONTENT_HANDLER = `{
+      type: 'saveAsContent',
+      name: 'File it',
+      settings: {
+        contentType: enquiry,
+        parent: 'root',
+        publish: true,
+        nameField: 'topic',
+        map: { email: 'fromAddress' },
+      },
+    }`
 
-  [handler.settings]
-  content-type = "enquiry"
-  parent = "root"
-  publish = true
-  name-field = "topic"
-
-    [handler.settings.map]
-    email = "fromAddress"
-`
+  const ENQUIRY_IMPORT = "import { enquiry } from '../../components/pages/enquiry.type.ts'\n"
 
   test('creates a document from the submission, named and published', async () => {
     const { post, h } = await site({
-      form: definition(CONTENT_HANDLER),
-      extraTypes: { 'enquiry.toml': ENQUIRY_TYPE },
+      form: definition(CONTENT_HANDLER, '', ENQUIRY_IMPORT),
+      extraTypes: { 'enquiry.type.ts': ENQUIRY_TYPE },
     })
     await post({ email: 'a@example.com', topic: 'Pricing' })
     // Through the server's own runner: writing content needs the node's schema
@@ -620,13 +611,17 @@ name = "File it"
     let message = ''
     try {
       await site({
-        form: definition(CONTENT_HANDLER.replace('"enquiry"', '"nothingLikeThis"')),
-        extraTypes: { 'enquiry.toml': ENQUIRY_TYPE },
+        form: definition(
+          CONTENT_HANDLER.replace('contentType: enquiry', 'contentType: nothingLikeThis'),
+          '',
+          "import { nothingLikeThis } from '../../components/pages/nothingLikeThis.type.ts'\n",
+        ),
+        extraTypes: { 'enquiry.type.ts': ENQUIRY_TYPE },
       })
     } catch (error) {
       message = error instanceof Error ? error.message : String(error)
     }
-    expect(message).toContain('unknown content type "nothingLikeThis"')
+    expect(message).toContain('`nothingLikeThis` is not a page type')
   })
 })
 
@@ -681,7 +676,7 @@ describe('the queue', () => {
     const { post, forms, h, root, runs } = await site()
     await post({ email: 'a@example.com', topic: 'Sales' })
     // The definition is a file, and somebody deleted the handler from it.
-    writeFileSync(join(root, 'schema', 'forms', 'contact-us.toml'), definition(''))
+    writeFileSync(join(root, 'schema', 'forms', 'contactUs.ts'), definition(''))
     const runner = createHandlerRunner({ db: h.server.db, forms, email: recordingEmail() })
     expect((await runner.runDue()).failed).toBe(1)
     expect((await runs.forForm(FORM_KEY))[0]?.lastError).toContain('no longer a handler')
@@ -707,20 +702,16 @@ describe('the queue', () => {
 })
 
 describe('approval', () => {
-  const APPROVE_HANDLER = `
-[[handler]]
-type = "sendEmail"
-name = "Tell the team"
-on = "approve"
-
-  [handler.settings]
-  to = "enquiries@example.com"
-  subject = "Approved: {topic}"
-`
+  const APPROVE_HANDLER = `{
+      type: 'sendEmail',
+      name: 'Tell the team',
+      on: 'approve',
+      settings: { to: 'enquiries@example.com', subject: 'Approved: {topic}' },
+    }`
 
   test('an approve handler waits for the approval, then runs', async () => {
     const { post, entries, runs, forms, h } = await site({
-      form: definition(APPROVE_HANDLER, 'requires-approval = true\n'),
+      form: definition(APPROVE_HANDLER, 'requiresApproval: true,\n  '),
     })
     await post({ email: 'a@example.com', topic: 'Sales' })
     // Nothing on submit: the entry is waiting for somebody.
@@ -741,7 +732,7 @@ on = "approve"
 
   test('rejecting runs nothing', async () => {
     const { post, entries, runs, h } = await site({
-      form: definition(APPROVE_HANDLER, 'requires-approval = true\n'),
+      form: definition(APPROVE_HANDLER, 'requiresApproval: true,\n  '),
     })
     await post({ email: 'a@example.com', topic: 'Sales' })
     const id = (await entries.list({ formKey: FORM_KEY })).items[0]?.id as string
@@ -778,26 +769,22 @@ describe('running one handler directly', () => {
 
 describe('sendEmail with a template (story 091)', () => {
   /** The contact form, with a sensitive field and a Send email carrying `settings`. */
-  const mailForm = (settings = '') => `[form]
-key = "${FORM_KEY}"
-alias = "contactUs"
-name = "Contact us"
-${FIELDS}
-    [[page.group.field]]
-    alias = "orderNumber"
-    type = "shortAnswer"
-    caption = "Order number"
-    sensitive = true
-
-[[handler]]
-type = "sendEmail"
-name = "Tell the team"
-
-  [handler.settings]
-  to = "enquiries@example.com"
-  subject = "Contact from {email} about {topic} {orderNumber}"
-${settings}
-`
+  const mailForm = (settings = '') =>
+    definition(
+      `{
+      type: 'sendEmail',
+      name: 'Tell the team',
+      settings: {
+        to: 'enquiries@example.com',
+        subject: 'Contact from {email} about {topic} {orderNumber}',
+        ${settings}
+      },
+    }`,
+      '',
+      '',
+      `${FIELDS}
+          { alias: 'orderNumber', type: 'shortAnswer', caption: 'Order number', sensitive: true },`,
+    )
 
   const RECEIPT = `import type { EmailProps } from '@crombolo/crombolo'
 
@@ -879,7 +866,7 @@ export default function AsksForPage() {
   const answers = { email: 'a@example.com', topic: 'Sales', orderNumber: 'A-1' }
 
   test('renders the template inside its layout, with a text part free of tags', async () => {
-    const { post, h, email } = await mailingSite('  template = "emails/receipt"')
+    const { post, h, email } = await mailingSite("template: 'emails/receipt',")
     expect((await post(answers)).status).toBe(200)
     expect(await h.server.jobs.runFormHandlers()).toEqual({
       claimed: 1,
@@ -917,7 +904,7 @@ export default function AsksForPage() {
 
   test('sends sensitive answers when the handler opts in', async () => {
     const { post, h, email } = await mailingSite(
-      '  template = "emails/receipt"\n  include-sensitive = true',
+      "template: 'emails/receipt', includeSensitive: true,",
     )
     await post(answers)
     await h.server.jobs.runFormHandlers()
@@ -1023,7 +1010,7 @@ export default function AsksForPage() {
   })
 
   test('a template that throws is retried with a readable reason, then failed', async () => {
-    const { post, h, runs, email } = await mailingSite('  template = "emails/broken"')
+    const { post, h, runs, email } = await mailingSite("template: 'emails/broken',")
     await post(answers)
     let at = Date.now()
     expect((await h.server.jobs.runFormHandlers(new Date(at))).retrying).toBe(1)
@@ -1044,7 +1031,7 @@ export default function AsksForPage() {
   })
 
   test('a template missing when the run comes round is retried, then failed with why', async () => {
-    const { post, h, runs, forms } = await mailingSite('  template = "emails/receipt"')
+    const { post, h, runs, forms } = await mailingSite("template: 'emails/receipt',")
     await post(answers)
     const email = recordingEmail()
     // A node whose views have not caught up with the deploy that added it.
@@ -1067,7 +1054,7 @@ export default function AsksForPage() {
   })
 
   test('usePage() in an e-mail template says what to do instead', async () => {
-    const { h, forms } = await mailingSite('  template = "emails/receipt"')
+    const { h, forms } = await mailingSite("template: 'emails/receipt',")
     const props = emailTemplateProps(
       { form: forms.byKey(FORM_KEY) as SchemaForm, values: [], entryId: null },
       new Set(),
@@ -1197,8 +1184,8 @@ export default function AsksForPage() {
       },
     ])
     expect((await save('emails/receipt')).status).toBe(200)
-    expect(readFileSync(join(root, 'schema', 'forms', 'contact-us.toml'), 'utf8')).toContain(
-      'template = "emails/receipt"',
+    expect(readFileSync(join(root, 'schema', 'forms', 'contactUs.ts'), 'utf8')).toContain(
+      "template: 'emails/receipt'",
     )
   })
 })

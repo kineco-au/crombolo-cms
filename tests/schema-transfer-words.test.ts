@@ -17,15 +17,16 @@ describe('what a schema import brings, in words', () => {
   })
 
   test('names each file as what it is, not where it is kept', () => {
-    expect(describeFile('content-types/article.toml')).toEqual({
-      kind: 'Document type',
-      name: 'article',
+    expect(describeFile('media-types/brochure.type.ts')).toEqual({
+      kind: 'Media type',
+      name: 'brochure',
     })
-    expect(describeFile('forms/contact/enquiry.toml')).toEqual({
+    expect(describeFile('forms/contact/enquiry.ts')).toEqual({
       kind: 'Form',
       name: 'contact/enquiry',
     })
-    expect(describeFile('languages.toml')).toEqual({ kind: 'Languages', name: 'languages.toml' })
-    expect(describeFile('user-groups/editors.toml').kind).toBe('User group')
+    expect(describeFile('languages.ts')).toEqual({ kind: 'Languages', name: 'languages.ts' })
+    expect(describeFile('schema.ts').kind).toBe('Schema version')
+    expect(describeFile('user-groups/editors.ts').kind).toBe('User group')
   })
 })

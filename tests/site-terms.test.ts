@@ -16,44 +16,41 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import {
-  loadSchemaDirectory,
-  locateProblems,
-  syntaxErrorLine,
-  validateSchemaSet,
-} from '@crombolo/schema'
+import { loadSchemaDirectory, locateProblems, validateSchemaSet } from '@crombolo/schema'
 import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
 import { describeLocated, problemsOf } from '../packages/cli/src/support/describe.ts'
 import { nextMinor } from '../packages/cli/src/support/types.ts'
 import { ROOT } from '../scripts/packages.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 
-const PAGE = `[content-type]
-alias = "contentPage"
-name = "Content page"
-allow-at-root = true
+const PAGE_TS = `import { pageType, richtext, textstring } from '@crombolo/crombolo/schema'
 
-[[tab]]
-name = "Content"
-
-[[tab.property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-
-[[tab.property]]
-alias = "body"
-name = "Body"
-type = "richtext"
+export const contentPage = pageType({
+  name: 'Content page',
+  allowAtRoot: true,
+  tabs: [
+    {
+      name: 'Content',
+      properties: {
+        title: { type: textstring, name: 'Title' },
+        body: { type: richtext, name: 'Body' },
+      },
+    },
+  ],
+})
 `
 
-const write = (root: string, files: Record<string, string>) => {
-  for (const [path, body] of Object.entries(files)) {
-    mkdirSync(join(root, path, '..'), { recursive: true })
-    writeFileSync(join(root, path), body)
-  }
-}
+const SHORT_TEXT = `import { dataType } from '@crombolo/crombolo/schema'
+
+export const shortText = dataType({
+  name: 'Short text',
+  editor: 'Umbraco.DropDown.Flexible',
+  editorUi: 'Umb.PropertyEditorUi.Dropdown',
+  config: { items: ['a', 'b'], multiple: false },
+})
+`
 
 const problemsIn = (schemaDir: string) => {
   const loaded = loadSchemaDirectory(schemaDir)
@@ -66,84 +63,89 @@ describe('where a problem is', () => {
     root = mkdtempSync(join(process.cwd(), 'output', 'site-terms-'))
   })
   afterAll(() => rmSync(root, { recursive: true, force: true }))
-  const schema = (name: string, files: Record<string, string>) => {
-    const dir = join(root, name, 'schema')
-    write(dir, { 'schema.toml': '[schema]\nversion = "1.0.0"\n', ...files })
-    return dir
+  /** A site's files under `root/name`, with its settings file; its schema folder. */
+  const site = (name: string, files: Record<string, string>) => {
+    const dir = join(root, name)
+    writeFiles(dir, { 'schema/schema.ts': SCHEMA_TS, ...files })
+    return join(dir, 'schema')
   }
 
-  test('a key a property does not take: its type, its property, its line and the command', () => {
-    const dir = schema('unknown-key', {
-      'content-types/content-page.toml': PAGE.replace(
-        'type = "richtext"',
-        'type = "richtext"\nwidth = 3',
+  test('a key a property does not take: its type, its property, its key and the command', () => {
+    const dir = site('unknown-key', {
+      'components/pages/contentPage.type.ts': PAGE_TS.replace(
+        "body: { type: richtext, name: 'Body' }",
+        "body: { type: richtext, name: 'Body', width: 3 }",
       ),
     })
     const [problem, ...rest] = locateProblems(problemsIn(dir), dir)
     expect(rest).toEqual([])
     expect(problem).toMatchObject({
-      file: 'schema/content-types/content-page.toml',
-      line: 18,
+      file: 'components/pages/contentPage.type.ts',
       definition: { kind: 'content type', alias: 'contentPage', name: 'Content page' },
       part: { kind: 'property', name: 'body' },
       key: 'width',
     })
     const text = describeLocated(problem as never)
-    expect(text).toStartWith(
-      'The content type "Content page", its property "body": width: unknown key',
-    )
+    expect(text).toStartWith('The content type "Content page", its property "body": width')
     expect(text).toEndWith('(`crombolo types property update contentPage body`)')
-    expect(text).not.toContain('.toml')
+    expect(text).not.toContain('.type.ts')
   })
 
-  test('a whole-set problem names the part by its alias, and finds its line', () => {
-    const dir = schema('unknown-type', {
-      'content-types/content-page.toml': PAGE.replace('type = "richtext"', 'type = "nothing"'),
+  test('a whole-set problem names the part by its alias', () => {
+    const dir = site('unknown-type', {
+      'components/pages/contentPage.type.ts': PAGE_TS.replace(
+        "body: { type: richtext, name: 'Body' }",
+        "body: { type: richtext, name: 'Body', since: 'soon' }",
+      ),
     })
-    const [problem] = locateProblems(problemsIn(dir), dir)
+    const [problem, ...rest] = locateProblems(problemsIn(dir), dir)
+    expect(rest).toEqual([])
     expect(problem).toMatchObject({
       definition: { kind: 'content type', alias: 'contentPage' },
       part: { kind: 'property', name: 'body' },
-      line: 17,
+      key: 'since',
     })
-    expect(problem?.message).toBe('unknown data type "nothing"')
+    expect(problem?.message).toBe('"soon" is not a dotted number')
   })
 
   test('a file that does not read: its file and line, and what it breaks elsewhere dropped', () => {
-    const dir = schema('broken', {
-      'content-types/content-page.toml': `${PAGE}\n[[tab.property]]\nalias = "subtitle"\nname = "Subtitle"\ntype = "shortText"\n`,
-      'data-types/short-text.toml':
-        '[data-type]\nalias = "shortText"\nname = "Short text"\neditor = "Umbraco.TextBox"\nchoices = [\n',
+    const dir = site('broken', {
+      'components/pages/contentPage.type.ts': PAGE_TS.replace(
+        "import { pageType, richtext, textstring } from '@crombolo/crombolo/schema'",
+        "import { pageType, richtext, textstring } from '@crombolo/crombolo/schema'\nimport { shortText } from '../../schema/data-types/shortText.type.ts'",
+      ).replace(
+        "body: { type: richtext, name: 'Body' },",
+        "body: { type: richtext, name: 'Body' },\n        subtitle: { type: shortText, name: 'Subtitle' },",
+      ),
+      'schema/data-types/shortText.type.ts': SHORT_TEXT.replace(
+        'multiple: false },',
+        'multiple: [ },',
+      ),
     })
     const raw = problemsIn(dir)
-    expect(raw.some((p) => p.message === 'unknown data type "shortText"')).toBe(true)
+    expect(raw.some((p) => p.message.includes('"shortText"'))).toBe(true)
     const located = locateProblems(raw, dir)
     expect(located).toHaveLength(1)
-    expect(located[0]).toMatchObject({ file: 'schema/data-types/short-text.toml', line: 5 })
+    expect(located[0]).toMatchObject({ file: 'schema/data-types/shortText.type.ts', line: 7 })
     expect(located[0]?.definition).toBeUndefined()
     expect(describeLocated(located[0] as never)).toStartWith(
-      'schema/data-types/short-text.toml, line 5 does not read: ',
+      'schema/data-types/shortText.type.ts, line 7: not a definition: ',
     )
   })
 
   test('a check that names a file by its alias still finds the definition', () => {
-    const dir = schema('by-alias', {
-      'workflows/sign-off.toml': '[workflow]\nalias = "signOff"\nname = "Sign off"\n',
+    const dir = site('by-alias', {
+      'schema/workflows/sign-off.ts': `import { workflow } from '@crombolo/crombolo/schema'\n\nexport const signOff = workflow({ name: 'Sign off' })\n`,
     })
     const [out] = problemsOf(
-      [{ file: 'schema/workflows/signOff.toml', path: '', message: 'is covered already' }],
+      [{ file: 'schema/workflows/signOff', path: '', message: 'is covered already' }],
       dir,
     )
     expect(out?.definition).toEqual({ kind: 'workflow', alias: 'signOff', name: 'Sign off' })
-    expect(out?.file).toBe('schema/workflows/sign-off.toml')
+    expect(out?.file).toBe('schema/workflows/sign-off.ts')
     expect(out?.text).toBe(
       'The workflow "Sign off": is covered already (`crombolo workflows update signOff`)',
     )
-  })
-
-  test('the line of a syntax error is not thrown off by a list over several lines', () => {
-    expect(syntaxErrorLine('a = [\n  1,\n  2,\n]\nb = \n')).toBe(5)
-    expect(syntaxErrorLine('[x]\ny = "open\n')).toBe(2)
   })
 
   test('a definition checked before its file is written is named all the same', () => {
@@ -178,13 +180,13 @@ describe('the commands, in the site’s own terms', () => {
     expect(run.code, run.out).toBe(0)
     return run
   }
-  const pageFile = () => join(site, 'schema/content-types/content-page.toml')
+  const pageFile = () => join(site, 'components/pages/contentPage.type.ts')
 
   beforeAll(() => {
     site = mkdtempSync(join(process.cwd(), 'output', 'site-terms-cli-'))
-    write(site, {
-      'schema/schema.toml': '[schema]\nversion = "1.0.0"\n',
-      'schema/content-types/content-page.toml': PAGE,
+    writeFiles(site, {
+      'schema/schema.ts': SCHEMA_TS,
+      'components/pages/contentPage.type.ts': PAGE_TS,
     })
     ok('types', 'sync')
   }, 120_000)
@@ -193,36 +195,35 @@ describe('the commands, in the site’s own terms', () => {
   test('a hand edit is applied like a command’s, and the commands then work on it', () => {
     writeFileSync(
       pageFile(),
-      `${PAGE}\n[[tab.property]]\nalias = "summary"\nname = "Summary"\ntype = "textarea"\n`,
+      PAGE_TS.replace('pageType, richtext,', 'pageType, richtext, textarea,').replace(
+        "body: { type: richtext, name: 'Body' },",
+        "body: { type: richtext, name: 'Body' },\n        summary: { type: textarea, name: 'Summary' },",
+      ),
     )
     ok('types', 'sync')
     ok('types', 'property', 'update', 'contentPage', 'summary', '--name', 'Short summary')
-    expect(readFileSync(pageFile(), 'utf8')).toContain('name = "Short summary"')
+    expect(readFileSync(pageFile(), 'utf8')).toContain("name: 'Short summary'")
     const shown = JSON.parse(ok('types', 'show', 'contentPage', '-o', 'json').out)
     expect(JSON.stringify(shown)).toContain('Short summary')
   }, 30_000)
 
-  test('a problem is said by its definition, and -o json keeps its file and line', () => {
+  test('a problem in a file that reads is said in the site’s terms, and -o json keeps its file and line', () => {
     const before = readFileSync(pageFile(), 'utf8')
-    writeFileSync(pageFile(), before.replace('type = "richtext"', 'type = "nothing"'))
+    writeFileSync(pageFile(), before.replace('type: richtext,', 'type: nothing,'))
+    const said = 'The content type "Content page", its property "body": `nothing` is not imported'
     try {
       const text = cli('types', 'check')
       expect(text.code).toBe(OUTCOMES.problems_found.code)
-      expect(text.out).toContain(
-        'The content type "Content page", its property "body": unknown data type "nothing"',
-      )
-      expect(text.out).not.toContain('.toml')
+      expect(text.out).toContain(said)
       const json = JSON.parse(cli('types', 'check', '-o', 'json').out)
       expect(json.problems[0]).toMatchObject({
-        file: 'schema/content-types/content-page.toml',
-        line: 17,
-        definition: { kind: 'content type', alias: 'contentPage' },
-        part: { kind: 'property', name: 'body' },
+        file: 'components/pages/contentPage.type.ts',
+        line: 11,
       })
       // A refusal prints the same words, never an object
       const refused = cli('types', 'property', 'update', 'contentPage', 'title', '--name', 'T')
       expect(refused.code).toBe(ERROR_KINDS.refused.exitCode)
-      expect(refused.out).toContain('its property "body": unknown data type "nothing"')
+      expect(refused.out).toContain(said)
       expect(refused.out).not.toContain('[object Object]')
     } finally {
       writeFileSync(pageFile(), before)
@@ -234,8 +235,7 @@ describe('the commands, in the site’s own terms', () => {
     writeFileSync(pageFile(), `${before}oops =\n`)
     try {
       const run = cli('types', 'check')
-      expect(run.out).toContain('schema/content-types/content-page.toml, line ')
-      expect(run.out).toContain(' does not read: ')
+      expect(run.out).toContain('components/pages/contentPage.type.ts, line 17: not a definition')
     } finally {
       writeFileSync(pageFile(), before)
     }
@@ -244,7 +244,7 @@ describe('the commands, in the site’s own terms', () => {
   test('what new definitions say: what was added, not the file written', () => {
     const made = ok('types', 'new', 'data-type', 'shortText', '--editor', 'textstring')
     expect(made.out).toContain('added    the data type "Short Text"')
-    expect(made.out).not.toContain('.toml')
+    expect(made.out).not.toContain('schema/')
     const form = ok('forms', 'new', 'contact', '--name', 'Contact us')
     expect(form.out).toContain('added    the form "Contact us"')
     expect(form.out).not.toContain('schema/')
@@ -258,7 +258,7 @@ describe('the commands, in the site’s own terms', () => {
     expect(text).toContain('`crombolo types list`')
     expect(text).toContain('contact "Contact us"')
     expect(text).toContain('`crombolo status`')
-    expect(text).not.toContain('.toml')
+    expect(text).not.toContain('schema/')
     const json = JSON.parse(ok('site', 'show', '-o', 'json').out)
     expect(json.types.content).toBe(1)
     expect(json.types.data).toBe(1)
@@ -268,15 +268,15 @@ describe('the commands, in the site’s own terms', () => {
   }, 30_000)
 
   test('a bundle build raises the version once when the definitions changed under it', () => {
-    const schemaFile = join(site, 'schema/schema.toml')
-    expect(readFileSync(schemaFile, 'utf8')).toContain('version = "1.0.0"')
+    const schemaFile = join(site, 'schema/schema.ts')
+    expect(readFileSync(schemaFile, 'utf8')).toContain("version: '1.0.0'")
     const first = ok('site', 'build', '.', '--out', join(site, 'out-1'))
     expect(first.out).toContain('version  1.0.0 → 1.1.0')
-    expect(readFileSync(schemaFile, 'utf8')).toContain('version = "1.1.0"')
+    expect(readFileSync(schemaFile, 'utf8')).toContain("version: '1.1.0'")
     // Nothing changed since 1.1.0 was applied: no second step
     const again = ok('site', 'build', '.', '--out', join(site, 'out-2'))
     expect(again.out).not.toContain('version  ')
-    expect(readFileSync(schemaFile, 'utf8')).toContain('version = "1.1.0"')
+    expect(readFileSync(schemaFile, 'utf8')).toContain("version: '1.1.0'")
   }, 60_000)
 })
 
@@ -324,7 +324,7 @@ describe('crombolo init', () => {
     expect(out).toContain('crombolo content new /Home --type contentPage')
     expect(out).not.toContain('created  ')
     expect(out.match(/schema\//g)).toHaveLength(1)
-    expect(out).not.toContain('.toml')
+    expect(out).not.toContain('schema.ts')
   })
 
   test('--verbose lists the files', () => {

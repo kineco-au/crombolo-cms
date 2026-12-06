@@ -3,7 +3,7 @@
  * TypeScript where it differs, and keeps its comments.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { DocumentRepository, UserGroupRepository } from '@crombolo/data'
 import { webhookKeyFor } from '@crombolo/server'
@@ -31,11 +31,11 @@ export const settings = siteSettings({ version: '1.0.0' })
 // The site's first language.
 export const enUS = language({ iso: 'en-US', name: 'English (United States)', default: true })
 `,
-  'components/pages/page.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+  'components/pages/article.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
 
-export const page = pageType({ name: 'Page', allowAtRoot: true })
+export const article = pageType({ name: 'Article', allowAtRoot: true })
 `,
-  'components/pages/page.tsx':
+  'components/pages/article.tsx':
     'export default function Page({ model }) { return <main>{model.name}</main> }\n',
   'schema/user-groups/subEditors.ts': `import { userGroup } from '@crombolo/crombolo/schema'
 
@@ -48,14 +48,14 @@ export const subEditors = userGroup({
 })
 `,
   'schema/webhooks/search.ts': `import { webhook } from '@crombolo/crombolo/schema'
-import { page } from '../../components/pages/page.type.ts'
+import { article } from '../../components/pages/article.type.ts'
 
 // The search index is told of each page published.
 export const search = webhook({
   name: 'Search',
   url: 'https://search.example/hook',
   events: ['Crombolo.ContentPublish'],
-  contentTypes: [page],
+  contentTypes: [article],
 })
 `,
   'domains.ts': `import { siteDomains } from '@crombolo/crombolo/schema'
@@ -85,12 +85,12 @@ async function site() {
   })
   open.push(h)
   const file = (path: string) => readFileSync(join(root, path), 'utf8')
-  return { h, root, file }
+  return { h, file }
 }
 
 describe('a save from the back office keeps the file’s comments', () => {
   test('a language added', async () => {
-    const { h, root, file } = await site()
+    const { h, file } = await site()
     const created = await h.post(`${V1}/language`, {
       isoCode: 'da-DK',
       name: 'Danish',
@@ -102,11 +102,10 @@ describe('a save from the back office keeps the file’s comments', () => {
     expect(file('schema/languages.ts')).toBe(
       `${FILES['schema/languages.ts']}\nexport const daDK = language({ iso: 'da-DK', name: 'Danish', fallback: enUS })\n`,
     )
-    expect(existsSync(join(root, 'schema', 'languages.toml'))).toBe(false)
   })
 
   test("the site's URL option", async () => {
-    const { h, root, file } = await site()
+    const { h, file } = await site()
     expect(
       (await h.put(`${BACKOFFICE}/crombolo/api/url-options`, { hideTopLevel: false })).status,
     ).toBe(200)
@@ -116,7 +115,6 @@ describe('a save from the back office keeps the file’s comments', () => {
         "siteSettings({ version: '1.0.0', urls: { hideTopLevel: false } })",
       ),
     )
-    expect(existsSync(join(root, 'schema', 'schema.toml'))).toBe(false)
   })
 
   test('a user group', async () => {
@@ -149,7 +147,7 @@ describe('a save from the back office keeps the file’s comments', () => {
   test("a page's hostnames", async () => {
     const { h, file } = await site()
     const { ContentTypeRepository } = await import('@crombolo/data')
-    const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+    const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('article'))?.key as string
     const docs = new DocumentRepository(h.server.db, { nodeState: h.server.schema.nodeState })
     const home = await docs.create({
       key: crypto.randomUUID(),

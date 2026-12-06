@@ -376,7 +376,7 @@ if (page?.contentType === 'article') {
 ```
 
 **The generated file** (`packages/schema/src/generate-delivery.ts`) is read from
-`schema/*.toml`, as `crombolo generate` is, so it needs no running site. It holds
+the site's definition files, as `crombolo generate` is, so it needs no running site. It holds
 one properties interface per page type, element type and media type, with
 compositions merged, and `DeliveryTypes`, the map the client takes as its
 generic. Running it again on an unchanged schema writes the same file. A page
@@ -466,7 +466,7 @@ answers `''`. Its purge tag is `crombolo-dictionary`. Story `058`;
 
 ## Site settings
 
-A content type marked `site-settings = true` holds a site's settings: a phone
+A content type marked `siteSettings: true` holds a site's settings: a phone
 number, social links, a banner ([`schema-as-code.md`](schema-as-code.md)). Its
 page is a direct child of the site's root and has no address: it is not routed,
 and is left out of navigation, menus, the sitemap and search.

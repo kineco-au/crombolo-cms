@@ -3,26 +3,25 @@
  * may work. An editor held to one branch is answered for another as if it were not there.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { DEVICE_CODE_GRANT, REMOTE_CLIENT_ID } from '@crombolo/auth'
 import { ContentTypeRepository, UserGroupRepository } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, ORIGIN, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const SECURITY = `${V1}/security/back-office`
 const ENV = `${REMOTE_API_PATH}/environments/production`
 
-const TYPE = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const TYPE = `import { pageType, textarea } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "body"
-name = "Body"
-type = "textarea"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: { body: { type: textarea, name: 'Body' } },
+})
 `
 
 interface History {
@@ -75,11 +74,11 @@ describe(`history, versions and the bin for an editor held to a branch (${dialec
   beforeAll(async () => {
     mkdirSync(join(process.cwd(), 'output'), { recursive: true })
     root = mkdtempSync(join(process.cwd(), 'output', 'undo-access-'))
-    mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-    mkdirSync(join(root, 'components'), { recursive: true })
-    writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-    writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), TYPE)
-    writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
+    writeFiles(root, {
+      'schema/schema.ts': SCHEMA_TS,
+      'components/pages/contentPage.type.ts': TYPE,
+      'components/pages/contentPage.tsx': 'export default () => <main />\n',
+    })
     h = await signedInServer({
       config: {
         schemaDir: join(root, 'schema'),
@@ -93,7 +92,7 @@ describe(`history, versions and the bin for an editor held to a branch (${dialec
         },
       },
     })
-    const type = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key
+    const type = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))?.key
     const page = async (name: string) => {
       const body = (text: string) => ({
         template: null,

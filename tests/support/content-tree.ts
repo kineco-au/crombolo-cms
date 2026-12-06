@@ -1,28 +1,28 @@
-/** A signed-in site with one nestable page type, and the tree operations the concurrency tests drive. */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+/** A signed-in site with one nestable page type (`contentPage`), and the tree operations the concurrency tests drive. */
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { typeTemplateKey } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
 import type { CromboloConfig } from '@crombolo/server'
 import { type Harness, signedInServer, V1 } from './harness.ts'
+import { SCHEMA_TS, writeFiles } from './schema-files.ts'
 
 const VIEW = `export default function Page({ model }) {
   return <main><h1>{model.text('title')}</h1></main>
 }
 `
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+const PAGE_TYPE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  properties: { title: { type: textstring, name: 'Title' } },
+})
 `
-
 export interface TreeSite {
   h: Harness
   root: string
@@ -37,12 +37,11 @@ export function writeTreeSite(): string {
 
 /** The page type and its view, into a site directory that already exists. */
 export function writeTreeSchema(root: string): string {
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
-  return root
+  return writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE_TYPE,
+    'components/pages/contentPage.tsx': VIEW,
+  })
 }
 
 /** Boots a server on `root`; `keepDatabase` joins the database another node already uses. */
@@ -58,7 +57,8 @@ export async function treeSite(
       ...options.config,
     },
   })
-  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+    ?.key as string
   const componentKey = typeTemplateKey(typeKey)
   return {
     h,

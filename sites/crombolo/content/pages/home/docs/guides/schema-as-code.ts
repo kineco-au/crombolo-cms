@@ -9,7 +9,7 @@ export default page(docsPage, {
   values: {
     title: 'Content types',
     standfirst: `Build and change the content model from the command line — types, their properties, compositions, data types, languages — and how a change is checked, applied and shipped.`,
-    body: html`<p>The content model is the site&#39;s types: what a page, a block, a media item or a member holds. You build it with the <code>types</code> commands, each checked against the site before anything changes and applied at once. It is kept as files under <code>schema/</code> that you commit, so a change to the model is a diff you can review, and every environment runs the model its deploy carries.</p>
+    body: html`<p>The content model is the site&#39;s types: what a page, a block, a media item or a member holds. You build it with the <code>types</code> commands, each checked against the site before anything changes and applied at once. It is kept as files beside your views and under <code>schema/</code> that you commit, so a change to the model is a diff you can review, and every environment runs the model its deploy carries.</p>
 <h2 id="what-lives-where">What lives where</h2>
 <p>The rule is one question: what changes it?</p>
 <table>
@@ -50,7 +50,7 @@ bunx crombolo types new content-type feature --element --name Feature
 bunx crombolo types new content-type landingPage --compose article --allow-child article
 bunx crombolo types new media-type brochure
 </code></pre>
-<p>A content type starts with a mandatory title, and a view at <code>components/pages/article.tsx</code> (<code>--no-view</code> leaves the view out). A type composed of one that has a title takes that one instead, and <code>--no-title</code> starts any type without. An element type, the kind blocks are made of, starts empty and has no view, since it has no page; <code>--title</code> and <code>--library</code> give it a title and offer it in the Library.</p>
+<p>A content type starts with a mandatory title. Its file is <code>components/pages/article.type.ts</code>, with its view beside it at <code>components/pages/article.tsx</code> (<code>--no-view</code> leaves the view out). A type composed of one that has a title takes that one instead, and <code>--no-title</code> starts any type without. An element type, the kind blocks are made of, starts empty and has no view, since it has no page; <code>--title</code> and <code>--library</code> give it a title and offer it in the Library.</p>
 <p>A content type also takes <code>--allow-child</code>, <code>--vary-by-culture</code>, <code>--vary-by-segment</code> and <code>--list-view</code>.</p>
 <h2 id="properties-and-tabs">Properties and tabs</h2>
 <pre><code class="language-sh">bunx crombolo types property add article summary --type textarea --tab Content
@@ -125,49 +125,61 @@ bunx crombolo types check            # and what applying them would do to this d
 </code></pre>
 <p><code>--static</code> needs no database, so it belongs on every pull request. <code>types check</code> names each problem by its type and property, with the command that fixes it, and exits with code 20 when it finds problems and 21 when something needs a person to decide. The full list is in the <a href="/docs/reference/exit-codes/">exit codes</a>.</p>
 <h2 id="typed-views">Typed views</h2>
-<pre><code class="language-sh">bunx crombolo generate
-</code></pre>
-<p><code>generate</code> writes an interface for each content type with every property it has, compositions included. Name one in <code>PageProps</code> and the view is typed:</p>
+<p>A view imports its type&#39;s file, and is typed from it:</p>
 <pre><code class="language-tsx">import type { PageProps } from &#39;@crombolo/crombolo&#39;
-import type { Article } from &#39;../../schema/content-types&#39;
+import type { article } from &#39;./article.type.ts&#39;
 
-export default function ArticlePage({ model }: PageProps&lt;Article&gt;) {
+export default function ArticlePage({ model }: PageProps&lt;typeof article&gt;) {
   return &lt;h1&gt;{model.text(&#39;title&#39;)}&lt;/h1&gt;
 }
 </code></pre>
-<p>A misspelt property is now a compile error, which <code>crombolo components check</code> reports in CI. Run <code>generate</code> again whenever a type changes, and commit what it writes.</p>
+<p>A misspelt property is a compile error, which <code>crombolo types check</code> reports in CI. Nothing needs generating: change the type, and the view is checked against the change.</p>
 <h2 id="the-files">The files</h2>
-<p>The definitions are kept under <code>schema/</code>, one per file, and that folder is what you commit:</p>
-<pre><code class="language-text">schema/
-├── schema.toml              the definitions&#39; version, and how page addresses are built
-├── content-types/
+<p>A page type, a block type or a composition sits beside its view under <code>components/</code>. Everything else is under <code>schema/</code>. One definition per file, named for its alias:</p>
+<pre><code class="language-text">components/
+├── pages/
+│   ├── article.type.ts      a page type
+│   └── article.tsx          its view
+├── blocks/
+└── compositions/
+schema/
+├── schema.ts                the definitions&#39; version, and how page addresses are built
+├── languages.ts
+├── data-types/
 ├── media-types/
 ├── member-types/
-├── data-types/
 ├── forms/
 ├── workflows/
 ├── user-groups/
-├── webhooks/
-└── languages.toml
+└── webhooks/
+domains.ts                   hostnames, when the site keeps them in a file
 </code></pre>
 <p>You never need to open them, but you may. A file edited by hand is read, checked and applied exactly as a command&#39;s change is, and the commands then work on it. A content type looks like this:</p>
-<pre><code class="language-toml">[content-type]
-alias = &quot;article&quot;
-name = &quot;Article&quot;
-allow-at-root = true
-compositions = [&quot;seoFields&quot;]
+<pre><code class="language-ts">import { pageType, seoFields, textstring } from &#39;@crombolo/crombolo/schema&#39;
 
-[[tab]]
-name = &quot;Content&quot;
-
-[[tab.property]]
-alias = &quot;title&quot;
-name = &quot;Title&quot;
-type = &quot;textstring&quot;
-mandatory = true
+export const article = pageType({
+  name: &#39;Article&#39;,
+  allowAtRoot: true,
+  compositions: [seoFields],
+  tabs: [
+    {
+      name: &#39;Content&#39;,
+      properties: {
+        title: { type: textstring, name: &#39;Title&#39;, mandatory: true },
+      },
+    },
+  ],
+})
 </code></pre>
-<p>A problem in a file that does not read at all is named by its file and line. <code>description</code> and <code>notes</code> are kept when a file is rewritten, but ordinary <code>#</code> comments are not, since the commands and the back office write these files too. The back office writes the same files in development; in production they are read-only.</p>
-<p>For a site whose types were made in the back office before you began committing them, <code>types export</code> writes them out as files. When a release changes the file format, <code>types rewrite</code> rewrites every file in the current layout as one reviewable change.</p>
+<p>Another type, a data type or a language is imported from its file, so your editor points out one that doesn&#39;t exist. A file is read, never run: it holds values only, and a problem in it is named by its file and line. Your comments are kept when a command or the back office changes the file. The back office writes the same files in development; in production they are read-only.</p>
+<p>No type may be called <code>page</code>, <code>element</code>, <code>media</code>, <code>folder</code>, <code>dictionary</code> or <code>html</code>: those names are taken by content files.</p>
+<p>For a site whose types were made in the back office before you began committing them, <code>types export</code> writes them out as files.</p>
+<h3 id="a-site-from-before-0-93">A site from before 0.93</h3>
+<p>Before 0.93 these files were in another format, which 0.93 doesn&#39;t read. Update the packages, then convert the site with one command before you start it:</p>
+<pre><code class="language-sh">bunx crombolo upgrade definitions --dry-run   # what it would change
+bunx crombolo upgrade definitions
+</code></pre>
+<p>It converts the types, set-up, forms, workflows and content files, and moves each type beside its view. It changes nothing unless the result is the same content model.</p>
 <h2 id="where-next">Where next</h2>
 <ul>
 <li><a href="/docs/reference/command-line/types/">The <code>types</code> commands</a>, with every flag.</li>

@@ -1,5 +1,5 @@
 /**
- * `domains.toml`: which hostnames reach which page, and in which culture.
+ * `domains.ts`: which hostnames reach which page, and in which culture.
  *
  * Hostnames are the one piece of site metadata that differs in every
  * environment, so they are neither content nor schema. They are a file of their
@@ -9,7 +9,7 @@
  *
  * The file is the truth. Boot converges the `domain` table onto it, so deleting
  * an entry takes effect, exactly as `syncConfiguredRedirects` does for rules in
- * the config. A site with no `domains.toml` is left alone entirely: nothing to
+ * the config. A site with no `domains.ts` is left alone entirely: nothing to
  * converge onto means the backoffice stays the only way, as it was before.
  */
 import { existsSync, readFileSync } from 'node:fs'
@@ -30,8 +30,7 @@ import {
 import { readSetupDefinition, type SchemaProblem, setupText } from '@crombolo/schema'
 import { writeFileAtomic } from './atomic-write.ts'
 
-export const DOMAINS_FILE = 'domains.toml'
-/** The same, written in TypeScript (story 502). */
+/** The site's domains file, beside `schema/` (story 502). */
 export const DOMAINS_TS_FILE = 'domains.ts'
 
 /** One hostname bound to one node, as the file declares it. */
@@ -54,16 +53,6 @@ export interface DomainsFileResult {
 const str = (value: unknown): string | undefined =>
   typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined
 
-export function parseDomainsFile(source: string): DomainsFileResult {
-  let raw: Record<string, unknown>
-  try {
-    raw = Bun.TOML.parse(source) as Record<string, unknown>
-  } catch (error) {
-    return { declarations: [], problems: [`invalid TOML: ${(error as Error).message}`] }
-  }
-  return domainsFromTable(raw)
-}
-
 const said = (problem: SchemaProblem) =>
   `${problem.line !== undefined ? `line ${problem.line}: ` : ''}${problem.path ? `${problem.path}: ` : ''}${problem.message}`
 
@@ -75,12 +64,12 @@ export function parseDomainsDefinition(file: string, source: string): DomainsFil
   return domainsFromTable(read.root)
 }
 
-/** The declarations from the file's tables, TOML or TypeScript. */
+/** The declarations from the file's tables. */
 export function domainsFromTable(raw: Record<string, unknown>): DomainsFileResult {
   const problems: string[] = []
   const entries = Array.isArray(raw.domain) ? (raw.domain as Record<string, unknown>[]) : []
   if (raw.domain !== undefined && !Array.isArray(raw.domain))
-    problems.push('`domain` must be a list of `[[domain]]` entries')
+    problems.push('`domain` must be a list of entries')
 
   const declarations: DomainDeclaration[] = []
   for (const [index, entry] of entries.entries()) {
@@ -104,27 +93,6 @@ export function domainsFromTable(raw: Record<string, unknown>): DomainsFileResul
   return { declarations, problems }
 }
 
-/**
- * Model → canonical TOML, so a rewrite by the CLI reads as a hand-written file.
- * @deprecated The TOML form goes in 509: write a site with `siteFiles`.
- */
-export function writeDomainsFile(declarations: readonly DomainDeclaration[]): string {
-  const quote = (value: string) => JSON.stringify(value)
-  const lines: string[] = [
-    '# Which hostnames reach which page, and in which culture.',
-    `# \`\${VAR}\` is read from the environment when this is applied, so one file`,
-    '# serves every environment. `crombolo domains` prints what is in force.',
-  ]
-  for (const declaration of declarations) {
-    lines.push('', '[[domain]]', `node = ${quote(declaration.node)}`)
-    if (declaration.host) lines.push(`host = ${quote(declaration.host)}`)
-    if (declaration.culture) lines.push(`culture = ${quote(declaration.culture)}`)
-    if (declaration.defaultCulture)
-      lines.push(`default-culture = ${quote(declaration.defaultCulture)}`)
-  }
-  return `${lines.join('\n')}\n`
-}
-
 const PLACEHOLDER = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g
 
 /** `${VAR}` from the environment; an unset one is reported rather than guessed. */
@@ -145,7 +113,7 @@ export function resolvePlaceholders(
 }
 
 export interface DomainsSyncReport {
-  /** No `domains.toml`: nothing was read and nothing was changed. */
+  /** No `domains.ts`: nothing was read and nothing was changed. */
   action: 'absent' | 'applied'
   /** Hostnames now bound, after interpolation. */
   applied: Array<{ node: string; host: string; culture?: string }>
@@ -155,14 +123,11 @@ export interface DomainsSyncReport {
   problems: string[]
 }
 
-/** The site's domains file: `domains.ts` where there is one, else `domains.toml`. */
-export function domainsFilePath(siteDir: string): string {
-  const ts = join(siteDir, DOMAINS_TS_FILE)
-  return existsSync(ts) ? ts : join(siteDir, DOMAINS_FILE)
-}
+/** The site's domains file. */
+export const domainsFilePath = (siteDir: string): string => join(siteDir, DOMAINS_TS_FILE)
 
 /** What `domains undo` restores: the file as it was before the last write. */
-export const DOMAINS_BACKUP_FILE = `${DOMAINS_FILE}.bak`
+export const DOMAINS_BACKUP_FILE = `${DOMAINS_TS_FILE}.bak`
 
 /**
  * Writes the file, keeping the one it replaces.
@@ -178,39 +143,33 @@ export async function writeDomains(
   options: {
     /** Where `languages.ts` is, which `domains.ts` imports its languages from. */
     schemaDir?: string
-    /** A site whose types are in TypeScript starts `domains.ts` rather than `domains.toml`. */
-    typesInTypeScript?: boolean
   } = {},
 ): Promise<{ file: string; backup: string | undefined }> {
-  const there = domainsFilePath(siteDir)
-  const file =
-    !existsSync(there) && options.typesInTypeScript ? join(siteDir, DOMAINS_TS_FILE) : there
+  const file = domainsFilePath(siteDir)
   const backup = backupOf(file)
   const kept = existsSync(file) ? readFileSync(file, 'utf8') : undefined
   // Worked out before anything is written, so a refusal leaves both files as they were.
-  const text = file.endsWith(DOMAINS_TS_FILE)
-    ? setupText(
-        file,
-        kept,
-        {
-          kind: 'domains',
-          domains: declarations.map((d) => ({
-            node: d.node,
-            host: d.host,
-            ...(d.culture ? { culture: d.culture } : {}),
-            ...(d.defaultCulture ? { defaultCulture: d.defaultCulture } : {}),
-          })),
-        },
-        { schemaDir: options.schemaDir ?? join(siteDir, 'schema') },
-        DOMAINS_TS_FILE,
-      )
-    : writeDomainsFile(declarations)
+  const text = setupText(
+    file,
+    kept,
+    {
+      kind: 'domains',
+      domains: declarations.map((d) => ({
+        node: d.node,
+        host: d.host,
+        ...(d.culture ? { culture: d.culture } : {}),
+        ...(d.defaultCulture ? { defaultCulture: d.defaultCulture } : {}),
+      })),
+    },
+    { schemaDir: options.schemaDir ?? join(siteDir, 'schema') },
+    DOMAINS_TS_FILE,
+  )
   if (kept !== undefined) writeFileAtomic(backup, kept)
   writeFileAtomic(file, text)
   return { file, backup: kept === undefined ? undefined : backup }
 }
 
-/** Where the text a write replaced is kept: `domains.toml.bak`, or `domains.ts.bak`. */
+/** Where the text a write replaced is kept: `domains.ts.bak`. */
 const backupOf = (file: string) => `${file}.bak`
 
 /** Puts back what the last write replaced; the current file becomes the backup. */
@@ -327,12 +286,7 @@ export async function resolveDomainNode(
 export function readDomainsFile(siteDir: string): DomainsFileResult | undefined {
   const file = domainsFilePath(siteDir)
   if (!existsSync(file)) return undefined
-  const source = readFileSync(file, 'utf8')
-  if (!file.endsWith(DOMAINS_TS_FILE)) return parseDomainsFile(source)
-  const read = parseDomainsDefinition(file, source)
-  if (existsSync(join(siteDir, DOMAINS_FILE)))
-    read.problems.unshift(`${DOMAINS_FILE} is there too, and is not read: keep one of the two`)
-  return read
+  return parseDomainsDefinition(file, readFileSync(file, 'utf8'))
 }
 
 /**
@@ -463,7 +417,7 @@ function describeSetFailure(result: { status: string; domainName?: string; isoCo
 
 /**
  * After a page's hostnames were saved in the backoffice: a site that keeps
- * `domains.toml` keeps them in the file, since the next boot converges onto it
+ * `domains.ts` keeps them in the file, since the next boot converges onto it
  * and a change saved only in the database would be undone. Only this page's
  * entries are rewritten, so `${VAR}` in the others survives. Answers the file it
  * wrote, or undefined for a site without one.

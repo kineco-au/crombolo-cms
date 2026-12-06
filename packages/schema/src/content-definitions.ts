@@ -1,10 +1,11 @@
 /**
  * A content file in TypeScript (story 504): a page, a Library element, a media
- * sidecar, a Library folder or the dictionary, read into the data its TOML gives
+ * sidecar, a Library folder or the dictionary, read into the data its builders take
  * and never run. See docs/bundles.md, "Content files".
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
+import { LIBRARY_FORM_PROPERTIES, libraryFormTypeAlias } from '@crombolo/core'
 import { DEFINITIONS_MODULE } from './definition.ts'
 import {
   type ContentModule,
@@ -48,6 +49,8 @@ const TYPE_HELPERS: Readonly<Record<string, 'page' | 'block' | 'composition' | '
   mediaType: 'media',
 }
 
+const LIBRARY_FORM_FIELDS = LIBRARY_FORM_PROPERTIES.map((p) => p.alias)
+
 /** Each type file read once, for every content file that imports it. */
 export type ContentTypeCache = Map<string, { helper: string; name: string } | null>
 
@@ -60,7 +63,7 @@ export interface ContentRead {
 
 const PATH = '\0'
 
-/** Reads one content file written in TypeScript into the data its TOML would give. */
+/** Reads one content file into the data its builders take. */
 export function readContentDefinition(
   file: string,
   source: string,
@@ -100,8 +103,15 @@ export function readContentDefinition(
   else if (imports.get(module.helper) !== CONTENT_MODULE)
     problem(module.helperSpan, `\`${module.helper}\` is imported from '${CONTENT_MODULE}'`)
 
-  /** The alias of an imported type, checked to be of the kind this place takes. */
-  const typeOf = (node: ValueNode, takes: 'page' | 'block' | 'media'): string | undefined => {
+  /**
+   * The alias of an imported type, checked to be of the kind this place takes. Where
+   * `form` allows, a form stands for the element type made from it (story 239).
+   */
+  const typeOf = (
+    node: ValueNode,
+    takes: 'page' | 'block' | 'media',
+    form = false,
+  ): string | undefined => {
     if (node.kind !== 'name') {
       problem(node, 'expected a type by name, imported at the top of the file')
       return undefined
@@ -111,7 +121,8 @@ export function readContentDefinition(
       problem(node, `\`${node.name}\` is not imported`)
       return undefined
     }
-    const noun = takes === 'block' ? 'a block type' : `a ${takes} type`
+    const noun =
+      takes === 'block' ? (form ? 'a block type or a form' : 'a block type') : `a ${takes} type`
     if (from === DEFINITIONS_MODULE) {
       if (builtIns().get(node.name) === takes) return node.name
       problem(node, `\`${node.name}\` is not ${noun}`)
@@ -130,6 +141,8 @@ export function readContentDefinition(
         }
       cache.set(target, found)
     }
+    if (form && found?.helper === 'form' && found.name === node.name)
+      return libraryFormTypeAlias({ alias: node.name })
     if (!found || found.name !== node.name || TYPE_HELPERS[found.helper] !== takes) {
       problem(node, `\`${node.name}\` is not ${noun} ${from} exports`)
       return undefined
@@ -137,7 +150,7 @@ export function readContentDefinition(
     return node.name
   }
 
-  /** A value as the TOML gives it: an `html` text as `{ html }`, a block's type as its alias. */
+  /** A value as the data holds it: an `html` text as `{ html }`, a block's type as its alias. */
   const plain = (node: ValueNode, path: string[], inValues: boolean): unknown => {
     places.set(path.join(PATH), node.start)
     switch (node.kind) {
@@ -174,13 +187,16 @@ export function readContentDefinition(
   }
 
   const data: Record<string, unknown> = {}
+  /** A Library form's values are the properties of the type made from its form. */
+  let formValues = false
   if (module.subject) {
     places.set('type', module.subject.start)
     if (!wanted.type)
       problem(module.subject, `\`${wanted.helper}\` takes no type: \`${wanted.helper}({ … })\``)
     else {
-      const alias = typeOf(module.subject, wanted.type)
+      const alias = typeOf(module.subject, wanted.type, kind === 'element')
       if (alias !== undefined) data.type = alias
+      if (alias !== undefined && alias !== module.subject.name) formValues = true
     }
   } else if (kind === 'page' || kind === 'element')
     problem(module.helperSpan, `an item names its type first: \`${wanted.helper}(type, { … })\``)
@@ -204,6 +220,15 @@ export function readContentDefinition(
       continue
     }
     places.set(entry.key, entry.keySpan.start)
+    if (formValues && entry.key === 'values' && entry.value.kind === 'object')
+      for (const field of entry.value.entries) {
+        const alias = field.key.split('@')[0] as string
+        if (!LIBRARY_FORM_FIELDS.includes(alias))
+          problem(
+            field.keySpan,
+            `a Library form has no \`${alias}\`; expected one of ${LIBRARY_FORM_FIELDS.join(', ')}`,
+          )
+      }
     const value = plain(entry.value, [entry.key], entry.key === 'values')
     if (value !== undefined) data[entry.key] = value
   }

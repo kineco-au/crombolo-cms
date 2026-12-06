@@ -1,6 +1,6 @@
 /**
  * How the site's URLs are built (story 110): Umbraco's
- * `HideTopLevelNodeFromPath`, kept in `schema/schema.toml` and changed there or
+ * `HideTopLevelNodeFromPath`, kept in `schema/schema.ts` and changed there or
  * in Settings. Either way every URL can move, so the old ones are redirected,
  * as a rename's are. docs/rendering.md, "URLs".
  */

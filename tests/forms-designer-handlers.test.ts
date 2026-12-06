@@ -3,7 +3,10 @@
  * file what they produce writes to.
  */
 import { describe, expect, test } from 'bun:test'
-import { parseForm, writeForm } from '@crombolo/schema'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { loadSchemaDirectory, setupText } from '@crombolo/schema'
 import {
   addHandler,
   BUILT_IN_HANDLER_SETTINGS,
@@ -17,6 +20,7 @@ import {
   switchValue,
   uniqueHandlerName,
 } from '../packages/backoffice-host/plugin/forms-handlers.js'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const base = () => ({
   alias: 'contactUs',
@@ -135,16 +139,28 @@ describe('the handler operations', () => {
       ['include-sensitive', true],
     ] as const)
       form = setHandlerSetting(form, 0, key, value)
-    const written = writeForm(form as never)
-    expect(written).toContain('template = "emails/receipt"')
-    const parsed = parseForm('schema/forms/contact-us.toml', written)
-    expect(parsed.problems).toEqual([])
-    expect(parsed.value?.handlers[0]?.settings).toEqual({
-      to: 'team@example.com',
-      subject: 'New enquiry from {email}',
-      template: 'emails/receipt',
-      'include-sensitive': true,
-    })
+    const root = mkdtempSync(join(tmpdir(), 'crombolo-handlers-'))
+    try {
+      const schemaDir = join(root, 'schema')
+      const written = setupText(
+        join(schemaDir, 'forms', 'contactUs.ts'),
+        undefined,
+        { kind: 'form', form: form as never },
+        { schemaDir },
+      )
+      expect(written).toContain("template: 'emails/receipt'")
+      writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, 'schema/forms/contactUs.ts': written })
+      const loaded = loadSchemaDirectory(schemaDir)
+      expect(loaded.problems).toEqual([])
+      expect(loaded.set.forms?.[0]?.handlers[0]?.settings).toEqual({
+        to: 'team@example.com',
+        subject: 'New enquiry from {email}',
+        template: 'emails/receipt',
+        'include-sensitive': true,
+      })
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 })
 

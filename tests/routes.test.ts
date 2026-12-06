@@ -7,7 +7,7 @@
  * token; and a bundle's site routes carry its capabilities.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { antiforgeryToken, type MemberTicket, verifyAntiforgery } from '@crombolo/auth'
 import { Outcome, ok, rewrite, route, type SiteRoute } from '@crombolo/common'
@@ -33,6 +33,7 @@ import {
   signedInServer,
   V1,
 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const ada: RouteMember = { key: 'aaaaaaaa-0000-4000-8000-000000000001', roles: ['Observers'] }
 const bob: RouteMember = { key: 'bbbbbbbb-0000-4000-8000-000000000002', roles: [] }
@@ -583,11 +584,15 @@ const PACKAGE = {
 }
 const PASSWORD = 'correct-horse-battery'
 
-const TYPE = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+const TYPE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+})
 `
 const VIEW = `import { AntiforgeryMeta } from '@crombolo/crombolo'
 export default function Page({ member }) {
@@ -657,11 +662,11 @@ async function realSite(extra: Record<string, unknown> = {}) {
   while (open.length > 0) await open.pop()?.db.close()
   const root = siteDeclaring('routes', PACKAGE)
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), TYPE)
-  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
-  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': TYPE,
+    'components/pages/contentPage.tsx': VIEW,
+  })
   const config = {
     siteDir: root,
     schemaDir: join(root, 'schema'),
@@ -674,7 +679,8 @@ async function realSite(extra: Record<string, unknown> = {}) {
   const h = await signedInServer({ config })
   open.push(h)
 
-  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+    ?.key as string
   const page = async (name: string, parent: string | null) => {
     const created = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },

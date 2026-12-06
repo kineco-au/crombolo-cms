@@ -194,9 +194,9 @@ with its own component, `components/blocks/<element alias>.tsx`:
 ```tsx
 // components/pages/landingPage.tsx
 import { Blocks, type PageProps } from '@crombolo/crombolo'
-import type { LandingPage as Page } from '../../schema/content-types'
+import type { landingPage } from './landingPage.type.ts'
 
-export default function LandingPage({ model }: PageProps<Page>) {
+export default function LandingPage({ model }: PageProps<typeof landingPage>) {
   return (
     <main>
       <Blocks items={model.value('sections')} />
@@ -209,9 +209,9 @@ export default function LandingPage({ model }: PageProps<Page>) {
 // components/blocks/quote.tsx
 // `crombolo components new --block quote` writes this.
 import type { BlockProps } from '@crombolo/crombolo'
-import type { Quote } from '../../schema/content-types'
+import type { quote } from './quote.type.ts'
 
-export default function QuoteBlock({ content, settings }: BlockProps<Quote>) {
+export default function QuoteBlock({ content, settings }: BlockProps<typeof quote>) {
   return <blockquote>{content.text('said')}</blockquote>
 }
 ```
@@ -451,7 +451,6 @@ around the finished page, so it cannot provide a context to it.
 ```tsx
 // components/pages/showcasePage.tsx
 import type { PageProps } from '@crombolo/crombolo'
-import type { ShowcasePage as Page } from '../../schema/content-types'
 import { ArrowIcon } from '../shared/arrow-icon.tsx'
 import { CardList } from '../shared/card-list.tsx'
 import { Hero } from '../shared/hero.tsx'
@@ -459,8 +458,9 @@ import { Layout } from '../shared/layout.tsx'
 import { NewsletterForm } from '../shared/newsletter-form.tsx'
 import { Panel } from '../shared/theme.tsx'
 import { UpcomingEvents } from '../shared/upcoming-events.tsx'
+import type { showcasePage } from './showcasePage.type.ts'
 
-export default function ShowcasePage({ model, nav }: PageProps<Page>) {
+export default function ShowcasePage({ model, nav }: PageProps<typeof showcasePage>) {
   return (
     <Layout theme="dark">
       {() => (
@@ -484,8 +484,7 @@ export default function ShowcasePage({ model, nav }: PageProps<Page>) {
 }
 ```
 
-`PageProps<Page>` types the page by the interface `crombolo generate` writes for
-its content type, so `model.value('title')` is a `string` and a misspelt alias
+`PageProps<typeof showcasePage>` types the page from its type's file, so `model.value('title')` is a `string` and a misspelt alias
 is a type error.
 
 ## An extension's components

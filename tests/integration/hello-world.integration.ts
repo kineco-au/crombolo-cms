@@ -86,18 +86,26 @@ describe('an empty directory to "Hello, world", through the command line alone',
   })
 
   test('2. a page type that may sit at the top of the tree, with its view', async () => {
-    const run = await cli('types', 'new', 'content-type', 'page', '--name', 'Page', '--at-root')
+    const run = await cli(
+      'types',
+      'new',
+      'content-type',
+      'textPage',
+      '--name',
+      'Text Page',
+      '--at-root',
+    )
     expect(run.code, said(run)).toBe(0)
-    expect(existsSync(join(dir, 'components', 'pages', 'page.tsx'))).toBe(true)
+    expect(existsSync(join(dir, 'components', 'pages', 'textPage.tsx'))).toBe(true)
   })
 
   test('3. a body text beside the title it came with', async () => {
-    const run = await cli('types', 'property', 'add', 'page', 'body', '--type', 'textarea')
+    const run = await cli('types', 'property', 'add', 'textPage', 'body', '--type', 'textarea')
     expect(run.code, said(run)).toBe(0)
   })
 
   test('4. the view shows the title', () => {
-    const view = readFileSync(join(dir, 'components', 'pages', 'page.tsx'), 'utf8')
+    const view = readFileSync(join(dir, 'components', 'pages', 'textPage.tsx'), 'utf8')
     expect(view).toContain("model.text('title')")
   })
 
@@ -110,8 +118,8 @@ describe('an empty directory to "Hello, world", through the command line alone',
   test('6. the home page, as a content file, applied', async () => {
     mkdirSync(join(dir, 'content', 'pages'), { recursive: true })
     writeFileSync(
-      join(dir, 'content', 'pages', 'home.toml'),
-      'type = "page"\nname = "Home"\n\n[values]\ntitle = "Hello, world"\n',
+      join(dir, 'content', 'pages', 'home.ts'),
+      "import { page } from '@crombolo/crombolo/content'\nimport { textPage } from '../../components/pages/textPage.type.ts'\n\nexport default page(textPage, { name: 'Home', values: { title: 'Hello, world' } })\n",
     )
     const check = await cli('site', 'build', '--check')
     expect(check.code, said(check)).toBe(0)

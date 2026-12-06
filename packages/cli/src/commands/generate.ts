@@ -67,8 +67,8 @@ export default class Generate extends BaseCommand {
           serves: (alias) => isAllowedContentType(settings, alias),
         })
       : generateTypes(loaded.set, { leaveOut: definedInTypeScript(loaded.files) })
-    // Story 499: a TypeScript type's template imports the type's own file, so with no
-    // type left in TOML there is nothing to write, and a file from before goes.
+    // Story 499: a template imports its type's own file, so there is nothing to write,
+    // and a file from before goes.
     if (text === '') {
       if (!flags.out) await rm(target, { force: true })
       this.say('  nothing to write: a template imports its type from the type’s own file')

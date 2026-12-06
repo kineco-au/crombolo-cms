@@ -5,10 +5,11 @@
  * within the editor's start nodes.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository } from '@crombolo/data'
 import { type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -21,22 +22,30 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const PAGE = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+const PAGE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+})
 `
 
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'picker-start-nodes-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE)
-  const admin = await signedInServer({ config: { schemaDir: join(root, 'schema') } })
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE,
+  })
+  const admin = await signedInServer({
+    config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
+  })
   open.push(admin)
-  const typeKey = (await new ContentTypeRepository(admin.server.db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(admin.server.db).byAlias('contentPage'))
+    ?.key as string
   const page = async (name: string, parent: string | null = null) => {
     const response = await admin.post(`${V1}/document`, {
       documentType: { id: typeKey },

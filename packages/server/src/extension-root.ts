@@ -5,7 +5,7 @@
  * recorded so editing one says whose it is. docs/extensions.md, "Its root".
  */
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import {
   type BundlePackage,
   type ExtensionRoot,
@@ -41,10 +41,10 @@ import {
 } from '@crombolo/data'
 import { URL_NAME_ALIAS, urlSegmentFor } from '@crombolo/render'
 import {
+  DEFINITION_EXTENSION,
   dataTypeKeyFor,
-  parseContentType,
-  parseDataType,
-  parseMediaType,
+  loadSchemaDirectory,
+  saidOfText,
   typeKeyFor,
 } from '@crombolo/schema'
 import type { CarriedSections } from './bundle-sections.ts'
@@ -269,81 +269,72 @@ export async function placeExtensionRoot(
   return { node: (await nodes.byKey(key)) as NodeRow }
 }
 
-const SCHEMA_KINDS: ReadonlyArray<{
-  dir: string
-  kind: ExtensionItemKind
-  parse: typeof parseContentType | typeof parseMediaType | typeof parseDataType
-  keyFor: (alias: string) => string
-}> = [
-  {
-    dir: 'content-types',
-    kind: 'content-type',
-    parse: parseContentType,
-    keyFor: (a) => typeKeyFor('document', a),
-  },
-  {
-    dir: 'media-types',
-    kind: 'media-type',
-    parse: parseMediaType,
-    keyFor: (a) => typeKeyFor('media', a),
-  },
-  { dir: 'data-types', kind: 'data-type', parse: parseDataType, keyFor: dataTypeKeyFor },
-]
-
-/** A schema file's type: its kind, key and alias; undefined for anything else. */
-function typeInFile(
-  dir: string,
-  file: string,
-  text: string,
-): { kind: ExtensionItemKind; key: string; alias: string } | undefined {
-  const kind = SCHEMA_KINDS.find((k) => k.dir === dir)
-  if (!kind) return undefined
-  const parsed = kind.parse(file, text)
-  if (!parsed.value) return undefined
-  return {
-    kind: kind.kind,
-    key: normaliseUuid(parsed.value.key ?? kind.keyFor(parsed.value.alias)),
-    alias: parsed.value.alias,
-  }
+/** A type's file by its path in a site or a package, as the kind of item it is. */
+function itemKindOf(path: string): ExtensionItemKind | undefined {
+  if (!path.endsWith(DEFINITION_EXTENSION)) return undefined
+  if (/^schema\/media-types\/[^/]+$/.test(path)) return 'media-type'
+  if (/^schema\/data-types\/[^/]+$/.test(path)) return 'data-type'
+  if (/^components\/(pages|blocks|compositions)\//.test(path)) return 'content-type'
+  return undefined
 }
 
-/** Story 462: the type a schema file at a path defines (`schema/content-types/x.toml`), if one. */
+/** A type's file: its kind, key and alias; undefined for anything else. */
+function typeInFile(
+  path: string,
+  text: string,
+): { kind: ExtensionItemKind; key: string; alias: string } | undefined {
+  const kind = itemKindOf(path)
+  if (!kind) return undefined
+  const said = saidOfText(path, text)
+  if (!said || (said.what !== 'type' && said.what !== 'data-type')) return undefined
+  const { alias, key } = said.value
+  const derived =
+    kind === 'data-type'
+      ? dataTypeKeyFor(alias)
+      : typeKeyFor(kind === 'media-type' ? 'media' : 'document', alias)
+  return { kind, key: normaliseUuid(key ?? derived), alias }
+}
+
+/** Story 462: the type a file at a path defines (`components/pages/x.type.ts`), if one. */
 export function typeOfSchemaFile(
   path: string,
   text: string | null,
 ): { kind: ExtensionItemKind; key: string; alias: string } | undefined {
-  const match = /^schema\/([a-z-]+)\/[^/]+\.toml$/.exec(path)
-  if (!match || text === null) return undefined
+  if (text === null) return undefined
   try {
-    return typeInFile(match[1] as string, path, text)
+    return typeInFile(path, text)
   } catch {
     return undefined
   }
 }
 
-/** The content, media and data types a package's schema carries. */
+/** The paths of a package's schema and components that may be types' files. */
+const carriedTypePaths = (carried: CarriedSections) => [
+  ...(carried.carries.schema ?? []),
+  ...(carried.carries.components ?? []),
+]
+
+/** The content, media and data types a package carries. */
 export function shippedTypes(
   carried: CarriedSections,
 ): { kind: ExtensionItemKind; key: string; alias: string }[] {
   const out: { kind: ExtensionItemKind; key: string; alias: string }[] = []
-  for (const path of carried.carries.schema ?? []) {
-    const match = /^schema\/([a-z-]+)\/[^/]+\.toml$/.exec(path)
+  for (const path of carriedTypePaths(carried)) {
     const file = carried.files.get(path)
-    if (!match || !file) continue
-    const type = typeInFile(match[1] as string, path, readFileSync(file, 'utf8'))
+    if (!itemKindOf(path) || !file) continue
+    const type = typeInFile(path, readFileSync(file, 'utf8'))
     if (type) out.push(type)
   }
   return out
 }
 
-/** The schema files of `carried` defining a type of these keys: an extension's own, on an upgrade. */
+/** The files of `carried` defining a type of these keys: an extension's own, on an upgrade. */
 export function typePathsOf(carried: CarriedSections, keys: ReadonlySet<string>): Set<string> {
   const out = new Set<string>()
-  for (const path of carried.carries.schema ?? []) {
-    const match = /^schema\/([a-z-]+)\/[^/]+\.toml$/.exec(path)
+  for (const path of carriedTypePaths(carried)) {
     const file = carried.files.get(path)
-    if (!match || !file) continue
-    const type = typeInFile(match[1] as string, path, readFileSync(file, 'utf8'))
+    if (!itemKindOf(path) || !file) continue
+    const type = typeInFile(path, readFileSync(file, 'utf8'))
     if (type && keys.has(type.key)) out.add(path)
   }
   return out
@@ -569,20 +560,19 @@ export async function removeExtensionItems(
   return summary
 }
 
-/** The schema file defining a type, in the site's schema directory. */
+/** The file defining a type in the site, found by its key. */
 function schemaFileOf(
-  schemaDir: string,
+  config: Pick<CromboloConfig, 'schemaDir' | 'componentsDir'>,
   item: Pick<ExtensionItem, 'kind' | 'key'>,
 ): string | undefined {
-  const kind = SCHEMA_KINDS.find((k) => k.kind === item.kind)
-  if (!kind) return undefined
-  const dir = join(schemaDir, kind.dir)
-  if (!existsSync(dir)) return undefined
-  for (const name of readdirSync(dir)) {
-    if (!name.endsWith('.toml')) continue
-    const file = join(dir, name)
-    const type = typeInFile(kind.dir, `schema/${kind.dir}/${name}`, readFileSync(file, 'utf8'))
-    if (type?.key === item.key) return file
+  const loaded = loadSchemaDirectory(config.schemaDir, { componentsDir: config.componentsDir })
+  for (const file of loaded.files.values()) {
+    const shown = file.startsWith(config.componentsDir)
+      ? `components${file.slice(config.componentsDir.length)}`
+      : `schema${file.slice(config.schemaDir.length)}`
+    if (!existsSync(file)) continue
+    const type = typeInFile(shown.split(sep).join('/'), readFileSync(file, 'utf8'))
+    if (type?.kind === item.kind && type.key === item.key) return file
   }
   return undefined
 }
@@ -612,7 +602,7 @@ export async function sweepExtensionTypes(db: Db, config: CromboloConfig): Promi
   if (going.length === 0) return []
   const removed: { item: ExtensionItem; file: string | undefined; text: string | undefined }[] = []
   for (const item of going) {
-    const file = schemaFileOf(config.schemaDir, item)
+    const file = schemaFileOf(config, item)
     const text = file ? readFileSync(file, 'utf8') : undefined
     if (file) rmSync(file, { force: true })
     removed.push({ item, file, text })
@@ -679,31 +669,39 @@ export function upgradeLines(
 }
 
 /** A definition as compared across sites: its key aside, which a sync may write back. */
-const definitionOf = (dir: string, file: string, text: string) => {
-  const kind = SCHEMA_KINDS.find((k) => k.dir === dir)
-  const parsed = kind?.parse(file, text).value as Record<string, unknown> | undefined
+const definitionOf = (file: string, text: string) => {
+  const said = saidOfText(file, text)
+  const parsed =
+    said && (said.what === 'type' || said.what === 'data-type')
+      ? (said.value as unknown as Record<string, unknown>)
+      : undefined
   if (!parsed) return undefined
   const { key: _key, ...rest } = parsed
   return rest
 }
 
-/** The type files a package ships, by key: each one's folder, name and text. */
+/** The type files a package ships, by key: each one's path in it and its text. */
 function shippedTypeFiles(
   contentDir: string | undefined,
-): Map<string, { dir: string; file: string; text: string }> {
-  const out = new Map<string, { dir: string; file: string; text: string }>()
+): Map<string, { file: string; text: string }> {
+  const out = new Map<string, { file: string; text: string }>()
   if (!contentDir) return out
-  for (const kind of SCHEMA_KINDS) {
-    const dir = join(contentDir, 'schema', kind.dir)
-    if (!existsSync(dir)) continue
-    for (const name of readdirSync(dir)) {
-      if (!name.endsWith('.toml')) continue
-      const file = `schema/${kind.dir}/${name}`
-      const text = readFileSync(join(dir, name), 'utf8')
-      const type = typeInFile(kind.dir, file, text)
-      if (type) out.set(type.key, { dir: kind.dir, file, text })
+  const walk = (at: string) => {
+    if (!existsSync(at)) return
+    for (const entry of readdirSync(at, { withFileTypes: true })) {
+      const path = join(at, entry.name)
+      if (entry.isDirectory()) walk(path)
+      else {
+        const file = relative(contentDir, path).split(sep).join('/')
+        if (!itemKindOf(file)) continue
+        const text = readFileSync(path, 'utf8')
+        const type = typeInFile(file, text)
+        if (type) out.set(type.key, { file, text })
+      }
     }
   }
+  walk(join(contentDir, 'schema'))
+  walk(join(contentDir, 'components'))
   return out
 }
 
@@ -715,7 +713,7 @@ function shippedTypeFiles(
  */
 export async function upgradeChanges(
   db: Db,
-  config: Pick<CromboloConfig, 'schemaDir'>,
+  config: Pick<CromboloConfig, 'schemaDir' | 'componentsDir'>,
   pkg: Pick<BundlePackage, 'id' | 'name' | 'version' | 'contentDir'>,
 ): Promise<UpgradeChanges> {
   const owned = await new ExtensionItemRepository(db).of(pkg.id)
@@ -743,12 +741,12 @@ export async function upgradeChanges(
   const types: UpgradeChanges['types'] = []
   const fields: UpgradeChanges['fields'] = []
   for (const item of owned) {
-    if (!SCHEMA_KINDS.some((k) => k.kind === item.kind)) continue
+    if (!['content-type', 'media-type', 'data-type'].includes(item.kind)) continue
     const theirs = shipped.get(item.key)
-    const file = schemaFileOf(config.schemaDir, item)
+    const file = schemaFileOf(config, item)
     if (!theirs || !file) continue
-    const here = definitionOf(theirs.dir, theirs.file, readFileSync(file, 'utf8'))
-    const there = definitionOf(theirs.dir, theirs.file, theirs.text)
+    const here = definitionOf(theirs.file, readFileSync(file, 'utf8'))
+    const there = definitionOf(theirs.file, theirs.text)
     if (!here || !there) continue
     const alias = item.alias ?? String(here.alias ?? item.key)
     if (JSON.stringify(here) !== JSON.stringify(there))

@@ -6,14 +6,69 @@ point at `docs/stories/`.
 
 ## Unreleased
 
-### Types and templates (Epic T, in progress on its branch)
+### Breaking changes
+
+A site upgrading from 0.92 must convert its definitions before it starts on 0.93: see
+"Upgrading from 0.92" below.
+
+- **TOML is no longer read (509).** Types, set-up, forms, workflows, domains, content and
+  the dictionary are TypeScript files only. A site, a bundle or a change still holding a
+  `.toml` file is refused, naming each file.
+- **A page no longer stores a template (498, 509).** Its type's template draws it;
+  migration 118 drops what held the choice.
+- **Bundles are format 10 and changes format 2 (505).** Those made by 0.92 or earlier are
+  refused.
+- **Changing a page or block type needs Code as well as Structure (501).**
+- **No type may be called `page`, `element`, `media`, `folder`, `dictionary` or `html`
+  (507, 509):** content files import helpers of those names.
+- **Gone from the command line:** `types rewrite`, `profile import` (with the warning
+  about `remotes.toml`), `--view` on `content new` and `content update`, and `--view`,
+  `--remove-view` and `--default-view` on `types update` (498). `dictionary export` and
+  `import` take a `.ts` file or `.udt`.
+- **Gone from `@crombolo/crombolo/transfer`:** the TOML writers `writeContentType`,
+  `writeDataType`, `writeMediaType`, `writeMemberType`, `writeLanguages`,
+  `writeSchemaVersion`, `fileNameFor` and `writeDomainsFile`. `siteFiles` writes a site.
+
+### Upgrading from 0.92
+
+1. Back up the database.
+2. Update the site's packages to 0.93, then, before the site starts, run
+   `bunx crombolo upgrade definitions` in its folder. It converts every definition,
+   set-up file and content file to TypeScript and checks the result is the same schema
+   before writing anything; `--dry-run` reports what it would do. It refuses a type with
+   one of the names above: rename it in the back office on 0.92 first.
+3. Check its report (a type with several templates keeps its default; the others move to
+   `components/shared/`, and the pages that used them are named), commit the result,
+   and start the site: migration 118 runs then.
+4. Rebuild any bundle or change made by 0.92, and upgrade a remote before pushing to it.
+5. Give Code to the user groups that change page and block types.
+
+Going back to 0.92 means restoring the backup and the TOML files.
+
+### Types and templates (Epic T)
+
+- **No TOML left (509).** The CMS reads and writes TypeScript only. A `.toml` file under
+  `schema/`, `components/` or `content/` is a problem naming the file and saying to run
+  `crombolo upgrade definitions`, which keeps the one reader of the old files. Settings →
+  Schema downloads and takes `.ts` files; Source is always TypeScript. An extension's
+  page and block types travel as their `.type.ts` files. `crombolo types show` finds the
+  content files of a type by their import. A Library form element's file imports its
+  form, `element(contactUs, { … })`, and the type made from a form is called
+  `contactUsElement` (was `contactUsForm`). The profiles file is read without a TOML
+  library, its format unchanged.
+
+  **Upgrade notes (509):**
+  - Migration 118 drops `document_version.template_id` and the `content_type_template`
+    table. Anything outside the CMS that reads them must stop.
+  - A type made from a form is renamed `<form>Element` when the site starts: code or a
+    query that names it by its old alias needs the new one.
 
 - **A content type can be a TypeScript file (496).** A page type, block type or
   composition is written beside its template under `components/pages/`, `blocks/` and
   `compositions/`; data, media and member types under `schema/`. A reference to another
   type is an import, so a wrong one is an error in the editor, and comments stay. The
-  CMS reads the file and never runs it. TOML files are still read. See
-  `docs/schema-as-code.md`, "Definitions in TypeScript".
+  CMS reads the file and never runs it. See `docs/schema-as-code.md`, "Definitions in
+  TypeScript".
 - **A save changes only what changed (497).** The back office and the `types` commands
   edit a TypeScript definition in place: comments, blank lines and the order you chose
   stay. A rename takes the file, the export and every import of it; a move to another
@@ -32,15 +87,14 @@ point at `docs/stories/`.
   `PageProps<typeof blogPost>`: `model.value('tags')` has the property's type with no
   cast, compositions and blocks included. `crombolo types check` type-checks the
   templates, with the compiler the command line now ships, and fails naming the file
-  and line where a template reads a property its type has not got. `generate` writes
-  `content-types.d.ts` only for types still in TOML. A TypeScript definition's file is
+  and line where a template reads a property its type has not got. `generate` no longer
+  writes `content-types.d.ts`, and removes one left from before. A definition's file is
   named `<alias>.type.ts`. See `docs/rendering.md`, "Typed pages".
 - **Types listed by kind, in folders that are the folders on disk (500).** Structure
   lists page types, block types and compositions under three headings. A folder made
   there is a folder under `components/`, and a type moved to one takes its definition
   and its template, with the imports that name them following. Code's tree is "Shared
-  components" and no longer lists a type's files. A type still in TOML is listed under
-  the kind its use gives it and is not moved. The line saying types cannot be changed
+  components" and no longer lists a type's files. The line saying types cannot be changed
   here is gone: the tree offers nothing instead. "Create → Form" under Content Types is
   gone with that tree; a form is made from Forms.
 - **A type's template and its file are tabs on the type (501).** A page or block type
@@ -55,22 +109,20 @@ point at `docs/stories/`.
 
 - **A site's set-up in TypeScript (502).** `schema/schema.ts`, `schema/languages.ts`,
   `schema/user-groups/<alias>.ts`, `schema/webhooks/<alias>.ts` and `domains.ts` are
-  read as their TOML forms are, and never run. A group imports its languages and its
-  owners, a webhook its types and a domain its language, so a wrong one is an error in
+  read, and never run. A group imports its languages and its owners, a webhook its types and a domain its language, so a wrong one is an error in
   the editor and in `types check`. A save from the back office or the command line keeps
-  the file's comments; a new file is written in the form the site's types are in. A
-  webhook in TypeScript follows a type that is moved or renamed. See
+  the file's comments. A webhook in TypeScript follows a type that is moved or renamed. See
   `docs/schema-as-code.md`, "Set-up in TypeScript".
 
 - **A form's workflows are its handlers (511),** so they are not confused with the
-  approval workflows. The form designer says Handlers; a form file is written with
-  `[[handler]]`; a bundle adds types with `forms.handlers` and
+  approval workflows. The form designer says Handlers; a form file says `handlers`; a
+  bundle adds types with `forms.handlers` and
   `FormHandlerTypeDefinition`; the command line is `crombolo forms handler add`,
   `update` and `remove`. Migration 117 renames the tables behind them, keeping their
   rows. See `docs/forms.md`, "Handlers".
 
 - **Forms and approval workflows in TypeScript (503).** `schema/forms/**/<alias>.ts` and
-  `schema/workflows/**/<alias>.ts` are read as their TOML forms are, and never run. A
+  `schema/workflows/**/<alias>.ts` are read, and never run. A
   workflow imports the types it covers and the groups that approve; a form imports the
   type a Save as content handler makes. A form may name the site's own handlers and one
   validator, written in `handlers/` with `formHandler` and `formValidator`: each is given
@@ -83,13 +135,12 @@ point at `docs/stories/`.
   `docs/workflows.md`, "The file in TypeScript".
 
 - **Content files in TypeScript (504).** A page, a Library element, a media sidecar, a
-  Library folder's file and the dictionary may be `.ts`, typed by the type they are
+  Library folder's file and the dictionary are `.ts`, typed by the type they are
   written against: `export default page(homePage, { values: { … } })` from
   `@crombolo/crombolo/content`. A property the type has not got, or a value its editor
   cannot take, is an error in the editor; a block imports its element type, so its
   values are checked too. The CMS reads the file and never runs it, and `site build
-  --check` finds the same mistakes as in TOML, with lines. `content export` writes
-  TypeScript for a site whose types are. A renamed type or property is followed into
+  --check` finds the same mistakes, with lines. `content export` writes TypeScript. A renamed type or property is followed into
   them. See `docs/bundles.md`, "An item in TypeScript".
 
 - **The public package writes a site in TypeScript (508).** `siteFiles(set, options)`
@@ -98,10 +149,8 @@ point at `docs/stories/`.
   type the caller does not write. See `docs/api.md`, "A site is written in TypeScript".
 
   **Upgrade notes (508):**
-  - A tool that writes a site, such as a converter, moves to `siteFiles`: the TOML writers
-    (`writeContentType`, `writeDataType`, `writeMediaType`, `writeMemberType`,
-    `writeLanguages`, `writeSchemaVersion`, `fileNameFor`, `writeDomainsFile`) are
-    deprecated and go in the next release, with the TOML reader (509).
+  - A tool that writes a site, such as a converter, moves to `siteFiles`: the old writers
+    are gone (509).
 
 - **A site converts to TypeScript with one command (507).** `crombolo upgrade
   definitions` writes a 0.92 site's types beside their templates, typed, and its set-up,
@@ -111,24 +160,21 @@ point at `docs/stories/`.
   `components/shared/`, the pages that used them named. `crombolo init` writes a new site
   in TypeScript, and every site and template in this repository is converted. A type may
   compose a page type, and a form picker's value is typed as the form. In development a
-  changed TypeScript definition, under `schema/` or beside its template, is synced as a
-  TOML file was. A bundle built from a site carries its TypeScript schema files, and a
+  changed definition, under `schema/` or beside its template, is synced. A bundle built from a site carries its TypeScript schema files, and a
   picked type travels as its own file. A type called `page`, `element`, `media`, `folder`,
   `dictionary` or `html` is refused by the conversion, named, to be renamed first: a
   content file could not import it. `domains clear` leaves a `domains.ts` that reads back.
   See `docs/schema-as-code.md`, "Converting a site".
 
   **Upgrade notes (507):**
-  - A site from 0.92 updates its packages, then, before it starts, runs
-    `crombolo upgrade definitions` in its folder, checks what it reports, and commits the
-    result.
+  - See "Upgrading from 0.92" above.
 
 - **Workspaces, changes and bundles carry definitions in TypeScript (505).** A type,
-  languages, a form or a workflow in TypeScript is changed in a workspace's own copy,
+  languages, a form or a workflow is changed in a workspace's own copy,
   moved there between folders, and merged into Shared: a type as a type, written in
   place so its comments stay, and any other file by line, a merge that leaves it
   unreadable being a conflict. A change and the command line's `--to` carry `schema/`'s
-  TypeScript files; a type kept in `components/` is code, so it needs *Install code* in a
+  files; a type kept in `components/` is code, so it needs *Install code* in a
   change and goes with a deploy under `--to`. A change and a bundle carry no page
   template. Where the code is locked, a type kept beside its template is not changed.
   See `docs/workspaces.md`, "Definitions in TypeScript".
@@ -143,24 +189,22 @@ point at `docs/stories/`.
     or composition kept in `components/`, as it refuses a change to its template.
 
   **Upgrade notes (504):**
-  - Nothing to do: TOML content files are still read. Keep one form of each item.
   - `crombolo types check --static` no longer compiles `content/`: the CMS checks it.
   - A data type's and a content type's TypeScript types carry a second, written form
     (`DataType<Value, Written>`, `PageType<Properties, Written>`); code that names them
     with one parameter is unaffected.
 
   **Upgrade notes (503):**
-  - Nothing to do: TOML forms and workflows are still read. Keep one form of each file.
   - A form in TypeScript writes `handlers` as a getter, `get handlers() { return [ … ] }`,
     so that the form's type does not follow its handlers'.
   - A change now carries `handlers/` with the site's other start-up code.
-  - In a workspace, a form or workflow kept in TypeScript is changed there too (505).
+  - In a workspace, a form or workflow is changed there too (505).
   - A bundle can no longer add a handler type called `site`: it is the site's own.
   - The TypeScript writer quotes a text with an apostrophe in double quotes, as the
     formatter does, so a written file passes `biome check` untouched.
 
   **Upgrade notes (511):**
-  - Nothing to do now: a form file with `[[workflow]]` still reads, and a bundle's
+  - Nothing to do now: a bundle's
     `forms.workflows`, `FormWorkflowTypeDefinition`, `FormWorkflowRunContext`,
     `FormWorkflowRunResult` and `crombolo forms workflow …` still work, as deprecated
     names, for this release. Move to the new names before the next.
@@ -170,10 +214,7 @@ point at `docs/stories/`.
     reads those tables needs the new names.
 
   **Upgrade notes (502):**
-  - Nothing to do: TOML is still read. Keep one form of each file; both is refused.
-  - The back office's save of the URL option and its version bump no longer drop
-    `[environments]` from `schema.toml`.
-  - In a workspace, languages kept in TypeScript are changed there too (505).
+  - In a workspace, languages are changed there too (505).
 
   **Upgrade notes (501):**
   - Changing a page or block type now needs **Code** as well as Structure. A group with
@@ -185,10 +226,8 @@ point at `docs/stories/`.
     is gone.
 
   **Upgrade notes (498):**
-  - Take `components = [...]` and `default-component = "..."` out of every type file:
-    a file that has either is refused when the site starts, naming the line.
-  - Move each page type's template to `components/pages/<type alias>.tsx` (any
-    sub-folder of `pages/`). A template at `components/<alias>.tsx`, or the folder form
+  - `crombolo upgrade definitions` moves each page type's template beside its type, at
+    `components/pages/**/<type alias>.tsx`. A template at `components/<alias>.tsx`, or the folder form
     `<alias>/page.tsx`, no longer draws a page. `crombolo components list` shows which
     types have one.
   - Types that shared a template each need a file: one line,

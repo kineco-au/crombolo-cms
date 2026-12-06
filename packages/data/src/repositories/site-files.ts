@@ -15,7 +15,7 @@ export const SITE_FILE_LIMIT = 1024 * 1024
 export const SITE_DICTIONARY_FILE = 'content/dictionary.jsonl'
 
 const LISTED: ReadonlyArray<readonly [string, readonly string[]]> = [
-  ['schema/', ['.toml']],
+  ['schema/', ['.ts']],
   ['components/', ['.tsx', '.ts']],
   ['stylesheets/', ['.css']],
   ['scripts/', ['.js']],

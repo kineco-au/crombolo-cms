@@ -1,5 +1,5 @@
 import { writeFile } from 'node:fs/promises'
-import { type SchemaLanguage, writeLanguages } from '@crombolo/schema'
+import type { SchemaLanguage } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { describeSync, here } from '../../support/describe.ts'
@@ -61,7 +61,7 @@ export default class LanguagesAdd extends BaseCommand {
     const loaded = loadTypes(config)
     if (loaded.set.languages.some((l) => l.iso.toLowerCase() === args.iso.toLowerCase()))
       this.fail('conflict', `The site already has the language ${args.iso}.`)
-    // A site with no languages.toml is in English until it says otherwise, so the
+    // A site with no languages.ts is in English until it says otherwise, so the
     // first file keeps that language beside the new one rather than dropping it.
     const existing =
       loaded.set.languages.length > 0 || flags.default ? loaded.set.languages : [STARTING_LANGUAGE]
@@ -77,12 +77,7 @@ export default class LanguagesAdd extends BaseCommand {
       added,
     ]
     refuseOwnProblems({ ...loaded.set, languages }, 'schema/languages', config.schemaDir)
-    const edit = setupFileEdit(
-      config,
-      loaded,
-      { kind: 'languages', languages },
-      { current: '', next: writeLanguages(languages) },
-    )
+    const edit = setupFileEdit(config, loaded, { kind: 'languages', languages })
     const file = edit.file
     await writeFile(file, edit.next)
     this.say(`  added    ${added.name} (${added.iso}) to the site's languages`)

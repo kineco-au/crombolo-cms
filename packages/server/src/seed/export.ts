@@ -20,7 +20,12 @@ import {
   NodeRepository,
   type NodeRow,
 } from '@crombolo/data'
-import { type ContentFileKind, type DefinitionPlaces, printContentFile } from '@crombolo/schema'
+import {
+  builtInDefinitions,
+  type ContentFileKind,
+  type ContentPlaces,
+  printContentFile,
+} from '@crombolo/schema'
 import type { MediaFileStore } from '../media-files.ts'
 import { seedKey } from './keys.ts'
 import {
@@ -28,7 +33,6 @@ import {
   KIND_DIRS,
   kindDir,
   LIBRARY_FOLDER_FILE,
-  LIBRARY_FOLDER_TS,
   nameFromSegment,
   type SeedKind,
 } from './read.ts'
@@ -47,29 +51,6 @@ export const segmentOf = (name: string) =>
 const fileName = (name: string) => {
   const safe = name.replace(/[/\\:*?"<>|]+/g, '-').trim()
   return !safe || /^\.+$/.test(safe) ? 'item' : safe
-}
-
-const bareKey = (key: string) => (/^[A-Za-z0-9_-]+$/.test(key) ? key : JSON.stringify(key))
-
-/** A value as TOML, inline. Nulls are left out: TOML has none. */
-export function tomlValue(value: unknown): string | undefined {
-  if (value === null || value === undefined) return undefined
-  if (typeof value === 'string') return JSON.stringify(value)
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
-  if (value instanceof Date) return value.toISOString()
-  if (Array.isArray(value))
-    return `[${value
-      .map(tomlValue)
-      .filter((v) => v !== undefined)
-      .join(', ')}]`
-  if (typeof value === 'object') {
-    const entries = Object.entries(value as Record<string, unknown>).flatMap(([k, v]) => {
-      const written = tomlValue(v)
-      return written === undefined ? [] : [`${bareKey(k)} = ${written}`]
-    })
-    return `{ ${entries.join(', ')} }`
-  }
-  return JSON.stringify(String(value))
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -94,10 +75,10 @@ export interface SeedExportOptions {
   /** Where media files are read from; media is exported without files when absent. */
   files?: MediaFileStore
   /**
-   * Where a site whose types are in TypeScript keeps each type, so the files are
-   * written in TypeScript importing them (story 504); TOML without.
+   * Where the site keeps each type and form, for the files to import it (story 504);
+   * the package's own types only when absent.
    */
-  typescript?: Pick<DefinitionPlaces, 'fileOf' | 'builtIns'>
+  typescript?: ContentPlaces
 }
 
 export interface SeedExportResult {
@@ -237,9 +218,9 @@ export async function exportSeed(
     writeFileSync(file, text)
     written.push(`${CONTENT_FILES_DIR}/${placed(relative)}`)
   }
-  const ts = options.typescript
+  const places = options.typescript ?? { fileOf: () => undefined, builtIns: builtInDefinitions() }
   const writeTs = (relative: string, kind: ContentFileKind, data: Record<string, unknown>) =>
-    write(relative, printContentFile(under(relative), kind, data, ts as NonNullable<typeof ts>))
+    write(relative, printContentFile(under(relative), kind, data, places))
   /** The values as a TypeScript file holds them: a language's own under its code. */
   const valueData = async (
     values: ReadonlyArray<{
@@ -264,61 +245,21 @@ export async function exportSeed(
     return Object.keys(out).length > 0 ? { values: out } : {}
   }
 
-  const valueLines = async (
-    values: ReadonlyArray<{
-      alias: string
-      culture: string | null
-      segment: string | null
-      value: unknown
-    }>,
-    editors: ReadonlyMap<string, string>,
-  ) => {
-    const byCulture = new Map<string | null, string[]>()
-    for (const v of values) {
-      if (v.segment !== null) continue
-      const value = await shorthand(editors.get(v.alias) ?? '', v.value)
-      const text = tomlValue(value)
-      if (text === undefined) continue
-      const list = byCulture.get(v.culture) ?? []
-      // A long list reads better an item to a line; TOML allows that for arrays.
-      list.push(
-        Array.isArray(value) && text.length > 100
-          ? `${bareKey(v.alias)} = [\n${value
-              .map(tomlValue)
-              .filter((item) => item !== undefined)
-              .map((item) => `  ${item},`)
-              .join('\n')}\n]`
-          : `${bareKey(v.alias)} = ${text}`,
-      )
-      byCulture.set(v.culture, list)
-    }
-    const lines: string[] = []
-    for (const [culture, list] of byCulture)
-      lines.push('', culture ? `[values.${bareKey(culture)}]` : '[values]', ...list)
-    return lines
-  }
-
   for (const { kind, node, path, order } of entries) {
     const derived = seedKey(`${kind}/${path}`)
     if (kind === 'library' && libraryFolders.has(node.key)) {
-      // A folder is its directory; `.folder.toml` only for what the directory can't say.
+      // A folder is its directory; `.folder.ts` only for what the directory can't say.
       mkdirSync(under(`library/${path}`), { recursive: true })
-      const own: string[] = []
-      if (normaliseUuid(node.key) !== derived) own.push(`key = ${JSON.stringify(node.key)}`)
       const segment = path.split('/').at(-1) as string
-      if ((node.text ?? '') !== nameFromSegment(segment))
-        own.push(`name = ${JSON.stringify(node.text ?? '')}`)
-      if (own.length > 0 && ts)
-        writeTs(`library/${path}/${LIBRARY_FOLDER_TS}`, 'folder', {
-          ...(normaliseUuid(node.key) !== derived ? { key: node.key } : {}),
-          ...((node.text ?? '') !== nameFromSegment(segment) ? { name: node.text ?? '' } : {}),
-        })
-      else if (own.length > 0)
-        write(`library/${path}/${LIBRARY_FOLDER_FILE}`, `${own.join('\n')}\n`)
+      const own = {
+        ...(normaliseUuid(node.key) !== derived ? { key: node.key } : {}),
+        ...((node.text ?? '') !== nameFromSegment(segment) ? { name: node.text ?? '' } : {}),
+      }
+      if (Object.keys(own).length > 0)
+        writeTs(`library/${path}/${LIBRARY_FOLDER_FILE}`, 'folder', own)
       continue
     }
     const doc = await repos[kind].byKey(node.key)
-    const lines: string[] = []
     if (kind === 'media') {
       const src = mediaFile.get(node.key)
       if (!src) {
@@ -334,39 +275,21 @@ export async function exportSeed(
         written.push(`${kindDir('media')}/${path}`)
       }
       // A sidecar only for what the file cannot say.
-      if (normaliseUuid(node.key) !== derived) lines.push(`key = ${JSON.stringify(node.key)}`)
-      lines.push(`order = ${order}`)
       const name = doc?.variants[0]?.name
-      if (name && name !== path.split('/').at(-1)) lines.push(`name = ${JSON.stringify(name)}`)
       const file = doc?.values.find((v) => v.alias === 'umbracoFile')?.value
-      if (isRecord(file) && isRecord(file.focalPoint))
-        lines.push(`focalPoint = ${tomlValue(file.focalPoint)}`)
-      if (ts) {
-        const own = doc
-          ? await valueData(
-              doc.values.filter((v) => !FILE_PROPERTIES.has(v.alias)),
-              await editorsOf(doc.contentTypeKey, true),
-            )
-          : {}
-        writeTs(`media/${path}.ts`, 'media', {
-          ...(normaliseUuid(node.key) !== derived ? { key: node.key } : {}),
-          order,
-          ...(name && name !== path.split('/').at(-1) ? { name } : {}),
-          ...(isRecord(file) && isRecord(file.focalPoint) ? { focalPoint: file.focalPoint } : {}),
-          ...own,
-        })
-        continue
-      }
-      if (doc) {
-        const editors = await editorsOf(doc.contentTypeKey, true)
-        lines.push(
-          ...(await valueLines(
+      const own = doc
+        ? await valueData(
             doc.values.filter((v) => !FILE_PROPERTIES.has(v.alias)),
-            editors,
-          )),
-        )
-      }
-      if (lines.length > 0) write(`media/${path}.toml`, `${lines.join('\n')}\n`)
+            await editorsOf(doc.contentTypeKey, true),
+          )
+        : {}
+      writeTs(`media/${path}.ts`, 'media', {
+        ...(normaliseUuid(node.key) !== derived ? { key: node.key } : {}),
+        order,
+        ...(name && name !== path.split('/').at(-1) ? { name } : {}),
+        ...(isRecord(file) && isRecord(file.focalPoint) ? { focalPoint: file.focalPoint } : {}),
+        ...own,
+      })
       continue
     }
 
@@ -374,32 +297,17 @@ export async function exportSeed(
     const published = doc.variants.some(
       (v) => v.state === 'Published' || v.state === 'PublishedPendingChanges',
     )
-    if (ts) {
-      const invariantName = doc.variants.find((v) => v.culture === null)
-      writeTs(`${kind}/${path}.ts`, kind === 'content' ? 'page' : 'element', {
-        type: await aliasOf(doc.contentTypeKey),
-        ...(normaliseUuid(node.key) !== derived ? { key: node.key } : {}),
-        name: invariantName
-          ? invariantName.name
-          : Object.fromEntries(doc.variants.map((v) => [v.culture as string, v.name])),
-        order,
-        ...(published ? {} : { published: false }),
-        ...(await valueData(doc.values, await editorsOf(doc.contentTypeKey))),
-      })
-      continue
-    }
-    lines.push(`type = ${JSON.stringify(await aliasOf(doc.contentTypeKey))}`)
-    if (normaliseUuid(node.key) !== derived) lines.push(`key = ${JSON.stringify(node.key)}`)
-    const invariant = doc.variants.find((v) => v.culture === null)
-    if (invariant) lines.push(`name = ${JSON.stringify(invariant.name)}`)
-    else
-      lines.push(
-        `name = ${tomlValue(Object.fromEntries(doc.variants.map((v) => [v.culture as string, v.name])))}`,
-      )
-    lines.push(`order = ${order}`)
-    if (!published) lines.push('published = false')
-    lines.push(...(await valueLines(doc.values, await editorsOf(doc.contentTypeKey))))
-    write(`${kind}/${path}.toml`, `${lines.join('\n')}\n`)
+    const invariantName = doc.variants.find((v) => v.culture === null)
+    writeTs(`${kind}/${path}.ts`, kind === 'content' ? 'page' : 'element', {
+      type: await aliasOf(doc.contentTypeKey),
+      ...(normaliseUuid(node.key) !== derived ? { key: node.key } : {}),
+      name: invariantName
+        ? invariantName.name
+        : Object.fromEntries(doc.variants.map((v) => [v.culture as string, v.name])),
+      order,
+      ...(published ? {} : { published: false }),
+      ...(await valueData(doc.values, await editorsOf(doc.contentTypeKey))),
+    })
   }
   return { written }
 }

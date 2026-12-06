@@ -5,11 +5,12 @@
  * file's fields are read-only.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { UserGroupRepository } from '@crombolo/data'
-import { parseUserGroup, writeUserGroup } from '@crombolo/schema'
+import { loadSchemaDirectory, type SchemaUserGroup, setupText } from '@crombolo/schema'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -22,21 +23,48 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const SUB_EDITORS = `[user-group]
-alias = "subEditors"
-name = "Sub-editors"
-icon = "icon-edit"
-sections = ["content", "media"]
-permissions = ["Umb.Document.Read", "Umb.Document.Update"]
-languages = "all"
+/** The group's file; `owners` is the getter's list, as written. */
+const subEditors = (
+  owners?: string,
+) => `import { ${owners?.includes('editor') ? 'editor, ' : ''}userGroup } from '@crombolo/crombolo/schema'
+
+export const subEditors = userGroup({
+  name: 'Sub-editors',
+  icon: 'icon-edit',
+  sections: ['content', 'media'],
+  permissions: ['Umb.Document.Read', 'Umb.Document.Update'],
+  languages: 'all',${
+    owners === undefined
+      ? ''
+      : `
+  get owners() {
+    return [${owners}]
+  },`
+  }
+})
 `
+const SUB_EDITORS = subEditors()
+const GROUP_FILE = 'schema/user-groups/subEditors.ts'
+
+/** The groups a site's files declare, and what is wrong with them. */
+function declared(files: Record<string, string>) {
+  const root = mkdtempSync(join(process.cwd(), 'output', 'user-groups-'))
+  dirs.push(root)
+  writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, ...files })
+  const loaded = loadSchemaDirectory(join(root, 'schema'))
+  return {
+    root,
+    groups: loaded.set.userGroups ?? [],
+    said: loaded.problems.map((p) => p.message).join('\n'),
+  }
+}
+
+const declaredGroup = () => declared({ [GROUP_FILE]: SUB_EDITORS }).groups[0] as SchemaUserGroup
 
 async function site(schemaWritable: boolean, source = SUB_EDITORS) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'user-groups-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'user-groups'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'user-groups', 'sub-editors.toml'), source)
+  writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, [GROUP_FILE]: source })
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), schemaWritable },
   })
@@ -52,41 +80,70 @@ async function site(schemaWritable: boolean, source = SUB_EDITORS) {
 
 describe('a user group file', () => {
   test('reads, writes back the same, and refuses what a group cannot hold', () => {
-    const parsed = parseUserGroup('sub-editors.toml', SUB_EDITORS)
-    expect(parsed.problems).toEqual([])
-    expect(parsed.value).toMatchObject({ alias: 'subEditors', languages: 'all' })
-    expect(writeUserGroup(parsed.value as never)).toBe(SUB_EDITORS)
-    const bad = parseUserGroup(
-      'x.toml',
-      `[user-group]\nalias = "admin"\nname = "x"\nsections = ["nowhere"]\npermissions = ["Umb.Document.Fly"]\n`,
-    )
-    const said = bad.problems.map((p) => p.message).join('\n')
-    expect(said).toContain('administrators group is built in')
-    expect(said).toContain('"nowhere" is not a section')
-    expect(said).toContain('"Umb.Document.Fly" is not a permission verb')
+    const { root, groups, said } = declared({ [GROUP_FILE]: SUB_EDITORS })
+    expect(said).toBe('')
+    expect(groups[0]).toMatchObject({ alias: 'subEditors', languages: 'all' })
+    const file = join(root, ...GROUP_FILE.split('/'))
+    expect(
+      setupText(
+        file,
+        SUB_EDITORS,
+        { kind: 'userGroup', group: groups[0] as SchemaUserGroup },
+        { schemaDir: join(root, 'schema') },
+      ),
+    ).toBe(SUB_EDITORS)
+    const bad = declared({
+      'schema/user-groups/admin.ts': `import { userGroup } from '@crombolo/crombolo/schema'
+
+export const admin = userGroup({
+  name: 'x',
+  sections: ['nowhere'],
+  permissions: ['Umb.Document.Fly'],
+  languages: 'all',
+})
+`,
+    }).said
+    expect(bad).toContain('administrators group is built in')
+    expect(bad).toContain('"nowhere" is not a section')
+    expect(bad).toContain('"Umb.Document.Fly" is not a permission verb')
   })
 
-  test('names its owners by alias, and a group that can move sites cannot have any (story 302)', () => {
-    const owned = `${SUB_EDITORS}owners = ["subEditors", "editor"]\n`
-    const parsed = parseUserGroup('sub-editors.toml', owned)
-    expect(parsed.problems).toEqual([])
-    expect(parsed.value?.owners).toEqual(['subEditors', 'editor'])
-    expect(writeUserGroup(parsed.value as never)).toBe(owned)
-    expect(parseUserGroup('sub-editors.toml', SUB_EDITORS).value?.owners).toBeUndefined()
-    const movers = parseUserGroup(
-      'movers.toml',
-      `[user-group]\nalias = "movers"\nname = "Movers"\npermissions = ["Crombolo.Remote.Push"]\nowners = ["editor"]\n`,
-    )
-    expect(movers.problems.map((p) => p.message).join('\n')).toContain('cannot have owners')
+  test('names its owners, and a group that can move sites cannot have any (story 302)', () => {
+    const owned = declared({ [GROUP_FILE]: subEditors('subEditors, editor') })
+    expect(owned.said).toBe('')
+    expect(owned.groups[0]?.owners).toEqual(['subEditors', 'editor'])
+    expect(declaredGroup().owners).toBeUndefined()
+    const movers = declared({
+      'schema/user-groups/movers.ts': `import { editor, userGroup } from '@crombolo/crombolo/schema'
+
+export const movers = userGroup({
+  name: 'Movers',
+  sections: [],
+  permissions: ['Crombolo.Remote.Push'],
+  languages: 'all',
+  get owners() {
+    return [editor]
+  },
+})
+`,
+    })
+    expect(movers.said).toContain('cannot have owners')
   })
 
   test('a file naming the Packages section still loads, without it (story 238)', () => {
-    const parsed = parseUserGroup(
-      'old.toml',
-      `[user-group]\nalias = "old"\nname = "Old"\nsections = ["settings", "packages"]\n`,
-    )
-    expect(parsed.problems).toEqual([])
-    expect(parsed.value?.sections).toEqual(['settings'])
+    const { groups, said } = declared({
+      'schema/user-groups/old.ts': `import { userGroup } from '@crombolo/crombolo/schema'
+
+export const old = userGroup({
+  name: 'Old',
+  sections: ['settings', 'packages'],
+  permissions: [],
+  languages: 'all',
+})
+`,
+    })
+    expect(said).toBe('')
+    expect(groups[0]?.sections).toEqual(['settings'])
   })
 })
 
@@ -122,8 +179,8 @@ describe('a declared group', () => {
     expect(
       (await put({ ...(await read()), name: 'Copy desk', documentRootAccess: true })).status,
     ).toBe(200)
-    const file = readFileSync(join(root, 'schema', 'user-groups', 'sub-editors.toml'), 'utf8')
-    expect(file).toContain('name = "Copy desk"')
+    const file = readFileSync(join(root, ...GROUP_FILE.split('/')), 'utf8')
+    expect(file).toContain("name: 'Copy desk'")
     expect(file).not.toContain('root')
   })
 
@@ -133,7 +190,7 @@ describe('a declared group', () => {
       ...group,
       startNodes: { ...group.startNodes, document: { root: true, key: null } },
     })
-    const declared = parseUserGroup('sub-editors.toml', SUB_EDITORS).value as never
+    const declared = declaredGroup() as never
     expect(await groups.syncDeclared([declared])).toEqual({ created: [], updated: [] })
     const renamed = { ...(declared as object), name: 'Copy desk' } as never
     expect(await groups.syncDeclared([renamed])).toEqual({ created: [], updated: ['subEditors'] })
@@ -147,7 +204,7 @@ describe('a declared group', () => {
 
   test('the sync sets the owners a file names, and refuses one the site does not have (story 302)', async () => {
     const { group, groups } = await site(false)
-    const declared = parseUserGroup('sub-editors.toml', SUB_EDITORS).value as object
+    const declared = declaredGroup() as object
     const editor = (await groups.byAlias('editor'))?.key as string
     expect(
       await groups.syncDeclared([{ ...declared, owners: ['subEditors', 'editor'] } as never]),
@@ -169,18 +226,18 @@ describe('a declared group', () => {
     const editor = (await groups.byAlias('editor'))?.key as string
     expect((await put({ ...(await read()), owners: [{ id: editor }] })).status).toBe(200)
     expect((await groups.byKey(group.key))?.owners).toEqual([editor])
-    const file = join(root, 'schema', 'user-groups', 'sub-editors.toml')
+    const file = join(root, ...GROUP_FILE.split('/'))
     expect(readFileSync(file, 'utf8')).not.toContain('owners')
-    const named = await site(false, `${SUB_EDITORS}owners = ["editor"]\n`)
+    const named = await site(false, subEditors('editor'))
     expect((await named.groups.byKey(named.group.key))?.owners).toEqual([editor])
     const fixed = await named.put({ ...(await named.read()), owners: [{ id: named.group.key }] })
     expect(fixed.status).toBe(409)
   })
 
   test('in development: changing owners a file names writes them back (story 302)', async () => {
-    const { root, group, read, put } = await site(true, `${SUB_EDITORS}owners = ["editor"]\n`)
+    const { root, group, read, put } = await site(true, subEditors('editor'))
     expect((await put({ ...(await read()), owners: [{ id: group.key }] })).status).toBe(200)
-    const file = readFileSync(join(root, 'schema', 'user-groups', 'sub-editors.toml'), 'utf8')
-    expect(file).toContain('owners = ["subEditors"]')
+    const file = readFileSync(join(root, ...GROUP_FILE.split('/')), 'utf8')
+    expect(file).toContain('return [subEditors]')
   })
 })

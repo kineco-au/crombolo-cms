@@ -1,14 +1,15 @@
 /**
- * Story 503: an approval workflow written in TypeScript, read and never run, is the
- * workflow its TOML gives; a save changes it where it differs.
+ * Story 503: an approval workflow written in TypeScript, read and never run; a save
+ * changes it where it differs.
  */
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { followingSetup, loadSchemaDirectory, setupText } from '@crombolo/schema'
 import { BACKOFFICE, type Harness, signedInServer } from './support/harness.ts'
 import { cli, localSite } from './support/local-site.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const made: string[] = []
 afterAll(() => {
@@ -43,31 +44,6 @@ export const subEditors = userGroup({
   permissions: ['Umb.Document.Read'],
   languages: 'all',
 })
-`
-const WORKFLOW_TOML = `[workflow]
-alias = "articleApproval"
-name = "Article approval"
-applies-to = { branches = [], content-types = ["article"] }
-publishers-may-skip = false
-on-edit = "approve-latest"
-comments = "on-send-back"
-unpublish = true
-on-change = "restart"
-scheduling = true
-
-[[stage]]
-alias = "subEdit"
-name = "Sub-edit"
-approvers = ["subEditors"]
-next = ["edit"]
-position = { x = 0, y = 0 }
-
-[[stage]]
-alias = "edit"
-name = "Editor's sign-off"
-approvers = ["editor"]
-send-back = "subEdit"
-position = { x = 280, y = 0 }
 `
 const DESK_TS = `import { editor, workflow } from '@crombolo/crombolo/schema'
 import { article } from '../../../components/pages/article.type.ts'
@@ -115,12 +91,23 @@ const workflowIn = (schemaDir: string) => {
   expect(loaded.problems).toEqual([])
   return loaded.set.workflows?.[0]
 }
+const desk = () =>
+  workflowIn(site({ ...BASE, 'schema/workflows/desk/articleApproval.ts': DESK_TS }))
 
 describe('an approval workflow written in TypeScript', () => {
-  test('is the workflow written in TOML, in a folder of its own', () => {
+  test('is read from a folder of its own', () => {
     const ts = site({ ...BASE, 'schema/workflows/desk/articleApproval.ts': DESK_TS })
-    const toml = site({ ...BASE, 'schema/workflows/desk/article-approval.toml': WORKFLOW_TOML })
-    expect(workflowIn(ts)).toEqual(workflowIn(toml) as never)
+    expect(workflowIn(ts)).toMatchObject({
+      alias: 'articleApproval',
+      name: 'Article approval',
+      appliesTo: { branches: [], contentTypes: ['article'] },
+      onEdit: 'approve-latest',
+      onChange: 'restart',
+      stages: [
+        { alias: 'subEdit', approvers: ['subEditors'], next: ['edit'] },
+        { alias: 'edit', approvers: ['editor'], sendBack: 'subEdit' },
+      ],
+    })
     expect(loadSchemaDirectory(ts).files.get('workflow:articleApproval')).toEndWith(
       'workflows/desk/articleApproval.ts',
     )
@@ -153,7 +140,7 @@ describe('a save', () => {
 
   test('writes a new workflow importing its groups and types', () => {
     const schemaDir = site(BASE)
-    const workflow = workflowIn(site({ ...BASE, 'schema/workflows/a.toml': WORKFLOW_TOML }))
+    const workflow = desk()
     const file = join(schemaDir, 'workflows', 'desk', 'articleApproval.ts')
     const text = setupText(
       file,
@@ -182,9 +169,9 @@ describe('a save', () => {
     )
   })
 
-  test('refuses an approver group kept in TOML', () => {
+  test('refuses an approver group with no file of its own', () => {
     const schemaDir = site(BASE)
-    const workflow = workflowIn(site({ ...BASE, 'schema/workflows/a.toml': WORKFLOW_TOML }))
+    const workflow = desk()
     const file = join(schemaDir, 'workflows', 'articleApproval.ts')
     const legacy = {
       ...workflow,
@@ -228,7 +215,7 @@ describe('the designer', () => {
   async function server(files: Record<string, string>) {
     const schemaDir = site(
       {
-        'schema/schema.ts': `import { siteSettings } from '@crombolo/crombolo/schema'\n\nexport const settings = siteSettings({ version: '1.0.0' })\n`,
+        'schema/schema.ts': SCHEMA_TS,
         'components/pages/article.tsx':
           'export default function Article({ model }) { return <main>{model.name}</main> }\n',
         ...BASE,
@@ -263,13 +250,11 @@ describe('the designer', () => {
     expect(readFileSync(file, 'utf8')).toBe(
       commented.replace("name: 'Article approval'", "name: 'Desk approval'"),
     )
-    expect(existsSync(join(schemaDir, 'workflows', 'article-approval.toml'))).toBe(false)
   })
 
   test('starts a new workflow in TypeScript when the types are', async () => {
     const { h, schemaDir } = await server({})
-    const toml = workflowIn(site({ ...BASE, 'schema/workflows/a.toml': WORKFLOW_TOML }))
-    const saved = await h.put(`${api}/articleApproval`, { workflow: toml, folder: 'desk' })
+    const saved = await h.put(`${api}/articleApproval`, { workflow: desk(), folder: 'desk' })
     expect(saved.status, await saved.clone().text()).toBe(200)
     expect(readFileSync(join(schemaDir, 'workflows', 'desk', 'articleApproval.ts'), 'utf8')).toBe(
       DESK_TS,
@@ -303,16 +288,11 @@ describe('the command line', () => {
   test('starts a workflow in TypeScript where the types are, and changes it in place', () => {
     const local = localSite('workflow-definitions')
     made.push(local.dir)
-    rmSync(join(local.dir, 'schema', 'schema.toml'), { force: true })
-    for (const [path, text] of Object.entries({
-      'schema/schema.ts': `import { siteSettings } from '@crombolo/crombolo/schema'\n\nexport const settings = siteSettings({ version: '1.0.0' })\n`,
+    writeFiles(local.dir, {
       'components/pages/article.tsx':
         'export default function Article({ model }) { return <main>{model.name}</main> }\n',
       ...BASE,
-    })) {
-      mkdirSync(dirname(join(local.dir, path)), { recursive: true })
-      writeFileSync(join(local.dir, path), text)
-    }
+    })
     const created = cli(local, [
       'workflows',
       'new',
@@ -335,6 +315,5 @@ describe('the command line', () => {
     expect(readFileSync(file, 'utf8')).toBe(
       `// Kept by the desk.\n${written.replace("name: 'Desk check'", "name: 'Copy check'")}`,
     )
-    expect(existsSync(join(local.dir, 'schema', 'workflows', 'desk-check.toml'))).toBe(false)
   }, 120_000)
 })

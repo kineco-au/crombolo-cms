@@ -1,5 +1,5 @@
 /**
- * TOML → a form definition. Strict in the same way as the type parser: an
+ * A form's tables → a form definition. Strict in the same way as the type parser: an
  * unknown key is an error, because a misspelt one hides what someone meant.
  *
  * Separate from `parse.ts` only because a form has a deeper tree than a content
@@ -26,7 +26,7 @@ import {
   type SchemaFormPage,
   SITE_HANDLER_TYPE,
 } from '@crombolo/core'
-import { type ParseResult, Reader, type Toml, toml } from './reader.ts'
+import type { ParseResult, Reader, Table } from './reader.ts'
 
 const FORM_KEYS = [
   'key',
@@ -139,7 +139,7 @@ function unknownType(kind: 'field' | 'handler', type: string, known: Iterable<st
   return `the ${kind} type "${type}" is not built in, and no wired bundle provides it; expected one of ${[...known].join(', ')}`
 }
 
-function field(r: Reader, t: Toml, path: string, types: FormTypes): SchemaFormField {
+function field(r: Reader, t: Table, path: string, types: FormTypes): SchemaFormField {
   r.unknown(t, FIELD_KEYS, path)
   const type = r.str(t, 'type', path, true) ?? ''
   if (type && !formFieldType(type, types))
@@ -180,7 +180,7 @@ function field(r: Reader, t: Toml, path: string, types: FormTypes): SchemaFormFi
   }
 }
 
-function group(r: Reader, t: Toml, path: string, types: FormTypes): SchemaFormGroup {
+function group(r: Reader, t: Table, path: string, types: FormTypes): SchemaFormGroup {
   r.unknown(t, GROUP_KEYS, path)
   return {
     caption: r.str(t, 'caption', path),
@@ -192,7 +192,7 @@ function group(r: Reader, t: Toml, path: string, types: FormTypes): SchemaFormGr
   }
 }
 
-function page(r: Reader, t: Toml, path: string, types: FormTypes): SchemaFormPage {
+function page(r: Reader, t: Table, path: string, types: FormTypes): SchemaFormPage {
   r.unknown(t, PAGE_KEYS, path)
   return {
     caption: r.str(t, 'caption', path),
@@ -205,7 +205,7 @@ function page(r: Reader, t: Toml, path: string, types: FormTypes): SchemaFormPag
 
 function handler(
   r: Reader,
-  t: Toml,
+  t: Table,
   path: string,
   types: FormTypes,
   code: boolean,
@@ -249,23 +249,10 @@ function handler(
   }
 }
 
-export function parseForm(
-  file: string,
-  source: string,
-  types: FormTypes = BUILT_IN_FORM_TYPES,
-  /** Read as a TypeScript form's tables are, which may name the site's code (story 503). */
-  code = false,
-): ParseResult<SchemaForm> {
-  const r = new Reader(file)
-  const root = toml(source, r)
-  if (!root) return { value: undefined, problems: r.problems }
-  return formFromTable(r, root, types, code)
-}
-
-/** A form from its tables, as its TOML gives them or its TypeScript is read into (story 503). */
+/** A form from its tables, as its TypeScript is read into (story 503); `code` false refuses the site's code. */
 export function formFromTable(
   r: Reader,
-  root: Toml,
+  root: Table,
   types: FormTypes = BUILT_IN_FORM_TYPES,
   code = true,
 ): ParseResult<SchemaForm> {

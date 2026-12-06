@@ -770,6 +770,8 @@ export async function localBundleAdmin(
       const result = await installBundleContent(db, config, {
         bundle: packageName,
         expects: 'extension',
+        // Its page types under components/ (story 509): installing an extension is installing code.
+        installTemplates: true,
       }).catch((error: unknown) => {
         if (error instanceof CommandError) return error
         throw error

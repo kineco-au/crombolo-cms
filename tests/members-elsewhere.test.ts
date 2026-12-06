@@ -9,13 +9,12 @@
  * proven on both elsewhere. The site under test here runs on the dialect under test.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { MemberResponse, Principal } from '@crombolo/api-management'
-import { ObjectTypes } from '@crombolo/core'
+import { ObjectTypes, typeTemplateKey } from '@crombolo/core'
 import {
   AuditLog,
-  ComponentRepository,
   ContentTypeRepository,
   PublicAccessRepository,
   SYSTEM_MEMBER_TYPE,
@@ -66,6 +65,7 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const CLIENT = { id: 'crombolo-back-office-content-site', secret: 'a-content-site-secret-1' }
 const PLUGIN = `${BACKOFFICE}/crombolo/api`
@@ -83,11 +83,15 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const PAGE = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+const PAGE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+})
 `
 
 const memberBodyFor = (name: string, groups: string[] = []) => ({
@@ -166,14 +170,11 @@ async function sites(options: Options = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'members-elsewhere-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE)
-  writeFileSync(
-    join(root, 'components', 'page.tsx'),
-    'export default ({ model }) => <main>{model.name}</main>\n',
-  )
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE,
+    'components/pages/contentPage.tsx': 'export default ({ model }) => <main>{model.name}</main>\n',
+  })
   const content = await signedInServer({
     config: {
       siteDir: root,
@@ -213,10 +214,9 @@ async function sites(options: Options = {}) {
     expect(response.status, await response.clone().text()).toBe(201)
     return response.headers.get('umb-generated-resource') as string
   }
-  const typeKey = (await new ContentTypeRepository(content.server.db).byAlias('page'))
+  const typeKey = (await new ContentTypeRepository(content.server.db).byAlias('contentPage'))
     ?.key as string
-  const componentKey = (await new ComponentRepository(content.server.db).byAlias('page'))
-    ?.key as string
+  const componentKey = typeTemplateKey(typeKey)
   const page = async (name: string) =>
     made(
       await content.post(`${V1}/document`, {
@@ -1074,11 +1074,11 @@ describe(`a check looks for a rule's groups where the members are (494, ${dialec
     expect(response.status, await response.clone().text()).toBe(201)
     return response.headers.get('umb-generated-resource') as string
   }
-  const known = async (h: Harness) =>
-    keys.set(h, {
-      type: (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string,
-      component: (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string,
-    })
+  const known = async (h: Harness) => {
+    const type = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+      ?.key as string
+    keys.set(h, { type, component: typeTemplateKey(type) })
+  }
   /** The site's own site file, unpacked, as a bundle to check. */
   const siteFile = async (h: Harness) => {
     const out = mkdtempSync(join(process.cwd(), 'output', 'members-elsewhere-'))

@@ -13,6 +13,7 @@ import { ContentTypeRepository, PublicAccessRepository } from '@crombolo/data'
 import { createSharedCheck } from '../packages/server/src/shared-check.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -43,42 +44,37 @@ async function site() {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'shared-check-'))
   dirs.push(root)
-  for (const dir of [
-    'schema/content-types',
-    'components/pages',
-    'components/parts',
-    'css',
-    'scripts',
-  ])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(
-    join(root, 'schema', 'content-types', 'page.toml'),
-    '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\nallow-children = ["page"]\n',
-  )
-  writeFileSync(
-    join(root, 'components', 'pages', 'page.tsx'),
-    "import Heading from '../parts/heading.tsx'\nexport default () => <main><Heading /></main>\n",
-  )
-  writeFileSync(
-    join(root, 'components', 'parts', 'heading.tsx'),
-    "export default ({ text }) => <h1>{text === undefined ? 'Welcome' : text.shout()}</h1>\n",
-  )
-  // Story 418: a type with no template, as a headless site's are, and one only members see.
-  writeFileSync(
-    join(root, 'schema', 'content-types', 'headless.toml'),
-    '[content-type]\nalias = "headless"\nname = "Headless"\nallow-at-root = true\n',
-  )
-  writeFileSync(
-    join(root, 'schema', 'content-types', 'members.toml'),
-    '[content-type]\nalias = "members"\nname = "Members"\nallow-at-root = true\n',
-  )
-  writeFileSync(
-    join(root, 'components', 'pages', 'members.tsx'),
-    'export default ({ member }) => <main>{member.roles.join()}</main>\n',
-  )
-  writeFileSync(join(root, 'css', 'site.css'), 'body { color: black; }\n')
-  writeFileSync(join(root, 'package.json'), '{ "name": "site" }\n')
+  mkdirSync(join(root, 'scripts'), { recursive: true })
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+})
+`,
+    'components/pages/contentPage.tsx':
+      "import Heading from '../parts/heading.tsx'\nexport default () => <main><Heading /></main>\n",
+    'components/parts/heading.tsx':
+      "export default ({ text }) => <h1>{text === undefined ? 'Welcome' : text.shout()}</h1>\n",
+    // Story 418: a type with no template, as a headless site's are, and one only members see.
+    'components/pages/headless.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+
+export const headless = pageType({ name: 'Headless', allowAtRoot: true })
+`,
+    'components/pages/members.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+
+export const members = pageType({ name: 'Members', allowAtRoot: true })
+`,
+    'components/pages/members.tsx':
+      'export default ({ member }) => <main>{member.roles.join()}</main>\n',
+    'css/site.css': 'body { color: black; }\n',
+    'package.json': '{ "name": "site" }\n',
+  })
   const h = await signedInServer({
     config: {
       siteDir: root,
@@ -102,7 +98,7 @@ async function site() {
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
-  const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
   const page = async (name: string, parent: string | null) => {
     const created = await send('POST', `${V1}/document`, {
       documentType: { id: typeKey },
@@ -198,7 +194,7 @@ describe(`Shared checked since a change (${dialectUnderTest})`, () => {
     const from = await base()
     const first = await merged('Titles', (workspace) =>
       saveView(
-        '/pages/page.tsx',
+        '/pages/contentPage.tsx',
         "import Heading from '../parts/heading.tsx'\nexport default ({ model }) => <main><Heading text={model.name} /></main>\n",
         workspace,
       ),
@@ -315,7 +311,7 @@ describe(`Shared checked since a change (${dialectUnderTest})`, () => {
     const { send, made, saveView } = await site()
     for (const name of ['Staff', 'Gold'])
       expect((await send('POST', `${V1}/member-group`, { name })).status).toBe(201)
-    const signIn = await made('page', 'Sign in')
+    const signIn = await made('contentPage', 'Sign in')
     const rule = (groups: string[]) => ({
       memberUserNames: [],
       memberGroupNames: groups,

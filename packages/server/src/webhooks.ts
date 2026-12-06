@@ -45,7 +45,6 @@ import {
   type WebhookStore,
   webhookAliasFor,
   webhookProblems,
-  writeWebhookFile,
 } from './webhook-files.ts'
 
 const log = logger('webhooks')
@@ -537,35 +536,28 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
     for (const key of keys) out.push((await types.byKey(key))?.alias ?? key)
     return out
   }
-  /** The files that hold a webhook, legacy `<key>.toml` among them. */
+  /** The files that hold a webhook. */
   const filesFor = (key: string) =>
     filesOnDisk()
       .filter(({ webhook }) => webhook.key === key.toLowerCase())
       .map(({ name }) => name)
-  /** Written in the form its file is in; a new one in the form the site's types are in (story 502). */
+  /** Changed where it differs; a renamed one moves to its new name. */
   const writeFile = async (webhook: WebhookDefinition) => {
     mkdirSync(dir, { recursive: true })
     const alias = webhook.alias ?? webhookAliasFor(webhook.name, webhook.key)
     const old = filesFor(webhook.key)
-    const tsBefore = old.find((name) => !name.endsWith('.toml'))
     const aliases = await contentTypeAliases(webhook.contentTypeKeys)
-    let name = `${alias}.toml`
-    let text = writeWebhookFile({ ...webhook, alias }, aliases)
     const loaded = loadSchemaDirectory(options.schemaDir, {
       ...(options.componentsDir ? { componentsDir: options.componentsDir } : {}),
     })
-    const places = setupPlacesOf(loaded)
-    if (tsBefore !== undefined || (old.length === 0 && places.typesInTypeScript)) {
-      name = `${alias}.ts`
-      text = setupText(
-        join(dir, name),
-        tsBefore ? readFileSync(join(dir, tsBefore), 'utf8') : undefined,
-        { kind: 'webhook', webhook: setupWebhookOf({ ...webhook, alias }, aliases) },
-        places,
-        `schema/webhooks/${name}`,
-      )
-    }
-    // Renamed, or a legacy `<key>.toml`: the old file goes, so one webhook is one file.
+    const name = `${alias}.ts`
+    const text = setupText(
+      join(dir, name),
+      old[0] ? readFileSync(join(dir, old[0]), 'utf8') : undefined,
+      { kind: 'webhook', webhook: setupWebhookOf({ ...webhook, alias }, aliases) },
+      setupPlacesOf(loaded),
+      `schema/webhooks/${name}`,
+    )
     for (const was of old) if (was !== name) rmSync(join(dir, was), { force: true })
     writeFileSync(join(dir, name), text, 'utf8')
     await options.onFilesChanged?.()

@@ -111,7 +111,7 @@ export function resolutionsFor(code: string): readonly string[] {
     case 'missing-content-type':
       return ['deploy schema/ to this environment first']
     case 'language-missing':
-      return ['add the language in Settings, or deploy schema/languages.toml']
+      return ['add the language in Settings, or deploy schema/languages.ts']
     case 'editor-mismatch':
       return ['deploy the schema change that altered the property editor']
     case 'local-trashed':

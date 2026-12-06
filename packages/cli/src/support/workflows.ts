@@ -13,13 +13,7 @@ import {
   type Db,
   UserGroupRepository,
 } from '@crombolo/data'
-import {
-  DefinitionWriteError,
-  fileNameFor,
-  setupPlacesOf,
-  setupText,
-  writeWorkflow,
-} from '@crombolo/schema'
+import { DefinitionWriteError, setupPlacesOf, setupText } from '@crombolo/schema'
 import type { CromboloConfig } from '@crombolo/server'
 import { CliError } from '../errors.ts'
 import { type Io, siteConfig } from './site.ts'
@@ -89,7 +83,7 @@ export async function findWorkflow(alias: string): Promise<FoundWorkflow> {
     all: workflows,
     file:
       loaded.files.get(`workflow:${workflow.alias}`) ??
-      join(config.schemaDir, 'workflows', fileNameFor(workflow.alias)),
+      join(config.schemaDir, 'workflows', `${workflow.alias}.ts`),
   }
 }
 
@@ -132,15 +126,13 @@ export const openRequests = (config: CromboloConfig, workflow: SchemaWorkflow) =
   )
 
 /**
- * A workflow's file before and after a change, in the form it is kept in: one in
- * TypeScript is changed where it differs, keeping its comments (story 503).
+ * A workflow's file before and after a change, changed where it
+ * differs, keeping its comments (story 503).
  */
 export function workflowTexts(
   found: FoundWorkflow,
   next?: SchemaWorkflow,
 ): { current: string; next: string } {
-  if (!found.file.endsWith('.ts'))
-    return { current: writeWorkflow(found.workflow), next: next ? writeWorkflow(next) : '' }
   const current = readFileSync(found.file, 'utf8')
   if (!next) return { current, next: current }
   try {
@@ -177,7 +169,7 @@ export const workflowEditFlags = {
   'no-apply': editFlags['no-apply'],
 }
 
-const WHERE = /^\s*\S+\.toml(?: \([^)]*\))?: /
+const WHERE = /^\s*\S+\.ts(?: \([^)]*\))?: /
 
 /** A workflow change committed as any definition is; a refusal says why without naming a file. */
 export async function commitWorkflowEdit(

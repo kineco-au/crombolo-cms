@@ -4,7 +4,7 @@
  * gallery form, rich text links and images, and the Image Cropper's crops.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import { ContentTypeRepository, queryFor } from '@crombolo/data'
@@ -12,6 +12,7 @@ import { PublishedCache } from '@crombolo/render'
 import { siteMediaTypeFiles } from '@crombolo/schema'
 import { createPublishedContentSource, decodePng, encodePng } from '@crombolo/server'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -24,43 +25,37 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const ARTICLE = `[content-type]
-alias = "article"
-name = "Article"
-allow-at-root = true
-allow-children = ["article"]
+const ARTICLE = `import {
+  imageMediaPicker,
+  multipleMediaPicker,
+  pageType,
+  richtext,
+} from '@crombolo/crombolo/schema'
+import { coverCropper } from '../../schema/data-types/coverCropper.type.ts'
 
-[[property]]
-alias = "hero"
-name = "Hero"
-type = "imageMediaPicker"
-
-[[property]]
-alias = "gallery"
-name = "Gallery"
-type = "multipleMediaPicker"
-
-[[property]]
-alias = "body"
-name = "Body"
-type = "richtext"
-
-[[property]]
-alias = "cover"
-name = "Cover"
-type = "coverCropper"
+export const article = pageType({
+  name: 'Article',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [article]
+  },
+  properties: {
+    hero: { type: imageMediaPicker, name: 'Hero' },
+    gallery: { type: multipleMediaPicker, name: 'Gallery' },
+    body: { type: richtext, name: 'Body' },
+    cover: { type: coverCropper, name: 'Cover' },
+  },
+})
 `
 
-const COVER_CROPPER = `[data-type]
-alias = "coverCropper"
-name = "Cover cropper"
-editor = "Umbraco.ImageCropper"
-editor-ui = "Umb.PropertyEditorUi.ImageCropper"
+const COVER_CROPPER = `import { dataType } from '@crombolo/crombolo/schema'
 
-[[data-type.config.crops]]
-alias = "thumb"
-width = 4
-height = 4
+export const coverCropper = dataType({
+  name: 'Cover cropper',
+  editor: 'Umbraco.ImageCropper',
+  editorUi: 'Umb.PropertyEditorUi.ImageCropper',
+  config: { crops: [{ alias: 'thumb', width: 4, height: 4 }] },
+})
 `
 
 const VIEW = `export default async function Article({ model }) {
@@ -89,19 +84,13 @@ const halves = () => {
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'media-render-'))
   dirs.push(root)
-  for (const dir of [
-    'schema/content-types',
-    'schema/data-types',
-    'schema/media-types',
-    'components/pages',
-  ])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  for (const [path, content] of Object.entries(siteMediaTypeFiles()))
-    writeFileSync(join(root, path), content)
-  writeFileSync(join(root, 'schema', 'content-types', 'article.toml'), ARTICLE)
-  writeFileSync(join(root, 'schema', 'data-types', 'cover-cropper.toml'), COVER_CROPPER)
-  writeFileSync(join(root, 'components', 'pages', 'article.tsx'), VIEW)
+  writeFiles(root, {
+    ...siteMediaTypeFiles(),
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/article.type.ts': ARTICLE,
+    'components/pages/article.tsx': VIEW,
+    'schema/data-types/coverCropper.type.ts': COVER_CROPPER,
+  })
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),

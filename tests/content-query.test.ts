@@ -4,6 +4,7 @@
  * the scope a user queries within (start nodes, Browse, properties they may
  * read), and the endpoint and the command line that answer it.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -25,54 +26,44 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const QUERY = `${BACKOFFICE}/crombolo/api/content-query`
 
-const SECTION = `[content-type]
-alias = "section"
-name = "Section"
-allow-at-root = true
-allow-children = ["section", "article"]
+const SECTION = `import { pageType, textstring } from '@crombolo/crombolo/schema'
+import { article } from './article.type.ts'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
+export const section = pageType({
+  name: 'Section',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [section, article]
+  },
+  properties: { title: { type: textstring, name: 'Title' } },
+})
 `
 
-const ARTICLE = `[content-type]
-alias = "article"
-name = "Article"
+const ARTICLE = `import {
+  datePicker,
+  numeric,
+  pageType,
+  richtext,
+  textarea,
+  textstring,
+  trueFalse,
+} from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-
-[[property]]
-alias = "price"
-name = "Price"
-type = "numeric"
-
-[[property]]
-alias = "launch"
-name = "Launch"
-type = "datePicker"
-
-[[property]]
-alias = "summary"
-name = "Summary"
-type = "textarea"
-
-[[property]]
-alias = "body"
-name = "Body"
-type = "richtext"
-
-[[property]]
-alias = "featured"
-name = "Featured"
-type = "trueFalse"
+export const article = pageType({
+  name: 'Article',
+  properties: {
+    title: { type: textstring, name: 'Title' },
+    price: { type: numeric, name: 'Price' },
+    launch: { type: datePicker, name: 'Launch' },
+    summary: { type: textarea, name: 'Summary' },
+    body: { type: richtext, name: 'Body' },
+    featured: { type: trueFalse, name: 'Featured' },
+  },
+})
 `
 
 let h: Harness
@@ -111,11 +102,11 @@ const publish = async (key: string) => {
 
 beforeAll(async () => {
   root = mkdtempSync(join(process.cwd(), 'output', 'content-query-'))
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'section.toml'), SECTION)
-  writeFileSync(join(root, 'schema', 'content-types', 'article.toml'), ARTICLE)
+  mkdirSync(join(root, 'schema'), { recursive: true })
+  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
+  writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
+  writeFileSync(join(root, 'components', 'pages', 'section.type.ts'), SECTION)
+  writeFileSync(join(root, 'components', 'pages', 'article.type.ts'), ARTICLE)
   h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),

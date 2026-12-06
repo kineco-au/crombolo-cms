@@ -17,8 +17,9 @@ import {
 } from '@crombolo/core'
 import { ContentTypeRepository, FormEntryRepository } from '@crombolo/data'
 import { Form } from '@crombolo/render'
-import { parseForm, validateForms, writeForm } from '@crombolo/schema'
+import { loadSchemaDirectory, setupText, validateForms } from '@crombolo/schema'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -55,40 +56,66 @@ const formOf = (fields: SchemaFormField[]): SchemaForm => ({
   handlers: [],
 })
 
-const DEFINITION = `[form]
-key = "${FORM_KEY}"
-alias = "enquiry"
-name = "Enquiry"
+const DEFINITION = `import { form } from '@crombolo/crombolo/schema'
 
-[[page]]
-
-  [[page.group]]
-
-    [[page.group.field]]
-    alias = "department"
-    type = "dropdown"
-    caption = "Department"
-    source = { kind = "content", parent = "${DEPARTMENTS}" }
-
-    [[page.group.field]]
-    alias = "region"
-    type = "multipleChoice"
-    caption = "Region"
-    source = { kind = "dictionary", parent = "Regions" }
+export const enquiry = form({
+  key: '${FORM_KEY}',
+  name: 'Enquiry',
+  pages: [
+    {
+      groups: [
+        {
+          fields: [
+            {
+              alias: 'department',
+              type: 'dropdown',
+              caption: 'Department',
+              source: { kind: 'content', parent: '${DEPARTMENTS}' },
+            },
+            {
+              alias: 'region',
+              type: 'multipleChoice',
+              caption: 'Region',
+              source: { kind: 'dictionary', parent: 'Regions' },
+            },
+          ],
+        },
+      ],
+    },
+  ],
+})
 `
+
+/** The form a site holding `text` as its one form reads. */
+function loadForm(text: string) {
+  const root = mkdtempSync(join(process.cwd(), 'output', 'forms-sources-file-'))
+  dirs.push(root)
+  writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, 'schema/forms/enquiry.ts': text })
+  const loaded = loadSchemaDirectory(join(root, 'schema'))
+  return {
+    problems: loaded.problems,
+    value: loaded.set.forms?.[0],
+    schemaDir: join(root, 'schema'),
+  }
+}
 
 describe('a source in the file', () => {
   test('round-trips, and stands in for values', () => {
-    const parsed = parseForm('schema/forms/enquiry.toml', DEFINITION)
+    const parsed = loadForm(DEFINITION)
     expect(parsed.problems).toEqual([])
     const definition = parsed.value as SchemaForm
     expect(definition.pages[0]?.groups[0]?.fields.map((f) => f.source)).toEqual([
       { kind: 'content', parent: DEPARTMENTS },
       { kind: 'dictionary', parent: 'Regions' },
     ])
-    const written = writeForm(definition)
-    expect(written).toContain(`source = { kind = "content", parent = "${DEPARTMENTS}" }`)
-    expect(parseForm('x', written).value).toEqual(definition)
+    const written = setupText(
+      join(parsed.schemaDir, 'forms', 'enquiry.ts'),
+      undefined,
+      { kind: 'form', form: definition },
+      { schemaDir: parsed.schemaDir },
+    )
+    expect(written).toContain(`source: { kind: 'content', parent: '${DEPARTMENTS}' }`)
+    expect(loadForm(written).value).toEqual(definition)
     expect(validateForms([definition])).toEqual([])
   })
 
@@ -120,10 +147,9 @@ describe('a source in the file', () => {
     )
   })
 
-  test('a typo in the source table is refused by name', () => {
-    const parsed = parseForm(
-      'x',
-      DEFINITION.replace('parent = "Regions"', 'parent = "Regions", sort = "name"'),
+  test('a typo in the source is refused by name', () => {
+    const parsed = loadForm(
+      DEFINITION.replace("parent: 'Regions'", "parent: 'Regions', sort: 'name'"),
     )
     expect(JSON.stringify(parsed.problems)).toContain('source.sort')
   })
@@ -162,26 +188,26 @@ describe('resolved options', () => {
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'forms-sources-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'schema/forms', 'components/pages'])
+  for (const dir of ['schema/forms', 'components/pages'])
     mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+  writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
   writeFileSync(
-    join(root, 'schema', 'content-types', 'page.toml'),
-    `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+    join(root, 'components', 'pages', 'contentPage.type.ts'),
+    `import { formPicker, pageType } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "form"
-name = "Form"
-type = "formPicker"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  properties: { form: { type: formPicker, name: 'Form' } },
+})
 `,
   )
-  writeFileSync(join(root, 'schema', 'forms', 'enquiry.toml'), DEFINITION)
+  writeFileSync(join(root, 'schema', 'forms', 'enquiry.ts'), DEFINITION)
   writeFileSync(
-    join(root, 'components', 'pages', 'page.tsx'),
+    join(root, 'components', 'pages', 'contentPage.tsx'),
     `import { Form } from '@crombolo/crombolo'
 export default function Page({ model, submission }) {
   const form = model.value('form')
@@ -197,7 +223,8 @@ export default function Page({ model, submission }) {
     },
   })
   open.push(h)
-  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+    ?.key as string
   const page = async (
     name: string,
     options: { id?: string; parent?: string; form?: boolean } = {},

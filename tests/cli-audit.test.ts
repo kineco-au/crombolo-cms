@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { AuditLog, connect, type Db } from '@crombolo/data'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 let site: string
@@ -60,7 +61,7 @@ const count = () =>
 beforeAll(async () => {
   site = mkdtempSync(join(process.cwd(), 'output', 'cli-audit-'))
   mkdirSync(join(site, 'schema'), { recursive: true })
-  writeFileSync(join(site, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+  writeFileSync(join(site, 'schema', 'schema.ts'), SCHEMA_TS)
   expect(cli(['users', 'list']).code).toBe(0)
   for (const action of ['Save', 'Publish', 'Unpublish', 'Delete']) await record(action)
 })

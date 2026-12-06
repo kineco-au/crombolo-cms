@@ -21,16 +21,16 @@ const ROOT = resolve(import.meta.dir, '..', '..')
 const CLI = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const PASSPHRASE = 'integration passphrase, long enough'
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+const PAGE_TYPE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
+export const textPage = pageType({
+  name: 'Text Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [textPage]
+  },
+  properties: { title: { type: textstring, name: 'Title' } },
+})
 `
 
 const VIEW = `export default function Page({ model }) {
@@ -51,7 +51,7 @@ const docs = new DocumentRepository(db, {
   nodeState: { version: state.version, revision: state.revision },
 })
 const types = new ContentTypeRepository(db)
-const page = await types.byAlias('page')
+const page = await types.byAlias('textPage')
 if (!page) throw new Error('the page type is not synced')
 
 if (args[0] === 'tree') {
@@ -216,11 +216,14 @@ describe('content transfer, end to end through the CLI', () => {
     mkdirSync(join(ROOT, 'output'), { recursive: true })
     dir = mkdtempSync(join(ROOT, 'output', 'integration-'))
     site = join(dir, 'site')
-    mkdirSync(join(site, 'schema', 'content-types'), { recursive: true })
+    mkdirSync(join(site, 'schema'), { recursive: true })
     mkdirSync(join(site, 'components', 'pages'), { recursive: true })
-    writeFileSync(join(site, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-    writeFileSync(join(site, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-    writeFileSync(join(site, 'components', 'pages', 'page.tsx'), VIEW)
+    writeFileSync(
+      join(site, 'schema', 'schema.ts'),
+      "import { siteSettings } from '@crombolo/crombolo/schema'\n\nexport const settings = siteSettings({ version: '1.0.0' })\n",
+    )
+    writeFileSync(join(site, 'components', 'pages', 'textPage.type.ts'), PAGE_TYPE)
+    writeFileSync(join(site, 'components', 'pages', 'textPage.tsx'), VIEW)
     writeFileSync(join(site, 'seed.ts'), SEED)
 
     // Both environments get the same schema, which is what a deploy guarantees.

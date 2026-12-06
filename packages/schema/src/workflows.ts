@@ -1,8 +1,7 @@
 /**
- * `schema/workflows/*.toml` — approval workflows (story 028). TOML in and out,
- * strict as the type parser is, and canonical on the way out so the designer
- * writes a file a person reads in a diff: `parseWorkflow(writeWorkflow(x))`
- * equals `x`. The graph rules are `@crombolo/core`'s. `docs/workflows.md`.
+ * `schema/workflows/*.ts` — approval workflows (story 028): read from their tables,
+ * strict as the type reader is. The graph rules are `@crombolo/core`'s.
+ * `docs/workflows.md`.
  */
 import {
   type SchemaWorkflow,
@@ -16,7 +15,7 @@ import {
   workflowGraphProblems,
 } from '@crombolo/core'
 import type { SchemaProblem } from './model.ts'
-import { type ParseResult, Reader, type Toml, toml } from './reader.ts'
+import type { ParseResult, Reader, Table } from './reader.ts'
 
 const WORKFLOW_KEYS = [
   'key',
@@ -45,7 +44,7 @@ const POSITION_KEYS = ['x', 'y'] as const
 
 function choice<T extends string>(
   r: Reader,
-  t: Toml,
+  t: Table,
   key: string,
   path: string,
   allowed: readonly T[],
@@ -60,7 +59,7 @@ function choice<T extends string>(
   return value as T
 }
 
-function requirement(r: Reader, t: Toml, path: string): StageRequirement {
+function requirement(r: Reader, t: Table, path: string): StageRequirement {
   const value = t.required
   if (value === undefined) return 'one'
   if (typeof value === 'number') return value
@@ -69,7 +68,7 @@ function requirement(r: Reader, t: Toml, path: string): StageRequirement {
   return 'one'
 }
 
-function stage(r: Reader, t: Toml, path: string): WorkflowStage {
+function stage(r: Reader, t: Table, path: string): WorkflowStage {
   r.unknown(t, STAGE_KEYS, path)
   let position: WorkflowStage['position']
   if (t.position !== undefined) {
@@ -93,15 +92,8 @@ function stage(r: Reader, t: Toml, path: string): WorkflowStage {
   }
 }
 
-export function parseWorkflow(file: string, source: string): ParseResult<SchemaWorkflow> {
-  const r = new Reader(file)
-  const root = toml(source, r)
-  if (!root) return { value: undefined, problems: r.problems }
-  return workflowFromTable(r, root)
-}
-
-/** A workflow from its tables, as its TOML gives them or its TypeScript is read into (story 503). */
-export function workflowFromTable(r: Reader, root: Toml): ParseResult<SchemaWorkflow> {
+/** A workflow from its tables, as its TypeScript is read into (story 503). */
+export function workflowFromTable(r: Reader, root: Table): ParseResult<SchemaWorkflow> {
   r.unknown(root, ['workflow', 'stage'], '')
   const t = r.table(root.workflow, 'workflow')
   if (!t) {
@@ -144,10 +136,11 @@ const str = (value: string) => JSON.stringify(value)
 const list = (values: readonly string[]) => `[${values.map(str).join(', ')}]`
 
 /**
- * A workflow as canonical TOML: a fixed key order, defaults written out, except
- * `scheduling`, written only when on so files and versions from before it are unchanged.
+ * A workflow's canonical text, which its version and the schema's hash are taken over: a
+ * fixed key order, defaults written out, except `scheduling`, written only when on.
+ * It must not change, or every stored hash and version does.
  */
-export function writeWorkflow(workflow: SchemaWorkflow): string {
+export function canonicalWorkflow(workflow: SchemaWorkflow): string {
   const out = ['[workflow]']
   if (workflow.key) out.push(`key = ${str(workflow.key)}`)
   out.push(`alias = ${str(workflow.alias)}`, `name = ${str(workflow.name)}`)
@@ -185,7 +178,7 @@ export function validateWorkflows(
   contentTypeAliases: ReadonlySet<string>,
 ): SchemaProblem[] {
   const problems: SchemaProblem[] = []
-  const file = (w: SchemaWorkflow) => `schema/workflows/${w.alias}.toml`
+  const file = (w: SchemaWorkflow) => `schema/workflows/${w.alias}.ts`
   const aliases = new Map<string, string>()
   const branches = new Map<string, string>()
   const types = new Map<string, string>()
@@ -236,5 +229,8 @@ export function workflowVersion(workflow: SchemaWorkflow): string {
     ...workflow,
     stages: workflow.stages.map(({ position: _position, ...stage }) => stage),
   }
-  return new Bun.CryptoHasher('sha256').update(writeWorkflow(meaning)).digest('hex').slice(0, 16)
+  return new Bun.CryptoHasher('sha256')
+    .update(canonicalWorkflow(meaning))
+    .digest('hex')
+    .slice(0, 16)
 }

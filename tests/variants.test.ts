@@ -8,6 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository } from '@crombolo/data'
 import { type Harness, signedInServer, signIn, V1 } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -20,23 +21,20 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const TYPE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
-varies-by-culture = true
+const TYPE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-varies-by-culture = true
-
-[[property]]
-alias = "footer"
-name = "Footer"
-type = "textstring"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  variesByCulture: true,
+  properties: {
+    title: { type: textstring, name: 'Title', variesByCulture: true },
+    footer: { type: textstring, name: 'Footer' },
+  },
+})
 `
 
 const VIEW = `export default function Page({ model, nav, culture, dictionary }) {
@@ -60,11 +58,11 @@ const DA = 'http://da.example.com'
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'variants-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
+  mkdirSync(join(root, 'schema'), { recursive: true })
   mkdirSync(join(root, 'components', 'pages'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), TYPE_TOML)
-  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
+  writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
+  writeFileSync(join(root, 'components', 'pages', 'contentPage.type.ts'), TYPE)
+  writeFileSync(join(root, 'components', 'pages', 'contentPage.tsx'), VIEW)
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
@@ -80,7 +78,8 @@ async function site() {
       })
     ).status,
   ).toBe(201)
-  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+    ?.key as string
 
   const body = (names: Record<string, string>, titles: Record<string, string>, footer = '') => ({
     values: [

@@ -23,6 +23,7 @@ import {
   modelExtension,
 } from '../packages/backoffice-host/plugin/view-parts.js'
 import { type Harness, signedInServer } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const EDITOR_TYPES = `${DEFAULT_BACKOFFICE_PATH}/crombolo/api/editor-types`
 
@@ -42,31 +43,32 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const HOME = `[content-type]
-alias = "homePage"
-name = "Home Page"
-allow-at-root = true
-compositions = ["seoFields"]
+const HOME = `import { pageType, seoFields, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
+export const homePage = pageType({
+  name: 'Home Page',
+  allowAtRoot: true,
+  compositions: [seoFields],
+  properties: { title: { type: textstring, name: 'Title' } },
+})
 `
 
-/** A schema that generates, so the generated types are part of the answer. */
+/** A site's schema, with its one type beside the views. */
 function schemaFiles(): string {
-  const schemaDir = mkdtempSync(join(process.cwd(), 'output', 'editor-types-'))
-  dirs.push(schemaDir)
-  mkdirSync(join(schemaDir, 'content-types'), { recursive: true })
-  writeFileSync(join(schemaDir, 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(schemaDir, 'content-types', 'home-page.toml'), HOME)
-  return schemaDir
+  const root = mkdtempSync(join(process.cwd(), 'output', 'editor-types-'))
+  dirs.push(root)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/homePage.type.ts': HOME,
+  })
+  return join(root, 'schema')
 }
 
 async function site() {
   const schemaDir = schemaFiles()
-  const h = await signedInServer({ config: { schemaDir } })
+  const h = await signedInServer({
+    config: { schemaDir, componentsDir: join(schemaDir, '..', 'components') },
+  })
   open.push(h)
   return { h, schemaDir }
 }
@@ -85,6 +87,7 @@ async function typecheck(view: string, jsxImportSource = '@crombolo/crombolo'): 
   dirs.push(root)
   const libs = await editorTypeLibs({ schemaDir: schemaFiles() })
   for (const lib of libs) await Bun.write(join(root, lib.path.replace('file:///', '')), lib.content)
+  await Bun.write(join(root, 'components', 'homePage.type.ts'), HOME)
   await Bun.write(join(root, 'components', 'view.tsx'), view)
   await Bun.write(
     join(root, 'tsconfig.json'),
@@ -137,10 +140,10 @@ describe('the declarations the view editor checks a view against', () => {
       'namespace JSX',
     )
 
-    // The generated types, at the depth a view reaches them by `../schema/`.
-    expect(EDITOR_CONTENT_TYPES).toBe('file:///schema/content-types.d.ts')
-    expect(at(EDITOR_CONTENT_TYPES)?.content).toContain('export interface HomePage')
-    expect(at(EDITOR_CONTENT_TYPES)?.content).toContain('"title"')
+    // The site's types, beside the views that import them.
+    expect(at('file:///components/pages/homePage.type.ts')?.content).toContain(
+      'export const homePage',
+    )
 
     // Virtual paths throughout: a disk path would name this machine's checkout
     // and resolve to nothing in the editor.
@@ -283,6 +286,8 @@ export default function BlogPost({ model }: PageProps<typeof blogPost>) {
     const message = wrong[0]?.replace(/^.*error TS\d+: /, '') ?? ''
     expect(propertyMissing(message, 'Blog post')).toBe("Blog post has no property 'subtitle'.")
     expect(propertyMissing("Cannot find name 'x'.", 'Blog post')).toBeUndefined()
+    const quoted = `Argument of type '"subtitle"' is not assignable to parameter of type '"title" | { readonly description: "The site's landing page"; }'.`
+    expect(propertyMissing(quoted, 'Home Page')).toBe("Home Page has no property 'subtitle'.")
   }, 60_000)
 })
 
@@ -375,14 +380,13 @@ describe('the editor configuration', () => {
     // them type-checks, so this lays the declarations out the way the editor
     // does and asks `tsc`. It covers what nothing else can: that a bare
     // `@crombolo/crombolo` resolves to the served module, that `jsxImportSource` reaches
-    // the JSX namespace so a tag is legal at all, and that `components/` is the right
-    // depth for the generated types.
+    // the JSX namespace so a tag is legal at all, and that a view reads its type's file.
     expect(
       await typecheck(`import type { PageProps } from '@crombolo/crombolo'
-import type { HomePage } from '../schema/content-types'
+import type { homePage } from './homePage.type.ts'
 
-export default function Template({ model }: PageProps) {
-  const title: HomePage['title'] = model.text('title')
+export default function Template({ model }: PageProps<typeof homePage>) {
+  const title: string | undefined = model.value('title')
   return (
     <div>
       <h1>{title}</h1>
@@ -393,17 +397,17 @@ export default function Template({ model }: PageProps) {
     ).toEqual([])
   })
 
-  test('types a page by its generated interface, built-in compositions included', async () => {
+  test('types a page by its type, built-in compositions included', async () => {
     expect(
       await typecheck(`import { type PageProps, type PublishedContent, SeoHead } from '@crombolo/crombolo'
-import type { HomePage } from '../schema/content-types'
+import type { homePage } from './homePage.type.ts'
 
 function Crumb({ page }: { page: PublishedContent }) {
   const untyped: unknown = page.value('anything')
   return <span>{page.name}{untyped ? '' : ''}</span>
 }
 
-export default function Template(props: PageProps<HomePage>) {
+export default function Template(props: PageProps<typeof homePage>) {
   const { model, nav } = props
   const title: string | undefined = model.value('title')
   const hidden: boolean | undefined = model.value('seoNoindex')
@@ -424,14 +428,14 @@ export default function Template(props: PageProps<HomePage>) {
 
   test('and refuses a property the type does not have, or the wrong type for one', async () => {
     const errors = await typecheck(`import type { PageProps } from '@crombolo/crombolo'
-import type { HomePage } from '../schema/content-types'
+import type { homePage } from './homePage.type.ts'
 
 export function Untyped({ model }: PageProps) {
   const still: number = model.value('anything')
   return <p>{still}</p>
 }
 
-export default function Template({ model }: PageProps<HomePage>) {
+export default function Template({ model }: PageProps<typeof homePage>) {
   const count: number = model.value('title')
   return <h1>{model.text('titel')}</h1>
 }
@@ -511,7 +515,10 @@ export const e = (<b>x</b>).toUpperCase()
   test('types usePage() by the page’s interface, and a Provider’s children as a function', async () => {
     const errors = (
       await typecheck(`import { createContext, usePage, useContext } from '@crombolo/crombolo'
-import type { HomePage } from '../schema/content-types'
+import type { PropertiesOfType } from '@crombolo/crombolo/schema'
+import type { homePage } from './homePage.type.ts'
+
+type HomePage = PropertiesOfType<typeof homePage>
 
 const Theme = createContext('light')
 

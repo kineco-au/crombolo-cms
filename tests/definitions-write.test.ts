@@ -19,10 +19,8 @@ import {
   type SchemaDataType,
   type SchemaProperty,
   typeKeyFor,
-  writeContentType,
-  writeDataType,
 } from '@crombolo/schema'
-import { TOML, TS } from './support/definitions-fixture.ts'
+import { TS } from './support/definitions-fixture.ts'
 
 /**
  * Story 497: a save changes a definition's file where it differs from what it
@@ -78,9 +76,8 @@ function save(s: Site, change: DefinitionChange): string[] {
   }
   const after = s.load()
   expect(after.problems).toEqual([])
-  if (change.kind === 'data')
-    expect(writeDataType(dataTypeOf(s, change.model.alias))).toBe(writeDataType(change.model))
-  else expect(writeContentType(typeOf(s, change.model.alias))).toBe(writeContentType(change.model))
+  if (change.kind === 'data') expect(dataTypeOf(s, change.model.alias)).toEqual(change.model)
+  else expect(typeOf(s, change.model.alias)).toEqual(change.model)
   return edits.map((e) => `${e.next === null ? 'removed' : 'wrote'} ${relative(s.root, e.file)}`)
 }
 
@@ -158,15 +155,17 @@ const content = (type: SchemaContentType) => type.tabs[0]?.properties ?? []
 
 describe('a new definition is written canonically (497)', () => {
   test('every type written from its model reads back as that model', () => {
-    const toml = loadSchemaDirectory(site(TOML).dirs.schemaDir)
+    const source = site(TS).load()
     const s = site({})
     const kindOf = (t: SchemaContentType): DefinedKind =>
       t.isElement ? 'block' : t.alias === 'pageMeta' ? 'composition' : 'page'
     const all: Array<[DefinedKind, SchemaContentType | SchemaDataType]> = [
-      ...toml.set.contentTypes.map((t) => [kindOf(t), t] as [DefinedKind, SchemaContentType]),
-      ...(toml.set.mediaTypes ?? []).map((t) => ['media', t] as [DefinedKind, SchemaContentType]),
-      ...(toml.set.memberTypes ?? []).map((t) => ['member', t] as [DefinedKind, SchemaContentType]),
-      ...toml.set.dataTypes.map((t) => ['data', t] as [DefinedKind, SchemaDataType]),
+      ...source.set.contentTypes.map((t) => [kindOf(t), t] as [DefinedKind, SchemaContentType]),
+      ...(source.set.mediaTypes ?? []).map((t) => ['media', t] as [DefinedKind, SchemaContentType]),
+      ...(source.set.memberTypes ?? []).map(
+        (t) => ['member', t] as [DefinedKind, SchemaContentType],
+      ),
+      ...source.set.dataTypes.map((t) => ['data', t] as [DefinedKind, SchemaDataType]),
     ]
     const fileOf = new Map(
       all.map(([kind, model]) => [
@@ -192,7 +191,7 @@ describe('a new definition is written canonically (497)', () => {
     }
     const written = s.load()
     expect(written.problems).toEqual([])
-    expect(hashSchemaSet(written.set)).toBe(hashSchemaSet(toml.set))
+    expect(hashSchemaSet(written.set)).toBe(hashSchemaSet(source.set))
     expect(
       s.read('components/pages/blog/posts/blogPost.type.ts'),
     ).toBe(`import { pageType, textstring } from '@crombolo/crombolo/schema'
@@ -225,12 +224,8 @@ export const blogPost = pageType({
     }
   })
 
-  test('a new type on a site of definitions is one, unless it names something still in TOML', () => {
-    const s = site({
-      ...TS,
-      'schema/data-types/old-picker.toml':
-        '[data-type]\nalias = "oldPicker"\nname = "Old"\neditor = "Umbraco.TextBox"\n',
-    })
+  test('a new type on a site of definitions is one', () => {
+    const s = site(TS)
     const model = {
       ...typeOf(s, 'siteSettings'),
       alias: 'landing',
@@ -247,8 +242,6 @@ export const blogPost = pageType({
     const made = newDefinitionEdit(s.load(), s.dirs, { kind: 'document', model })
     expect(relative(s.root, made?.file ?? '')).toBe('components/pages/campaigns/landing.type.ts')
     expect(made?.next).toContain("properties: { heading: { type: textstring, name: 'Heading' } },")
-    ;(model.properties[0] as { type: string }).type = 'oldPicker'
-    expect(newDefinitionEdit(s.load(), s.dirs, { kind: 'document', model })).toBeUndefined()
   })
 })
 
@@ -545,14 +538,10 @@ describe('a rename and a move take the file and every import of it (497)', () =>
 })
 
 describe('a write that cannot be read back is not made (497)', () => {
-  test('a type that names something still in TOML, or says what its kind cannot, is refused', () => {
-    const s = site({
-      ...TS,
-      'schema/data-types/old-picker.toml':
-        '[data-type]\nalias = "oldPicker"\nname = "Old"\neditor = "Umbraco.TextBox"\n',
-    })
+  test('a type that names what is not there, says what its kind cannot, or takes a name in use, is refused', () => {
+    const s = site(TS)
     const model = typeOf(s, 'heroBlock')
-    ;(model.properties[0] as { type: string }).type = 'oldPicker'
+    ;(model.properties[0] as { type: string }).type = 'missingPicker'
     expect(() => definitionEdits(s.load(), s.dirs, { kind: 'document', model })).toThrow(
       DefinitionWriteError,
     )
@@ -573,13 +562,6 @@ describe('a write that cannot be read back is not made (497)', () => {
     expect(s.read('components/blocks/heroBlock.type.ts')).toBe(
       TS['components/blocks/heroBlock.type.ts'] as string,
     )
-  })
-
-  test("a type kept in TOML is not this writer's", () => {
-    const s = site(TOML)
-    expect(
-      definitionEdits(s.load(), s.dirs, { kind: 'document', model: typeOf(s, 'heroBlock') }),
-    ).toBeUndefined()
   })
 
   test('text with quotes, a backslash and a new line in it reads back as it was', () => {

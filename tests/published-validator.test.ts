@@ -8,7 +8,7 @@
  * because a publish on one must change what the other answers.
  */
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository, latestCheckpoint, PublicAccessRepository } from '@crombolo/data'
 import {
@@ -19,6 +19,7 @@ import {
   validatorFor,
 } from '@crombolo/render'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -31,27 +32,31 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const typeToml = (alias: string) => `[content-type]
-alias = "${alias}"
-name = "${alias}"
-allow-at-root = true
-allow-children = ["page", "news"]
+const typeTs = (
+  alias: string,
+  other: string,
+) => `import { pageType, textstring } from '@crombolo/crombolo/schema'
+import { ${other} } from './${other}.type.ts'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
+export const ${alias} = pageType({
+  name: '${alias}',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage, news]
+  },
+  properties: { title: { type: textstring, name: 'Title' } },
+})
 `
 
 function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'published-validator-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components/pages'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), typeToml('page'))
-  writeFileSync(join(root, 'schema', 'content-types', 'news.toml'), typeToml('news'))
-  for (const type of ['page', 'news'])
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': typeTs('contentPage', 'news'),
+    'components/pages/news.type.ts': typeTs('news', 'contentPage'),
+  })
+  for (const type of ['contentPage', 'news'])
     writeFileSync(
       join(root, 'components', 'pages', `${type}.tsx`),
       "export default ({ model }) => <main>{model.text('title')}</main>\n",
@@ -109,7 +114,7 @@ const counted = (h: Harness) => spyOn(h.server.renderer, 'render')
 describe('a page answered from what was published', () => {
   test('a check is a 304 without a render, repeating the lifetime and tags, until a publish', async () => {
     const h = await boot(site(), { validator: 'published' })
-    const home = await page(h, 'page', 'Home')
+    const home = await page(h, 'contentPage', 'Home')
     const first = await visit(h, '/')
     expect(first.status).toBe(200)
     const etag = first.headers.get('etag') as string
@@ -138,7 +143,7 @@ describe('a page answered from what was published', () => {
 
   test('a visitor something personal may be shown to is rendered for', async () => {
     const h = await boot(site(), { validator: 'published' })
-    await page(h, 'page', 'Home')
+    await page(h, 'contentPage', 'Home')
     const etag = (await visit(h, '/')).headers.get('etag') as string
     const renders = counted(h)
     for (const cookie of ['__Host-umbMemberCrombolo=x', 'UMB_PREVIEW=1', 'crombolo-form=x'])
@@ -148,8 +153,8 @@ describe('a page answered from what was published', () => {
 
   test('a page made members-only is never confirmed from its public copy', async () => {
     const h = await boot(site(), { validator: 'published' })
-    const home = await page(h, 'page', 'Home')
-    const login = await page(h, 'page', 'Login')
+    const home = await page(h, 'contentPage', 'Home')
+    const login = await page(h, 'contentPage', 'Login')
     const etag = (await visit(h, '/')).headers.get('etag') as string
     // Written straight to the table, as a change this server has not heard of yet.
     await new PublicAccessRepository(h.server.db).save({
@@ -166,8 +171,8 @@ describe('a page answered from what was published', () => {
 
   test('changing who may see a page moves every page’s ETag', async () => {
     const h = await boot(site(), { validator: 'published' })
-    const home = await page(h, 'page', 'Home')
-    const story = await page(h, 'page', 'Story', home)
+    const home = await page(h, 'contentPage', 'Home')
+    const story = await page(h, 'contentPage', 'Story', home)
     const etag = (await visit(h, '/')).headers.get('etag') as string
     const before = await latestCheckpoint(h.server.db)
     const saved = await h.post(`${V1}/document/${story}/public-access`, {
@@ -185,7 +190,7 @@ describe('a page answered from what was published', () => {
 
   test('a type set to its body keeps the hash over the body', async () => {
     const h = await boot(site(), { validator: 'published', types: { news: { validator: 'body' } } })
-    await page(h, 'page', 'Home')
+    await page(h, 'contentPage', 'Home')
     await page(h, 'news', 'News')
     expect((await visit(h, '/')).headers.get('etag')).toStartWith('W/"p')
     const news = await visit(h, '/news')
@@ -194,7 +199,7 @@ describe('a page answered from what was published', () => {
 
   test('without it, every ETag is over the body and a check renders', async () => {
     const h = await boot(site(), {})
-    await page(h, 'page', 'Home')
+    await page(h, 'contentPage', 'Home')
     const etag = (await visit(h, '/')).headers.get('etag') as string
     expect(etag).not.toStartWith('W/"p')
     const renders = counted(h)
@@ -205,10 +210,10 @@ describe('a page answered from what was published', () => {
   test('a template edited changes the ETag', async () => {
     const root = site()
     const h = await boot(root, { validator: 'published' })
-    await page(h, 'page', 'Home')
+    await page(h, 'contentPage', 'Home')
     const etag = (await visit(h, '/')).headers.get('etag') as string
     writeFileSync(
-      join(root, 'components', 'pages', 'page.tsx'),
+      join(root, 'components', 'pages', 'contentPage.tsx'),
       "export default ({ model }) => <article>{model.text('title')}</article>\n",
     )
     await h.server.snapshots.refresh()
@@ -220,7 +225,7 @@ describe('a page answered from what was published', () => {
   test('a publish on one server changes the ETag the other answers with', async () => {
     const root = site()
     const one = await boot(root, { validator: 'published' }, { nodeId: 'one' })
-    const home = await page(one, 'page', 'Home')
+    const home = await page(one, 'contentPage', 'Home')
     const two = await boot(root, { validator: 'published' }, { nodeId: 'two', first: false })
     const etag = (await visit(two, '/')).headers.get('etag') as string
     expect((await visit(two, '/', { 'if-none-match': etag })).status).toBe(304)
@@ -235,7 +240,7 @@ describe('a page answered from what was published', () => {
 describe('a Delivery API answer from what was published', () => {
   test('items and queries take the validator, with the query string in it', async () => {
     const h = await boot(site(), { validator: 'published' })
-    const home = await page(h, 'page', 'Home')
+    const home = await page(h, 'contentPage', 'Home')
     const api = (path: string, headers: Record<string, string> = {}) =>
       visit(h, `/umbraco/delivery/api/v2${path}`, headers)
     const item = await api(`/content/item/${home}`)
@@ -262,12 +267,12 @@ describe('the validator policy', () => {
       validator: 'published',
       types: { news: { validator: 'body' }, bad: { validator: 'nonsense' as never } },
     })
-    expect(validatorFor(settings, ['page'])).toBe('published')
-    expect(validatorFor(settings, ['page', 'News'])).toBe('body')
+    expect(validatorFor(settings, ['contentPage'])).toBe('published')
+    expect(validatorFor(settings, ['contentPage', 'News'])).toBe('body')
     expect(validatorFor(settings, [])).toBe('published')
     expect(settings.validators.has('bad')).toBe(false)
-    const optedIn = resolveCacheSettings({ types: { page: { validator: 'published' } } })
-    expect(validatorFor(optedIn, ['page'])).toBe('published')
+    const optedIn = resolveCacheSettings({ types: { contentPage: { validator: 'published' } } })
+    expect(validatorFor(optedIn, ['contentPage'])).toBe('published')
     expect(validatorFor(optedIn, ['news'])).toBe('body')
     expect(publishedEtag([1, 'a'])).toBe(publishedEtag([1, 'a']))
     expect(publishedEtag([1, 'a'])).not.toBe(publishedEtag([2, 'a']))

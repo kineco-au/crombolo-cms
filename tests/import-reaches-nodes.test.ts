@@ -27,6 +27,7 @@ import {
 import { ROOT } from '../scripts/packages.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { bootServer, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const harnesses: Harness[] = []
@@ -57,10 +58,9 @@ const write = (root: string, files: Record<string, string>) => {
   }
 }
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const PAGE_TYPE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({ name: 'Page', allowAtRoot: true })
 `
 
 const view = (words: string) =>
@@ -72,8 +72,8 @@ export default () => (
 `
 
 const STRUCTURE = {
-  'schema/schema.toml': '[schema]\nversion = "1.0.0"\n',
-  'schema/content-types/page.toml': PAGE_TOML,
+  'schema/schema.ts': SCHEMA_TS,
+  'components/pages/contentPage.type.ts': PAGE_TYPE,
 }
 
 /** Two nodes on one database and folder, neither watching it. */
@@ -81,7 +81,7 @@ async function cluster() {
   const root = temp('site')
   write(root, {
     ...STRUCTURE,
-    'components/pages/page.tsx': view('The old view'),
+    'components/pages/contentPage.tsx': view('The old view'),
     'css/site.css': 'body { color: red }\n',
     'scripts/site.js': 'console.log("old")\n',
     'public/kept.txt': 'kept\n',
@@ -109,7 +109,9 @@ async function cluster() {
   })
   servers.push(b)
   const created = await h.post(`${V1}/document`, {
-    documentType: { id: (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key },
+    documentType: {
+      id: (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))?.key,
+    },
     parent: null,
     values: [],
     variants: [{ culture: null, segment: null, name: 'Home' }],
@@ -143,7 +145,11 @@ function crombolo(cwd: string, args: string[], env: Record<string, string> = {})
 
 function bundleOf(files: Record<string, string>) {
   const source = temp('source')
-  write(source, { ...STRUCTURE, 'components/pages/page.tsx': view('The old view'), ...files })
+  write(source, {
+    ...STRUCTURE,
+    'components/pages/contentPage.tsx': view('The old view'),
+    ...files,
+  })
   const out = join(temp('bundle'), 'bundle')
   // A database of its own: on Postgres the run's database is the site the bundle goes into.
   crombolo(source, ['site', 'build', source, '--out', out], { CROMBOLO_DB: 'sqlite' })
@@ -170,7 +176,7 @@ describe(`an import in its own process (${dialectUnderTest})`, () => {
     const before = await latestCacheInstructionId(h.server.db)
 
     const bundle = bundleOf({
-      'components/pages/page.tsx': view('The new view'),
+      'components/pages/contentPage.tsx': view('The new view'),
       'css/site.css': sheet,
       'scripts/site.js': 'console.log("new")\n',
       'public/kept.txt': 'kept\n',
@@ -207,8 +213,8 @@ describe(`an import in its own process (${dialectUnderTest})`, () => {
   test('that changes nothing tells nobody', async () => {
     const { h, root } = await cluster()
     const same = {
-      'components/pages/page.tsx': readFileSync(
-        join(root, 'components', 'pages', 'page.tsx'),
+      'components/pages/contentPage.tsx': readFileSync(
+        join(root, 'components', 'pages', 'contentPage.tsx'),
         'utf8',
       ),
       'css/site.css': 'body { color: red }\n',
@@ -257,7 +263,7 @@ describe(`a revert, and an import inside a node (${dialectUnderTest})`, () => {
   test('an import run by a node reaches that node, with no watcher', async () => {
     const { h, visit, nodes } = await cluster()
     const bundle = bundleOf({
-      'components/pages/page.tsx': view('The new view'),
+      'components/pages/contentPage.tsx': view('The new view'),
       'public/new.txt': 'new\n',
     })
     const result = await installBundleContent(h.server.db, h.server.config, {
@@ -285,12 +291,14 @@ describe(`the schema an import moves (${dialectUnderTest})`, () => {
         backupTaken: true,
         replaceFiles: true,
       })
-    const viewOnly = await install({ 'components/pages/page.tsx': view('A view') })
+    const viewOnly = await install({ 'components/pages/contentPage.tsx': view('A view') })
     expect(viewOnly.schema?.before).toBeNumber()
     expect(viewOnly.schema?.after).toBe(viewOnly.schema?.before as number)
     const typed = await install({
-      'schema/content-types/moved.toml':
-        '[content-type]\nalias = "moved"\nname = "Moved"\nicon = "icon-document"\nallow-at-root = true\n',
+      'components/pages/moved.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+
+export const moved = pageType({ name: 'Moved', icon: 'icon-document', allowAtRoot: true })
+`,
     })
     expect(typed.schema?.after).not.toBe(typed.schema?.before as number)
   }, 60_000)
@@ -331,7 +339,7 @@ describe('what an install changed', () => {
         ['components/a.tsx', 'create'],
         ['styles/a.css', 'unchanged'],
         ['public/a.png', 'overwrite'],
-        ['schema/a.toml', 'overwrite'],
+        ['schema/a.ts', 'overwrite'],
       ]),
     ).toEqual(['components', 'public'])
   })

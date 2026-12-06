@@ -4,11 +4,12 @@
  * create page → edit → save draft → publish → render at its URL → roll back.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { typeTemplateKey } from '@crombolo/core'
 import { ContentTypeRepository, cacheInstructionsAfter, DocumentRepository } from '@crombolo/data'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -48,44 +49,39 @@ export default function ChildPage({ model, nav }) {
 }
 `
 
-const HOME_PAGE_TOML = `[content-type]
-alias = "homePage"
-name = "Home Page"
-icon = "icon-home"
-allow-at-root = true
-allow-children = ["homePage"]
+const HOME_PAGE = `import { pageType, textarea, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-
-[[property]]
-alias = "bodyText"
-name = "Body"
-type = "textarea"
+export const homePage = pageType({
+  name: 'Home Page',
+  icon: 'icon-home',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [homePage]
+  },
+  properties: {
+    title: { type: textstring, name: 'Title' },
+    bodyText: { type: textarea, name: 'Body' },
+  },
+})
 `
 
 /**
- * A signed-in server whose only content type comes from `schema/*.toml`, with
+ * A signed-in server whose only content type comes from its `.type.ts` file, with
  * its template on disk before boot: `view: null` leaves the type without one.
  */
 async function scaffold(
-  options: { view?: string | null; toml?: string; files?: Record<string, string> } = {},
+  options: { view?: string | null; type?: string; files?: Record<string, string> } = {},
 ) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'crombolo-docs-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(
-    join(root, 'schema', 'content-types', 'home-page.toml'),
-    options.toml ?? HOME_PAGE_TOML,
-  )
-  if (options.view !== null)
-    writeFileSync(join(root, 'components', 'pages', 'homePage.tsx'), options.view ?? VIEW)
-  for (const [file, content] of Object.entries(options.files ?? {}))
-    writeFileSync(join(root, 'components', file), content)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/homePage.type.ts': options.type ?? HOME_PAGE,
+    ...(options.view === null ? {} : { 'components/pages/homePage.tsx': options.view ?? VIEW }),
+    ...Object.fromEntries(
+      Object.entries(options.files ?? {}).map(([file, content]) => [`components/${file}`, content]),
+    ),
+  })
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
@@ -341,7 +337,7 @@ describe('what would stop a publish', () => {
   })
 
   test('an empty mandatory property, named', async () => {
-    const { h, typeKey, componentKey } = await scaffold({ toml: STRICT_TOML })
+    const { h, typeKey, componentKey } = await scaffold({ type: STRICT })
     const key = await createPage(h, typeKey, componentKey, 'Home')
     const blockers = await blockersFor(h, key)
     expect(blockers).toHaveLength(1)
@@ -492,7 +488,10 @@ describe('rendering', () => {
 
   test('rich text round-trips as the object the editor sends, and renders as its markup', async () => {
     const { h, typeKey, componentKey } = await scaffold({
-      toml: HOME_PAGE_TOML.replace('type = "textarea"', 'type = "richtext"'),
+      type: HOME_PAGE.replace('type: textarea', 'type: richtext').replace(
+        'pageType, textarea,',
+        'pageType, richtext,',
+      ),
       view: `export default function HomePage({ model }) {
   return <main>{model.html('bodyText')}</main>
 }
@@ -627,41 +626,31 @@ describe('rendering', () => {
  * not — configuration, validate, save-and-publish, the published read, the
  * tree's ancestors/siblings/search, and the recycle bin it always renders.
  */
-const STRICT_TOML = `[content-type]
-alias = "homePage"
-name = "Home Page"
-icon = "icon-home"
-allow-at-root = true
-allow-children = ["homePage"]
+const STRICT = `import { pageType, textarea, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-mandatory = true
-mandatory-message = "A title, please"
-
-[[property]]
-alias = "slug"
-name = "Slug"
-type = "textstring"
-regex = "^[a-z-]+$"
-regex-message = "lowercase and dashes only"
-
-[[property]]
-alias = "bodyText"
-name = "Body"
-type = "textarea"
+export const homePage = pageType({
+  name: 'Home Page',
+  icon: 'icon-home',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [homePage]
+  },
+  properties: {
+    title: { type: textstring, name: 'Title', mandatory: true, mandatoryMessage: 'A title, please' },
+    slug: { type: textstring, name: 'Slug', regex: '^[a-z-]+$', regexMessage: 'lowercase and dashes only' },
+    bodyText: { type: textarea, name: 'Body' },
+  },
+})
 `
 
 async function strictScaffold() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'crombolo-docs-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'home-page.toml'), STRICT_TOML)
-  writeFileSync(join(root, 'components', 'pages', 'homePage.tsx'), VIEW)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/homePage.type.ts': STRICT,
+    'components/pages/homePage.tsx': VIEW,
+  })
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })

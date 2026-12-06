@@ -4,37 +4,43 @@
  * to some page types.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository, UserGroupRepository } from '@crombolo/data'
-import { parseWebhookFile, writeWebhookFile } from '@crombolo/server'
+import { readWebhookFile } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const API = `${BACKOFFICE}/crombolo/api/approvals`
 const KEY = 'a-secret-key-that-is-long-enough-to-use-0123'
 
-const POLICY = `[content-type]
-alias = "policy"
-name = "Policy"
-allow-at-root = true
+const POLICY = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const policy = pageType({ name: 'Policy', allowAtRoot: true })
 `
 
-const WORKFLOW = `[workflow]
-alias = "sign-off"
-name = "Sign-off"
-applies-to = { branches = [], content-types = ["policy"] }
-publishers-may-skip = false
-on-edit = "withdraw"
-self-approval = "refused"
-comments = "optional"
-unpublish = false
-on-change = "restart"
+const WORKFLOW = `import { workflow } from '@crombolo/crombolo/schema'
+import { policy } from '../../components/pages/policy.type.ts'
+import { legal } from '../../groups/legal.ts'
 
-[[stage]]
-alias = "legal"
-name = "Legal review"
-approvers = ["legal"]
+export const signOff = workflow({
+  name: 'Sign-off',
+  appliesTo: { branches: [], contentTypes: [policy] },
+  publishersMaySkip: false,
+  onEdit: 'withdraw',
+  selfApproval: 'refused',
+  comments: 'optional',
+  unpublish: false,
+  onChange: 'restart',
+  stages: [{ alias: 'legal', name: 'Legal review', approvers: [legal] }],
+})
+`
+
+/** The group the workflow names, outside `schema/user-groups/`: the test makes it. */
+const LEGAL = `import { userGroup } from '@crombolo/crombolo/schema'
+
+export const legal = userGroup({ name: 'Legal', sections: ['content'] })
 `
 
 const open: Harness[] = []
@@ -69,12 +75,13 @@ function receiver() {
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'approval-webhooks-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'schema/workflows', 'components'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'policy.toml'), POLICY)
-  writeFileSync(join(root, 'schema', 'workflows', 'sign-off.toml'), WORKFLOW)
-  writeFileSync(join(root, 'components', 'policy.tsx'), 'export default () => <main />\n')
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/policy.type.ts': POLICY,
+    'components/pages/policy.tsx': 'export default () => <main />\n',
+    'schema/workflows/signOff.ts': WORKFLOW,
+    'groups/legal.ts': LEGAL,
+  })
   const admin = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -168,7 +175,7 @@ describe(`approval webhooks (${dialectUnderTest})`, () => {
       Approval: {
         Request: request,
         Page: { Key: key, Name: 'Privacy' },
-        Workflow: { Alias: 'sign-off', Name: 'Sign-off' },
+        Workflow: { Alias: 'signOff', Name: 'Sign-off' },
         By: { Name: 'writer@example.com' },
         Action: 'publish',
       },
@@ -222,7 +229,7 @@ describe(`approval webhooks (${dialectUnderTest})`, () => {
     const shown = await admin.json<{ chosen: string[]; available: Array<{ alias: string }> }>(
       `${BACKOFFICE}/crombolo/api/webhooks/${otherHook}/workflows`,
     )
-    expect(shown.available.map((w) => w.alias)).toEqual(['sign-off'])
+    expect(shown.available.map((w) => w.alias)).toEqual(['signOff'])
     await editor.post(`${API}/page/${await page()}/send`, { action: 'publish' })
     await deliver()
     expect(other.received).toEqual([])
@@ -231,18 +238,21 @@ describe(`approval webhooks (${dialectUnderTest})`, () => {
     void typeKey
   })
 
-  test('a webhook file names its workflows, and keeps them', () => {
-    const file = `[webhook]
-alias = "tickets"
-url = "https://tickets.example/hook"
-events = ["Crombolo.ApprovalSent"]
-workflows = ["sign-off"]
-`
-    const read = parseWebhookFile('tickets.toml', file)
+  test('a webhook file names its workflows', () => {
+    const dir = mkdtempSync(join(process.cwd(), 'output', 'approval-webhooks-file-'))
+    dirs.push(dir)
+    writeFiles(dir, {
+      'tickets.ts': `import { webhook } from '@crombolo/crombolo/schema'
+
+export const tickets = webhook({
+  url: 'https://tickets.example/hook',
+  events: ['Crombolo.ApprovalSent'],
+  workflows: ['signOff'],
+})
+`,
+    })
+    const read = readWebhookFile(dir, 'tickets.ts')
     expect(read.problems).toEqual([])
-    expect(read.webhook?.workflows).toEqual(['sign-off'])
-    expect(writeWebhookFile(read.webhook as NonNullable<typeof read.webhook>)).toContain(
-      'workflows = ["sign-off"]',
-    )
+    expect(read.webhook?.workflows).toEqual(['signOff'])
   })
 })

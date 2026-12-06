@@ -15,6 +15,7 @@ import { join } from 'node:path'
 import { DEFAULT_BACKOFFICE_PATH } from '@crombolo/core'
 import { diffFiles, type GitProvider, gitHub, type RepositoryFile } from '@crombolo/server'
 import { type Harness, signedInServer, signInAsGroup } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const dirs: string[] = []
 const open: Harness[] = []
@@ -29,25 +30,27 @@ afterEach(async () => {
 
 const GIT = `${DEFAULT_BACKOFFICE_PATH}/crombolo/api/git`
 
-const HOME = '[content-type]\nalias = "homePage"\nname = "Home Page"\n'
-const ARTICLE = '[content-type]\nalias = "article"\nname = "Article"\n'
+const dataType = (alias: string, name: string) =>
+  `import { dataType } from '@crombolo/crombolo/schema'\n\nexport const ${alias} = dataType({\n  name: '${name}',\n  editor: 'Umbraco.TextBox',\n  editorUi: 'Umb.PropertyEditorUi.TextBox',\n})\n`
+const HEADLINE = dataType('headline', 'Headline')
+const SUMMARY = dataType('summary', 'Summary')
 
 describe('the diff', () => {
   const file = (path: string, contents: string): RepositoryFile => ({ path, contents })
 
   test('reports what the site added, changed and removed', () => {
-    const remote = [file('schema/a.toml', 'one'), file('schema/gone.toml', 'x')]
-    const local = [file('schema/a.toml', 'two'), file('schema/new.toml', 'y')]
+    const remote = [file('schema/a.ts', 'one'), file('schema/gone.ts', 'x')]
+    const local = [file('schema/a.ts', 'two'), file('schema/new.ts', 'y')]
 
     expect(diffFiles(remote, local)).toEqual([
-      { path: 'schema/a.toml', status: 'modified', local: 'two', remote: 'one' },
-      { path: 'schema/gone.toml', status: 'removed', local: undefined, remote: 'x' },
-      { path: 'schema/new.toml', status: 'added', local: 'y', remote: undefined },
+      { path: 'schema/a.ts', status: 'modified', local: 'two', remote: 'one' },
+      { path: 'schema/gone.ts', status: 'removed', local: undefined, remote: 'x' },
+      { path: 'schema/new.ts', status: 'added', local: 'y', remote: undefined },
     ])
   })
 
   test('an identical tree is no changes at all', () => {
-    const same = [file('schema/a.toml', 'one')]
+    const same = [file('schema/a.ts', 'one')]
     expect(diffFiles(same, [...same])).toEqual([])
   })
 })
@@ -86,9 +89,9 @@ function fakeProvider(initial: Record<string, string> = {}): GitProvider & {
 async function site(provider?: GitProvider, pullRequest?: boolean) {
   const schemaDir = mkdtempSync(join(process.cwd(), 'output', 'git-'))
   dirs.push(schemaDir)
-  mkdirSync(join(schemaDir, 'content-types'), { recursive: true })
-  writeFileSync(join(schemaDir, 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(schemaDir, 'content-types', 'home-page.toml'), HOME)
+  mkdirSync(join(schemaDir, 'data-types'), { recursive: true })
+  writeFileSync(join(schemaDir, 'schema.ts'), SCHEMA_TS)
+  writeFileSync(join(schemaDir, 'data-types', 'headline.type.ts'), HEADLINE)
 
   const h = await signedInServer({
     config: {
@@ -102,9 +105,9 @@ async function site(provider?: GitProvider, pullRequest?: boolean) {
 
 describe('from the backoffice', () => {
   test('shows what the repository is missing', async () => {
-    const provider = fakeProvider({ 'schema/schema.toml': '[schema]\nversion = "1.0.0"\n' })
+    const provider = fakeProvider({ 'schema/schema.ts': SCHEMA_TS })
     const { h, schemaDir } = await site(provider)
-    writeFileSync(join(schemaDir, 'content-types', 'article.toml'), ARTICLE)
+    writeFileSync(join(schemaDir, 'data-types', 'summary.type.ts'), SUMMARY)
 
     const diff = await h.json<{
       branch: string
@@ -114,13 +117,13 @@ describe('from the backoffice', () => {
     expect(diff.branch).toBe('main')
     expect(diff.head).toBe('abc1234')
     expect(diff.changes).toEqual([
-      expect.objectContaining({ path: 'schema/content-types/article.toml', status: 'added' }),
-      expect.objectContaining({ path: 'schema/content-types/home-page.toml', status: 'added' }),
+      expect.objectContaining({ path: 'schema/data-types/headline.type.ts', status: 'added' }),
+      expect.objectContaining({ path: 'schema/data-types/summary.type.ts', status: 'added' }),
     ])
   })
 
   test('raises a pull request by default, carrying the whole change as one commit', async () => {
-    const provider = fakeProvider({ 'schema/schema.toml': 'old' })
+    const provider = fakeProvider({ 'schema/schema.ts': 'old' })
     const { h } = await site(provider)
 
     const sent = await h.post(`${GIT}/commit`, { message: 'Add the Article type' })
@@ -129,16 +132,16 @@ describe('from the backoffice', () => {
 
     expect(provider.commits).toHaveLength(1)
     expect(provider.commits[0]?.message).toBe('Add the Article type')
-    expect(provider.commits[0]?.pullRequest?.body).toContain('schema/content-types/home-page.toml')
+    expect(provider.commits[0]?.pullRequest?.body).toContain('schema/data-types/headline.type.ts')
     // The whole prefix is replaced, so the repository now matches the site.
     expect([...provider.tree.keys()].sort()).toEqual([
-      'schema/content-types/home-page.toml',
-      'schema/schema.toml',
+      'schema/data-types/headline.type.ts',
+      'schema/schema.ts',
     ])
   })
 
   test('commits straight to the branch when asked to', async () => {
-    const provider = fakeProvider({ 'schema/old.toml': 'x' })
+    const provider = fakeProvider({ 'schema/old.ts': 'x' })
     const { h } = await site(provider, false)
     const sent = await h.post(`${GIT}/commit`, {})
     expect(sent.status).toBe(200)
@@ -157,7 +160,7 @@ describe('from the backoffice', () => {
   })
 
   test('a provider failure is reported, not swallowed', async () => {
-    const provider = fakeProvider({ 'schema/x.toml': 'x' })
+    const provider = fakeProvider({ 'schema/x.ts': 'x' })
     provider.commit = () => Promise.reject(new Error('GitHub POST /git/blobs failed (403)'))
     const { h } = await site(provider)
     const sent = await h.post(`${GIT}/commit`, {})
@@ -177,7 +180,7 @@ describe('from the backoffice', () => {
 
 describe('who may use it', () => {
   test('Settings, as changing a type requires — not merely a session', async () => {
-    const provider = fakeProvider({ 'schema/schema.toml': '[schema]\nversion = "1.0.0"\n' })
+    const provider = fakeProvider({ 'schema/schema.ts': SCHEMA_TS })
     const { h } = await site(provider)
 
     // A writer holds Content. The diff is the schema's full text and a commit
@@ -217,7 +220,7 @@ describe('the GitHub provider', () => {
         if (url.pathname.endsWith('/git/commits/head1'))
           return Response.json({ tree: { sha: 'tree1' } })
         if (url.pathname.includes('/git/trees/head1')) {
-          return Response.json({ tree: [{ path: 'schema/gone.toml', type: 'blob', sha: 'b0' }] })
+          return Response.json({ tree: [{ path: 'schema/gone.ts', type: 'blob', sha: 'b0' }] })
         }
         if (url.pathname.endsWith('/git/blobs')) return Response.json({ sha: 'blob1' })
         if (url.pathname.endsWith('/git/trees')) return Response.json({ sha: 'tree2' })
@@ -237,7 +240,7 @@ describe('the GitHub provider', () => {
       })
       const result = await provider.commit({
         prefix: 'schema',
-        files: [{ path: 'schema/a.toml', contents: 'hello' }],
+        files: [{ path: 'schema/a.ts', contents: 'hello' }],
         message: 'Schema change',
         pullRequest: { title: 'Schema change', body: 'why' },
       })
@@ -248,8 +251,8 @@ describe('the GitHub provider', () => {
       expect(tree?.body).toMatchObject({
         base_tree: 'tree1',
         tree: expect.arrayContaining([
-          expect.objectContaining({ path: 'schema/a.toml', sha: 'blob1' }),
-          expect.objectContaining({ path: 'schema/gone.toml', sha: null }),
+          expect.objectContaining({ path: 'schema/a.ts', sha: 'blob1' }),
+          expect.objectContaining({ path: 'schema/gone.ts', sha: null }),
         ]),
       })
       // The token is presented as a bearer on every call.

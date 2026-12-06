@@ -97,7 +97,7 @@ on another site and merged there as a merge's change is.
 
 A type, a data type, a component, a stylesheet or a script saved straight in Shared is
 recorded as a change by its author, with the file's text before and after (a type as
-the schema writes its file). So are a language (`schema/languages.toml`), a form or a
+the schema writes its file). So are a language (`schema/languages.ts`), a form or a
 workflow (its file under `schema/`), and the dictionary, as the file a workspace holds
 it in (`content/dictionary.jsonl`, one item per line); a blueprint is listed as a page
 is (story 392). A person's edits gather in one change until ten minutes
@@ -299,9 +299,9 @@ Management API's (above, "Moving a change without the remote").
 - **A page carries no template** (stories `498`, `505`): it is drawn by its type's. A
   change is format 2; one of format 1, made by 0.92 or earlier, whose pages carried
   their template, is refused, naming 0.92 as the release to apply it with.
-- **Definitions in TypeScript go too** (story `505`): `schema.ts`, `languages.ts`, a
+- **Definitions go too** (story `505`): `schema.ts`, `languages.ts`, a
   data, media or member type's `.type.ts` in `schema/`, and `.ts` set-up in
-  `user-groups/`, `webhooks/`, `forms/` and `workflows/`, beside the TOML forms. A page
+  `user-groups/`, `webhooks/`, `forms/` and `workflows/`. A page
   type, block type or composition is its `.type.ts` under `components/`, which is code
   and needs *Install code*, as its template does.
 - **Blocks a save would refuse** (story `456`): once staged, each page the change leaves
@@ -453,8 +453,8 @@ the site. The site works out the change itself, measured from a base.
 - **From the command line:** `crombolo changes stage <path> --into --source [--base]
   [--prune] [--dry-run]`. The path is a site bundle's `.tgz`, its folder, or a site's
   checkout, which is built into a whole-site bundle of its files first: its schema,
-  components, stylesheets and scripts, and its `dictionary.toml` when it keeps one (as
-  `crombolo dictionary export --out dictionary.toml` writes it), with no pages and no
+  components, stylesheets and scripts, and its `dictionary.ts` when it keeps one (as
+  `crombolo dictionary export --out dictionary.ts` writes it), with no pages and no
   database.
 
 ### Levelling a site first

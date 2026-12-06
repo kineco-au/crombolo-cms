@@ -6,7 +6,7 @@ export default element(feature, {
   name: 'Your content model in Git',
   order: 12,
   values: {
-    heading: 'Your content model in Git',
-    detail: `Content types are readable TOML files you can diff and review, and crombolo generate turns them into TypeScript types.`,
+    heading: 'Structure and workflows as code',
+    detail: `Page types, forms and approval workflows are TypeScript files in your repository. Your editor checks them as you type, templates are typed from them, and every change can be reviewed in a pull request.`,
   },
 })

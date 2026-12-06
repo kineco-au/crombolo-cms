@@ -68,10 +68,14 @@ export function definitionPlaces(
       const file = moved.get(key) ?? loaded.files.get(key)
       return isDefinitionFile(file) ? file : undefined
     },
+    formFileOf(alias) {
+      const file = loaded.files.get(`form:${alias}`)
+      return file?.endsWith('.ts') ? file : undefined
+    },
   }
 }
 
-/** The file a definition is kept in when it is TypeScript; undefined for TOML or none. */
+/** The file a definition is kept in; undefined for none. */
 export function definitionFileOf(
   loaded: Pick<LoadedSchema, 'files'>,
   kind: SchemaTypeKind | 'data',
@@ -91,8 +95,7 @@ const shownIn = (dirs: DefinitionDirs, file: string) =>
 /**
  * The writes that make a definition kept in TypeScript say `change.model`:
  * its file changed in place, moved when its alias or its folder changed, and
- * every definition importing it following. Undefined where the definition is
- * not kept in TypeScript, which is the TOML writer's.
+ * every definition importing it following. Undefined where it has no file.
  */
 export function definitionEdits(
   loaded: LoadedSchema,
@@ -159,12 +162,9 @@ export function definitionEdits(
 /** The key a definition has in a loaded schema's file map. */
 export const definitionFileKey = fileKey
 
-/** True for a site that keeps definitions in TypeScript, where a new one is written so too. */
-export const writesDefinitions = (loaded: LoadedSchema): boolean => loaded.definitions.size > 0
-
 /**
  * A new definition's file, canonically, in its kind's folder. Undefined where
- * it names something still kept in TOML, which a TypeScript file cannot import.
+ * it names something with no file to import it from.
  */
 export function newDefinitionEdit(
   loaded: LoadedSchema,
@@ -219,7 +219,7 @@ export function definedBeside(
 /**
  * Where a type's template goes (story 498), as the alias a component is loaded
  * by: beside its definition, or straight under its kind's folder for a type
- * kept in TOML.
+ * with no file.
  */
 export function templateAliasFor(
   loaded: LoadedSchema,

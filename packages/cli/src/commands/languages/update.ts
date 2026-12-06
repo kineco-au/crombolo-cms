@@ -1,4 +1,4 @@
-import { updateLanguage, writeLanguages } from '@crombolo/schema'
+import { updateLanguage } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
@@ -73,15 +73,7 @@ export default class LanguagesUpdate extends BaseCommand {
       {
         config,
         alias: args.iso,
-        ...setupFileEdit(
-          config,
-          loaded,
-          { kind: 'languages', languages: result.languages },
-          {
-            current: languages.length > 0 ? writeLanguages(languages) : '',
-            next: writeLanguages(result.languages),
-          },
-        ),
+        ...setupFileEdit(config, loaded, { kind: 'languages', languages: result.languages }),
       },
       change,
       flags,

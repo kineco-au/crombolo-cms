@@ -1,7 +1,7 @@
 /**
  * Umbraco's ModelsBuilder, which generates strongly-typed models from the
  * content types. Crombolo's models are the TypeScript `crombolo generate`
- * writes from the TOML schema, so the same three operations describe it.
+ * writes from the site's types, so the same three operations describe it.
  */
 
 /** Umbraco's `OutOfDateType`: `Unknown` when staleness cannot be determined. */

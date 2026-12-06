@@ -22,6 +22,7 @@ import {
 import { reconcileSiteFiles, siteFileDifferences, siteFileSourceFor } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { SCHEMA_TS, schemaTs } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -36,10 +37,9 @@ afterEach(async () => {
 
 const CHANGES = `${BACKOFFICE}/crombolo/api/changes`
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const PAGE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({ name: 'Page', allowAtRoot: true })
 `
 
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
@@ -49,13 +49,13 @@ async function site(options: { components?: number } = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'changes-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components/parts', 'css', 'scripts'])
+  for (const dir of ['schema', 'components/pages', 'components/parts', 'css', 'scripts'])
     mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
+  writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
+  writeFileSync(join(root, 'components', 'pages', 'contentPage.type.ts'), PAGE)
   writeFileSync(
-    join(root, 'components', 'page.tsx'),
-    "import Heading from './parts/heading.tsx'\nexport default () => <main><Heading /></main>\n",
+    join(root, 'components', 'pages', 'contentPage.tsx'),
+    "import Heading from '../parts/heading.tsx'\nexport default () => <main><Heading /></main>\n",
   )
   writeFileSync(
     join(root, 'components', 'parts', 'heading.tsx'),
@@ -96,8 +96,8 @@ async function site(options: { components?: number } = {}) {
     expect(response.status).toBe(201)
     return (await response.json()) as { key: string }
   }
-  const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
+  const componentKey = (await new ComponentRepository(db).byAlias('contentPage'))?.key as string
   const created = await send('POST', `${V1}/document`, {
     documentType: { id: typeKey },
     template: { id: componentKey },
@@ -212,7 +212,7 @@ describe(`changes (${dialectUnderTest})`, () => {
       before: 'body { color: black; }\n',
       after: 'body { color: blue; }\n',
     })
-    const page = change.files.find((f) => f.path === 'schema/content-types/page.toml')
+    const page = change.files.find((f) => f.path === 'components/pages/contentPage.type.ts')
     expect(page?.after).toContain('icon-star')
     expect(page?.before).not.toContain('icon-star')
     // Page edits made meanwhile are counted on it, not listed.
@@ -348,9 +348,9 @@ describe(`story 493: the site's files are listed by hash (${dialectUnderTest})`,
     const listed = await files.list()
     expect([...listed.keys()].sort()).toEqual(
       expect.arrayContaining([
-        'components/page.tsx',
+        'components/pages/contentPage.tsx',
+        'components/pages/contentPage.type.ts',
         'components/parts/heading.tsx',
-        'schema/content-types/page.toml',
         'stylesheets/site.css',
       ]),
     )
@@ -471,13 +471,15 @@ describe(`story 493: the site's files are listed by hash (${dialectUnderTest})`,
     mkdirSync(join(process.cwd(), 'output'), { recursive: true })
     const root = mkdtempSync(join(process.cwd(), 'output', 'changes-'))
     dirs.push(root)
-    for (const dir of ['schema/content-types', 'components', 'css'])
+    for (const dir of ['schema', 'components/pages', 'css'])
       mkdirSync(join(root, dir), { recursive: true })
-    const version = (v: string) =>
-      writeFileSync(join(root, 'schema', 'schema.toml'), `[schema]\nversion = "${v}"\n`)
+    const version = (v: string) => writeFileSync(join(root, 'schema', 'schema.ts'), schemaTs(v))
     version('1.1.0')
-    writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-    writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
+    writeFileSync(join(root, 'components', 'pages', 'contentPage.type.ts'), PAGE)
+    writeFileSync(
+      join(root, 'components', 'pages', 'contentPage.tsx'),
+      'export default () => <main />\n',
+    )
     writeFileSync(join(root, 'css', 'site.css'), 'body { color: black; }\n')
     const boot = async (keepDatabase: boolean) => {
       const h = await signedInServer({

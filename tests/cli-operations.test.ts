@@ -24,6 +24,7 @@ import { ensureApiClient } from '@crombolo/server'
 import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const ADMIN = 'admin@crombolo.local'
@@ -69,8 +70,7 @@ async function withDb<T>(work: (db: Db) => Promise<T>): Promise<T> {
 
 beforeAll(() => {
   site = mkdtempSync(join(process.cwd(), 'output', 'cli-operations-'))
-  mkdirSync(join(site, 'schema'), { recursive: true })
-  writeFileSync(join(site, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+  writeFiles(site, { 'schema/schema.ts': SCHEMA_TS })
   // The first command creates the database and its administrator.
   expect(cli(['users', 'list', '-o', 'json']).code).toBe(0)
 })

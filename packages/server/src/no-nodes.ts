@@ -139,14 +139,15 @@ export function noNodesPage(options: { siteName: string; backOfficePath: string 
       <p>A content type says what a kind of page holds: a title, a summary, a body. Add one in the back office under <strong>Settings → Structure</strong>, or from the command line:</p>
       <pre><code>bunx crombolo types new content-type article --at-root
 bunx crombolo types property add article summary --type textarea</code></pre>
-      <p>Either way it is saved as a file, <code>schema/content-types/article.toml</code>, so it travels with your code.</p>
+      <p>Either way it is saved as a file, <code>components/pages/article.type.ts</code>, so it travels with your code.</p>
     </li>
     <li>
       <h2>Write its template</h2>
-      <p>A new content type comes with a template, <code>components/article.tsx</code>: a function from the page to JSX, rendered to HTML on the server.</p>
+      <p>A new content type comes with a template beside it, <code>components/pages/article.tsx</code>: a function from the page to JSX, rendered to HTML on the server.</p>
       <pre><code>import type { PageProps } from '@crombolo/crombolo'
+import type { article } from './article.type.ts'
 
-export default function Article({ model }: PageProps) {
+export default function Article({ model }: PageProps&lt;typeof article&gt;) {
   return (
     &lt;html lang="en"&gt;
       &lt;body&gt;
@@ -167,8 +168,8 @@ export default function Article({ model }: PageProps) {
   <section class="where">
   <h2>Where things live</h2>
   <table>
-    <tr><td><code>schema/</code></td><td>content types, data types and languages, as TOML files</td></tr>
-    <tr><td><code>components/</code></td><td>templates and the components they share, as <code>.tsx</code></td></tr>
+    <tr><td><code>schema/</code></td><td>data, media and member types, languages and the site's other settings</td></tr>
+    <tr><td><code>components/</code></td><td>page and block types beside their templates, and the components they share</td></tr>
     <tr><td><code>content/</code></td><td>starting pages and media, as files</td></tr>
     <tr><td><code>crombolo.config.ts</code></td><td>the site's settings: its name, its database, its addresses</td></tr>
   </table>

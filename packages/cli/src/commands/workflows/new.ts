@@ -2,12 +2,10 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   DefinitionWriteError,
-  fileNameFor,
   isExportName,
   newWorkflow,
   setupPlacesOf,
   setupText,
-  writeWorkflow,
 } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
@@ -66,22 +64,20 @@ export default class WorkflowsNew extends BaseCommand {
       `schema/workflows/${args.alias}`,
       config.schemaDir,
     )
-    // In TypeScript where the site's types are, when the alias can be its export (story 503).
+    if (!isExportName(args.alias))
+      this.fail(
+        'refused',
+        `"${args.alias}" cannot name a workflow: use letters and digits, as in policySignOff.`,
+      )
     const places = setupPlacesOf(loaded)
-    const typescript = places.typesInTypeScript && isExportName(args.alias)
-    const file = join(
-      config.schemaDir,
-      'workflows',
-      typescript ? `${args.alias}.ts` : fileNameFor(args.alias),
-    )
-    let text = writeWorkflow(workflow)
-    if (typescript)
-      try {
-        text = setupText(file, undefined, { kind: 'workflow', workflow }, places)
-      } catch (error) {
-        if (error instanceof DefinitionWriteError) this.fail('refused', error.message)
-        throw error
-      }
+    const file = join(config.schemaDir, 'workflows', `${args.alias}.ts`)
+    let text = ''
+    try {
+      text = setupText(file, undefined, { kind: 'workflow', workflow }, places)
+    } catch (error) {
+      if (error instanceof DefinitionWriteError) this.fail('refused', error.message)
+      throw error
+    }
     await mkdir(join(file, '..'), { recursive: true })
     await writeFile(file, text)
     this.say(

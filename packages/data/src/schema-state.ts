@@ -3,7 +3,7 @@
  * current state may write.
  *
  * `(version, revision)` is a deployment's identity: `version` is the human
- * value in `schema/schema.toml`, `revision` a monotonic number supplied at
+ * value in `schema/schema.ts`, `revision` a monotonic number supplied at
  * deploy time. See docs/packaging-and-upgrades.md.
  */
 import type { Db } from './database.ts'

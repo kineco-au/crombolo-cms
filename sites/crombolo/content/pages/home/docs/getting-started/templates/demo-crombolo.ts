@@ -28,7 +28,7 @@ bun install
 </ul>
 <p>The people and the quotes are invented, and every image is a screenshot of Crombolo itself.</p>
 <h2 id="where-to-look-first">Where to look first</h2>
-<p><code>components/blocks/</code> holds a view for each block, and <code>content/pages/home.toml</code> shows a page made of them. <code>schema/languages.toml</code> and <code>domains.toml</code> set up Spanish at <code>/es</code>, and <code>bunx crombolo types show blogPost</code> shows how a post is put together.</p>`,
+<p><code>components/blocks/</code> holds a view for each block, and <code>content/pages/home.ts</code> shows a page made of them. <code>schema/languages.ts</code> and <code>domains.ts</code> set up Spanish at <code>/es</code>, and <code>bunx crombolo types show blogPost</code> shows how a post is put together.</p>`,
     generatedFrom: 'the template’s manifest and its TEMPLATE.md',
     umbracoUrlName: 'demo-crombolo',
   },

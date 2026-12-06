@@ -4,7 +4,7 @@
  * and a coverage report that accounts for every operation still answering 501.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   createManagementApiRouter,
@@ -13,17 +13,12 @@ import {
   PLANNED_OPERATIONS,
 } from '@crombolo/api-management'
 import { createBackOfficePaths, createExtensionRegistry } from '@crombolo/backoffice-host'
-import { applyJsonPatch } from '@crombolo/core'
-import {
-  ComponentRepository,
-  ContentTypeRepository,
-  connect,
-  cromboloPlan,
-  migrate,
-} from '@crombolo/data'
+import { applyJsonPatch, typeTemplateKey } from '@crombolo/core'
+import { ContentTypeRepository, connect, cromboloPlan, migrate } from '@crombolo/data'
 import { PublishedCache } from '@crombolo/render'
 import { createDeps, createPublishedContentSource, loadConfig } from '@crombolo/server'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -38,36 +33,39 @@ afterEach(async () => {
 
 const VIEW = 'export default function View({ model }) { return <main>{model.name}</main> }\n'
 
-const type = (alias: string, name: string) => `[content-type]
-alias = "${alias}"
-name = "${name}"
-allow-at-root = true
-allow-children = ["site", "section"]
+const type = (
+  alias: string,
+  name: string,
+  other: string,
+) => `import { pageType, textarea, textstring } from '@crombolo/crombolo/schema'
+import { ${other} } from './${other}.type.ts'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-
-[[property]]
-alias = "summary"
-name = "Summary"
-type = "textarea"
+export const ${alias} = pageType({
+  name: '${name}',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [site, section]
+  },
+  properties: {
+    title: { type: textstring, name: 'Title' },
+    summary: { type: textarea, name: 'Summary' },
+  },
+})
 `
 
 async function scaffold() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'crombolo-rest-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
-  mkdirSync(join(root, 'css', 'theme'), { recursive: true })
   mkdirSync(join(root, 'scripts'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'site.toml'), type('site', 'Site'))
-  writeFileSync(join(root, 'schema', 'content-types', 'section.toml'), type('section', 'Section'))
-  writeFileSync(join(root, 'components', 'page.tsx'), VIEW)
-  writeFileSync(join(root, 'css', 'theme', 'grid.css'), '.grid {}')
-  writeFileSync(join(root, 'css', 'notes.txt'), 'not served')
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/site.type.ts': type('site', 'Site', 'section'),
+    'components/pages/section.type.ts': type('section', 'Section', 'site'),
+    'components/pages/site.tsx': VIEW,
+    'components/pages/section.tsx': VIEW,
+    'css/theme/grid.css': '.grid {}',
+    'css/notes.txt': 'not served',
+  })
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -80,7 +78,6 @@ async function scaffold() {
   const types = new ContentTypeRepository(h.server.db)
   const site = (await types.byAlias('site'))?.key as string
   const section = (await types.byAlias('section'))?.key as string
-  const component = (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string
   const create = async (
     typeKey: string,
     name: string,
@@ -89,7 +86,7 @@ async function scaffold() {
   ) => {
     const response = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },
-      template: { id: component },
+      template: { id: typeTemplateKey(typeKey) },
       parent: parent ? { id: parent } : null,
       values: values.map((value) => ({ culture: null, segment: null, ...value })),
       variants: [{ culture: null, segment: null, name }],

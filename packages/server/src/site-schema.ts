@@ -13,13 +13,12 @@ import {
   updateSchemaStateHash,
 } from '@crombolo/data'
 import {
+  DEFINITION_EXTENSION,
   exportSchemaSet,
-  fileNameFor,
   hashSchemaSet,
   loadSchemaDirectory,
   type SchemaSet,
-  schemaSetFiles,
-  writeWorkflow,
+  siteFiles,
 } from '@crombolo/schema'
 import { BUNDLE_SECTIONS, type BundleFile } from '@crombolo/transfer'
 import type { CromboloConfig } from './config.ts'
@@ -33,12 +32,14 @@ export interface SchemaGiven {
   why?: string
 }
 
-/** Whether a site's files hold any definition: a `schema.toml` alone names a version of nothing. */
+/** Whether a site's files hold any definition: a `schema.ts` alone names a version of nothing. */
 export const holdsDefinitions = (files: readonly BundleFile[]): boolean =>
   files.some(
     (file) =>
-      file.path.startsWith(`${BUNDLE_SECTIONS.schema}/`) &&
-      file.path !== `${BUNDLE_SECTIONS.schema}/schema.toml`,
+      (file.path.startsWith(`${BUNDLE_SECTIONS.schema}/`) &&
+        file.path !== `${BUNDLE_SECTIONS.schema}/schema.ts`) ||
+      (file.path.startsWith(`${BUNDLE_SECTIONS.components}/`) &&
+        file.path.endsWith(DEFINITION_EXTENSION)),
   )
 
 const holdsTypes = (set: SchemaSet) =>
@@ -49,7 +50,7 @@ const holdsTypes = (set: SchemaSet) =>
     (set.workflows ?? []).length >
   0
 
-/** The database's schema as files, by path within the schema folder; undefined when it has none. */
+/** The database's schema as files, by path within the site; undefined when it has none. */
 export async function schemaOfDatabase(db: Db): Promise<Map<string, string> | undefined> {
   const { version } = await currentSchemaState(db)
   const workflows = (await readWorkflows(db)).map((stored) => stored.workflow)
@@ -58,14 +59,14 @@ export async function schemaOfDatabase(db: Db): Promise<Map<string, string> | un
     ...(workflows.length > 0 ? { workflows } : {}),
   }
   if (!holdsTypes(set)) return undefined
-  const files = schemaSetFiles(set)
-  for (const workflow of workflows)
-    files.set(`workflows/${fileNameFor(workflow.alias)}`, writeWorkflow(workflow))
-  return files
+  return new Map(
+    siteFiles(set, { scaffold: false, check: false }).map((file) => [file.path, file.text]),
+  )
 }
 
+/** The files as a bundle carries them: `schema/` and `components/` are its sections' names too. */
 export const schemaBundleFiles = (files: ReadonlyMap<string, string>): BundleFile[] =>
-  [...files].map(([path, text]) => ({ path: `${BUNDLE_SECTIONS.schema}/${path}`, text }))
+  [...files].map(([path, text]) => ({ path, text }))
 
 /**
  * Writes the files into the site's schema folder and its store, and marks the database
@@ -96,12 +97,16 @@ export async function giveSchemaFiles(
       db.transaction(async (tx) => {
         const current = await currentSchemaState(tx)
         for (const [path, text] of files) {
-          const file = join(dir, ...path.split('/'))
+          const [area, ...rest] = path.split('/')
+          const file = join(area === 'components' ? config.componentsDir : dir, ...rest)
           if (!existsSync(file)) wrote.push(file)
           mkdirSync(dirname(file), { recursive: true })
           writeFileSync(file, text)
         }
-        const loaded = loadSchemaDirectory(dir, { formTypes: formTypesFor(config) })
+        const loaded = loadSchemaDirectory(dir, {
+          formTypes: formTypesFor(config),
+          componentsDir: config.componentsDir,
+        })
         if (loaded.problems.length > 0)
           throw new Error(loaded.problems.map((p) => p.message).join('; '))
         const hash = hashSchemaSet(loaded.set)

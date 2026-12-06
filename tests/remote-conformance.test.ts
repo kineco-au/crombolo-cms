@@ -24,6 +24,7 @@ import {
   signedInServer,
   V1,
 } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const SECURITY = `${V1}/security/back-office`
 
@@ -43,7 +44,7 @@ async function remote(protectedEnvironment = false, config: Record<string, unkno
   dirs.push(root)
   for (const dir of ['schema', 'components', 'css', 'scripts', 'media'])
     mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+  writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
   const h = await signedInServer({
     config: {
       siteDir: root,

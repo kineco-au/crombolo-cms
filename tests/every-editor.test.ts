@@ -4,10 +4,11 @@
  * renders, each value as templates receive it.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository, DEFAULT_DATA_TYPES } from '@crombolo/data'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -23,11 +24,16 @@ afterEach(async () => {
 /** Every built-in a property can use: list views configure collections, not properties. */
 const EDITORS = DEFAULT_DATA_TYPES.filter((d) => d.editorAlias !== 'Umbraco.ListView')
 
-const TYPE = `[content-type]
-alias = "everyEditor"
-name = "Every editor"
-allow-at-root = true
-${EDITORS.map((d) => `\n[[property]]\nalias = "${d.alias}"\nname = "${d.name}"\ntype = "${d.alias}"\n`).join('')}`
+const TYPE = `import { pageType, ${EDITORS.map((d) => d.alias).join(', ')} } from '@crombolo/crombolo/schema'
+
+export const everyEditor = pageType({
+  name: 'Every editor',
+  allowAtRoot: true,
+  properties: {
+${EDITORS.map((d) => `    ${d.alias}: { type: ${d.alias}, name: ${JSON.stringify(d.name)} },`).join('\n')}
+  },
+})
+`
 
 const VIEW = `export default async function EveryEditor({ model }) {
   const show = (v) => (v === null || v === undefined ? 'null' : typeof v === 'object' ? JSON.stringify(v) : String(v))
@@ -40,11 +46,11 @@ describe('every built-in editor', () => {
   test('round-trips what the editor sends, and renders', async () => {
     const root = mkdtempSync(join(process.cwd(), 'output', 'every-editor-'))
     dirs.push(root)
-    mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-    mkdirSync(join(root, 'components', 'pages'), { recursive: true })
-    writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-    writeFileSync(join(root, 'schema', 'content-types', 'every-editor.toml'), TYPE)
-    writeFileSync(join(root, 'components', 'pages', 'everyEditor.tsx'), VIEW)
+    writeFiles(root, {
+      'schema/schema.ts': SCHEMA_TS,
+      'components/pages/everyEditor.type.ts': TYPE,
+      'components/pages/everyEditor.tsx': VIEW,
+    })
     const h = await signedInServer({
       config: {
         schemaDir: join(root, 'schema'),

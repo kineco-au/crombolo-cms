@@ -20,7 +20,6 @@ export function describeImport({ added = [], changed = [] }) {
 
 /** What a folder in the schema holds, in words, for the list of files an import brings. */
 const FOLDER = {
-  'content-types': 'Document type',
   'media-types': 'Media type',
   'member-types': 'Member type',
   'data-types': 'Data type',
@@ -40,11 +39,11 @@ export function describeFile(path) {
   const [folder = '', ...rest] = path.split('/')
   if (rest.length === 0)
     return {
-      kind: folder === 'languages.toml' ? 'Languages' : 'Schema version',
+      kind: folder === 'languages.ts' ? 'Languages' : 'Schema version',
       name: folder,
     }
-  return { kind: FOLDER[folder] ?? folder, name: rest.join('/').replace(/\.toml$/, '') }
+  return { kind: FOLDER[folder] ?? folder, name: rest.join('/').replace(/(\.type)?\.ts$/, '') }
 }
 
 /** The files an upload may be. */
-export const ACCEPT = '.zip,.toml'
+export const ACCEPT = '.zip,.ts'

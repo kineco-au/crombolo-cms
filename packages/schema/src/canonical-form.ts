@@ -1,9 +1,6 @@
 /**
- * A form definition → canonical TOML.
- *
- * Same contract as `write.ts`: deterministic key order, one layout, and
- * `parseForm(writeForm(x))` equal to `x`. Held to that by the suite, which is
- * what lets the backoffice write a file a person will read in a diff.
+ * A form definition → the canonical text the schema's hash is taken over, as
+ * `canonical.ts` is for types: it must not change.
  */
 import type {
   FormCondition,
@@ -38,13 +35,7 @@ function line(out: string[], key: string, value: unknown, when = true): void {
   out.push(`${keyOf(key)} = ${scalar(value)}`)
 }
 
-/**
- * The rules on one line, as an array of inline tables.
- *
- * A condition is short and reads better as one line than as five tables, and
- * `[[…rule]]` would otherwise have to be ordered against the sub-tables around
- * it — which is the kind of TOML that is easy to write and hard to read.
- */
+/** The rules on one line, as an array of inline tables. */
 function writeCondition(out: string[], header: string, condition: FormCondition): void {
   out.push('', `[${header}]`)
   line(out, 'action', condition.action)
@@ -126,7 +117,7 @@ function writeHandler(out: string[], handler: SchemaFormHandler): void {
   }
 }
 
-export function writeForm(form: SchemaForm): string {
+export function canonicalForm(form: SchemaForm): string {
   const out: string[] = ['[form]']
   line(out, 'key', form.key)
   line(out, 'alias', form.alias)

@@ -42,14 +42,10 @@ reads the strings out of a value:
 
 Number and date columns contribute nothing.
 
-Every property is searchable by default. A schema file opts one out:
+Every property is searchable by default. A type's file opts one out:
 
-```toml
-[[property]]
-alias = "internalNotes"
-name = "Internal notes"
-type = "textarea"
-searchable = false
+```ts
+internalNotes: { type: textarea, name: 'Internal notes', searchable: false },
 ```
 
 This works on any kind of type. On an element type it also applies inside the

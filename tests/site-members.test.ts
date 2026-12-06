@@ -4,7 +4,7 @@
  * the API user the config names.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Principal } from '@crombolo/api-management'
 import { route } from '@crombolo/common'
@@ -13,6 +13,7 @@ import { AuditLog, MemberRepository } from '@crombolo/data'
 import type { SiteMembers, SiteServices } from '@crombolo/render'
 import { createSiteMembers, shapeProblem, withSiteWrites } from '@crombolo/server'
 import { bootServer, type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Array<Pick<Harness, 'db'>> = []
 const dirs: string[] = []
@@ -27,40 +28,23 @@ afterEach(async () => {
 
 const CLIENT = { id: 'crombolo-back-office-site-code', secret: 'a-site-code-secret-1' }
 
-const TYPE = `[member-type]
-alias = "recorder"
-name = "Recorder"
+const TYPE = `import { memberType, textstring, trueFalse } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "address"
-name = "Address"
-type = "textstring"
-member-can-view = true
-member-can-edit = true
+export const recorder = memberType({
+  name: 'Recorder',
+  properties: {
+    address: { type: textstring, name: 'Address', memberCanView: true, memberCanEdit: true },
+    adult: { type: trueFalse, name: 'Adult', memberCanView: true, memberCanEdit: true },
+    number: { type: textstring, name: 'Number', memberCanView: true },
+    note: { type: textstring, name: 'Note' },
+    secret: { type: textstring, name: 'Secret', sensitive: true },
+  },
+})
+`
 
-[[property]]
-alias = "adult"
-name = "Adult"
-type = "trueFalse"
-member-can-view = true
-member-can-edit = true
+const PAGE_TYPE = `import { pageType } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "number"
-name = "Number"
-type = "textstring"
-member-can-view = true
-
-[[property]]
-alias = "note"
-name = "Note"
-type = "textstring"
-
-[[property]]
-alias = "secret"
-name = "Secret"
-type = "textstring"
-sensitive = true
+export const contentPage = pageType({ name: 'Page', allowAtRoot: true })
 `
 
 const VIEW = `import { site } from '@crombolo/crombolo/server'
@@ -86,15 +70,12 @@ type Answer = {
 async function site(members?: Record<string, unknown>) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'site-members-'))
   dirs.push(root)
-  for (const dir of ['schema/member-types', 'schema/content-types', 'components/pages'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'member-types', 'recorder.toml'), TYPE)
-  writeFileSync(
-    join(root, 'schema', 'content-types', 'page.toml'),
-    '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\n',
-  )
-  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'schema/member-types/recorder.type.ts': TYPE,
+    'components/pages/contentPage.type.ts': PAGE_TYPE,
+    'components/pages/contentPage.tsx': VIEW,
+  })
   const seen: unknown[] = []
   const work = {
     async run(

@@ -1,14 +1,14 @@
 /**
  * Settings → Developers → Schema (story 342): the site's schema folder
- * downloaded as TOML, and schema files uploaded from elsewhere, held until an
+ * downloaded, and schema files uploaded from elsewhere, held until an
  * administrator approves them on the Changes dashboard.
  *
  * An upload changes nothing. It is checked against the site, laid over a copy
  * of `schema/`, and kept in `key_value` with its findings in the change report,
  * so any node can show and apply it. Applying writes the files into `schema/`
  * and runs the sync a deploy runs, putting the files back if the sync refuses.
- * Only TOML in the folder's own layout is taken: `migrations/` is code, and an
- * upload never brings code.
+ * Only definitions in the folder's own layout are taken: `migrations/` is code,
+ * and an upload never brings code.
  *
  * The command line reads the files and changes them by the definition (story
  * 374): an edit names each file it writes or removes, with a hash of what it
@@ -32,14 +32,12 @@ import {
   isSetupFile,
   loadSchemaDirectory,
   nextSchemaVersion,
-  parseSchemaSettings,
   parseSettingsFile,
   type SchemaUrls,
   type SyncReport,
   setupText,
   TYPE_KIND_FILES,
   validateSchemaSet,
-  writeSchemaVersion,
 } from '@crombolo/schema'
 import { recordAudit } from './adapters/audit.ts'
 import type { CromboloConfig } from './config.ts'
@@ -52,7 +50,6 @@ import {
 import { formTypesFor } from './form-types.ts'
 import { checkSchemaDirectory, importSchema } from './schema.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
-import { parseWebhookFile } from './webhook-files.ts'
 import { readZip, writeZip, ZipError } from './zip.ts'
 
 const KEY = 'crombolo:schema-import'
@@ -66,21 +63,20 @@ export const UPLOAD_LIMITS = {
   maxTotalBytes: 20 * 1024 * 1024,
 }
 
-/** Folders whose files sit directly inside them, by the table each file starts with. */
-const FLAT: Record<string, string> = {
-  [TYPE_KIND_FILES.document.dir]: TYPE_KIND_FILES.document.header,
-  [TYPE_KIND_FILES.media.dir]: TYPE_KIND_FILES.media.header,
-  [TYPE_KIND_FILES.member.dir]: TYPE_KIND_FILES.member.header,
-  'data-types': 'data-type',
-  'user-groups': 'user-group',
-  webhooks: 'webhook',
-}
+/** Folders whose files sit directly inside them. */
+const FLAT = new Set([
+  TYPE_KIND_FILES.media.dir,
+  TYPE_KIND_FILES.member.dir,
+  'data-types',
+  'user-groups',
+  'webhooks',
+])
 /** Forms and workflows may sit in folders of their own (story 289). */
-const DEEP: Record<string, string> = { forms: 'form', workflows: 'workflow' }
-const TOP = ['schema.toml', 'languages.toml', 'schema.ts', 'languages.ts']
-/** Folders whose types may be written in TypeScript (story 497). */
+const DEEP = new Set(['forms', 'workflows'])
+const TOP = ['schema.ts', 'languages.ts']
+/** Folders of types' files (story 497). */
 const TYPED = new Set([TYPE_KIND_FILES.media.dir, TYPE_KIND_FILES.member.dir, 'data-types'])
-/** Folders whose set-up may be written in TypeScript (stories 502, 503). */
+/** Folders of set-up files (stories 502, 503). */
 const SET_UP = new Set(['user-groups', 'webhooks', 'forms', 'workflows'])
 
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
@@ -93,42 +89,14 @@ export function schemaPathOf(path: string): string | undefined {
   const name = parts.at(-1) as string
   if (parts.length === 1) return TOP.includes(name) ? name : undefined
   const [folder = ''] = parts
-  if (!name.endsWith('.toml')) {
-    const typed = TYPED.has(folder) && name.endsWith(DEFINITION_EXTENSION)
-    if (!typed && !(SET_UP.has(folder) && isSetupFile(name))) return undefined
-  }
-  if (folder in FLAT && parts.length === 2) return parts.join('/')
-  if (folder in DEEP) return parts.join('/')
+  const typed = TYPED.has(folder) && name.endsWith(DEFINITION_EXTENSION)
+  if (!typed && !(SET_UP.has(folder) && isSetupFile(name))) return undefined
+  if (FLAT.has(folder) && parts.length === 2) return parts.join('/')
+  if (DEEP.has(folder)) return parts.join('/')
   return undefined
 }
 
-/**
- * Where a lone `.toml` goes: the folder its first table names, as the file
- * already there with the same alias, or under its own name when it is new.
- */
-function placeLoose(
-  fileName: string,
-  text: string,
-  current: ReadonlyMap<string, string>,
-): string | undefined {
-  const name = fileName.replaceAll('\\', '/').split('/').at(-1) ?? ''
-  if (TOP.includes(name)) return name
-  const table = /^\s*\[([a-z-]+)\]/m.exec(text)?.[1]
-  const folder = Object.entries({ ...FLAT, ...DEEP }).find(([, header]) => header === table)?.[0]
-  if (!folder) return undefined
-  const alias = aliasOf(text)
-  const same = alias
-    ? [...current].find(
-        ([path, existing]) => path.startsWith(`${folder}/`) && aliasOf(existing) === alias,
-      )
-    : undefined
-  if (same) return same[0]
-  return SEGMENT.test(name) && name.endsWith('.toml') ? `${folder}/${name}` : undefined
-}
-
-const aliasOf = (text: string) => /^\s*alias\s*=\s*"([^"]+)"/m.exec(text)?.[1]
-
-/** Every TOML file under `dir` in the schema folder's layout, by its `/`-separated path in it. */
+/** Every definition under `dir` in the schema folder's layout, by its `/`-separated path in it. */
 export function schemaFilesIn(dir: string): Map<string, string> {
   const out = new Map<string, string>()
   const walk = (at: string) => {
@@ -266,45 +234,37 @@ export function createSchemaTransfer(
     componentsDir: config.componentsDir,
   }
 
-  /**
-   * The site's settings as they stand: its version, and the file that says it, `schema.ts`
-   * where the site keeps them in TypeScript (story 502), else `schema.toml`.
-   */
+  /** The site's settings as they stand: its version, and `schema.ts`, which says it (story 502). */
   function currentSettings() {
     const ts = join(config.schemaDir, 'schema.ts')
-    if (existsSync(ts)) {
-      const { set } = loadSchemaDirectory(config.schemaDir, {
-        formTypes: formTypesFor(config),
-        componentsDir: config.componentsDir,
-      })
+    if (!existsSync(ts))
       return {
         path: 'schema.ts',
-        text: readFileSync(ts, 'utf8') as string | undefined,
-        version: set.version,
-        urls: set.urls,
-        environments: set.environments,
+        text: undefined as string | undefined,
+        version: '1.0.0',
+        urls: undefined as SchemaUrls | undefined,
+        environments: undefined as string[] | undefined,
       }
-    }
-    const file = join(config.schemaDir, 'schema.toml')
-    const text = existsSync(file) ? readFileSync(file, 'utf8') : undefined
-    const parsed = text ? parseSchemaSettings('schema.toml', text).value : undefined
+    const { set } = loadSchemaDirectory(config.schemaDir, {
+      formTypes: formTypesFor(config),
+      componentsDir: config.componentsDir,
+    })
     return {
-      path: 'schema.toml',
-      text,
-      version: parsed?.version ?? '1.0.0',
-      urls: parsed?.urls,
-      environments: parsed?.environments,
+      path: 'schema.ts',
+      text: readFileSync(ts, 'utf8') as string | undefined,
+      version: set.version,
+      urls: set.urls,
+      environments: set.environments,
     }
   }
 
-  /** The settings written in the form and file the site keeps them in. */
+  /** The settings written into the site's settings file. */
   function settingsText(
     current: ReturnType<typeof currentSettings>,
     version: string,
     urls: SchemaUrls | undefined,
     environments: string[] | undefined,
   ): string {
-    if (current.path === 'schema.toml') return writeSchemaVersion(version, urls, environments)
     return setupText(
       join(config.schemaDir, 'schema.ts'),
       current.text,
@@ -320,11 +280,11 @@ export function createSchemaTransfer(
     )
   }
 
-  /** What a settings file sent from elsewhere says, in either form; undefined where it does not read. */
+  /** What a settings file sent from elsewhere says; undefined where it does not read. */
   const settingsOf = (path: string, text: string) => parseSettingsFile(path, text).value
 
   /**
-   * A settings file sent from elsewhere, in either form, brings its URL settings, never
+   * A settings file sent from elsewhere brings its URL settings, never
    * its version: another site's number says nothing about this one. Written to the
    * site's own settings file; undefined when it changes nothing.
    */
@@ -357,7 +317,7 @@ export function createSchemaTransfer(
   function ownSettings(files: SchemaWrites): SchemaWrites | 'unread' {
     const out: SchemaWrites = {}
     for (const [path, text] of Object.entries(files)) {
-      if (path !== 'schema.toml' && path !== 'schema.ts') {
+      if (path !== 'schema.ts') {
         out[path] = text
         continue
       }
@@ -373,7 +333,7 @@ export function createSchemaTransfer(
    * The upload's files laid over a copy of `schema/`, checked as a deploy would
    * check them. A change needs a new version, so the version is raised as far as
    * the change needs, as the back office raises it for a type it saves, and
-   * `settings` is the file to write with it, in the form the site keeps it.
+   * `settings` is the file to write with it.
    */
   async function check(files: SchemaWrites): Promise<{
     problems: string[]
@@ -391,9 +351,6 @@ export function createSchemaTransfer(
         ),
       ),
     )
-    for (const [path, text] of Object.entries(files))
-      if (path.startsWith('webhooks/') && path.endsWith('.toml') && text !== null)
-        problems.push(...parseWebhookFile(path, text).problems.map((p) => `${path}: ${p}`))
     if (problems.length > 0) return { problems, findings: [] }
     const set = withDefinitionTree(definitions, layout, { formTypes }, (tree) => tree.loaded.set)
     const settingsAt = (version: string) => ({
@@ -494,7 +451,7 @@ export function createSchemaTransfer(
     )
 
   return {
-    /** Every TOML file in `schema/`, as a zip that unpacks to a `schema` folder. */
+    /** Every definition in `schema/`, as a zip that unpacks to a `schema` folder. */
     exportZip(): Uint8Array<ArrayBuffer> {
       const encoder = new TextEncoder()
       return writeZip(
@@ -535,11 +492,10 @@ export function createSchemaTransfer(
       const outside: string[] = []
       const decoder = new TextDecoder('utf-8', { fatal: true })
       try {
-        if (/\.toml$/i.test(fileName)) {
-          const text = decoder.decode(bytes)
-          const path = placeLoose(fileName, text, schemaFilesIn(config.schemaDir))
+        if (!/\.zip$/i.test(fileName)) {
+          const path = schemaPathOf(fileName)
           if (!path) outside.push(fileName)
-          else files[path] = text
+          else files[path] = decoder.decode(bytes)
         } else {
           for (const entry of readZip(bytes, UPLOAD_LIMITS)) {
             const path = schemaPathOf(entry.path)
@@ -554,7 +510,7 @@ export function createSchemaTransfer(
       if (outside.length > 0)
         return refused(
           400,
-          'Only schema files can be imported: TOML, in the folders a schema folder has.',
+          'Only schema files can be imported, in the folders a schema folder has.',
           outside.slice(0, 20).map((path) => `${path}: not a schema file`),
         )
 
@@ -630,7 +586,7 @@ export function createSchemaTransfer(
       return { ok: true, action: committed.action }
     },
 
-    /** Every TOML file in `schema/` by its path, with the version (story 374). */
+    /** Every definition in `schema/` by its path, with the version (story 374). */
     files(): { version: string; files: Record<string, string> } {
       const files = schemaFilesIn(config.schemaDir)
       return {
@@ -658,7 +614,7 @@ export function createSchemaTransfer(
       if (wrong.length > 0)
         return refused(
           400,
-          'Only schema files can be changed: TOML, in the folders a schema folder has.',
+          'Only schema files can be changed, in the folders a schema folder has.',
           wrong.slice(0, 20).map((path) => `${path}: not a schema file`),
         )
       const texts = Object.values(asked.edits).filter((text): text is string => text !== null)
@@ -668,7 +624,7 @@ export function createSchemaTransfer(
         texts.reduce((sum, text) => sum + text.length, 0) > UPLOAD_LIMITS.maxTotalBytes
       )
         return refused(413, 'That is too large to be a schema.')
-      if (asked.edits['schema.toml'] === null || asked.edits['schema.ts'] === null)
+      if (asked.edits['schema.ts'] === null)
         return refused(400, "The site's settings are kept: they can be changed, not removed.")
       if (asked.base) {
         const moved = movedOn(asked.base)

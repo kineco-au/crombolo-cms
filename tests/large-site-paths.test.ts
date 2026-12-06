@@ -5,10 +5,10 @@
  * release pipeline's (tests/load/large-site.load.ts).
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { typeTemplateKey } from '@crombolo/core'
 import {
-  ComponentRepository,
   ContentTypeRepository,
   type Db,
   DocumentRepository,
@@ -17,17 +17,18 @@ import {
 } from '@crombolo/data'
 import { PublishedCache, type PublishedNode } from '@crombolo/render'
 import { type Harness, signedInServer } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+const PAGE_TYPE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  properties: { title: { type: textstring, name: 'Title' } },
+})
 `
 
 const open: Harness[] = []
@@ -80,19 +81,19 @@ function counted(db: Db) {
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'large-site-paths-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE_TYPE,
+    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+  })
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
   open.push(h)
   const db = h.server.db
   const nodeState = h.server.schema.nodeState
-  const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
+  const componentKey = typeTemplateKey(typeKey)
   const docs = new DocumentRepository(db, { nodeState })
   const page = async (name: string, parentKey: string | null) => {
     const doc = await docs.create({

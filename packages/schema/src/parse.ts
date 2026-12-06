@@ -1,5 +1,5 @@
 /**
- * TOML → model. Strict: an unknown key is an error, because a misspelt key is
+ * A definition's tables → model. Strict: an unknown key is an error, because a misspelt key is
  * the most common mistake a non-developer makes and silently ignoring it would
  * hide the thing they were trying to do.
  */
@@ -22,7 +22,7 @@ import {
   type SchemaUrls,
   TYPE_KIND_FILES,
 } from './model.ts'
-import { type ParseResult, Reader, type Toml, toml } from './reader.ts'
+import type { ParseResult, Reader, Table } from './reader.ts'
 
 export type { ParseResult }
 
@@ -117,8 +117,8 @@ export const AREA_KEYS = [
   'allow',
 ] as const
 
-/** `[[data-type.block]]` tables (story 161); undefined when there are none. */
-function parseBlocks(r: Reader, t: Toml, path: string): SchemaBlock[] | undefined {
+/** A data type's `blocks` (story 161); undefined when there are none. */
+function parseBlocks(r: Reader, t: Table, path: string): SchemaBlock[] | undefined {
   if (t.block === undefined) return undefined
   return r.tables(t.block, `${path}.block`).map((b, index) => {
     const at = `${path}.block[${index}]`
@@ -186,7 +186,7 @@ function parseBlocks(r: Reader, t: Toml, path: string): SchemaBlock[] | undefine
 }
 const LANGUAGE_KEYS = ['iso', 'name', 'default', 'mandatory', 'fallback'] as const
 
-function property(r: Reader, t: Toml, path: string): SchemaProperty {
+function property(r: Reader, t: Table, path: string): SchemaProperty {
   r.unknown(t, PROPERTY_KEYS, path)
   return {
     key: r.str(t, 'key', path),
@@ -218,7 +218,7 @@ function property(r: Reader, t: Toml, path: string): SchemaProperty {
 }
 
 /** `site-search` on a property: a level, or false to leave it out. */
-function siteSearchLevel(r: Reader, t: Toml, path: string): SiteSearchLevel | false {
+function siteSearchLevel(r: Reader, t: Table, path: string): SiteSearchLevel | false {
   const value = t['site-search']
   if (value === false) return false
   if (typeof value === 'string' && (SITE_SEARCH_LEVELS as readonly string[]).includes(value))
@@ -227,7 +227,7 @@ function siteSearchLevel(r: Reader, t: Toml, path: string): SiteSearchLevel | fa
   return 'normal'
 }
 
-function group(r: Reader, t: Toml, path: string): SchemaGroup {
+function group(r: Reader, t: Table, path: string): SchemaGroup {
   r.unknown(t, GROUP_KEYS, path)
   return {
     name: r.str(t, 'name', path, true) ?? '',
@@ -238,7 +238,7 @@ function group(r: Reader, t: Toml, path: string): SchemaGroup {
   }
 }
 
-function tab(r: Reader, t: Toml, path: string): SchemaTab {
+function tab(r: Reader, t: Table, path: string): SchemaTab {
   r.unknown(t, TAB_KEYS, path)
   return {
     name: r.str(t, 'name', path, true) ?? '',
@@ -255,21 +255,10 @@ export const MEDIA_TYPE_KEYS = TYPE_KEYS.filter((k) => k !== 'cleanup' && k !== 
 /** Member types, besides, allow no children: members are not a tree. */
 export const MEMBER_TYPE_KEYS = MEDIA_TYPE_KEYS.filter((k) => k !== 'allow-children')
 
-export function parseContentType(
-  file: string,
-  source: string,
-  kind: SchemaTypeKind = 'document',
-): ParseResult<SchemaContentType> {
-  const r = new Reader(file)
-  const root = toml(source, r)
-  if (!root) return { value: undefined, problems: r.problems }
-  return contentTypeFromTable(r, root, kind)
-}
-
-/** A content type from the tables of its file, however the file was written. */
+/** A content type from the tables of its file. */
 export function contentTypeFromTable(
   r: Reader,
-  root: Toml,
+  root: Table,
   kind: SchemaTypeKind = 'document',
 ): ParseResult<SchemaContentType> {
   const header = TYPE_KIND_FILES[kind].header
@@ -351,29 +340,14 @@ function seoMapping(r: Reader, raw: unknown): { seo?: SeoMapping } {
 }
 
 /** `site-search` on a content type: only false, which leaves its pages out. */
-function typeSiteSearch(r: Reader, t: Toml, path: string): false | undefined {
+function typeSiteSearch(r: Reader, t: Table, path: string): false | undefined {
   if (t['site-search'] === false) return false
   r.problem(`${path}.site-search`, 'expected false; a page type is searchable unless it says so')
   return undefined
 }
 
-export function parseMediaType(file: string, source: string): ParseResult<SchemaContentType> {
-  return parseContentType(file, source, 'media')
-}
-
-export function parseMemberType(file: string, source: string): ParseResult<SchemaContentType> {
-  return parseContentType(file, source, 'member')
-}
-
-export function parseDataType(file: string, source: string): ParseResult<SchemaDataType> {
-  const r = new Reader(file)
-  const root = toml(source, r)
-  if (!root) return { value: undefined, problems: r.problems }
-  return dataTypeFromTable(r, root)
-}
-
-/** A data type from the tables of its file, however the file was written. */
-export function dataTypeFromTable(r: Reader, root: Toml): ParseResult<SchemaDataType> {
+/** A data type from the tables of its file. */
+export function dataTypeFromTable(r: Reader, root: Table): ParseResult<SchemaDataType> {
   r.unknown(root, ['data-type'], '')
   const t = r.table(root['data-type'], 'data-type')
   if (!t) {
@@ -398,23 +372,13 @@ export function dataTypeFromTable(r: Reader, root: Toml): ParseResult<SchemaData
   if (blocks) {
     value.blocks = blocks
     if (value.config.blocks !== undefined)
-      r.problem(
-        `${path}.block`,
-        'give blocks as [[data-type.block]] tables or as config.blocks, not both',
-      )
+      r.problem(`${path}.block`, 'give blocks as `blocks` or as `config.blocks`, not both')
   }
   return { value: r.problems.length === 0 ? value : undefined, problems: r.problems }
 }
 
-export function parseLanguages(file: string, source: string): ParseResult<SchemaLanguage[]> {
-  const r = new Reader(file)
-  const root = toml(source, r)
-  if (!root) return { value: undefined, problems: r.problems }
-  return languagesFromTable(r, root)
-}
-
-/** The languages from `languages.toml`'s tables, or the same read from `languages.ts`. */
-export function languagesFromTable(r: Reader, root: Toml): ParseResult<SchemaLanguage[]> {
+/** The languages from `languages.ts`'s tables. */
+export function languagesFromTable(r: Reader, root: Table): ParseResult<SchemaLanguage[]> {
   r.unknown(root, ['language'], '')
   const value = r.tables(root.language, 'language').map((t, i) => {
     const path = `language[${i}]`
@@ -433,26 +397,10 @@ export function languagesFromTable(r: Reader, root: Toml): ParseResult<SchemaLan
 /** An environment's name: `production`, `staging`, `local`. */
 export const ENVIRONMENT_NAME = /^[a-z][a-z0-9-]{0,63}$/
 
-export function parseSchemaVersion(file: string, source: string): ParseResult<string> {
-  const parsed = parseSchemaSettings(file, source)
-  return { value: parsed.value?.version, problems: parsed.problems }
-}
-
-/** `schema/schema.toml`: the schema version, and how the site's URLs are built. */
-export function parseSchemaSettings(
-  file: string,
-  source: string,
-): ParseResult<{ version: string; urls?: SchemaUrls; environments?: string[] }> {
-  const r = new Reader(file)
-  const root = toml(source, r)
-  if (!root) return { value: undefined, problems: r.problems }
-  return schemaSettingsFromTable(r, root)
-}
-
-/** The site's settings from `schema.toml`'s tables, or the same read from `schema.ts`. */
+/** The site's settings from `schema.ts`'s tables. */
 export function schemaSettingsFromTable(
   r: Reader,
-  root: Toml,
+  root: Table,
 ): ParseResult<{ version: string; urls?: SchemaUrls; environments?: string[] }> {
   const file = r.file
   r.unknown(root, ['schema', 'urls', 'environments'], '')

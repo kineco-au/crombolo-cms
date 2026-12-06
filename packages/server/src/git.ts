@@ -9,12 +9,12 @@
  *
  * Over the provider's HTTP API rather than a `git` binary, because the CMS image
  * has no git and should not grow one, and because a shallow clone per diff to
- * compare a handful of TOML files would be absurd. `GitProvider` is the seam;
+ * compare a handful of definition files would be absurd. `GitProvider` is the seam;
  * GitHub is the implementation that ships.
  */
 
 export interface RepositoryFile {
-  /** Repository-relative, e.g. `schema/content-types/home-page.toml`. */
+  /** Repository-relative, e.g. `schema/media-types/photo.type.ts`. */
   path: string
   contents: string
 }

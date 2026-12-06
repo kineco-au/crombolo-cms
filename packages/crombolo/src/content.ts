@@ -4,7 +4,14 @@
  * never runs it, so these only hand back what they are given. See docs/bundles.md,
  * "Content files".
  */
-import type { BlockType, Html, MediaType, PageType, WrittenOfType } from './schema.ts'
+import type {
+  BlockType,
+  FormDefinition,
+  Html,
+  MediaType,
+  PageType,
+  WrittenOfType,
+} from './schema.ts'
 
 export type { Html, WrittenLink } from './schema.ts'
 
@@ -258,11 +265,31 @@ export function page<T extends PageType>(
   return made({ type, ...item })
 }
 
-/** A Library element of the block type `type`: `content/library/<name>.ts`. */
+/** What a Library form's element holds: the words laid over its form's (story 239). */
+export interface LibraryFormWritten {
+  heading?: string
+  introduction?: string | Html | { readonly markdown: string } | { readonly markup: string }
+  submitLabel?: string
+  messageOnSubmit?: string
+  /** A page, by its path or key. */
+  redirectTo?: string
+  /** Addresses, separated by commas. */
+  recipients?: string
+}
+
+/**
+ * A Library element of the block type `type`: `content/library/<name>.ts`. Given a
+ * form, a Library form made from it.
+ */
 export function element<T extends BlockType>(
   type: T,
   item: ElementItem<WrittenOfType<T>>,
-): ContentItem<'element'> {
+): ContentItem<'element'>
+export function element(
+  form: FormDefinition,
+  item: ElementItem<LibraryFormWritten>,
+): ContentItem<'element'>
+export function element(type: unknown, item: object): ContentItem<'element'> {
   return made({ type, ...item })
 }
 

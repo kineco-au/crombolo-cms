@@ -17,11 +17,23 @@ import {
 } from '@crombolo/schema'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 // Each test runs the CLI a dozen times, which the default 5s leaves no room for under load.
 setDefaultTimeout(30_000)
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
+
+const group = (alias: string, name: string, sections: string[], language?: string) =>
+  `import { userGroup } from '@crombolo/crombolo/schema'
+${language ? `import { ${language} } from '../languages.ts'\n` : ''}
+export const ${alias} = userGroup({
+  name: '${name}',
+  sections: [${sections.map((s) => `'${s}'`).join(', ')}],
+  permissions: ['Umb.Document.Read'],
+  languages: ${language ? `[${language}]` : "'all'"},
+})
+`
 
 const languages = (): SchemaLanguage[] => [
   { iso: 'en-US', name: 'English', default: true, mandatory: false },
@@ -156,20 +168,36 @@ describe('the commands, on a site with a page in French and a user', () => {
   beforeAll(async () => {
     site = mkdtempSync(join(process.cwd(), 'output', 'site-definitions-edit-'))
     const files: Record<string, string> = {
-      'schema/schema.toml': '[schema]\nversion = "1.0.0"\n',
-      'schema/languages.toml':
-        '[[language]]\niso = "en-US"\nname = "English"\ndefault = true\n\n[[language]]\niso = "fr-FR"\nname = "French"\n\n[[language]]\niso = "de-DE"\nname = "German"\n',
-      'schema/content-types/page.toml':
-        '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\nvaries-by-culture = true\n\n[[property]]\nalias = "title"\nname = "Title"\ntype = "textstring"\nvaries-by-culture = true\n',
-      'schema/user-groups/editors.toml':
-        '[user-group]\nalias = "editors"\nname = "Editors"\nsections = ["content"]\npermissions = ["Umb.Document.Read"]\nlanguages = "all"\n',
-      'schema/user-groups/reviewers.toml':
-        '[user-group]\nalias = "reviewers"\nname = "Reviewers"\nsections = ["content"]\npermissions = ["Umb.Document.Read"]\nlanguages = ["en-US"]\n',
-      'schema/user-groups/drafters.toml':
-        '[user-group]\nalias = "drafters"\nname = "Drafters"\nsections = ["content", "media"]\npermissions = ["Umb.Document.Read"]\nlanguages = ["fr-FR"]\n',
-      'components/page.tsx': 'export default () => <main />\n',
-      'content/pages/home.toml':
-        'type = "page"\nname = { "en-US" = "Home", "fr-FR" = "Accueil" }\n\n[values.en-US]\ntitle = "Welcome"\n\n[values.fr-FR]\ntitle = "Bienvenue"\n',
+      'schema/schema.ts': SCHEMA_TS,
+      'schema/languages.ts': `import { language } from '@crombolo/crombolo/schema'
+
+export const enUS = language({ iso: 'en-US', name: 'English', default: true })
+
+export const frFR = language({ iso: 'fr-FR', name: 'French' })
+
+export const deDE = language({ iso: 'de-DE', name: 'German' })
+`,
+      'components/pages/contentPage.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  variesByCulture: true,
+  properties: { title: { type: textstring, name: 'Title', variesByCulture: true } },
+})
+`,
+      'components/pages/contentPage.tsx': 'export default () => <main />\n',
+      'schema/user-groups/editors.ts': group('editors', 'Editors', ['content']),
+      'schema/user-groups/reviewers.ts': group('reviewers', 'Reviewers', ['content'], 'enUS'),
+      'schema/user-groups/drafters.ts': group('drafters', 'Drafters', ['content', 'media'], 'frFR'),
+      'content/pages/home.ts': `import { page } from '@crombolo/crombolo/content'
+import { contentPage } from '../../components/pages/contentPage.type.ts'
+
+export default page(contentPage, {
+  name: { 'en-US': 'Home', 'fr-FR': 'Accueil' },
+  values: { 'en-US': { title: 'Welcome' }, 'fr-FR': { title: 'Bienvenue' } },
+})
+`,
     }
     for (const [path, body] of Object.entries(files)) write(path, body)
     const synced = cli('types', 'sync')
@@ -177,7 +205,7 @@ describe('the commands, on a site with a page in French and a user', () => {
     const applied = cli('site', 'apply')
     expect(applied.code, applied.out).toBe(0)
     // Drafters stays in the database alone, as a group made in the back office would.
-    rmSync(join(site, 'schema/user-groups/drafters.toml'))
+    rmSync(join(site, 'schema/user-groups/drafters.ts'))
     await withDb(async (db) => {
       const reviewers = await new UserGroupRepository(db).byAlias('reviewers')
       await new UserRepository(db).create({
@@ -196,7 +224,7 @@ describe('the commands, on a site with a page in French and a user', () => {
   test('a language updated, and made the default; the same again is already so', () => {
     const renamed = run('languages', 'update', 'de-DE', '--name', 'Deutsch', '--mandatory')
     expect(renamed.code, renamed.out).toBe(0)
-    expect(read('languages.toml')).toContain('name = "Deutsch"')
+    expect(read('languages.ts')).toContain("name: 'Deutsch'")
     const again = run('languages', 'update', 'de-DE', '--name', 'Deutsch', '--mandatory')
     expect(again.code).toBe(0)
     expect(again.out).toMatch(/already/i)
@@ -207,7 +235,7 @@ describe('the commands, on a site with a page in French and a user', () => {
     expect(listed.languages.some((l) => l.iso === 'de-DE')).toBe(true)
     expect(run('languages', 'update', 'fr-FR', '--default').code).toBe(0)
     expect(run('languages', 'update', 'en-US', '--default').code).toBe(0)
-    expect(read('languages.toml').match(/default = true/g)).toHaveLength(1)
+    expect(read('languages.ts').match(/default: true/g)).toHaveLength(1)
   })
 
   test('a language refused: the default, and one a page has a version in', () => {
@@ -217,16 +245,16 @@ describe('the commands, on a site with a page in French and a user', () => {
     const varied = run('languages', 'remove', 'fr-FR')
     expect(varied.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(varied.out).toContain('1 page')
-    expect(read('languages.toml')).toContain('fr-FR')
+    expect(read('languages.ts')).toContain('fr-FR')
   })
 
   test('a language nothing is in removed from the site and its database', async () => {
     const dry = run('languages', 'remove', 'de-DE', '--dry-run')
     expect(dry.code, dry.out).toBe(0)
-    expect(read('languages.toml')).toContain('de-DE')
+    expect(read('languages.ts')).toContain('de-DE')
     const removed = run('languages', 'remove', 'de-DE')
     expect(removed.code, removed.out).toBe(0)
-    expect(read('languages.toml')).not.toContain('de-DE')
+    expect(read('languages.ts')).not.toContain('de-DE')
     const left = await withDb(async (db) =>
       db.q.selectFrom('language').select('iso_code').execute(),
     )
@@ -237,12 +265,21 @@ describe('the commands, on a site with a page in French and a user', () => {
   test('the URL setting, written canonically, and back', () => {
     const shown = run('site', 'urls', '--show-top-level')
     expect(shown.code, shown.out).toBe(0)
-    expect(read('schema.toml')).toBe(
-      '[schema]\nversion = "1.0.0"\n\n[urls]\nhide-top-level = false\n',
+    expect(read('schema.ts'), shown.out).toBe(
+      SCHEMA_TS.replace(
+        "  version: '1.0.0',\n",
+        "  version: '1.0.0',\n  urls: { hideTopLevel: false },\n",
+      ),
     )
     expect(run('site', 'urls', '--show-top-level').out).toMatch(/already/i)
     expect(run('site', 'urls', '--hide-top-level').code).toBe(0)
-    expect(read('schema.toml')).toBe('[schema]\nversion = "1.0.0"\n')
+    // A line once written is kept, saying the default.
+    expect(read('schema.ts')).toBe(
+      SCHEMA_TS.replace(
+        "  version: '1.0.0',\n",
+        "  version: '1.0.0',\n  urls: { hideTopLevel: true },\n",
+      ),
+    )
     expect(cli('site', 'urls').code).toBe(ERROR_KINDS.usage.exitCode)
   })
 
@@ -291,8 +328,18 @@ describe('the commands, on a site with a page in French and a user', () => {
       'en-US',
     )
     expect(updated.code, updated.out).toBe(0)
-    expect(read('user-groups/translators.toml')).toBe(
-      '[user-group]\nalias = "translators"\nname = "Translators"\nsections = ["content", "media"]\npermissions = ["Umb.Document.Read", "Umb.Document.Publish"]\nlanguages = ["fr-FR", "en-US"]\n',
+    expect(read('user-groups/translators.ts')).toBe(
+      `import { userGroup } from '@crombolo/crombolo/schema'
+import { frFR } from '../languages.ts'
+import { enUS } from '../languages.ts'
+
+export const translators = userGroup({
+  name: 'Translators',
+  sections: ['content', 'media'],
+  permissions: ['Umb.Document.Read', 'Umb.Document.Publish'],
+  languages: [frFR, enUS],
+})
+`,
     )
     const shown = json<{ sections: string[] }>('users', 'groups', 'show', 'translators')
     expect(shown.sections).toEqual(['content', 'media'])
@@ -305,7 +352,7 @@ describe('the commands, on a site with a page in French and a user', () => {
     const without = run('users', 'groups', 'update', 'translators', '--remove-section', 'content')
     expect(without.code, without.out).toBe(ERROR_KINDS.refused.exitCode)
     expect(without.out).toContain('Media is a place under Content, so the group needs Content too.')
-    expect(read('user-groups/translators.toml')).toContain('sections = ["content", "media"]')
+    expect(read('user-groups/translators.ts')).toContain("sections: ['content', 'media']")
     expect(
       run('users', 'groups', 'new', 'archivists', '--name', 'Archivists', '--section', 'media')
         .code,
@@ -319,8 +366,8 @@ describe('the commands, on a site with a page in French and a user', () => {
     expect(run('users', 'groups', 'remove', 'drafters').code).toBe(ERROR_KINDS.refused.exitCode)
     const exported = run('users', 'groups', 'export', 'drafters')
     expect(exported.code, exported.out).toBe(0)
-    expect(read('user-groups/drafters.toml')).toContain('sections = ["content", "media"]')
-    expect(read('user-groups/drafters.toml')).toContain('languages = ["fr-FR"]')
+    expect(read('user-groups/drafters.ts')).toContain("sections: ['content', 'media']")
+    expect(read('user-groups/drafters.ts')).toContain('languages: [frFR]')
     expect(run('users', 'groups', 'export', 'drafters').code).toBe(ERROR_KINDS.conflict.exitCode)
     expect(run('users', 'groups', 'update', 'drafters', '--name', 'Draft writers').code).toBe(0)
     for (const command of ['update', 'remove', 'export']) {
@@ -361,6 +408,6 @@ describe('the commands, on a site with a page in French and a user', () => {
 
   test('no output names a file', () => {
     expect(outputs.length).toBeGreaterThan(10)
-    for (const out of outputs) expect(out).not.toMatch(/\.toml|schema\//i)
+    for (const out of outputs) expect(out).not.toMatch(/\.ts\b|schema\//i)
   })
 })

@@ -4,7 +4,7 @@
  * here", which the empty-bin dialog warns with.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   ContentTypeRepository,
@@ -15,6 +15,7 @@ import {
   referencedKeysIn,
 } from '@crombolo/data'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -90,34 +91,32 @@ describe('reading references out of a value', () => {
 })
 
 const FILES: Record<string, string> = {
-  'schema/schema.toml': '[schema]\nversion = "1.0.0"\n',
-  'schema/content-types/page.toml': `[content-type]
-key = "7a1c9c1e-0d4b-4c35-9d0c-6f2a1e2b3ca2"
-alias = "page"
-name = "Page"
-icon = "icon-document"
-allow-at-root = true
-allow-children = ["page"]
+  'schema/schema.ts': SCHEMA_TS,
+  'components/pages/contentPage.type.ts': `import { contentPicker, pageType } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "pick"
-name = "Pick"
-type = "contentPicker"
+export const contentPage = pageType({
+  key: '7a1c9c1e-0d4b-4c35-9d0c-6f2a1e2b3ca2',
+  name: 'Page',
+  icon: 'icon-document',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  properties: { pick: { type: contentPicker, name: 'Pick' } },
+})
 `,
 }
 
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'relations-'))
   dirs.push(root)
-  for (const [path, content] of Object.entries(FILES)) {
-    mkdirSync(join(root, path, '..'), { recursive: true })
-    writeFileSync(join(root, path), content)
-  }
+  writeFiles(root, FILES)
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
   open.push(h)
-  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+    ?.key as string
   const create = async (name: string, pick?: string, parent: string | null = null) => {
     const response = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },

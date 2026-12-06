@@ -192,13 +192,13 @@ export default page(docsPage, {
 <pre><code>crombolo media update &lt;item&gt; [--name &lt;name&gt;] [--alt &lt;alt&gt;] [--focal &lt;focal&gt;] [--file &lt;file&gt;] [--dry-run] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>item</code></td><td>The media item: a path or a uuid. Required.</td></tr><tr><td><code>--name</code></td><td>Its name in the library.</td></tr><tr><td><code>--alt</code></td><td>Its alternative text.</td></tr><tr><td><code>--focal</code></td><td>The point a crop keeps, each from 0 to 1.</td></tr><tr><td><code>--file</code></td><td>A new file for it, from here.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <h2 id="dictionary-export"><code>crombolo dictionary export</code></h2>
-<p>The dictionary as Umbraco's .udt or a readable .toml, to fill another environment. Safe to run again: a second run changes nothing more.</p>
+<p>The dictionary as Umbraco's .udt or a readable .ts, to fill another environment. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo dictionary export --out &lt;out&gt; [--key &lt;key&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--out</code></td><td>The file to write, .toml or .udt. Required.</td></tr><tr><td><code>--key</code></td><td>Only this item and its children.</td></tr></tbody></table>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--out</code></td><td>The file to write, .ts or .udt. Required.</td></tr><tr><td><code>--key</code></td><td>Only this item and its children.</td></tr></tbody></table>
 <h2 id="dictionary-import"><code>crombolo dictionary import</code></h2>
-<p>Apply a .udt, .ts or .toml file: items upsert, and none is deleted. Safe to run again: a second run changes nothing more.</p>
+<p>Apply a .udt or .ts file: items upsert, and none is deleted. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo dictionary import &lt;file&gt; [--dry-run]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>file</code></td><td>The .udt, .ts or .toml file. Required.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr></tbody></table>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>file</code></td><td>The .udt or .ts file. Required.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr></tbody></table>
 <h2 id="dictionary-list"><code>crombolo dictionary list</code></h2>
 <p>The dictionary's items and the languages each is in. Changes nothing.</p>
 <pre><code>crombolo dictionary list [--missing &lt;missing&gt;]</code></pre>
@@ -208,17 +208,17 @@ export default page(docsPage, {
 <pre><code>crombolo dictionary set &lt;key&gt; &lt;value&gt; --culture &lt;culture&gt; [--parent &lt;parent&gt;] [--dry-run]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>key</code></td><td>The item's name. Required.</td></tr><tr><td><code>value</code></td><td>The translation. Required.</td></tr><tr><td><code>--culture</code></td><td>The language of the translation. Required.</td></tr><tr><td><code>--parent</code></td><td>The item a new item goes under.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr></tbody></table>
 <h2 id="domains-apply"><code>crombolo domains apply</code></h2>
-<p>Apply domains.toml here, as a boot does. Safe to run again: a second run changes nothing more.</p>
+<p>Apply domains.ts here, as a boot does. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo domains apply</code></pre>
 <h2 id="domains-clear"><code>crombolo domains clear</code></h2>
 <p>Unbind a page, in the file and in the database. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo domains clear &lt;page&gt;</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>A path, a uuid, or / for the root page. Required.</td></tr></tbody></table>
 <h2 id="domains-list"><code>crombolo domains list</code></h2>
-<p>The hostnames domains.toml declares, and what is bound here. Changes nothing.</p>
+<p>The hostnames domains.ts declares, and what is bound here. Changes nothing.</p>
 <pre><code>crombolo domains list</code></pre>
 <h2 id="domains-set"><code>crombolo domains set</code></h2>
-<p>Write a page's hostnames to domains.toml and apply it. Safe to run again: a second run changes nothing more.</p>
+<p>Write a page's hostnames to domains.ts and apply it. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo domains set &lt;page&gt; [--host &lt;host&gt;] [--default-culture &lt;default-culture&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>A path, a uuid, or / for the root page. Required.</td></tr><tr><td><code>--host</code></td><td>A hostname, with its culture after =; repeatable.</td></tr><tr><td><code>--default-culture</code></td><td>The page's fallback culture.</td></tr></tbody></table>
 <h2 id="domains-undo"><code>crombolo domains undo</code></h2>

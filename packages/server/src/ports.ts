@@ -46,13 +46,7 @@ import {
   type Workspace,
 } from '@crombolo/data'
 import { type PublishedCache, templatesIn } from '@crombolo/render'
-import {
-  fileNameFor,
-  loadSchemaDirectory,
-  type SchemaUserGroup,
-  setupText,
-  writeUserGroup,
-} from '@crombolo/schema'
+import { loadSchemaDirectory, type SchemaUserGroup, setupText } from '@crombolo/schema'
 import { createNodeLookup } from './access.ts'
 import { createAuditHistory } from './adapters/audit.ts'
 import { createBlueprintPort } from './adapters/blueprints.ts'
@@ -244,7 +238,7 @@ function createLocalizationPort(db: Db | undefined, files?: SchemaFileWriter): L
 
 /**
  * Story 392: in a workspace, the languages it holds; in Shared, each write by someone
- * recorded as their change to `schema/languages.toml`.
+ * recorded as their change to `schema/languages.ts`.
  */
 function localizationIn(
   db: Db | undefined,
@@ -252,9 +246,8 @@ function localizationIn(
   schemaDir: string,
 ): LocalizationPort {
   if (!db) return shared
-  // Story 505: a site's languages in TypeScript are recorded as that file's change.
   const ts = join(schemaDir, 'languages.ts')
-  const file = () => (existsSync(ts) ? 'schema/languages.ts' : 'schema/languages.toml')
+  const file = () => 'schema/languages.ts'
   const text = async () =>
     existsSync(ts) ? readFileSync(ts, 'utf8') : writeLanguagesFile(await shared.allLanguages())
   const recorded: LocalizationPort = {
@@ -967,20 +960,16 @@ function declaredGroups(
     writable: config.schemaWritable,
     write(group) {
       mkdirSync(dir, { recursive: true })
-      // Back into the file it came from, whatever that file is called, in its form.
-      const file = fileOf.get(group.alias.toLowerCase()) ?? join(dir, fileNameFor(group.alias))
+      // Back into the file it came from, whatever that file is called.
+      const file = fileOf.get(group.alias.toLowerCase()) ?? join(dir, `${group.alias}.ts`)
       writeFileSync(
         file,
-        file.endsWith('.toml')
-          ? writeUserGroup(group)
-          : setupText(
-              file,
-              readFileSync(file, 'utf8'),
-              { kind: 'userGroup', group },
-              {
-                schemaDir: config.schemaDir,
-              },
-            ),
+        setupText(
+          file,
+          existsSync(file) ? readFileSync(file, 'utf8') : undefined,
+          { kind: 'userGroup', group },
+          { schemaDir: config.schemaDir },
+        ),
       )
     },
   }

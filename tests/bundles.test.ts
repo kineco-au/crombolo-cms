@@ -5,7 +5,7 @@
  * than by inspecting bytes. docs/bundles.md.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -15,6 +15,7 @@ import { ContentTypeRepository } from '@crombolo/data'
 import { readBundle, VERSION } from '@crombolo/server'
 import { BUNDLE_FORMAT_VERSION, loadBundle } from '@crombolo/transfer'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 import { untar } from './support/tar.ts'
 
 const open: Harness[] = []
@@ -286,10 +287,10 @@ describe('the download', () => {
     }
     expect(manifest.label).toBe('Declared')
     expect(manifest.formatVersion).toBe(BUNDLE_FORMAT_VERSION)
-    expect(manifest.carries.schema).toContain('schema/languages.toml')
+    expect(manifest.carries.schema).toContain('schema/languages.ts')
   })
 
-  test('carries the picked schema as the TOML files schema/ would hold', async () => {
+  test('carries the picked schema as the files schema/ would hold', async () => {
     const { h, create, contentType } = await site()
     const type = await contentType()
 
@@ -297,10 +298,10 @@ describe('the download', () => {
       h,
       await create({ name: 'Schema only', documentTypes: [type.id] }),
     )
-    expect([...entries.keys()]).toContain('schema/schema.toml')
-    const file = [...entries.keys()].find((path) => path.startsWith('schema/content-types/'))
-    if (!file) throw new Error(`no content type in ${[...entries.keys()].join(', ')}`)
-    expect(text(entries, file)).toContain(`alias = "${type.alias}"`)
+    expect([...entries.keys()]).toContain('schema/schema.ts')
+    expect(text(entries, `components/pages/${type.alias}.type.ts`)).toContain(
+      `export const ${type.alias} = pageType(`,
+    )
   })
 
   test('picks a content type by alias as well as by key', async () => {
@@ -310,7 +311,7 @@ describe('the download', () => {
       h,
       await create({ name: 'By alias', documentTypes: [type.alias] }),
     )
-    expect([...entries.keys()]).toContain('schema/content-types/by-alias.toml')
+    expect([...entries.keys()]).toContain('components/pages/byAlias.type.ts')
   })
 
   test('leaves out a type that was not picked', async () => {
@@ -321,9 +322,8 @@ describe('the download', () => {
       h,
       await create({ name: 'One type', documentTypes: [wanted.id] }),
     )
-    const files = [...entries.keys()].filter((path) => path.startsWith('schema/content-types/'))
-    expect(files).toHaveLength(1)
-    expect(text(entries, files[0] as string)).toContain('alias = "wanted"')
+    const files = [...entries.keys()].filter((path) => path.endsWith('.type.ts'))
+    expect(files).toEqual(['components/pages/wanted.type.ts'])
   })
 
   test('picks a data type by key and leaves the rest out', async () => {
@@ -342,7 +342,7 @@ describe('the download', () => {
     const files = [...entries.keys()].filter((path) => path.startsWith('schema/data-types/'))
     expect(files).toHaveLength(1)
     expect(text(entries, files[0] as string)).toContain('Umbraco.TextArea')
-    expect([...entries.keys()].some((path) => path.startsWith('schema/content-types/'))).toBe(false)
+    expect([...entries.keys()].some((path) => path.startsWith('components/'))).toBe(false)
   })
 
   /**
@@ -359,7 +359,7 @@ describe('the download', () => {
   test('carries a picked language', async () => {
     const { h, create } = await site()
     const entries = await download(h, await create({ name: 'Languages', languages: ['en-US'] }))
-    expect(text(entries, 'schema/languages.toml')).toContain('en-US')
+    expect(text(entries, 'schema/languages.ts')).toContain('en-US')
   })
 
   test('carries picked dictionary items as a .udt', async () => {
@@ -559,11 +559,11 @@ describe('the download', () => {
     const { h, create } = await site()
     const id = await create({ name: 'Rebuilt', languages: ['en-US'] })
     const first = await download(h, id)
-    expect(first.has('schema/languages.toml')).toBe(true)
+    expect(first.has('schema/languages.ts')).toBe(true)
 
     await h.put(`${PACKAGES}/created/${id}`, definition({ name: 'Rebuilt' }))
     const second = await download(h, id)
-    expect(second.has('schema/languages.toml')).toBe(false)
+    expect(second.has('schema/languages.ts')).toBe(false)
   })
 })
 
@@ -572,14 +572,14 @@ describe('the files half of a package', () => {
   async function fileSite() {
     const root = mkdtempSync(join(tmpdir(), 'crombolo-package-files-'))
     temporary.push(root)
-    mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-    mkdirSync(join(root, 'components'), { recursive: true })
-    writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
     // A template is a page type's: the one a test makes draws this type.
-    writeFileSync(
-      join(root, 'schema', 'content-types', 'home-page.toml'),
-      '[content-type]\nalias = "homePage"\nname = "Home Page"\nallow-at-root = true\n',
-    )
+    writeFiles(root, {
+      'schema/schema.ts': SCHEMA_TS,
+      'components/pages/homePage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+
+export const homePage = pageType({ name: 'Home Page', allowAtRoot: true })
+`,
+    })
     const h = await signedInServer({
       config: {
         schemaDir: join(root, 'schema'),

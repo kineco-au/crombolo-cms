@@ -28,6 +28,7 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const PASSPHRASE = 'a passphrase long enough to use'
 const SECRET_KEY = 'a-test-secret-key-that-is-long-enough-to-use'
@@ -50,10 +51,9 @@ const temp = (name: string) => {
   return dir
 }
 
-const PAGE = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const PAGE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({ name: 'Page', allowAtRoot: true })
 `
 
 const REMOTE: RemoteSettings = {
@@ -70,11 +70,12 @@ async function remoteSite(
   extra: Partial<CromboloConfig> = {},
 ) {
   const root = temp('remote')
-  for (const dir of ['schema/content-types', 'components', 'css', 'scripts', 'media'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE)
-  writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
+  for (const dir of ['css', 'scripts', 'media']) mkdirSync(join(root, dir), { recursive: true })
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE,
+    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+  })
   const h = await signedInServer({
     config: {
       siteDir: root,
@@ -428,7 +429,11 @@ describe(`pushing (${dialectUnderTest})`, () => {
     const { json } = client(h, await tokenFor(h))
     const checked = await json('environments/production/pushes/check', {
       nodes: [],
-      files: ['schema/schema.toml', 'schema/content-types/page.toml', 'components/page.tsx'],
+      files: [
+        'schema/schema.ts',
+        'components/pages/contentPage.type.ts',
+        'components/pages/contentPage.tsx',
+      ],
     })
     expect(checked.status).toBe(200)
     expect(await checked.json()).toEqual({

@@ -7,6 +7,7 @@
  *
  * The holding site runs on SQLite whatever the dialect, as in members-elsewhere.test.ts.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -57,6 +58,7 @@ import {
   V1,
 } from './support/harness.ts'
 import { localSite } from './support/local-site.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const CLIENT = { id: 'crombolo-back-office-content-site', secret: 'a-content-site-secret-1' }
 const PLUGIN = `${BACKOFFICE}/crombolo/api`
@@ -91,22 +93,24 @@ function capturing(): EmailPort & { sent: EmailMessage[] } {
   }
 }
 
-const PAGE = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+const PAGE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+})
 `
 
 /** The site that holds the members, served over HTTP; `email: null` sends nothing. */
-const CUSTOMER = `[member-type]
-alias = "customer"
-name = "Customer"
+const CUSTOMER = `import { memberType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "oid"
-name = "Directory id"
-type = "textstring"
+export const customer = memberType({
+  name: 'Customer',
+  properties: { oid: { type: textstring, name: 'Directory id' } },
+})
 `
 
 async function holdingSite(email: EmailPort | null = capturing()) {
@@ -114,8 +118,8 @@ async function holdingSite(email: EmailPort | null = capturing()) {
   const schema = mkdtempSync(join(process.cwd(), 'output', 'members-holding-'))
   dirs.push(schema)
   mkdirSync(join(schema, 'member-types'), { recursive: true })
-  writeFileSync(join(schema, 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(schema, 'member-types', 'customer.toml'), CUSTOMER)
+  writeFileSync(join(schema, 'schema.ts'), SCHEMA_TS)
+  writeFileSync(join(schema, 'member-types', 'customer.type.ts'), CUSTOMER)
   const holding = await signedInServer({
     config: {
       schemaDir: schema,
@@ -152,12 +156,12 @@ async function sites(email?: EmailPort | null) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'members-elsewhere-commands-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE)
+  mkdirSync(join(root, 'schema'), { recursive: true })
+  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
+  writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
+  writeFileSync(join(root, 'components', 'pages', 'contentPage.type.ts'), PAGE)
   writeFileSync(
-    join(root, 'components', 'page.tsx'),
+    join(root, 'components', 'pages', 'contentPage.tsx'),
     'export default ({ model }) => <main>{model.name}</main>\n',
   )
   const content = await signedInServer({
@@ -177,9 +181,9 @@ async function sites(email?: EmailPort | null) {
     },
   })
   open.push(content)
-  const typeKey = (await new ContentTypeRepository(content.server.db).byAlias('page'))
+  const typeKey = (await new ContentTypeRepository(content.server.db).byAlias('contentPage'))
     ?.key as string
-  const componentKey = (await new ComponentRepository(content.server.db).byAlias('page'))
+  const componentKey = (await new ComponentRepository(content.server.db).byAlias('contentPage'))
     ?.key as string
   const page = async (name: string) => {
     const made = await content.post(`${V1}/document`, {

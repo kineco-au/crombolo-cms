@@ -176,8 +176,8 @@ describe('signing in to a site from its own folder', () => {
     await stop()
 
     expect((await ok('whoami')).out).toContain('Administrator <admin@crombolo.local>')
-    await ok('types', 'new', 'content-type', 'page', '--name', 'Page', '--at-root')
-    await ok('content', 'new', '/Home', '--type', 'page', '--set', 'title=Home', '--publish')
+    await ok('types', 'new', 'content-type', 'textPage', '--name', 'Text page', '--at-root')
+    await ok('content', 'new', '/Home', '--type', 'textPage', '--set', 'title=Home', '--publish')
     const audit = await ok('audit', 'list', '--category', 'content', '-o', 'json')
     const home = (
       JSON.parse(audit.out) as {

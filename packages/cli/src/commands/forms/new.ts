@@ -2,12 +2,10 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   DefinitionWriteError,
-  fileNameFor,
   isExportName,
   newForm,
   setupPlacesOf,
   setupText,
-  writeForm,
 } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
@@ -49,22 +47,20 @@ export default class FormsNew extends BaseCommand {
       `schema/forms/${args.alias}`,
       config.schemaDir,
     )
-    // In TypeScript where the site's types are, when the alias can be its export (story 503).
+    if (!isExportName(args.alias))
+      this.fail(
+        'refused',
+        `"${args.alias}" cannot name a form: use letters and digits, as in contactUs.`,
+      )
     const places = setupPlacesOf(loaded)
-    const typescript = places.typesInTypeScript && isExportName(args.alias)
-    const file = join(
-      config.schemaDir,
-      'forms',
-      typescript ? `${args.alias}.ts` : fileNameFor(args.alias),
-    )
-    let text = writeForm(form)
-    if (typescript)
-      try {
-        text = setupText(file, undefined, { kind: 'form', form }, places)
-      } catch (error) {
-        if (error instanceof DefinitionWriteError) this.fail('refused', error.message)
-        throw error
-      }
+    const file = join(config.schemaDir, 'forms', `${args.alias}.ts`)
+    let text = ''
+    try {
+      text = setupText(file, undefined, { kind: 'form', form }, places)
+    } catch (error) {
+      if (error instanceof DefinitionWriteError) this.fail('refused', error.message)
+      throw error
+    }
     await mkdir(join(file, '..'), { recursive: true })
     await writeFile(file, text)
     this.say(

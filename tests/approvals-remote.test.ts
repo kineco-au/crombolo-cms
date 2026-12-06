@@ -5,7 +5,7 @@
  * and never decides; a held push's decision keeps its comment.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { CliTokens } from '@crombolo/auth'
 import { CliTokenPermissions } from '@crombolo/core'
@@ -13,37 +13,38 @@ import { ContentTypeRepository, UserGroupRepository, UserRepository } from '@cro
 import { REMOTE_API_PATH, REMOTE_DISCOVERY_PATH } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, ORIGIN, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
-const POLICY_TOML = `[content-type]
-alias = "policy"
-name = "Policy"
-allow-at-root = true
+const POLICY = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const policy = pageType({ name: 'Policy', allowAtRoot: true })
 `
 
-const WORKFLOW_TOML = `[workflow]
-alias = "policy-sign-off"
-name = "Policy sign-off"
-applies-to = { branches = [], content-types = ["policy"] }
-publishers-may-skip = false
-on-edit = "withdraw"
-self-approval = "refused"
-comments = "on-send-back"
-unpublish = true
-on-change = "restart"
+const WORKFLOW = `import { workflow } from '@crombolo/crombolo/schema'
+import { policy } from '../../components/pages/policy.type.ts'
+import { brand } from '../../groups/brand.ts'
+import { legal } from '../../groups/legal.ts'
 
-[[stage]]
-alias = "legal"
-name = "Legal"
-approvers = ["legal"]
-next = ["brand"]
-send-back = "editor"
+export const policySignOff = workflow({
+  name: 'Policy sign-off',
+  appliesTo: { branches: [], contentTypes: [policy] },
+  publishersMaySkip: false,
+  onEdit: 'withdraw',
+  selfApproval: 'refused',
+  comments: 'on-send-back',
+  unpublish: true,
+  onChange: 'restart',
+  stages: [
+    { alias: 'legal', name: 'Legal', approvers: [legal], next: ['brand'], sendBack: 'editor' },
+    { alias: 'brand', name: 'Brand', approvers: [brand], next: [], sendBack: 'legal' },
+  ],
+})
+`
 
-[[stage]]
-alias = "brand"
-name = "Brand"
-approvers = ["brand"]
-next = []
-send-back = "legal"
+/** A group the workflow names, outside `schema/user-groups/`: the test makes it. */
+const GROUP = (alias: string) => `import { userGroup } from '@crombolo/crombolo/schema'
+
+export const ${alias} = userGroup({ name: '${alias}', sections: ['content'] })
 `
 
 const open: Harness[] = []
@@ -70,12 +71,14 @@ interface Shown {
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'approvals-remote-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'schema/workflows', 'components'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'policy.toml'), POLICY_TOML)
-  writeFileSync(join(root, 'schema', 'workflows', 'policy-sign-off.toml'), WORKFLOW_TOML)
-  writeFileSync(join(root, 'components', 'policy.tsx'), 'export default () => <main />\n')
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/policy.type.ts': POLICY,
+    'components/pages/policy.tsx': 'export default () => <main />\n',
+    'schema/workflows/policySignOff.ts': WORKFLOW,
+    'groups/legal.ts': GROUP('legal'),
+    'groups/brand.ts': GROUP('brand'),
+  })
   const admin = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),

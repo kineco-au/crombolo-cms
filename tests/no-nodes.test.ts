@@ -7,21 +7,21 @@
  * plain answer a crawler and a monitor expect.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
-const TYPE = `[content-type]
-key = "0f74e1c2-5a16-4d9c-9c70-9a2a6c3a1f10"
-alias = "page"
-name = "Page"
-allow-at-root = true
+const TYPE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-key = "0f74e1c2-5a16-4d9c-9c70-9a2a6c3a1f11"
-alias = "title"
-name = "Title"
-type = "textstring"
+export const contentPage = pageType({
+  key: '0f74e1c2-5a16-4d9c-9c70-9a2a6c3a1f10',
+  name: 'Page',
+  allowAtRoot: true,
+  properties: {
+    title: { key: '0f74e1c2-5a16-4d9c-9c70-9a2a6c3a1f11', type: textstring, name: 'Title' },
+  },
+})
 `
 
 const VIEW = `export default function Page({ model }) {
@@ -42,11 +42,11 @@ describe('a site with nothing published', () => {
     mkdirSync(join(process.cwd(), 'output'), { recursive: true })
     const root = mkdtempSync(join(process.cwd(), 'output', 'no-nodes-'))
     dirs.push(root)
-    mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-    mkdirSync(join(root, 'components', 'pages'), { recursive: true })
-    writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-    writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), TYPE)
-    writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
+    writeFiles(root, {
+      'schema/schema.ts': SCHEMA_TS,
+      'components/pages/contentPage.type.ts': TYPE,
+      'components/pages/contentPage.tsx': VIEW,
+    })
     const h = await signedInServer({
       config: {
         siteName: 'Fresh Site',

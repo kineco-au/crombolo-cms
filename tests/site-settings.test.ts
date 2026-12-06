@@ -1,10 +1,10 @@
 /**
  * Story 058: the dictionary as a map from the Delivery API, and a site's
- * settings: a type marked `site-settings`, its page a root's child with no
+ * settings: a type marked `siteSettings`, its page a root's child with no
  * address, read by templates as `settings` and by apps from `v2/settings`.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   ContentTypeRepository,
@@ -13,8 +13,9 @@ import {
   siteEntriesFor,
 } from '@crombolo/data'
 import { createDeliveryClient } from '@crombolo/delivery-client'
-import { generateDeliveryTypes, parseContentType, writeContentType } from '@crombolo/schema'
+import { generateDeliveryTypes, loadSchemaDirectory } from '@crombolo/schema'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -29,22 +30,27 @@ afterEach(async () => {
 
 const API = '/umbraco/delivery/api/v2'
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page", "siteSettings"]
+const PAGE = `import { pageType } from '@crombolo/crombolo/schema'
+import { siteSettings } from './siteSettings.type.ts'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage, siteSettings]
+  },
+})
 `
 
-const SETTINGS_TOML = `[content-type]
-alias = "siteSettings"
-name = "Site settings"
-site-settings = true
+const SETTINGS = (
+  helper = 'pageType',
+) => `import { ${helper}, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "phone"
-name = "Phone"
-type = "textstring"
+export const siteSettings = ${helper}({
+  name: 'Site settings',
+  siteSettings: true,
+  properties: { phone: { type: textstring, name: 'Phone' } },
+})
 `
 
 /** Writes the settings page's phone, and the root's child pages as links. */
@@ -54,15 +60,23 @@ const VIEW = `export default function Page({ model, nav, settings }) {
 }
 `
 
-async function site() {
+const FILES = {
+  'schema/schema.ts': SCHEMA_TS,
+  'components/pages/contentPage.type.ts': PAGE,
+  'components/pages/siteSettings.type.ts': SETTINGS(),
+  'components/pages/contentPage.tsx': VIEW,
+}
+
+/** A site folder with these files, answering its schema folder. */
+function files(entries: Record<string, string> = FILES): string {
   const root = mkdtempSync(join(process.cwd(), 'output', 'site-settings-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'schema', 'content-types', 'site-settings.toml'), SETTINGS_TOML)
-  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
+  writeFiles(root, entries)
+  return join(root, 'schema')
+}
+
+async function site() {
+  const root = join(files(), '..')
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -74,7 +88,7 @@ async function site() {
   const db = h.server.db
   const docs = new DocumentRepository(db, { nodeState: h.server.schema.nodeState })
   const types = new ContentTypeRepository(db)
-  const pageType = (await types.byAlias('page'))?.key as string
+  const pageType = (await types.byAlias('contentPage'))?.key as string
   const settingsType = (await types.byAlias('siteSettings'))?.key as string
   const make = async (name: string, parentKey: string | null, phone?: string) => {
     const doc = await docs.create({
@@ -100,17 +114,18 @@ async function site() {
   return { h, make, home, about, settings, visit }
 }
 
-describe('a site-settings type in schema/', () => {
-  test('is read, written back, and refused on an element type', () => {
-    const parsed = parseContentType('site-settings.toml', SETTINGS_TOML)
-    expect(parsed.problems).toEqual([])
-    expect(parsed.value?.siteSettings).toBe(true)
-    expect(writeContentType(parsed.value as never)).toContain('site-settings = true')
-    const element = parseContentType(
-      'x.toml',
-      SETTINGS_TOML.replace('site-settings = true', 'site-settings = true\nis-element = true'),
+describe('a site-settings type', () => {
+  test('is read, and refused on a block type', () => {
+    const loaded = loadSchemaDirectory(files())
+    expect(loaded.problems).toEqual([])
+    expect(loaded.set.contentTypes.find((t) => t.alias === 'siteSettings')?.siteSettings).toBe(true)
+    const block = loadSchemaDirectory(
+      files({
+        'schema/schema.ts': SCHEMA_TS,
+        'components/blocks/siteSettings.type.ts': SETTINGS('blockType'),
+      }),
     )
-    expect(element.problems.map((p) => p.message).join()).toContain('cannot be a site')
+    expect(block.problems.map((p) => p.message).join()).toContain('is for a page type')
   })
 })
 
@@ -195,14 +210,7 @@ describe('the settings page', () => {
       fetch: (input, init) => h.server.fetch(new Request(input, init)),
     })
     expect((await client.settings())?.contentType).toBe('siteSettings')
-    const parsed = parseContentType('site-settings.toml', SETTINGS_TOML).value
-    const page = parseContentType('page.toml', PAGE_TOML).value
-    const types = generateDeliveryTypes({
-      version: '1.0.0',
-      contentTypes: [page, parsed],
-      dataTypes: [],
-      languages: [],
-    } as never)
+    const types = generateDeliveryTypes(loadSchemaDirectory(files()).set)
     expect(types).toContain("settings: 'siteSettings'")
   })
 })

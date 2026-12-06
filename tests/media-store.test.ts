@@ -9,7 +9,7 @@
  * of talking to the service, not of fitting in.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
@@ -23,6 +23,7 @@ import {
   type StoredFile,
 } from '@crombolo/server'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -90,10 +91,9 @@ function memoryMediaStore(options: { publicUrlPrefix?: string } = {}): MediaStor
   return store
 }
 
-const ARTICLE = `[content-type]
-alias = "article"
-name = "Article"
-allow-at-root = true
+const ARTICLE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const article = pageType({ name: 'Article', allowAtRoot: true })
 `
 
 const VIEW = `export default function Article({ model }) {
@@ -104,11 +104,11 @@ const VIEW = `export default function Article({ model }) {
 /** A site whose media lives in the store given. */
 async function site(store: MediaStore) {
   const root = tempDir('media-store-site-')
-  for (const dir of ['schema/content-types', 'schema/media-types', 'components'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'article.toml'), ARTICLE)
-  writeFileSync(join(root, 'components', 'article.tsx'), VIEW)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/article.type.ts': ARTICLE,
+    'components/pages/article.tsx': VIEW,
+  })
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),

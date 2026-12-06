@@ -7,7 +7,7 @@
  * cookies, with either setting.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { AuthService, AuthStore, cookieNames, parseCookies } from '@crombolo/auth'
 import { ok, route } from '@crombolo/common'
@@ -33,6 +33,7 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const NAMES = cookieNames({ siteName: 'Crombolo', securePrefix: true })
 
@@ -97,16 +98,16 @@ describe('the pieces', () => {
   })
 })
 
-const TYPE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+const TYPE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  properties: { title: { type: textstring, name: 'Title' } },
+})
 `
 
 const VIEW = `import { headers } from '@crombolo/crombolo/headers'
@@ -194,14 +195,15 @@ describe(`a site open only to its back-office users (${dialectUnderTest})`, () =
   beforeAll(async () => {
     mkdirSync(join(process.cwd(), 'output'), { recursive: true })
     root = mkdtempSync(join(process.cwd(), 'output', 'site-access-'))
-    mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-    mkdirSync(join(root, 'components', 'pages'), { recursive: true })
-    writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-    writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), TYPE_TOML)
-    writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
-    writeFileSync(join(root, 'package.json'), '{ "name": "site" }\n')
+    writeFiles(root, {
+      'schema/schema.ts': SCHEMA_TS,
+      'components/pages/contentPage.type.ts': TYPE,
+      'components/pages/contentPage.tsx': VIEW,
+      'package.json': '{ "name": "site" }\n',
+    })
     h = await signedInServer({ config: { ...siteConfig(), schemaWritable: true } })
-    const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+    const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+      ?.key as string
     const body = (name: string, title: string) => ({
       values: [{ alias: 'title', culture: null, segment: null, value: title }],
       variants: [{ culture: null, segment: null, name }],

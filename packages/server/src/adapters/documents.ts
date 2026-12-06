@@ -101,7 +101,7 @@ export function createDocumentPort(
   options: DocumentRepositoryOptions = {},
   /** Without one, a rename or a move records no redirect. */
   tracker: RedirectTracker = NO_REDIRECT_TRACKING,
-  /** The site's own directory: where `domains.toml` is, when the site keeps one. */
+  /** The site's own directory: where `domains.ts` is, when the site keeps one. */
   siteDir?: string,
   /** Whether the site can send the e-mails a subscription asks for (story 045). */
   notificationsAvailable: boolean | (() => boolean) = true,
@@ -415,7 +415,7 @@ export function createDocumentPort(
       })
       invalidate()
 
-      // A site that keeps `domains.toml` keeps it in the file: the next boot
+      // A site that keeps `domains.ts` keeps it in the file: the next boot
       // converges onto it, so a change saved only here would be undone. Only
       // this page's entries are rewritten, so `${VAR}` in the others survives.
       const declarations = siteDir ? readDomainsFile(siteDir) : undefined

@@ -48,6 +48,7 @@ import {
 import { carriedFilesIn } from '../packages/server/src/change-transfer.ts'
 import { fileLinksIn } from '../packages/server/src/file-items.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -56,11 +57,15 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+const PAGE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+})
 `
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 1, 2, 3])
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
@@ -74,9 +79,9 @@ async function site(
     mkdirSync(dirname(join(root, path)), { recursive: true })
     writeFileSync(join(root, path), body)
   }
-  write('schema/schema.toml', '[schema]\nversion = "1.0.0"\n')
-  write('schema/content-types/page.toml', PAGE_TOML)
-  write('components/pages/page.tsx', 'export default () => <h1>The page</h1>\n')
+  write('schema/schema.ts', SCHEMA_TS)
+  write('components/pages/contentPage.type.ts', PAGE)
+  write('components/pages/contentPage.tsx', 'export default () => <h1>The page</h1>\n')
   write('public/humans.txt', 'from public\n')
   const h = await signedInServer({
     config: {
@@ -93,7 +98,7 @@ async function site(
   })
   open.push(h)
   const db = h.server.db
-  const pageType = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
+  const pageType = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
   const visit = (path: string, init: RequestInit = {}) =>
     h.server.fetch(new Request(`${ORIGIN}${path}`, init))
   const publish = async (key: string, headers: Record<string, string> = {}) => {
@@ -277,7 +282,8 @@ describe('a Folder', () => {
 
   test('takes no page, under the same name rules as a File, and any ending', async () => {
     const { h, folder, make } = await site()
-    const pageType = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+    const pageType = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+      ?.key as string
     const docs = await folder('docs')
     const refused = await h.post(`${V1}/document`, {
       documentType: { id: pageType },
@@ -359,7 +365,8 @@ describe('a Folder', () => {
 describe('the Create menu', () => {
   test('offers File then Folder at the root and under any page, and only those under either', async () => {
     const { h } = await site()
-    const pageType = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+    const pageType = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+      ?.key as string
     const ids = (body: { items: Array<{ id: string }> }) => body.items.map((item) => item.id)
     const root = await h.json<{ items: Array<{ id: string }> }>(
       `${V1}/document-type/allowed-at-root?take=100`,
@@ -396,7 +403,8 @@ describe('the Create menu', () => {
 
   test('a page is refused inside a File, and a File shows its extension icon', async () => {
     const { h, make } = await site()
-    const pageType = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+    const pageType = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+      ?.key as string
     const docs = await make('docs', undefined)
     const refused = await h.post(`${V1}/document`, {
       documentType: { id: pageType },

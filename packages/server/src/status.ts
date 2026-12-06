@@ -54,7 +54,7 @@ export interface SiteStatus {
     installed: boolean
   }
   schema: {
-    /** The version in `schema/schema.toml`, and the revision this node deploys at. */
+    /** The version in `schema/schema.ts`, and the revision this node deploys at. */
     files?: string
     revision: string
     /** What the database is at, when it is installed. */

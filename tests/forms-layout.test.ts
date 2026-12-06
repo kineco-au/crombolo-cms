@@ -1,9 +1,5 @@
-/**
- * Story 094: the form designer's layout operations, which are pure, and the
- * file a reorder writes — a move, not a rewrite.
- */
+/** Story 094: the form designer's layout operations, which are pure. */
 import { describe, expect, test } from 'bun:test'
-import { parseForm, writeForm } from '@crombolo/schema'
 import {
   addGroup,
   addPage,
@@ -145,48 +141,6 @@ describe('columns', () => {
       ['a', 'b'],
       ['c'],
     ])
-  })
-})
-
-describe('the file a reorder writes', () => {
-  const FILE = `[form]
-alias = "contact"
-name = "Contact"
-
-[[page]]
-
-  [[page.group]]
-
-    [[page.group.field]]
-    alias = "name"
-    type = "shortAnswer"
-    caption = "Name"
-
-    [[page.group.field]]
-    alias = "email"
-    type = "email"
-    caption = "Email"
-    mandatory = true
-
-    [[page.group.field]]
-    alias = "message"
-    type = "longAnswer"
-    caption = "Message"
-`
-
-  test('is the same lines in a new order: a move, not a rewrite', () => {
-    const parsed = parseForm('schema/forms/contact.toml', FILE).value
-    if (!parsed) throw new Error('fixture does not parse')
-    const before = writeForm(parsed)
-    const reordered = moveField(
-      parsed as never,
-      { page: 0, group: 0, index: 2 },
-      { page: 0, group: 0, index: 0 },
-    )
-    const after = writeForm(reordered as never)
-    expect(after).not.toBe(before)
-    expect([...after.split('\n')].sort()).toEqual([...before.split('\n')].sort())
-    expect(parseForm('schema/forms/contact.toml', after).problems).toEqual([])
   })
 })
 

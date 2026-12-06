@@ -5,7 +5,7 @@
  * that reads it reaches that version. docs/09 "since"; docs/10 "Fix early".
  */
 import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { toContentTypeResponse } from '@crombolo/api-management'
 import { hashPassword, passwordConfigJson } from '@crombolo/auth'
@@ -23,6 +23,7 @@ import {
 } from '@crombolo/data'
 import { loadSchemaDirectory, syncSchema } from '@crombolo/schema'
 import { canConnect, dialectUnderTest, migratedDb } from './support/db.ts'
+import { schemaTs, writeFiles } from './support/schema-files.ts'
 
 const open: Db[] = []
 const dirs: string[] = []
@@ -48,48 +49,47 @@ async function prepared(): Promise<Db> {
 }
 
 function schemaDir(version: string, files: Record<string, string>): string {
-  const dir = mkdtempSync(join(process.cwd(), 'output', 'pending-'))
-  dirs.push(dir)
-  mkdirSync(join(dir, 'content-types'), { recursive: true })
-  writeFileSync(join(dir, 'schema.toml'), `[schema]\nversion = "${version}"\n`)
-  for (const [name, source] of Object.entries(files)) writeFileSync(join(dir, name), source)
-  return dir
+  const root = mkdtempSync(join(process.cwd(), 'output', 'pending-'))
+  dirs.push(root)
+  writeFiles(root, { 'schema/schema.ts': schemaTs(version), ...files })
+  return join(root, 'schema')
 }
 
-const ARTICLE_V1 = `[content-type]
-key = "0b1c8e3a-2222-4a5b-9c1d-000000000001"
-alias = "article"
-name = "Article"
-allow-at-root = true
+const articleType = (
+  summary: string,
+) => `import { pageType, textarea, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-key = "0b1c8e3a-2222-4a5b-9c1d-000000000002"
-alias = "title"
-name = "Title"
-type = "textstring"
+export const article = pageType({
+  key: '0b1c8e3a-2222-4a5b-9c1d-000000000001',
+  name: 'Article',
+  allowAtRoot: true,
+  properties: {
+    title: { key: '0b1c8e3a-2222-4a5b-9c1d-000000000002', type: textstring, name: 'Title' },${summary}
+  },
+})
 `
 
-const ARTICLE_V2 = `${ARTICLE_V1}
-[[property]]
-key = "0b1c8e3a-2222-4a5b-9c1d-000000000003"
-alias = "summary"
-name = "Summary"
-type = "textarea"
-mandatory = true
-`
+const ARTICLE_V1 = articleType('')
 
-const LANDING_SINCE = `[content-type]
-key = "0b1c8e3a-2222-4a5b-9c1d-000000000010"
-alias = "landing"
-name = "Landing"
-allow-at-root = true
-since = "2.0.0"
+const ARTICLE_V2 = articleType(`
+    summary: {
+      key: '0b1c8e3a-2222-4a5b-9c1d-000000000003',
+      type: textarea,
+      name: 'Summary',
+      mandatory: true,
+    },`)
 
-[[property]]
-key = "0b1c8e3a-2222-4a5b-9c1d-000000000011"
-alias = "hero"
-name = "Hero"
-type = "textstring"
+const LANDING_SINCE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const landing = pageType({
+  key: '0b1c8e3a-2222-4a5b-9c1d-000000000010',
+  name: 'Landing',
+  allowAtRoot: true,
+  since: '2.0.0',
+  properties: {
+    hero: { key: '0b1c8e3a-2222-4a5b-9c1d-000000000011', type: textstring, name: 'Hero' },
+  },
+})
 `
 
 const V1: NodeSchemaState = { version: '1.0.0', revision: '1' }
@@ -138,7 +138,7 @@ describe(`pending elements (${dialectUnderTest})`, () => {
     // The live deployment
     const live = await syncSchema(
       db,
-      loadSchemaDirectory(schemaDir('1.0.0', { 'content-types/article.toml': ARTICLE_V1 })),
+      loadSchemaDirectory(schemaDir('1.0.0', { 'components/pages/article.type.ts': ARTICLE_V1 })),
       { nodeId: 'node-a', ...V1 },
       { mode: 'production' },
     )
@@ -150,7 +150,7 @@ describe(`pending elements (${dialectUnderTest})`, () => {
     // `check --fix` from the next artifact: the mandatory summary arrives under a prepared state
     const early = await syncSchema(
       db,
-      loadSchemaDirectory(schemaDir('1.1.0', { 'content-types/article.toml': ARTICLE_V2 })),
+      loadSchemaDirectory(schemaDir('1.1.0', { 'components/pages/article.type.ts': ARTICLE_V2 })),
       { nodeId: 'cli', ...V2 },
       { mode: 'production', status: 'prepared' },
     )
@@ -207,8 +207,8 @@ describe(`pending elements (${dialectUnderTest})`, () => {
   test('a type with since in its file is hidden from the create menu until its version, on every node', async () => {
     const db = await prepared()
     const dir = schemaDir('1.1.0', {
-      'content-types/article.toml': ARTICLE_V1,
-      'content-types/landing.toml': LANDING_SINCE,
+      'components/pages/article.type.ts': ARTICLE_V1,
+      'components/pages/landing.type.ts': LANDING_SINCE,
     })
     expect(
       (

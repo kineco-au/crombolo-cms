@@ -262,7 +262,7 @@ site treats anything newer than its own version as pending: editable in the
 backoffice, **not enforced by validation**, not rendered, not in the Delivery
 API. A new mandatory property therefore never blocks a publish on the live site,
 and a template on the old version cannot accidentally render a half-filled
-field. When the new checkout deploys, its `schema.toml` version makes the
+field. When the new checkout deploys, its `schema.ts` version makes the
 elements live; there is no switch to flip.
 
 So the upgrade splits along the expand/contract line *in time*:
@@ -288,7 +288,7 @@ So the upgrade splits along the expand/contract line *in time*:
 | Required data that is missing | a new mandatory property on existing pages |
 | New constraints the data would violate | a unique index over existing duplicates; NOT NULL over nulls; orphaned references |
 | Removed or renamed property editors still in use | with the editor to migrate to |
-| Site schema changes (`schema/*.toml`) | the same categories, over the site's own diff |
+| Site schema changes (the definition files) | the same categories, over the site's own diff |
 
 The last row is the point: `crombolo types check` for a site's own schema diff
 and `crombolo upgrade check` for a framework release are **one mechanism** —
@@ -355,7 +355,7 @@ too. The version had been doing two jobs; they are separated:
 | Job | Source | Lives in |
 | --- | --- | --- |
 | **Ordering** — an older node never writes over a newer database | a monotonic **revision** supplied at deploy time: the CI build number, or `git rev-list --count` | `CROMBOLO_SCHEMA_REVISION`, or a gitignored `schema/.revision` written into the *artifact* — never the repository |
-| **Intent** — "this goes live from release X" | the human `version` in `schema.toml` | the repository; changed rarely, only to say something |
+| **Intent** — "this goes live from release X" | the human `version` in `schema.ts` | the repository; changed rarely, only to say something |
 
 A deployment's identity is the pair `(version, revision)`, compared
 lexicographically. Development runs at revision 0 and applies on hash
@@ -479,9 +479,9 @@ A site's `schema/` files are code, so a change to them is a deploy and gets the
 same discipline: removing a property leaves its values in place (expand), and a
 later cleanup removes them (contract). `crombolo types check` is the same pre-upgrade
 check run over a site's own diff, with the same `--fix`, and refuses a change
-that would orphan content. And when a framework release changes the file vocabulary,
-`crombolo types rewrite` rewrites every file canonically — a reviewable commit,
-because we own the writer.
+that would orphan content. And when a framework release changes the file form, as
+0.93 did, `crombolo upgrade definitions` converts every file — a reviewable commit
+(story 507).
 
 ## Part 3 — Decisions taken when stories `012`–`015` were planned against story `011`'s code
 
@@ -645,7 +645,7 @@ view starts from a TSX skeleton, and "from snippet" offers TSX versions of
 Umbraco's snippets.
 
 The editor reads TSX rather than Razor, and type-checks it against the site's
-own types: `@crombolo/crombolo`'s and the schema's generated `content-types.d.ts`, served
+own types: `@crombolo/crombolo`'s and the site's type files, served
 to monaco by `<backoffice>/crombolo/api/editor-types`. So `model.` completes,
 and a mistake is underlined in the editor rather than found on the next
 `typecheck` — see `docs/backoffice-hosting.md`.

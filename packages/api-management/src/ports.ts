@@ -58,7 +58,7 @@ export interface LanguageInput {
 }
 
 export interface LocalizationPort {
-  /** Languages live in the database (and `schema/languages.toml`); cultures are the fixed list. */
+  /** Languages live in the database (and `schema/languages.ts`); cultures are the fixed list. */
   allLanguages(): Promise<LanguageInput[]>
   language(isoCode: string): Promise<LanguageInput | undefined>
   /**

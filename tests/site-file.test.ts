@@ -34,6 +34,7 @@ import {
 } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, schemaTs, writeFiles } from './support/schema-files.ts'
 
 const PASSPHRASE = 'a passphrase long enough to use'
 
@@ -99,7 +100,7 @@ describe('anonymising', () => {
     ({
       key: 'k',
       kind: 'document',
-      contentType: { key: 't', alias: 'page' },
+      contentType: { key: 't', alias: 'contentPage' },
       parent: null,
       sortOrder: 0,
       template: null,
@@ -172,27 +173,26 @@ describe('anonymising', () => {
   })
 })
 
-const PAGE = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const PAGE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "contact"
-name = "Contact"
-type = "textstring"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: { contact: { type: textstring, name: 'Contact' } },
+})
 `
 
 /** A site with something in every section, a page with a value, a photo and a member. */
 async function site() {
   const root = temp('site')
-  for (const dir of ['schema/content-types', 'components', 'css', 'scripts', 'media'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE)
-  writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
-  writeFileSync(join(root, 'css', 'site.css'), 'body { color: red }\n')
-  writeFileSync(join(root, 'scripts', 'site.js'), 'console.log("hi")\n')
+  mkdirSync(join(root, 'media'), { recursive: true })
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE,
+    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+    'css/site.css': 'body { color: red }\n',
+    'scripts/site.js': 'console.log("hi")\n',
+  })
   const h = await signedInServer({
     config: {
       siteDir: root,
@@ -290,7 +290,7 @@ describe(`a whole-site export (${dialectUnderTest})`, () => {
       'scripts',
       'styles',
     ])
-    expect(manifest.carries?.schema).toContain('schema/content-types/page.toml')
+    expect(manifest.carries?.components).toContain('components/pages/contentPage.type.ts')
     expect(manifest.counts).toMatchObject({ document: 1, media: 1 })
     expect(manifest.blobs.every((blob) => blob.included)).toBe(true)
     expect(result.media.carried).toBe(1)
@@ -455,7 +455,7 @@ describe(`story 490: a bundle's media lands only once it is checked (${dialectUn
     const { h, root, dir, key } = await carried()
     writeFileSync(onDisk(root, key), OTHER)
     // The schema this bundle carries is older than the site's by now: refused in the transaction.
-    writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "9.0.0"\n')
+    writeFileSync(join(root, 'schema', 'schema.ts'), schemaTs('9.0.0'))
     await syncSchemaDirectory(h.server.db, h.server.config, {
       nodeId: h.server.config.nodeId,
       revision: h.server.config.schemaRevision,

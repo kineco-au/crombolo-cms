@@ -1,10 +1,9 @@
 /**
- * Model → canonical TOML.
- *
- * Our own writer, for a fixed vocabulary: deterministic key order, one layout,
- * comments stripped by construction (`description` and `notes` are the fields
- * that survive), and none of the quote or blank-line churn of general-purpose
- * TOML serialisers. `parse(write(x))` must equal `x` — the tests hold it to that.
+ * Model → the canonical text the schema's hash is taken over: a fixed key order and
+ * one layout, so the hash changes only with meaning. It is the text earlier releases
+ * wrote their definitions in, kept byte for byte, since a site's stored hash was taken
+ * over it and a production site refuses definitions whose hash changed without a new
+ * version. Nothing writes it to a file.
  */
 import { SEO_MAPPING_FIELDS } from '@crombolo/core'
 import {
@@ -20,7 +19,6 @@ import {
   type SchemaLanguage,
   type SchemaProperty,
   type SchemaTypeKind,
-  type SchemaUrls,
   TYPE_KIND_FILES,
 } from './model.ts'
 
@@ -28,12 +26,7 @@ function str(value: string): string {
   return JSON.stringify(value)
 }
 
-/**
- * A value as TOML: nested config as inline tables and arrays of them, not a
- * JSON string (story 161), so block config or `validationLimit = { min, max }`
- * survives a rewrite as the TOML it was written in. A null inside a table is
- * left out, since TOML has none.
- */
+/** A value: nested config as inline tables and arrays of them; a null inside a table left out. */
 function scalar(value: unknown): string {
   if (typeof value === 'string') return str(value)
   if (typeof value === 'number' || typeof value === 'boolean') return String(value)
@@ -45,17 +38,7 @@ function scalar(value: unknown): string {
   return `{ ${entries.map(([k, v]) => `${keyOf(k)} = ${scalar(v)}`).join(', ')} }`
 }
 
-/**
- * A key as TOML will read it back: bare when the grammar allows, quoted and
- * escaped when it does not.
- *
- * Every key in this file is a literal of ours but one — a data type's `config`
- * keys are property-editor value aliases, which arrive from the API and from
- * proposed TOML. An alias holding a newline, written bare, turns one line into
- * several and the file stops parsing: the site then fails to boot on the next
- * read, and with a schema store configured the broken file is published to the
- * other nodes too.
- */
+/** A key: bare when plain, quoted and escaped when not, as a config key from the API may be. */
 function keyOf(key: string): string {
   return /^[A-Za-z0-9_-]+$/.test(key) ? key : str(key)
 }
@@ -102,11 +85,11 @@ function writeProperty(
   line(out, 'since', p.since)
 }
 
-/**
- * A content type as TOML.
- * @deprecated The TOML form goes in 509: write a site with `siteFiles`.
- */
-export function writeContentType(t: SchemaContentType, kind: SchemaTypeKind = 'document'): string {
+/** A content type's canonical text. */
+export function canonicalContentType(
+  t: SchemaContentType,
+  kind: SchemaTypeKind = 'document',
+): string {
   const out: string[] = [`[${TYPE_KIND_FILES[kind].header}]`]
   const expected = typeKeyFor(kind, t.alias)
   line(out, 'key', t.key, !isDerived(t.key, expected))
@@ -167,27 +150,18 @@ export function writeContentType(t: SchemaContentType, kind: SchemaTypeKind = 'd
   return `${out.join('\n')}\n`
 }
 
-/**
- * A media type as TOML.
- * @deprecated The TOML form goes in 509: write a site with `siteFiles`.
- */
-export function writeMediaType(t: SchemaContentType): string {
-  return writeContentType(t, 'media')
+/** A media type's canonical text. */
+export function canonicalMediaType(t: SchemaContentType): string {
+  return canonicalContentType(t, 'media')
 }
 
-/**
- * A member type as TOML.
- * @deprecated The TOML form goes in 509: write a site with `siteFiles`.
- */
-export function writeMemberType(t: SchemaContentType): string {
-  return writeContentType(t, 'member')
+/** A member type's canonical text. */
+export function canonicalMemberType(t: SchemaContentType): string {
+  return canonicalContentType(t, 'member')
 }
 
-/**
- * A data type as TOML.
- * @deprecated The TOML form goes in 509: write a site with `siteFiles`.
- */
-export function writeDataType(d: SchemaDataType): string {
+/** A data type's canonical text. */
+export function canonicalDataType(d: SchemaDataType): string {
   const out: string[] = ['[data-type]']
   line(out, 'key', d.key, !isDerived(d.key, dataTypeKeyFor(d.alias)))
   line(out, 'alias', d.alias)
@@ -239,11 +213,8 @@ export function writeDataType(d: SchemaDataType): string {
   return `${out.join('\n')}\n`
 }
 
-/**
- * `schema/languages.toml`.
- * @deprecated The TOML form goes in 509: write a site with `siteFiles`.
- */
-export function writeLanguages(languages: readonly SchemaLanguage[]): string {
+/** The languages' canonical text. */
+export function canonicalLanguages(languages: readonly SchemaLanguage[]): string {
   const out: string[] = []
   for (const l of languages) {
     if (out.length > 0) out.push('')
@@ -255,34 +226,4 @@ export function writeLanguages(languages: readonly SchemaLanguage[]): string {
     line(out, 'fallback', l.fallback)
   }
   return `${out.join('\n')}\n`
-}
-
-/**
- * `schema/schema.toml`. `[urls]` is written only when it differs from Umbraco's
- * defaults; `[environments]` only when the site names some (story 387).
- * @deprecated The TOML form goes in 509: write a site with `siteFiles`.
- */
-export function writeSchemaVersion(
-  version: string,
-  urls?: SchemaUrls,
-  environments?: readonly string[],
-): string {
-  let out = `[schema]\nversion = ${str(version)}\n`
-  if (urls && !urls.hideTopLevel) out += `\n[urls]\nhide-top-level = false\n`
-  if (environments && environments.length > 0)
-    out += `\n[environments]\nnames = [${environments.map(str).join(', ')}]\n`
-  return out
-}
-
-/**
- * The canonical TOML filename for an alias: kebab-case.
- * @deprecated The TOML form goes in 509: write a site with `siteFiles`.
- */
-export function fileNameFor(alias: string): string {
-  const kebab = alias
-    .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
-    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1-$2')
-    .replace(/[^A-Za-z0-9]+/g, '-')
-    .toLowerCase()
-  return `${kebab}.toml`
 }

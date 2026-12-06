@@ -6,6 +6,7 @@
  * The local site is always SQLite in a file of its own, so it is a different
  * database from the remote whichever dialect the remote runs on.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -41,6 +42,7 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const SECRET_KEY = 'a-test-secret-key-that-is-long-enough-to-use'
 const SECURITY = `${V1}/security/back-office`
@@ -62,19 +64,21 @@ const temp = (name: string) => {
   return dir
 }
 
-const PAGE = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const PAGE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({ name: 'Page', allowAtRoot: true })
 `
 
 /** A site's folders, with one page type. */
 function siteFolders(root: string) {
-  for (const dir of ['schema/content-types', 'components', 'css', 'scripts', 'media'])
+  for (const dir of ['schema', 'components/pages', 'css', 'scripts', 'media'])
     mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE)
-  writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
+  writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
+  writeFileSync(join(root, 'components', 'pages', 'contentPage.type.ts'), PAGE)
+  writeFileSync(
+    join(root, 'components', 'pages', 'contentPage.tsx'),
+    'export default () => <main />\n',
+  )
   return {
     siteDir: root,
     schemaDir: join(root, 'schema'),

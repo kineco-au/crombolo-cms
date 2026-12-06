@@ -21,13 +21,13 @@ import {
   NodeRepository,
   resolveNodeRef,
 } from '@crombolo/data'
+import { definitionPlaces, loadSchemaDirectory } from '@crombolo/schema'
 import {
   buildBundleFromDirectory,
   compileSeed,
   dictionaryKey,
   exportSeed,
   installBundleContent,
-  lineOf,
   MediaFileStore,
   pickKey,
   type SeedBuild,
@@ -37,6 +37,7 @@ import type { BundleNode } from '@crombolo/transfer'
 import { writeSeedPackage } from '../packages/cli/src/support/seed.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -56,149 +57,156 @@ const PIXEL = Buffer.from(
 )
 
 const SCHEMA: Record<string, string> = {
-  'schema.toml': '[schema]\nversion = "1.0.0"\n',
-  'languages.toml':
-    '[[language]]\niso = "en-US"\nname = "English"\ndefault = true\n\n[[language]]\niso = "fr-FR"\nname = "French"\n',
-  'data-types/card-picker.toml': `[data-type]
-alias = "cardPicker"
-name = "Card Picker"
-editor = "Umbraco.ElementPicker"
-editor-ui = "Umb.PropertyEditorUi.ElementPicker"
-config = { allowedContentTypes = "${CARD_KEY}" }
+  'schema/schema.ts': SCHEMA_TS,
+  'schema/languages.ts': `import { language } from '@crombolo/crombolo/schema'
+
+export const enUS = language({ iso: 'en-US', name: 'English', default: true })
+
+export const frFR = language({ iso: 'fr-FR', name: 'French' })
 `,
-  'data-types/card-blocks.toml': `[data-type]
-alias = "cardBlocks"
-name = "Card Blocks"
-editor = "Umbraco.BlockList"
-editor-ui = "Umb.PropertyEditorUi.BlockList"
-config = { blocks = [{ contentElementTypeKey = "${CARD_KEY}" }] }
+  'schema/data-types/cardPicker.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+
+export const cardPicker = dataType({
+  name: 'Card Picker',
+  editor: 'Umbraco.ElementPicker',
+  editorUi: 'Umb.PropertyEditorUi.ElementPicker',
+  config: { allowedContentTypes: ['card'] },
+})
 `,
-  'content-types/card.toml': `[content-type]
-key = "${CARD_KEY}"
-alias = "card"
-name = "Card"
-is-element = true
-allow-in-library = true
+  'schema/data-types/cardBlocks.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+import { card } from '../../components/blocks/card.type.ts'
 
-[[property]]
-alias = "heading"
-name = "Heading"
-type = "textstring"
+export const cardBlocks = dataType({
+  name: 'Card Blocks',
+  editor: 'Umbraco.BlockList',
+  editorUi: 'Umb.PropertyEditorUi.BlockList',
+  blocks: [{ element: card }],
+})
 `,
-  'content-types/page.toml': `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+  'components/blocks/card.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-
-[[property]]
-alias = "body"
-name = "Body"
-type = "richtext"
-
-[[property]]
-alias = "related"
-name = "Related"
-type = "contentPicker"
-
-[[property]]
-alias = "hero"
-name = "Hero"
-type = "imageMediaPicker"
-
-[[property]]
-alias = "keywords"
-name = "Keywords"
-type = "tags"
-
-[[property]]
-alias = "featured"
-name = "Featured"
-type = "trueFalse"
-
-[[property]]
-alias = "rank"
-name = "Rank"
-type = "numeric"
-
-[[property]]
-alias = "launched"
-name = "Launched"
-type = "datePicker"
-
-[[property]]
-alias = "links"
-name = "Links"
-type = "multiUrlPicker"
-
-[[property]]
-alias = "card"
-name = "Card"
-type = "cardPicker"
-
-[[property]]
-alias = "cards"
-name = "Cards"
-type = "cardBlocks"
+export const card = blockType({
+  key: '${CARD_KEY}',
+  name: 'Card',
+  allowInLibrary: true,
+  properties: { heading: { type: textstring, name: 'Heading' } },
+})
 `,
-  'content-types/localised.toml': `[content-type]
-alias = "localised"
-name = "Localised"
-allow-at-root = true
-varies-by-culture = true
+  'components/pages/contentPage.type.ts': `import {
+  contentPicker,
+  datePicker,
+  imageMediaPicker,
+  multiUrlPicker,
+  numeric,
+  pageType,
+  richtext,
+  tags,
+  textstring,
+  trueFalse,
+} from '@crombolo/crombolo/schema'
+import { cardBlocks } from '../../schema/data-types/cardBlocks.type.ts'
+import { cardPicker } from '../../schema/data-types/cardPicker.type.ts'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-varies-by-culture = true
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  properties: {
+    title: { type: textstring, name: 'Title' },
+    body: { type: richtext, name: 'Body' },
+    related: { type: contentPicker, name: 'Related' },
+    hero: { type: imageMediaPicker, name: 'Hero' },
+    keywords: { type: tags, name: 'Keywords' },
+    featured: { type: trueFalse, name: 'Featured' },
+    rank: { type: numeric, name: 'Rank' },
+    launched: { type: datePicker, name: 'Launched' },
+    links: { type: multiUrlPicker, name: 'Links' },
+    card: { type: cardPicker, name: 'Card' },
+    cards: { type: cardBlocks, name: 'Cards' },
+  },
+})
+`,
+  'components/pages/contentPage.tsx': 'export default () => <main />\n',
+  'components/pages/localised.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const localised = pageType({
+  name: 'Localised',
+  allowAtRoot: true,
+  variesByCulture: true,
+  properties: { title: { type: textstring, name: 'Title', variesByCulture: true } },
+})
 `,
 }
 
+const TYPE_FILES: Record<string, string> = {
+  contentPage: 'components/pages/contentPage.type.ts',
+  localised: 'components/pages/localised.type.ts',
+  contactPage: 'components/pages/contactPage.type.ts',
+  card: 'components/blocks/card.type.ts',
+}
+
+/** A page (`content/`) or Library element (`library/`) file, by its path under `content/` as the fixtures name it. */
+function item(path: string, type: string, body: string, also: string[] = []): string {
+  const helper = path.startsWith('library/') ? 'element' : 'page'
+  const up = '../'.repeat(path.split('/').length)
+  const imports = [...new Set([type, ...also])]
+    .sort()
+    .map((name) => `import { ${name} } from '${up}${TYPE_FILES[name]}'\n`)
+    .join('')
+  return `import { ${helper} } from '@crombolo/crombolo/content'\n${imports}\nexport default ${helper}(${type}, ${body})\n`
+}
+
 const SEED: Record<string, string | Buffer> = {
-  'content/home.toml': `type = "page"
-name = "Home"
-
-[values]
-title = "Welcome"
-body = "Read [about us](/home/about), or **not**."
-keywords = ["whisky", "harbour"]
-featured = true
-rank = 3
-launched = 2024-12-05
-hero = "/logos/mark.png"
-links = ["/home/about", { url = "https://example.com", name = "Example" }]
-card = "hero-card"
-cards = [{ type = "card", values = { heading = "One" } }]
-`,
-  'content/home/about.toml': `type = "page"
-order = 2
-
-[values]
-title = "About us"
-related = "/home"
-`,
-  'content/home/contact.toml': `type = "page"
-order = 1
-published = false
-`,
-  'content/bonjour.toml': `type = "localised"
-name = { "en-US" = "Hello", "fr-FR" = "Bonjour" }
-
-[values.en-US]
-title = "Hello"
-
-[values.fr-FR]
-title = "Bonjour"
-`,
-  'library/hero-card.toml': 'type = "card"\n\n[values]\nheading = "The hero"\n',
+  'content/home.ts': item(
+    'content/home.ts',
+    'contentPage',
+    `{
+  name: 'Home',
+  values: {
+    title: 'Welcome',
+    body: 'Read [about us](/home/about), or **not**.',
+    keywords: ['whisky', 'harbour'],
+    featured: true,
+    rank: 3,
+    launched: '2024-12-05',
+    hero: '/logos/mark.png',
+    links: ['/home/about', { url: 'https://example.com', name: 'Example' }],
+    card: 'hero-card',
+    cards: [{ type: card, values: { heading: 'One' } }],
+  },
+}`,
+    ['card'],
+  ),
+  'content/home/about.ts': item(
+    'content/home/about.ts',
+    'contentPage',
+    `{ order: 2, values: { title: 'About us', related: '/home' } }`,
+  ),
+  'content/home/contact.ts': item(
+    'content/home/contact.ts',
+    'contentPage',
+    '{ order: 1, published: false }',
+  ),
+  'content/bonjour.ts': item(
+    'content/bonjour.ts',
+    'localised',
+    `{
+  name: { 'en-US': 'Hello', 'fr-FR': 'Bonjour' },
+  values: { 'en-US': { title: 'Hello' }, 'fr-FR': { title: 'Bonjour' } },
+}`,
+  ),
+  'library/hero-card.ts': item(
+    'library/hero-card.ts',
+    'card',
+    `{ values: { heading: 'The hero' } }`,
+  ),
   'media/logos/mark.png': PIXEL,
-  'media/logos/mark.png.toml': 'name = "Mark"\nfocalPoint = { left = 0.5, top = 0.25 }\n',
+  'media/logos/mark.png.ts': `import { media } from '@crombolo/crombolo/content'
+
+export default media({ name: 'Mark', focalPoint: { left: 0.5, top: 0.25 } })
+`,
 }
 
 function write(root: string, files: Record<string, string | Buffer>) {
@@ -208,13 +216,25 @@ function write(root: string, files: Record<string, string | Buffer>) {
   }
 }
 
+/** Where an export writes TypeScript: the site's types written into `dir`, as a second site holds them. */
+function typescriptIn(dir: string, schema: Record<string, string> = {}) {
+  write(dir, { ...SCHEMA, ...schema })
+  const loaded = loadSchemaDirectory(join(dir, 'schema'), {
+    componentsDir: join(dir, 'components'),
+  })
+  return definitionPlaces(loaded, {
+    schemaDir: join(dir, 'schema'),
+    componentsDir: join(dir, 'components'),
+  })
+}
+
 async function site(
   seed: Record<string, string | Buffer> = SEED,
   schema: Record<string, string> = {},
 ) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'seed-'))
   dirs.push(root)
-  write(join(root, 'schema'), { ...SCHEMA, ...schema })
+  write(root, { ...SCHEMA, ...schema })
   // Pages are `content/` in the fixtures, as their keys are derived; their folder is `pages/`.
   write(
     join(root, 'content'),
@@ -222,7 +242,6 @@ async function site(
       Object.entries(seed).map(([path, bytes]) => [path.replace(/^content\//, 'pages/'), bytes]),
     ),
   )
-  write(root, { 'components/pages/page.tsx': 'export default () => <main />\n' })
   const h = await signedInServer({
     config: {
       siteDir: root,
@@ -272,7 +291,6 @@ describe(`compiling a seed (${dialectUnderTest})`, () => {
     expect(stored(home, 'keywords')).toEqual(['whisky', 'harbour'])
     expect(stored(home, 'featured')).toBe(true)
     expect(stored(home, 'rank')).toBe(3)
-    // A bare TOML date, which Bun reads as a Temporal value.
     expect(stored(home, 'launched')).toBe('2024-12-05 00:00:00')
     expect(stored(home, 'hero')).toEqual([
       {
@@ -333,71 +351,93 @@ describe(`compiling a seed (${dialectUnderTest})`, () => {
 
   test('what is wrong is named with its file and line', async () => {
     const { compile } = await site({
-      'content/home.toml':
-        'type = "page"\n\n[values]\ntitle = "Home"\nnope = 1\nrank = "three"\nrelated = "/nowhere"\n',
-      'content/home/loose.toml': 'type = "localised"\n',
-      'content/other.toml': 'type = "nothing"\n',
-      'content/twin.toml': `type = "page"\nkey = "${seedKey('content/home')}"\n`,
-      'content/greek.toml': 'type = "localised"\n\n[values.el-GR]\ntitle = "Γεια"\n',
-      'content/broken.toml': 'type = "page"\nname = \n',
+      'content/home.ts': `import { page } from '@crombolo/crombolo/content'
+import { contentPage } from '../../components/pages/contentPage.type.ts'
+
+export default page(contentPage, {
+  values: {
+    title: 'Home',
+    nope: 1,
+    rank: 'three',
+    related: '/nowhere',
+  },
+})
+`,
+      'content/home/loose.ts': item('content/home/loose.ts', 'localised', '{}'),
+      'content/twin.ts': `import { page } from '@crombolo/crombolo/content'
+import { contentPage } from '../../components/pages/contentPage.type.ts'
+
+export default page(contentPage, {
+  key: '${seedKey('content/home')}',
+})
+`,
+      'content/greek.ts': `import { page } from '@crombolo/crombolo/content'
+import { localised } from '../../components/pages/localised.type.ts'
+
+export default page(localised, {
+  values: { 'el-GR': { title: 'Γεια' } },
+})
+`,
+      'content/broken.ts': `import { page } from '@crombolo/crombolo/content'
+import { contentPage } from '../../components/pages/contentPage.type.ts'
+
+export default page(contentPage, { name: })
+`,
     })
     const build = await compile()
     const found = (code: string) => build.findings.find((f) => f.code === code)
-    expect(found('unknown-property')).toMatchObject({ file: 'content/pages/home.toml', line: 5 })
-    expect(found('bad-value')).toMatchObject({ line: 6 })
+    expect(found('unknown-property')).toMatchObject({ file: 'content/pages/home.ts', line: 7 })
+    expect(found('bad-value')).toMatchObject({ line: 8 })
     expect(found('bad-value')?.message).toContain('rank')
     expect(build.findings.some((f) => f.message.includes('"/nowhere" is not a page'))).toBe(true)
     expect(found('not-allowed-here')?.message).toBe(`"Localised" isn't allowed under "Page"`)
-    expect(found('unknown-type')).toMatchObject({ file: 'content/pages/other.toml', line: 1 })
-    expect(found('duplicate-key')).toMatchObject({ file: 'content/pages/twin.toml', line: 2 })
-    expect(found('language-missing')).toMatchObject({ file: 'content/pages/greek.toml', line: 3 })
-    expect(found('syntax')).toMatchObject({ file: 'content/pages/broken.toml', line: 2 })
+    expect(found('duplicate-key')).toMatchObject({ file: 'content/pages/twin.ts', line: 5 })
+    expect(found('language-missing')).toMatchObject({ file: 'content/pages/greek.ts', line: 5 })
+    expect(found('syntax')).toMatchObject({ file: 'content/pages/broken.ts', line: 4 })
     expect(build.set).toBeUndefined()
-  })
-
-  test('a line is found under its table', () => {
-    const text = 'type = "x"\n\n[values]\ntitle = "a"\n\n[values.fr-FR]\ntitle = "b"\n'
-    expect(lineOf(text, ['type'])).toBe(1)
-    expect(lineOf(text, ['values', 'title'])).toBe(4)
-    expect(lineOf(text, ['values', 'fr-FR', 'title'])).toBe(7)
-    expect(lineOf(text, ['values', 'fr-FR'])).toBe(6)
   })
 })
 
 const FORM_KEY = '5d1c2b0a-1111-4c2e-9a3b-7e6f5d4c3b2a'
 const FORMS_SCHEMA: Record<string, string> = {
-  'forms/contact.toml': `[form]
-key = "${FORM_KEY}"
-alias = "contact"
-name = "Contact"
+  'schema/forms/contact.ts': `import { form } from '@crombolo/crombolo/schema'
 
-[[page]]
-
-  [[page.group]]
-  columns = 1
-
-    [[page.group.field]]
-    alias = "name"
-    type = "shortAnswer"
-    caption = "Name"
+export const contact = form({
+  key: '${FORM_KEY}',
+  name: 'Contact',
+  pages: [
+    { groups: [{ columns: 1, fields: [{ alias: 'name', type: 'shortAnswer', caption: 'Name' }] }] },
+  ],
+})
 `,
-  'content-types/contact-page.toml': `[content-type]
-alias = "contactPage"
-name = "Contact Page"
-allow-at-root = true
+  'components/pages/contactPage.type.ts': `import { formPicker, pageType } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "enquiryForm"
-name = "Form"
-type = "formPicker"
+export const contactPage = pageType({
+  name: 'Contact Page',
+  allowAtRoot: true,
+  properties: { enquiryForm: { type: formPicker, name: 'Form' } },
+})
 `,
 }
 const LIBRARY_SEED: Record<string, string> = {
-  'library/forms/sales.toml': 'type = "contactForm"\nname = "Contact – Sales"\n',
-  'library/forms/nested/blurb.toml': 'type = "card"\n\n[values]\nheading = "Nested"\n',
-  'library/top.toml': 'type = "card"\n\n[values]\nheading = "At the top"\n',
-  'content/contact.toml': 'type = "contactPage"\n\n[values]\nenquiryForm = "forms/sales"\n',
-  'content/own.toml': 'type = "contactPage"\n\n[values]\nenquiryForm = "contact"\n',
+  // A Library form element is written over the form it shows, imported from schema/forms.
+  'library/forms/sales.ts': `import { element } from '@crombolo/crombolo/content'
+import { contact } from '../../../schema/forms/contact.ts'
+
+export default element(contact, { name: 'Contact – Sales' })
+`,
+  'library/forms/nested/blurb.ts': item(
+    'library/forms/nested/blurb.ts',
+    'card',
+    `{ values: { heading: 'Nested' } }`,
+  ),
+  'library/top.ts': item('library/top.ts', 'card', `{ values: { heading: 'At the top' } }`),
+  'content/contact.ts': item(
+    'content/contact.ts',
+    'contactPage',
+    `{ values: { enquiryForm: 'forms/sales' } }`,
+  ),
+  'content/own.ts': item('content/own.ts', 'contactPage', `{ values: { enquiryForm: 'contact' } }`),
 }
 
 describe(`the Library in content files (${dialectUnderTest})`, () => {
@@ -431,15 +471,21 @@ describe(`the Library in content files (${dialectUnderTest})`, () => {
     const { compile } = await site(
       {
         ...LIBRARY_SEED,
-        'content/wrong.toml': 'type = "contactPage"\n\n[values]\nenquiryForm = "top"\n',
+        'content/wrong.ts': `import { page } from '@crombolo/crombolo/content'
+import { contactPage } from '../../components/pages/contactPage.type.ts'
+
+export default page(contactPage, {
+  values: { enquiryForm: 'top' },
+})
+`,
       },
       FORMS_SCHEMA,
     )
     const build = await compile()
     expect(build.findings).toEqual([
       expect.objectContaining({
-        file: 'content/pages/wrong.toml',
-        line: 4,
+        file: 'content/pages/wrong.ts',
+        line: 5,
         code: 'bad-value',
         message: expect.stringContaining('"top" is not a Library form'),
       }),
@@ -458,7 +504,11 @@ describe(`the Library in content files (${dialectUnderTest})`, () => {
     )
     const elsewhere = mkdtempSync(join(process.cwd(), 'output', 'seed-export-library-'))
     dirs.push(elsewhere)
-    await exportSeed(source.h.server.db, elsewhere, { pages: pages.items, library: true })
+    await exportSeed(source.h.server.db, elsewhere, {
+      pages: pages.items,
+      library: true,
+      typescript: typescriptIn(elsewhere, FORMS_SCHEMA),
+    })
     const files: Record<string, string> = {}
     const walk = (dir: string, prefix: string) => {
       for (const name of readdirSync(dir)) {
@@ -468,9 +518,14 @@ describe(`the Library in content files (${dialectUnderTest})`, () => {
       }
     }
     walk(join(elsewhere, 'content'), '')
-    expect(Object.keys(files)).toContain('library/forms/nested/blurb.toml')
+    expect(Object.keys(files)).toContain('library/forms/nested/blurb.ts')
     // Named after the element, as every exported file is, and keeping its key.
-    expect(files['content/contact.toml']).toContain('enquiryForm = "forms/contact-sales"')
+    expect(files['content/contact.ts']).toContain("enquiryForm: 'forms/contact-sales'")
+    // The Library form element is written over its form, imported from schema/forms.
+    const sales = files['library/forms/contact-sales.ts'] as string
+    expect(sales).toContain("import { contact } from '../../../schema/forms/contact.ts'")
+    expect(sales).toContain('element(contact, {')
+    expect(sales).toContain("name: 'Contact – Sales'")
 
     const again = await (await site(files, FORMS_SCHEMA)).compile()
     expect(again.findings).toEqual([])
@@ -483,53 +538,60 @@ describe(`the Library in content files (${dialectUnderTest})`, () => {
 })
 
 describe(`a date in the content files (${dialectUnderTest})`, () => {
-  test('keeps its wall clock on any machine, as a TOML date-time or as text (story 286)', async () => {
-    const page = (value: string) =>
-      `type = "page"\nname = "Dated"\n\n[values]\nlaunched = ${value}\n`
+  test('keeps its wall clock on any machine, with a T, a space or a Z (story 286)', async () => {
+    const dated = (path: string, value: string) =>
+      item(path, 'contentPage', `{ name: 'Dated', values: { launched: '${value}' } }`)
     const { compile } = await site({
-      'content/toml.toml': page('2026-06-25T09:18:20'),
-      'content/text.toml': page('"2026-06-25 09:18:20"'),
-      'content/instant.toml': page('2026-06-25T09:18:20Z'),
+      'content/local.ts': dated('content/local.ts', '2026-06-25T09:18:20'),
+      'content/text.ts': dated('content/text.ts', '2026-06-25 09:18:20'),
+      'content/instant.ts': dated('content/instant.ts', '2026-06-25T09:18:20Z'),
     })
     const build = await compile()
     expect(build.findings).toEqual([])
-    for (const path of ['toml', 'text', 'instant'])
+    for (const path of ['local', 'text', 'instant'])
       expect(stored(nodeAt(build, `content/${path}`), 'launched')).toBe('2026-06-25 09:18:20')
   })
 })
 
 describe(`the dictionary in the content files (${dialectUnderTest})`, () => {
+  const dictionaryOf = (items: string) =>
+    `import { dictionary } from '@crombolo/crombolo/content'\n\nexport default dictionary({\n${items}})\n`
   const withDictionary = async (text: string) => {
     const s = await site()
-    writeFileSync(join(s.root, 'content', 'dictionary.toml'), text)
+    writeFileSync(join(s.root, 'content', 'dictionary.ts'), text)
     return s
   }
 
   test('lands with the rest, and a change is a new bundle', async () => {
-    const s = await withDictionary('[Nav]\nen-US = "Navigation"\n')
+    const s = await withDictionary(dictionaryOf("  Nav: { 'en-US': 'Navigation' },\n"))
     const build = await s.compile()
     expect(build.findings).toEqual([])
     await s.apply(build)
     const repo = new DictionaryRepository(s.h.server.db)
     expect((await repo.byName('Nav'))?.translations[0]?.translation).toBe('Navigation')
     expect((await repo.byName('Nav'))?.key).toBe(dictionaryKey('Nav'))
-    writeFileSync(join(s.root, 'content', 'dictionary.toml'), '[Nav]\nen-US = "Menu"\n')
+    writeFileSync(
+      join(s.root, 'content', 'dictionary.ts'),
+      dictionaryOf("  Nav: { 'en-US': 'Menu' },\n"),
+    )
     const changed = await s.compile()
     expect(changed.set?.manifest.id).not.toBe(build.set?.manifest.id)
   })
 
   test('a mistake is a finding, by file and line', async () => {
-    const unknown = await withDictionary('[Nav]\nen-US = "N"\n\n[Nav.Home]\nzz-ZZ = "H"\n')
+    const unknown = await withDictionary(
+      dictionaryOf("  Nav: {\n    'en-US': 'N',\n    Home: { 'zz-ZZ': 'H' },\n  },\n"),
+    )
     expect((await unknown.compile()).findings).toContainEqual(
       expect.objectContaining({
-        file: 'content/dictionary.toml',
+        file: 'content/dictionary.ts',
         code: 'unknown-language',
-        line: 5,
+        line: 6,
       }),
     )
-    const broken = await withDictionary('[Nav]\nen-US = 1\n')
+    const broken = await withDictionary(dictionaryOf("  Nav: { 'en-US': 1 },\n"))
     expect((await broken.compile()).findings).toContainEqual(
-      expect.objectContaining({ file: 'content/dictionary.toml', code: 'bad-dictionary' }),
+      expect.objectContaining({ file: 'content/dictionary.ts', code: 'bad-dictionary' }),
     )
   })
 
@@ -541,11 +603,11 @@ describe(`the dictionary in the content files (${dialectUnderTest})`, () => {
   test('bundle build carries it, from its throwaway database', async () => {
     const root = mkdtempSync(join(process.cwd(), 'output', 'seed-dictionary-'))
     dirs.push(root)
-    write(join(root, 'schema'), {
-      'schema.toml': SCHEMA['schema.toml'] as string,
-      'languages.toml': SCHEMA['languages.toml'] as string,
+    write(root, {
+      'schema/schema.ts': SCHEMA_TS,
+      'schema/languages.ts': SCHEMA['schema/languages.ts'] as string,
+      'content/dictionary.ts': dictionaryOf("  Nav: { 'en-US': 'Navigation' },\n"),
     })
-    write(root, { 'content/dictionary.toml': '[Nav]\nen-US = "Navigation"\n' })
     const built = await buildBundleFromDirectory(root)
     expect(built.problems).toEqual([])
     const udt = built.files?.find((file) => file.path === 'dictionary.udt')
@@ -590,8 +652,8 @@ describe(`applying a seed (${dialectUnderTest})`, () => {
       ),
     })
     writeFileSync(
-      join(root, 'content', 'pages', 'home.toml'),
-      readFileSync(join(root, 'content', 'pages', 'home.toml'), 'utf8').replace(
+      join(root, 'content', 'pages', 'home.ts'),
+      readFileSync(join(root, 'content', 'pages', 'home.ts'), 'utf8').replace(
         'Welcome',
         'Welcome back',
       ),
@@ -619,6 +681,7 @@ describe(`applying a seed (${dialectUnderTest})`, () => {
       library: true,
       media: true,
       files: new MediaFileStore(source.h.server.config.mediaDir),
+      typescript: typescriptIn(elsewhere),
     })
     const files: Record<string, string | Buffer> = {}
     const walk = (dir: string, prefix: string) => {
@@ -630,10 +693,10 @@ describe(`applying a seed (${dialectUnderTest})`, () => {
     }
     walk(join(elsewhere, 'content'), '')
     // Read as a person would: shorthand where there is one.
-    const home = String(files['pages/home.toml'])
-    expect(home).toContain('hero = "/logos/mark.png"')
-    expect(home).toContain('card = "hero-card"')
-    expect(home).toContain('{ type = "card"')
+    const home = String(files['pages/home.ts'])
+    expect(home).toContain("hero: '/logos/mark.png'")
+    expect(home).toContain("card: 'hero-card'")
+    expect(home).toContain('{ type: card')
 
     const target = await site(files)
     const second = await target.compile()
@@ -681,8 +744,11 @@ describe(`applying a seed (${dialectUnderTest})`, () => {
     if (!homeNode.ok) throw new Error('no Home')
     const elsewhere = mkdtempSync(join(process.cwd(), 'output', 'seed-export-'))
     dirs.push(elsewhere)
-    const exported = await exportSeed(source.h.server.db, elsewhere, { pages: [homeNode.node] })
-    expect(exported.written).toContain('content/pages/home.toml')
+    const exported = await exportSeed(source.h.server.db, elsewhere, {
+      pages: [homeNode.node],
+      typescript: typescriptIn(elsewhere),
+    })
+    expect(exported.written).toContain('content/pages/home.ts')
 
     const files: Record<string, string> = {}
     for (const file of exported.written)
@@ -690,9 +756,9 @@ describe(`applying a seed (${dialectUnderTest})`, () => {
     // Pickers that point outside what was exported stay as the keys they were.
     const target = await site({
       ...files,
-      'library/hero-card.toml': SEED['library/hero-card.toml'] as string,
+      'library/hero-card.ts': SEED['library/hero-card.ts'] as string,
       'media/logos/mark.png': PIXEL,
-      'media/logos/mark.png.toml': SEED['media/logos/mark.png.toml'] as string,
+      'media/logos/mark.png.ts': SEED['media/logos/mark.png.ts'] as string,
     })
     const build = await target.compile()
     expect(build.findings).toEqual([])

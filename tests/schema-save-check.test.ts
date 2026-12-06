@@ -4,10 +4,11 @@
  * file quietly left behind.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository } from '@crombolo/data'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -20,44 +21,54 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const QUOTE = `[content-type]
-alias = "quote"
-name = "Quote"
-is-element = true
+const QUOTE = `import { blockType } from '@crombolo/crombolo/schema'
+
+export const quote = blockType({ name: 'Quote' })
 `
 
-const BLOCKS = `[data-type]
-alias = "quoteBlocks"
-name = "Quote Blocks"
-editor = "Umbraco.BlockList"
-editor-ui = "Umb.PropertyEditorUi.BlockList"
+const BLOCKS = `import { dataType } from '@crombolo/crombolo/schema'
+import { quote } from '../../components/blocks/quote.type.ts'
 
-[[data-type.block]]
-element = "quote"
+export const quoteBlocks = dataType({
+  name: 'Quote Blocks',
+  editor: 'Umbraco.BlockList',
+  editorUi: 'Umb.PropertyEditorUi.BlockList',
+  blocks: [{ element: quote }],
+})
 `
+
+const TYPE_FILE = ['components', 'blocks', 'quote.type.ts'] as const
+const SETTINGS_FILE = ['schema', 'schema.ts'] as const
 
 /** A site whose block list offers the element type `quote`, its files writable. */
 async function site() {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
-  const schemaDir = mkdtempSync(join(process.cwd(), 'output', 'schema-save-'))
-  dirs.push(schemaDir)
-  for (const dir of ['content-types', 'data-types']) mkdirSync(join(schemaDir, dir))
-  writeFileSync(join(schemaDir, 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(schemaDir, 'content-types', 'quote.toml'), QUOTE)
-  writeFileSync(join(schemaDir, 'data-types', 'quote-blocks.toml'), BLOCKS)
-  const h = await signedInServer({ config: { schemaDir, schemaWritable: true } })
+  const root = mkdtempSync(join(process.cwd(), 'output', 'schema-save-'))
+  dirs.push(root)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/blocks/quote.type.ts': QUOTE,
+    'schema/data-types/quoteBlocks.type.ts': BLOCKS,
+  })
+  const h = await signedInServer({
+    config: {
+      schemaDir: join(root, 'schema'),
+      componentsDir: join(root, 'components'),
+      schemaWritable: true,
+    },
+  })
   open.push(h)
   const quote = await new ContentTypeRepository(h.server.db).byAlias('quote')
   if (!quote) throw new Error('the quote type did not sync')
-  return { h, schemaDir, key: quote.key }
+  return { h, root, key: quote.key }
 }
 
 describe('a save that would leave the schema files invalid (story 344)', () => {
   test('is refused, saying why, and neither the database nor the files change', async () => {
-    const { h, schemaDir, key } = await site()
+    const { h, root, key } = await site()
     const before = {
-      type: readFileSync(join(schemaDir, 'content-types', 'quote.toml'), 'utf8'),
-      version: readFileSync(join(schemaDir, 'schema.toml'), 'utf8'),
+      type: readFileSync(join(root, ...TYPE_FILE), 'utf8'),
+      version: readFileSync(join(root, ...SETTINGS_FILE), 'utf8'),
     }
     const read = await h.json<Record<string, unknown>>(`${V1}/document-type/${key}`)
 
@@ -69,26 +80,24 @@ describe('a save that would leave the schema files invalid (story 344)', () => {
     )
 
     expect((await new ContentTypeRepository(h.server.db).byKey(key))?.isElement).toBe(true)
-    expect(readFileSync(join(schemaDir, 'content-types', 'quote.toml'), 'utf8')).toBe(before.type)
+    expect(readFileSync(join(root, ...TYPE_FILE), 'utf8')).toBe(before.type)
     // The version moves only for a save that is kept.
-    expect(readFileSync(join(schemaDir, 'schema.toml'), 'utf8')).toBe(before.version)
+    expect(readFileSync(join(root, ...SETTINGS_FILE), 'utf8')).toBe(before.version)
   })
 
   test('a save that keeps the schema valid is written to the database and the file alike', async () => {
-    const { h, schemaDir, key } = await site()
+    const { h, root, key } = await site()
     const read = await h.json<Record<string, unknown>>(`${V1}/document-type/${key}`)
     const response = await h.put(`${V1}/document-type/${key}`, { ...read, name: 'Pull quote' })
     expect(response.status).toBe(200)
     expect((await new ContentTypeRepository(h.server.db).byKey(key))?.name).toBe('Pull quote')
-    expect(readFileSync(join(schemaDir, 'content-types', 'quote.toml'), 'utf8')).toContain(
-      'name = "Pull quote"',
-    )
+    expect(readFileSync(join(root, ...TYPE_FILE), 'utf8')).toContain("name: 'Pull quote'")
   })
 
   test('a data type naming a type that is not an element is refused the same way', async () => {
     const { h } = await site()
     const page = await h.post(`${V1}/document-type`, {
-      alias: 'page',
+      alias: 'contentPage',
       name: 'Page',
       icon: 'icon-document',
       allowedAsRoot: true,

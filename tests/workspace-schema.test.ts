@@ -5,7 +5,7 @@
  * untouched, and discarding the workspace leaves nothing behind.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   ComponentRepository,
@@ -17,6 +17,7 @@ import {
 import { loadSchemaDirectory, syncSchema } from '@crombolo/schema'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -29,22 +30,23 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+const PAGE_TS = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-
-[[property]]
-alias = "summary"
-name = "Summary"
-type = "textstring"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  properties: {
+    title: { type: textstring, name: 'Title' },
+    summary: { type: textstring, name: 'Summary' },
+  },
+})
 `
+
+const PAGE = 'components/pages/contentPage.type.ts'
+const ARTICLE = 'components/pages/article.type.ts'
 
 const OWNER = crypto.randomUUID()
 
@@ -52,11 +54,11 @@ async function site() {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'workspace-schema-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    [PAGE]: PAGE_TS,
+    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+  })
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
@@ -64,8 +66,8 @@ async function site() {
   const db = h.server.db
   const shared = new DocumentRepository(db, { nodeState: h.server.schema.nodeState })
   const workspaces = new WorkspaceRepository(db)
-  const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
+  const componentKey = (await new ComponentRepository(db).byAlias('contentPage'))?.key as string
   const input = (
     key: string,
     name: string,
@@ -109,43 +111,54 @@ async function site() {
   return { h, db, root, shared, workspaces, input, page, valuesOf, count, workspace }
 }
 
-const WITH_SUBTITLE = `${PAGE_TOML}
-[[property]]
-alias = "subtitle"
-name = "Subtitle"
-type = "textstring"
+const WITH_SUBTITLE = PAGE_TS.replace(
+  "    summary: { type: textstring, name: 'Summary' },\n",
+  "    summary: { type: textstring, name: 'Summary' },\n    subtitle: { type: textstring, name: 'Subtitle' },\n",
+)
+
+const articleTs = (type: 'short' | 'textstring') =>
+  type === 'short'
+    ? `import { pageType } from '@crombolo/crombolo/schema'
+import { short } from '../../schema/data-types/short.type.ts'
+
+export const article = pageType({
+  name: 'Article',
+  allowAtRoot: true,
+  properties: { body: { type: short, name: 'Body' } },
+})
+`
+    : `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const article = pageType({
+  name: 'Article',
+  allowAtRoot: true,
+  properties: { body: { type: textstring, name: 'Body' } },
+})
 `
 
-const ARTICLE_TOML = `[content-type]
-alias = "article"
-name = "Article"
-allow-at-root = true
+const SEO_TS = `import { composition, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "body"
-name = "Body"
-type = "short"
+export const seo = composition({
+  name: 'SEO',
+  properties: { metaTitle: { type: textstring, name: 'Meta title' } },
+})
 `
 
-const SEO_TOML = `[content-type]
-alias = "seo"
-name = "SEO"
-is-element = true
+const SHORT_TS = `import { dataType } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "metaTitle"
-name = "Meta title"
-type = "textstring"
+export const short = dataType({
+  name: 'Short text',
+  editor: 'Umbraco.TextBox',
+  config: { maxChars: 40 },
+})
 `
 
-const SHORT_TOML = `[data-type]
-alias = "short"
-name = "Short text"
-editor = "Umbraco.TextBox"
-
-[data-type.config]
-maxChars = 40
-`
+const WITH_ARTICLE_AND_SEO = PAGE_TS.replace(
+  "import { pageType, textstring } from '@crombolo/crombolo/schema'\n",
+  "import { pageType, textstring } from '@crombolo/crombolo/schema'\nimport { seo } from '../compositions/seo.type.ts'\nimport { article } from './article.type.ts'\n",
+)
+  .replace('return [contentPage]', 'return [contentPage, article]')
+  .replace('  allowAtRoot: true,\n', '  allowAtRoot: true,\n  compositions: [seo],\n')
 
 /** Writes the workspace's files over a copy of the site's, and syncs them into its rows. */
 async function syncIn(
@@ -156,14 +169,12 @@ async function syncIn(
 ) {
   const dir = mkdtempSync(join(process.cwd(), 'output', 'workspace-schema-files-'))
   dirs.push(dir)
-  cpSync(join(root, 'schema'), dir, { recursive: true })
-  for (const [path, text] of Object.entries(files)) {
-    mkdirSync(join(dir, path, '..'), { recursive: true })
-    writeFileSync(join(dir, path), text)
-  }
+  cpSync(join(root, 'schema'), join(dir, 'schema'), { recursive: true })
+  cpSync(join(root, 'components'), join(dir, 'components'), { recursive: true })
+  writeFiles(dir, files)
   const report = await syncSchema(
     h.server.db,
-    loadSchemaDirectory(dir),
+    loadSchemaDirectory(join(dir, 'schema')),
     { nodeId: 'test', version: '1.0.0', revision: '0' },
     { mode: 'development', workspace },
   )
@@ -176,10 +187,10 @@ describe(`a workspace's types (${dialectUnderTest})`, () => {
     const { h, db, root, shared, input, page, valuesOf, workspace } = await site()
     const home = await page('Home', { title: 'Welcome', summary: 'Hello' })
     const sale = await workspace()
-    await syncIn(h, root, sale, { 'content-types/page.toml': WITH_SUBTITLE })
+    await syncIn(h, root, sale, { [PAGE]: WITH_SUBTITLE })
 
-    const sharedType = await new ContentTypeRepository(db).byAlias('page')
-    const ownType = await new ContentTypeRepository(db).inWorkspace(sale).byAlias('page')
+    const sharedType = await new ContentTypeRepository(db).byAlias('contentPage')
+    const ownType = await new ContentTypeRepository(db).inWorkspace(sale).byAlias('contentPage')
     expect(sharedType?.properties.map((p) => p.alias)).toEqual(['title', 'summary'])
     expect(ownType?.properties.map((p) => p.alias)).toEqual(['title', 'summary', 'subtitle'])
     // Read under the keys it stands for: the same type, the same properties.
@@ -202,10 +213,10 @@ describe(`a workspace's types (${dialectUnderTest})`, () => {
     const home = await page('Home', { title: 'Welcome', summary: 'Hello' })
     const sale = await workspace()
     await syncIn(h, root, sale, {
-      'content-types/page.toml': PAGE_TOML.replace('name = "Title"', 'name = "Headline"'),
+      [PAGE]: PAGE_TS.replace("name: 'Title'", "name: 'Headline'"),
     })
     const name = async (repo: ContentTypeRepository) =>
-      (await repo.byAlias('page'))?.properties.find((p) => p.alias === 'title')?.name
+      (await repo.byAlias('contentPage'))?.properties.find((p) => p.alias === 'title')?.name
     expect(await name(new ContentTypeRepository(db).inWorkspace(sale))).toBe('Headline')
     expect(await name(new ContentTypeRepository(db))).toBe('Title')
     // The workspace reads Shared's values through its copy.
@@ -217,8 +228,8 @@ describe(`a workspace's types (${dialectUnderTest})`, () => {
     const { h, db, root, input, workspace } = await site()
     const sale = await workspace()
     await syncIn(h, root, sale, {
-      'content-types/article.toml': ARTICLE_TOML,
-      'data-types/short.toml': SHORT_TOML,
+      [ARTICLE]: articleTs('short'),
+      'schema/data-types/short.type.ts': SHORT_TS,
     })
     const types = new ContentTypeRepository(db)
     const article = await types.inWorkspace(sale).byAlias('article')
@@ -234,7 +245,7 @@ describe(`a workspace's types (${dialectUnderTest})`, () => {
     expect(short?.values).toEqual([{ alias: 'maxChars', value: 40 }])
     expect(article?.properties[0]?.dataTypeKey).toBe(short?.key)
 
-    const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
+    const componentKey = (await new ComponentRepository(db).byAlias('contentPage'))?.key as string
     const made = await sale.docs.create({
       ...input(crypto.randomUUID(), 'News', {}),
       contentTypeKey: article?.key as string,
@@ -249,15 +260,12 @@ describe(`a workspace's types (${dialectUnderTest})`, () => {
     const { h, db, root, workspace } = await site()
     const sale = await workspace()
     await syncIn(h, root, sale, {
-      'content-types/seo.toml': SEO_TOML,
-      'content-types/article.toml': ARTICLE_TOML.replace('type = "short"', 'type = "textstring"'),
-      'content-types/page.toml': PAGE_TOML.replace(
-        'allow-children = ["page"]',
-        'allow-children = ["page", "article"]\ncompositions = ["seo"]',
-      ),
+      'components/compositions/seo.type.ts': SEO_TS,
+      [ARTICLE]: articleTs('textstring'),
+      [PAGE]: WITH_ARTICLE_AND_SEO,
     })
     const types = new ContentTypeRepository(db)
-    const own = await types.inWorkspace(sale).byAlias('page')
+    const own = await types.inWorkspace(sale).byAlias('contentPage')
     const seo = await types.inWorkspace(sale).byAlias('seo')
     const article = await types.inWorkspace(sale).byAlias('article')
     expect(own?.compositions.map((c) => c.contentTypeKey)).toEqual([seo?.key as string])
@@ -266,20 +274,20 @@ describe(`a workspace's types (${dialectUnderTest})`, () => {
       (await types.inWorkspace(sale).allowedChildren(own?.key as string, 0, 10)).items.map(
         (t) => t.alias,
       ),
-    ).toEqual(['page', 'article'])
-    const sharedPage = await types.byAlias('page')
+    ).toEqual(['contentPage', 'article'])
+    const sharedPage = await types.byAlias('contentPage')
     expect(sharedPage?.compositions).toEqual([])
     expect(
       (await types.allowedChildren(sharedPage?.key as string, 0, 10)).items.map((t) => t.alias),
-    ).toEqual(['page'])
+    ).toEqual(['contentPage'])
   })
 
   test('discarding leaves no copy behind, and Shared as it was', async () => {
     const { h, db, root, workspaces, workspace } = await site()
     const sale = await workspace()
     await syncIn(h, root, sale, {
-      'content-types/article.toml': ARTICLE_TOML,
-      'data-types/short.toml': SHORT_TOML,
+      [ARTICLE]: articleTs('short'),
+      'schema/data-types/short.type.ts': SHORT_TS,
     })
     await workspaces.discard(sale.id)
     const left = await db.q
@@ -294,6 +302,6 @@ describe(`a workspace's types (${dialectUnderTest})`, () => {
       .where('workspace_id', 'is not', null)
       .execute()
     expect(dataLeft).toEqual([])
-    expect(await new ContentTypeRepository(db).byAlias('page')).toBeDefined()
+    expect(await new ContentTypeRepository(db).byAlias('contentPage')).toBeDefined()
   })
 })

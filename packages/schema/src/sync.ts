@@ -418,7 +418,7 @@ export async function syncSchema(
         }
 
         // Umbraco's fixed keys for the built-in media types' groups, so a site's
-        // video.toml keeps the key Umbraco gave its "Video" group.
+        // video.type.ts keeps the key Umbraco gave its "Video" group.
         const fixedGroupKeys = new Map([
           ...BUILT_IN_MEDIA_TYPES.flatMap((t) =>
             t.group ? [[`${t.alias}|${t.group.name}`, t.group.key] as const] : [],

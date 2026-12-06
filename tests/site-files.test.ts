@@ -46,7 +46,7 @@ const TSCONFIG = JSON.stringify({
 function converted() {
   const local = localSite('site-files')
   made.push(local.dir)
-  rmSync(join(local.dir, 'schema', 'schema.toml'))
+  rmSync(join(local.dir, 'schema', 'schema.ts'))
   for (const { path, text } of [...convertedFiles(), { path: 'tsconfig.json', text: TSCONFIG }]) {
     mkdirSync(dirname(join(local.dir, path)), { recursive: true })
     writeFileSync(join(local.dir, path), text)

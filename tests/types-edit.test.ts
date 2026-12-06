@@ -5,7 +5,7 @@
  * with nothing changed, and never naming a file.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   addTab,
@@ -20,6 +20,7 @@ import {
 } from '@crombolo/schema'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 // Each test runs the CLI a dozen times, which the default 5s leaves no room for under load.
 setDefaultTimeout(30_000)
@@ -127,8 +128,8 @@ describe('the commands, on a site with pages', () => {
     const proc = Bun.spawnSync(['bun', BIN, ...args], { cwd: site, env: env(), stdin: 'ignore' })
     return { code: proc.exitCode, out: proc.stdout.toString() + proc.stderr.toString() }
   }
-  const file = () => readFileSync(join(site, 'schema', 'content-types', 'page.toml'), 'utf8')
-  const shown = (alias = 'page') =>
+  const file = () => readFileSync(join(site, 'components', 'pages', 'contentPage.type.ts'), 'utf8')
+  const shown = (alias = 'contentPage') =>
     JSON.parse(cli('types', 'show', alias, '-o', 'json').out) as {
       tabs: string[]
       properties: Array<{ alias: string; name: string; tab: string | null; mandatory: boolean }>
@@ -138,16 +139,26 @@ describe('the commands, on a site with pages', () => {
   beforeAll(() => {
     site = mkdtempSync(join(process.cwd(), 'output', 'types-edit-'))
     const files: Record<string, string> = {
-      'schema/schema.toml': '[schema]\nversion = "1.0.0"\n',
-      'schema/content-types/page.toml':
-        '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\nallow-children = ["page"]\n\n[[tab]]\nname = "Content"\n\n[[tab.property]]\nalias = "title"\nname = "Title"\ntype = "textstring"\n',
-      'components/pages/page.tsx': 'export default () => <main />\n',
-      'content/pages/home.toml': 'type = "page"\nname = "Home"\n\n[values]\ntitle = "Welcome"\n',
+      'schema/schema.ts': SCHEMA_TS,
+      'components/pages/contentPage.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  tabs: [{ name: 'Content', properties: { title: { type: textstring, name: 'Title' } } }],
+})
+`,
+      'components/pages/contentPage.tsx': 'export default () => <main />\n',
+      'content/pages/home.ts': `import { page } from '@crombolo/crombolo/content'
+import { contentPage } from '../../components/pages/contentPage.type.ts'
+
+export default page(contentPage, { name: 'Home', values: { title: 'Welcome' } })
+`,
     }
-    for (const [path, text] of Object.entries(files)) {
-      mkdirSync(join(site, path, '..'), { recursive: true })
-      writeFileSync(join(site, path), text)
-    }
+    writeFiles(site, files)
     expect(cli('types', 'sync').code).toBe(0)
     const applied = cli('site', 'apply')
     expect(applied.code, applied.out).toBe(0)
@@ -159,7 +170,7 @@ describe('the commands, on a site with pages', () => {
       'types',
       'property',
       'add',
-      'page',
+      'contentPage',
       'summary',
       '--type',
       'textarea',
@@ -171,10 +182,12 @@ describe('the commands, on a site with pages', () => {
     expect(shown().properties.map((p) => p.alias)).toEqual(['title', 'summary'])
     expect(shown().applied).toBe('applied')
 
-    expect(cli('types', 'property', 'update', 'page', 'summary', '--name', 'Standfirst').code).toBe(
-      0,
-    )
-    expect(cli('types', 'property', 'move', 'page', 'summary', '--before', 'title').code).toBe(0)
+    expect(
+      cli('types', 'property', 'update', 'contentPage', 'summary', '--name', 'Standfirst').code,
+    ).toBe(0)
+    expect(
+      cli('types', 'property', 'move', 'contentPage', 'summary', '--before', 'title').code,
+    ).toBe(0)
     expect(shown().properties.map((p) => `${p.alias}:${p.name}`)).toEqual([
       'summary:Standfirst',
       'title:Title',
@@ -182,72 +195,81 @@ describe('the commands, on a site with pages', () => {
   })
 
   test('asking for what is already so changes nothing, and says so', () => {
-    const run = cli('types', 'property', 'update', 'page', 'title', '--name', 'Title')
+    const run = cli('types', 'property', 'update', 'contentPage', 'title', '--name', 'Title')
     expect(run.code, run.out).toBe(0)
     expect(run.out).toContain('already so: nothing to change')
   })
 
   test('a dry run writes nothing; --no-apply writes and leaves it to a sync', () => {
     const before = file()
-    const dry = cli('types', 'tab', 'add', 'page', 'SEO', '--dry-run')
+    const dry = cli('types', 'tab', 'add', 'contentPage', 'SEO', '--dry-run')
     expect(dry.code, dry.out).toBe(0)
     expect(dry.out).toContain('Nothing was changed (--dry-run)')
     expect(file()).toBe(before)
 
-    expect(cli('types', 'tab', 'add', 'page', 'SEO', '--no-apply').code).toBe(0)
+    expect(cli('types', 'tab', 'add', 'contentPage', 'SEO', '--no-apply').code).toBe(0)
     expect(shown().applied).toBe('changed, not applied yet')
     expect(cli('types', 'sync').code).toBe(0)
     expect(shown().applied).toBe('applied')
   })
 
   test('tabs renamed, moved, and removed only once emptied', () => {
-    expect(cli('types', 'tab', 'rename', 'page', 'SEO', 'Search').code).toBe(0)
-    expect(cli('types', 'tab', 'move', 'page', 'Search', '--before', 'Content').code).toBe(0)
+    expect(cli('types', 'tab', 'rename', 'contentPage', 'SEO', 'Search').code).toBe(0)
+    expect(cli('types', 'tab', 'move', 'contentPage', 'Search', '--before', 'Content').code).toBe(0)
     expect(shown().tabs).toEqual(['Search', 'Content'])
-    expect(cli('types', 'property', 'move', 'page', 'summary', '--tab', 'Search').code).toBe(0)
-    const refused = cli('types', 'tab', 'remove', 'page', 'Search')
+    expect(cli('types', 'property', 'move', 'contentPage', 'summary', '--tab', 'Search').code).toBe(
+      0,
+    )
+    const refused = cli('types', 'tab', 'remove', 'contentPage', 'Search')
     expect(refused.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(refused.out).toContain('holds 1 property (summary)')
-    expect(cli('types', 'tab', 'remove', 'page', 'Search', '--move-to', 'Content').code).toBe(0)
+    expect(
+      cli('types', 'tab', 'remove', 'contentPage', 'Search', '--move-to', 'Content').code,
+    ).toBe(0)
     expect(shown().tabs).toEqual(['Content'])
   })
 
   test('a change the site would not accept is refused, and nothing is written', () => {
     const before = file()
-    const unknown = cli('types', 'update', 'page', '--allow-child', 'nothingLikeIt')
+    const unknown = cli('types', 'update', 'contentPage', '--allow-child', 'nothingLikeIt')
     expect(unknown.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(unknown.out).toContain('Nothing was changed')
     expect(file()).toBe(before)
 
-    const unconvertible = cli('types', 'property', 'update', 'page', 'title', '--type', 'numeric')
+    const unconvertible = cli(
+      'types',
+      'property',
+      'update',
+      'contentPage',
+      'title',
+      '--type',
+      'numeric',
+    )
     expect(unconvertible.code, unconvertible.out).toBe(ERROR_KINDS.refused.exitCode)
     expect(file()).toBe(before)
   })
 
   test('a type its pages use is not removed, unless retired with them kept', () => {
-    const refused = cli('types', 'remove', 'page')
+    const refused = cli('types', 'remove', 'contentPage')
     expect(refused.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(refused.out).toContain('--retire')
     const listed = JSON.parse(cli('types', 'list', '-o', 'json').out) as {
       items: Array<{ alias: string }>
     }
-    expect(listed.items.map((i) => i.alias)).toContain('page')
+    expect(listed.items.map((i) => i.alias)).toContain('contentPage')
   })
 
-  test('what a command writes is what `types rewrite` writes, and no output names a file', () => {
-    const before = file()
-    expect(cli('types', 'rewrite').code).toBe(0)
-    expect(file()).toBe(before)
+  test('no output names a file', () => {
     for (const run of [
-      cli('types', 'update', 'page', '--icon', 'icon-home'),
-      cli('types', 'property', 'update', 'page', 'title', '--mandatory'),
-      cli('types', 'property', 'remove', 'page', 'nothing'),
+      cli('types', 'update', 'contentPage', '--icon', 'icon-home'),
+      cli('types', 'property', 'update', 'contentPage', 'title', '--mandatory'),
+      cli('types', 'property', 'remove', 'contentPage', 'nothing'),
     ])
-      expect(run.out).not.toMatch(/\.toml|schema\//i)
+      expect(run.out).not.toMatch(/\.ts\b|schema\/|components\//i)
   })
 
   test('last: retiring the type keeps its page', () => {
-    const retired = cli('types', 'remove', 'page', '--retire')
+    const retired = cli('types', 'remove', 'contentPage', '--retire')
     expect(retired.code, retired.out).toBe(0)
     const listed = JSON.parse(cli('types', 'list', '--kind', 'content', '-o', 'json').out) as {
       items: unknown[]

@@ -39,40 +39,44 @@ import {
 } from '@crombolo/transfer'
 import { packDirectory } from './support/bundles.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { productType, shopTypes } from './support/extension-types.ts'
+import {
+  BACKOFFICE,
+  giveAdminsInstallCode,
+  type Harness,
+  ORIGIN,
+  signedInServer,
+  V1,
+} from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 import { untar } from './support/tar.ts'
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
-`
-const SHOP_ROOT_TOML = `[content-type]
-alias = "shopRoot"
-name = "Shop root"
-`
-const PRODUCT_TOML = `[content-type]
-alias = "product"
-name = "Product"
-allow-at-root = true
-allow-children = ["product"]
+const PAGE_TYPE = `import { pageType } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "blurb"
-name = "Blurb"
-type = "textstring"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+})
 `
-const PRODUCT_V2_TOML = `${PRODUCT_TOML}
-[[property]]
-alias = "price"
-name = "Price"
-type = "textstring"
+const PRODUCT_TYPE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const product = pageType({
+  name: 'Product',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [product]
+  },
+  properties: {
+    blurb: { type: textstring, name: 'Blurb' },
+  },
+})
 `
-const schemaOf = (product: string): BundleFile[] => [
-  { path: 'schema/content-types/shop-root.toml', text: SHOP_ROOT_TOML },
-  { path: 'schema/content-types/product.toml', text: product },
-]
+const schemaOf = (product: string): BundleFile[] => shopTypes(product)
+const PRODUCT = productType()
+const PRODUCT_V2 = productType('price')
 
 const HOME = '5a0b6f3e-4c1d-4e2a-9b7c-0d1e2f3a4e01'
 const CATALOGUE = '5a0b6f3e-4c1d-4e2a-9b7c-0d1e2f3a4e02'
@@ -131,14 +135,16 @@ let payload: BundleFile[] = []
 let payloadV2: BundleFile[] = []
 beforeAll(async () => {
   const root = temp('versions-source')
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'product.toml'), PRODUCT_TOML)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/product.type.ts': PRODUCT_TYPE,
+  })
   const source = await signedInServer({
     config: {
       siteDir: root,
       sqliteFile: join(root, 'source.sqlite'),
       schemaDir: join(root, 'schema'),
+      componentsDir: join(root, 'components'),
     },
   })
   const db = source.server.db
@@ -159,8 +165,8 @@ beforeAll(async () => {
   })
   await source.db.close()
   const pagesOf = (content: ContentSet) =>
-    writeBundle(content, undefined, schemaOf(PRODUCT_TOML)).filter(
-      (file) => !file.path.startsWith('schema/'),
+    writeBundle(content, undefined, schemaOf(PRODUCT)).filter(
+      (file) => !/^(schema|components)\//.test(file.path),
     )
   const v1 = set as ContentSet
   payload = pagesOf(v1)
@@ -201,8 +207,8 @@ function packed(version: string, pages: BundleFile[], product: string) {
   writeFileSync(file, packDirectory(dir))
   return { dir, file }
 }
-const V1_PACKAGE = () => packed('1.0.0', payload, PRODUCT_TOML)
-const V2_PACKAGE = () => packed('2.0.0', payloadV2, PRODUCT_V2_TOML)
+const V1_PACKAGE = () => packed('1.0.0', payload, PRODUCT)
+const V2_PACKAGE = () => packed('2.0.0', payloadV2, PRODUCT_V2)
 
 interface Bytes {
   bytes: Uint8Array
@@ -230,10 +236,11 @@ function repacked(change: ChangeBundle): Bytes {
 /** One copy of the site, holding Home. */
 async function site() {
   const root = temp('versions-site')
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'a-site', dependencies: {} }))
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
+  writeFiles(root, {
+    'package.json': JSON.stringify({ name: 'a-site', dependencies: {} }),
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE_TYPE,
+  })
   const h = await signedInServer({
     config: {
       siteDir: root,
@@ -254,8 +261,10 @@ async function site() {
     },
   })
   open.push(h)
+  // An extension's types are files under components/, which a change carries as code (story 509).
+  await giveAdminsInstallCode(h)
   const db = h.server.db
-  const pageType = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
+  const pageType = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
   await (await documents(db)).createAndPublish(draft(HOME, pageType, null, 'Home'), null)
   const packages = new Map<string, string>()
   const installer: PackageInstaller = async (action, specifier, where) => {
@@ -557,7 +566,7 @@ describe(`a change to an extension's items and its version (${dialectUnderTest},
 
   test("a change made where an item is not an extension's is refused where it is", async () => {
     const a = await site()
-    const pageType = (await new ContentTypeRepository(a.db).byAlias('page'))?.key as string
+    const pageType = (await new ContentTypeRepository(a.db).byAlias('contentPage'))?.key as string
     await (await documents(a.db)).createAndPublish(draft(WIDGET, pageType, HOME, 'Widget'), null)
     const edited = await a.rename(WIDGET, 'Widget, renamed')
     expect(carried(edited).extensions).toEqual([])
@@ -629,10 +638,10 @@ describe(`a change to an extension's items and its version (${dialectUnderTest},
     const key = ((await opened.json()) as { key: string }).key
     const id = (await new WorkspaceRepository(a.db).byKey(key))?.id as number
     const files = new WorkspaceFileRepository(a.db)
-    const [path, text] = [...(await files.files(id, 'schema/'))].find(([, t]) =>
-      t.includes('alias = "product"'),
+    const [path, text] = [...(await files.files(id, 'components/'))].find(([, t]) =>
+      t.includes('export const product = pageType('),
     ) as [string, string]
-    await files.write(id, path, text.replace('name = "Product"', 'name = "Product item"'), 'safe')
+    await files.write(id, path, text.replace("name: 'Product'", "name: 'Product item'"), 'safe')
     await a.install(V2_PACKAGE())
     const product = (await new ContentTypeRepository(a.db).byAlias('product'))?.key as string
     const findings = async () =>

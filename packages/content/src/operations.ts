@@ -140,7 +140,7 @@ export interface DocumentOperationsOptions {
   /** Told after every committed change, for a cache held in this process. */
   onChange?(): void
   /**
-   * After a page's hostnames were saved: a site that keeps `domains.toml` writes
+   * After a page's hostnames were saved: a site that keeps `domains.ts` writes
    * them there too. Answers the file it wrote, if any.
    */
   afterDomains?(node: NodeRow, assignment: DomainAssignment): Promise<string | undefined>

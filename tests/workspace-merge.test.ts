@@ -5,7 +5,7 @@
  * where Shared has not moved on; and the workspace is closed, holding nothing.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   previewWorkspaceMerge,
@@ -14,8 +14,8 @@ import {
   systemActor,
   type WorkspaceMergeOptions,
 } from '@crombolo/content'
+import { typeTemplateKey } from '@crombolo/core'
 import {
-  ComponentRepository,
   ContentTypeRepository,
   DataTypeRepository,
   DocumentRepository,
@@ -25,6 +25,7 @@ import {
 } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -37,36 +38,36 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
-
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-
-[[property]]
-alias = "summary"
-name = "Summary"
-type = "textstring"
+/** The page type, `extra` added to its properties. */
+const pageTypeTs = (options: { extra?: string; imports?: string; cultures?: boolean } = {}) =>
+  `import { pageType, textstring } from '@crombolo/crombolo/schema'
+${options.imports ?? ''}
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,${options.cultures ? '\n  variesByCulture: true,' : ''}
+  get allowChildren() {
+    return [contentPage]
+  },
+  properties: {
+    title: { type: textstring, name: 'Title' },
+    summary: { type: textstring, name: 'Summary' },${options.extra ?? ''}
+  },
+})
 `
 
 const OWNER = crypto.randomUUID()
 
-/** A site holding Page; `schema` adds or replaces definitions, by path under the schema folder. */
-async function site(schema: Record<string, string> = {}) {
+/** A site holding Page; `files` adds or replaces files, by path under the site. */
+async function site(files: Record<string, string> = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'workspace-merge-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'schema/data-types', 'components'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  for (const [path, text] of Object.entries(schema)) writeFileSync(join(root, 'schema', path), text)
-  writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': pageTypeTs(),
+    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+    ...files,
+  })
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
@@ -74,8 +75,8 @@ async function site(schema: Record<string, string> = {}) {
   const db = h.server.db
   const shared = new DocumentRepository(db, { nodeState: h.server.schema.nodeState })
   const workspaces = new WorkspaceRepository(db)
-  const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
+  const componentKey = typeTemplateKey(typeKey)
   const input = (
     key: string,
     name: string,
@@ -298,25 +299,24 @@ describe(`merging a workspace (${dialectUnderTest})`, () => {
 
 const TAG = '6b2f1f0e-3c1d-4a8e-9f00-000000000380'
 const BADGE = '6b2f1f0e-3c1d-4a8e-9f00-000000000381'
-const TAG_TOML = `[content-type]
-key = "${TAG}"
-alias = "tag"
-name = "Tag"
-is-element = true
+const tagType = (alias: string, name: string, key: string) =>
+  `import { blockType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "label"
-name = "Label"
-type = "textstring"
+export const ${alias} = blockType({
+  key: '${key}',
+  name: '${name}',
+  properties: { label: { type: textstring, name: 'Label' } },
+})
 `
-const TAGS_TOML = `[data-type]
-alias = "tags"
-name = "Tags"
-editor = "Umbraco.BlockList"
-editor-ui = "Umb.PropertyEditorUi.BlockList"
+const TAGS_TS = `import { dataType } from '@crombolo/crombolo/schema'
+import { tag } from '../../components/blocks/tag.type.ts'
 
-[[data-type.config.blocks]]
-contentElementTypeKey = "${TAG}"
+export const tags = dataType({
+  name: 'Tags',
+  editor: 'Umbraco.BlockList',
+  editorUi: 'Umb.PropertyEditorUi.BlockList',
+  blocks: [{ element: tag }],
+})
 `
 
 /** A block list value holding one Tag block per label. */
@@ -379,17 +379,13 @@ describe(`a workspace page Shared's definitions no longer fit (${dialectUnderTes
 
   test('a block whose element type Shared took out of the allowed blocks is named at merge, not taken in silently', async () => {
     const { h, db, shared, input, page, valuesOf, workspace } = await site({
-      'content-types/page.toml': `${PAGE_TOML}
-[[property]]
-alias = "tags"
-name = "Tags"
-type = "tags"
-`,
-      'content-types/tag.toml': TAG_TOML,
-      'content-types/badge.toml': TAG_TOML.replace(TAG, BADGE).replace(/"tag"|"Tag"/g, (m) =>
-        m === '"tag"' ? '"badge"' : '"Badge"',
-      ),
-      'data-types/tags.toml': TAGS_TOML,
+      'components/pages/contentPage.type.ts': pageTypeTs({
+        imports: "import { tags } from '../../schema/data-types/tags.type.ts'\n",
+        extra: "\n    tags: { type: tags, name: 'Tags' },",
+      }),
+      'components/blocks/tag.type.ts': tagType('tag', 'Tag', TAG),
+      'components/blocks/badge.type.ts': tagType('badge', 'Badge', BADGE),
+      'schema/data-types/tags.type.ts': TAGS_TS,
     })
     const home = await page('Home', { title: 'Welcome' })
     const ws = await workspace()
@@ -415,14 +411,11 @@ async function bilingualSite() {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'workspace-merge-languages-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(
-    join(root, 'schema', 'content-types', 'page.toml'),
-    PAGE_TOML.replace('allow-at-root = true\n', 'allow-at-root = true\nvaries-by-culture = true\n'),
-  )
-  writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': pageTypeTs({ cultures: true }),
+    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+  })
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
@@ -437,8 +430,8 @@ async function bilingualSite() {
   expect(added.status).toBe(201)
   const db = h.server.db
   const shared = new DocumentRepository(db, { nodeState: h.server.schema.nodeState })
-  const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
+  const componentKey = typeTemplateKey(typeKey)
   const input = (key: string, en: string, da: string) => ({
     key,
     contentTypeKey: typeKey,

@@ -11,19 +11,19 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative, sep } from 'node:path'
 import type { FormTypes, SchemaForm } from '@crombolo/core'
 import {
   DefinitionWriteError,
-  fileNameFor,
+  formFromTable,
   isExportName,
   loadSchemaDirectory,
-  parseForm,
+  readSetupText,
   type SchemaProblem,
+  setupModel,
   setupPlacesOf,
   setupText,
   validateForms,
-  writeForm,
 } from '@crombolo/schema'
 
 import { folderPath } from './definition-folders.ts'
@@ -59,16 +59,16 @@ const readOnly = (): FormWriteResult => ({
   ],
 })
 
-/** Where a form's file goes: kebab-case of its alias, as the other types are. */
-export const formFileName = (alias: string): string => fileNameFor(alias)
+/** Where a form's file goes: its alias, as its export is named. */
+export const formFileName = (alias: string): string => `${alias}.ts`
 
 /**
  * The designer's JSON as a definition.
  *
- * Coerced loosely and then held to the real gate: the candidate is written to
- * TOML and read back with `parseForm`, which is strict about every key. So the
- * one parser decides what a form may contain, and this only has to get the
- * shape close enough to serialise.
+ * Coerced loosely and then held to the real gate: the candidate is written as
+ * its file and read back with the strict reader, which is strict about every key.
+ * So the one reader decides what a form may contain, and this only has to get
+ * the shape close enough to write.
  */
 export function coerceForm(value: unknown): SchemaForm {
   const body = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
@@ -239,28 +239,57 @@ export async function saveForm(
 ): Promise<FormWriteResult> {
   if (!options.writable) return readOnly()
 
-  // Written then read back with the strict parser, so the file the designer
+  if (!isExportName(candidate.alias))
+    return {
+      ok: false,
+      status: 'invalid',
+      problems: [
+        {
+          file: 'schema/forms',
+          path: 'form.alias',
+          message: `"${candidate.alias}" cannot name a form: use letters and digits, as in contactUs.`,
+        },
+      ],
+    }
+  const loaded = loadSchemaDirectory(options.schemaDir, { formTypes: options.formTypes })
+  const kept = loaded.files.get(`form:${candidate.alias}`)
+  // A form stays in its folder (story 289); a new one goes in the folder it was made in.
+  const file =
+    kept ??
+    join(
+      options.schemaDir,
+      'forms',
+      folderPath(options.folder) ?? '',
+      formFileName(candidate.alias),
+    )
+  const shown = `schema/${relative(options.schemaDir, file).split(sep).join('/')}`
+  const places = setupPlacesOf(loaded)
+  // Written then read back with the strict reader, so the file the designer
   // would produce is held to exactly what a hand-written one is.
-  const name = formFileName(candidate.alias || 'form')
-  const kept = loadSchemaDirectory(options.schemaDir, { formTypes: options.formTypes }).files.get(
-    `form:${candidate.alias}`,
-  )
-  const inCode = kept
-    ? kept.endsWith('.ts')
-    : setupPlacesOf(loadSchemaDirectory(options.schemaDir, { formTypes: options.formTypes }))
-        .typesInTypeScript && isExportName(candidate.alias)
-  const reparsed = parseForm(
-    `schema/forms/${name}`,
-    writeForm(candidate),
-    options.formTypes,
-    inCode,
+  let text: string
+  try {
+    text = setupText(
+      file,
+      kept && existsSync(kept) ? readFileSync(kept, 'utf8') : undefined,
+      { kind: 'form', form: candidate },
+      places,
+    )
+  } catch (error) {
+    if (!(error instanceof DefinitionWriteError)) throw error
+    return {
+      ok: false,
+      status: 'invalid',
+      problems: [{ file: shown, path: '', message: error.message }],
+    }
+  }
+  const reparsed = setupModel(readSetupText(file, shown, text, 'form', places), shown, (r, root) =>
+    formFromTable(r, root, options.formTypes),
   )
   if (!reparsed.value) return { ok: false, status: 'invalid', problems: reparsed.problems }
   const form = reparsed.value
 
   // Against the whole set, because an alias has to be unique across forms and a
   // handler is held to a content type that exists.
-  const loaded = loadSchemaDirectory(options.schemaDir, { formTypes: options.formTypes })
   const others = (loaded.set.forms ?? []).filter(
     (candidate) => candidate.alias.toLowerCase() !== form.alias.toLowerCase(),
   )
@@ -271,35 +300,6 @@ export async function saveForm(
   })
   if (problems.length > 0) return { ok: false, status: 'invalid', problems }
 
-  // A form stays in its folder (story 289); a new one goes in the folder it was made in,
-  // in TypeScript where the site's types are (story 503).
-  const places = setupPlacesOf(loaded)
-  const typescript = inCode
-  const file =
-    kept ??
-    join(
-      options.schemaDir,
-      'forms',
-      folderPath(options.folder) ?? '',
-      typescript ? `${form.alias}.ts` : name,
-    )
-  let text = writeForm(form)
-  if (typescript)
-    try {
-      text = setupText(
-        file,
-        kept && existsSync(kept) ? readFileSync(kept, 'utf8') : undefined,
-        { kind: 'form', form },
-        places,
-      )
-    } catch (error) {
-      if (!(error instanceof DefinitionWriteError)) throw error
-      return {
-        ok: false,
-        status: 'invalid',
-        problems: [{ file: `schema/forms/${form.alias}.ts`, path: '', message: error.message }],
-      }
-    }
   mkdirSync(dirname(file), { recursive: true })
   writeFileSync(file, text, 'utf8')
   await options.onChanged?.()

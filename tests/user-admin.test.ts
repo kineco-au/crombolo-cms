@@ -4,12 +4,12 @@
  * a group starts and who owns it, with the file rule for owners (D3).
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Principal } from '@crombolo/api-management/domain'
 import { AuthStore } from '@crombolo/auth'
+import { typeTemplateKey } from '@crombolo/core'
 import {
-  ComponentRepository,
   ContentTypeRepository,
   type Db,
   DbDate,
@@ -34,6 +34,7 @@ import {
   type UserPorts,
 } from '@crombolo/server'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -46,11 +47,15 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const TYPE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+const PAGE_TYPE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+})
 `
 
 type Declared = Parameters<typeof createUserPorts>[1]['declaredGroups']
@@ -58,11 +63,11 @@ type Declared = Parameters<typeof createUserPorts>[1]['declaredGroups']
 async function site(declaredGroups?: Declared) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'user-admin-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), TYPE_TOML)
-  writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE_TYPE,
+    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+  })
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -96,11 +101,10 @@ async function site(declaredGroups?: Declared) {
     return made.value
   }
   const page = async (name: string) => {
-    const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
-    const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
+    const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
     const response = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },
-      template: { id: componentKey },
+      template: { id: typeTemplateKey(typeKey) },
       parent: null,
       values: [],
       variants: [{ culture: null, segment: null, name }],

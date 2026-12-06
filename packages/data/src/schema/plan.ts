@@ -76,6 +76,7 @@ import { memberManagerMigration } from './member-manager.ts'
 import { memberPasswordResetMigration } from './member-password-reset.ts'
 import { memberPropertyTypeMigration } from './member-property-type.ts'
 import { membersMigration } from './members.ts'
+import { pageTemplatesDroppedMigration } from './page-templates-dropped.ts'
 import { propertySearchableMigration } from './property-searchable.ts'
 import { prunedPermissionsMigration } from './pruned-permissions.ts'
 import { publicAccessMigration } from './public-access.ts'
@@ -249,4 +250,5 @@ export const cromboloPlan = new MigrationPlan([
   publishVersionNamesMigration,
   siteFilesMigration,
   formHandlerNamesMigration,
+  pageTemplatesDroppedMigration,
 ])

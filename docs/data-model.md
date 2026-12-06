@@ -45,7 +45,7 @@ meaning, so they are dropped. Singular, snake_case.
 ## Schema tables are a cache
 
 `content_type`, `property_type`, `property_type_group`, `data_type`, `language`
-and their join tables are populated from the site's `schema/*.toml` files at boot
+and their join tables are populated from the site's definition files at boot
 (`schema-as-code.md`). Their shape is Umbraco's plus two additive columns:
 `since_version` (the deployment that created the row, for pending-element
 gating) and `retired_at` (a property removed from its file is retired, never

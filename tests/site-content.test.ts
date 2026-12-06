@@ -4,7 +4,7 @@
  * run as a site job.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { route } from '@crombolo/common'
 import type { Result } from '@crombolo/core'
@@ -18,6 +18,7 @@ import {
 } from '@crombolo/data'
 import type { SiteContentEvent, SiteServices } from '@crombolo/render'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -32,22 +33,19 @@ afterEach(async () => {
 
 const CLIENT = { id: 'crombolo-back-office-site-code', secret: 'a-site-code-secret-1' }
 
-const LISTING = `[content-type]
-alias = "listing"
-name = "Listing"
-allow-at-root = true
-allow-children = ["listing"]
+const LISTING = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-mandatory = true
-
-[[property]]
-alias = "price"
-name = "Price"
-type = "textstring"
+export const listing = pageType({
+  name: 'Listing',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [listing]
+  },
+  properties: {
+    title: { type: textstring, name: 'Title', mandatory: true },
+    price: { type: textstring, name: 'Price' },
+  },
+})
 `
 
 const tables = defineSiteTables([
@@ -74,21 +72,25 @@ async function site(
 ) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'site-content-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'listing.toml'), LISTING)
-  if (options.workflow) {
-    mkdirSync(join(root, 'schema', 'workflows'), { recursive: true })
-    writeFileSync(
-      join(root, 'schema', 'workflows', 'gated.toml'),
-      `[workflow]\nalias = "gated"\nname = "Gated"\napplies-to = { branches = [], content-types = ["listing"] }\npublishers-may-skip = false\n\n[[stage]]\nalias = "review"\napprovers = ["admin"]\n`,
-    )
-  }
-  writeFileSync(
-    join(root, 'components', 'listing.tsx'),
-    'export default function Listing({ model }) { return <h1>{model.name}</h1> }\n',
-  )
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/listing.type.ts': LISTING,
+    'components/pages/listing.tsx':
+      'export default function Listing({ model }) { return <h1>{model.name}</h1> }\n',
+  })
+  if (options.workflow)
+    writeFiles(root, {
+      'schema/workflows/gated.ts': `import { admin, workflow } from '@crombolo/crombolo/schema'
+import { listing } from '../../components/pages/listing.type.ts'
+
+export const gated = workflow({
+  name: 'Gated',
+  appliesTo: { branches: [], contentTypes: [listing] },
+  publishersMaySkip: false,
+  stages: [{ alias: 'review', approvers: [admin] }],
+})
+`,
+    })
   const listings = {
     async publish(form: FormData, { site }: { site: () => SiteServices }) {
       return answer(await site().content.publish(String(form.get('key'))))

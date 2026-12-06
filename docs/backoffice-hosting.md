@@ -614,13 +614,13 @@ editor asks as it opens. In three parts:
   contain JSX from its *file name*, and the model monaco creates for itself is
   `inmemory://model/1` — under which every tag in a view is a syntax error. The
   model is replaced by one at `file:///components/view-<n>.tsx`, mirroring `components/` on
-  disk so that a view's `../schema/content-types.d.ts` resolves in the editor the
-  way it resolves for `tsc`.
+  disk so that a view's import of its type's file resolves in the editor the way it
+  resolves for `tsc`.
 - **The types are served, not guessed.** `GET
   <backoffice>/crombolo/api/editor-types` (signed in) returns
   `@crombolo/render`'s own sources — the package ships them, and they are what
   `@crombolo/crombolo` re-exports to a view, so they cannot drift from it — plus the
-  schema's generated `content-types.d.ts`, read fresh on every request. monaco
+  site's type files, read fresh on every request. monaco
   holds them as extra libs under `file:///node_modules/crombolo/`, which is where
   TypeScript's own directory-index lookup arrives from a bare
   `import … from '@crombolo/crombolo'`: no import map, and no `paths` entry, because the

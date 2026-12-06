@@ -1446,10 +1446,6 @@ export class ContentTypeRepository {
           eb.or([eb('content_type_id', '=', node.id), eb('allowed_content_type_id', '=', node.id)]),
         )
         .execute()
-      await tx.q
-        .deleteFrom('content_type_template')
-        .where('content_type_node_id', '=', node.id)
-        .execute()
       await tx.q.deleteFrom('content_type').where('node_id', '=', node.id).execute()
       await tx.q.deleteFrom('node').where('id', '=', node.id).execute()
       return true

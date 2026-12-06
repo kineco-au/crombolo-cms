@@ -58,20 +58,19 @@ export function checkoutSections(dir: string): BundleFile[] {
       break
     }
   // Story 402: the dictionary a person keeps by hand, carried as a whole site's is.
-  const kept = ['dictionary.ts', 'dictionary.toml'].find((name) => existsSync(join(dir, name)))
-  if (kept)
+  if (existsSync(join(dir, 'dictionary.ts')))
     out.push({
       path: 'dictionary.udt',
-      text: dictionaryUdtOf(readFileSync(join(dir, kept), 'utf8'), kept),
+      text: dictionaryUdtOf(readFileSync(join(dir, 'dictionary.ts'), 'utf8')),
     })
   return out
 }
 
 /**
- * A checkout's `dictionary.ts` or `dictionary.toml` as a bundle carries a dictionary: each
+ * A checkout's `dictionary.ts` as a bundle carries a dictionary: each
  * item keyed as every site keys an item of that name, which the site matches to its own by name.
  */
-export function dictionaryUdtOf(text: string, file = 'dictionary.toml'): string {
+export function dictionaryUdtOf(text: string, file = 'dictionary.ts'): string {
   const { entries, problems } = readDictionaryFile(file, text)
   if (problems.length > 0)
     throw new Error(

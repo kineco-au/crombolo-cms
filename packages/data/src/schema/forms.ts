@@ -2,7 +2,7 @@
  * Migration 023 — form entries. `docs/forms.md`.
  *
  * The definition is a file, so there is no form table and nothing to point at:
- * an entry carries `form_key`, the UUID from `schema/forms/*.toml`, and keeps
+ * an entry carries `form_key`, the UUID from `schema/forms/`, and keeps
  * it even when that file is deleted. The entries are the business record and
  * must not disappear because a developer removed a form; the backoffice lists
  * orphaned ones under the name the form last had.

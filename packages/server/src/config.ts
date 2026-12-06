@@ -442,7 +442,7 @@ export interface CromboloConfig {
    */
   secureCookies: boolean
   siteName: string
-  /** The site's own directory: where `crombolo.config.ts` and `domains.toml` are. */
+  /** The site's own directory: where `crombolo.config.ts` and `domains.ts` are. */
   siteDir: string
   /** Where template views live on disk. */
   componentsDir: string
@@ -497,7 +497,7 @@ export interface CromboloConfig {
   backoffice?: SiteBackOfficeConfig
   /** Requests a minute each caller may make to the site's routes, on each server; 0 for no limit. */
   routeRateLimitPerMinute: number
-  /** Where `schema/*.toml` lives; sync is skipped when the directory is absent. */
+  /** Where `schema/` is; sync is skipped when the directory is absent. */
   schemaDir: string
   /** Supplied at deploy time (CROMBOLO_SCHEMA_REVISION); orders deploys within one schema version. */
   schemaRevision: string
@@ -510,7 +510,7 @@ export interface CromboloConfig {
    * all local development. The other two split a deployment in half:
    *
    * - `api` serves the backoffice and the Management API, and owns the schema
-   *   sync, the `domains.toml` and redirect convergence and the background jobs.
+   *   sync, the `domains.ts` and redirect convergence and the background jobs.
    *   It renders only for preview, so public traffic routed here by mistake is a
    *   404 rather than a second copy of the site.
    * - `web` serves the public site and nothing else: no backoffice, no

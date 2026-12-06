@@ -6,7 +6,7 @@
  */
 import { writeFileSync } from 'node:fs'
 import { isAbsolute, join, relative, sep } from 'node:path'
-import { parseSettingsFile, setupText, writeSchemaVersion } from '@crombolo/schema'
+import { parseSettingsFile, setupText } from '@crombolo/schema'
 import {
   type CromboloConfig,
   type SchemaEdit,
@@ -73,21 +73,21 @@ export interface SchemaDifference {
   change: 'only-here' | 'only-there' | 'differs'
 }
 
-/** The settings file, in either form, as far as it is a definition: its settings, never its version. */
+/** The settings file as far as it is a definition: its settings, never its version. */
 const settingsOf = (name: string, text: string | undefined): string | undefined => {
   if (text === undefined) return undefined
   const parsed = parseSettingsFile(name, text).value
-  return parsed ? writeSchemaVersion('0', parsed.urls, parsed.environments) : text
+  return parsed
+    ? JSON.stringify({ urls: parsed.urls ?? null, environments: parsed.environments ?? null })
+    : text
 }
 
-const SETTINGS = new Set(['schema.toml', 'schema.ts'])
+const SETTINGS = new Set(['schema.ts'])
 
-/** The version a schema's `schema.toml` names; `1.0.0` without one. */
+/** The version a schema's `schema.ts` names; `1.0.0` without one. */
 export function versionIn(files: ReadonlyMap<string, string>): string {
-  for (const name of ['schema.ts', 'schema.toml']) {
-    const text = files.get(name)
-    if (text) return parseSettingsFile(name, text).value?.version || '1.0.0'
-  }
+  const text = files.get('schema.ts')
+  if (text) return parseSettingsFile('schema.ts', text).value?.version || '1.0.0'
   return '1.0.0'
 }
 
@@ -319,27 +319,23 @@ async function bringVersion(
   const current = versionIn(mine)
   if (!laterVersion(version, current)) return false
   const ts = mine.get('schema.ts')
-  const name = ts === undefined ? 'schema.toml' : 'schema.ts'
-  const text = mine.get(name)
-  const settings = text ? parseSettingsFile(name, text).value : undefined
-  const file = join(config.schemaDir, name)
+  const settings = ts ? parseSettingsFile('schema.ts', ts).value : undefined
+  const file = join(config.schemaDir, 'schema.ts')
   writeFileSync(
     file,
-    ts === undefined
-      ? writeSchemaVersion(version, settings?.urls, settings?.environments)
-      : setupText(
-          file,
-          ts,
-          {
-            kind: 'site',
-            settings: {
-              version,
-              ...(settings?.urls ? { urls: settings.urls } : {}),
-              ...(settings?.environments ? { environments: settings.environments } : {}),
-            },
-          },
-          { schemaDir: config.schemaDir },
-        ),
+    setupText(
+      file,
+      ts,
+      {
+        kind: 'site',
+        settings: {
+          version,
+          ...(settings?.urls ? { urls: settings.urls } : {}),
+          ...(settings?.environments ? { environments: settings.environments } : {}),
+        },
+      },
+      { schemaDir: config.schemaDir },
+    ),
   )
   io.say(`  version  ${current} → ${version}: the site's, so the files are never older`)
   return true

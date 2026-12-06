@@ -1,6 +1,6 @@
 /**
  * The environments a site's values may vary for (story 387): the copies of the site
- * that exist, as `[environments] names` in `schema/schema.toml` lists them. Synced
+ * that exist, as `environments` in `schema/schema.ts` lists them. Synced
  * with the schema, so every copy edits the same set. docs/environments.md.
  */
 import type { Db } from './database.ts'

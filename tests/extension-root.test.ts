@@ -43,53 +43,40 @@ import {
   type BundlePackageInfo,
   type ContentSet,
   exportBundle,
+  loadBundle,
   writeBundle,
   writeBundlePackage,
 } from '@crombolo/transfer'
 import { ownerLine, ownerOf } from '../packages/backoffice-host/plugin/extension-owner.js'
 import { packDirectory } from './support/bundles.ts'
 import { dialectUnderTest } from './support/db.ts'
+import { PRODUCT_TYPE_FILE, productType, shopTypes } from './support/extension-types.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, schemaTs, writeFiles } from './support/schema-files.ts'
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
-`
-const SHOP_ROOT_TOML = `[content-type]
-alias = "shopRoot"
-name = "Shop root"
-`
-const PRODUCT_TOML = `[content-type]
-alias = "product"
-name = "Product"
-allow-at-root = true
-allow-children = ["product"]
+const PAGE = `import { pageType } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "blurb"
-name = "Blurb"
-type = "textstring"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+})
 `
-/** The next version's: a field more. */
-const PRODUCT_V2_TOML = `${PRODUCT_TOML}
-[[property]]
-alias = "price"
-name = "Price"
-type = "textstring"
+/** The source site's product type, as the one the extension ships. */
+const SOURCE_PRODUCT = `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const product = pageType({
+  name: 'Product',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [product]
+  },
+  properties: { blurb: { type: textstring, name: 'Blurb' } },
+})
 `
-/** The site's own change to it: a field it added. */
-const PRODUCT_HERE_TOML = `${PRODUCT_TOML}
-[[property]]
-alias = "extra"
-name = "Extra"
-type = "textstring"
-`
-const SCHEMA: BundleFile[] = [
-  { path: 'schema/content-types/shop-root.toml', text: SHOP_ROOT_TOML },
-  { path: 'schema/content-types/product.toml', text: PRODUCT_TOML },
-]
+const SCHEMA: BundleFile[] = shopTypes()
 
 const CATALOGUE = '5a0b6f3e-4c1d-4e2a-9b7c-0d1e2f3a4b01'
 const WIDGET = '5a0b6f3e-4c1d-4e2a-9b7c-0d1e2f3a4b02'
@@ -150,12 +137,13 @@ const blurb = (value: string) => [{ alias: 'blurb', culture: null, segment: null
 
 /** The payload a source site exports: Catalogue with Widget under it, and the types. */
 let payload: BundleFile[] = []
+let exported: ContentSet
 beforeAll(async () => {
   const root = temp('extension-root-source')
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'product.toml'), PRODUCT_TOML)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/product.type.ts': SOURCE_PRODUCT,
+  })
   const source = await signedInServer({
     config: {
       siteDir: root,
@@ -181,7 +169,8 @@ beforeAll(async () => {
     nodeId: 'source',
   })
   await source.db.close()
-  payload = writeBundle(set as ContentSet, undefined, SCHEMA)
+  exported = set as ContentSet
+  payload = writeBundle(exported, undefined, SCHEMA)
 }, 120_000)
 
 interface Fixture {
@@ -195,6 +184,8 @@ interface Fixture {
   schema?: BundleFile[]
   /** No content at all: a server half, and its root. */
   serverOnly?: boolean
+  /** The files its payload is written with, in place of the types it ships. */
+  writtenWith?: BundleFile[]
 }
 
 const SHOP: Fixture = {
@@ -217,9 +208,11 @@ function packageFor(fixture: Fixture): { dir: string; file: string } {
     bundleType: 'extension',
     ...(fixture.root ? { root: fixture.root } : {}),
   }
-  const shipped = fixture.schema
-    ? [...payload.filter((file) => !file.path.startsWith('schema/')), ...fixture.schema]
-    : payload
+  const shipped = fixture.writtenWith
+    ? writeBundle(exported, undefined, fixture.writtenWith)
+    : fixture.schema
+      ? [...payload.filter((file) => !/^(schema|components)\//.test(file.path)), ...fixture.schema]
+      : payload
   const files =
     fixture.pages === false ? shipped.filter((file) => !file.path.startsWith('nodes/')) : shipped
   const dir = temp(`package-${fixture.id}`)
@@ -274,11 +267,11 @@ async function site(
   } = {},
 ) {
   const root = temp('extension-root-site')
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'a-site', dependencies: {} }))
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
+  writeFiles(root, {
+    'package.json': JSON.stringify({ name: 'a-site', dependencies: {} }),
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE,
+  })
   const h = await signedInServer({
     config: {
       siteDir: root,
@@ -293,7 +286,7 @@ async function site(
   })
   open.push(h)
   const db = h.server.db
-  const type = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
+  const type = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
   await options.pages?.(db, type)
   // What `bun add` does in an extension's root: the package lands in its node_modules.
   const packages = new Map<string, string>()
@@ -537,7 +530,7 @@ describe(`an extension's root (${dialectUnderTest})`, () => {
     const unowned = await h.call(`${BACKOFFICE}/crombolo/api/extensions/owner/${CATALOGUE}`)
     expect(unowned.status).toBe(200)
     expect(await unowned.json()).toBeNull()
-    const product = join(root, 'schema', 'content-types', 'product.toml')
+    const product = join(root, PRODUCT_TYPE_FILE)
     expect(existsSync(product)).toBe(true)
     expect(await new ContentTypeRepository(db).byAlias('product')).toBeDefined()
 
@@ -580,13 +573,36 @@ describe(`an extension's root (${dialectUnderTest})`, () => {
   }, 120_000)
 })
 
+describe(`an extension's page types (${dialectUnderTest}, story 509)`, () => {
+  test("installs a page type's .type.ts into components/, and the type exists", async () => {
+    const { db, root, install } = await site({ pages: home })
+    const outcome = await install({ ...SHOP, pages: false })
+    expect(outcome.ok, outcome.message).toBe(true)
+    expect(readFileSync(join(root, PRODUCT_TYPE_FILE), 'utf8')).toContain('blurb:')
+    expect(existsSync(join(root, 'components', 'pages', 'shopRoot.type.ts'))).toBe(true)
+    const types = new ContentTypeRepository(db)
+    expect((await types.byAlias('product'))?.properties.map((p) => p.alias)).toEqual(['blurb'])
+    expect(await types.byAlias('shopRoot')).toBeDefined()
+  }, 120_000)
+
+  test('is refused when it lists a file under components/ that is not a .type.ts', async () => {
+    const { db, root, install } = await site({ pages: home })
+    const view = { path: 'components/pages/product.tsx', text: 'export default () => null\n' }
+    const fixture = { ...SHOP, writtenWith: [...SCHEMA, view] }
+    expect(loadBundle(packageFor(fixture).dir).problems.map((p) => p.message)).toContain(
+      "it is an extension, whose components live in its package and render in its own process, and it lists files under components/ that are not types' definitions",
+    )
+    const outcome = await install(fixture)
+    expect(outcome.content?.applied).toBe(false)
+    expect(existsSync(join(root, PRODUCT_TYPE_FILE))).toBe(false)
+    expect(await new ContentTypeRepository(db).byAlias('product')).toBeUndefined()
+  }, 120_000)
+})
+
 const SHOP_V2: Fixture = {
   ...SHOP,
   version: '2.0.0',
-  schema: [
-    { path: 'schema/content-types/shop-root.toml', text: SHOP_ROOT_TOML },
-    { path: 'schema/content-types/product.toml', text: PRODUCT_V2_TOML },
-  ],
+  schema: shopTypes(productType('price')),
 }
 
 /** A page's value as the Management API reads it. */
@@ -620,8 +636,8 @@ async function editBlurb(h: Harness, key: string, value: string) {
 
 /** The site's own change to a type the extension ships: a field added, synced in. */
 async function addFieldHere(h: Harness, root: string) {
-  writeFileSync(join(root, 'schema', 'content-types', 'product.toml'), PRODUCT_HERE_TOML)
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.1.0"\n')
+  writeFileSync(join(root, PRODUCT_TYPE_FILE), productType('extra'))
+  writeFileSync(join(root, 'schema', 'schema.ts'), schemaTs('1.1.0'))
   const report = await syncSchemaDirectory(h.server.db, h.server.config, {
     nodeId: h.server.config.nodeId,
     revision: h.server.config.schemaRevision,
@@ -669,9 +685,7 @@ describe(`an extension's upgrade (${dialectUnderTest})`, () => {
     const fields = (product?.properties ?? []).map((property) => property.alias)
     expect(fields).toContain('price')
     expect(fields).not.toContain('extra')
-    expect(readFileSync(join(root, 'schema', 'content-types', 'product.toml'), 'utf8')).toContain(
-      'alias = "price"',
-    )
+    expect(readFileSync(join(root, PRODUCT_TYPE_FILE), 'utf8')).toContain('price:')
     // Nothing else of the site's is touched: Home, and the root's place.
     expect((await nodeOf(db, '5a0b6f3e-4c1d-4e2a-9b7c-0d1e2f3a4c01'))?.trashed).toBe(false)
     expect((await nodeOf(db, CATALOGUE))?.parentId).toBe(
@@ -722,7 +736,7 @@ describe(`an extension with a root and no content (${dialectUnderTest})`, () => 
       name: '@acme/routes',
       id: 'acme-routes',
       label: 'Routes',
-      root: { path: '/routes', type: 'page' },
+      root: { path: '/routes', type: 'contentPage' },
       serverOnly: true,
     }
     const outcome = await install(fixture)
@@ -749,7 +763,7 @@ describe(`an extension with a root and no content (${dialectUnderTest})`, () => 
       name: '@acme/routes',
       id: 'acme-routes',
       label: 'Routes',
-      root: { path: '/routes', type: 'page' },
+      root: { path: '/routes', type: 'contentPage' },
       serverOnly: true,
     })
     expect(outcome.ok).toBe(false)
@@ -763,7 +777,7 @@ describe(`an extension installed elsewhere, its root placed after (${dialectUnde
     name: '@acme/routes',
     id: 'acme-routes',
     label: 'Routes',
-    root: { path: '/routes', type: 'page' },
+    root: { path: '/routes', type: 'contentPage' },
     serverOnly: true,
   }
   /** Installed as a host installs it, into its root with nothing placed, then read again. */

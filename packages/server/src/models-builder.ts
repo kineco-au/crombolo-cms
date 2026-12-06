@@ -1,6 +1,6 @@
 /**
  * Umbraco's ModelsBuilder over `crombolo generate`: the models are the
- * TypeScript in `schema/content-types.d.ts`, written from the TOML schema.
+ * TypeScript in `schema/content-types.d.ts`, written from the site's types.
  *
  * Umbraco reports staleness from a flag file written when a content type
  * changes. There is nothing to flag here — the schema files are the truth — so
@@ -9,7 +9,7 @@
  */
 
 import { existsSync } from 'node:fs'
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import type {
   ModelsBuilderInfo,
@@ -103,7 +103,9 @@ export function createModelsBuilderPort(
       }
       const target = join(config.schemaDir, GENERATED_FILE)
       try {
-        await writeFile(target, intended.types)
+        // Nothing to generate: a file left from before goes, as `crombolo generate` removes it.
+        if (intended.types === '') await rm(target, { force: true })
+        else await writeFile(target, intended.types)
       } catch (error) {
         lastError = error instanceof Error ? error.message : String(error)
         log.error('Models could not be written to {target}', { target })

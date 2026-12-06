@@ -7,15 +7,15 @@ import { existsSync } from 'node:fs'
 import { ObjectTypes } from '@crombolo/core'
 import { connect, type Db } from '@crombolo/data'
 import {
+  canonicalContentType,
+  canonicalDataType,
+  canonicalMediaType,
+  canonicalMemberType,
   type DescribedKind,
   exportSchemaSet,
   type SchemaContentType,
   type SchemaDataType,
   type SchemaSet,
-  writeContentType,
-  writeDataType,
-  writeMediaType,
-  writeMemberType,
 } from '@crombolo/schema'
 import type { CromboloConfig } from '@crombolo/server'
 
@@ -95,11 +95,11 @@ function keyless<T>(value: T): T {
 }
 
 function written(kind: DescribedKind, definition: SchemaContentType | SchemaDataType): string {
-  if (kind === 'data') return writeDataType(keyless(definition as SchemaDataType))
+  if (kind === 'data') return canonicalDataType(keyless(definition as SchemaDataType))
   const type = keyless(definition as SchemaContentType)
-  if (kind === 'media') return writeMediaType(type)
-  if (kind === 'member') return writeMemberType(type)
-  return writeContentType(type, 'document')
+  if (kind === 'media') return canonicalMediaType(type)
+  if (kind === 'member') return canonicalMemberType(type)
+  return canonicalContentType(type, 'document')
 }
 
 function find(set: SchemaSet, kind: DescribedKind, alias: string) {

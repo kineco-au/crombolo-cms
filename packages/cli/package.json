@@ -98,10 +98,10 @@
         "description": "a menu's items, by its alias: show, add, move and remove them"
       },
       "dictionary": {
-        "description": "the dictionary as Umbraco .udt files"
+        "description": "the dictionary, as a TypeScript file or Umbraco .udt files"
       },
       "domains": {
-        "description": "the hostnames this site answers on (domains.toml)"
+        "description": "the hostnames this site answers on (domains.ts)"
       },
       "events": {
         "description": "what is waiting to go out to webhooks and e-mail, and sending failures again"
@@ -140,7 +140,7 @@
         "description": "keys that sign site bundles: your own, and the ones this site trusts"
       },
       "languages": {
-        "description": "the languages a site is written in (languages.toml)"
+        "description": "the languages a site is written in (schema/languages.ts)"
       },
       "maintenance": {
         "description": "pause and resume editors' saves, cluster-wide"

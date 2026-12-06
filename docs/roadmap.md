@@ -12,9 +12,8 @@ Decisions taken after the vertical slice (story `005`) reshape the project, and 
 before any more code lands:
 
 - **Schema is code.** Content types, data types and languages live in
-  `schema/*.toml` in the site's repo; the database caches them. The backoffice
-  type editor writes the files. Comments are stripped on write; `description` and
-  `notes` fields survive instead.
+  TypeScript files in the site's repo; the database caches them. The backoffice
+  type editor writes the files, keeping their comments.
 - **A site installs `@crombolo/crombolo`.** Done in story `010`: the composition root lives in
   `@crombolo/server`, the built backoffice in `@crombolo/backoffice-dist`, every
   package declares its dependencies and an `exports` map, and there are no

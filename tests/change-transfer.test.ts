@@ -31,6 +31,7 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 import { untar } from './support/tar.ts'
 
 const open: Harness[] = []
@@ -45,48 +46,41 @@ afterEach(async () => {
   // Closing each test's sites outlasts the default under a full run's load.
 }, 30_000)
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+/** The page type; with `children: false` it allows nothing under it. */
+const pageTypeTs = (children = true) =>
+  `import { pageType, textstring } from '@crombolo/crombolo/schema'
+import { tags } from '../../schema/data-types/tags.type.ts'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-
-[[property]]
-alias = "intro"
-name = "Intro"
-type = "textstring"
-
-[[property]]
-alias = "tags"
-name = "Tags"
-type = "tags"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,${children ? '\n  get allowChildren() {\n    return [contentPage]\n  },' : ''}
+  properties: {
+    title: { type: textstring, name: 'Title' },
+    intro: { type: textstring, name: 'Intro' },
+    tags: { type: tags, name: 'Tags' },
+  },
+})
 `
+const PAGE_TS = pageTypeTs()
 
 const TAG = '6b2f1f0e-3c1d-4a8e-9f00-000000000456'
-const TAG_TOML = `[content-type]
-key = "${TAG}"
-alias = "tag"
-name = "Tag"
-is-element = true
+const TAG_TS = `import { blockType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "label"
-name = "Label"
-type = "textstring"
+export const tag = blockType({
+  key: '${TAG}',
+  name: 'Tag',
+  properties: { label: { type: textstring, name: 'Label' } },
+})
 `
-const TAGS_TOML = `[data-type]
-alias = "tags"
-name = "Tags"
-editor = "Umbraco.BlockList"
-editor-ui = "Umb.PropertyEditorUi.BlockList"
+const TAGS_TS = `import { dataType } from '@crombolo/crombolo/schema'
+import { tag } from '../../components/blocks/tag.type.ts'
 
-[[data-type.config.blocks]]
-contentElementTypeKey = "${TAG}"
+export const tags = dataType({
+  name: 'Tags',
+  editor: 'Umbraco.BlockList',
+  editorUi: 'Umb.PropertyEditorUi.BlockList',
+  blocks: [{ element: tag }],
+})
 `
 
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
@@ -111,7 +105,7 @@ interface Bytes {
 async function site(
   options: {
     styles?: string
-    pageToml?: string
+    pageType?: string
     files?: Record<string, string>
     maxUpload?: number
     /** Story 494: another site that holds this one's members. */
@@ -121,17 +115,14 @@ async function site(
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'change-transfer-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'schema/data-types', 'components/pages'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), options.pageToml ?? PAGE_TOML)
-  writeFileSync(join(root, 'schema', 'content-types', 'tag.toml'), TAG_TOML)
-  writeFileSync(join(root, 'schema', 'data-types', 'tags.toml'), TAGS_TOML)
-  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), 'export default () => <main />\n')
-  for (const [path, text] of Object.entries(options.files ?? {})) {
-    mkdirSync(join(root, path, '..'), { recursive: true })
-    writeFileSync(join(root, path), text)
-  }
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': options.pageType ?? PAGE_TS,
+    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+    'components/blocks/tag.type.ts': TAG_TS,
+    'schema/data-types/tags.type.ts': TAGS_TS,
+    ...options.files,
+  })
   if (options.styles !== undefined) {
     mkdirSync(join(root, 'css'), { recursive: true })
     writeFileSync(join(root, 'css', 'site.css'), options.styles)
@@ -159,7 +150,7 @@ async function site(
   })
   open.push(h)
   const db = h.server.db
-  const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
   const send = (method: string, path: string, body?: unknown, headers = {}) =>
     h.call(path, {
       method,
@@ -508,7 +499,8 @@ describe(`a change moved between sites (${dialectUnderTest})`, () => {
     const blueprint = crypto.randomUUID()
     let typeKey = ''
     const made = await madeThere(async (s, w) => {
-      typeKey = (await new ContentTypeRepository(s.h.server.db).byAlias('page'))?.key as string
+      typeKey = (await new ContentTypeRepository(s.h.server.db).byAlias('contentPage'))
+        ?.key as string
       const at = { 'crombolo-workspace': w }
       const sent = [
         await s.send(
@@ -766,7 +758,7 @@ describe(`a change moved between sites (${dialectUnderTest})`, () => {
       expect(saved.status, await saved.text()).toBeLessThan(300)
       await source.merge(workspace.key)
     }
-    // languages.toml, which both sites hold: edited by one change, then by the next.
+    // The languages file, which both sites hold: edited by one change, then by the next.
     await renameIn('First rename', 'First name')
     await renameIn('Second rename', 'Second name')
     const all = await source.changes()
@@ -811,14 +803,14 @@ describe(`a change moved between sites (${dialectUnderTest})`, () => {
       const made = (await source.changes()).find((c) => c.name === change) as { id: string }
       return source.take(`changes/${made.id}/bundle`)
     }
-    // The first makes languages.toml, which both sites then hold; the second edits it.
+    // The first makes the languages file, which both sites then hold; the second edits it.
     const first = await renameIn('First rename', 'First name')
     const second = await renameIn('Second rename', 'Second name')
     await source.close()
 
     const target = await site()
     expect((await target.put(first)).status).toBe(200)
-    // The target adds a language since: languages.toml is not as the second change found it.
+    // The target adds a language since: its languages file is not as the second change found it.
     const added = await target.send('POST', `${V1}/language`, {
       isoCode: 'fr-FR',
       name: 'French',
@@ -1338,6 +1330,8 @@ describe('story 434: workspaces that make the same page, and a type staged elsew
   test('a page whose type is in neither Shared nor the workspace is a conflict, never another workspace’s type', async () => {
     const { bundles, typeKey } = await typeThenPage()
     const target = await site()
+    // The type's change carries its file under components/, which needs Install code (story 509).
+    await giveAdminsInstallCode(target.h)
     const typeHeld = await stage(target, bundles.type)
     expect(typeHeld.status).toBe(200)
     const alone = await stage(target, bundles.page)
@@ -1359,6 +1353,7 @@ describe('story 434: workspaces that make the same page, and a type staged elsew
   test('staged after the change that makes its type, into one workspace, it builds on it, and both discard', async () => {
     const { bundles, pageKey } = await typeThenPage()
     const target = await site()
+    await giveAdminsInstallCode(target.h)
     const first = await stage(target, bundles.type)
     const second = await stage(target, bundles.page, first.workspace)
     expect(second.status, JSON.stringify(second)).toBe(200)
@@ -1375,6 +1370,7 @@ describe('story 434: workspaces that make the same page, and a type staged elsew
   test('story 436: the same change staged into two workspaces stages in both, and both merge', async () => {
     const { bundles, pageKey } = await typeThenPage()
     const target = await site()
+    await giveAdminsInstallCode(target.h)
     const first = await stage(target, bundles.type)
     expect((await stage(target, bundles.page, first.workspace)).status).toBe(200)
     const second = await stage(target, bundles.type)
@@ -1395,6 +1391,7 @@ describe('story 434: workspaces that make the same page, and a type staged elsew
   test('story 436: a second workspace’s different copy of a page merges field by field', async () => {
     const { bundles, pageKey } = await typeThenPage()
     const target = await site()
+    await giveAdminsInstallCode(target.h)
     const first = await stage(target, bundles.type)
     await stage(target, bundles.page, first.workspace)
     const second = await stage(target, bundles.type)
@@ -2195,7 +2192,7 @@ describe(`a page's template is its type's wherever its change lands (${dialectUn
 })
 
 describe(`story 492: an applied bundle's change carries the files it wrote (${dialectUnderTest})`, () => {
-  const NO_CHILDREN = PAGE_TOML.replace('allow-children = ["page"]\n', '')
+  const NO_CHILDREN = pageTypeTs(false)
   const RED = 'body { color: red; }\n'
   const BLACK = 'body { color: black; }\n'
   const OFFERS = '6b2f1f0e-3c1d-4a8e-9f00-000000000492'
@@ -2205,7 +2202,7 @@ describe(`story 492: an applied bundle's change carries the files it wrote (${di
     const source = await site({ styles: RED })
     await source.page('Offers', { title: 'Offers' }, { key: OFFERS, parent: HOME })
     const config = source.h.server.config
-    writeFileSync(join(config.schemaDir, 'content-types', 'page.toml'), NO_CHILDREN)
+    writeFileSync(join(config.componentsDir, 'pages', 'contentPage.type.ts'), NO_CHILDREN)
     const out = mkdtempSync(join(process.cwd(), 'output', 'change-transfer-'))
     const dir = mkdtempSync(join(process.cwd(), 'output', 'change-transfer-'))
     dirs.push(out, dir)
@@ -2217,18 +2214,16 @@ describe(`story 492: an applied bundle's change carries the files it wrote (${di
   const NOTE = '6b2f1f0e-3c1d-4a8e-9f00-000000004920'
   const FIELD_NOTE = '6b2f1f0e-3c1d-4a8e-9f00-000000004921'
   const GREETING = '6b2f1f0e-3c1d-4a8e-9f00-000000004922'
-  const NOTE_TOML = `[content-type]
-key = "${NOTE}"
-alias = "note"
-name = "Note"
-allow-at-root = true
+  const NOTE_TS = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const note = pageType({ key: '${NOTE}', name: 'Note', allowAtRoot: true })
 `
   /** A site file from a site with a type, a template, an image and a dictionary item of its own. */
   const richSiteFile = async () => {
     const source = await site({
       styles: RED,
       files: {
-        'schema/content-types/note.toml': NOTE_TOML,
+        'components/pages/note.type.ts': NOTE_TS,
         'components/pages/note.tsx': 'export default () => <article>A field note</article>\n',
         // Too large for the site to list, so not a file a change carries.
         'css/big.css': `/* ${'x'.repeat(1024 * 1024)} */\n`,
@@ -2287,7 +2282,7 @@ allow-at-root = true
 
   test('its change lists its files, moves to another site, and its misplaced pages are accepted once', async () => {
     const dir = await siteFile()
-    const middle = await site({ styles: BLACK, pageToml: NO_CHILDREN })
+    const middle = await site({ styles: BLACK, pageType: NO_CHILDREN })
     const plan = await checkBundleContent(middle.h.server.db, middle.h.server.config, {
       bundle: dir,
     })
@@ -2310,7 +2305,7 @@ allow-at-root = true
     const bundle = await middle.take(`changes/${runId}/bundle`)
     await middle.close()
 
-    const target = await site({ styles: BLACK, pageToml: NO_CHILDREN })
+    const target = await site({ styles: BLACK, pageType: NO_CHILDREN })
     const staged = await target.put(bundle, '?stage=true')
     expect(staged.status, await staged.clone().text()).toBe(200)
     const body = (await staged.json()) as { workspace?: string; skipped: string[] }
@@ -2334,7 +2329,7 @@ allow-at-root = true
 
   test('a bundle applied before its files were recorded is refused at export, saying what to use', async () => {
     const dir = await siteFile()
-    const middle = await site({ styles: BLACK, pageToml: NO_CHILDREN })
+    const middle = await site({ styles: BLACK, pageType: NO_CHILDREN })
     const runId = await applied(middle, dir)
     await middle.h.server.db.q
       .updateTable('content_transfer_run')
@@ -2408,7 +2403,7 @@ allow-at-root = true
 
   test('a change larger than a site takes is refused at export', async () => {
     const dir = await siteFile()
-    const middle = await site({ styles: BLACK, pageToml: NO_CHILDREN, maxUpload: 64 })
+    const middle = await site({ styles: BLACK, pageType: NO_CHILDREN, maxUpload: 64 })
     const runId = await applied(middle, dir)
     const refused = await middle.remote(`changes/${runId}/bundle`)
     expect(refused.status).toBe(413)
@@ -2436,7 +2431,7 @@ allow-at-root = true
     })
     await extractTarball(result.out, allowed)
     await source.close()
-    const loose = await site({ styles: BLACK, pageToml: NO_CHILDREN })
+    const loose = await site({ styles: BLACK, pageType: NO_CHILDREN })
     const none = await checkBundleContent(loose.h.server.db, loose.h.server.config, {
       bundle: allowed,
     })

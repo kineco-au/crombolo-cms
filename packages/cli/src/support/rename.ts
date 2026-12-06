@@ -6,13 +6,12 @@
  */
 import { existsSync } from 'node:fs'
 import { rm, writeFile } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
+import { join } from 'node:path'
 import {
   type DefinitionChange,
   definedInTypeScript,
   definitionFileKey,
   definitionPath,
-  fileNameFor,
   generateTypes,
   isDefinitionFile,
   type LoadedSchema,
@@ -20,19 +19,9 @@ import {
   type SchemaContentType,
   type SchemaSet,
   type SchemaTypeKind,
-  TYPE_KIND_FILES,
   typeFileKey,
-  writeContentType,
-  writeDataType,
-  writeForm,
-  writeWorkflow,
 } from '@crombolo/schema'
-import {
-  type CromboloConfig,
-  TemplateRenameClash,
-  templateRenameEdits,
-  writeWebhookFile,
-} from '@crombolo/server'
+import { type CromboloConfig, TemplateRenameClash, templateRenameEdits } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { CliError } from '../errors.ts'
 import { type Rename, type SiteReference, siteReferences } from './rename-references.ts'
@@ -45,7 +34,6 @@ import {
   type FileEdit,
 } from './type-edit.ts'
 import { loadTypes, needSchemaDir, refuseProblems } from './types.ts'
-import { fileWebhooks } from './webhooks.ts'
 
 export const renameFlags = {
   everywhere: Flags.boolean({
@@ -68,7 +56,7 @@ function changedDefinitions(
     ['media', 'mediaTypes'],
     ['member', 'memberTypes'],
   ]
-  /** Those kept in TypeScript: changed in place, and moved with every import of them (story 497). */
+  /** Changed in place, and moved with every import of them (story 497). */
   const written: Array<{ change: DefinitionChange; from: string; file: string }> = []
   for (const [kind, list] of kinds)
     for (const [was, now] of pairs(before[list], after[list])) {
@@ -83,30 +71,21 @@ function changedDefinitions(
           throw new CliError('refused', `Nothing was changed: ${error.message}.`)
         }
       const kept = files.get(typeFileKey(kind, from))
-      if (isDefinitionFile(kept)) {
+      if (isDefinitionFile(kept))
         written.push({
           change: { kind, model: type, previousAlias: from },
           from,
           file: kept as string,
         })
-        continue
-      }
-      const file =
-        kept ?? join(config.schemaDir, TYPE_KIND_FILES[kind].dir, fileNameFor(type.alias))
-      edits.push(...moved(file, from, type.alias, writeContentType(type, kind)))
     }
   for (const [was, now] of pairs(before.dataTypes, after.dataTypes)) {
     const kept = files.get(`data-type:${was?.alias}`)
-    if (isDefinitionFile(kept)) {
+    if (isDefinitionFile(kept))
       written.push({
         change: { kind: 'data', model: now, previousAlias: was?.alias },
         from: was?.alias ?? now.alias,
         file: kept as string,
       })
-      continue
-    }
-    const file = kept ?? join(config.schemaDir, 'data-types', fileNameFor(now.alias))
-    edits.push(...moved(file, was?.alias ?? now.alias, now.alias, writeDataType(now)))
   }
   // The renamed one first: what imports it follows it, and is not then written a second way.
   const renamed = written.filter((w) => w.from !== w.change.model.alias)
@@ -132,55 +111,7 @@ function changedDefinitions(
       edits.push(e)
     }
   }
-  // One in TypeScript imports the type, and follows it with the type's own file (story 503).
-  for (const [was, now] of pairs(before.forms, after.forms)) {
-    const file = files.get(`form:${was?.alias}`)
-    if (file?.endsWith('.toml')) edits.push({ file, next: writeForm(now) })
-  }
-  for (const [was, now] of pairs(before.workflows, after.workflows)) {
-    const file = files.get(`workflow:${was?.alias}`)
-    if (file?.endsWith('.toml')) edits.push({ file, next: writeWorkflow(now) })
-  }
   return edits
-}
-
-/** A renamed definition's file follows its alias when it was named for it; otherwise it stays. */
-function moved(file: string, from: string, to: string, next: string): FileEdit[] {
-  if (from === to || basename(file) !== fileNameFor(from)) return [{ file, next }]
-  const target = join(dirname(file), fileNameFor(to))
-  if (target === file) return [{ file, next }]
-  if (existsSync(target))
-    throw new CliError(
-      'refused',
-      `Nothing was changed: the site already keeps something as "${to}".`,
-    )
-  return [
-    { file, next: null },
-    { file: target, next },
-  ]
-}
-
-/** The webhooks that name a renamed type, rewritten for it. */
-function webhookEdits(config: CromboloConfig, rename: Rename): SiteReference[] {
-  if (rename.what !== 'type' || rename.kind !== 'document') return []
-  // One in TypeScript imports the type, and follows it with the type's own file.
-  return fileWebhooks(config).flatMap(({ alias, webhook, file }) =>
-    file.endsWith('.toml') && webhook.contentTypeKeys.includes(rename.from)
-      ? [
-          {
-            in: `webhook "${alias}"`,
-            how: 'content types',
-            rewrite: {
-              file,
-              next: writeWebhookFile(
-                webhook,
-                webhook.contentTypeKeys.map((t) => (t === rename.from ? rename.to : t)),
-              ),
-            },
-          },
-        ]
-      : [],
-  )
 }
 
 export interface RenameOutcome extends EditOutcome {
@@ -210,7 +141,6 @@ export async function commitRename(
   const site = siteReferences(config, loaded.set, rename)
   const elsewhere: SiteReference[] = [
     ...result.references.map((r) => ({ in: r.in, how: r.how, rewrite: { file: '', next: '' } })),
-    ...webhookEdits(config, rename),
     ...site.references,
   ]
   const said = (r: SiteReference) => `${r.in} (${r.how})`

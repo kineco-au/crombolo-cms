@@ -3,11 +3,11 @@
  * with the site's not-found page — as the rendered site would at that address.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DeliveryApiOptions } from '@crombolo/api-delivery'
+import { typeTemplateKey } from '@crombolo/core'
 import {
-  ComponentRepository,
   ContentTypeRepository,
   DocumentRepository,
   PublicAccessRepository,
@@ -16,22 +16,21 @@ import {
 import { type RedirectRule, redirect } from '@crombolo/render'
 import type { StatusPagesConfig } from '@crombolo/server'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+const PAGE_TYPE = `import { contentPicker, pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-
-[[property]]
-alias = "umbracoRedirect"
-name = "Send visitors to"
-type = "contentPicker"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  properties: {
+    title: { type: textstring, name: 'Title' },
+    umbracoRedirect: { type: contentPicker, name: 'Send visitors to' },
+  },
+})
 `
 
 const open: Harness[] = []
@@ -63,11 +62,11 @@ async function site(
 ) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'delivery-route-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE_TYPE,
+    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+  })
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -80,8 +79,8 @@ async function site(
   open.push(h)
   const db = h.server.db
   const docs = new DocumentRepository(db, { nodeState: h.server.schema.nodeState })
-  const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
+  const componentKey = typeTemplateKey(typeKey)
   const page = async (
     name: string,
     parentKey: string | null,

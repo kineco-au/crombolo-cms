@@ -3,12 +3,13 @@
  * it had, and the redirects a site declares in its configuration.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository, RedirectRepository } from '@crombolo/data'
 import { redirect } from '@crombolo/render'
 import { type CromboloConfig, syncConfiguredRedirects } from '@crombolo/server'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -21,30 +22,18 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const TYPE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+const pageTypeTs = (
+  variant: boolean,
+) => `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-`
-
-const VARIANT_TYPE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
-varies-by-culture = true
-
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-varies-by-culture = true
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },${variant ? '\n  variesByCulture: true,' : ''}
+  properties: { title: { type: textstring, name: 'Title'${variant ? ', variesByCulture: true' : ''} } },
+})
 `
 
 const VIEW = `export default function Page({ model }) {
@@ -55,19 +44,17 @@ const VIEW = `export default function Page({ model }) {
 async function site(config: Partial<CromboloConfig> = {}, variant = false) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'redirects-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(
-    join(root, 'schema', 'content-types', 'page.toml'),
-    variant ? VARIANT_TYPE_TOML : TYPE_TOML,
-  )
-  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': pageTypeTs(variant),
+    'components/pages/contentPage.tsx': VIEW,
+  })
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components'), ...config },
   })
   open.push(h)
-  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+    ?.key as string
 
   const body = (names: Record<string, string>) => ({
     values: [],

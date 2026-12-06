@@ -37,6 +37,7 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const SECURITY = `${V1}/security/back-office`
 
@@ -58,18 +59,18 @@ const temp = (name: string) => {
   return dir
 }
 
-const PAGE = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const PAGE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({ name: 'Page', allowAtRoot: true })
 `
 
 function siteFolders(root: string) {
-  for (const dir of ['schema/content-types', 'components', 'css', 'scripts', 'media'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE)
-  writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
+  for (const dir of ['css', 'scripts', 'media']) mkdirSync(join(root, dir), { recursive: true })
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE,
+    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+  })
   writeFileSync(join(root, 'crombolo.config.ts'), 'export default {}\n')
   return {
     siteDir: root,

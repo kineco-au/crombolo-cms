@@ -330,11 +330,6 @@ export interface CoreTables {
     child_content_type_id: number
     parent_content_type_id: Generated<number>
   }
-  content_type_template: {
-    content_type_node_id: Generated<number>
-    is_default: Bool
-    template_node_id: number
-  }
   content_version: {
     current: Bool
     id: Generated<number>
@@ -429,7 +424,6 @@ export interface CoreTables {
   document_version: {
     id: Generated<number>
     published: Bool
-    template_id: number | null
   }
   domain: {
     domain_name: string

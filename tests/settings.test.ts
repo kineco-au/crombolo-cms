@@ -4,12 +4,13 @@
  * picker, languages, and every tree the section renders answering.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { join, relative } from 'node:path'
 import { SYSTEM_CONTENT_TYPE_KEYS, typeTemplateKey } from '@crombolo/core'
 import { Locks, SYSTEM_MEMBER_TYPE } from '@crombolo/data'
-import { parseContentType, parseDataType } from '@crombolo/schema'
+import { loadSchemaDirectory } from '@crombolo/schema'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 import { notShipped, SHIPPED_TYPE_KEYS } from './support/shipped.ts'
 
 const open: Harness[] = []
@@ -25,15 +26,22 @@ afterEach(async () => {
 
 const TEXTSTRING = '0cc0eba1-9960-42c9-bf9b-60e150b429ae'
 
+/** A media type of the site's own, so the back office writes its definitions in TypeScript. */
+const PHOTO = `import { mediaType } from '@crombolo/crombolo/schema'
+
+export const photo = mediaType({ name: 'Photo' })
+`
+
 /** A site directory the backoffice may write to. */
 async function site(files: Record<string, string> = {}) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'settings-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'schema', 'data-types'), { recursive: true })
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'schema/media-types/photo.type.ts': PHOTO,
+    ...files,
+  })
   mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  for (const [name, content] of Object.entries(files)) writeFileSync(join(root, name), content)
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
@@ -83,6 +91,17 @@ function contentType(alias: string, overrides: Record<string, unknown> = {}) {
     parent: null as { id: string } | null,
     ...overrides,
   }
+}
+
+/** The site's schema as its files now say, and where each definition is, from the site's root. */
+function written(schemaDir: string) {
+  const loaded = loadSchemaDirectory(schemaDir)
+  expect(loaded.problems).toEqual([])
+  const fileOf = (key: string) => {
+    const file = loaded.files.get(key)
+    return file && relative(join(schemaDir, '..'), file).split('\\').join('/')
+  }
+  return { set: loaded.set, fileOf }
 }
 
 async function createType(h: Harness, body: Record<string, unknown>): Promise<string> {
@@ -259,11 +278,9 @@ describe('story 021 content types', () => {
     expect(siblings.items.map((i) => i.id)).toContain(SYSTEM_CONTENT_TYPE_KEYS.SeoFields)
 
     // The file carries the folder path, and the composition picker shows it
-    const file = parseContentType(
-      'blog-post',
-      readFileSync(join(schemaDir, 'content-types', 'blog-post.toml'), 'utf8'),
-    )
-    expect(file.value?.folder).toBe('Pages/Blog')
+    const folderOf = () =>
+      written(schemaDir).set.contentTypes.find((t) => t.alias === 'blogPost')?.folder
+    expect(folderOf()).toBe('Pages/Blog')
     const available = await h.json<Array<{ id: string; folderPath: string[] }>>(
       `${V1}/document-type/available-compositions`,
       {
@@ -283,20 +300,10 @@ describe('story 021 content types', () => {
     expect((await h.put(`${V1}/document-type/folder/${subKey}`, { name: 'Articles' })).status).toBe(
       200,
     )
-    expect(
-      parseContentType(
-        'x',
-        readFileSync(join(schemaDir, 'content-types', 'blog-post.toml'), 'utf8'),
-      ).value?.folder,
-    ).toBe('Pages/Articles')
+    expect(folderOf()).toBe('Pages/Articles')
     // Move the type to the root: the key goes away
     expect((await h.put(`${V1}/document-type/${post}/move`, { target: null })).status).toBe(200)
-    expect(
-      parseContentType(
-        'x',
-        readFileSync(join(schemaDir, 'content-types', 'blog-post.toml'), 'utf8'),
-      ).value?.folder,
-    ).toBeUndefined()
+    expect(folderOf()).toBeUndefined()
     // A folder with something in it refuses to go; empty, it goes
     expect((await h.del(`${V1}/document-type/folder/${folderKey}`)).status).toBe(400)
     expect((await h.del(`${V1}/document-type/folder/${subKey}`)).status).toBe(200)
@@ -334,8 +341,16 @@ describe('story 021 content types', () => {
 
   test('a folder in the file is created by the sync', async () => {
     const { h } = await site({
-      'schema/content-types/news.toml':
-        '[content-type]\nkey = "0b1c8e3a-5555-4a5b-9c1d-000000000001"\nalias = "news"\nname = "News"\nfolder = "Content/Editorial"\n\n[[property]]\nkey = "0b1c8e3a-5555-4a5b-9c1d-000000000002"\nalias = "title"\nname = "Title"\ntype = "textstring"\n',
+      'components/pages/Content/Editorial/news.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const news = pageType({
+  key: '0b1c8e3a-5555-4a5b-9c1d-000000000001',
+  name: 'News',
+  properties: {
+    title: { key: '0b1c8e3a-5555-4a5b-9c1d-000000000002', type: textstring, name: 'Title' },
+  },
+})
+`,
     })
     const root = await h.json<{ items: Array<{ name: string; isFolder: boolean }> }>(
       `${V1}/tree/document-type/root?skip=0&take=10`,
@@ -363,7 +378,7 @@ describe('story 021 content types', () => {
     }>(`${V1}/document-type/${copyKey}`)
     expect(copy).toMatchObject({ alias: 'articleCopy', name: 'Article (copy)' })
     expect(copy.properties[0]?.alias).toBe('title')
-    expect(existsSync(join(schemaDir, 'content-types', 'article-copy.toml'))).toBe(true)
+    expect(written(schemaDir).fileOf('articleCopy')).toBe('components/pages/articleCopy.type.ts')
 
     const template = await h.post(`${V1}/document-type/${key}/template`, {
       alias: 'article',
@@ -383,7 +398,7 @@ describe('story 021 content types', () => {
     expect(type.allowedTemplates).toEqual([{ id: componentKey }])
     expect(type.defaultTemplate).toEqual({ id: componentKey })
     // The type names no template: the file of its name is the one.
-    expect(readFileSync(join(schemaDir, 'content-types', 'article.toml'), 'utf8')).not.toContain(
+    expect(readFileSync(join(componentsDir, 'pages', 'article.type.ts'), 'utf8')).not.toContain(
       'component',
     )
   })
@@ -427,10 +442,9 @@ describe('story 021 data types', () => {
     })
     expect(created.status).toBe(201)
     const key = created.headers.get('umb-generated-resource') as string
-    const file = join(schemaDir, 'data-types', 'big-text.toml')
+    const file = join(schemaDir, 'data-types', 'bigText.type.ts')
     expect(existsSync(file)).toBe(true)
-    const parsed = parseDataType('big-text', readFileSync(file, 'utf8'))
-    expect(parsed.value).toMatchObject({
+    expect(written(schemaDir).set.dataTypes.find((d) => d.alias === 'bigText')).toMatchObject({
       key,
       alias: 'bigText',
       name: 'Big Text',
@@ -454,14 +468,16 @@ describe('story 021 data types', () => {
     })
 
     // A built-in only gets a file once it is changed
-    expect(existsSync(join(schemaDir, 'data-types', 'textstring.toml'))).toBe(false)
+    expect(written(schemaDir).fileOf('data-type:textstring')).toBeUndefined()
     await h.put(`${V1}/data-type/${TEXTSTRING}`, {
       name: 'Textstring',
       editorAlias: 'Umbraco.TextBox',
       editorUiAlias: 'Umb.PropertyEditorUi.TextBox',
       values: [{ alias: 'maxChars', value: 80 }],
     })
-    expect(existsSync(join(schemaDir, 'data-types', 'textstring.toml'))).toBe(true)
+    expect(written(schemaDir).fileOf('data-type:textstring')).toBe(
+      'schema/data-types/textstring.type.ts',
+    )
 
     // Delete removes the file
     expect((await h.del(`${V1}/data-type/${key}`)).status).toBe(400)
@@ -482,10 +498,9 @@ describe('story 021 data types', () => {
       parent: { id: folderKey },
     })
     const key = created.headers.get('umb-generated-resource') as string
-    expect(
-      parseDataType('x', readFileSync(join(schemaDir, 'data-types', 'short-text.toml'), 'utf8'))
-        .value?.folder,
-    ).toBe('Custom')
+    const folderOf = () =>
+      written(schemaDir).set.dataTypes.find((d) => d.alias === 'shortText')?.folder
+    expect(folderOf()).toBe('Custom')
 
     const children = await h.json<{
       items: Array<{ id: string; isFolder: boolean; editorUiAlias: string | null }>
@@ -508,13 +523,12 @@ describe('story 021 data types', () => {
     expect((await h.json<{ name: string }>(`${V1}/data-type/${copyKey}`)).name).toBe(
       'Short Text (copy)',
     )
-    expect(existsSync(join(schemaDir, 'data-types', 'short-text-copy.toml'))).toBe(true)
+    expect(written(schemaDir).fileOf('data-type:shortTextCopy')).toBe(
+      'schema/data-types/shortTextCopy.type.ts',
+    )
 
     expect((await h.put(`${V1}/data-type/${key}/move`, { target: null })).status).toBe(200)
-    expect(
-      parseDataType('x', readFileSync(join(schemaDir, 'data-types', 'short-text.toml'), 'utf8'))
-        .value?.folder,
-    ).toBeUndefined()
+    expect(folderOf()).toBeUndefined()
     expect((await h.del(`${V1}/data-type/folder/${folderKey}`)).status).toBe(200)
   })
 })
@@ -522,17 +536,19 @@ describe('story 021 data types', () => {
 describe('story 021 templates and languages', () => {
   test('the template tree lists each page type’s template, by its type’s key (story 498)', async () => {
     const { h, componentsDir } = await site()
-    const pageType = await createType(h, contentType('page'))
+    const pageType = await createType(h, contentType('contentPage'))
     const looseType = await createType(h, contentType('loose'))
     const page = await h.post(`${V1}/template`, {
-      name: 'Page',
-      alias: 'page',
+      name: 'Content Page',
+      alias: 'contentPage',
       content: 'export default function P() { return <p /> }\n',
     })
     expect(page.status).toBe(201)
     const pageKey = page.headers.get('umb-generated-resource') as string
     expect(pageKey).toBe(typeTemplateKey(pageType))
-    expect(readFileSync(join(componentsDir, 'pages', 'page.tsx'), 'utf8')).toContain('function P()')
+    expect(readFileSync(join(componentsDir, 'pages', 'contentPage.tsx'), 'utf8')).toContain(
+      'function P()',
+    )
     const loose = await h.post(`${V1}/template`, {
       name: 'Loose',
       alias: 'loose',
@@ -552,8 +568,8 @@ describe('story 021 templates and languages', () => {
       `${V1}/tree/template/root?skip=0&take=10`,
     )
     expect(root.items.map((i) => [i.id, i.hasChildren])).toEqual([
-      [looseKey, false],
       [pageKey, false],
+      [looseKey, false],
     ])
     const children = await h.json<{ items: unknown[] }>(
       `${V1}/tree/template/children?parentId=${pageKey}&skip=0&take=10`,
@@ -563,15 +579,15 @@ describe('story 021 templates and languages', () => {
       await h.json<unknown[]>(`${V1}/tree/template/ancestors?descendantId=${pageKey}`),
     ).toEqual([])
     const siblings = await h.json<{ items: Array<{ id: string }>; totalAfter: number }>(
-      `${V1}/tree/template/siblings?target=${looseKey}&before=0&after=1`,
+      `${V1}/tree/template/siblings?target=${pageKey}&before=0&after=1`,
     )
-    expect(siblings.items.map((i) => i.id)).toEqual([looseKey, pageKey])
+    expect(siblings.items.map((i) => i.id)).toEqual([pageKey, looseKey])
     const read = await h.json<{
       alias: string
       layoutTemplate: { id: string } | null
       masterTemplate: { id: string } | null
     }>(`${V1}/template/${pageKey}`)
-    expect(read).toMatchObject({ alias: 'page', layoutTemplate: null, masterTemplate: null })
+    expect(read).toMatchObject({ alias: 'contentPage', layoutTemplate: null, masterTemplate: null })
     const search = await h.json<{ items: Array<{ alias: string }> }>(
       `${V1}/item/template/search?query=loo&skip=0&take=10`,
     )
@@ -612,7 +628,7 @@ describe('story 021 templates and languages', () => {
       `${V1}/item/language?isoCode=da-DK`,
     )
     expect(items).toEqual([{ isoCode: 'da-DK', name: 'Danish' }])
-    expect(readFileSync(join(schemaDir, 'languages.toml'), 'utf8')).toContain('iso = "da-DK"')
+    expect(readFileSync(join(schemaDir, 'languages.ts'), 'utf8')).toContain("iso: 'da-DK'")
 
     // Making it the default unmakes the old one
     expect(
@@ -634,7 +650,7 @@ describe('story 021 templates and languages', () => {
     expect((await h.del(`${V1}/language/da-DK`)).status).toBe(400)
     expect((await h.del(`${V1}/language/en-US`)).status).toBe(200)
     expect((await h.call(`${V1}/language/en-US`)).status).toBe(404)
-    expect(readFileSync(join(schemaDir, 'languages.toml'), 'utf8')).not.toContain('en-US')
+    expect(readFileSync(join(schemaDir, 'languages.ts'), 'utf8')).not.toContain('en-US')
   })
 
   test('tree search finds folders and items, filtered by itemKind', async () => {

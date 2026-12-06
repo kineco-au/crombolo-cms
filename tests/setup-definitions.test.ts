@@ -1,6 +1,5 @@
 /**
- * Story 502: a site's set-up written in TypeScript, read and never run, gives the
- * set-up the same files in TOML give.
+ * Story 502: a site's set-up written in TypeScript, read and never run.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -10,17 +9,11 @@ import type { LocalizationPort } from '@crombolo/api-management/domain'
 import { WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
 import {
   followingSetup,
-  hashSchemaSet,
   loadSchemaDirectory,
   parseDefinitionModule,
   setupText,
 } from '@crombolo/schema'
-import {
-  parseDomainsFile,
-  readDomainsFile,
-  readWebhookFile,
-  resolvePlaceholders,
-} from '@crombolo/server'
+import { readDomainsFile, readWebhookFile, resolvePlaceholders } from '@crombolo/server'
 import { workspaceLocalizationPort } from '../packages/server/src/adapters/workspace-languages.ts'
 import { migratedDb } from './support/db.ts'
 import { cli, localSite } from './support/local-site.ts'
@@ -46,45 +39,6 @@ const said = (files: Record<string, string>) =>
   load(files).problems.map(
     (p) => `${p.file}:${p.line ?? '-'} ${p.path ? `${p.path}: ` : ''}${p.message}`,
   )
-
-export const SETUP_TOML: Record<string, string> = {
-  'schema/schema.toml': `[schema]
-version = "1.2.0"
-
-[urls]
-hide-top-level = false
-
-[environments]
-names = ["staging", "production"]
-`,
-  'schema/languages.toml': `[[language]]
-iso = "en-US"
-name = "English (United States)"
-default = true
-mandatory = true
-
-[[language]]
-iso = "en-GB"
-name = "English (United Kingdom)"
-fallback = "en-US"
-`,
-  'schema/user-groups/sub-editors.toml': `[user-group]
-alias = "subEditors"
-name = "Sub-editors"
-icon = "icon-edit"
-sections = ["content", "pages", "media"]
-permissions = ["Umb.Document.Read", "Umb.Document.Update"]
-languages = ["en-GB"]
-owners = ["subEditors", "editor", "chiefs"]
-`,
-  'schema/user-groups/chiefs.toml': `[user-group]
-alias = "chiefs"
-name = "Chiefs"
-sections = ["content", "pages"]
-permissions = ["Umb.Document.Read"]
-languages = "all"
-`,
-}
 
 export const SETUP_TS: Record<string, string> = {
   'schema/schema.ts': `import { siteSettings } from '@crombolo/crombolo/schema'
@@ -134,34 +88,42 @@ export const chiefs = userGroup({
 `,
 }
 
-describe('set-up written in TypeScript is the set-up written in TOML', () => {
-  test('schema, languages and user groups give one set and one hash', () => {
-    const toml = load(SETUP_TOML)
+describe('set-up written in TypeScript', () => {
+  test('schema, languages and user groups give the set', () => {
     const ts = load(SETUP_TS)
-    expect(toml.problems).toEqual([])
     expect(ts.problems).toEqual([])
     expect(ts.set.version).toBe('1.2.0')
-    expect(ts.set.urls).toEqual(toml.set.urls)
+    expect(ts.set.urls).toEqual({ hideTopLevel: false })
     expect(ts.set.environments).toEqual(['staging', 'production'])
-    expect(ts.set.languages).toEqual(toml.set.languages)
-    const byAlias = (list = toml.set.userGroups ?? []) =>
-      [...list].sort((a, b) => a.alias.localeCompare(b.alias))
-    expect(byAlias(ts.set.userGroups)).toEqual(byAlias(toml.set.userGroups))
-    expect(hashSchemaSet(ts.set)).toBe(hashSchemaSet(toml.set))
+    expect(ts.set.languages).toEqual([
+      { iso: 'en-US', name: 'English (United States)', default: true, mandatory: true },
+      {
+        iso: 'en-GB',
+        name: 'English (United Kingdom)',
+        default: false,
+        mandatory: false,
+        fallback: 'en-US',
+      },
+    ])
+    expect([...(ts.set.userGroups ?? [])].sort((a, b) => a.alias.localeCompare(b.alias))).toEqual([
+      {
+        alias: 'chiefs',
+        name: 'Chiefs',
+        sections: ['content', 'pages'],
+        permissions: ['Umb.Document.Read'],
+        languages: 'all',
+      },
+      {
+        alias: 'subEditors',
+        name: 'Sub-editors',
+        icon: 'icon-edit',
+        sections: ['content', 'pages', 'media'],
+        permissions: ['Umb.Document.Read', 'Umb.Document.Update'],
+        languages: ['en-GB'],
+        owners: ['subEditors', 'editor', 'chiefs'],
+      },
+    ])
     expect(ts.files.get('user-group:subEditors')).toEndWith('schema/user-groups/subEditors.ts')
-  })
-
-  test('a file may be in either form beside the other', () => {
-    const mixed = load({
-      'schema/schema.toml': SETUP_TOML['schema/schema.toml'] as string,
-      'schema/languages.ts': SETUP_TS['schema/languages.ts'] as string,
-      'schema/user-groups/sub-editors.toml': SETUP_TOML[
-        'schema/user-groups/sub-editors.toml'
-      ] as string,
-      'schema/user-groups/chiefs.ts': SETUP_TS['schema/user-groups/chiefs.ts'] as string,
-    })
-    expect(mixed.problems).toEqual([])
-    expect(hashSchemaSet(mixed.set)).toBe(hashSchemaSet(load(SETUP_TOML).set))
   })
 })
 
@@ -247,10 +209,7 @@ describe('what is refused, said where it is', () => {
     ])
   })
 
-  test('both forms of one file, and a helper of the wrong kind', () => {
-    expect(
-      said({ ...SETUP_TS, 'schema/languages.toml': SETUP_TOML['schema/languages.toml'] as string }),
-    ).toEqual(['schema/languages.ts:- schema/languages.toml says the same: keep one of the two'])
+  test('a helper of the wrong kind', () => {
     expect(
       said({
         'schema/schema.ts': (SETUP_TS['schema/schema.ts'] as string).replaceAll(
@@ -293,7 +252,6 @@ describe('the compiler checks what a set-up file names', () => {
   const typedSite = (files: Record<string, string>) => {
     const local = localSite('setup-definitions')
     made.push(local.dir)
-    rmSync(join(local.dir, 'schema', 'schema.toml'), { force: true })
     for (const [path, text] of Object.entries({ 'tsconfig.json': TSCONFIG, ...files })) {
       mkdirSync(dirname(join(local.dir, path)), { recursive: true })
       writeFileSync(join(local.dir, path), text)
@@ -325,17 +283,6 @@ const PAGE = `import { pageType } from '@crombolo/crombolo/schema'
 
 export const blogPost = pageType({ name: 'Blog post' })
 `
-const WEBHOOK_TOML = `[webhook]
-alias = "nextRevalidate"
-name = "Next.js front end"
-url = "https://example.com/api/revalidate"
-events = ["Crombolo.ContentPublish", "Crombolo.ContentUnpublish"]
-content-types = ["blogPost", "seoFields"]
-payload = "crombolo"
-
-[webhook.headers]
-X-Crombolo-Secret = "env:CROMBOLO_REVALIDATE_SECRET"
-`
 const WEBHOOK_TS = `import { seoFields, webhook } from '@crombolo/crombolo/schema'
 import { blogPost } from '../../components/pages/blogPost.type.ts'
 
@@ -354,16 +301,24 @@ describe('a webhook written in TypeScript', () => {
   const root = (files: Record<string, string>) => dirname(site(files))
   const read = (dir: string, name: string) => readWebhookFile(join(dir, 'schema', 'webhooks'), name)
 
-  test('is the webhook written in TOML, its types imported', () => {
+  test('is read with its types imported', () => {
     const dir = root({
       'components/pages/blogPost.type.ts': PAGE,
       'schema/webhooks/nextRevalidate.ts': WEBHOOK_TS,
-      'schema/webhooks/nextRevalidate.toml': WEBHOOK_TOML,
     })
     const ts = read(dir, 'nextRevalidate.ts')
     expect(ts.problems).toEqual([])
-    expect(ts.webhook).toEqual(read(dir, 'nextRevalidate.toml').webhook as never)
-    expect(ts.webhook?.headers).toEqual({ 'X-Crombolo-Secret': 'env:CROMBOLO_REVALIDATE_SECRET' })
+    expect(ts.webhook).toMatchObject({
+      alias: 'nextRevalidate',
+      name: 'Next.js front end',
+      description: null,
+      url: 'https://example.com/api/revalidate',
+      enabled: true,
+      events: ['Crombolo.ContentPublish', 'Crombolo.ContentUnpublish'],
+      contentTypeKeys: ['blogPost', 'seoFields'],
+      headers: { 'X-Crombolo-Secret': 'env:CROMBOLO_REVALIDATE_SECRET' },
+      payload: 'crombolo',
+    })
   })
 
   test('refuses a type it does not import from a type’s file', () => {
@@ -391,22 +346,14 @@ export const domains = siteDomains([
 export const enUS = language({ iso: 'en-US', name: 'English', default: true })
 export const esES = language({ iso: 'es-ES', name: 'Spanish' })
 `
-  test('are the domains written in TOML, a host still read from the environment', () => {
+  test('are read, a host still read from the environment', () => {
     const dir = dirname(site({ 'schema/languages.ts': LANGUAGES, 'domains.ts': DOMAINS_TS }))
     const ts = readDomainsFile(dir)
     expect(ts?.problems).toEqual([])
-    expect(ts?.declarations).toEqual(
-      parseDomainsFile(`[[domain]]
-node = "/"
-host = "/es"
-culture = "es-ES"
-
-[[domain]]
-node = "/"
-host = "\${SITE_HOST}"
-default-culture = "en-US"
-`).declarations,
-    )
+    expect(ts?.declarations).toEqual([
+      { node: '/', host: '/es', culture: 'es-ES' },
+      { node: '/', host: `\${SITE_HOST}`, defaultCulture: 'en-US' },
+    ])
     expect(resolvePlaceholders(`\${SITE_HOST}`, { SITE_HOST: 'example.com' }).value).toBe(
       'example.com',
     )
@@ -423,16 +370,14 @@ default-culture = "en-US"
     expect(readDomainsFile(dir)).toMatchObject({ declarations: [], problems: [] })
   })
 
-  test('refuse a culture the site has not got, and say both files are there', () => {
+  test('refuse a culture the site has not got', () => {
     const dir = dirname(
       site({
         'schema/languages.ts': LANGUAGES,
         'domains.ts': DOMAINS_TS.replaceAll('esES', 'frFR'),
-        'domains.toml': '',
       }),
     )
     expect(readDomainsFile(dir)?.problems).toEqual([
-      'domains.toml is there too, and is not read: keep one of the two',
       'line 6: [0].culture: `frFR` is not a language ./schema/languages.ts exports',
     ])
   })
@@ -442,7 +387,6 @@ describe('the compiler checks a webhook’s types', () => {
   test('fails one that names a type the site has not got', () => {
     const local = localSite('setup-definitions')
     made.push(local.dir)
-    rmSync(join(local.dir, 'schema', 'schema.toml'), { force: true })
     for (const [path, text] of Object.entries({
       'tsconfig.json': JSON.stringify({
         compilerOptions: {
@@ -556,7 +500,7 @@ export const chiefs = userGroup({
 `)
   })
 
-  test('a new webhook imports its types; one in TOML cannot be named', () => {
+  test('a new webhook imports its types; one with no file of its own cannot be named', () => {
     const { schemaDir, root } = placed({ 'components/pages/blogPost.type.ts': PAGE })
     const typeFile = (alias: string) =>
       alias === 'blogPost' ? join(root, 'components/pages/blogPost.type.ts') : undefined

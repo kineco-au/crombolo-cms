@@ -10,10 +10,12 @@ its own environment's value where there is one, and the shared value otherwise.
   development, `production` otherwise. `remote.environment` defaults to it.
 - **The environments that exist** are the schema's, so every copy edits the same set:
 
-  ```toml
-  # schema/schema.toml
-  [environments]
-  names = ["staging", "production"]
+  ```ts
+  // schema/schema.ts
+  export const settings = siteSettings({
+    version: '1.2.0',
+    environments: ['staging', 'production'],
+  })
   ```
 
 - `GET <backoffice>/crombolo/api/environment-values` answers
@@ -21,12 +23,8 @@ its own environment's value where there is one, and the shared value otherwise.
 
 ## A property that varies by environment
 
-```toml
-[[property]]
-alias = "apiAddress"
-name = "API address"
-type = "textstring"
-varies-by-environment = true
+```ts
+apiAddress: { type: textstring, name: 'API address', variesByEnvironment: true },
 ```
 
 - **Stored** as `property_value.environment` (migration 089) beside language and segment,

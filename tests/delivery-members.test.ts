@@ -5,15 +5,15 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   type DeliveryApiOptions,
   memberAuthorizationProblems,
   resolveDeliveryApiSettings,
 } from '@crombolo/api-delivery'
+import { typeTemplateKey } from '@crombolo/core'
 import {
-  ComponentRepository,
   ContentTypeRepository,
   hashToken,
   newToken,
@@ -22,6 +22,7 @@ import {
   SYSTEM_MEMBER_TYPE,
 } from '@crombolo/data'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const ORIGIN = 'http://localhost'
 const SECURITY = '/umbraco/delivery/api/v1/security/member'
@@ -51,11 +52,15 @@ describe('tokens and PKCE', () => {
   })
 })
 
-const PAGE = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+const PAGE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+})
 `
 
 const open: Harness[] = []
@@ -92,11 +97,11 @@ const SETTINGS: DeliveryApiOptions = {
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'delivery-members-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE)
-  writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE,
+    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+  })
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -105,8 +110,9 @@ async function site() {
     },
   })
   open.push(h)
-  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+    ?.key as string
+  const componentKey = typeTemplateKey(typeKey)
   const page = async (name: string, parent: string | null) => {
     const response = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },

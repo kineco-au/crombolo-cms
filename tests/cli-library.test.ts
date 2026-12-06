@@ -49,8 +49,8 @@ async function librarySite(name: string): Promise<LocalSite> {
   writeTreeSchema(site.dir)
   for (const args of [
     ['types', 'sync'],
-    ['content', 'new', '/Library', '--type', 'page', '--set', 'title=Our library'],
-    ['content', 'new', '/About', '--type', 'page', '--set', 'title=About'],
+    ['content', 'new', '/Library', '--type', 'contentPage', '--set', 'title=Our library'],
+    ['content', 'new', '/About', '--type', 'contentPage', '--set', 'title=About'],
   ]) {
     const done = cli(site, args)
     expect(done.code, done.err).toBe(0)
@@ -103,7 +103,7 @@ describe('in a site folder', () => {
     expect(text.out).toContain('made  library:/Header  (Menu)')
     expect(text.out).toContain('crombolo content publish library:/Header')
 
-    const page = run('content', 'new', 'library:/Menus/Wrong', '--type', 'page')
+    const page = run('content', 'new', 'library:/Menus/Wrong', '--type', 'contentPage')
     expect(page.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(page.err).toContain('is a page type')
     const missing = run('content', 'new', 'library:/Nowhere/Footer', '--type', 'menu')
@@ -217,7 +217,7 @@ describe('in a site folder', () => {
   }, 120_000)
 
   test('a page named Library is /Library, and a Library folder of that name library:/Library', () => {
-    expect(json<Shown>(run('content', 'show', '/Library', '-o', 'json')).type).toBe('page')
+    expect(json<Shown>(run('content', 'show', '/Library', '-o', 'json')).type).toBe('contentPage')
     expect(json<Shown>(run('content', 'show', 'library:/Library', '-o', 'json')).folder).toBe(true)
   }, 120_000)
 

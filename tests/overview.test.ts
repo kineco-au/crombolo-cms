@@ -4,7 +4,7 @@
  * signed-in user may see; and the words the dashboard puts on them.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository } from '@crombolo/data'
 import {
@@ -16,19 +16,20 @@ import {
 } from '../packages/backoffice-host/plugin/overview-format.js'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const OVERVIEW = `${BACKOFFICE}/crombolo/api/overview`
 
-const PAGE = `[content-type]
-alias = "page"
-name = "Story page"
-allow-at-root = true
-allow-children = ["page"]
+const PAGE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
+export const contentPage = pageType({
+  name: 'Story page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  properties: { title: { type: textstring, name: 'Title' } },
+})
 `
 
 interface Overview {
@@ -68,14 +69,14 @@ const publish = async (key: string) => {
 
 beforeAll(async () => {
   root = mkdtempSync(join(process.cwd(), 'output', 'overview-'))
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE,
+  })
   h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
-  typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+  typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))?.key as string
   keys.harbour = await create('Harbour', null)
   keys.vault = await create('Vault', null)
   keys.lights = await create('Harbour lights', keys.harbour)

@@ -270,7 +270,7 @@ bunx crombolo users groups new editors --name Editors --section content \
 Have an editor approve each page before it's published.
 
 ```sh
-bunx crombolo workflows new sign-off --content-type contentPage --approver editors
+bunx crombolo workflows new signOff --content-type contentPage --approver editors
 ```
 
 > You'll see `added the workflow "Sign off"`. From now on, publishing a page waits for an editor to approve it.

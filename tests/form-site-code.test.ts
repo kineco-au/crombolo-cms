@@ -14,7 +14,7 @@ import {
   type SchemaForm,
 } from '@crombolo/core'
 import type { Db } from '@crombolo/data'
-import { loadSchemaDirectory, parseForm, setupText } from '@crombolo/schema'
+import { loadSchemaDirectory, setupText } from '@crombolo/schema'
 import {
   type FormRegistry,
   formEntryOf,
@@ -130,17 +130,6 @@ describe("a form naming the site's code", () => {
     })
     expect(said(plain)).toEqual([
       'schema/forms/contactUs.ts:21 handlers: `handlers` is written as a getter, so that a definition may name itself: `get handlers() { return [ … ] }`',
-    ])
-  })
-
-  test('in TOML is refused: only a form in TypeScript imports code', () => {
-    const parsed = parseForm(
-      'contact-us.toml',
-      `[form]\nalias = "contactUs"\nname = "Contact us"\nvalidator = "crm.ts#checkContact"\n\n[[handler]]\nrun = "crm.ts#tellCrm"\nname = "Tell the CRM"\n`,
-    )
-    expect(parsed.problems.map((p) => `${p.path}: ${p.message}`)).toEqual([
-      'form.validator: a validator is named in a form written in TypeScript, which imports it from handlers/',
-      'handler[0].run: a site handler is named in a form written in TypeScript, which imports it from handlers/',
     ])
   })
 
@@ -297,7 +286,6 @@ describe('the compiler', () => {
   const typed = (crm: string) => {
     const local = localSite('form-site-code')
     made.push(local.dir)
-    rmSync(join(local.dir, 'schema', 'schema.toml'), { force: true })
     for (const [path, text] of Object.entries({
       'tsconfig.json': TSCONFIG,
       'schema/schema.ts': `import { siteSettings } from '@crombolo/crombolo/schema'\n\nexport const settings = siteSettings({ version: '1.0.0' })\n`,

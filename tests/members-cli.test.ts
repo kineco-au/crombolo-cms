@@ -7,7 +7,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { RemotePermissions } from '@crombolo/core'
 import { RemoteTrustRepository } from '@crombolo/data'
@@ -37,29 +37,23 @@ import {
   sessionFor,
   withSiteDb,
 } from './support/local-site.ts'
+import { writeFiles } from './support/schema-files.ts'
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 
-const CUSTOMER = `[member-type]
-alias = "customer"
-name = "Customer"
+const CUSTOMER = `import { memberType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "nickname"
-name = "Nickname"
-type = "textstring"
-
-[[property]]
-alias = "creditLimit"
-name = "Credit limit"
-type = "textstring"
-sensitive = true
+export const customer = memberType({
+  name: 'Customer',
+  properties: {
+    nickname: { type: textstring, name: 'Nickname' },
+    creditLimit: { type: textstring, name: 'Credit limit', sensitive: true },
+  },
+})
 `
 
-const writeCustomer = (root: string) => {
-  mkdirSync(join(root, 'schema', 'member-types'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'member-types', 'customer.toml'), CUSTOMER)
-}
+const writeCustomer = (root: string) =>
+  writeFiles(root, { 'schema/member-types/customer.type.ts': CUSTOMER })
 
 const cleanup: Array<() => Promise<void> | void> = []
 afterEach(async () => {
@@ -261,10 +255,10 @@ describe('in a site folder', () => {
       ).groups.find((g) => g.name === 'Staff')?.members,
     ).toBe(0)
 
-    ok('content', 'new', '/Club', '--type', 'page')
-    ok('content', 'new', '/Club/Inside', '--type', 'page')
-    ok('content', 'new', '/Sign in', '--type', 'page')
-    ok('content', 'new', '/Subscribe', '--type', 'page')
+    ok('content', 'new', '/Club', '--type', 'contentPage')
+    ok('content', 'new', '/Club/Inside', '--type', 'contentPage')
+    ok('content', 'new', '/Sign in', '--type', 'contentPage')
+    ok('content', 'new', '/Subscribe', '--type', 'contentPage')
     expect(run('content', 'access', 'set', '/Club', '--group', 'Staff').code).toBe(
       ERROR_KINDS.usage.exitCode,
     )
@@ -339,8 +333,8 @@ describe('in a site folder', () => {
     cleanup.push(() => rmSync(other.dir, { recursive: true, force: true }))
     writeTreeSchema(other.dir)
     expect(cli(other, ['types', 'sync']).code).toBe(0)
-    expect(cli(other, ['content', 'new', '/Club', '--type', 'page']).code).toBe(0)
-    expect(cli(other, ['content', 'new', '/Sign in', '--type', 'page']).code).toBe(0)
+    expect(cli(other, ['content', 'new', '/Club', '--type', 'contentPage']).code).toBe(0)
+    expect(cli(other, ['content', 'new', '/Sign in', '--type', 'contentPage']).code).toBe(0)
     expect(cli(other, ['members', 'groups', 'new', 'Staff']).code).toBe(0)
     await (await bootstrapDatabase(other.config)).db.close()
     const h = await serveSite(other)

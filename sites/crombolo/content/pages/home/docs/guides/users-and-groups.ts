@@ -38,12 +38,12 @@ bunx crombolo users enable sam@example.com
 <p><code>invite</code> creates the user and prints the link they set their password with, so it works on a site with no e-mail. The link is used once, and expires as an invitation does. <code>users reset-password</code> gives a user a new password and ends their sessions, and <code>users unlock</code> lets them in again after too many tries.</p>
 <h2 id="approval-workflows">Approval workflows</h2>
 <p>A workflow asks one or more groups to approve a page before it is published:</p>
-<pre><code class="language-sh">bunx crombolo workflows new article-sign-off --name &quot;Article sign-off&quot; \\
+<pre><code class="language-sh">bunx crombolo workflows new articleSignOff --name &quot;Article sign-off&quot; \\
   --content-type article --approver editors
-bunx crombolo workflows stage add article-sign-off legal --approver legal --required all
-bunx crombolo workflows stage update article-sign-off legal --send-back editor
-bunx crombolo workflows update article-sign-off --self-approval refused --scheduling
-bunx crombolo workflows show article-sign-off
+bunx crombolo workflows stage add articleSignOff legal --approver legal --required all
+bunx crombolo workflows stage update articleSignOff legal --send-back editor
+bunx crombolo workflows update articleSignOff --self-approval refused --scheduling
+bunx crombolo workflows show articleSignOff
 </code></pre>
 <p>A workflow covers the content types and branches it names. Its stages run in order: a new stage follows the last ones unless <code>--after</code> names others, its approvers are groups the site has, and <code>--required</code> says how many of them must approve. A stage sends a page back to its editor, or to a stage before it.</p>
 <p><code>workflows list</code> shows each workflow and what is waiting on it. Removing one withdraws the requests waiting on it, and says how many. A page under a workflow is sent for approval from its <strong>Workflow</strong> tab in the back office; <code>content publish --skip-approval</code> publishes it anyway, and the audit log records who did.</p>

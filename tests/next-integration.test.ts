@@ -5,11 +5,13 @@
  * the route handlers, media, images and metadata.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, mock, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { ComponentRepository, ContentTypeRepository, DocumentRepository } from '@crombolo/data'
+import { typeTemplateKey } from '@crombolo/core'
+import { ContentTypeRepository, DocumentRepository } from '@crombolo/data'
 import { redirect } from '@crombolo/render'
 import { type Harness, signedInServer } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 /** What the stand-ins for Next.js saw and are set to answer. */
 const next = {
@@ -90,17 +92,17 @@ const session = await import('../packages/next-integration/src/session.ts')
 
 const SECRET = 'a-secret-long-enough-to-seal-sessions-0123'
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
-compositions = ["seoFields"]
+const PAGE_TYPE = `import { pageType, seoFields, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  compositions: [seoFields],
+  properties: { title: { type: textstring, name: 'Title' } },
+})
 `
 
 let h: Harness
@@ -111,11 +113,11 @@ const keys = {} as { home: string; news: string; story: string; lost: string }
 
 beforeAll(async () => {
   root = mkdtempSync(join(process.cwd(), 'output', 'next-integration-'))
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE_TYPE,
+    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+  })
   h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -127,8 +129,8 @@ beforeAll(async () => {
   })
   const db = h.server.db
   const docs = new DocumentRepository(db, { nodeState: h.server.schema.nodeState })
-  const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
+  const componentKey = typeTemplateKey(typeKey)
   const page = async (name: string, parentKey: string | null) => {
     const doc = await docs.create({
       key: crypto.randomUUID(),

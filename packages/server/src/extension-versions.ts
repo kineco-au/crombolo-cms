@@ -190,8 +190,13 @@ export async function upgradedSince(
   for (const { name, page } of plan.pages)
     if (!page.made && page.baseEvent !== page.sharedHead)
       moved.set(normaliseUuid(page.key), { name, said: `"${name}"`, file: false })
+  // Page, block and composition types are files under components/ (story 509).
+  const files = new WorkspaceFileRepository(db)
   if (textNow)
-    for (const file of await new WorkspaceFileRepository(db).changes(workspace.id, 'schema/')) {
+    for (const file of [
+      ...(await files.changes(workspace.id, 'schema/')),
+      ...(await files.changes(workspace.id, 'components/')),
+    ]) {
       const type = typeOfSchemaFile(file.path, file.base)
       if (type && file.base !== (await textNow(file.path)))
         moved.set(type.key, { name: type.alias, said: `The type "${type.alias}"`, file: true })

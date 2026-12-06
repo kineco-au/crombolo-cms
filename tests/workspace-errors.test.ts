@@ -5,7 +5,7 @@
  * discarded workspace keeps none; and a note that cannot be written fails nothing.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   ContentTypeRepository,
@@ -16,6 +16,7 @@ import {
 import { createWorkspaceChecks } from '../packages/server/src/workspace-checks.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -35,17 +36,19 @@ async function site() {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'workspace-errors-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components/pages'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(
-    join(root, 'schema', 'content-types', 'page.toml'),
-    '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\n\n[[property]]\nalias = "title"\nname = "Title"\ntype = "textstring"\n',
-  )
-  writeFileSync(
-    join(root, 'components', 'pages', 'page.tsx'),
-    "export default ({ model }) => {\n  if (model.text('title') === 'Boom') throw new Error('boom went the page')\n  return <main />\n}\n",
-  )
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: { title: { type: textstring, name: 'Title' } },
+})
+`,
+    'components/pages/contentPage.tsx':
+      "export default ({ model }) => {\n  if (model.text('title') === 'Boom') throw new Error('boom went the page')\n  return <main />\n}\n",
+  })
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -55,7 +58,7 @@ async function site() {
   })
   open.push(h)
   const db = h.server.db
-  const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
   const send = (method: string, path: string, body?: unknown, workspace?: string) =>
     h.call(path, {
       method,

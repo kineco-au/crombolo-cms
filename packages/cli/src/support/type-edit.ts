@@ -18,18 +18,14 @@ import {
   DefinitionWriteError,
   type DescribedKind,
   definitionEdits,
+  definitionPath,
   type EditResult,
-  fileNameFor,
-  isDefinitionFile,
   type SchemaContentType,
   type SchemaDataType,
   type SchemaTypeKind,
-  TYPE_KIND_FILES,
   typeFileKey,
   validateSchemaSet,
   type DefinitionChange as WrittenChange,
-  writeContentType,
-  writeDataType,
 } from '@crombolo/schema'
 import {
   bootstrapDatabase,
@@ -65,34 +61,31 @@ export interface FoundType {
 }
 
 /**
- * The files a change to a definition kept in TypeScript writes (story 497): its
- * own changed in place, and those that import it when it moves. Undefined for
- * one kept in TOML.
+ * The files a change to a definition writes (story 497): its own changed in place,
+ * and those that import it when it moves.
  */
 export function definitionFileEdits(
   config: CromboloConfig,
   change: WrittenChange,
   moved?: ReadonlyMap<string, string>,
-): FileEdit[] | undefined {
+): FileEdit[] {
   const loaded = loadTypes(config)
   try {
-    return definitionEdits(loaded, loaded.dirs, change, moved)
+    return definitionEdits(loaded, loaded.dirs, change, moved) ?? []
   } catch (error) {
     if (!(error instanceof DefinitionWriteError)) throw error
     throw new CliError('refused', `Nothing was changed: ${error.message}`)
   }
 }
 
-/** A definition's change as files: one in TypeScript in place, one in TOML whole. */
+/** A definition's change as files, changed in place. */
 function commitEdits(
   io: Io,
   definition: { config: CromboloConfig; alias: string; file: string },
-  edits: FileEdit[] | undefined,
-  whole: () => { current: string; next: string | null },
+  edits: FileEdit[],
   change: string[],
   flags: EditFlags & { retire?: boolean },
 ): Promise<EditOutcome> {
-  if (!edits) return commitDefinitionEdit(io, { ...definition, ...whole() }, change, flags)
   if (edits.length === 0) {
     io.say(`  ${definition.alias} is already so: nothing to change.`)
     return Promise.resolve({
@@ -149,7 +142,13 @@ export async function findType(alias: string, kind?: string): Promise<FoundType>
     kind: schemaKind,
     described,
     type,
-    file: file ?? join(config.schemaDir, TYPE_KIND_FILES[schemaKind].dir, fileNameFor(type.alias)),
+    file:
+      file ??
+      definitionPath(
+        config,
+        schemaKind === 'document' ? (type.isElement ? 'block' : 'page') : schemaKind,
+        type.alias,
+      ),
   }
 }
 
@@ -314,7 +313,7 @@ export async function commitFileEdits(
       throw error
     }
   const there = hosted ? await hosted.apply(io, config) : undefined
-  // The site's later version came into schema.toml: this database takes it too.
+  // The site's later version came into schema.ts: this database takes it too.
   if (there?.raised && !flags['no-apply']) schema = describeSync(await applySchema(io, config))
   return {
     type: alias,
@@ -337,22 +336,8 @@ export function commitTypeEdit(
   if (!result.ok) throw new CliError('refused', `Nothing was changed: ${result.reason}.`)
   const { config, kind, type, file } = found
   const next = result.type
-  const edits = !isDefinitionFile(file)
-    ? undefined
-    : next
-      ? definitionFileEdits(config, { kind, model: next })
-      : [{ file, next: null }]
-  return commitEdits(
-    io,
-    { config, alias: type.alias, file },
-    edits,
-    () => ({
-      current: writeContentType(type, kind),
-      next: next ? writeContentType(next, kind) : null,
-    }),
-    change,
-    flags,
-  )
+  const edits = next ? definitionFileEdits(config, { kind, model: next }) : [{ file, next: null }]
+  return commitEdits(io, { config, alias: type.alias, file }, edits, change, flags)
 }
 
 /** A data type the site defines, found by its alias, with where it is kept (story 249). */
@@ -387,7 +372,7 @@ export async function findDataType(alias: string): Promise<FoundDataType> {
   return {
     config,
     dataType,
-    file: file ?? join(config.schemaDir, 'data-types', fileNameFor(dataType.alias)),
+    file: file ?? definitionPath(config, 'data', dataType.alias),
   }
 }
 
@@ -399,16 +384,13 @@ export function commitDataTypeEdit(
   change: string[],
   flags: EditFlags,
 ): Promise<EditOutcome> {
-  const edits = !isDefinitionFile(found.file)
-    ? undefined
-    : next
-      ? definitionFileEdits(found.config, { kind: 'data', model: next })
-      : [{ file: found.file, next: null }]
+  const edits = next
+    ? definitionFileEdits(found.config, { kind: 'data', model: next })
+    : [{ file: found.file, next: null }]
   return commitEdits(
     io,
     { config: found.config, alias: found.dataType.alias, file: found.file },
     edits,
-    () => ({ current: writeDataType(found.dataType), next: next ? writeDataType(next) : null }),
     change,
     flags,
   )
@@ -545,7 +527,7 @@ export async function startNodeAt(io: Io, config: CromboloConfig, path: string):
     .map((segment) => segment.trim().toLowerCase().replace(/\s+/g, '-'))
   if (segments.length === 0)
     throw new CliError('usage', '--start-at wants a page’s path, such as /Home/News.')
-  if (existsSync(join(config.siteDir, 'content', 'pages', `${segments.join('/')}.toml`)))
+  if (existsSync(join(config.siteDir, 'content', 'pages', `${segments.join('/')}.ts`)))
     return seedKey(`content/${segments.join('/')}`)
   if (config.dialect === 'sqlite' && !existsSync(config.sqliteFile))
     throw new CliError(

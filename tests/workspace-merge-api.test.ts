@@ -7,7 +7,7 @@
  * page's conflicts keeps what Shared changed that the workspace did not.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { WorkspacePermissions } from '@crombolo/core'
 import { ContentTypeRepository, DocumentRepository } from '@crombolo/data'
@@ -21,6 +21,7 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -33,29 +34,29 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+const PAGE_TYPE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  properties: { title: { type: textstring, name: 'Title' } },
+})
 `
 
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
 
-async function site(extra: Partial<CromboloConfig> = {}, toml = PAGE_TOML) {
+async function site(extra: Partial<CromboloConfig> = {}, type = PAGE_TYPE) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'workspace-merge-api-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components/pages'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), toml)
-  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), 'export default () => <main />\n')
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': type,
+    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+  })
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -66,7 +67,7 @@ async function site(extra: Partial<CromboloConfig> = {}, toml = PAGE_TOML) {
   })
   open.push(h)
   const db = h.server.db
-  const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
   const send = (who: Harness, method: string, path: string, body?: unknown, headers = {}) =>
     who.call(path, {
       method,
@@ -384,25 +385,17 @@ describe(`a host merges a workspace through the remote (${dialectUnderTest})`, (
 })
 
 // Story 463: a page with three fields, for what Shared changed alone.
-const THREE_FIELDS = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const THREE_FIELDS = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-
-[[property]]
-alias = "summary"
-name = "Summary"
-type = "textstring"
-
-[[property]]
-alias = "intro"
-name = "Intro"
-type = "textstring"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: {
+    title: { type: textstring, name: 'Title' },
+    summary: { type: textstring, name: 'Summary' },
+    intro: { type: textstring, name: 'Intro' },
+  },
+})
 `
 
 describe(`answering a page's conflicts keeps what Shared changed without one (${dialectUnderTest}, story 463)`, () => {

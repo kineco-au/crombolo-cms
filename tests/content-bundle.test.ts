@@ -403,10 +403,13 @@ describe('the media a bundle carries', () => {
  * hash covers them.
  */
 describe('the sections a bundle can carry', () => {
-  const SCHEMA = 'schema/content-types/campaign-page.toml'
-  const VIEW = 'components/campaignPage.tsx'
+  const SCHEMA = 'schema/data-types/campaignPicker.type.ts'
+  const VIEW = 'components/pages/campaignPage.tsx'
   const sections = (): BundleFile[] => [
-    { path: SCHEMA, text: '[content-type]\nalias = "campaignPage"\n' },
+    {
+      path: SCHEMA,
+      text: "import { dataType } from '@crombolo/crombolo/schema'\n\nexport const campaignPicker = dataType({ name: 'Campaign Picker', editor: 'Umbraco.TextBox' })\n",
+    },
     { path: VIEW, text: 'export default () => <h1>Campaign</h1>\n' },
   ]
 

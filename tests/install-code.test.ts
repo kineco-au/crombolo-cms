@@ -3,6 +3,7 @@
  * a site bundle always sends what installing and wiring a bundle changes; and a
  * deploy sends only what is committed.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -10,6 +11,7 @@ import { hasPermission, RemotePermissions } from '@crombolo/core'
 import { buildBundleFromDirectory } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -20,7 +22,7 @@ function site(files: Record<string, string>) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'install-code-'))
   dirs.push(root)
   mkdirSync(join(root, 'schema'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+  writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(join(root, path, '..'), { recursive: true })
     writeFileSync(join(root, path), text)
@@ -113,7 +115,7 @@ describe('bundle deploy', () => {
     expect(notGit.out).toContain('not in a git repository')
 
     git(outside, 'init', '-q')
-    writeFileSync(join(outside, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+    writeFileSync(join(outside, 'schema', 'schema.ts'), SCHEMA_TS)
     const dirty = deploy(outside)
     expect(dirty.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(dirty.out).toContain('not committed')

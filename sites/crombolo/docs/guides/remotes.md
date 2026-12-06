@@ -69,7 +69,7 @@ bunx crombolo profile list
 
 Each is a **profile**: a running site, by its address, or a site folder on this machine. `profile add` checks that the address really is a crombolo site, or that the folder holds one, before it saves it. They are kept in `~/.crombolo/profiles`, which holds addresses and folders only, never a sign-in. You can edit it yourself; `profile add` and `profile remove` change only the profile they are about, and leave your comments where they are.
 
-```toml
+```ini
 [default]
 url = "https://example.com"
 environment = "production"
@@ -79,8 +79,6 @@ path = "~/dev/riverside-copy"
 ```
 
 A command that can act on the site in this folder does so unless you name another, so nothing goes to production because you forgot where you were. `site deploy`, `remote trust` and `remote job` always act on a running site, and use the `default` profile when you name none. `CROMBOLO_PROFILE` chooses a profile for a whole shell.
-
-A site that still has a `remotes.toml` in its folder, from an earlier release, has it no longer read: `bunx crombolo profile import` in that folder copies it into your profiles, and once everyone has, it can be deleted.
 
 ## Signing in
 

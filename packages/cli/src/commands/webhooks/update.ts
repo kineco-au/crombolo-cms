@@ -1,13 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { DefinitionWriteError, setupPlacesOf, setupText } from '@crombolo/schema'
-import {
-  parseWebhookFile,
-  setupWebhookOf,
-  updateWebhook,
-  webhookProblems,
-  writeWebhookFile,
-} from '@crombolo/server'
+import { setupWebhookOf, updateWebhook, webhookProblems } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { eventAliases } from '../../support/names.ts'
@@ -79,18 +73,10 @@ export default class WebhooksUpdate extends BaseCommand {
         .map((alias) => `There is no content type "${alias}".`),
       ...rules,
     ]
-    // A webhook in TypeScript is changed where it differs (story 502).
-    const typescript = !found.file.endsWith('.toml')
-    const before = typescript ? readFileSync(found.file, 'utf8') : writeWebhookFile(found.webhook)
+    // Changed where it differs (story 502).
+    const before = readFileSync(found.file, 'utf8')
     let source = before
-    if (!typescript) {
-      source = writeWebhookFile(result.webhook)
-      problems.push(
-        ...parseWebhookFile(found.alias, source).problems.filter(
-          (problem) => !rules.some((rule) => problem.endsWith(rule)),
-        ),
-      )
-    } else if (problems.length === 0)
+    if (problems.length === 0)
       try {
         source = setupText(
           found.file,

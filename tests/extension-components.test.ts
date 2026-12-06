@@ -11,6 +11,7 @@ import { ContentTypeRepository } from '@crombolo/data'
 import { type CromboloConfig, componentsWritten, RUN_BACKUP_DIR } from '@crombolo/server'
 import { siteDeclaring } from './support/bundles.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 afterEach(async () => {
@@ -74,21 +75,18 @@ export default async function Brochure({ model, nav }) {
 `,
 }
 
-const BROCHURE_TOML = `[content-type]
-alias = "brochure"
-name = "Brochure"
-allow-at-root = true
+const BROCHURE_TYPE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
+export const brochure = pageType({
+  name: 'Brochure',
+  allowAtRoot: true,
+  properties: { title: { type: textstring, name: 'Title' } },
+})
 `
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const PAGE_TYPE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({ name: 'Page', allowAtRoot: true })
 `
 
 const LAYOUT = `export default function Layout({ children }) {
@@ -139,15 +137,14 @@ async function brochureSite(grant: string[] = ['templates'], entry: Record<strin
       files: EXTENSION,
     },
   })
-  mkdirSync(join(dir, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(dir, 'components', 'shared'), { recursive: true })
-  mkdirSync(join(dir, 'components', 'pages'), { recursive: true })
-  writeFileSync(join(dir, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(dir, 'schema', 'content-types', 'brochure.toml'), BROCHURE_TOML)
-  writeFileSync(join(dir, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(dir, 'components', 'shared', 'layout.tsx'), LAYOUT)
-  writeFileSync(join(dir, 'components', 'shared', 'plain.tsx'), PLAIN)
-  writeFileSync(join(dir, 'components', 'pages', 'page.tsx'), PAGE)
+  writeFiles(dir, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/brochure.type.ts': BROCHURE_TYPE,
+    'components/pages/contentPage.type.ts': PAGE_TYPE,
+    'components/pages/contentPage.tsx': PAGE,
+    'components/shared/layout.tsx': LAYOUT,
+    'components/shared/plain.tsx': PLAIN,
+  })
   const h = await signedInServer({
     config: {
       siteDir: dir,
@@ -192,14 +189,14 @@ describe('an extension’s components', () => {
 
   test('an embed renders its HTML in a site component, children and all', async () => {
     const { h, publish } = await brochureSite()
-    await publish('page', 'About')
+    await publish('contentPage', 'About')
     const html = await (await h.call('/')).text()
     expect(html).toContain('<aside class="card"><b>Hello</b><i>inside</i></aside>')
   }, 60_000)
 
   test('one that throws renders nothing in its place, and the page renders', async () => {
     const { h, publish } = await brochureSite()
-    await publish('page', 'About')
+    await publish('contentPage', 'About')
     const response = await h.call('/')
     expect(response.status).toBe(200)
     expect(await response.text()).toContain('</aside></main>')
@@ -223,7 +220,7 @@ describe('an extension’s components', () => {
     const setting = listed.items
       .find((item) => item.id === 'brochures')
       ?.settings?.find((candidate) => candidate.key === 'layout')
-    expect(setting?.values).toEqual(['pages/page', 'shared/layout', 'shared/plain'])
+    expect(setting?.values).toEqual(['pages/contentPage', 'shared/layout', 'shared/plain'])
     expect(setting?.value).toBe('shared/layout')
     const refused = await h.post(`${BACKOFFICE}/crombolo/api/bundles/settings`, {
       id: 'brochures',
@@ -239,7 +236,7 @@ describe('an extension’s components', () => {
 
   test('without templates, it renders nothing, and the page still does', async () => {
     const { h, publish } = await brochureSite([])
-    await publish('page', 'About')
+    await publish('contentPage', 'About')
     const response = await h.call('/')
     expect(response.status).toBe(200)
     const html = await response.text()
@@ -250,7 +247,7 @@ describe('an extension’s components', () => {
 describe('an extension’s components cannot', () => {
   test('carry script into the page: the Sanitizer API’s safe baseline takes it out (story 330)', async () => {
     const { h, publish } = await brochureSite()
-    await publish('page', 'About')
+    await publish('contentPage', 'About')
     const html = await (await h.call('/')).text()
     const hostile = html.slice(
       html.indexOf('<section class="hostile"'),

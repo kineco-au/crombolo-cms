@@ -3,8 +3,7 @@
  * schema model; `writeSchemaFiles` lays them out canonically; `writeKeysBack`
  * records the keys a sync minted so the next deploy carries them.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { writeFileSync } from 'node:fs'
 import {
   type ContentTypeAggregate,
   type DataTypeModel,
@@ -25,9 +24,10 @@ import {
 } from '@crombolo/data'
 import { decompileBlocks } from './blocks.ts'
 import { BUILTIN_DATA_TYPES, builtInContentTypeSchema, builtInMediaTypeSchema } from './builtin.ts'
+import { canonicalContentType, canonicalMediaType } from './canonical.ts'
 import { aliasConfig } from './config-references.ts'
 import { type DefinitionChange, definitionEdits } from './definition-edit.ts'
-import { isDefinitionFile, type LoadedSchema } from './load.ts'
+import type { LoadedSchema } from './load.ts'
 import type {
   SchemaContentType,
   SchemaDataType,
@@ -35,18 +35,7 @@ import type {
   SchemaProperty,
   SchemaSet,
 } from './model.ts'
-import { TYPE_KIND_FILES, typeFileKey } from './model.ts'
-import { type SetupValue, setupText } from './setup-write.ts'
 import type { AssignedKey } from './sync.ts'
-import {
-  fileNameFor,
-  writeContentType,
-  writeDataType,
-  writeLanguages,
-  writeMediaType,
-  writeMemberType,
-  writeSchemaVersion,
-} from './write.ts'
 
 /** Key → alias lookups for everything a content type refers to. */
 export interface ExportContext {
@@ -159,7 +148,7 @@ export function toSchemaContentType(
 
 /**
  * A data type as a file says it. With `typeAliasOf`, the types its config names
- * are written by alias and its blocks as `[[data-type.block]]` tables, where
+ * are written by alias and its blocks as its own `blocks`, where
  * every block can be said as one (story 161).
  */
 export function toSchemaDataType(
@@ -329,7 +318,10 @@ export async function exportSchemaSet(
     if (folder) type.folder = folder
     // A system type needs a file only once a site has extended it.
     const shipped = SYSTEM_CONTENT_TYPES.find((t) => t.key === a.key)
-    if (shipped && writeContentType(type) === writeContentType(builtInContentTypeSchema(shipped)))
+    if (
+      shipped &&
+      canonicalContentType(type) === canonicalContentType(builtInContentTypeSchema(shipped))
+    )
       continue
     contentTypes.push(type)
   }
@@ -348,7 +340,7 @@ export async function exportSchemaSet(
     const shipped = SYSTEM_MEDIA_TYPES.find((t) => t.key === a.key)
     if (shipped) {
       const present = new Set(mediaAggregates.map((m) => m.alias))
-      if (writeMediaType(type) === writeMediaType(builtInMediaTypeSchema(shipped, present)))
+      if (canonicalMediaType(type) === canonicalMediaType(builtInMediaTypeSchema(shipped, present)))
         continue
     }
     mediaTypes.push(type)
@@ -379,53 +371,7 @@ export async function exportSchemaSet(
   }
 }
 
-/** A set as canonical files, by their `/`-separated path in the schema folder. */
-export function schemaSetFiles(set: SchemaSet): Map<string, string> {
-  const files = new Map<string, string>()
-  files.set('schema.toml', writeSchemaVersion(set.version, set.urls, set.environments))
-  for (const t of set.contentTypes)
-    files.set(`${TYPE_KIND_FILES.document.dir}/${fileNameFor(t.alias)}`, writeContentType(t))
-  for (const t of set.mediaTypes ?? [])
-    files.set(`media-types/${fileNameFor(t.alias)}`, writeMediaType(t))
-  for (const t of set.memberTypes ?? [])
-    files.set(`member-types/${fileNameFor(t.alias)}`, writeMemberType(t))
-  for (const d of set.dataTypes) files.set(`data-types/${fileNameFor(d.alias)}`, writeDataType(d))
-  if (set.languages.length > 0) files.set('languages.toml', writeLanguages(set.languages))
-  return files
-}
-
-/** Writes a set as canonical files; returns the paths written. Never deletes. */
-export function writeSchemaFiles(schemaDir: string, set: SchemaSet): string[] {
-  const written: string[] = []
-  // The settings and languages written in TypeScript are changed there (story 502).
-  const inTypeScript: Record<string, SetupValue> = {
-    'schema.toml': {
-      kind: 'site',
-      settings: {
-        version: set.version,
-        ...(set.urls ? { urls: set.urls } : {}),
-        ...(set.environments ? { environments: set.environments } : {}),
-      },
-    },
-    'languages.toml': { kind: 'languages', languages: set.languages },
-  }
-  for (const [relative, content] of schemaSetFiles(set)) {
-    const file = join(schemaDir, ...relative.split('/'))
-    const ts = file.replace(/\.toml$/, '.ts')
-    const value = inTypeScript[relative]
-    if (value && existsSync(ts)) {
-      writeFileSync(ts, setupText(ts, readFileSync(ts, 'utf8'), value, { schemaDir }))
-      written.push(ts)
-      continue
-    }
-    mkdirSync(join(file, '..'), { recursive: true })
-    writeFileSync(file, content)
-    written.push(file)
-  }
-  return written
-}
-
-/** Rewrites, canonically, every file a sync assigned keys in. */
+/** Writes the keys a sync assigned into the files that lack them, in place. */
 export function writeKeysBack(loaded: LoadedSchema, assigned: readonly AssignedKey[]): string[] {
   const touched = new Set<string>()
   for (const a of assigned) {
@@ -452,54 +398,22 @@ export function writeKeysBack(loaded: LoadedSchema, assigned: readonly AssignedK
       if (edit.next !== null) writeFileSync(edit.file, edit.next)
     written.push(file)
   }
+  // A definition is given its keys where they go, and is otherwise left.
   for (const file of touched) {
-    if (isDefinitionFile(file)) {
-      // A definition in TypeScript is given its keys where they go, and is otherwise left.
-      const alias = loaded.definitions.get(file)?.alias
-      const kind = loaded.definitions.get(file)?.kind
-      const among = (list: readonly SchemaContentType[] = []) => list.find((t) => t.alias === alias)
-      const dataType = loaded.set.dataTypes.find((d) => d.alias === alias)
-      if (kind === 'data' && dataType) inPlace({ kind: 'data', model: dataType }, file)
-      const media = kind === 'media' ? among(loaded.set.mediaTypes) : undefined
-      if (media) inPlace({ kind: 'media', model: media }, file)
-      const member = kind === 'member' ? among(loaded.set.memberTypes) : undefined
-      if (member) inPlace({ kind: 'member', model: member }, file)
-      const type =
-        kind === 'page' || kind === 'block' || kind === 'composition'
-          ? among(loaded.set.contentTypes)
-          : undefined
-      if (type) inPlace({ kind: 'document', model: type }, file)
-      continue
-    }
-    const type = loaded.set.contentTypes.find((t) => loaded.files.get(t.alias) === file)
-    if (type) {
-      writeFileSync(file, writeContentType(type))
-      written.push(file)
-      continue
-    }
-    const mediaType = (loaded.set.mediaTypes ?? []).find(
-      (t) => loaded.files.get(typeFileKey('media', t.alias)) === file,
-    )
-    if (mediaType) {
-      writeFileSync(file, writeMediaType(mediaType))
-      written.push(file)
-      continue
-    }
-    const memberType = (loaded.set.memberTypes ?? []).find(
-      (t) => loaded.files.get(typeFileKey('member', t.alias)) === file,
-    )
-    if (memberType) {
-      writeFileSync(file, writeMemberType(memberType))
-      written.push(file)
-      continue
-    }
-    const dataType = loaded.set.dataTypes.find(
-      (d) => loaded.files.get(`data-type:${d.alias}`) === file,
-    )
-    if (dataType) {
-      writeFileSync(file, writeDataType(dataType))
-      written.push(file)
-    }
+    const alias = loaded.definitions.get(file)?.alias
+    const kind = loaded.definitions.get(file)?.kind
+    const among = (list: readonly SchemaContentType[] = []) => list.find((t) => t.alias === alias)
+    const dataType = loaded.set.dataTypes.find((d) => d.alias === alias)
+    if (kind === 'data' && dataType) inPlace({ kind: 'data', model: dataType }, file)
+    const media = kind === 'media' ? among(loaded.set.mediaTypes) : undefined
+    if (media) inPlace({ kind: 'media', model: media }, file)
+    const member = kind === 'member' ? among(loaded.set.memberTypes) : undefined
+    if (member) inPlace({ kind: 'member', model: member }, file)
+    const type =
+      kind === 'page' || kind === 'block' || kind === 'composition'
+        ? among(loaded.set.contentTypes)
+        : undefined
+    if (type) inPlace({ kind: 'document', model: type }, file)
   }
   return written
 }

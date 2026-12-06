@@ -1,5 +1,5 @@
 /**
- * Forms in the Library (story 239). A developer's form, from its TOML, gives
+ * Forms in the Library (story 239). A developer's form, from its file, gives
  * the Library one element type; an editor's element of that type is a Library
  * form, whose words are laid over the form's when a page shows it.
  */
@@ -71,8 +71,17 @@ export const libraryFormId = (form: Pick<SchemaForm, 'key' | 'alias'>): string =
 /** The key of the element type made from a form; stable for as long as the form's id is. */
 export const libraryFormTypeKey = (formId: string): string => derivedKey('form-type', formId)
 
-/** The alias of the element type made from a form: `contactUs` gives `contactUsForm`. */
-export const libraryFormTypeAlias = (form: Pick<SchemaForm, 'alias'>): string => `${form.alias}Form`
+const TYPE_SUFFIX = 'Element'
+
+/** The alias of the element type made from a form: `contactUs` gives `contactUsElement`. */
+export const libraryFormTypeAlias = (form: Pick<SchemaForm, 'alias'>): string =>
+  `${form.alias}${TYPE_SUFFIX}`
+
+/** The form alias an alias would be made from, `contactUsElement` → `contactUs`; undefined for none. */
+export const libraryFormAliasOf = (typeAlias: string): string | undefined =>
+  typeAlias.endsWith(TYPE_SUFFIX) && typeAlias.length > TYPE_SUFFIX.length
+    ? typeAlias.slice(0, -TYPE_SUFFIX.length)
+    : undefined
 
 /** A property's key on the type made from a form. */
 export const libraryFormPropertyKey = (typeKey: string, alias: string): string =>

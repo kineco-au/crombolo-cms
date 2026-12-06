@@ -45,35 +45,31 @@ const CLI = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const K = (n: number) => `7c3f91a2-1111-4b2c-9d3e-${String(n).padStart(12, '0')}`
 
 /** Keys are explicit, so no sync writes them back into the fixture mid-run. */
-const articleType = (properties: string) => `[content-type]
-key = "${K(1)}"
-alias = "article"
-name = "Article"
-allow-at-root = true
-allow-children = ["article"]
-${properties}`
+const articleType = (properties: Array<{ alias: string; line: string; type: string }>) => {
+  const helpers = [...new Set(['pageType', ...properties.map((p) => p.type)])].sort()
+  return `import { ${helpers.join(', ')} } from '@crombolo/crombolo/schema'
 
-const TITLE = (type = 'textstring') => `
-[[property]]
-key = "${K(2)}"
-alias = "title"
-name = "Title"
-type = "${type}"
+export const article = pageType({
+  key: '${K(1)}',
+  name: 'Article',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [article]
+  },
+  properties: {
+${properties.map((p) => `    ${p.line}\n`).join('')}  },
+})
 `
-const SUMMARY = `
-[[property]]
-key = "${K(3)}"
-alias = "summary"
-name = "Summary"
-type = "textarea"
-`
-const INTRO = `
-[[property]]
-key = "${K(4)}"
-alias = "intro"
-name = "Intro"
-type = "textarea"
-`
+}
+
+const property = (n: number, alias: string, name: string, type: string) => ({
+  alias,
+  type,
+  line: `${alias}: { key: '${K(n)}', type: ${type}, name: '${name}' },`,
+})
+const TITLE = (type = 'textstring') => property(2, 'title', 'Title', type)
+const SUMMARY = property(3, 'summary', 'Summary', 'textarea')
+const INTRO = property(4, 'intro', 'Intro', 'textarea')
 
 const MIGRATION = `import { defineValueMigration } from '@crombolo/schema'
 
@@ -120,12 +116,12 @@ const VIEW = `export default function Article({ model }) {
  * which is the refusal case.
  */
 const RELEASES = {
-  1: { version: '1.0.0', revision: '1', type: articleType(TITLE() + SUMMARY), migration: false },
-  2: { version: '1.1.0', revision: '2', type: articleType(TITLE() + INTRO), migration: true },
+  1: { version: '1.0.0', revision: '1', type: articleType([TITLE(), SUMMARY]), migration: false },
+  2: { version: '1.1.0', revision: '2', type: articleType([TITLE(), INTRO]), migration: true },
   3: {
     version: '1.2.0',
     revision: '3',
-    type: articleType(TITLE('trueFalse') + INTRO),
+    type: articleType([TITLE('trueFalse'), INTRO]),
     migration: true,
   },
 } as const
@@ -362,13 +358,13 @@ describe('the upgrade, end to end through the CLI', () => {
 
   function deploy(release: Release): void {
     const root = releaseDir(release)
-    mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
+    mkdirSync(join(root, 'schema'), { recursive: true })
     mkdirSync(join(root, 'components', 'pages'), { recursive: true })
     writeFileSync(
-      join(root, 'schema', 'schema.toml'),
-      `[schema]\nversion = "${RELEASES[release].version}"\n`,
+      join(root, 'schema', 'schema.ts'),
+      `import { siteSettings } from '@crombolo/crombolo/schema'\n\nexport const settings = siteSettings({\n  version: '${RELEASES[release].version}',\n})\n`,
     )
-    writeFileSync(join(root, 'schema', 'content-types', 'article.toml'), RELEASES[release].type)
+    writeFileSync(join(root, 'components', 'pages', 'article.type.ts'), RELEASES[release].type)
     writeFileSync(join(root, 'components', 'pages', 'article.tsx'), VIEW)
     // The same tsconfig `crombolo init` scaffolds: without `jsxImportSource` the
     // view transpiles against React and every page is a 500.

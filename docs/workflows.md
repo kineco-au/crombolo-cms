@@ -26,26 +26,37 @@ kept as a file in `schema/workflows/`.
   ends the request, or to an earlier stage on its path, which runs again — and so
   does every stage after it; their approvals are discarded.
 
-```toml
-[workflow]
-alias = "policy-sign-off"
-name = "Policy sign-off"
-applies-to = { branches = ["8a1e…"], content-types = ["policy"] }
-publishers-may-skip = false
-on-edit = "withdraw"          # withdraw | approve-latest | lock | lock-after-first-approval
-self-approval = "refused"     # refused | allowed | automatic
-comments = "on-send-back"     # optional | on-send-back | always
-unpublish = true
-on-change = "restart"         # keep | restart | withdraw
-scheduling = true             # a request may say when; left out when off
+```ts
+// schema/workflows/policySignOff.ts
+import { workflow } from '@crombolo/crombolo/schema'
+import { policy } from '../../components/pages/policy.type.ts'
+import { brand } from '../user-groups/brand.ts'
+import { compliance } from '../user-groups/compliance.ts'
+import { legal } from '../user-groups/legal.ts'
 
-[[stage]]
-alias = "legal"
-approvers = ["legal"]
-required = "one"              # one | majority | all | a number
-next = ["brand", "compliance"]
-send-back = "editor"
-position = { x = 0, y = 0 }   # where the canvas drew it
+export const policySignOff = workflow({
+  name: 'Policy sign-off',
+  appliesTo: { branches: ['8a1e…'], contentTypes: [policy] },
+  publishersMaySkip: false,
+  onEdit: 'withdraw', // withdraw | approve-latest | lock | lock-after-first-approval
+  selfApproval: 'refused', // refused | allowed | automatic
+  comments: 'on-send-back', // optional | on-send-back | always
+  unpublish: true,
+  onChange: 'restart', // keep | restart | withdraw
+  scheduling: true, // a request may say when; left out when off
+  stages: [
+    {
+      alias: 'legal',
+      approvers: [legal],
+      required: 'one', // one | majority | all | a number
+      next: ['brand', 'compliance'],
+      sendBack: 'editor',
+      position: { x: 0, y: 0 }, // where the canvas drew it
+    },
+    { alias: 'brand', approvers: [brand] },
+    { alias: 'compliance', approvers: [compliance] },
+  ],
+})
 ```
 
 A workflow is found by its `key` where it has one, else by its alias, so a
@@ -54,7 +65,7 @@ file needs no key (story 161). `crombolo workflows new <alias> [--content-type
 
 ## What it covers
 
-`applies-to` names branch roots by key and content types by alias. The nearest
+`appliesTo` names branch roots by key and imports the content types. The nearest
 branch root above a page (or the page itself) wins; only then a workflow naming
 its content type. One workflow per branch root and per content type. A page no
 workflow covers publishes as it always has.
@@ -63,21 +74,21 @@ workflow covers publishes as it always has.
 
 | Setting | What it decides |
 |---|---|
-| `publishers-may-skip` | Whether someone with the publish right on the page publishes directly. `false` sends everyone through it, administrators included |
-| `on-edit` | What saving a waiting page does: `withdraw` the request; `approve-latest`, the request goes on with what was saved; `lock`, refused until decided; `lock-after-first-approval`, editable until someone approves |
-| `self-approval` | Whether the person who made the change may approve it: `refused`, `allowed`, or `automatic` — a stage they belong to counts their approval as given |
+| `publishersMaySkip` | Whether someone with the publish right on the page publishes directly. `false` sends everyone through it, administrators included |
+| `onEdit` | What saving a waiting page does: `withdraw` the request; `approve-latest`, the request goes on with what was saved; `lock`, refused until decided; `lock-after-first-approval`, editable until someone approves |
+| `selfApproval` | Whether the person who made the change may approve it: `refused`, `allowed`, or `automatic` — a stage they belong to counts their approval as given |
 | `comments` | When a decision needs a comment: `optional`, `on-send-back`, `always` |
 | `unpublish` | Whether taking a covered page down needs approval too ("Request unpublish") |
-| `on-change` | What a request in flight does when the workflow changes: `keep` the version it started under, `restart` from the first stage of the new one, or be `withdrawn`. A workflow deleted, from the designer or by a deploy, withdraws its requests whatever this says: it covers nothing any more, so approving one would only publish a page its author may publish already |
+| `onChange` | What a request in flight does when the workflow changes: `keep` the version it started under, `restart` from the first stage of the new one, or be `withdrawn`. A workflow deleted, from the designer or by a deploy, withdraws its requests whatever this says: it covers nothing any more, so approving one would only publish a page its author may publish already |
 | `scheduling` | Whether a request may say when to publish or take the page down. Off unless set; the file carries it only when it is on, so workflows from before it keep their version |
 
-**Administrators may always edit** a waiting page, whatever `on-edit` says: the
+**Administrators may always edit** a waiting page, whatever `onEdit` says: the
 request goes on with what they saved, and their edit is in its history.
 
 A workflow's version is a hash of its file without the canvas positions, so
 moving a box is not a change. The designer names the requests a change affects,
-and what `on-change` will do to them, before it saves; a change that arrives as
-a file (a deploy, a bundle) applies `on-change` when the schema syncs, and the
+and what `onChange` will do to them, before it saves; a change that arrives as
+a file (a deploy, a bundle) applies `onChange` when the schema syncs, and the
 request's history says so.
 
 ## The gate
@@ -85,7 +96,7 @@ request's history says so.
 Publishing, publishing a branch, creating and publishing in one go, and — when
 the workflow covers it — unpublishing are refused for a covered page whose
 workflow the caller may not skip, with the workflow's name and where to send it
-from. Saving is checked against `on-edit` before it is written, and what the
+from. Saving is checked against `onEdit` before it is written, and what the
 save did to a waiting request is recorded after.
 
 The gate stands in the document operations (`@crombolo/content`, story 170), so
@@ -98,8 +109,8 @@ it holds wherever a publish starts. Who is acting decides how it applies:
   with *Approval skipped from the command line*.
 - **A sign-in through a provider** (a token exchanged at the remote, story 364)
   is gated as the command line is, without its way round: it never skips,
-  whatever `publishers-may-skip` says and whatever its person may do, and
-  `on-edit` holds it even when its person is an administrator. It can send a
+  whatever `publishersMaySkip` says and whatever its person may do, and
+  `onEdit` holds it even when its person is an administrator. It can send a
   page for approval but never decide one, a rollback through the remote refuses
   its `skipApproval`, and a whole-site push from it is refused while any
   workflow exists, since a push replaces pages without passing this gate
@@ -167,7 +178,7 @@ time for the whole page on the Workflow tab. Story `029`.
   time has come, with the editor e-mailed; a page that cannot be published then
   (an unpublished parent) goes back to its editor with the reason.
 - **Until then the page is still held by the request.** Saving it does what
-  `on-edit` says: `withdraw` ends the request and clears its schedule; `lock`
+  `onEdit` says: `withdraw` ends the request and clears its schedule; `lock`
   and `lock-after-first-approval` refuse the save; `approve-latest` lets the
   edit go out at the time. An administrator's edit goes in and is recorded.
   Sending it again is refused: changing the time is a new request, so the
@@ -179,7 +190,7 @@ time for the whole page on the Workflow tab. Story `029`.
   or deleted, its schedule cleared by an import or the command line — ends the
   request as withdrawn, with the reason, the next time the job runs.
 - **A workflow change leaves a scheduled request alone**: it is decided
-  already, so `on-change` and the designer's list of affected requests pass it by.
+  already, so `onChange` and the designer's list of affected requests pass it by.
 
 Times are kept in UTC and shown in the reader's own time, with the zone named;
 "at the time" means within the job's interval of it, as for any schedule.
@@ -266,53 +277,36 @@ Who may do what:
 - **A hosted site** is published from the command line only through its workflow:
   without `--for-approval`, `content publish --profile` is refused.
 
-## The file in TypeScript (story 503)
+## The file (story 503)
 
-A workflow may be `schema/workflows/**/<alias>.ts`, read as its TOML is and never run.
-The alias is the export's name, so an alias such as `policy-sign-off` stays in TOML.
-
-```ts
-import { editor, workflow } from '@crombolo/crombolo/schema'
-import { article } from '../../components/pages/article.type.ts'
-import { subEditors } from '../user-groups/subEditors.ts'
-
-export const articleApproval = workflow({
-  name: 'Article approval',
-  appliesTo: { contentTypes: [article] },
-  onEdit: 'approve-latest',
-  stages: [
-    { alias: 'subEdit', name: 'Sub-edit', approvers: [subEditors], next: ['edit'] },
-    { alias: 'edit', name: "Editor's sign-off", approvers: [editor], sendBack: 'subEdit' },
-  ],
-})
-```
+A workflow is `schema/workflows/**/<alias>.ts`, read and never run, its alias the
+export's name.
 
 - **It imports what it names:** the types it covers, and the groups that approve,
-  from `schema/user-groups/` or built in. A wrong one is an error in the editor and in
-  `crombolo types check`. Branch roots stay keys; `next` and `sendBack` name stages.
+  from `schema/user-groups/` or built in (`editor`, `admin`, …). A wrong one is an
+  error in the editor and in `crombolo types check`. Branch roots stay keys; `next`
+  and `sendBack` name stages.
 - **The designer saves it in place,** changing what differs and keeping its comments;
-  stages are matched by alias. A new workflow is written in the form the site's types
-  are in. The Source tab shows the file, and saves it when it still reads, still defines
-  the workflow and every approver group exists. `crombolo workflows new` and the
-  `workflows` edits do the same.
+  stages are matched by alias. The Source tab shows the file, and saves it when it
+  still reads, still defines the workflow and every approver group exists.
+  `crombolo workflows new` and the `workflows` edits do the same.
 - **A type moved or renamed** is followed into the workflows that import it.
-- **In a workspace** a workflow kept in TypeScript is changed in the workspace's copy,
-  as one in TOML is, and merged by line; a merge that leaves it unreadable is a
-  conflict (story 505).
+- **In a workspace** a workflow is changed in the workspace's copy and merged by line;
+  a merge that leaves it unreadable is a conflict (story 505).
 
 ## Where it lives
 
 | | |
 |---|---|
 | The model and graph rules | `packages/core/src/workflows.ts` |
-| The file | `packages/schema/src/workflows.ts`; in TypeScript, `setup-definitions.ts` and `setup-write.ts`; loaded, validated and hashed with the schema |
+| The file | `packages/schema/src/workflows.ts`, `setup-definitions.ts` and `setup-write.ts`; loaded, validated and hashed with the schema |
 | The record | `approval_request`, `approval_step`, `approval_history` (migration 038), `approval_request.schedule` (044); `packages/data/src/repositories/approvals.ts` |
 | Publishing at a time | the schedule job (`packages/server/src/jobs.ts`) tells the engine what it fired: `scheduleFired`, then `sweepScheduled` |
-| Synced workflows | `key_value` `crombolo:workflows`; `syncWorkflows` applies `on-change` |
+| Synced workflows | `key_value` `crombolo:workflows`; `syncWorkflows` applies `onChange` |
 | The engine | `packages/server/src/approvals.ts` |
 | The gate | `ApprovalGatePort`, asked by the document handlers |
 | The section's API | `packages/server/src/approvals-api.ts`, at `<backoffice>/crombolo/api/approvals/` |
 | The screens | `packages/backoffice-host/plugin/workflow-*.js` |
 
-A bundle that carries `schema/workflows/*.toml` installs them like any schema
+A bundle that carries `schema/workflows/` installs them like any schema
 file; requests never travel.

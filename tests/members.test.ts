@@ -7,6 +7,7 @@
  * most of these use it; `customer` exists to prove a site's own type works, and
  * to carry a sensitive property.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -14,6 +15,7 @@ import type { Principal } from '@crombolo/api-management'
 import { MemberRepository, SYSTEM_MEMBER_TYPE } from '@crombolo/data'
 import { createMemberPort } from '@crombolo/server'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -26,24 +28,22 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const CUSTOMER = `[member-type]
-key = "7b0f1c3d-0001-4a2b-8c4d-000000000001"
-alias = "customer"
-name = "Customer"
-icon = "icon-user"
+const CUSTOMER = `import { memberType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-key = "7b0f1c3d-0001-4a2b-8c4d-000000000002"
-alias = "nickname"
-name = "Nickname"
-type = "textstring"
-
-[[property]]
-key = "7b0f1c3d-0001-4a2b-8c4d-000000000003"
-alias = "creditLimit"
-name = "Credit limit"
-type = "textstring"
-sensitive = true
+export const customer = memberType({
+  key: '7b0f1c3d-0001-4a2b-8c4d-000000000001',
+  name: 'Customer',
+  icon: 'icon-user',
+  properties: {
+    nickname: { key: '7b0f1c3d-0001-4a2b-8c4d-000000000002', type: textstring, name: 'Nickname' },
+    creditLimit: {
+      key: '7b0f1c3d-0001-4a2b-8c4d-000000000003',
+      type: textstring,
+      name: 'Credit limit',
+      sensitive: true,
+    },
+  },
+})
 `
 
 const CUSTOMER_KEY = '7b0f1c3d-0001-4a2b-8c4d-000000000001'
@@ -53,8 +53,8 @@ async function site() {
   dirs.push(root)
   mkdirSync(join(root, 'schema', 'member-types'), { recursive: true })
   mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'member-types', 'customer.toml'), CUSTOMER)
+  writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
+  writeFileSync(join(root, 'schema', 'member-types', 'customer.type.ts'), CUSTOMER)
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })

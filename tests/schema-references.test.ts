@@ -5,7 +5,7 @@
  * aliases and tables back.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { hashPassword, passwordConfigJson } from '@crombolo/auth'
@@ -22,14 +22,13 @@ import {
   decompileBlocks,
   exportSchemaSet,
   loadSchemaDirectory,
-  parseDataType,
   resolveConfig,
   syncSchema,
   typeKeyFor,
   validateSchemaSet,
-  writeDataType,
 } from '@crombolo/schema'
 import { dialectUnderTest, migratedDb } from './support/db.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Db[] = []
 const dirs: string[] = []
@@ -54,36 +53,40 @@ async function prepared(): Promise<Db> {
   return db
 }
 
+/** A site's schema folder, with `files` written under the site by path. */
 function schemaDir(files: Record<string, string>): string {
-  const dir = mkdtempSync(join(tmpdir(), 'crombolo-references-'))
-  dirs.push(dir)
-  for (const sub of ['content-types', 'data-types', 'media-types'])
-    mkdirSync(join(dir, sub), { recursive: true })
-  writeFileSync(join(dir, 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  for (const [name, source] of Object.entries(files)) writeFileSync(join(dir, name), source)
-  return dir
+  const root = mkdtempSync(join(tmpdir(), 'crombolo-references-'))
+  dirs.push(root)
+  writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, ...files })
+  return join(root, 'schema')
 }
 
-const ELEMENT = (alias: string) => `[content-type]
-alias = "${alias}"
-name = "${alias}"
-is-element = true
+const ELEMENT = (
+  alias: string,
+) => `import { blockType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "heading"
-name = "Heading"
-type = "textstring"
+export const ${alias} = blockType({
+  name: '${alias}',
+  properties: { heading: { type: textstring, name: 'Heading' } },
+})
 `
 
-const PAGE = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const PAGE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({ name: 'Page', allowAtRoot: true })
+`
+
+/** A data type file naming `imports` from the blocks folder. */
+const DATA_TYPE = (alias: string, body: string, imports: string[] = []) =>
+  `import { dataType } from '@crombolo/crombolo/schema'
+${imports.map((name) => `import { ${name} } from '../../components/blocks/${name}.type.ts'\n`).join('')}
+export const ${alias} = dataType(${body})
 `
 
 const key = (alias: string) => typeKeyFor('document', alias)
+
 const lookup = (alias: string) =>
-  ['feature', 'quote', 'page'].includes(alias) ? key(alias) : undefined
+  ['feature', 'quote', 'contentPage'].includes(alias) ? key(alias) : undefined
 
 describe('aliases in config', () => {
   test('every editor that names types resolves an alias to the key it reads', () => {
@@ -105,10 +108,10 @@ describe('aliases in config', () => {
     expect(
       resolveConfig(
         'Umbraco.MultiNodeTreePicker',
-        { startNode: { type: 'content' }, filter: ['page'] },
+        { startNode: { type: 'content' }, filter: ['contentPage'] },
         (a, kind) => (kind === 'document' ? lookup(a) : undefined),
       ).config.filter,
-    ).toBe(key('page'))
+    ).toBe(key('contentPage'))
     expect(
       resolveConfig(
         'Umbraco.BlockGrid',
@@ -147,56 +150,67 @@ describe('aliases in config', () => {
 
   test('types check names an unknown alias, a non-element, and the wrong kind', () => {
     const dir = schemaDir({
-      'content-types/feature.toml': ELEMENT('feature'),
-      'content-types/page.toml': PAGE,
-      'data-types/picker.toml':
-        '[data-type]\nalias = "picker"\nname = "Picker"\neditor = "Umbraco.ElementPicker"\n\n[data-type.config]\nallowedContentTypes = ["feature", "page", "nothing"]\n',
-      'data-types/images.toml':
-        '[data-type]\nalias = "images"\nname = "Images"\neditor = "Umbraco.MediaPicker3"\n\n[data-type.config]\nfilter = ["page"]\n',
+      'components/blocks/feature.type.ts': ELEMENT('feature'),
+      'components/pages/contentPage.type.ts': PAGE,
+      'schema/data-types/picker.type.ts': DATA_TYPE(
+        'picker',
+        "{\n  name: 'Picker',\n  editor: 'Umbraco.ElementPicker',\n  config: { allowedContentTypes: ['feature', 'contentPage', 'nothing'] },\n}",
+      ),
+      'schema/data-types/images.type.ts': DATA_TYPE(
+        'images',
+        "{\n  name: 'Images',\n  editor: 'Umbraco.MediaPicker3',\n  config: { filter: ['contentPage'] },\n}",
+      ),
     })
     const loaded = loadSchemaDirectory(dir)
     const problems = validateSchemaSet(loaded.set).map((p) => `${p.file} ${p.path}: ${p.message}`)
     expect(problems).toContain(
-      'schema/data-types/picker data-type.config.allowedContentTypes: "page" is not an element type',
+      'schema/data-types/picker data-type.config.allowedContentTypes: "contentPage" is not an element type',
     )
     expect(problems).toContain(
       'schema/data-types/picker data-type.config.allowedContentTypes: unknown element type "nothing"',
     )
     expect(problems).toContain(
-      'schema/data-types/images data-type.config.filter: unknown media type "page"',
+      'schema/data-types/images data-type.config.filter: unknown media type "contentPage"',
     )
   })
 })
 
 describe('block tables', () => {
-  const TABLES = `[data-type]
-alias = "pageBlocks"
-name = "Page blocks"
-editor = "Umbraco.BlockGrid"
+  const BLOCKS = `{
+  name: 'Page blocks',
+  editor: 'Umbraco.BlockGrid',
+  config: { validationLimit: { min: 1 } },
+  blocks: [
+    {
+      element: feature,
+      settings: quote,
+      label: '{=heading}',
+      size: 'medium',
+      group: 'Layout',
+      columnSpans: [6, 12],
+      areas: [{ alias: 'main', columnSpan: 12, allow: [quote, { group: 'Layout', max: 2 }] }],
+    },
+    { element: quote, group: 'Layout' },
+  ],
+}`
 
-[data-type.config]
-validationLimit = { min = 1 }
-
-[[data-type.block]]
-element = "feature"
-settings = "quote"
-label = "{=heading}"
-size = "medium"
-group = "Layout"
-column-spans = [6, 12]
-
-[[data-type.block.area]]
-alias = "main"
-column-span = 12
-allow = ["quote", { group = "Layout", max = 2 }]
-
-[[data-type.block]]
-element = "quote"
-group = "Layout"
-`
+  /** The page blocks data type, as a site with its two blocks reads it. */
+  const read = (body = BLOCKS) => {
+    const loaded = loadSchemaDirectory(
+      schemaDir({
+        'components/blocks/feature.type.ts': ELEMENT('feature'),
+        'components/blocks/quote.type.ts': ELEMENT('quote'),
+        'schema/data-types/pageBlocks.type.ts': DATA_TYPE('pageBlocks', body, ['feature', 'quote']),
+      }),
+    )
+    return {
+      problems: loaded.problems.map((p) => p.message),
+      value: loaded.set.dataTypes.find((d) => d.alias === 'pageBlocks'),
+    }
+  }
 
   test('compile into the config the grid reads, groups and areas keyed the same everywhere', () => {
-    const parsed = parseDataType('page-blocks', TABLES)
+    const parsed = read()
     expect(parsed.problems).toEqual([])
     const dataType = parsed.value
     if (!dataType?.blocks) throw new Error('no blocks parsed')
@@ -231,23 +245,15 @@ group = "Layout"
     expect(decompileBlocks(config, reverse)).toEqual(dataType.blocks)
   })
 
-  test('nested config and tables survive a rewrite as TOML, not as JSON strings', () => {
-    const dataType = parseDataType('page-blocks', TABLES).value
-    if (!dataType) throw new Error('no data type')
-    const written = writeDataType(dataType)
-    expect(written).toContain('validationLimit = { min = 1 }')
-    expect(written).toContain('[[data-type.block]]')
-    expect(written).toContain('[[data-type.block.area]]')
-    expect(parseDataType('page-blocks', written).value).toEqual(dataType)
-  })
-
   test('raw config.blocks beside block tables is refused', () => {
-    const both = TABLES.replace(
-      'validationLimit = { min = 1 }',
-      'validationLimit = { min = 1 }\nblocks = []',
+    const both = read(
+      BLOCKS.replace(
+        '{ validationLimit: { min: 1 } }',
+        '{ validationLimit: { min: 1 }, blocks: [] }',
+      ),
     )
-    expect(parseDataType('page-blocks', both).problems.map((p) => p.message)).toContain(
-      'give blocks as [[data-type.block]] tables or as config.blocks, not both',
+    expect(both.problems.join('\n')).toContain(
+      'give blocks as `blocks` or as `config.blocks`, not both',
     )
   })
 })
@@ -256,12 +262,17 @@ describe(`syncing aliases (${dialectUnderTest})`, () => {
   test('a data type naming a type this same change adds resolves it, and export writes it back', async () => {
     const db = await prepared()
     const dir = schemaDir({
-      'content-types/feature.toml': ELEMENT('feature'),
-      'content-types/quote.toml': ELEMENT('quote'),
-      'data-types/picker.toml':
-        '[data-type]\nalias = "picker"\nname = "Picker"\neditor = "Umbraco.ElementPicker"\n\n[data-type.config]\nallowedContentTypes = ["feature"]\n',
-      'data-types/blocks.toml':
-        '[data-type]\nalias = "blocks"\nname = "Blocks"\neditor = "Umbraco.BlockList"\n\n[[data-type.block]]\nelement = "quote"\nlabel = "Quote"\n',
+      'components/blocks/feature.type.ts': ELEMENT('feature'),
+      'components/blocks/quote.type.ts': ELEMENT('quote'),
+      'schema/data-types/picker.type.ts': DATA_TYPE(
+        'picker',
+        "{\n  name: 'Picker',\n  editor: 'Umbraco.ElementPicker',\n  config: { allowedContentTypes: ['feature'] },\n}",
+      ),
+      'schema/data-types/blocks.type.ts': DATA_TYPE(
+        'blocks',
+        "{\n  name: 'Blocks',\n  editor: 'Umbraco.BlockList',\n  config: {},\n  blocks: [{ element: quote, label: 'Quote' }],\n}",
+        ['quote'],
+      ),
     })
     const report = await syncSchema(
       db,

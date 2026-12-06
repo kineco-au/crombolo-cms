@@ -4,12 +4,13 @@
  * a SQLite site with a page that uses a block list.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { type SchemaDataType, updateDataType } from '@crombolo/schema'
 import { seedKey } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 
@@ -126,32 +127,90 @@ describe('the commands, on a site with a page', () => {
 
   beforeAll(() => {
     site = mkdtempSync(join(process.cwd(), 'output', 'data-types-edit-'))
-    const files: Record<string, string> = {
-      'schema/schema.toml': '[schema]\nversion = "1.0.0"\n',
-      'schema/content-types/quote.toml':
-        '[content-type]\nalias = "quote"\nname = "Quote"\nis-element = true\n\n[[property]]\nalias = "text"\nname = "Text"\ntype = "textarea"\n',
-      'schema/content-types/feature.toml':
-        '[content-type]\nalias = "feature"\nname = "Feature"\nis-element = true\n\n[[property]]\nalias = "heading"\nname = "Heading"\ntype = "textstring"\n',
-      'schema/content-types/page.toml':
-        '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\nallow-children = ["page"]\n\n[[property]]\nalias = "title"\nname = "Title"\ntype = "shortText"\n\n[[property]]\nalias = "blocks"\nname = "Blocks"\ntype = "pageBlocks"\n\n[[property]]\nalias = "related"\nname = "Related"\ntype = "pagePicker"\n',
-      'schema/data-types/short-text.toml':
-        '[data-type]\nalias = "shortText"\nname = "Short text"\neditor = "Umbraco.TextBox"\n\n[data-type.config]\nmaxChars = 100\n',
-      'schema/data-types/page-blocks.toml':
-        '[data-type]\nalias = "pageBlocks"\nname = "Page blocks"\neditor = "Umbraco.BlockList"\n\n[[data-type.block]]\nelement = "quote"\n',
-      'schema/data-types/page-picker.toml':
-        '[data-type]\nalias = "pagePicker"\nname = "Page picker"\neditor = "Umbraco.MultiNodeTreePicker"\n\n[data-type.config]\nstartNode = { type = "content" }\n',
-      'schema/data-types/rating.toml':
-        '[data-type]\nalias = "rating"\nname = "Rating"\neditor = "Umbraco.Slider"\neditor-ui = "Umb.PropertyEditorUi.Slider"\n\n[data-type.config]\nmaxVal = 100\nminVal = 0\nstep = 1\n',
-      'schema/data-types/unused.toml':
-        '[data-type]\nalias = "unused"\nname = "Unused"\neditor = "Umbraco.TextArea"\n',
-      'components/page.tsx': 'export default () => <main />\n',
-      'content/pages/home.toml': 'type = "page"\nname = "Home"\n\n[values]\ntitle = "Welcome"\n',
-      'content/pages/home/news.toml': 'type = "page"\nname = "News"\n\n[values]\ntitle = "News"\n',
-    }
-    for (const [path, body] of Object.entries(files)) {
-      mkdirSync(join(site, path, '..'), { recursive: true })
-      writeFileSync(join(site, path), body)
-    }
+    writeFiles(site, {
+      'schema/schema.ts': SCHEMA_TS,
+      'components/blocks/quote.type.ts': `import { blockType, textarea } from '@crombolo/crombolo/schema'
+
+export const quote = blockType({
+  name: 'Quote',
+  properties: { text: { type: textarea, name: 'Text' } },
+})
+`,
+      'components/blocks/feature.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
+
+export const feature = blockType({
+  name: 'Feature',
+  properties: { heading: { type: textstring, name: 'Heading' } },
+})
+`,
+      'components/pages/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+import { pageBlocks } from '../../schema/data-types/pageBlocks.type.ts'
+import { pagePicker } from '../../schema/data-types/pagePicker.type.ts'
+import { shortText } from '../../schema/data-types/shortText.type.ts'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  properties: {
+    title: { type: shortText, name: 'Title' },
+    blocks: { type: pageBlocks, name: 'Blocks' },
+    related: { type: pagePicker, name: 'Related' },
+  },
+})
+`,
+      'components/pages/contentPage.tsx': 'export default () => <main />\n',
+      'schema/data-types/shortText.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+
+export const shortText = dataType({
+  name: 'Short text',
+  editor: 'Umbraco.TextBox',
+  config: { maxChars: 100 },
+})
+`,
+      'schema/data-types/pageBlocks.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+import { quote } from '../../components/blocks/quote.type.ts'
+
+export const pageBlocks = dataType({
+  name: 'Page blocks',
+  editor: 'Umbraco.BlockList',
+  blocks: [{ element: quote }],
+})
+`,
+      'schema/data-types/pagePicker.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+
+export const pagePicker = dataType({
+  name: 'Page picker',
+  editor: 'Umbraco.MultiNodeTreePicker',
+  config: { startNode: { type: 'content' } },
+})
+`,
+      'schema/data-types/rating.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+
+export const rating = dataType({
+  name: 'Rating',
+  editor: 'Umbraco.Slider',
+  editorUi: 'Umb.PropertyEditorUi.Slider',
+  config: { maxVal: 100, minVal: 0, step: 1 },
+})
+`,
+      'schema/data-types/unused.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+
+export const unused = dataType({ name: 'Unused', editor: 'Umbraco.TextArea' })
+`,
+      'content/pages/home.ts': `import { page } from '@crombolo/crombolo/content'
+import { contentPage } from '../../components/pages/contentPage.type.ts'
+
+export default page(contentPage, { name: 'Home', values: { title: 'Welcome' } })
+`,
+      'content/pages/home/news.ts': `import { page } from '@crombolo/crombolo/content'
+import { contentPage } from '../../../components/pages/contentPage.type.ts'
+
+export default page(contentPage, { name: 'News', values: { title: 'News' } })
+`,
+    })
     expect(cli('types', 'sync').code).toBe(0)
     const applied = cli('site', 'apply')
     expect(applied.code, applied.out).toBe(0)
@@ -161,7 +220,7 @@ describe('the commands, on a site with a page', () => {
   test('a named setting, and any setting stored as given', () => {
     const named = cli('types', 'update', 'shortText', '--max-chars', '80')
     expect(named.code, named.out).toBe(0)
-    expect(file('short-text.toml')).toContain('maxChars = 80')
+    expect(file('shortText.type.ts')).toContain('maxChars: 80')
     const stored = cli(
       'types',
       'update',
@@ -172,18 +231,18 @@ describe('the commands, on a site with a page', () => {
       'notAThing=true',
     )
     expect(stored.code, stored.out).toBe(0)
-    expect(file('short-text.toml')).toContain('inputType = "email"')
-    expect(file('short-text.toml')).toContain('notAThing = true')
+    expect(file('shortText.type.ts')).toContain("inputType: 'email'")
+    expect(file('shortText.type.ts')).toContain('notAThing: true')
     expect(cli('types', 'update', 'shortText', '--unset', 'notAThing').code).toBe(0)
-    expect(file('short-text.toml')).not.toContain('notAThing')
+    expect(file('shortText.type.ts')).not.toContain('notAThing')
   }, 30_000)
 
   test("a new preset's named settings, fractions included (story 357)", () => {
     const run = cli('types', 'update', 'rating', '--step', '0.5', '--max', '5', '--range')
     expect(run.code, run.out).toBe(0)
-    expect(file('rating.toml')).toContain('step = 0.5')
-    expect(file('rating.toml')).toContain('maxVal = 5')
-    expect(file('rating.toml')).toContain('enableRange = true')
+    expect(file('rating.type.ts')).toContain('step: 0.5')
+    expect(file('rating.type.ts')).toContain('maxVal: 5')
+    expect(file('rating.type.ts')).toContain('enableRange: true')
     const wrong = cli('types', 'update', 'shortText', '--range')
     expect(wrong.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(wrong.out).toContain('--range does not apply to textstring')
@@ -207,9 +266,9 @@ describe('the commands, on a site with a page', () => {
   test('a start node by a content file’s path, the same key everywhere', () => {
     const run = cli('types', 'update', 'pagePicker', '--start-at', '/Home/News')
     expect(run.code, run.out).toBe(0)
-    expect(file('page-picker.toml')).toContain(seedKey('content/home/news'))
+    expect(file('pagePicker.type.ts')).toContain(seedKey('content/home/news'))
     expect(cli('types', 'update', 'pagePicker', '--start-at', 'none').code).toBe(0)
-    expect(file('page-picker.toml')).not.toContain(seedKey('content/home/news'))
+    expect(file('pagePicker.type.ts')).not.toContain(seedKey('content/home/news'))
     expect(cli('types', 'update', 'pagePicker', '--start-at', '/Nowhere').code).toBe(
       ERROR_KINDS.not_found.exitCode,
     )
@@ -219,17 +278,17 @@ describe('the commands, on a site with a page', () => {
     const builtIn = cli('types', 'update', 'textstring', '--set', 'maxChars=10')
     expect(builtIn.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(builtIn.out).toContain('types new data-type')
-    const wrong = cli('types', 'update', 'shortText', '--allow-child', 'page')
+    const wrong = cli('types', 'update', 'shortText', '--allow-child', 'contentPage')
     expect(wrong.code).toBe(ERROR_KINDS.usage.exitCode)
     expect(wrong.out).toContain('--allow-child is for types')
-    const other = cli('types', 'update', 'page', '--max-chars', '3')
+    const other = cli('types', 'update', 'contentPage', '--max-chars', '3')
     expect(other.code).toBe(ERROR_KINDS.usage.exitCode)
   }, 30_000)
 
   test('removed when nothing uses it; refused, naming the properties, when something does', () => {
     const used = cli('types', 'remove', 'shortText')
     expect(used.code).toBe(ERROR_KINDS.refused.exitCode)
-    expect(used.out).toContain('page.title')
+    expect(used.out).toContain('contentPage.title')
     const removed = cli('types', 'remove', 'unused')
     expect(removed.code, removed.out).toBe(0)
     expect(cli('types', 'show', 'unused').code).toBe(ERROR_KINDS.not_found.exitCode)
@@ -258,6 +317,6 @@ describe('the commands, on a site with a page', () => {
     expect(nothing.code).toBe(ERROR_KINDS.not_found.exitCode)
     expect(nothing.out).toContain('slider')
     for (const run of [editors, cli('types', 'update', 'shortText', '--max-chars', '70')])
-      expect(run.out).not.toMatch(/\.toml|schema\//i)
+      expect(run.out).not.toMatch(/\.type\.ts|schema\//i)
   }, 30_000)
 })

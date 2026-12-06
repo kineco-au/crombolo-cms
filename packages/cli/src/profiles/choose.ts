@@ -78,17 +78,6 @@ export function siteOf(profile: Profile, env?: string): SiteChoice {
   }
 }
 
-let warned = false
-
-/** Once a command: a folder's `remotes.toml` is not read any more, and how to move it. */
-export function warnOfRemotesFile(dir: string = process.cwd()): void {
-  if (warned || !existsSync(join(dir, 'remotes.toml'))) return
-  warned = true
-  process.stderr.write(
-    '  remotes.toml here is no longer read: `crombolo profile import` copies it into your profiles.\n',
-  )
-}
-
 /** A name given where `--profile` is now asked for, refused with the flag to use. */
 export function refuseNamed(name: string | undefined, instead = '--profile'): void {
   if (name === undefined) return
@@ -104,7 +93,6 @@ export function chooseSite(
   options: { mayDefault: boolean; file?: string },
 ): SiteChoice | undefined {
   refuseNamed(flags.remote)
-  warnOfRemotesFile()
   const file = options.file ?? profilesFile()
   const named = flags.profile ?? (setting('CROMBOLO_PROFILE') || undefined)
   if (named) return siteOf(profileNamed(named, file), flags.env)

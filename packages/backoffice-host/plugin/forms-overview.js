@@ -3,11 +3,11 @@
  *
  * Umbraco Forms' designer is drag-and-drop over a canvas. This is a table: a
  * form is a file, and what somebody edits here is written straight back to
- * TOML, so the shape that matters is the one a diff will show. Reordering,
+ * it, so the shape that matters is the one a diff will show. Reordering,
  * multi-page layout and the richer per-type settings are refinements on top.
  *
- * Saving sends the whole definition. The server writes it to TOML and reads it
- * back with the strict parser before keeping it, so a refusal here is the same
+ * Saving sends the whole definition. The server writes it to the form's file and
+ * reads it back with the strict parser before keeping it, so a refusal here is the same
  * refusal a hand-written file would get.
  */
 // For its side effect: registers `umb-input-document`, which the shell loads lazily.

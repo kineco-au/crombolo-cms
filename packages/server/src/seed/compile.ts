@@ -44,7 +44,6 @@ import { createMediaPort } from '../adapters/media.ts'
 import { type CromboloConfig, VERSION } from '../config.ts'
 import { type DictionaryEntry, keyedEntries, writeDictionaryUdt } from '../dictionary-transfer.ts'
 import { SEED_NAMESPACE, seedKey, uuidV5 } from './keys.ts'
-import { lineOf } from './lines.ts'
 import {
   DICTIONARY_FILE,
   kindDir,
@@ -65,7 +64,7 @@ export interface SeedBuild {
   files?: BundleFile[]
   /** How many items of each kind it holds. */
   counts: Record<'content' | 'library' | 'media', number>
-  /** `content/dictionary.toml`, as the items it holds (story 168). */
+  /** `content/dictionary.ts`, as the items it holds (story 168). */
   dictionary?: DictionaryEntry[]
 }
 
@@ -80,8 +79,7 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
 
   const dictionary = readSeedDictionary(config.siteDir)
   const dictionaryFile = dictionary?.file ?? DICTIONARY_FILE
-  const dictionaryLine = (path: readonly string[]) =>
-    dictionary?.locate ? dictionary.locate(path) : lineOf(dictionary?.text ?? '', path)
+  const dictionaryLine = (path: readonly string[]) => dictionary?.locate?.(path) ?? 1
   for (const problem of dictionary?.problems ?? [])
     findings.push({
       file: dictionaryFile,
@@ -102,7 +100,7 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
     }
     collect(dictionary.entries)
     for (const form of loadSchemaDirectory(config.schemaDir).set.forms ?? []) {
-      const file = `schema/forms/${form.alias}.toml`
+      const file = `schema/forms/${form.alias}.ts`
       for (const name of bracedFormWordNames(form))
         if (!names.has(name.toLowerCase()))
           findings.push({
@@ -111,7 +109,7 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
             code: 'unknown-dictionary-item',
             message: `the form "${form.alias}" names {#${name}}, which is not in ${dictionaryFile}`,
           })
-      // Forms wrote `#key` before story 297; the server rewrites it when it starts.
+      // Forms wrote `#key` before story 297.
       for (const name of bareFormWords(form))
         if (names.has(name.toLowerCase()))
           findings.push({
@@ -137,7 +135,7 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
   const find = (item: SeedItem, path: readonly string[], code: string, message: string) =>
     findings.push({
       file: item.file ?? `${kindDir(item.kind)}/${item.path}`,
-      line: item.locate ? item.locate(path) : item.text ? lineOf(item.text, path) : 1,
+      line: item.locate?.(path) ?? 1,
       code,
       message,
     })

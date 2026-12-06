@@ -50,6 +50,8 @@ export interface DefinitionPlaces {
   fileOf(kind: DefinedKind, alias: string): string | undefined
   /** What ships and is imported from the package. */
   builtIns: ReadonlyMap<string, DefinedKind>
+  /** The file of a form, by its alias, for a Library form element to import (story 239). */
+  formFileOf?(alias: string): string | undefined
 }
 
 const WIDTH = 100

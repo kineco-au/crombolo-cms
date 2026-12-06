@@ -8,7 +8,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { RemotePermissions } from '@crombolo/core'
 import {
@@ -276,9 +276,9 @@ describe('in a site folder', () => {
       },
     })
     // Owners set in the database, so the file does not name them.
-    expect(
-      readFileSync(join(here.dir, 'schema', 'user-groups', 'bloggers.toml'), 'utf8'),
-    ).not.toContain('owners')
+    const groups = join(here.dir, 'schema', 'user-groups')
+    const file = readdirSync(groups).find((name) => name.startsWith('bloggers.')) as string
+    expect(readFileSync(join(groups, file), 'utf8')).not.toContain('owners')
 
     const preview = ok(
       'users',

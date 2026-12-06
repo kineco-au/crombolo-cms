@@ -4,7 +4,7 @@
  * handler run — with the built-in types unaffected.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   BUILT_IN_FORM_TYPES,
@@ -14,7 +14,7 @@ import {
   settingsProblems,
 } from '@crombolo/core'
 import { ContentTypeRepository, FormEntryRepository, FormHandlerRepository } from '@crombolo/data'
-import { parseForm, validateForms } from '@crombolo/schema'
+import { loadSchemaDirectory, validateForms } from '@crombolo/schema'
 import { collectFormTypes } from '@crombolo/server'
 import { siteDeclaring } from './support/bundles.ts'
 import { dialectUnderTest } from './support/db.ts'
@@ -33,6 +33,7 @@ import {
   signedInServer,
   V1,
 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const FORMS = `${BACKOFFICE}/crombolo/api/forms`
 
@@ -116,41 +117,54 @@ describe('declared settings', () => {
 
 const FORM_KEY = '9c4a7d1e-0095-4b2a-9f31-6d8e2c5a7b95'
 
-const formFile = (endpoint: string, extra = '') => `[form]
-key = "${FORM_KEY}"
-alias = "signUp"
-name = "Sign up"
-message-on-submit = "Thanks."
+const formFile = (endpoint: string) => `import { form } from '@crombolo/crombolo/schema'
 
-[[page]]
-
-  [[page.group]]
-
-    [[page.group.field]]
-    alias = "email"
-    type = "email"
-    caption = "Email"
-    mandatory = true
-
-    [[page.group.field]]
-    alias = "postcode"
-    type = "postcode"
-    caption = "Postcode"
-    mandatory = true
-    settings = { country = "AU", lookup = true }
-${extra}
-[[handler]]
-type = "crmHandoff"
-name = "To the CRM"
-
-[handler.settings]
-endpoint = "${endpoint}"
-list = "newsletter"
+export const signUp = form({
+  key: '${FORM_KEY}',
+  name: 'Sign up',
+  messageOnSubmit: 'Thanks.',
+  pages: [
+    {
+      groups: [
+        {
+          fields: [
+            { alias: 'email', type: 'email', caption: 'Email', mandatory: true },
+            {
+              alias: 'postcode',
+              type: 'postcode',
+              caption: 'Postcode',
+              mandatory: true,
+              settings: { country: 'AU', lookup: true },
+            },
+          ],
+        },
+      ],
+    },
+  ],
+  get handlers() {
+    return [
+      {
+        type: 'crmHandoff',
+        name: 'To the CRM',
+        settings: { endpoint: '${endpoint}', list: 'newsletter' },
+      },
+    ]
+  },
+})
 `
+
+/** The form read from a site holding only it. */
+function loadForm(text: string, formTypes?: typeof types) {
+  const root = mkdtempSync(join(process.cwd(), 'output', 'forms-bundle-types-'))
+  dirs.push(root)
+  writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, 'schema/forms/signUp.ts': text })
+  const loaded = loadSchemaDirectory(join(root, 'schema'), formTypes ? { formTypes } : {})
+  return { problems: loaded.problems, value: loaded.set.forms?.[0] }
+}
 
 describe('the file', () => {
   test('a bundle type parses with its settings, and validates against its declarations', () => {
-    const parsed = parseForm('schema/forms/sign-up.toml', formFile('https://crm.example/in'), types)
+    const parsed = loadForm(formFile('https://crm.example/in'), types)
     expect(parsed.problems).toEqual([])
     const field = parsed.value?.pages[0]?.groups[0]?.fields[1]
     expect(field).toMatchObject({ type: 'postcode', settings: { country: 'AU', lookup: true } })
@@ -158,7 +172,7 @@ describe('the file', () => {
   })
 
   test('without the bundle wired, both types are refused by name', () => {
-    const parsed = parseForm('schema/forms/sign-up.toml', formFile('https://crm.example/in'))
+    const parsed = loadForm(formFile('https://crm.example/in'))
     const messages = parsed.problems.map((problem) => problem.message)
     expect(messages.some((m) => m.startsWith('the field type "postcode" is not built in'))).toBe(
       true,
@@ -169,9 +183,8 @@ describe('the file', () => {
   })
 
   test("a bundle's own checks run: a missing setting and a bad endpoint", () => {
-    const parsed = parseForm(
-      'schema/forms/sign-up.toml',
-      formFile('ftp://nope').replace('settings = { country = "AU", lookup = true }', ''),
+    const parsed = loadForm(
+      formFile('ftp://nope').replace("settings: { country: 'AU', lookup: true },", ''),
       types,
     )
     const problems = validateForms(parsed.value ? [parsed.value] : [], { types }).map(
@@ -182,11 +195,10 @@ describe('the file', () => {
   })
 
   test('a built-in type still refuses unknown settings, and a settings table', () => {
-    const parsed = parseForm(
-      'schema/forms/sign-up.toml',
+    const parsed = loadForm(
       formFile('https://crm.example/in').replace(
-        'alias = "email"\n    type = "email"',
-        'alias = "email"\n    type = "email"\n    rows = 3\n    settings = { country = "AU" }',
+        "type: 'email', caption",
+        "type: 'email', rows: 3, settings: { country: 'AU' }, caption",
       ),
       types,
     )
@@ -198,15 +210,13 @@ describe('the file', () => {
   })
 })
 
-const TYPE = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const TYPE = `import { formPicker, pageType } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "form"
-name = "Form"
-type = "formPicker"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: { form: { type: formPicker, name: 'Form' } },
+})
 `
 
 const VIEW = `import { Form } from '@crombolo/crombolo'
@@ -232,12 +242,12 @@ function crm(statuses: number[] = [200]) {
 async function site(endpoint: string) {
   const root = siteDeclaring('forms-bundle-types', FORMS_PACKAGE)
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'schema/forms', 'components/pages'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), TYPE)
-  writeFileSync(join(root, 'schema', 'forms', 'sign-up.toml'), formFile(endpoint))
-  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': TYPE,
+    'schema/forms/signUp.ts': formFile(endpoint),
+    'components/pages/contentPage.tsx': VIEW,
+  })
   const h = await signedInServer({
     config: {
       siteDir: root,
@@ -247,7 +257,8 @@ async function site(endpoint: string) {
     },
   })
   open.push(h)
-  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+    ?.key as string
   const created = await h.post(`${V1}/document`, {
     documentType: { id: typeKey },
     parent: null,

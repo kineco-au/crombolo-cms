@@ -101,7 +101,7 @@ describe('in a site folder', () => {
   afterAll(() => rmSync(here.dir, { recursive: true, force: true }))
 
   test('history, a version shown and diffed, kept and no longer kept', () => {
-    ok('content', 'new', '/Home', '--type', 'page', '--set', 'title=Welcome')
+    ok('content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Welcome')
     ok('content', 'update', '/Home', '--set', 'title=Hello')
     ok('content', 'publish', '/Home')
     ok('content', 'update', '/Home', '--set', 'title=Draft')
@@ -161,7 +161,7 @@ describe('in a site folder', () => {
         .variants[0]?.state,
     ).toBe('Published')
 
-    ok('workflows', 'new', 'signOff', '--content-type', 'page')
+    ok('workflows', 'new', 'signOff', '--content-type', 'contentPage')
     const asked = run('content', 'rollback', '/Home', 'previous', '--publish')
     expect(asked.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(asked.err).toContain('--skip-approval')
@@ -171,9 +171,9 @@ describe('in a site folder', () => {
   }, 120_000)
 
   test('restore to where it came from, to --to, and refused when its place is gone', async () => {
-    ok('content', 'new', '/Home/Visit us', '--type', 'page')
-    ok('content', 'new', '/About', '--type', 'page')
-    ok('content', 'new', '/About/Team', '--type', 'page')
+    ok('content', 'new', '/Home/Visit us', '--type', 'contentPage')
+    ok('content', 'new', '/About', '--type', 'contentPage')
+    ok('content', 'new', '/About/Team', '--type', 'contentPage')
     ok('content', 'delete', '/Home/Visit us')
     ok('content', 'delete', '/About/Team')
     ok('content', 'delete', '/About')

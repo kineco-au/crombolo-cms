@@ -4,12 +4,12 @@
  * and search still reads the Markdown's words.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { markdownToHtml, toPublishedValue } from '@crombolo/core'
 import { ContentTypeRepository, SiteSearch } from '@crombolo/data'
-import { presetDataType, writeDataType } from '@crombolo/schema'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const MARKDOWN = [
   '## Harbour notes',
@@ -54,30 +54,46 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const PAGE = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const PAGE = `import { pageType } from '@crombolo/crombolo/schema'
+import { asides } from '../../schema/data-types/asides.type.ts'
+import { notes } from '../../schema/data-types/notes.type.ts'
 
-[[property]]
-alias = "notes"
-name = "Notes"
-type = "notes"
-
-[[property]]
-alias = "asides"
-name = "Asides"
-type = "asides"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: {
+    notes: { type: notes, name: 'Notes' },
+    asides: { type: asides, name: 'Asides' },
+  },
+})
 `
-const ASIDE = `[content-type]
-alias = "aside"
-name = "Aside"
-is-element = true
+const ASIDE = `import { blockType } from '@crombolo/crombolo/schema'
+import { notes } from '../../schema/data-types/notes.type.ts'
 
-[[property]]
-alias = "text"
-name = "Text"
-type = "notes"
+export const aside = blockType({
+  name: 'Aside',
+  properties: { text: { type: notes, name: 'Text' } },
+})
+`
+const NOTES = `import { dataType } from '@crombolo/crombolo/schema'
+
+export const notes = dataType({
+  name: 'Notes',
+  editor: 'Umbraco.MarkdownEditor',
+  editorUi: 'Umb.PropertyEditorUi.MarkdownEditor',
+  config: {},
+})
+`
+const ASIDES = `import { dataType } from '@crombolo/crombolo/schema'
+import { aside } from '../../components/blocks/aside.type.ts'
+
+export const asides = dataType({
+  name: 'Asides',
+  editor: 'Umbraco.BlockList',
+  editorUi: 'Umb.PropertyEditorUi.BlockList',
+  config: {},
+  blocks: [{ element: aside }],
+})
 `
 const VIEW = `export default function Page({ model }) {
   const [aside] = model.value('asides') ?? []
@@ -90,22 +106,14 @@ describe('a Markdown property on a page', () => {
     const root = mkdtempSync(join(process.cwd(), 'output', 'markdown-value-'))
     dirs.push(root)
     const schema = join(root, 'schema')
-    for (const dir of ['content-types', 'data-types'])
-      mkdirSync(join(schema, dir), { recursive: true })
-    mkdirSync(join(root, 'components', 'pages'), { recursive: true })
-    writeFileSync(join(schema, 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-    writeFileSync(join(schema, 'content-types', 'page.toml'), PAGE)
-    writeFileSync(join(schema, 'content-types', 'aside.toml'), ASIDE)
-    const dataTypes: Array<[string, string, Parameters<typeof presetDataType>[2]]> = [
-      ['notes', 'markdown', {}],
-      ['asides', 'block-list', { block: ['aside'] }],
-    ]
-    for (const [alias, preset, options] of dataTypes) {
-      const built = presetDataType(alias, preset, options)
-      if (!built.ok) throw new Error(built.reason)
-      writeFileSync(join(schema, 'data-types', `${alias}.toml`), writeDataType(built.dataType))
-    }
-    writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
+    writeFiles(root, {
+      'schema/schema.ts': SCHEMA_TS,
+      'components/pages/contentPage.type.ts': PAGE,
+      'components/pages/contentPage.tsx': VIEW,
+      'components/blocks/aside.type.ts': ASIDE,
+      'schema/data-types/notes.type.ts': NOTES,
+      'schema/data-types/asides.type.ts': ASIDES,
+    })
     const h = await signedInServer({
       config: {
         schemaDir: schema,
@@ -116,7 +124,7 @@ describe('a Markdown property on a page', () => {
     })
     open.push(h)
     const types = new ContentTypeRepository(h.server.db)
-    const typeKey = (await types.byAlias('page'))?.key as string
+    const typeKey = (await types.byAlias('contentPage'))?.key as string
     const asideKey = (await types.byAlias('aside'))?.key as string
     const block = crypto.randomUUID()
     const created = await h.post(`${V1}/document`, {

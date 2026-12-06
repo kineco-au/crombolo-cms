@@ -158,8 +158,17 @@ function git(site: string, ...args: string[]) {
 async function newSite(name: string) {
   mkdirSync(siteDir(name))
   await ok(name, ['init', '--name', 'Harbour', '--empty'])
-  await ok(name, ['types', 'new', 'content-type', 'page', '--name', 'Page', '--at-root'])
-  await ok(name, ['content', 'new', '/Home', '--type', 'page', '--set', 'title=Home', '--publish'])
+  await ok(name, ['types', 'new', 'content-type', 'textPage', '--name', 'Text page', '--at-root'])
+  await ok(name, [
+    'content',
+    'new',
+    '/Home',
+    '--type',
+    'textPage',
+    '--set',
+    'title=Home',
+    '--publish',
+  ])
 }
 
 function sqliteFileOf(site: string): string {
@@ -300,7 +309,7 @@ async function trustLaptop(live: string, laptop: string) {
 
 /** The template changed, its model types generated, and the views checked. */
 async function editTemplate(name: string) {
-  writeFileSync(join(siteDir(name), 'components', 'pages', 'page.tsx'), TEMPLATE)
+  writeFileSync(join(siteDir(name), 'components', 'pages', 'textPage.tsx'), TEMPLATE)
   await ok(name, ['generate'])
   await ok(name, ['components', 'check'])
 }
@@ -367,7 +376,7 @@ describe('a template edited locally and deployed to a remote', () => {
       'new',
       '/News',
       '--type',
-      'page',
+      'textPage',
       '--set',
       'title=News',
       '--publish',

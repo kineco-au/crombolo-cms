@@ -3,13 +3,14 @@
  * and taken; form field and workflow types in the style `--editor` takes.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { eventName, PERMISSION_NAMES, permissionVerb } from '@crombolo/core'
 import { presetDataType } from '@crombolo/schema'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { typeNamed } from '../packages/cli/src/support/form-edit.ts'
 import { ROOT } from '../scripts/packages.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 
@@ -73,15 +74,11 @@ describe('the commands', () => {
 
   beforeAll(() => {
     site = mkdtempSync(join(process.cwd(), 'output', 'plain-names-'))
-    const files: Record<string, string> = {
-      'schema/schema.toml': '[schema]\nversion = "1.0.0"\n',
-      'schema/content-types/page.toml':
-        '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\n',
-    }
-    for (const [path, body] of Object.entries(files)) {
-      mkdirSync(join(site, path, '..'), { recursive: true })
-      writeFileSync(join(site, path), body)
-    }
+    writeFiles(site, {
+      'schema/schema.ts': SCHEMA_TS,
+      'components/pages/contentPage.type.ts':
+        "import { pageType } from '@crombolo/crombolo/schema'\n\nexport const contentPage = pageType({ name: 'Page', allowAtRoot: true })\n",
+    })
     ok('types', 'sync')
   }, 120_000)
   afterAll(() => rmSync(site, { recursive: true, force: true }))
@@ -127,10 +124,10 @@ describe('the commands', () => {
       '--permission',
       'Umb.Document.Update',
     )
-    const file = read('schema/user-groups/writers.toml')
-    expect(file).toContain('"Umb.Document.Read"')
-    expect(file).toContain('"Umb.Document.Update"')
-    expect(file).toContain('"media"')
+    const file = read('schema/user-groups/writers.ts')
+    expect(file).toContain("'Umb.Document.Read'")
+    expect(file).toContain("'Umb.Document.Update'")
+    expect(file).toContain("'media'")
     ok(
       'users',
       'groups',
@@ -141,7 +138,7 @@ describe('the commands', () => {
       '--remove-permission',
       'content:read',
     )
-    expect(read('schema/user-groups/writers.toml')).not.toContain('"Umb.Document.Read"')
+    expect(read('schema/user-groups/writers.ts')).not.toContain("'Umb.Document.Read'")
     const shown = ok('users', 'groups', 'show', 'writers').out
     expect(shown).toContain('content:update, content:publish')
 
@@ -163,7 +160,7 @@ describe('the commands', () => {
       '--event',
       'content-published',
     )
-    expect(read('schema/webhooks/search.toml')).toContain('"Crombolo.ContentPublish"')
+    expect(read('schema/webhooks/search.ts')).toContain("'Crombolo.ContentPublish'")
     ok('webhooks', 'update', 'search', '--event', 'Crombolo.MediaDelete')
     expect(ok('webhooks', 'show', 'search').out).toContain('content-published, media-deleted')
     const unknown = cli('webhooks', 'update', 'search', '--event', 'page-eaten')
@@ -209,9 +206,9 @@ describe('the commands', () => {
       '--subject',
       'Hello',
     )
-    const form = read('schema/forms/contact.toml')
-    expect(form).toContain('type = "longAnswer"')
-    expect(form).toContain('type = "shortAnswer"')
-    expect(form).toContain('type = "sendEmail"')
+    const form = read('schema/forms/contact.ts')
+    expect(form).toContain("type: 'longAnswer'")
+    expect(form).toContain("type: 'shortAnswer'")
+    expect(form).toContain("type: 'sendEmail'")
   }, 60_000)
 })

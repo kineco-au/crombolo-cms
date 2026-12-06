@@ -7,7 +7,6 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { isDeepStrictEqual } from 'node:util'
 import {
   allProperties,
   renamedContentProperty,
@@ -36,17 +35,11 @@ export interface SiteReferences {
   notes: string[]
 }
 
-type Data = Record<string, unknown>
-const isRecord = (value: unknown): value is Data =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
 const CONTENT_DIRS = [
   { dir: 'pages', noun: 'page', kinds: ['document'] },
   { dir: 'library', noun: 'library item', kinds: ['document'] },
   { dir: 'media', noun: 'media item', kinds: ['media'] },
 ] as const
-
-const LANGUAGE = /^[a-z]{2}(-[a-z]{2,4})?$/i
 
 function filesUnder(dir: string, extensions: readonly string[]): string[] {
   if (!existsSync(dir)) return []
@@ -57,148 +50,45 @@ function filesUnder(dir: string, extensions: readonly string[]): string[] {
     .sort()
 }
 
-/** A content file's data as the rename should leave it: each place that names the old alias. */
-function renamedData(data: Data, rename: Rename, top: boolean): Data {
-  const out: Data = { ...data }
-  const typed = typeof data.type === 'string' ? data.type : undefined
-  if (rename.what === 'type' && typed === rename.from && (top || rename.kind === 'document'))
-    out.type = rename.to
-  const renameIn = (values: Data): Data =>
-    Object.fromEntries(
-      Object.entries(values).map(([alias, value]) => [
-        alias === rename.from ? rename.to : alias,
-        value,
-      ]),
-    )
-  if (isRecord(data.values)) {
-    let values = data.values
-    if (rename.what === 'property' && typed === rename.type) {
-      values = renameIn(values)
-      // A page's values in a language are a table of their own: `[values.en-US]`.
-      if (top)
-        values = Object.fromEntries(
-          Object.entries(values).map(([alias, value]) => [
-            alias,
-            LANGUAGE.test(alias) && isRecord(value) ? renameIn(value) : value,
-          ]),
-        )
-    }
-    out.values = blocksRenamed(values, rename)
-  }
-  if (!top && isRecord(data.settings)) out.settings = renamedData(data.settings, rename, false)
-  return out
-}
-
-/** Blocks anywhere among the values: `{ type = "…", values = { … } }` in a list. */
-function blocksRenamed(value: unknown, rename: Rename): never {
-  if (Array.isArray(value))
-    return value.map((item) =>
-      isRecord(item) && typeof item.type === 'string'
-        ? renamedData(item, rename, false)
-        : blocksRenamed(item, rename),
-    ) as never
-  if (isRecord(value))
-    return Object.fromEntries(
-      Object.entries(value).map(([k, v]) => [k, blocksRenamed(v, rename)]),
-    ) as never
-  return value as never
-}
-
-/** The paths where two parsed files differ, as `a.b.c`. */
-function differences(a: unknown, b: unknown, path = ''): string[] {
-  if (isRecord(a) && isRecord(b))
-    return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((key) =>
-      key in a && key in b ? differences(a[key], b[key], `${path}.${key}`) : [`${path}.${key}`],
-    )
-  if (Array.isArray(a) && Array.isArray(b) && a.length === b.length)
-    return a.flatMap((item, i) => differences(item, b[i], `${path}[${i}]`))
-  return isDeepStrictEqual(a, b) ? [] : [path]
-}
-
-const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
-/** Each place in the text that might be the old alias, with what it would become. */
-function candidates(
-  text: string,
-  rename: Rename,
-): Array<{ at: number; old: string; next: string }> {
-  const from = escapeRegExp(rename.from)
-  const pattern =
-    rename.what === 'type'
-      ? new RegExp(`(\\btype\\s*=\\s*)(["'])${from}\\2`, 'g')
-      : new RegExp(`(^|[\\s{,.\\[])(["']?)${from}\\2(?=\\s*[=\\]])`, 'gm')
-  return [...text.matchAll(pattern)].map((match) => {
-    const [whole, before, quote] = match as unknown as [string, string, string]
-    return { at: match.index, old: whole, next: `${before}${quote}${rename.to}${quote}` }
-  })
-}
-
-const applied = (text: string, chosen: ReadonlyArray<{ at: number; old: string; next: string }>) =>
-  [...chosen]
-    .sort((a, b) => b.at - a.at)
-    .reduce((out, c) => out.slice(0, c.at) + c.next + out.slice(c.at + c.old.length), text)
-
-const parsed = (text: string): unknown => {
-  try {
-    return Bun.TOML.parse(text)
-  } catch {
-    return undefined
-  }
-}
-
 /**
- * A content file rewritten for a rename: each occurrence kept only when it is
- * one the rename moves, and the whole kept only when it reads back as exactly
- * the renamed content. Undefined when the file does not name it.
+ * The places the site's content files name what is renamed. A content file imports its
+ * type, which the type's own edit follows (story 504), so only a property's name is
+ * rewritten here.
  */
-export function rewriteContentFile(
-  text: string,
-  rename: Rename,
-): { next: string } | { unsafe: string } | undefined {
-  const data = parsed(text)
-  if (!isRecord(data)) return undefined
-  const expected = renamedData(data, rename, true)
-  if (isDeepStrictEqual(data, expected)) return undefined
-  const wanted = new Set(differences(data, expected))
-  const chosen = candidates(text, rename).filter((c) => {
-    const changed = differences(data, parsed(applied(text, [c])))
-    return changed.length > 0 && changed.every((path) => wanted.has(path))
-  })
-  const next = applied(text, chosen)
-  return isDeepStrictEqual(parsed(next), expected)
-    ? { next }
-    : { unsafe: 'it is written in a way the rename cannot change safely' }
-}
-
-/** The places the site's content files name what is renamed. */
 function contentReferences(config: CromboloConfig, rename: Rename): SiteReference[] {
-  if (rename.what === 'data') return []
+  if (rename.what !== 'property') return []
   return CONTENT_DIRS.flatMap(({ dir, noun, kinds }) => {
     if (!(kinds as readonly string[]).includes(rename.kind)) return []
     const root = join(config.siteDir, 'content', dir)
-    return filesUnder(root, ['.toml', '.ts']).flatMap((file): SiteReference[] => {
-      const text = readFileSync(file, 'utf8')
-      // A file in TypeScript imports its type, which the type's own edit follows (story 504).
-      const rewrite = !file.endsWith('.ts')
-        ? rewriteContentFile(text, rename)
-        : rename.what === 'property'
-          ? (() => {
-              const next = renamedContentProperty(text, rename)
-              return next === undefined ? undefined : { next }
-            })()
-          : undefined
-      if (!rewrite) return []
-      const path = relative(root, file).replace(/\.(toml|ts)$/, '')
+    return filesUnder(root, ['.ts']).flatMap((file): SiteReference[] => {
+      const next = renamedContentProperty(readFileSync(file, 'utf8'), rename)
+      if (next === undefined) return []
       return [
         {
-          in: `${noun} /${path}`,
-          how: rename.what === 'type' ? 'its type' : 'a value',
-          rewrite: 'next' in rewrite ? { file, next: rewrite.next } : rewrite,
+          in: `${noun} /${relative(root, file).replace(/\.ts$/, '')}`,
+          how: 'a value',
+          rewrite: { file, next },
         },
       ]
     })
   })
 }
+
+/** The content files whose type is `alias`: those importing it from its file. */
+function contentOfType(config: CromboloConfig, kind: SchemaTypeKind, alias: string): string[] {
+  const imports = new RegExp(
+    `import\\s*\\{[^}]*\\b${alias}\\b[^}]*\\}\\s*from\\s*['"][^'"]*/${alias}\\.type\\.ts['"]`,
+  )
+  return CONTENT_DIRS.flatMap(({ dir, noun, kinds }) => {
+    if (!(kinds as readonly string[]).includes(kind)) return []
+    const root = join(config.siteDir, 'content', dir)
+    return filesUnder(root, ['.ts'])
+      .filter((file) => imports.test(readFileSync(file, 'utf8')))
+      .map((file) => `${noun} /${relative(root, file).replace(/\.ts$/, '')}`)
+  })
+}
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 const VIEW_EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.mjs']
 const PROPERTY_CALL = '\\.(?:value|text|html|media|hasValue|getProperty)\\(\\s*'
@@ -295,12 +185,6 @@ export function typeUses(
 ): { contentFiles: string[]; views: string[] } {
   // Found as a rename would find them; the new alias is never written.
   const as = (rename: Rename) => siteReferences(config, set, rename).references
-  const contentFiles = contentReferences(config, {
-    what: 'type',
-    kind,
-    from: alias,
-    to: `${alias}_`,
-  })
   const views = new Map<string, string[]>()
   const add = (where: string, what: string) => views.set(where, [...(views.get(where) ?? []), what])
   for (const r of viewReferences(config, set, { what: 'type', kind, from: alias, to: `${alias}_` })
@@ -314,7 +198,7 @@ export function typeUses(
       if (r.in.startsWith('view ') && 'file' in r.rewrite)
         add(r.in.replace(/^view /, ''), `reads ${p.alias}`)
   return {
-    contentFiles: contentFiles.map((r) => r.in),
+    contentFiles: contentOfType(config, kind, alias),
     views: [...views].map(([where, what]) => `${where}: ${what.join(', ')}`),
   }
 }

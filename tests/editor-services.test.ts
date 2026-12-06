@@ -3,11 +3,12 @@
  * and oEmbed markup for the rich text editor.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository } from '@crombolo/data'
 import { createOEmbedService } from '@crombolo/server'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -20,17 +21,23 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
+const POST = `import { pageType, tags } from '@crombolo/crombolo/schema'
+
+export const post = pageType({
+  name: 'Post',
+  allowAtRoot: true,
+  properties: { labels: { type: tags, name: 'Labels' } },
+})
+`
+
 describe('tags', () => {
   test('lists the tags pages use, with how many pages use each, filtered as asked', async () => {
     const root = mkdtempSync(join(process.cwd(), 'output', 'tags-'))
     dirs.push(root)
-    mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-    mkdirSync(join(root, 'components'), { recursive: true })
-    writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-    writeFileSync(
-      join(root, 'schema', 'content-types', 'post.toml'),
-      '[content-type]\nalias = "post"\nname = "Post"\nallow-at-root = true\n\n[[property]]\nalias = "labels"\nname = "Labels"\ntype = "tags"\n',
-    )
+    writeFiles(root, {
+      'schema/schema.ts': SCHEMA_TS,
+      'components/pages/post.type.ts': POST,
+    })
     const h = await signedInServer({
       config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
     })

@@ -37,15 +37,15 @@ import {
 import {
   type ChangeClass,
   type ChangeItem,
+  describeDefinitionChange,
   describeFileChange,
   exportSchemaSet,
   nextSchemaVersion,
   type SyncReport,
-  schemaSetFiles,
   setupText,
+  siteFiles,
   syncSchema,
   validateSchemaSet,
-  writeSchemaVersion,
 } from '@crombolo/schema'
 import { isPlainFilePath } from '@crombolo/transfer'
 import { merge as mergeLines } from 'node-diff3'
@@ -60,13 +60,13 @@ import { WORKSPACE_FILE_LIMIT } from './adapters/workspace-file-port.ts'
 import { aliasOf, checkComponents } from './components.ts'
 import type { CromboloConfig } from './config.ts'
 import {
-  canonicalOf,
   componentDefinitionFiles,
   type DefinitionTree,
   definedKindOfKey,
   isDefinitionKey,
   mergeTypeDefinition,
   openDefinitionTree,
+  saidOf,
   shownProblems,
   unreadable,
 } from './definition-tree.ts'
@@ -75,7 +75,6 @@ import { componentAliasesIn, syncOptionsFor } from './schema.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { schemaFilesIn, schemaPathOf } from './schema-transfer.ts'
 import { reconcileSiteFiles } from './site-files.ts'
-import { mergeTypeFile } from './type-file-merge.ts'
 import { withLosses } from './workspace-losses.ts'
 
 /** A file both the workspace and Shared changed, where the lines overlap. */
@@ -238,7 +237,19 @@ export function createWorkspaceSchema(
   /** Shared's schema files now: the folder's, or, where there is none, the database's. */
   async function sharedFiles(handle: Db = db): Promise<Map<string, string>> {
     if (existsSync(config.schemaDir)) return schemaFilesIn(config.schemaDir)
-    return schemaSetFiles(await exportSchemaSet(handle, boot.nodeState.version))
+    const out = new Map<string, string>()
+    for (const [key, text] of await databaseDefinitions(handle))
+      if (key.startsWith(WORKSPACE_SCHEMA_PREFIX))
+        out.set(key.slice(WORKSPACE_SCHEMA_PREFIX.length), text)
+    return out
+  }
+
+  /** The database's definitions as the site's files, by key, for a site with no schema folder. */
+  async function databaseDefinitions(handle: Db): Promise<Map<string, string>> {
+    const set = await exportSchemaSet(handle, boot.nodeState.version)
+    return new Map(
+      siteFiles(set, { scaffold: false, check: false }).map((file) => [file.path, file.text]),
+    )
   }
 
   const layout = {
@@ -264,6 +275,7 @@ export function createWorkspaceSchema(
 
   /** Shared's definitions now, by key: its schema files, and its types' files in `components/`. */
   async function sharedDefinitions(handle: Db = db): Promise<Map<string, string>> {
+    if (!existsSync(config.schemaDir)) return databaseDefinitions(handle)
     const out = new Map<string, string>()
     for (const [path, text] of await sharedFiles(handle))
       out.set(`${WORKSPACE_SCHEMA_PREFIX}${path}`, text)
@@ -286,9 +298,8 @@ export function createWorkspaceSchema(
   /**
    * Three ways for one file. The dictionary merges by item (story 392). A type written in
    * TypeScript merges as a type against Shared's definitions (story 505); any other file by
-   * line, and a definition the lines leave unreadable is a conflict. A TOML type the lines
-   * cannot merge is merged as a type (story 474); `update` joins two types made under one
-   * alias, as a merge does not.
+   * line, and a definition the lines leave unreadable is a conflict; `update` joins two
+   * types made under one alias, as a merge does not.
    */
   const mergeOf = (
     key: string,
@@ -316,12 +327,7 @@ export function createWorkspaceSchema(
     const lines = mergeFile(base, mine, now)
     if (lines && lines.text !== null && isDefinitionKey(key) && unreadable(key, lines.text))
       return undefined
-    if (lines || mine === null || now === null || !key.startsWith(WORKSPACE_SCHEMA_PREFIX))
-      return lines
-    const typed = mergeTypeFile(key.slice(WORKSPACE_SCHEMA_PREFIX.length), base, mine, now, {
-      otherType: direction === 'update',
-    })
-    return typed && 'text' in typed ? { text: typed.text } : undefined
+    return lines
   }
 
   /** Two types made under one alias, which only updating from Shared joins. */
@@ -337,11 +343,7 @@ export function createWorkspaceSchema(
       const typed = mergeTypeDefinition(shared, key, base, mine, now, { otherType: false })
       return typed !== undefined && 'conflict' in typed && typed.conflict === 'other-type'
     }
-    if (!key.startsWith(WORKSPACE_SCHEMA_PREFIX)) return false
-    const typed = mergeTypeFile(key.slice(WORKSPACE_SCHEMA_PREFIX.length), base, mine, now, {
-      otherType: false,
-    })
-    return typed !== undefined && 'conflict' in typed && typed.conflict === 'other-type'
+    return false
   }
 
   /** Every file a workspace copies, as Shared has it now, by its key. */
@@ -465,7 +467,7 @@ export function createWorkspaceSchema(
 
   /**
    * Shared's definitions with the merge's laid over them, by key, at the version it moves
-   * them to; `settings` is the key of the file that says it, in the form Shared keeps it.
+   * them to; `settings` is the key of the file that says it.
    */
   async function mergedDefinitions(
     handle: Db,
@@ -485,21 +487,16 @@ export function createWorkspaceSchema(
       ...(set.environments ? { environments: set.environments } : {}),
     }
     const ts = `${WORKSPACE_SCHEMA_PREFIX}schema.ts`
-    if (files.has(ts)) {
-      files.set(
-        ts,
-        setupText(
-          join(config.schemaDir, 'schema.ts'),
-          files.get(ts),
-          { kind: 'site', settings },
-          { schemaDir: config.schemaDir },
-        ),
-      )
-      return { files, next, settings: ts }
-    }
-    const toml = `${WORKSPACE_SCHEMA_PREFIX}schema.toml`
-    files.set(toml, writeSchemaVersion(next, set.urls, set.environments))
-    return { files, next, settings: toml }
+    files.set(
+      ts,
+      setupText(
+        join(config.schemaDir, 'schema.ts'),
+        files.get(ts),
+        { kind: 'site', settings },
+        { schemaDir: config.schemaDir },
+      ),
+    )
+    return { files, next, settings: ts }
   }
 
   /**
@@ -514,9 +511,7 @@ export function createWorkspaceSchema(
     const out = new Map<string, ChangeItem[]>()
     const typed = Object.keys(writes).filter((key) => isDefinitionKey(key) && key.endsWith('.ts'))
     const asFiles = (key: string, text: string | null, from = key) =>
-      describeFileChange(shown(key), beforeOf(from), text, {
-        definition: key.startsWith(WORKSPACE_SCHEMA_PREFIX),
-      })
+      describeFileChange(key, beforeOf(from), text, shown(key))
     // A file moved (story 505): taken from one folder and put in another of its area, by name.
     const moved = new Map<string, string>()
     const area = (key: string) => key.split('/')[0]
@@ -555,19 +550,13 @@ export function createWorkspaceSchema(
             out.set(key, asFiles(key, text, from))
             continue
           }
-          const before = beforeOf(from) === null ? null : canonicalOf(was, from)
-          const after = text === null ? null : canonicalOf(now, key)
+          const before = beforeOf(from) === null ? null : saidOf(was, from)
+          const after = text === null ? null : saidOf(now, key)
           if (before === undefined || after === undefined || (!before && !after)) {
             out.set(key, asFiles(key, text, from))
             continue
           }
-          const path = (after ?? before)?.path as string
-          out.set(
-            key,
-            describeFileChange(path, before?.text ?? null, after?.text ?? null, {
-              definition: true,
-            }),
-          )
+          out.set(key, describeDefinitionChange(shown(key), before, after))
         }
       }),
     )

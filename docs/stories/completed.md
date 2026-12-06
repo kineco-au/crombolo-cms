@@ -501,3 +501,4 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `505` | Workspaces, changes and bundles carry the new files | should | L | done | 496, 497, 498, 500, 502, 503, 504 |
 | `507` | A site converted with one command | should | L | done | 496, 498, 499, 502, 503, 504, 505 |
 | `508` | The public package writes the new files | should | M | done | 496, 499, 502, 503, 504 |
+| `509` | No TOML left, and a page's stored template dropped | should | L | done | 496, 497, 498, 499, 500, 501, 502, 503, 504, 505, 507, 508 |

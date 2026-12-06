@@ -24,12 +24,12 @@ and where it sits here:
 
 | Metadata | Umbraco today | Here | Notes |
 | --- | --- | --- | --- |
-| Content types, incl. element types | DB: `cmsContentType`, `cmsPropertyType`, `cmsPropertyTypeGroup`, compositions, allowed children, allowed templates | **Files** `schema/content-types/` | first, in story `011` |
+| Content types, incl. element types | DB: `cmsContentType`, `cmsPropertyType`, `cmsPropertyTypeGroup`, compositions, allowed children, allowed templates | **Files** `components/pages/`, `components/blocks/`, `components/compositions/` | first, in story `011`; beside their templates since story 500 |
 | Media types | DB, same tables | **Files** `schema/media-types/` | with Media |
 | Member types | DB, same tables plus `cmsMemberType` per-property flags | **Files** `schema/member-types/` | with Members |
 | Data types | DB: `umbracoDataType` — editor, UI alias, storage type, config | **Files** `schema/data-types/`; the core set is built in | story `011` |
 | Version cleanup policy | DB: `umbracoContentVersionCleanupPolicy` per type | **Files**, as `cleanup.*` on the type | |
-| Templates | Both: `cmsTemplate` row and `~/Views/{alias}.cshtml`; the file wins | **Files** `components/*.tsx`; the row is derived | done |
+| Templates | Both: `cmsTemplate` row and `~/Views/{alias}.cshtml`; the file wins | **Files** `components/pages/**/<alias>.tsx`, beside the type; the row is derived | done |
 | Partial views, scripts, stylesheets, static files | Files under `~/Views` and `wwwroot` | Files | the backoffice editors write them |
 | Document blueprints | DB: content nodes of the blueprint object type | DB | they carry content values and are created from pages |
 | Form definitions | DB only, irreversibly since v9 | **Files** `schema/forms/` | the largest divergence from Umbraco Forms; entries stay in the database ([`forms.md`](forms.md)) |
@@ -38,7 +38,7 @@ and where it sits here:
 
 | Metadata | Umbraco today | Here | Notes |
 | --- | --- | --- | --- |
-| Languages | DB: `umbracoLanguage` | **Files** `schema/languages.toml` | story `011` |
+| Languages | DB: `umbracoLanguage` | **Files** `schema/languages.ts` | story `011` |
 | Dictionary | DB: `cmsDictionary`, `cmsLanguageText` | DB | translators work in production, where files are read-only; `crombolo dictionary export/import` seeds environments — built, `content-transfer.md` |
 | Domains and hostnames | DB: `umbracoDomain`, per node | DB | environment-specific — dev and prod differ — so not part of the deploy unit |
 | Backoffice UI strings | Files: the client\'s `assets/lang/*.js`; sites add theirs in an npm extension | Files | client-side only |
@@ -47,7 +47,7 @@ and where it sits here:
 
 | Metadata | Umbraco today | Here | Notes |
 | --- | --- | --- | --- |
-| User groups: name, sections, permission verbs, languages | DB: `umbracoUserGroup` and four join tables | **Files** `schema/user-groups/*.toml` (story `228`), or DB for a group made in Users | the file owns these; see [User groups](#user-groups) |
+| User groups: name, sections, permission verbs, languages | DB: `umbracoUserGroup` and four join tables | **Files** `schema/user-groups/*.ts` (story `228`), or DB for a group made in Users | the file owns these; see [User groups](#user-groups) |
 | Start nodes and per-page permissions per group | DB: `umbracoUserGroup` columns, `umbracoUserGroup2GranularPermission` | DB, set in Users on each environment | they name content, which differs between environments (story `162`) |
 | Start nodes per user | DB: `umbracoUserStartNode` | DB | per-person |
 | Users, sessions, tokens, 2FA secrets | DB | DB | data, not metadata |
@@ -77,7 +77,7 @@ and where it sits here:
 
 | Artifact | Umbraco today | Here |
 | --- | --- | --- |
-| ModelsBuilder output | Files: generated `.cs` from DB types | `schema/content-types.d.ts` from the TOML; commit it so a schema change and its type change are reviewed together |
+| ModelsBuilder output | Files: generated `.cs` from DB types | none: a template imports its type's own file (`PageProps<typeof homePage>`, story 499) |
 | Published cache | Both: `cmsContentNu` and NuCache files | memory |
 | Search index | Files: Examine on disk | FTS5 / `tsvector`, rebuildable |
 | Media files | Files `wwwroot/media/` plus `umbracoMediaVersion.path` | files plus the DB path, as Umbraco |
@@ -101,16 +101,22 @@ own in the same format.
 A group the site's code relies on, such as the approvers an approval workflow
 names, is declared beside it (story `228`):
 
-```toml
-# schema/user-groups/sub-editors.toml
-[user-group]
-alias = "subEditors"
-name = "Sub-editors"
-icon = "icon-edit"
-sections = ["content", "pages", "media"]
-permissions = ["Umb.Document.Read", "Umb.Document.Update", "Umb.Document.Create"]
-languages = "all"           # or a list of ISO codes
-owners = ["subEditors", "editor"]   # optional: groups whose members choose who is in it
+```ts
+// schema/user-groups/subEditors.ts
+import { editor, userGroup } from '@crombolo/crombolo/schema'
+import { enGB } from '../languages.ts'
+
+export const subEditors = userGroup({
+  name: 'Sub-editors',
+  icon: 'icon-edit',
+  sections: ['content', 'pages', 'media'],
+  permissions: ['Umb.Document.Read', 'Umb.Document.Update', 'Umb.Document.Create'],
+  languages: [enGB], // or 'all'
+  // optional: groups whose members choose who is in it
+  get owners() {
+    return [subEditors, editor]
+  },
+})
 ```
 
 - **Synced as types are,** at every boot, by alias: created when missing, its
@@ -147,32 +153,16 @@ owners = ["subEditors", "editor"]   # optional: groups whose members choose who 
   client: the file sets what the group's members may do. A pipeline moves groups with the
   site's own files, as a deploy or a whole-site push does.
 
-## Format: TOML
-
-Chosen over YAML (whitespace significance), JSON (verbose, comment-hostile) and
-KDL (unfamiliar). Bun parses TOML natively, with no dependency.
-
-Two consequences shape the format:
-
-1. **Comments are not preserved.** No JavaScript TOML library round-trips them
-   (`smol-toml` and `@iarna/toml` drop every comment; `@ltd/j-toml` keeps inline
-   ones but reformats), and Bun has no serialiser at all. Since the backoffice
-   writes these files, a `#` comment would be lost on the next save from the UI.
-   So the format carries **two text fields instead**: `description`, which the
-   backoffice shows to editors (Umbraco already has it), and `notes`, which is for
-   the people maintaining the file and is shown in the type editor. Both survive
-   every round trip. Comments are permitted but stripped on write.
-2. **Nesting is kept shallow.** TOML's arrays of tables (`[[tab.property]]`) are
-   the construct non-developers get wrong, so the vocabulary is designed to need
-   at most two levels, and the canonical writer always lays them out the same way.
-
 ## Definitions in TypeScript
 
-Story 496, the first of Epic T. A type may be written as a TypeScript file instead of a
-TOML one, and gives the same model: sync, validation, the hash, versions and keys do not
-know which it was. Both are read until story 509 removes the TOML. What is still to come
-is in the epic's stories (`497`–`509`); why is in
+Every definition is a TypeScript file in a restricted form: imports and one exported call,
+read by the CMS and never run (Epic T, stories 496–509). The editor checks it as it is
+written, and a reference to another definition is an import, so a wrong one is an error
+before the site starts. Why is in
 [`proposals/types-and-templates.md`](proposals/types-and-templates.md).
+
+Two text fields sit beside comments: `description`, which the back office shows to
+editors, and `notes`, for the people maintaining the file, shown in the type editor.
 
 ### Where a definition lives
 
@@ -185,8 +175,7 @@ schema/media-types/diagram.type.ts         a media type
 schema/member-types/subscriber.type.ts     a member type
 ```
 
-- **The folder says the kind.** `is-element` is not written: a file under
-  `components/blocks/` is an element type.
+- **The folder says the kind:** a file under `components/blocks/` is an element type.
 - **The file is named for its alias,** and the exported name is the alias. There is no
   `alias` line.
 - **Sub-folders under the three `components/` folders are the type's folder.** There is no
@@ -195,7 +184,10 @@ schema/member-types/subscriber.type.ts     a member type
   template: `blogPost.type.ts` beside `blogPost.tsx`. The file is named for its alias,
   with `.type` so that TypeScript keeps both in the site's project (story 499). A
   `.type.ts` there that is not a definition is refused.
-- **An alias is one type's,** across all three folders and the TOML files.
+- **An alias is one type's,** across all three folders and `schema/`.
+- **No type is called `page`, `element`, `media`, `folder`, `dictionary` or `html`,**
+  the names of a content file's helpers, which a content file importing the type would
+  clash with.
 - **The components folder** is `components` beside `schema/`, or `CROMBOLO_COMPONENTS_DIR`.
 
 ### Listed by kind, in the folders on disk (story 500)
@@ -211,10 +203,6 @@ tree of the plugin's own (`type-tree.js`, fed by `<backoffice>/crombolo/api/type
   that named either, or that either wrote, is written for where things now are
   (`file-moves.ts`). Only the text inside an import's quotes changes. The database's
   folder follows the file, so a later save writes the type where it is.
-- **A type still in TOML is listed loose under its kind** and is not moved: its
-  `folder` line is left as written. Its kind is how it is used (`kindByUse`): an element
-  is a block type; a type another composes, with no template, is a composition;
-  anything else is a page type. A type that ships has the kind it ships as.
 - **Nothing is offered where nothing can change:** types kept with the site's files,
   code locked, or someone without Code (a move writes a template). In a named
   workspace a move is the workspace's, until its merge (story 505), and a folder is
@@ -257,9 +245,6 @@ export const contentPage = pageType({
 - **Its argument is values written out:** strings, numbers, `true`, `false`, `null`,
   lists, objects and imported names. No functions, calls, operators, spreads, computed
   keys or `${}`.
-- **The vocabulary is the TOML's in camelCase:** `allow-at-root` is `allowAtRoot`.
-  `[[tab]]`, `[[group]]` and `[[data-type.block]]` are the lists `tabs`, `groups` and
-  `blocks`; `[content-type.cleanup]` and `[seo]` are the objects `cleanup` and `seo`.
 - **Properties are an object keyed by alias,** in the order written.
 - **A reference is an import:** a property's `type`, `compositions`, `collection`, a
   block's `element` and `settings`, an area's `allow`. It is followed to its file and
@@ -318,12 +303,10 @@ only where they differ:
   those that import it are worked out again.
 - **A setting left at its default** is not added; one written by hand stays written. A
   `key` is written only when it is not the one the alias gives.
-- **A new type** is a TypeScript file in its kind's folder on a site that already keeps
-  definitions so, unless it names something still kept in TOML.
+- **A new type** is a file in its kind's folder.
 
 Every result is read back before anything is written. A save that would leave a file
-outside the form, or that names something still kept in TOML, is refused and no file
-changes.
+outside the form is refused and no file changes.
 
 A type's template is renamed with it (story 498). A workspace, a change and `--to`
 another site carry definitions in TypeScript (story 505): a type kept in `components/`
@@ -332,16 +315,16 @@ is code, so `--to` leaves it to a deploy, and one in `schema/` goes.
 ### Set-up in TypeScript (story 502)
 
 The rest of a site's set-up is written in the same form as its types: imports and
-exported calls, read and never run. Each file may be TOML or TypeScript; both forms of
-one file is refused, naming the two.
+exported calls, read and never run.
 
-| What | TypeScript | TOML |
-|---|---|---|
-| The schema's version, URLs, environments | `schema/schema.ts` | `schema/schema.toml` |
-| Languages | `schema/languages.ts` | `schema/languages.toml` |
-| A user group | `schema/user-groups/<alias>.ts` | `schema/user-groups/<alias>.toml` |
-| A webhook | `schema/webhooks/<alias>.ts` | `schema/webhooks/<alias>.toml` |
-| Hostnames | `domains.ts` at the site's root | `domains.toml` |
+| What | File |
+|---|---|
+| The schema's version, URLs, environments | `schema/schema.ts` |
+| Languages | `schema/languages.ts` |
+| A user group | `schema/user-groups/<alias>.ts` |
+| A webhook | `schema/webhooks/<alias>.ts` |
+| A form, a workflow | `schema/forms/**/<alias>.ts`, `schema/workflows/**/<alias>.ts` |
+| Hostnames | `domains.ts` at the site's root |
 
 ```ts
 // schema/schema.ts
@@ -362,53 +345,38 @@ export const enUS = language({ iso: 'en-US', name: 'English (US)', default: true
 export const enGB = language({ iso: 'en-GB', name: 'English (UK)', fallback: enUS })
 ```
 
-```ts
-// schema/user-groups/subEditors.ts
-import { editor, userGroup } from '@crombolo/crombolo/schema'
-import { enGB } from '../languages.ts'
-
-export const subEditors = userGroup({
-  name: 'Sub-editors',
-  sections: ['content', 'pages', 'media'],
-  permissions: ['Umb.Document.Read', 'Umb.Document.Update'],
-  languages: [enGB], // or 'all'
-  get owners() {
-    return [subEditors, editor]
-  },
-})
-```
-
 - **A reference is an import.** A group's languages and a domain's culture are imported
   from `languages.ts`; a group's owners from their files, or `admin`, `editor`, `writer`,
   `translator` and `sensitiveData` from the package; a webhook's types from their
   definitions. One that is not there is an error in the editor and in `types check`.
 - **`owners` is a getter, always,** as `allowChildren` is, so a group may own itself.
 - **A language's export name** is any name; a new one is written from its ISO code,
-  `en-GB` as `enGB`. Taking a language out leaves the imports of it, which then fail as a
-  group naming a language the site has not got does in TOML.
-- **Sections, permissions and events are strings,** checked when the site starts as in
-  TOML.
+  `en-GB` as `enGB`. Taking a language out leaves the imports of it, which then fail.
+- **Sections, permissions and events are strings,** checked when the site starts.
 - **What is read from the environment stays a string:** `env:NAME` in a webhook's header,
   `${VAR}` in a domain's host.
 - **A save keeps the file's comments,** from the back office and the command line, as a
-  type's does. A new file is written in the form the site's types are in. A webhook in
-  TypeScript cannot name a type still in TOML, which is refused naming it.
+  type's does.
 - **A type moved or renamed** is followed into the webhooks that import it.
-- **In a workspace,** languages, forms and workflows in TypeScript are changed in the
-  workspace's copy, and changes carry them (story 505).
+- **In a workspace,** languages, forms and workflows are changed in the workspace's
+  copy, and changes carry them (story 505).
 
-### Converting a site (story 507)
+## Converting a site (story 507)
 
-`crombolo upgrade definitions` converts a 0.92 site in one step: types, data, media and
-member types, the settings, languages, user groups, webhooks, forms, workflows, domains
-and every content file. It is the one place a TOML reader is kept once 509 removes the
-rest (`packages/cli/src/support/upgrade-definitions.ts`). It runs without starting the
-site, so a site updates its packages, converts, and then starts.
+A site from before 0.93 kept its definitions, set-up and content in another format, which
+0.93 does not read: such a site is refused when it starts, naming the files, and so is a
+bundle or a change that holds them. Update the
+packages to 0.93, convert with its command line, then start the site:
 
 ```bash
 crombolo upgrade definitions --dry-run   # what it would do
 crombolo upgrade definitions             # do it
 ```
+
+It converts types, data, media and member types, the settings, languages, user groups,
+webhooks, forms, workflows, domains and every content file, without starting the site. It
+is the one place the old format is still read
+(`packages/cli/src/support/upgrade-definitions.ts`).
 
 What it does:
 
@@ -423,47 +391,60 @@ What it does:
   re-exports it.
 - **Comments are kept** where they have a place: a file's opening comment above its
   export, and a property's above its entry. A file with a comment left out is named.
-- **Content keeps its values.** A TOML date is written as its ISO 8601 text, and a key
-  a media file held at its top level, which the TOML reader passed over, becomes a value
-  (an image's `altText`).
+- **Content keeps its values.** A date is written as its ISO 8601 text, and a key a
+  media file held at its top level, which was passed over before, becomes a value (an
+  image's `altText`).
 - **Nothing is written unless the result loads as the same schema.** The converted
   files are loaded in a copy first; a problem, or a hash that differs from the site's,
   refuses the whole conversion. After writing, `types check` runs over the templates,
   and the ones that fail are named for a person to fix.
 
-A site already converted is left as it is. A type may compose a page type, as Umbraco
-and the TOML form allow.
+A site already converted is left as it is. A type named `page`, `element`, `media`,
+`folder`, `dictionary` or `html` stops the conversion: rename it first.
 
 ## Layout
 
 ```
+components/
+├── pages/
+│   ├── homePage.type.ts   a page type
+│   ├── homePage.tsx       its template
+│   └── blog/              a folder of page types
+├── blocks/
+│   ├── heroBlock.type.ts  a block type
+│   └── heroBlock.tsx
+├── compositions/
+└── shared/                components the templates share
 schema/
-├── schema.toml            the schema version the running site is at
-├── content-types/
-│   ├── home-page.toml
-│   └── text-page.toml
+├── schema.ts              the schema version the running site is at
+├── languages.ts
+├── data-types/
+│   └── pageBlocks.type.ts
 ├── media-types/
 ├── member-types/
-├── data-types/
-│   └── short-text.toml
-├── languages.toml
-├── relation-types.toml
+├── user-groups/
+├── webhooks/
+├── forms/
+├── workflows/
 └── migrations/
     └── 0007-split-summary.ts    site-authored value migrations, see packaging-and-upgrades.md
+domains.ts
 ```
 
-One type per file. The filename is free; the alias inside the file is canonical.
-The canonical writer names files as the kebab-case of the alias.
+One definition per file, named for its alias.
 
-`schema/schema.toml` is one line that matters a great deal:
+`schema/schema.ts` is one setting that matters a great deal:
 
-```toml
-[schema]
-version = "2.0"
+```ts
+import { siteSettings } from '@crombolo/crombolo/schema'
+
+export const settings = siteSettings({
+  version: '2.0',
+})
 ```
 
-An optional `[urls]` section sets how page addresses are built:
-`hide-top-level = false` shows the top-level page in every path
+An optional `urls` sets how page addresses are built:
+`urls: { hideTopLevel: false }` shows the top-level page in every path
 ([`rendering.md`](rendering.md), "URLs"). It is written only when it differs
 from Umbraco's default.
 
@@ -487,12 +468,13 @@ crombolo types new content-type blog --at-root --allow-child article --list-view
 crombolo types property add blog blocks --type pageBlocks
 crombolo languages add fr-FR --fallback en-US
 crombolo forms new contact
-crombolo workflows new article-sign-off --content-type article --approver editor
+crombolo workflows new articleSignOff --content-type article --approver editor
 crombolo webhooks new searchIndex --url https://search.example/hook --event Crombolo.ContentPublish --content-type article
 ```
 
-`types new` writes the type and the `components/<alias>.tsx` it declares, with
-no keys: sync derives them (see "Four rules", below). `--element` writes a
+`types new` writes the type's file in its kind's folder and, for a page type, the
+template `<alias>.tsx` beside it, with no keys: sync derives them (see "Four rules",
+below). `--element` writes a
 Library element type, which has no URL and so no template. Media and member
 types are written with nothing assumed about what belongs on one. A content
 type also takes `--compose <alias>…`, `--allow-child <alias>…`,
@@ -568,7 +550,7 @@ fails when an editor the back office offers has no preset, or a preset writes a
 setting its editor does not have.
 
 A flag the preset does not take is refused. `languages add` writes
-`languages.toml`; the first language added to a site without one keeps English
+`languages.ts`; the first language added to a site without one keeps English
 (`en-US`) as the default beside it, unless it says `--default`. `languages list`
 reads it back. `forms new` writes a one-page form asking for a name and an
 email address, kept as entries. `workflows new` writes one approval stage,
@@ -585,51 +567,54 @@ read it, and the running server reads `schema/webhooks/` as it is.
 in the editor, and refuses an alias the type already has. Both then apply the
 files, through the same sync a boot runs — which means in production both are
 subject to the same gate as any other schema change: a version bump, or a newer
-revision, or the sync refuses and says so.
-
-The file is re-emitted from the model, exactly as `types rewrite` does, so a
-comment in it is not kept. The command says so when it has removed any, and
-`--dry-run` prints the file instead of writing it.
+revision, or the sync refuses and says so. Each edits the file in place, so its
+comments stay ("What a save keeps", above).
 
 ## A content type
 
-```toml
-[content-type]
-alias = "homePage"
-name = "Home Page"
-description = "The site landing page"
-notes = "Owned by marketing. Talk to Sam before adding tabs."
-icon = "icon-home"
-allow-at-root = true
-varies-by-culture = false
-compositions = ["seoFields"]
-allow-children = ["textPage", "newsPage"]
+```ts
+// components/pages/homePage.type.ts
+import { pageType, richtext, seoFields, textarea, textstring } from '@crombolo/crombolo/schema'
+import { newsPage } from './newsPage.type.ts'
+import { textPage } from './textPage.type.ts'
 
-[[tab]]
-name = "Content"
-
-[[tab.property]]
-alias = "title"
-name = "Title"
-description = "Shown as the page heading"
-type = "textstring"
-mandatory = true
-mandatory-message = "Please add a title"
-
-[[tab.property]]
-alias = "bodyText"
-name = "Body"
-type = "richtext"
-
-[[tab]]
-name = "SEO"
-
-[[tab.property]]
-alias = "metaDescription"
-name = "Meta description"
-type = "textarea"
-regex = "^.{0,160}$"
-regex-message = "Keep it under 160 characters"
+export const homePage = pageType({
+  name: 'Home Page',
+  description: 'The site landing page',
+  notes: 'Owned by marketing. Talk to Sam before adding tabs.',
+  icon: 'icon-home',
+  allowAtRoot: true,
+  compositions: [seoFields],
+  get allowChildren() {
+    return [textPage, newsPage]
+  },
+  tabs: [
+    {
+      name: 'Content',
+      properties: {
+        title: {
+          type: textstring,
+          name: 'Title',
+          description: 'Shown as the page heading',
+          mandatory: true,
+          mandatoryMessage: 'Please add a title',
+        },
+        bodyText: { type: richtext, name: 'Body' },
+      },
+    },
+    {
+      name: 'SEO',
+      properties: {
+        metaDescription: {
+          type: textarea,
+          name: 'Meta description',
+          regex: '^.{0,160}$',
+          regexMessage: 'Keep it under 160 characters',
+        },
+      },
+    },
+  ],
+})
 ```
 
 Reference:
@@ -637,31 +622,33 @@ Reference:
 | Key | Meaning | Default |
 | --- | --- | --- |
 | `key` | Stable identity, a uuid. Leave it out: sync derives it from the alias. A file keeps one only where it differs from the derived key: a type from before story 161, one made in the back office, or a built-in's shipped key | derived |
-| `alias` | Machine name; must be unique across all types | required |
 | `name`, `description`, `notes`, `icon` | As shown in the backoffice; `notes` is for file maintainers | `icon-document` |
-| `allow-at-root`, `is-element`, `allow-in-library` | Flags, as Umbraco | `false` |
-| `varies-by-culture`, `varies-by-segment` | Variance flags on the type | `false` |
-| `compositions` | Aliases of types whose properties are inherited | `[]` |
-| `allow-children` | Aliases permitted beneath this type | `[]` |
-| `collection` | Alias of a data type used as the list view | none |
-| `cleanup.prevent`, `cleanup.keep-all-newer-than-days`, `cleanup.keep-latest-per-day-for-days` | Version cleanup policy | global |
+| `allowAtRoot` | Allowed at the root of the tree | `false` |
+| `allowInLibrary` | A block type also offered in the Library | `false` |
+| `variesByCulture`, `variesBySegment` | Variance flags on the type | `false` |
+| `compositions` | The types whose properties are inherited, imported | `[]` |
+| `allowChildren` | A getter returning the types permitted beneath this one | `[]` |
+| `collection` | The data type used as the list view, imported | none |
+| `cleanup.prevent`, `cleanup.keepAllNewerThanDays`, `cleanup.keepLatestPerDayForDays` | Version cleanup policy | global |
 | `since` | The schema version this type goes live in; pending until then — see below | stamped by tooling |
-| `site-search` | `false` leaves every page of the type out of site search | searchable |
-| `site-settings` | `true` makes it a site's settings: its page, a direct child of a root, has no address and is what templates read as `settings` and the Delivery API as `settings` ([`rendering.md`](rendering.md#site-settings)); not on an element type | not settings |
+| `siteSearch` | `false` leaves every page of the type out of site search | searchable |
+| `siteSettings` | `true` makes it a site's settings: its page, a direct child of a root, has no address and is what templates read as `settings` and the Delivery API as `settings` ([`rendering.md`](rendering.md#site-settings)); not on a block type | not settings |
 
-A property: `alias`, `name` required; `description`, `notes`, `type` (a data type
-alias, required), `mandatory`, `mandatory-message`, `regex`, `regex-message`,
-`varies-by-culture`, `varies-by-segment`, `label-on-top`, `searchable`,
-`site-search`, and **`default`**.
+The alias is the export's name and the file's; there is no `alias` key.
 
-`searchable = false` keeps a property's values out of backoffice search, on any
+A property is keyed by its alias: `type` (a data type, imported) and `name` required;
+`description`, `notes`, `mandatory`, `mandatoryMessage`, `regex`, `regexMessage`,
+`variesByCulture`, `variesBySegment`, `labelOnTop`, `searchable`, `siteSearch`, and
+**`default`**.
+
+`searchable: false` keeps a property's values out of backoffice search, on any
 kind of type. On an element type, it keeps those values out of the blocks that
 use it. Properties are searchable unless they say otherwise
 ([`search.md`](search.md)).
 
-`site-search` says how much a property counts when visitors search the site:
-`"high"`, `"normal"` (the default) or `"low"`, or `false` to leave it out. A
-property with `searchable = false` is left out of site search too. A page's
+`siteSearch` says how much a property counts when visitors search the site:
+`'high'`, `'normal'` (the default) or `'low'`, or `false` to leave it out. A
+property with `searchable: false` is left out of site search too. A page's
 name always counts most ([`search.md`](search.md#site-search-for-visitors)).
 
 `default` matters beyond convenience. When a required property is added to a
@@ -672,8 +659,8 @@ how a schema author keeps their change from becoming someone else's task.
 
 ### `since` — the version an element goes live in
 
-Types, properties and data types may carry `since = "2.1"`. The running site
-compares it against `schema.toml`'s `version`; anything newer is **pending**:
+Types, properties and data types may carry `since: '2.1'`. The running site
+compares it against `schema.ts`'s `version`; anything newer is **pending**:
 
 | Concern | Pending element |
 | --- | --- |
@@ -705,23 +692,23 @@ Framework-shipped schema (the built-in data types) uses the same key compared
 against the framework version. `until` is the symmetric marker for the contract
 side — *removed in 3.0* — and belongs to the same mechanism.
 
-`schema/media-types/*.toml` defines media types with the same vocabulary
-under `[media-type]`, minus `cleanup`.
+`schema/media-types/<alias>.type.ts` defines a media type with `mediaType({ … })`
+and the same keys, minus `cleanup`.
 Aliases are unique across document and media types together (Umbraco's
 `content_type.alias` is), and compositions and allowed children stay within
 a kind.
 
-`folder = "Pages/Blog"` places a type (or a data type) in the settings tree.
+`folder: 'Pages/Blog'` places a data, media or member type in the settings tree.
 It is organisation, not meaning: the sync creates the path, the backoffice's
-folder actions rewrite it, and it is the only thing the tree needs.
+folder actions rewrite it, and it is the only thing the tree needs. A page type,
+block type or composition is in the folder its file is in.
 
-A group outside any tab is a top-level `[[group]]` with `[[group.property]]`
-entries; Umbraco's built-in media types each carry one.
+A group outside any tab is an entry of a top-level `groups` list, with its own
+`properties`; Umbraco's built-in media types each carry one.
 
-`schema/member-types/*.toml` defines member types under `[member-type]`: no
-`cleanup` or `allow-children`, and three
-property keys no other kind accepts — `member-can-view`, `member-can-edit`
-and `sensitive`.
+`schema/member-types/<alias>.type.ts` defines a member type with `memberType({ … })`:
+no `cleanup` or `allowChildren`, and three property keys no other kind accepts —
+`memberCanView`, `memberCanEdit` and `sensitive`.
 
 Media types come in two kinds. **Folder, Image and File** are system types:
 shipped with the framework, always present, not deletable, alias fixed. A
@@ -733,72 +720,66 @@ holds, so one written before that field has no alt text until it is added.
 `crombolo init` writes them — which a site may change or delete.
 
 **Search & sharing** (`seoFields`) is the one system *document* type, a
-composition a site opts into with `compositions = ["seoFields"]`. A site may
+composition a site opts into with `compositions: [seoFields]`. A site may
 extend it with fields of its own, but not remove, re-alias or retype the ones it
-ships with ([`seo.md`](seo.md)). A content type's `[seo]` table says where its
+ships with ([`seo.md`](seo.md)). A content type's `seo` says where its
 pages take their search and sharing values from when a page gives none (story
 317, [`seo.md`](seo.md), "Where a type's values come from").
 
-A tab is `[[tab]]` with `name` and optional `alias`. A **group** inside a tab is
-`[[tab.group]]` with its own `[[tab.group.property]]` entries — the one place a
-third level exists, and only for types that use Umbraco's tab-within-group
-layout. Ungrouped properties are top-level `[[property]]`.
+A tab is an entry of `tabs` with `name`, optional `alias` and its `properties`. A
+**group** inside a tab is an entry of the tab's `groups`, with its own `properties`,
+for types that use Umbraco's tab-within-group layout. Ungrouped properties are a
+top-level `properties`.
 
 Order in the file is the order in the editor; explicit `sort-order` is not needed.
 
 ### An element type
 
-An element type is a content type with `is-element = true` — Umbraco's own model,
-kept because the contract has no element-type entity at all: zero of its 513
-operations mention one, and the only element-awareness anywhere is an `isElement`
-filter on `item/document-type/search`. So there is one table, one alias space and one
-editor, a content type may compose from an element type, and the Element Picker's
-"accepted types" setting is the document-type picker with `onlyPickElementTypes`.
+A block type, a file under `components/blocks/`, is what Umbraco calls an element type —
+Umbraco's own model, kept because the contract has no element-type entity at all: zero
+of its 513 operations mention one, and the only element-awareness anywhere is an
+`isElement` filter on `item/document-type/search`. So there is one table, one alias
+space and one editor, a content type may compose from an element type, and the Element
+Picker's "accepted types" setting is the document-type picker with `onlyPickElementTypes`.
 
-Two flags, not one, and deliberately so:
+Two settings, not one, and deliberately so:
 
 | | |
 | --- | --- |
-| `is-element = true` | a property bag with no URL — what a block editor holds |
-| `allow-in-library = true` | *also* offered in the Library's Create dialog |
+| the file is under `components/blocks/` | a property bag with no URL — what a block editor holds |
+| `allowInLibrary: true` | *also* offered in the Library's Create dialog |
 
-Most element types want the first and not the second: they exist for block editors
-and would only clutter the Library. That is why `is-element` does not imply
-`allow-in-library` — the two say different things, and collapsing them would lose
-real information. `apps/site` has one of each: `quote.toml` carries both,
-`bullet-list.toml` only the first.
+Most block types want the first and not the second: they exist for block editors and
+would only clutter the Library, so being a block type does not imply `allowInLibrary`.
 
-**The keys a route needs are refused on an element type.** `allow-at-root` and
-`allow-children` both belong to a type that is
-addressed by a URL and lives in the content tree; an element type is neither.
-Declaring them is a validation problem naming the file and the key, rather than
-something silently dropped, because a file that says one thing while the editor shows
-another is worse than an error. A media-type file rejects its inapplicable keys at
-parse, since they are not in its vocabulary at all; here they are valid keys made
-invalid by a flag, so the rule lives in `validateSchemaSet`.
+**The keys a route needs are refused on a block type.** `allowAtRoot` and
+`allowChildren` belong to a type that is addressed by a URL and lives in the content
+tree; a block type is neither. `blockType` does not take them, so the editor flags them,
+and the check refuses them naming the file and the key, rather than dropping them
+silently.
 
 The save path normalises to match: ticking *Is Element Type* on a type that already
-was a page type drops allow-at-root and allowed children,
+was a page type drops allowAtRoot and allowed children,
 so the file the backoffice writes cannot be one the next boot refuses. Pinned by
 `tests/content-types.test.ts` and `tests/elements.test.ts`.
 
 ## A data type
 
-```toml
-[data-type]
-alias = "shortText"
-name = "Short text"
-notes = "Use for headings and labels"
-editor = "Umbraco.TextBox"
-editor-ui = "Umb.PropertyEditorUi.TextBox"
+```ts
+// schema/data-types/shortText.type.ts
+import { dataType } from '@crombolo/crombolo/schema'
 
-[data-type.config]
-maxChars = 80
+export const shortText = dataType({
+  name: 'Short text',
+  notes: 'Use for headings and labels',
+  editor: 'Umbraco.TextBox',
+  editorUi: 'Umb.PropertyEditorUi.TextBox',
+  config: { maxChars: 80 },
+})
 ```
 
 `config` is the editor's configuration, keys as the property editor defines them.
-Nested values are TOML tables (`validationLimit = { min = 1 }`), never JSON
-strings.
+Nested values are objects (`validationLimit: { min: 1 }`), never JSON strings.
 
 **Types are named by alias** wherever an editor's config takes a type's key
 (story 161, `packages/schema/src/config-references.ts`):
@@ -811,9 +792,8 @@ strings.
 | `Umbraco.BlockList`, `Umbraco.BlockGrid`, `Umbraco.RichText` | the blocks' element and settings types | element types |
 | `Umbraco.BlockGrid` | an area's allowed element types | element types |
 
-```toml
-[data-type.config]
-allowedContentTypes = ["tastingNote", "highlight"]
+```ts
+config: { allowedContentTypes: ['tastingNote', 'highlight'] },
 ```
 
 Sync resolves each alias to its key, in the shape the editor reads (a
@@ -824,68 +804,63 @@ check` names an alias that is not a type, a type that is not an element where
 one is needed, and a type of the wrong kind. Export and the back office write
 aliases back, as a list.
 
-**Blocks are tables.** A block list, block grid or rich-text editor's blocks
-are `[[data-type.block]]` tables rather than raw `config.blocks`:
+**Blocks are a list.** A block list, block grid or rich-text editor's blocks are
+its `blocks` rather than raw `config.blocks`:
 
-```toml
-[data-type]
-alias = "pageBlocks"
-name = "Page blocks"
-editor = "Umbraco.BlockGrid"
+```ts
+// schema/data-types/pageBlocks.type.ts
+import { dataType } from '@crombolo/crombolo/schema'
+import { feature } from '../../components/blocks/feature.type.ts'
+import { featureSettings } from '../../components/blocks/featureSettings.type.ts'
+import { quote } from '../../components/blocks/quote.type.ts'
 
-[data-type.config]
-gridColumns = 12
-
-[[data-type.block]]
-element = "feature"         # the element type, by alias
-settings = "featureSettings"
-label = "{=heading}"        # shown in the block list: {=alias} is a property's value
-size = "medium"             # the editor's overlay size
-group = "Layout"            # groups are named; their keys are derived
-column-spans = [6, 12]
-
-[[data-type.block.area]]    # grid only
-alias = "main"
-column-span = 12
-allow = ["quote", { group = "Layout", max = 2 }]
-
-[[data-type.block]]
-element = "quote"
-group = "Layout"
+export const pageBlocks = dataType({
+  name: 'Page blocks',
+  editor: 'Umbraco.BlockGrid',
+  config: { gridColumns: 12 },
+  blocks: [
+    {
+      element: feature,
+      settings: featureSettings,
+      label: '{=heading}', // shown in the block list: {=alias} is a property's value
+      size: 'medium', // the editor's overlay size
+      group: 'Layout', // groups are named; their keys are derived
+      columnSpans: [6, 12],
+      areas: [{ alias: 'main', columnSpan: 12, allow: [quote, { group: 'Layout', max: 2 }] }], // grid only
+    },
+    { element: quote, group: 'Layout' },
+  ],
+})
 ```
 
-A block also takes `background`, `icon-color`, `thumbnail`, `allow-at-root`,
-`allow-in-areas`, `row-span = { min, max }` and `area-columns`. An area takes
-`row-span`, `create-label`, `min` and `max`. Sync compiles the tables into
+A block also takes `background`, `iconColor`, `thumbnail`, `allowAtRoot`,
+`allowInAreas`, `rowSpan: { min, max }` and `areaColumns`. An area takes
+`rowSpan`, `createLabel`, `min` and `max`. Sync compiles the list into
 `blocks` and `blockGroups` (`packages/schema/src/blocks.ts`). Group and area
 keys are derived from the data type, so every node computes the same ones.
-Export writes tables back when every block can be said as one, and otherwise
-keeps the raw config. Giving both tables and `config.blocks` is refused.
+Export writes the list back when every block can be said in it, and otherwise
+keeps the raw config. Giving both `blocks` and `config.blocks` is refused.
 Built-in data types (`textstring`, `textarea`, `richtext`, `numeric`, `trueFalse`,
 `datePicker`, `dropdown`, `contentPicker`, `tags`, `imageCropper`, `upload`,
 `label`) need no file; a file with the same alias overrides the built-in.
 
 ## Languages
 
-```toml
-[[language]]
-iso = "en-US"
-name = "English (United States)"
-default = true
-mandatory = true
+`schema/languages.ts`, one export a language (see "Set-up in TypeScript", above):
 
-[[language]]
-iso = "da-DK"
-name = "Danish"
-fallback = "en-US"
+```ts
+import { language } from '@crombolo/crombolo/schema'
+
+export const enUS = language({ iso: 'en-US', name: 'English (United States)', default: true, mandatory: true })
+export const daDK = language({ iso: 'da-DK', name: 'Danish', fallback: enUS })
 ```
 
 ## Templates
 
 A page type's template is the file of its name, `components/pages/**/<alias>.tsx`
 (story 498, [`rendering.md`](rendering.md), "A type's template is the file of its
-name"). No type names one: `components` and `default-component` are refused in a type
-file, with the line to take out. The layout chain comes from
+name"). No type names one, and a page does not choose its own: 509 dropped the template
+a page stored. The layout chain comes from
 `export const layout = 'siteLayout'`. No database row is kept for it.
 
 ## Synchronisation
@@ -919,7 +894,7 @@ step's `crombolo types sync` does it in the nodes' place.
 1. take the distributed lock          Postgres advisory lock; SQLite is single-node
 2. read schema_state                  { version, hash, synced_at, synced_by }
 3. parse and validate the file set    whole set; fatal on error, with file and line
-   compute its version (schema.toml) and an order-independent content hash
+   compute its version (schema.ts) and an order-independent content hash
 4. compare
      files.version <  db.version   -> SKIP, log "compatibility mode", run on the DB as-is
      files.version == db.version
@@ -1106,8 +1081,8 @@ inside the 5 s interval.
 
 ### The other direction
 
-`crombolo types export` writes the database's current definitions as canonical
-files. It is how an existing site adopts schema-as-code, and how story `005`'s
+`crombolo types export` writes the database's current definitions as the site's
+files, each where its kind belongs. It is how an existing site adopts schema-as-code, and how story `005`'s
 fixtures moved to files in story `011`. Built-in data types are exported only when the
 site changed their editor or configuration; a data type created in the
 backoffice has no alias, so export derives one from its name and records it.
@@ -1129,29 +1104,27 @@ developers review like any other change. A save, in order
    that is no longer an element, say — is rolled back and refused with the problems,
    so the database and the files never part. Problems that were there before are not
    the save's own and do not stop it.
-3. **The version is raised** in `schema.toml` by what the change costs the content,
+3. **The version is raised** in `schema.ts` by what the change costs the content,
    classified while the database still held the old type.
-4. **The file is written** from the database, canonically; an alias change removes
-   the old file.
+4. **The file is edited** in place to match the database ("What a save keeps",
+   above); an alias change renames it.
 5. **The files' hash is recorded**, so the next sync finds nothing to do, and the
    files are published to the schema store where there is one.
 
 A site with no `schema/` directory keeps its definitions in the database alone.
 
-- Files are always written in the canonical layout by our own serialiser (about
-  a hundred lines for a fixed vocabulary; it also avoids the quote and blank-line
-  churn of general-purpose TOML writers). Comments are stripped; `notes` is not.
-- Writing is enabled in development. In production the schema directory is read
-  only and the editor shows "defined in `schema/content-types/home-page.toml` —
-  change it in source control", unless `CROMBOLO_SCHEMA_WRITABLE=true`.
+- Writing is enabled in development. In production the definitions are read only
+  and the editor says the type is kept with the site's code, unless
+  `CROMBOLO_SCHEMA_WRITABLE=true`.
 - A save validates the whole schema set before it is kept, so a change that would
   break another file is refused in the UI with the same messages boot would give
   (step 2 above). Data types are checked the same way.
 - As built: content types, data types and languages are all written by
   their editors (story `021`). A data type saved in the backoffice gets an alias
   derived from its name, once; a built-in gets a file only when it is changed
-  from its shipped definition. Folder actions and moves rewrite every file
-  from the database, since a folder path is part of the file.
+  from its shipped definition. A folder action or a move moves a page type's,
+  block type's or composition's files, and edits a data, media or member type's
+  `folder` (story 500).
 
 ## Exported and imported from Settings
 
@@ -1159,12 +1132,13 @@ Story `342`. Settings → Developers → **Schema** is for an administrator movi
 definitions between sites without the command line
 (`packages/server/src/schema-transfer.ts`).
 
-- **Export** downloads every `.toml` under `schema/` as `schema.zip`, which unpacks
-  to a `schema` folder: types, data types, languages, forms, approval workflows,
-  user groups and webhooks. `migrations/` is code, so it stays out.
-- **Import** takes that zip, or a single `.toml`. A single file goes in the folder
-  its first table names, replacing the file whose alias it shares. Only TOML in the
-  folder's own layout is taken, and the set laid over the site's must load and
+- **Export** downloads every definition under `schema/` as `schema.zip`, which unpacks
+  to a `schema` folder: the settings, languages, data, media and member types, forms,
+  approval workflows, user groups and webhooks. Page types, block types and
+  compositions are kept with the templates in `components/`, which is code, so they
+  stay out, as does `migrations/`.
+- **Import** takes that zip, or `schema.ts` or `languages.ts` alone. Only files in the
+  folder's own layout are taken, and the set laid over the site's must load and
   validate, or the upload is refused with the problems.
 - **Nothing applies on upload.** The files that differ are kept in `key_value`
   (`crombolo:schema-import`), checked as a deploy would check them, and their
@@ -1174,15 +1148,15 @@ definitions between sites without the command line
 - **Applying** checks again, since the site may have moved on, writes the files under
   the schema lock, and runs the same sync as `schema-import`. The schema version is
   raised as far as the change needs, as the back office raises it for a type it
-  saves; an uploaded `schema.toml` brings its `[urls]`, never its version. If the
+  saves; an uploaded `schema.ts` brings its `urls`, never its version. If the
   sync refuses, the files are put back.
 - **Where the schema changes only with a deploy** (`schemaWritable` false), export
   still works and import is refused.
 - Every upload, approval and discard is audited, with the files.
 
-The screen replaces Umbraco's Models Builder dashboard. The TypeScript types a
-template uses come from `crombolo generate`, as before; the Management API's
-models-builder endpoints still answer.
+The screen replaces Umbraco's Models Builder dashboard. A template takes its
+TypeScript types from its type's own file; the Management API's models-builder
+endpoints still answer.
 
 ## A hosted site's schema and the checkout
 
@@ -1211,7 +1185,7 @@ together, through the remote protocol's `schema-files` and `schema-edit`
   3. the files are written and applied to this folder's database, as without
      `--to` (`--no-apply` still leaves this database alone);
   4. the site applies it at once, as a type saved in its back office would be. Its
-     version is written to `schema.toml` when it is later than the files', so the
+     version is written to `schema.ts` when it is later than the files', so the
      files are never older than the site and the next deploy is not skipped as an
      older schema.
 - **When the site refuses at the last step,** the files stay changed and the
@@ -1242,25 +1216,22 @@ together, through the remote protocol's `schema-files` and `schema-edit`
   in every environment (`packaging-and-upgrades.md`). Removing a property
   leaves its stored values in place until a cleanup job runs, so it can be
   reverted.
-- **Generated TypeScript types fall out for free.** The files are already the
-  definition; `crombolo generate` emits `schema/content-types.d.ts` so a template
-  can be typed as `PageProps<HomePage>` (see "Typed pages" in `rendering.md`).
-  This replaces the ModelsBuilder idea from `features.md`.
-- **A framework upgrade that changes the vocabulary rewrites the files.** Because
-  we own the canonical writer, `crombolo types rewrite` can migrate every file
-  to the new vocabulary, and the result is a reviewable commit.
+- **TypeScript types fall out for free.** The files are already the definition, so
+  a template is typed from its type's own file, `PageProps<typeof homePage>` (see
+  "Typed pages" in `rendering.md`). This replaces the ModelsBuilder idea from
+  `features.md`.
 
 ## Schema as code
 
-Document, media and member types, data types and languages are files:
-`schema/schema.toml` holds the version, `schema/content-types/*.toml`,
-`schema/media-types/*.toml`, `schema/member-types/*.toml` and
-`schema/data-types/*.toml` the definitions,
-`schema/languages.toml` the cultures. Boot syncs them into the
-database under a distributed lock, version-gated (`docs/schema-as-code.md`):
+Document, media and member types, data types, languages and the rest of a site's
+set-up are files: `schema/schema.ts` holds the version; `components/pages/`,
+`components/blocks/` and `components/compositions/` the page types, block types and
+compositions beside their templates; `schema/data-types/`, `schema/media-types/` and
+`schema/member-types/` the other definitions; `schema/languages.ts` the cultures. Boot
+syncs them into the database under a distributed lock, version-gated:
 
-- **development** — the directory is watched and re-synced on change; saving a content type in the
-  backoffice writes its file; removing a property retires it and its values
+- **development** — the files are watched and re-synced on change; saving a content type in the
+  backoffice edits its file; removing a property retires it and its values
   survive; removing a type with content refuses to boot.
 - **production** — keys are derived from aliases, so no file needs one; a change needs a version
   bump (or a newer `CROMBOLO_SCHEMA_REVISION`), and the backoffice editor
@@ -1268,22 +1239,20 @@ database under a distributed lock, version-gated (`docs/schema-as-code.md`):
   database runs in compatibility mode: reads only, writes refused with 409.
 
 ```bash
-bunx crombolo types new content-type article --at-root   # the file and its view
+bunx crombolo types new content-type article --at-root   # the type and its template
 bunx crombolo types new data-type pageBlocks --editor block-list --block feature
 bunx crombolo types property add article summary --type textarea --mandatory
 bunx crombolo types check --static   # parse and validate, no database
 bunx crombolo types check            # …and report what a sync would do
 bunx crombolo types sync             # apply (a deploy step, or leave it to boot)
-bunx crombolo types export           # database → canonical files (adopting an existing site)
+bunx crombolo types export           # database → files (adopting an existing site)
 bunx crombolo types check --against production    # where a hosted site's definitions differ
 bunx crombolo types export --from production      # a hosted site's definitions → the files
 bunx crombolo types update article --name News --to production   # the files, then the site
-bunx crombolo generate                # schema/content-types.d.ts for typed views
 bunx crombolo generate --delivery --out ../app/src/cms-types.ts   # the Delivery API's JSON, for an app
 ```
 
-`types new` writes the type file, with no keys, and the `components/<alias>.tsx` it points at, then applies it. `--element`
-writes a Library element type instead, which has no URL and so no view.
-`property add` appends one property and applies that; it re-emits the file
-canonically, as `types rewrite` does, so a comment in it is not kept and the
-command says so. `--dry-run` prints the file instead of writing it.
+`types new` writes the type file, with no keys, and the template beside it, then
+applies it. `--element` writes a block type instead, which has no URL, and no
+template. `property add` adds one property to the file, keeping its comments, and
+applies that.

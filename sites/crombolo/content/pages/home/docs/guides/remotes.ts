@@ -122,7 +122,7 @@ bunx crombolo profile add riverside-copy --path ~/dev/riverside-copy
 bunx crombolo profile list
 </code></pre>
 <p>Each is a <strong>profile</strong>: a running site, by its address, or a site folder on this machine. <code>profile add</code> checks that the address really is a crombolo site, or that the folder holds one, before it saves it. They are kept in <code>~/.crombolo/profiles</code>, which holds addresses and folders only, never a sign-in. You can edit it yourself; <code>profile add</code> and <code>profile remove</code> change only the profile they are about, and leave your comments where they are.</p>
-<pre><code class="language-toml">[default]
+<pre><code class="language-ini">[default]
 url = &quot;https://example.com&quot;
 environment = &quot;production&quot;
 
@@ -130,7 +130,6 @@ environment = &quot;production&quot;
 path = &quot;~/dev/riverside-copy&quot;
 </code></pre>
 <p>A command that can act on the site in this folder does so unless you name another, so nothing goes to production because you forgot where you were. <code>site deploy</code>, <code>remote trust</code> and <code>remote job</code> always act on a running site, and use the <code>default</code> profile when you name none. <code>CROMBOLO_PROFILE</code> chooses a profile for a whole shell.</p>
-<p>A site that still has a <code>remotes.toml</code> in its folder, from an earlier release, has it no longer read: <code>bunx crombolo profile import</code> in that folder copies it into your profiles, and once everyone has, it can be deleted.</p>
 <h2 id="signing-in">Signing in</h2>
 <pre><code class="language-sh">bunx crombolo login --profile staging
 </code></pre>

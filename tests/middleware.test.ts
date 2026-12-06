@@ -7,7 +7,7 @@
  * and a Next.js middleware joins as one link.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { rewrite, withCookie } from '@crombolo/common'
 import { fromNextMiddleware, type Middleware, NextResponse } from '@crombolo/crombolo/middleware'
@@ -15,6 +15,7 @@ import { ContentTypeRepository, DocumentRepository } from '@crombolo/data'
 import { redirect } from '@crombolo/render'
 import { isSitePath, matches } from '@crombolo/server'
 import { type Harness, ORIGIN, signedInServer } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 describe('matchers', () => {
   const at = (path: string, headers: Record<string, string> = {}) => {
@@ -81,16 +82,16 @@ describe('the helpers', () => {
   })
 })
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+const PAGE_TYPE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  properties: { title: { type: textstring, name: 'Title' } },
+})
 `
 
 const VIEW = `import { cookies, headers } from '@crombolo/crombolo/headers'
@@ -236,13 +237,12 @@ const visit = (path: string, init: RequestInit = {}) =>
 
 beforeAll(async () => {
   root = mkdtempSync(join(process.cwd(), 'output', 'middleware-'))
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
-  mkdirSync(join(root, 'css'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
-  writeFileSync(join(root, 'css', 'site.css'), 'body {}')
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE_TYPE,
+    'components/pages/contentPage.tsx': VIEW,
+    'css/site.css': 'body {}',
+  })
   h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -257,7 +257,7 @@ beforeAll(async () => {
   })
   const db = h.server.db
   const docs = new DocumentRepository(db, { nodeState: h.server.schema.nodeState })
-  const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
   let home: string | null = null
   for (const name of ['Home', 'About', 'Contact', 'Slow', 'Plain']) {
     const doc = await docs.create({

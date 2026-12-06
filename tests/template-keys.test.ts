@@ -3,7 +3,7 @@
  * type's. Story 465: migration 113 derived the keys of the template records there once were.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ObjectTypes, SystemNodes, templateKeyFor, typeTemplateKey } from '@crombolo/core'
 import {
@@ -16,6 +16,7 @@ import {
 } from '@crombolo/data'
 import { dialectUnderTest, migratedDb } from './support/db.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dbs: Db[] = []
@@ -26,19 +27,15 @@ afterEach(async () => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
-const PAGE = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const PAGE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({ name: 'Page', allowAtRoot: true })
 `
 
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'template-keys-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE)
+  writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, 'components/pages/contentPage.type.ts': PAGE })
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
@@ -51,17 +48,17 @@ const template = (h: Harness, key: string) =>
 
 describe(`a page type's template (${dialectUnderTest}, story 498)`, () => {
   const pageType = async (h: Harness) =>
-    (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+    (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))?.key as string
 
   test("made by the back office, its key is its page type's; the id it sent finds nothing", async () => {
     const h = await site()
     const key = typeTemplateKey(await pageType(h))
     expect((await h.call(`${V1}/template/${key}`)).status).toBe(404)
     const asked = crypto.randomUUID()
-    const made = await h.post(`${V1}/template`, { id: asked, name: 'Page', alias: 'page' })
+    const made = await h.post(`${V1}/template`, { id: asked, name: 'Page', alias: 'contentPage' })
     expect(made.status).toBe(201)
     expect(made.headers.get('umb-generated-resource')).toBe(key)
-    expect(await template(h, key)).toMatchObject({ id: key, alias: 'page' })
+    expect(await template(h, key)).toMatchObject({ id: key, alias: 'contentPage' })
     expect((await h.call(`${V1}/template/${asked}`)).status).toBe(404)
     // It is the type's file, with no record of its own.
     expect(await h.server.db.q.selectFrom('template').select('node_id').execute()).toEqual([])
@@ -77,10 +74,10 @@ describe(`a page type's template (${dialectUnderTest}, story 498)`, () => {
   test('deleted, its key finds nothing until it is made again', async () => {
     const h = await site()
     const key = typeTemplateKey(await pageType(h))
-    await h.post(`${V1}/template`, { name: 'Page', alias: 'page' })
+    await h.post(`${V1}/template`, { name: 'Page', alias: 'contentPage' })
     expect((await h.del(`${V1}/template/${key}`)).status).toBe(200)
     expect((await h.call(`${V1}/template/${key}`)).status).toBe(404)
-    const again = await h.post(`${V1}/template`, { name: 'Page', alias: 'page' })
+    const again = await h.post(`${V1}/template`, { name: 'Page', alias: 'contentPage' })
     expect(again.headers.get('umb-generated-resource')).toBe(key)
   })
 })

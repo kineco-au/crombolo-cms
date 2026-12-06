@@ -24,6 +24,7 @@ import {
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { applyPeopleFile } from './support/people-file.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const PASS = 'members on the move'
 const CHEAP = { n: 2 ** 10, r: 8, p: 1 }
@@ -41,23 +42,22 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const RECORDER = `[member-type]
-alias = "recorder"
-name = "Recorder"
+const RECORDER = `import { memberType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "aDObjectID"
-name = "B2C object id"
-type = "textstring"
+export const recorder = memberType({
+  name: 'Recorder',
+  properties: { aDObjectID: { type: textstring, name: 'B2C object id' } },
+})
 `
 
 async function server(): Promise<Harness> {
   const root = mkdtempSync(join(process.cwd(), 'output', 'member-links-'))
   dirs.push(root)
-  for (const dir of ['schema/member-types', 'components'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'member-types', 'recorder.toml'), RECORDER)
+  mkdirSync(join(root, 'components'), { recursive: true })
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'schema/member-types/recorder.type.ts': RECORDER,
+  })
   const h = await signedInServer({
     config: {
       siteDir: root,

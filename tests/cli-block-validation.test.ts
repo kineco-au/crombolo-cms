@@ -5,7 +5,7 @@
  * rules themselves are tested on both dialects in block-editors.test.ts.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   ComponentRepository,
@@ -17,6 +17,7 @@ import {
 } from '@crombolo/data'
 import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const CARD = 'c4a9d1f0-0456-4000-8000-0000000000c1'
@@ -71,23 +72,38 @@ const cards = (...titles: string[]) => {
 
 beforeAll(async () => {
   site = mkdtempSync(join(process.cwd(), 'output', 'cli-block-validation-'))
-  for (const dir of ['schema/content-types', 'schema/data-types', 'components'])
-    mkdirSync(join(site, dir), { recursive: true })
-  const write = (path: string, body: string) => writeFileSync(join(site, path), body)
-  write('schema/schema.toml', '[schema]\nversion = "1.0.0"\n')
-  write(
-    'schema/content-types/card.toml',
-    `[content-type]\nkey = "${CARD}"\nalias = "card"\nname = "Card"\nis-element = true\n\n[[property]]\nalias = "title"\nname = "Title"\ntype = "textstring"\nmandatory = true\n`,
-  )
-  write(
-    'schema/data-types/cards.toml',
-    `[data-type]\nalias = "cards"\nname = "Cards"\neditor = "Umbraco.BlockList"\neditor-ui = "Umb.PropertyEditorUi.BlockList"\n\n[data-type.config.validationLimit]\nmax = 1\n\n[[data-type.config.blocks]]\ncontentElementTypeKey = "${CARD}"\n`,
-  )
-  write(
-    'schema/content-types/page.toml',
-    '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\n\n[[property]]\nalias = "cards"\nname = "Cards"\ntype = "cards"\n',
-  )
-  write('components/page.tsx', 'export default () => <main />\n')
+  writeFiles(site, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/blocks/card.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
+
+export const card = blockType({
+  key: '${CARD}',
+  name: 'Card',
+  properties: { title: { type: textstring, name: 'Title', mandatory: true } },
+})
+`,
+    'schema/data-types/cards.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+import { card } from '../../components/blocks/card.type.ts'
+
+export const cards = dataType({
+  name: 'Cards',
+  editor: 'Umbraco.BlockList',
+  editorUi: 'Umb.PropertyEditorUi.BlockList',
+  config: { validationLimit: { max: 1 } },
+  blocks: [{ element: card }],
+})
+`,
+    'components/pages/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+import { cards } from '../../schema/data-types/cards.type.ts'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: { cards: { type: cards, name: 'Cards' } },
+})
+`,
+    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+  })
   const synced = cli(['types', 'sync'])
   expect(synced.code, synced.err).toBe(0)
   await withDb(async (db) => {
@@ -95,8 +111,8 @@ beforeAll(async () => {
     const docs = new DocumentRepository(db, {
       nodeState: { version: state.version, revision: state.revision },
     })
-    const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
-    const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
+    const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
+    const componentKey = (await new ComponentRepository(db).byAlias('contentPage'))?.key as string
     const page = async (name: string, value: unknown) => {
       const doc = await docs.create({
         key: crypto.randomUUID(),

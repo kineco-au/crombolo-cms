@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { join } from 'node:path'
 import { typeTemplateKey } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
-import { parseContentType, typeKeyFor } from '@crombolo/schema'
+import { loadSchemaDirectory, typeKeyFor } from '@crombolo/schema'
 import { createServer, loadConfig, SchemaBootError } from '@crombolo/server'
 import {
   createSchemaFileWriter,
@@ -17,6 +17,7 @@ import {
 } from '../packages/server/src/adapters/schema-files.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { schemaTs, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -34,26 +35,21 @@ const VIEW = `export default function Article({ model }) {
 }
 `
 
-const ARTICLE = (version: string, withSummary: boolean) => `[content-type]
-alias = "article"
-name = "Article"
-allow-at-root = true
-${version ? `since = "${version}"\n` : ''}
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-${
-  withSummary
-    ? `
-[[property]]
-alias = "summary"
-name = "Summary"
-type = "textarea"
-`
-    : ''
-}`
+const ARTICLE = (
+  version: string,
+  withSummary: boolean,
+) => `import { pageType, textarea, textstring } from '@crombolo/crombolo/schema'
 
+export const article = pageType({
+  name: 'Article',
+  allowAtRoot: true,
+${version ? `  since: '${version}',\n` : ''}  properties: {
+    title: { type: textstring, name: 'Title' },
+${withSummary ? "    summary: { type: textarea, name: 'Summary' },\n" : ''}  },
+})
+`
+
+const ARTICLE_FILE = 'components/pages/article.type.ts'
 interface Site {
   root: string
   schemaDir: string
@@ -64,11 +60,11 @@ interface Site {
 function site(version: string, files: Record<string, string> = {}): Site {
   const root = mkdtempSync(join(process.cwd(), 'output', 'crombolo-site-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), `[schema]\nversion = "${version}"\n`)
-  writeFileSync(join(root, 'components', 'pages', 'article.tsx'), VIEW)
-  for (const [name, content] of Object.entries(files)) writeFileSync(join(root, name), content)
+  writeFiles(root, {
+    'schema/schema.ts': schemaTs(version),
+    'components/pages/article.tsx': VIEW,
+    ...files,
+  })
   return {
     root,
     schemaDir: join(root, 'schema'),
@@ -128,7 +124,7 @@ async function createArticle(
 
 describe(`schema at boot (${dialectUnderTest})`, () => {
   test('boot syncs the files: the type exists, and a page renders through its template', async () => {
-    const s = site('1.0.0', { 'schema/content-types/article.toml': ARTICLE('', true) })
+    const s = site('1.0.0', { [ARTICLE_FILE]: ARTICLE('', true) })
     const h = await boot(s)
     expect(h.server.schema.report?.action).toBe('applied')
     expect(h.server.schema.nodeState).toEqual({ version: '1.0.0', revision: '1' })
@@ -137,11 +133,7 @@ describe(`schema at boot (${dialectUnderTest})`, () => {
     expect(type?.properties.map((p) => p.alias)).toEqual(['title', 'summary'])
 
     // The keys are derived, so the file is left without them (story 161).
-    const written = parseContentType(
-      'article',
-      readFileSync(join(s.schemaDir, 'content-types', 'article.toml'), 'utf8'),
-    )
-    expect(written.value?.key).toBeUndefined()
+    expect(readFileSync(join(s.root, ARTICLE_FILE), 'utf8')).not.toContain('key:')
     expect(type?.key).toBe(typeKeyFor('document', 'article'))
 
     const key = await createArticle(h, type?.key as string, 'Hello', {
@@ -162,7 +154,7 @@ describe(`schema at boot (${dialectUnderTest})`, () => {
   })
 
   test('a content type created in the backoffice appears as a file, and is refused when read-only', async () => {
-    const s = site('1.0.0', { 'schema/content-types/article.toml': ARTICLE('', false) })
+    const s = site('1.0.0', { [ARTICLE_FILE]: ARTICLE('', false) })
     const h = await boot(s)
     const textstring = '0cc0eba1-9960-42c9-bf9b-60e150b429ae'
     const body = {
@@ -211,9 +203,13 @@ describe(`schema at boot (${dialectUnderTest})`, () => {
     expect(created.status).toBe(201)
     const key = created.headers.get('umb-generated-resource') as string
 
-    const file = join(s.schemaDir, 'content-types', 'landing-page.toml')
+    const file = join(s.componentsDir, 'pages', 'landingPage.type.ts')
     expect(existsSync(file)).toBe(true)
-    const parsed = parseContentType('landing-page', readFileSync(file, 'utf8'))
+    const loaded = loadSchemaDirectory(s.schemaDir, { componentsDir: s.componentsDir })
+    const parsed = {
+      problems: loaded.problems,
+      value: loaded.set.contentTypes.find((t) => t.alias === 'landingPage'),
+    }
     expect(parsed.problems).toEqual([])
     expect(parsed.value).toMatchObject({
       key,
@@ -239,15 +235,15 @@ describe(`schema at boot (${dialectUnderTest})`, () => {
   })
 
   test('removing a type file while documents of it exist refuses to boot', async () => {
-    const s = site('1.0.0', { 'schema/content-types/article.toml': ARTICLE('', false) })
+    const s = site('1.0.0', { [ARTICLE_FILE]: ARTICLE('', false) })
     const h = await boot(s)
     const type = await new ContentTypeRepository(h.server.db).byAlias('article')
     await createArticle(h, type?.key as string, 'Kept', { title: 'x' })
     await h.db.close()
     open.pop()
 
-    rmSync(join(s.schemaDir, 'content-types', 'article.toml'))
-    writeFileSync(join(s.schemaDir, 'schema.toml'), '[schema]\nversion = "1.1.0"\n')
+    rmSync(join(s.root, ARTICLE_FILE))
+    writeFileSync(join(s.schemaDir, 'schema.ts'), schemaTs('1.1.0'))
     const config = loadConfig({
       schemaDir: s.schemaDir,
       componentsDir: s.componentsDir,
@@ -267,7 +263,7 @@ describe(`schema at boot (${dialectUnderTest})`, () => {
 
   test('a broken file refuses to boot with its location', async () => {
     const s = site('1.0.0', {
-      'schema/content-types/article.toml': ARTICLE('', false).replace('textstring', 'nope'),
+      [ARTICLE_FILE]: ARTICLE('', false).replace('type: textstring', 'type: textarea, nope: 1'),
     })
     let failure: unknown
     try {
@@ -283,8 +279,8 @@ describe(`schema at boot (${dialectUnderTest})`, () => {
       failure = error
     }
     expect(failure).toBeInstanceOf(SchemaBootError)
-    expect((failure as Error).message).toContain('content-types/article')
-    expect((failure as Error).message).toContain('unknown data type "nope"')
+    expect((failure as Error).message).toContain('components/pages/article.type.ts, line 7')
+    expect((failure as Error).message).toContain('nope')
   })
 
   test('a site whose types are TypeScript boots, and its files are left as they were written (496)', async () => {
@@ -360,7 +356,7 @@ export const article = pageType({
   test.skipIf(dialectUnderTest !== 'postgres')(
     'two nodes on one database: newer files win, the older node reads, refuses writes, and sees publishes',
     async () => {
-      const older = site('1.0.0', { 'schema/content-types/article.toml': ARTICLE('', false) })
+      const older = site('1.0.0', { [ARTICLE_FILE]: ARTICLE('', false) })
       const a = await boot(older, { nodeId: 'node-a', revision: '1' })
       const typeKey = (await new ContentTypeRepository(a.server.db).byAlias('article'))
         ?.key as string
@@ -372,7 +368,7 @@ export const article = pageType({
       expect(await (await a.call('/')).text()).toContain('v1')
 
       // Node B deploys newer files onto the same database
-      const newer = site('1.1.0', { 'schema/content-types/article.toml': ARTICLE('', true) })
+      const newer = site('1.1.0', { [ARTICLE_FILE]: ARTICLE('', true) })
       const b = await boot(newer, { nodeId: 'node-b', revision: '1', keepDatabase: true })
       expect(b.server.schema.report?.action).toBe('applied')
       expect(b.server.schema.compatibilityMode).toBe(false)

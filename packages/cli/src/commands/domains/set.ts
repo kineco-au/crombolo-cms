@@ -6,7 +6,7 @@ import { many } from '../../support/flags.ts'
 import { siteConfig } from '../../support/site.ts'
 
 export default class DomainsSet extends BaseCommand {
-  static override summary = "write a page's hostnames to domains.toml and apply it"
+  static override summary = "write a page's hostnames to domains.ts and apply it"
   static override description =
     `The page's hostnames are replaced, so running it twice is running it once. \${VAR} in a host is read from the environment when it is applied.`
   static override examples = [

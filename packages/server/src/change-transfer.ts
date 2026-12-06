@@ -73,6 +73,10 @@ import { groupLackingAt, groupsNotLookedUp } from './members-remote.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
 import { readUdt, type UdtItem } from './udt.ts'
 
+/** A type's file, by its alias; page, block and composition types' are under components/ (story 509). */
+const TYPE_FILE =
+  /^(?:components\/(?:pages|blocks|compositions)\/(?:.+\/)?|schema\/(?:media|member)-types\/)([^/]+)\.type\.ts$/
+
 type PageKind = ChangeBundlePage['kind']
 const PAGE_KINDS: readonly PageKind[] = ['document', 'media', 'element', 'blueprint']
 const isPageKind = (kind: string): kind is PageKind => (PAGE_KINDS as string[]).includes(kind)
@@ -968,7 +972,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           taken ? await sharedText(file.path) : earlier ? earlier.base : file.before,
           file.after,
         )
-        if (file.path.startsWith('schema/')) typesChanged = true
+        if (file.path.startsWith('schema/') || TYPE_FILE.test(file.path)) typesChanged = true
       }
       // Story 434: the types a change makes are there before its pages, which may be of them.
       if (typesChanged) await options.schema()?.build({ id: workspace.id, key: workspace.key })
@@ -1111,12 +1115,12 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const typeAliases = new Set(here.map((r) => String(r.alias).toLowerCase()))
     for (const { change } of todo) {
       const named = change.name ?? change.key
+      // A type's file is named by its alias (story 509).
       const carried = new Set(
-        change.files.flatMap((f) =>
-          /^schema\/(content|media|member)-types\//.test(f.path) && f.after
-            ? [(/^alias\s*=\s*"([^"]+)"/m.exec(f.after)?.[1] ?? '').toLowerCase()]
-            : [],
-        ),
+        change.files.flatMap((f) => {
+          const alias = f.after ? TYPE_FILE.exec(f.path)?.[1] : undefined
+          return alias ? [alias.toLowerCase()] : []
+        }),
       )
       const carriesTypes = carried.size > 0
       const needs = (page: ChangeBundlePage, what: string) =>

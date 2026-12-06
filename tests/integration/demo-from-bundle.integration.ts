@@ -13,7 +13,7 @@
  * Named `*.integration.ts`, so `bun test` does not collect it.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { stageTemplates } from '../../scripts/sites.ts'
 
@@ -174,10 +174,17 @@ describe('a demo site in three commands', () => {
 
   test('a seed with a problem is refused, naming it, and nothing is written', async () => {
     mkdirSync(join(dir, 'broken', 'schema'), { recursive: true })
-    await Bun.write(join(dir, 'broken', 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-    await Bun.write(join(dir, 'broken', 'content', 'pages', 'home.toml'), 'type = "nothing"\n')
+    await Bun.write(
+      join(dir, 'broken', 'schema', 'schema.ts'),
+      "import { siteSettings } from '@crombolo/crombolo/schema'\n\nexport const settings = siteSettings({ version: '1.0.0' })\n",
+    )
+    await Bun.write(
+      join(dir, 'broken', 'content', 'pages', 'home.ts'),
+      "import { page } from '@crombolo/crombolo/content'\nimport { nothing } from '../../components/pages/nothing.type.ts'\n\nexport default page(nothing, { name: 'Home' })\n",
+    )
     const built = await cli('broken', 'site', 'build', '--out', './out')
     expect(built.code).not.toBe(0)
-    expect(built.out).toContain('content/pages/home.toml:1')
+    expect(built.out).toMatch(/content\/pages\/home\.ts:\d+/)
+    expect(existsSync(join(dir, 'broken', 'out'))).toBe(false)
   }, 120_000)
 })

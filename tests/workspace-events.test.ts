@@ -5,18 +5,15 @@
  * written, raised once until it is settled.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { WEBHOOK_EVENT_ALIASES } from '@crombolo/api-management'
-import {
-  ComponentRepository,
-  ContentTypeRepository,
-  WORKSPACE_EVENT_ALIASES,
-  WorkspaceRepository,
-} from '@crombolo/data'
+import { typeTemplateKey } from '@crombolo/core'
+import { ContentTypeRepository, WORKSPACE_EVENT_ALIASES, WorkspaceRepository } from '@crombolo/data'
 import { webhookPayload } from '../packages/server/src/webhooks.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -29,15 +26,13 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const PAGE_TYPE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: { title: { type: textstring, name: 'Title' } },
+})
 `
 
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
@@ -55,11 +50,11 @@ async function site() {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'workspace-events-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE_TYPE,
+    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+  })
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -69,8 +64,8 @@ async function site() {
   })
   open.push(h)
   const db = h.server.db
-  const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
+  const componentKey = typeTemplateKey(typeKey)
   const send = (method: string, path: string, body?: unknown, headers = {}) =>
     h.call(path, {
       method,
@@ -132,7 +127,7 @@ async function site() {
         .execute()
     ).map((e) => (JSON.parse(String(e.facts)) as { webhook: Raised }).webhook)
   const of = async (alias: string) => (await raised()).filter((e) => e.alias === alias)
-  return { h, db, send, page, save, opened, raised, of, inside }
+  return { h, db, typeKey, send, page, save, opened, raised, of, inside }
 }
 
 describe(`a workspace's life, raised (${dialectUnderTest})`, () => {
@@ -191,6 +186,29 @@ describe(`a workspace's life, raised (${dialectUnderTest})`, () => {
     expect(published.status).toBe(200)
     expect(await s.of('Crombolo.WorkspaceMerged')).toEqual([])
     expect(await s.of('Crombolo.WorkspaceOpened')).toHaveLength(1)
+  }, 30_000)
+
+  test("a Shared change to a type's file that conflicts raises it, naming the file (story 509)", async () => {
+    const s = await site()
+    const url = `${V1}/document-type/${s.typeKey}`
+    const described = async (description: string, ws?: string) => {
+      const read = (await (await s.send('GET', url, undefined, s.inside(ws))).json()) as object
+      const saved = await s.send('PUT', url, { ...read, description }, s.inside(ws))
+      expect(saved.status, await saved.clone().text()).toBe(200)
+    }
+    const sale = await s.opened('Spring sale')
+    await described('For the sale', sale.key)
+    expect(await s.of('Crombolo.WorkspaceConflicted')).toEqual([])
+
+    await described('For every page')
+    const raised = await s.of('Crombolo.WorkspaceConflicted')
+    expect(raised).toEqual([expect.objectContaining({ key: sale.key })])
+    expect(raised[0]?.items).toEqual([
+      expect.objectContaining({
+        kind: 'file',
+        path: expect.stringContaining('contentPage.type.ts'),
+      }),
+    ])
   }, 30_000)
 
   test('a Shared write that conflicts raises it once, naming the page, until it is answered', async () => {
@@ -330,14 +348,20 @@ describe('what a workspace event is posted', () => {
           key: 'w1',
           workspace: { ...workspace, state: 'open' },
           items: [
-            { kind: 'file', path: 'content-types/page.toml', name: 'content-types/page.toml' },
+            {
+              kind: 'file',
+              path: 'pages/contentPage.type.ts',
+              name: 'pages/contentPage.type.ts',
+            },
           ],
         },
         'crombolo',
       ),
     ).toMatchObject({
       By: 'person',
-      Items: [{ Kind: 'file', Path: 'content-types/page.toml', Name: 'content-types/page.toml' }],
+      Items: [
+        { Kind: 'file', Path: 'pages/contentPage.type.ts', Name: 'pages/contentPage.type.ts' },
+      ],
     })
   })
 

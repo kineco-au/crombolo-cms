@@ -261,7 +261,7 @@ crombolo schema check [--static] [--against <against>] [--env <env>]
 
 ### `crombolo schema export`
 
-Write the database's definitions as schema/ files, or a hosted site's with --from. Safe to run again: a second run changes nothing more.
+Write the database's definitions as the site's files, or a hosted site's with --from. Safe to run again: a second run changes nothing more.
 
 ```
 crombolo schema export [--from <from>] [--env <env>] [--yes] [--dry-run]
@@ -370,20 +370,6 @@ crombolo schema purge --older-than <older-than> [--backup-taken]
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
-### `crombolo schema rewrite`
-
-Rewrite every schema/ file canonically. Safe to run again: a second run changes nothing more.
-
-```
-crombolo schema rewrite
-```
-
-**Output** (bounded, with `-o json`):
-
-- `wrote` (array of string)
-
-**Fails with:** `usage`, `internal`, `not_found`, `refused`.
-
 ### `crombolo schema sync`
 
 Apply the site's definitions to its database. Safe to run again: a second run changes nothing more.
@@ -468,7 +454,7 @@ crombolo types editors [<editor>] [--all]
 
 ### `crombolo types export`
 
-Write the database's definitions as schema/ files, or a hosted site's with --from. Safe to run again: a second run changes nothing more.
+Write the database's definitions as the site's files, or a hosted site's with --from. Safe to run again: a second run changes nothing more.
 
 ```
 crombolo types export [--from <from>] [--env <env>] [--yes] [--dry-run]
@@ -852,20 +838,6 @@ crombolo types rename <alias> <to> [--kind <kind>] [--dry-run] [--no-apply] [--t
 - `schema` (string)
 - `renamed` (object)
 - `alsoIn` (array of string)
-
-**Fails with:** `usage`, `internal`, `not_found`, `refused`.
-
-### `crombolo types rewrite`
-
-Rewrite every schema/ file canonically. Safe to run again: a second run changes nothing more.
-
-```
-crombolo types rewrite
-```
-
-**Output** (bounded, with `-o json`):
-
-- `wrote` (array of string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
@@ -3703,7 +3675,7 @@ crombolo media update <item> [--name <name>] [--alt <alt>] [--focal <focal>] [--
 
 ### `crombolo dictionary export`
 
-The dictionary as Umbraco's .udt or a readable .toml, to fill another environment. Safe to run again: a second run changes nothing more.
+The dictionary as Umbraco's .udt or a readable .ts, to fill another environment. Safe to run again: a second run changes nothing more.
 
 ```
 crombolo dictionary export --out <out> [--key <key>]
@@ -3711,7 +3683,7 @@ crombolo dictionary export --out <out> [--key <key>]
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `--out` | string | The file to write, .toml or .udt. Required. |
+| `--out` | string | The file to write, .ts or .udt. Required. |
 | `--key` | string | Only this item and its children. |
 
 **Output** (single, with `-o json`):
@@ -3723,7 +3695,7 @@ crombolo dictionary export --out <out> [--key <key>]
 
 ### `crombolo dictionary import`
 
-Apply a .udt, .ts or .toml file: items upsert, and none is deleted. Safe to run again: a second run changes nothing more.
+Apply a .udt or .ts file: items upsert, and none is deleted. Safe to run again: a second run changes nothing more.
 
 ```
 crombolo dictionary import <file> [--dry-run]
@@ -3731,7 +3703,7 @@ crombolo dictionary import <file> [--dry-run]
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `file` | string | The .udt, .ts or .toml file. Required. |
+| `file` | string | The .udt or .ts file. Required. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
 
 **Output** (single, with `-o json`):
@@ -3792,7 +3764,7 @@ crombolo dictionary set <key> <value> --culture <culture> [--parent <parent>] [-
 
 ### `crombolo domains apply`
 
-Apply domains.toml here, as a boot does. Safe to run again: a second run changes nothing more.
+Apply domains.ts here, as a boot does. Safe to run again: a second run changes nothing more.
 
 ```
 crombolo domains apply
@@ -3827,7 +3799,7 @@ crombolo domains clear <page>
 
 ### `crombolo domains list`
 
-The hostnames domains.toml declares, and what is bound here. Changes nothing.
+The hostnames domains.ts declares, and what is bound here. Changes nothing.
 
 ```
 crombolo domains list
@@ -3850,7 +3822,7 @@ crombolo domains list
 
 ### `crombolo domains set`
 
-Write a page's hostnames to domains.toml and apply it. Safe to run again: a second run changes nothing more.
+Write a page's hostnames to domains.ts and apply it. Safe to run again: a second run changes nothing more.
 
 ```
 crombolo domains set <page> [--host <host>] [--default-culture <default-culture>]
@@ -4441,27 +4413,6 @@ crombolo profile add <name> [<url>] [--path <path>] [--answers-as <answers-as>] 
   - `protected` (boolean)
 
 **Fails with:** `usage`, `internal`, `conflict`, `unavailable`, `not_found`.
-
-### `crombolo profile import`
-
-Copy this site's remotes.toml into your profiles. Safe to run again: a second run changes nothing more.
-
-```
-crombolo profile import [--replace]
-```
-
-| Argument | Type | What it is |
-| --- | --- | --- |
-| `--replace` | boolean | Replace profiles of the same names. |
-
-**Output** (bounded, with `-o json`):
-
-- `name` (string)
-- `url` (string)
-- `environment` (string)
-- `action` (string)
-
-**Fails with:** `usage`, `internal`, `not_found`, `conflict`.
 
 ### `crombolo profile list`
 
@@ -7713,20 +7664,6 @@ crombolo upgrade ledger [--limit <limit>] [--offset <offset>] [--fields <fields>
 - `note` (string)
 
 **Fails with:** `usage`, `internal`.
-
-### `crombolo upgrade schema`
-
-Rewrite every schema/ file canonically. Safe to run again: a second run changes nothing more.
-
-```
-crombolo upgrade schema
-```
-
-**Output** (bounded, with `-o json`):
-
-- `wrote` (array of string)
-
-**Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
 ### `crombolo restart`
 

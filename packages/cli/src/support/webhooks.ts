@@ -41,7 +41,7 @@ export function fileWebhooks(config: CromboloConfig): SiteWebhook[] {
   if (!existsSync(dir)) return []
   const out: SiteWebhook[] = []
   for (const name of readdirSync(dir).filter(isWebhookFile).sort()) {
-    const parsed = readWebhookFile(dir, name, name.replace(/\.(toml|ts)$/, ''))
+    const parsed = readWebhookFile(dir, name, name.replace(/\.ts$/, ''))
     if (!parsed.webhook)
       throw new CliError('refused', 'A webhook kept with the site cannot be read.', {
         details: parsed.problems,

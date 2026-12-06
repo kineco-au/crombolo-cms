@@ -3,7 +3,7 @@
  * Every group keeps what it could open: one holding Content gains Pages, one
  * holding Settings gains Structure and Code (`components`), and one holding a
  * place under Content without Content gains Content, with Pages left off. A group
- * kept in a site's `schema/user-groups/*.toml` is written from its file at the
+ * kept in a site's `schema/user-groups/*.ts` is written from its file at the
  * next sync instead, which the release notes say.
  */
 import type { Db } from '../database.ts'

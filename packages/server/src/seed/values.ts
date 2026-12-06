@@ -355,18 +355,9 @@ export function valueWriter(lookup: SchemaLookup, refs: ValueRefs) {
         return typeof raw === 'number' ? { ok: true, value: raw } : fail('a number is a number')
       case 'Umbraco.DateTime':
       case 'Umbraco.DateTimeWithTimeZone': {
-        // Bun's TOML gives a Temporal value (a PlainDate, an Instant) for a TOML
-        // date, which writes itself as ISO 8601.
-        const text =
-          raw instanceof Date
-            ? raw.toISOString()
-            : isTemporalDate(raw)
-              ? String(raw)
-              : typeof raw === 'string'
-                ? raw
-                : undefined
+        const text = typeof raw === 'string' ? raw : undefined
         const at = text === undefined ? undefined : dateFromText(text)
-        if (text === undefined || !at) return fail('a date is a TOML date or an ISO 8601 string')
+        if (text === undefined || !at) return fail('a date is an ISO 8601 string')
         // A date picker stores Umbraco's wall clock, as a save does, so a seed
         // exported and applied again is unchanged; one with a zone keeps ISO.
         return {
@@ -634,11 +625,4 @@ export function shorthandReader(
   }
 
   return { shorthand, elementValues }
-}
-
-/** A TOML date as Bun's parser gives it: a Temporal value whose ISO form is a date. */
-function isTemporalDate(raw: unknown): boolean {
-  if (typeof raw !== 'object' || raw === null || raw instanceof Date) return false
-  const text = String(raw)
-  return /^\d{4}-\d{2}-\d{2}/.test(text) && !Number.isNaN(new Date(text).getTime())
 }

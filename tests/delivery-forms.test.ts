@@ -4,12 +4,14 @@
  * from another origin, uploads included.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { ComponentRepository, ContentTypeRepository } from '@crombolo/data'
+import { typeTemplateKey } from '@crombolo/core'
+import { ContentTypeRepository } from '@crombolo/data'
 import { siteDeclaring } from './support/bundles.ts'
 import { FORMS_PACKAGE, formsBundle } from './support/form-types-bundle.ts'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -25,64 +27,58 @@ afterEach(async () => {
 const FORM_KEY = '9c4a7d1e-0560-4b2a-9f31-6d8e2c5a7b56'
 const APP = 'https://app.example.com'
 
-const FORM = `[form]
-key = "${FORM_KEY}"
-alias = "signUp"
-name = "Sign up"
-submit-label = "Join"
-message-on-submit = "Thanks."
-honeypot = true
-notes = "Internal: send to the CRM"
+const FORM = `import { form } from '@crombolo/crombolo/schema'
 
-[[page]]
-caption = "About you"
-
-  [[page.group]]
-  columns = 1
-
-    [[page.group.field]]
-    alias = "email"
-    type = "email"
-    caption = "Email"
-    mandatory = true
-
-    [[page.group.field]]
-    alias = "postcode"
-    type = "postcode"
-    caption = "Postcode"
-    mandatory = true
-    settings = { country = "AU", lookup = true }
-
-    [[page.group.field]]
-    alias = "plan"
-    type = "dropdown"
-    caption = "Plan"
-    values = ["Free", "Paid"]
-
-    [[page.group.field]]
-    alias = "cv"
-    type = "fileUpload"
-    caption = "CV"
-    accept = [".pdf", ".txt"]
-
-[[handler]]
-type = "crmHandoff"
-name = "To the CRM"
-
-[handler.settings]
-endpoint = "https://crm.internal.example/secret-hook"
-list = "newsletter"
+export const signUp = form({
+  key: '${FORM_KEY}',
+  name: 'Sign up',
+  submitLabel: 'Join',
+  messageOnSubmit: 'Thanks.',
+  honeypot: true,
+  notes: 'Internal: send to the CRM',
+  pages: [
+    {
+      caption: 'About you',
+      groups: [
+        {
+          columns: 1,
+          fields: [
+            { alias: 'email', type: 'email', caption: 'Email', mandatory: true },
+            {
+              alias: 'postcode',
+              type: 'postcode',
+              caption: 'Postcode',
+              mandatory: true,
+              settings: { country: 'AU', lookup: true },
+            },
+            { alias: 'plan', type: 'dropdown', caption: 'Plan', values: ['Free', 'Paid'] },
+            { alias: 'cv', type: 'fileUpload', caption: 'CV', accept: ['.pdf', '.txt'] },
+          ],
+        },
+      ],
+    },
+  ],
+  get handlers() {
+    return [
+      {
+        type: 'crmHandoff',
+        name: 'To the CRM',
+        settings: { endpoint: 'https://crm.internal.example/secret-hook', list: 'newsletter' },
+      },
+    ]
+  },
+})
 `
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const PAGE_TYPE = `import { formPicker, pageType } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "signUp"
-name = "Sign up"
-type = "formPicker"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: {
+    signUp: { type: formPicker, name: 'Sign up' },
+  },
+})
 `
 
 type ApiForm = {
@@ -101,12 +97,12 @@ type ApiForm = {
 async function site() {
   const root = siteDeclaring('delivery-forms', FORMS_PACKAGE)
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'schema/forms'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'schema', 'forms', 'sign-up.toml'), FORM)
-  writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE_TYPE,
+    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+    'schema/forms/signUp.ts': FORM,
+  })
   const h = await signedInServer({
     config: {
       siteDir: root,
@@ -118,8 +114,9 @@ async function site() {
     },
   })
   open.push(h)
-  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+    ?.key as string
+  const componentKey = typeTemplateKey(typeKey)
   const created = await h.post(`${V1}/document`, {
     documentType: { id: typeKey },
     template: { id: componentKey },

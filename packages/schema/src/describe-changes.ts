@@ -5,11 +5,24 @@
  * type or data type; any other file by whether it was added, changed, moved or
  * removed. Pure.
  */
+
+import type { SchemaWorkflow } from '@crombolo/core'
 import { CHANGE_CLASSES, type ChangeClass, type ChangeKind, needsAcceptance } from '@crombolo/core'
-import { allProperties, type SchemaContentType, type SchemaProperty } from './model.ts'
-import { parseContentType, parseDataType, parseLanguages } from './parse.ts'
-import { parseForm } from './parse-forms.ts'
-import { parseWorkflow } from './workflows.ts'
+import { type DefinedKind, definitionModel, readDefinition } from './definition.ts'
+import { DEFINITION_EXTENSION } from './definition-parse.ts'
+import type { SchemaForm } from './forms.ts'
+import { builtInDefinitions } from './load.ts'
+import {
+  allProperties,
+  type SchemaContentType,
+  type SchemaDataType,
+  type SchemaLanguage,
+  type SchemaProperty,
+} from './model.ts'
+import { languagesFromTable } from './parse.ts'
+import { formFromTable } from './parse-forms.ts'
+import { readSetupDefinition, setupModel } from './setup-definitions.ts'
+import { workflowFromTable } from './workflows.ts'
 
 /** One item of a change. */
 export interface ChangeItem {
@@ -41,16 +54,70 @@ const item = (
   says,
 })
 
-const KIND_OF_FOLDER: Record<string, 'document' | 'media' | 'member'> = {
-  'content-types': 'document',
-  'media-types': 'media',
-  'member-types': 'member',
+/** What a definition says, which the items of its change are told from. */
+export type DefinitionSaid =
+  | { what: 'type'; value: SchemaContentType }
+  | { what: 'data-type'; value: SchemaDataType }
+  | { what: 'languages'; value: readonly SchemaLanguage[] }
+  | { what: 'form'; value: SchemaForm }
+  | { what: 'workflow'; value: SchemaWorkflow }
+  | { what: 'settings'; value: unknown }
+
+/** The folders of a site whose `.type.ts` files are definitions, and what each holds. */
+const DEFINED_FOLDERS: Record<string, DefinedKind> = {
+  'components/pages': 'page',
+  'components/blocks': 'block',
+  'components/compositions': 'composition',
+  'schema/data-types': 'data',
+  'schema/media-types': 'media',
+  'schema/member-types': 'member',
 }
 
-const parsedType = (path: string, text: string | null): SchemaContentType | undefined => {
-  if (text === null) return undefined
-  const kind = KIND_OF_FOLDER[path.split('/')[0] ?? '']
-  return kind ? parseContentType(path, text, kind).value : undefined
+const definedKindOf = (path: string): DefinedKind | undefined =>
+  path.endsWith(DEFINITION_EXTENSION)
+    ? DEFINED_FOLDERS[path.split('/').slice(0, 2).join('/')]
+    : undefined
+
+/** Every file an import names counts as read, so one file is read without the rest. */
+const EVERY_FILE = { has: () => true } as unknown as ReadonlySet<string>
+
+/** What one definition's text says, read on its own, by its path in the site; undefined where unread. */
+export function saidOfText(path: string, text: string): DefinitionSaid | undefined {
+  const kind = definedKindOf(path)
+  if (kind) {
+    const read = readDefinition(path, path, text, kind).definition
+    if (!read) return undefined
+    const index = { byFile: new Map(), unread: EVERY_FILE, builtIns: builtInDefinitions() }
+    const built = definitionModel(read, index).value
+    if (!built) return undefined
+    return kind === 'data'
+      ? { what: 'data-type', value: built as SchemaDataType }
+      : { what: 'type', value: built as SchemaContentType }
+  }
+  if (!path.endsWith('.ts')) return undefined
+  if (path === 'schema/languages.ts') {
+    const value = setupModel(
+      readSetupDefinition(path, path, text, 'languages'),
+      path,
+      languagesFromTable,
+    ).value
+    return value && { what: 'languages', value }
+  }
+  if (path.startsWith('schema/forms/')) {
+    const value = setupModel(readSetupDefinition(path, path, text, 'form'), path, (r, root) =>
+      formFromTable(r, root),
+    ).value
+    return value && { what: 'form', value }
+  }
+  if (path.startsWith('schema/workflows/')) {
+    const value = setupModel(
+      readSetupDefinition(path, path, text, 'workflow'),
+      path,
+      workflowFromTable,
+    ).value
+    return value && { what: 'workflow', value }
+  }
+  return undefined
 }
 
 function typeItems(
@@ -178,43 +245,76 @@ function typeItems(
   return out
 }
 
-/** The items of one file's change, by its path: in the schema folder for a definition, its own otherwise. */
+/**
+ * The items of one file's change, by its path in the site: a definition by what it says,
+ * any other file as a file. `shown` is how the items name it.
+ */
 export function describeFileChange(
   path: string,
   before: string | null,
   after: string | null,
-  options: { definition: boolean },
+  shown = path,
 ): ChangeItem[] {
   if (before === after) return []
-  if (options.definition) {
-    const folder = path.split('/')[0] ?? ''
-    if (KIND_OF_FOLDER[folder]) return typeItems(parsedType(path, before), parsedType(path, after))
-    if (folder === 'data-types') {
-      const was = before === null ? undefined : parseDataType(path, before).value
-      const now = after === null ? undefined : parseDataType(path, after).value
+  const was = before === null ? null : saidOfText(path, before)
+  const now = after === null ? null : saidOfText(path, after)
+  if (was !== undefined && now !== undefined && (was ?? now))
+    return describeDefinitionChange(shown, was, now)
+  if (path === DICTIONARY_FILE && before !== null && after !== null)
+    return dictionaryItems(shown, before, after)
+  return fileItems(shown, before, after)
+}
+
+const fileItems = (path: string, before: unknown, after: unknown): ChangeItem[] => {
+  if (before === null) return [item('file-added', path, `${path} is added.`)]
+  if (after === null) return [item('file-removed', path, `${path} is removed.`)]
+  return [item('file-changed', path, `${path} changes.`)]
+}
+
+/** The items of a definition's change, from what it said before and says after; null where absent. */
+export function describeDefinitionChange(
+  path: string,
+  before: DefinitionSaid | null,
+  after: DefinitionSaid | null,
+): ChangeItem[] {
+  const what = (after ?? before)?.what
+  if (!what) return []
+  if (before && after && before.what !== after.what) return fileItems(path, before, after)
+  if (JSON.stringify(before?.value) === JSON.stringify(after?.value)) return []
+  const value = <T>(said: DefinitionSaid | null) => said?.value as T | undefined
+  switch (what) {
+    case 'type':
+      return typeItems(value<SchemaContentType>(before), value<SchemaContentType>(after))
+    case 'data-type': {
+      const was = value<SchemaDataType>(before)
+      const now = value<SchemaDataType>(after)
       if (!was && now)
         return [item('data-type-added', now.alias, `The data type "${now.name}" is added.`)]
       if (was && !now)
         return [item('data-type-removed', was.alias, `The data type "${was.name}" is removed.`)]
-      if (now) return [item('data-type-changed', now.alias, `The data type "${now.name}" changes.`)]
-      return []
+      return now
+        ? [item('data-type-changed', now.alias, `The data type "${now.name}" changes.`)]
+        : []
     }
-    if (path === 'languages.toml') return languageItems(before, after)
-    if (folder === 'forms') {
-      const items = formItems(path, before, after)
-      if (items) return items
+    case 'languages':
+      return languageItems(
+        value<readonly SchemaLanguage[]>(before) ?? [],
+        value<readonly SchemaLanguage[]>(after) ?? [],
+      )
+    case 'form': {
+      const was = value<SchemaForm>(before)
+      const now = value<SchemaForm>(after)
+      return was && now ? formItems(path, was, now) : fileItems(path, before, after)
     }
-    if (folder === 'workflows' && after === null && before !== null) {
-      const was = parseWorkflow(path, before).value
-      if (was)
+    case 'workflow': {
+      const was = value<SchemaWorkflow>(before)
+      if (was && !after)
         return [item('workflow-removed', was.alias, `The workflow "${was.name}" is removed.`)]
+      return fileItems(path, before, after)
     }
+    default:
+      return fileItems(path, before, after)
   }
-  if (path === DICTIONARY_FILE && before !== null && after !== null)
-    return dictionaryItems(path, before, after)
-  if (before === null) return [item('file-added', path, `${path} is added.`)]
-  if (after === null) return [item('file-removed', path, `${path} is removed.`)]
-  return [item('file-changed', path, `${path} changes.`)]
 }
 
 /** Where a workspace keeps the dictionary (story 392): an item a line. */
@@ -244,14 +344,12 @@ function dictionaryItems(path: string, before: string, after: string): ChangeIte
 }
 
 /** Story 392: each language added, changed or removed. */
-function languageItems(before: string | null, after: string | null): ChangeItem[] {
-  const read = (text: string | null) =>
-    new Map(
-      (text === null ? [] : (parseLanguages('languages.toml', text).value ?? [])).map((l) => [
-        l.iso.toLowerCase(),
-        l,
-      ]),
-    )
+function languageItems(
+  before: readonly SchemaLanguage[],
+  after: readonly SchemaLanguage[],
+): ChangeItem[] {
+  const read = (languages: readonly SchemaLanguage[]) =>
+    new Map(languages.map((l) => [l.iso.toLowerCase(), l]))
   const was = read(before)
   const now = read(after)
   const out: ChangeItem[] = []
@@ -265,17 +363,9 @@ function languageItems(before: string | null, after: string | null): ChangeItem[
   return out
 }
 
-/** Story 392: each field a form loses, beside the file's own change; undefined where unread. */
-function formItems(
-  path: string,
-  before: string | null,
-  after: string | null,
-): ChangeItem[] | undefined {
-  if (before === null || after === null) return undefined
-  const was = parseForm(path, before).value
-  const now = parseForm(path, after).value
-  if (!was || !now) return undefined
-  const fields = (form: typeof was) =>
+/** Story 392: each field a form loses, beside the file's own change. */
+function formItems(path: string, was: SchemaForm, now: SchemaForm): ChangeItem[] {
+  const fields = (form: SchemaForm) =>
     new Set(form.pages.flatMap((p) => p.groups.flatMap((g) => g.fields.map((f) => f.alias))))
   const kept = fields(now)
   const removed = [...fields(was)].filter((alias) => !kept.has(alias))

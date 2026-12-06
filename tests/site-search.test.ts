@@ -4,7 +4,7 @@
  * query a results page runs, with protected branches left out.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { accessTo } from '@crombolo/api-delivery'
 import { branchAccess, memberMayOpen } from '@crombolo/core'
@@ -16,8 +16,9 @@ import {
   SYSTEM_MEMBER_TYPE,
 } from '@crombolo/data'
 import { excerpt, excerptHtml } from '@crombolo/render'
-import { parseContentType, writeContentType } from '@crombolo/schema'
+import { loadSchemaDirectory } from '@crombolo/schema'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -30,97 +31,91 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const PAGE = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page", "hidden", "settings"]
+const PAGE = `import { pageType, textarea, textstring } from '@crombolo/crombolo/schema'
+import { hidden } from './hidden.type.ts'
+import { settings } from './settings.type.ts'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-site-search = "high"
-
-[[property]]
-alias = "bodyText"
-name = "Body"
-type = "textarea"
-
-[[property]]
-alias = "summary"
-name = "Summary"
-type = "textarea"
-site-search = "low"
-
-[[property]]
-alias = "internalNotes"
-name = "Internal notes"
-type = "textarea"
-site-search = false
-
-[[property]]
-alias = "secret"
-name = "Secret"
-type = "textarea"
-searchable = false
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage, hidden, settings]
+  },
+  properties: {
+    title: { type: textstring, name: 'Title', siteSearch: 'high' },
+    bodyText: { type: textarea, name: 'Body' },
+    summary: { type: textarea, name: 'Summary', siteSearch: 'low' },
+    internalNotes: { type: textarea, name: 'Internal notes', siteSearch: false },
+    secret: { type: textarea, name: 'Secret', searchable: false },
+  },
+})
 `
 
-const HIDDEN = `[content-type]
-alias = "hidden"
-name = "Hidden"
-allow-at-root = true
-site-search = false
+const HIDDEN = `import { pageType, textarea } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "bodyText"
-name = "Body"
-type = "textarea"
+export const hidden = pageType({
+  name: 'Hidden',
+  allowAtRoot: true,
+  siteSearch: false,
+  properties: { bodyText: { type: textarea, name: 'Body' } },
+})
 `
 
-const SETTINGS = `[content-type]
-alias = "settings"
-name = "Settings"
-allow-at-root = true
+const SETTINGS = `import { pageType, textarea } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "bodyText"
-name = "Body"
-type = "textarea"
+export const settings = pageType({
+  name: 'Settings',
+  allowAtRoot: true,
+  properties: { bodyText: { type: textarea, name: 'Body' } },
+})
 `
 
-const STORY = `[content-type]
-alias = "story"
-name = "Story"
-allow-at-root = true
-varies-by-culture = true
+const STORY = `import { pageType, textarea } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "bodyText"
-name = "Body"
-type = "textarea"
-varies-by-culture = true
+export const story = pageType({
+  name: 'Story',
+  allowAtRoot: true,
+  variesByCulture: true,
+  properties: { bodyText: { type: textarea, name: 'Body', variesByCulture: true } },
+})
 `
+
+/** Each type's file, by alias, and what loading them says. */
+function loadTypes(types: Record<string, string>) {
+  const root = mkdtempSync(join(process.cwd(), 'output', 'site-search-types-'))
+  dirs.push(root)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    ...Object.fromEntries(
+      Object.entries(types).map(([alias, text]) => [`components/pages/${alias}.type.ts`, text]),
+    ),
+  })
+  return loadSchemaDirectory(join(root, 'schema'))
+}
 
 async function site(extraTypes: Record<string, string> = {}) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'site-search-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  for (const [file, toml] of Object.entries({
-    page: PAGE,
+  const typeFiles: Record<string, string> = {
+    contentPage: PAGE,
     hidden: HIDDEN,
     settings: SETTINGS,
     ...extraTypes,
-  }))
-    writeFileSync(join(root, 'schema', 'content-types', `${file}.toml`), toml)
-  // `settings` has no template, so no address.
-  for (const type of ['page', 'hidden', ...Object.keys(extraTypes)])
-    writeFileSync(
-      join(root, 'components', 'pages', `${type}.tsx`),
-      'export default function Page({ model }) { return <h1>{model.name}</h1> }\n',
-    )
+  }
+  const view = 'export default function Page({ model }) { return <h1>{model.name}</h1> }\n'
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    ...Object.fromEntries(
+      Object.entries(typeFiles).map(([alias, text]) => [`components/pages/${alias}.type.ts`, text]),
+    ),
+    // `settings` has no template, so no address.
+    ...Object.fromEntries(
+      ['contentPage', 'hidden', ...Object.keys(extraTypes)].map((alias) => [
+        `components/pages/${alias}.tsx`,
+        view,
+      ]),
+    ),
+  })
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
@@ -165,7 +160,7 @@ async function site(extraTypes: Record<string, string> = {}) {
     name: string,
     values: Record<string, string> = {},
     parent: string | null = null,
-    type = 'page',
+    type = 'contentPage',
   ) => {
     const key = await create(type, { '': name }, values, parent)
     await publish(key)
@@ -195,48 +190,38 @@ async function site(extraTypes: Record<string, string> = {}) {
 }
 
 describe('the site-search keys', () => {
-  test('read and write back: a level or false on a property, false on a page type', () => {
-    const page = parseContentType('page.toml', PAGE)
-    expect(page.problems).toEqual([])
-    const by = (alias: string) => page.value?.properties.find((p) => p.alias === alias)?.siteSearch
+  test('read: a level or false on a property, false on a page type', () => {
+    const loaded = loadTypes({ contentPage: PAGE, hidden: HIDDEN, settings: SETTINGS })
+    expect(loaded.problems).toEqual([])
+    const type = (alias: string) => loaded.set.contentTypes.find((t) => t.alias === alias)
+    const by = (alias: string) =>
+      type('contentPage')?.properties.find((p) => p.alias === alias)?.siteSearch
     expect([by('title'), by('bodyText'), by('summary'), by('internalNotes')]).toEqual([
       'high',
       undefined,
       'low',
       false,
     ])
-    const written = writeContentType(page.value as NonNullable<typeof page.value>)
-    expect(written.match(/site-search = .*/g)).toEqual([
-      'site-search = "high"',
-      'site-search = "low"',
-      'site-search = false',
-    ])
-
-    const hidden = parseContentType('hidden.toml', HIDDEN)
-    expect(hidden.value?.siteSearch).toBe(false)
-    expect(writeContentType(hidden.value as NonNullable<typeof hidden.value>)).toContain(
-      'site-search = false',
-    )
+    expect(type('hidden')?.siteSearch).toBe(false)
   })
 
   test('refuse anything but a level or false', () => {
-    const bad = parseContentType(
-      'page.toml',
-      PAGE.replace('site-search = "high"', 'site-search = "loud"'),
-    )
-    expect(bad.problems.map((p) => p.path)).toEqual(['property[0].site-search'])
-    const badType = parseContentType(
-      'hidden.toml',
-      HIDDEN.replace('site-search = false', 'site-search = true'),
-    )
-    expect(badType.problems.map((p) => p.path)).toEqual(['content-type.site-search'])
+    const bad = loadTypes({
+      contentPage: PAGE.replace("siteSearch: 'high'", "siteSearch: 'loud'"),
+      hidden: HIDDEN.replace('siteSearch: false', 'siteSearch: true'),
+      settings: SETTINGS,
+    })
+    expect(bad.problems.map((p) => [p.file, p.path])).toEqual([
+      ['components/pages/contentPage.type.ts', 'properties.title.siteSearch'],
+      ['components/pages/hidden.type.ts', 'siteSearch'],
+    ])
   })
 })
 
 describe(`the site-search index (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () => {
   test('holds published values only, and keeps them current on publish', async () => {
     const { create, publish, index, keys, h } = await site()
-    const key = await create('page', { '': 'Harbour' }, { bodyText: 'lighthouse keeper' })
+    const key = await create('contentPage', { '': 'Harbour' }, { bodyText: 'lighthouse keeper' })
     await index()
     // Not published: nothing for a visitor to find.
     expect(await keys('lighthouse')).toEqual([])
@@ -292,7 +277,7 @@ describe(`the site-search index (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () =>
     await index()
     expect(await keys('harb mast')).toEqual([a])
     expect(await keys('harbour', { types: ['hidden'] })).toEqual([])
-    expect((await keys('harbour', { types: ['page'] })).length).toBe(2)
+    expect((await keys('harbour', { types: ['contentPage'] })).length).toBe(2)
   })
 
   test('drops a page when it is unpublished or trashed, and keeps it when moved', async () => {
@@ -482,27 +467,27 @@ export default async function Page({ model, request }) {
 }
 `
 
-const SIMPLE_PAGE = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+const SIMPLE_PAGE = `import { pageType, textarea } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "bodyText"
-name = "Body"
-type = "textarea"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  properties: { bodyText: { type: textarea, name: 'Body' } },
+})
 `
 
 /** A site with a members-only branch, open to the Staff group, and a token per member. */
 async function protectedSite() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'site-search-access-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), SIMPLE_PAGE)
-  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), RESULTS_VIEW)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': SIMPLE_PAGE,
+    'components/pages/contentPage.tsx': RESULTS_VIEW,
+  })
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -523,7 +508,8 @@ async function protectedSite() {
   })
   open.push(h)
   h.server.jobs.stop()
-  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+    ?.key as string
   const page = async (name: string, parent: string | null, bodyText = '') => {
     const response = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },

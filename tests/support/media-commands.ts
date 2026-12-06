@@ -3,34 +3,27 @@
  * ways (a media picker, a multi-URL link and an image in rich text), and the
  * media and pages made through the back office's own API.
  */
-import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SYSTEM_MEDIA_TYPE_KEYS, typeTemplateKey } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
 import { type Harness, V1 } from './harness.ts'
+import { writeFiles } from './schema-files.ts'
 
-const ARTICLE = `[content-type]
-alias = "article"
-name = "Article"
-allow-at-root = true
-allow-children = ["article"]
+const ARTICLE = `import { imageMediaPicker, multiUrlPicker, pageType, richtext } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "hero"
-name = "Hero"
-type = "imageMediaPicker"
-
-[[property]]
-alias = "links"
-name = "Links"
-type = "multiUrlPicker"
-
-[[property]]
-alias = "body"
-name = "Body"
-type = "richtext"
+export const article = pageType({
+  name: 'Article',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [article]
+  },
+  properties: {
+    hero: { type: imageMediaPicker, name: 'Hero' },
+    links: { type: multiUrlPicker, name: 'Links' },
+    body: { type: richtext, name: 'Body' },
+  },
+})
 `
-
 const VIEW = `export default async function Article({ model }) {
   const hero = await model.value('hero')
   const links = (await model.value('links')) ?? []
@@ -44,12 +37,9 @@ const VIEW = `export default async function Article({ model }) {
 }
 `
 
-/** The article type and its view, into a site's schema and components folders. */
-export function writeArticleSchema(schemaDir: string, componentsDir: string): void {
-  mkdirSync(join(schemaDir, 'content-types'), { recursive: true })
-  mkdirSync(join(componentsDir, 'pages'), { recursive: true })
-  writeFileSync(join(schemaDir, 'content-types', 'article.toml'), ARTICLE)
-  writeFileSync(join(componentsDir, 'pages', 'article.tsx'), VIEW)
+/** The article type and its view, into a site's components folder. */
+export function writeArticleSchema(_schemaDir: string, componentsDir: string): void {
+  writeFiles(componentsDir, { 'pages/article.type.ts': ARTICLE, 'pages/article.tsx': VIEW })
 }
 
 /** A small PNG, `width` by `height`. */

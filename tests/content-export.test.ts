@@ -6,7 +6,7 @@
  * most of this is about which values travel and which do not.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   ContentTypeRepository,
@@ -18,22 +18,21 @@ import {
 import { exportBundle } from '@crombolo/transfer'
 import { canConnect, dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+const PAGE_TYPE = `import { contentPicker, pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-
-[[property]]
-alias = "related"
-name = "Related"
-type = "contentPicker"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  properties: {
+    title: { type: textstring, name: 'Title' },
+    related: { type: contentPicker, name: 'Related' },
+  },
+})
 `
 
 const VIEW = `export default function Page({ model }) {
@@ -43,11 +42,11 @@ const VIEW = `export default function Page({ model }) {
 
 function pageSite() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'crombolo-export-'))
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'components', 'page.tsx'), VIEW)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE_TYPE,
+    'components/pages/contentPage.tsx': VIEW,
+  })
   return { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components'), root }
 }
 
@@ -98,7 +97,7 @@ describe(`exporting a bundle (${dialectUnderTest})`, () => {
     h = await signedInServer({
       config: { schemaDir: site.schemaDir, componentsDir: site.componentsDir },
     })
-    typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+    typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))?.key as string
     const root = await make('Campaigns', null, [
       { alias: 'title', culture: null, segment: null, value: 'Campaigns' },
     ])
@@ -129,7 +128,7 @@ describe(`exporting a bundle (${dialectUnderTest})`, () => {
     expect(set.nodes.map((n) => n.variants[0]?.name)).toEqual(['Campaigns', 'Landing', 'Draft'])
     expect(set.manifest.counts).toEqual({ document: 3 })
     const page = set.nodes.find((n) => n.key === landing)
-    expect(page?.contentType.alias).toBe('page')
+    expect(page?.contentType.alias).toBe('contentPage')
     expect(page?.parent).toBe(campaigns.key)
     // No integer id anywhere: they differ between environments and keys do not.
     expect(JSON.stringify(set)).not.toContain(`"id":${campaigns.id}`)
@@ -172,7 +171,9 @@ describe(`exporting a bundle (${dialectUnderTest})`, () => {
 
   test('records the content types and languages the destination must have', async () => {
     const { set } = await exportBundle(h.server.db, options([campaigns]))
-    expect(set.manifest.dependencies.schema.contentTypes.map((t) => t.alias)).toEqual(['page'])
+    expect(set.manifest.dependencies.schema.contentTypes.map((t) => t.alias)).toEqual([
+      'contentPage',
+    ])
     // The type key travels too: keys are stable across environments, aliases readable.
     expect(set.manifest.dependencies.schema.contentTypes[0]?.key).toBe(typeKey)
   })
@@ -265,7 +266,8 @@ describe(`what a bundle must never carry (${dialectUnderTest})`, () => {
       config: { schemaDir: site.schemaDir, componentsDir: site.componentsDir },
     })
     try {
-      const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+      const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+        ?.key as string
       const created = await h.post(`${V1}/document`, {
         documentType: { id: typeKey },
         template: null,

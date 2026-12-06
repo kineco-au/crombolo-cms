@@ -5,6 +5,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { parseDefinition, type ValueNode } from './definition-parse.ts'
 import type { SchemaProblem } from './model.ts'
 
 export type DefinitionKind =
@@ -39,211 +40,176 @@ export interface LocatedProblem extends SchemaProblem {
   line?: number
 }
 
-const DIRS: ReadonlyArray<{ dir: string; header: string; kind: DefinitionKind }> = [
-  { dir: 'content-types', header: 'content-type', kind: 'content type' },
-  { dir: 'media-types', header: 'media-type', kind: 'media type' },
-  { dir: 'member-types', header: 'member-type', kind: 'member type' },
-  { dir: 'data-types', header: 'data-type', kind: 'data type' },
-  { dir: 'forms', header: 'form', kind: 'form' },
-  { dir: 'workflows', header: 'workflow', kind: 'workflow' },
-  { dir: 'user-groups', header: 'user-group', kind: 'user group' },
+/** The folders of `schema/` that hold definitions, and the kind each holds. */
+const DIRS: ReadonlyArray<{ dir: string; kind: DefinitionKind }> = [
+  { dir: 'media-types', kind: 'media type' },
+  { dir: 'member-types', kind: 'member type' },
+  { dir: 'data-types', kind: 'data type' },
+  { dir: 'forms', kind: 'form' },
+  { dir: 'workflows', kind: 'workflow' },
+  { dir: 'user-groups', kind: 'user group' },
 ]
 
 const SINGLE_FILES: Record<string, ProblemDefinition> = {
-  'schema.toml': { kind: 'site settings', alias: 'site' },
-  'languages.toml': { kind: 'languages', alias: 'languages' },
+  'schema/schema.ts': { kind: 'site settings', alias: 'site' },
+  'schema/languages.ts': { kind: 'languages', alias: 'languages' },
 }
 
-const PART_WORDS: Record<string, string> = { allow: 'allowed block' }
+/** A part's word, by the list a path names it from: `tabs[0]` is a tab. */
+const PART_WORDS: Record<string, string> = {
+  properties: 'property',
+  blocks: 'allowed block',
+  allow: 'allowed block',
+}
+/** Lists kept by name rather than in order: `properties.body`. */
+const KEYED = new Set(['properties'])
+
+const partWord = (list: string) => PART_WORDS[list] ?? list.replace(/ies$/, 'y').replace(/s$/, '')
 
 type Data = Record<string, unknown>
 const isRecord = (value: unknown): value is Data =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
 interface DefinitionFile {
-  /** Relative to the site, as problems name it: `schema/content-types/page.toml`. */
+  /** Relative to the site, as problems name it: `components/pages/home.type.ts`. */
   file: string
   dir: string
-  text: string
   data?: Data
   definition?: ProblemDefinition
   /** The alias a file that does not read appears to define, for its follow-on problems. */
   claimedAlias?: string
 }
 
-function readDefinitionFile(
-  schemaDir: string,
-  dir: string,
-  name: string,
-  header: string | undefined,
-  kind: DefinitionKind | undefined,
-): DefinitionFile {
-  const path = dir ? join(schemaDir, dir, name) : join(schemaDir, name)
-  const text = readFileSync(path, 'utf8')
-  const file = `schema/${dir ? `${dir}/` : ''}${name}`
-  let data: Data | undefined
+/** Every `.ts` file under `dir`, by its path relative to `root`. */
+function tsFiles(root: string, dir: string): string[] {
+  const at = join(root, dir)
+  if (!existsSync(at)) return []
+  return readdirSync(at, { withFileTypes: true })
+    .filter((entry) => !entry.name.startsWith('.'))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .flatMap((entry) => {
+      const path = `${dir}/${entry.name}`
+      if (entry.isDirectory()) return tsFiles(root, path)
+      return entry.name.endsWith('.ts') && !entry.name.endsWith('.d.ts') ? [path] : []
+    })
+}
+
+/** A file's written value as plain data: a name an import brought is its name. */
+function plain(node: ValueNode): unknown {
+  switch (node.kind) {
+    case 'object':
+      return Object.fromEntries(node.entries.map((e) => [e.key, plain(e.value)]))
+    case 'array':
+      return node.items.map(plain)
+    case 'name':
+      return node.name
+    case 'null':
+      return null
+    default:
+      return node.value
+  }
+}
+
+/** A definition's file, read on its own: what it defines and what it says, as written. */
+function readDefinitionFile(siteDir: string, file: string): DefinitionFile {
+  const dir = file.split('/').slice(0, 2).join('/')
+  const single = SINGLE_FILES[file]
+  if (single) return { file, dir, definition: single }
+  const kind: DefinitionKind | undefined =
+    DIRS.find((d) => `schema/${d.dir}` === dir)?.kind ??
+    (dir === 'components/blocks'
+      ? 'element type'
+      : dir.startsWith('components/')
+        ? 'content type'
+        : undefined)
+  const text = readFileSync(join(siteDir, file), 'utf8')
+  let syntax: ReturnType<typeof parseDefinition>
   try {
-    data = Bun.TOML.parse(text) as Data
+    syntax = parseDefinition(text)
   } catch {
-    const claimed = /^\s*alias\s*=\s*"([^"]+)"/m.exec(text)?.[1]
-    return { file, dir, text, ...(claimed ? { claimedAlias: claimed } : {}) }
+    const claimed = /export\s+const\s+([A-Za-z_$][\w$]*)/.exec(text)?.[1]
+    return { file, dir, ...(claimed ? { claimedAlias: claimed } : {}) }
   }
-  if (!header || !kind) {
-    const single = SINGLE_FILES[name]
-    return { file, dir, text, data, ...(single ? { definition: single } : {}) }
-  }
-  const table = data[header]
-  if (!isRecord(table) || typeof table.alias !== 'string') return { file, dir, text, data }
+  if (!kind) return { file, dir }
+  const data = plain(syntax.argument) as Data
+  const name = data.name
   return {
     file,
     dir,
-    text,
     data,
-    definition: {
-      kind: kind === 'content type' && table['is-element'] === true ? 'element type' : kind,
-      alias: table.alias,
-      ...(typeof table.name === 'string' ? { name: table.name } : {}),
-    },
+    definition: { kind, alias: syntax.name, ...(typeof name === 'string' ? { name } : {}) },
   }
 }
 
 function definitionFiles(schemaDir: string): DefinitionFile[] {
-  const out: DefinitionFile[] = []
-  for (const name of Object.keys(SINGLE_FILES))
-    if (existsSync(join(schemaDir, name)))
-      out.push(readDefinitionFile(schemaDir, '', name, undefined, undefined))
-  for (const { dir, header, kind } of DIRS) {
-    const at = join(schemaDir, dir)
-    if (!existsSync(at)) continue
-    for (const name of readdirSync(at)
-      .filter((n) => n.endsWith('.toml'))
-      .sort())
-      out.push(readDefinitionFile(schemaDir, dir, name, header, kind))
-  }
-  return out
+  const siteDir = join(schemaDir, '..')
+  const files = [
+    ...Object.keys(SINGLE_FILES).filter((file) => existsSync(join(siteDir, file))),
+    ...DIRS.flatMap(({ dir }) => tsFiles(siteDir, `schema/${dir}`)),
+    ...['pages', 'blocks', 'compositions'].flatMap((dir) =>
+      tsFiles(siteDir, `components/${dir}`).filter((file) => file.endsWith('.type.ts')),
+    ),
+  ]
+  return files.map((file) => readDefinitionFile(siteDir, file))
 }
 
-const SEGMENT = /([a-z-]+)\[(\d+)\]/g
-const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** Whole-set checks name a part by its alias: `property "body".type`. */
 const NAMED = /^([a-z-]+) "([^"]+)"/
+const TOKEN = /\[(\d+)\]|([^.[\]]+)/g
 
-/** The deepest indexed part of a path, such as `tab[0].property[1]`, named from the file. */
-function partOf(data: Data | undefined, header: string | undefined, path: string) {
-  if (!data) return undefined
+/**
+ * The deepest part a path reaches, such as `tabs[0].properties.body`, named from
+ * the file, and the key that follows it.
+ */
+function partOf(
+  data: Data | undefined,
+  path: string,
+): { part?: ProblemPart; key?: string } | undefined {
   const named = NAMED.exec(path)
   if (named) {
-    const [, segment, name] = named as unknown as [string, string, string]
-    return { kind: PART_WORDS[segment] ?? segment, name }
+    const [whole, segment, name] = named as unknown as [string, string, string]
+    const key = path.slice(whole.length).replace(/^\./, '')
+    return { part: { kind: PART_WORDS[segment] ?? segment, name }, ...(key ? { key } : {}) }
   }
+  const tokens = [...path.matchAll(TOKEN)].map((m) => (m[1] !== undefined ? Number(m[1]) : m[2]))
   let at: unknown = data
+  let list = ''
   let part: ProblemPart | undefined
-  for (const match of path.matchAll(SEGMENT)) {
-    const [, segment, index] = match as unknown as [string, string, string]
-    const from: unknown =
-      isRecord(at) && segment in at ? at : header && isRecord(data[header]) ? data[header] : at
-    const list = isRecord(from) ? from[segment] : undefined
-    const item = Array.isArray(list) ? list[Number(index)] : undefined
-    if (!isRecord(item)) break
-    at = item
-    const name = [item.alias, item.name, item.caption, item.iso, item.element].find(
-      (v): v is string => typeof v === 'string' && v !== '',
-    )
-    part = { kind: PART_WORDS[segment] ?? segment, name: name ?? `${Number(index) + 1}` }
-  }
-  return part
-}
-
-/** The line each table and key is on, by its dotted path: `tab[0].property[1].width`. */
-function linesOf(text: string): Map<string, number> {
-  const lines = new Map<string, number>()
-  const counts = new Map<string, number>()
-  let current: string[] = []
-  text.split('\n').forEach((raw, i) => {
-    const line = raw.trim()
-    const many = /^\[\[\s*([^\]]+?)\s*\]\]/.exec(line)
-    const one = many ? null : /^\[\s*([^\]]+?)\s*\]/.exec(line)
-    if (many || one) {
-      const names = ((many ?? one)?.[1] ?? '').split('.').map((n) => n.trim())
-      const path: string[] = []
-      for (const [j, name] of names.entries()) {
-        const last = j === names.length - 1
-        if (!last) {
-          // A parent array of tables is its latest entry
-          const prefix = [...path, name].join('.')
-          const n = counts.get(prefix)
-          path.push(n === undefined ? name : `${name}[${n - 1}]`)
-          continue
-        }
-        if (many) {
-          const prefix = [...path, name].join('.')
-          const n = counts.get(prefix) ?? 0
-          counts.set(prefix, n + 1)
-          path.push(`${name}[${n}]`)
-        } else path.push(name)
+  let after = 0
+  tokens.forEach((token, i) => {
+    if (typeof token === 'number') {
+      const item = Array.isArray(at) ? at[token] : undefined
+      if (isRecord(item)) {
+        const name = [item.alias, item.name, item.caption, item.iso, item.element].find(
+          (v): v is string => typeof v === 'string' && v !== '',
+        )
+        part = { kind: partWord(list), name: name ?? `${token + 1}` }
+        after = i + 1
       }
-      current = path
-      lines.set(current.join('.'), i + 1)
+      at = item
       return
     }
-    const key = /^("[^"]+"|[A-Za-z0-9_-]+)\s*=/.exec(line)?.[1]?.replace(/"/g, '')
-    if (key) {
-      const at = [...current, key].join('.')
-      if (!lines.has(at)) lines.set(at, i + 1)
+    if (token === undefined) return
+    if (KEYED.has(list) && isRecord(at)) {
+      part = { kind: partWord(list), name: token }
+      after = i + 1
     }
+    at = isRecord(at) ? at[token] : undefined
+    list = token
   })
-  return lines
-}
-
-function lineOf(text: string, header: string | undefined, path: string): number | undefined {
-  if (!path) return undefined
-  const named = NAMED.exec(path) as [string, string, string] | null
-  if (named) {
-    const key = named[1] === 'language' ? 'iso' : 'alias'
-    const lines = text.split('\n')
-    const at = lines.findIndex((line) =>
-      new RegExp(`^\\s*${key}\\s*=\\s*"${escaped(named[2])}"`).test(line),
-    )
-    if (at < 0) return undefined
-    // The key after the part, such as `.type`, within the part's own table
-    const rest = path.slice(named[0].length).replace(/^\./, '').split('.')[0]
-    if (rest)
-      for (let i = at + 1; i < lines.length && !/^\s*\[/.test(lines[i] ?? ''); i++)
-        if (new RegExp(`^\\s*${escaped(rest)}\\s*=`).test(lines[i] ?? '')) return i + 1
-    return at + 1
-  }
-  const lines = linesOf(text)
-  const parts = path.split('.')
-  for (let n = parts.length; n > 0; n--) {
-    const at = parts.slice(0, n).join('.')
-    const found = lines.get(at) ?? (header ? lines.get(`${header}.${at}`) : undefined)
-    if (found !== undefined) return found
-  }
-  return undefined
-}
-
-/** What follows the part in a path, or the header: `workflow[0].settings.subject` is `settings.subject`. */
-function keyOf(path: string, header: string | undefined): string | undefined {
-  const named = NAMED.exec(path)
-  const rest = named
-    ? path.slice(named[0].length)
-    : path.includes(']')
-      ? path.slice(path.lastIndexOf(']') + 1)
-      : header && path.startsWith(`${header}.`)
-        ? path.slice(header.length)
-        : ''
-  const key = rest.replace(/^\./, '')
-  return key && !key.includes('[') ? key : undefined
+  const rest = tokens.slice(after)
+  const key = rest.every((t) => typeof t === 'string') ? rest.join('.') : ''
+  return { ...(part ? { part } : {}), ...(key ? { key } : {}) }
 }
 
 /** A definition checked before its file is written, named as whole-set checks name it. */
 function unwritten(file: string): ProblemDefinition | undefined {
-  // A definition in TypeScript is named by its file, as one in TOML is by its alias.
-  const bare = file.replace(/(?:\.type)?\.ts$/, '')
-  const single = SINGLE_FILES[`${bare.replace(/^schema\//, '').replace(/\.toml$/, '')}.toml`]
+  const single = SINGLE_FILES[file]
   if (single) return single
-  const named = /^schema\/([a-z-]+)\/([^/]+)$/.exec(bare) as [string, string, string] | null
-  if (!named || named[2].endsWith('.toml')) return undefined
+  const named = /^schema\/([a-z-]+)\/([^/]+)$/.exec(file.replace(/(?:\.type)?\.ts$/, '')) as
+    | [string, string, string]
+    | null
+  if (!named) return undefined
   const kind = DIRS.find((d) => d.dir === named[1])?.kind
   return kind ? { kind, alias: named[2] } : undefined
 }
@@ -259,45 +225,40 @@ export function locateProblems(
 ): LocatedProblem[] {
   const files = existsSync(schemaDir) ? definitionFiles(schemaDir) : []
   const byFile = new Map(files.map((f) => [f.file, f]))
-  const unreadable = files.filter((f) => f.data === undefined)
-  const claimed = unreadable.flatMap((f) => (f.claimedAlias ? [f.claimedAlias] : []))
-  const headerOf = (dir: string) => DIRS.find((d) => d.dir === dir)?.header
+  const claimed = files.flatMap((f) => (f.claimedAlias ? [f.claimedAlias] : []))
 
   const fileOf = (problem: SchemaProblem): DefinitionFile | undefined => {
-    const direct = byFile.get(problem.file) ?? byFile.get(`${problem.file}.toml`)
+    const direct = byFile.get(problem.file)
     if (direct) return direct
     // Whole-set checks name a definition as `schema/<dir>/<alias>`
-    const named = /^schema\/([a-z-]+)\/(.+?)(?:\.toml)?$/.exec(problem.file)
+    const named = /^schema\/([a-z-]+)\/(.+?)$/.exec(problem.file)
     if (!named) return undefined
     const [, dir, alias] = named as unknown as [string, string, string]
-    return files.find((f) => f.dir === dir && f.definition?.alias === alias)
+    return files.find(
+      (f) =>
+        f.definition?.alias === alias && (f.dir === `schema/${dir}` || dir === 'content-types'),
+    )
   }
 
-  const out: LocatedProblem[] = []
-  for (const problem of problems) {
+  const followOn = (problem: SchemaProblem, found: DefinitionFile | undefined) =>
+    found?.data !== undefined && claimed.some((alias) => problem.message.includes(`"${alias}"`))
+
+  return problems.flatMap((problem): LocatedProblem[] => {
     const found = fileOf(problem)
-    if (
-      found?.data !== undefined &&
-      claimed.some((alias) => problem.message.includes(`"${alias}"`))
-    )
-      continue
+    if (followOn(problem, found)) return []
     if (!found) {
       const definition = unwritten(problem.file)
-      out.push({ ...problem, ...(definition ? { definition } : {}) })
-      continue
+      return [{ ...problem, ...(definition ? { definition } : {}) }]
     }
-    const header = headerOf(found.dir)
-    const part = found.definition ? partOf(found.data, header, problem.path) : undefined
-    const key = keyOf(problem.path, header)
-    const line = problem.line ?? lineOf(found.text, header, problem.path)
-    out.push({
-      ...problem,
-      file: found.file,
-      ...(found.definition ? { definition: found.definition } : {}),
-      ...(part ? { part } : {}),
-      ...(key ? { key } : {}),
-      ...(line !== undefined ? { line } : {}),
-    })
-  }
-  return out
+    const { part, key } = found.definition ? (partOf(found.data, problem.path) ?? {}) : {}
+    return [
+      {
+        ...problem,
+        file: found.file,
+        ...(found.definition ? { definition: found.definition } : {}),
+        ...(part ? { part } : {}),
+        ...(key ? { key } : {}),
+      },
+    ]
+  })
 }

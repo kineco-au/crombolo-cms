@@ -10,50 +10,50 @@
  * promises three items is a snippet whose three items were counted.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { queryExpression } from '@crombolo/api-management'
 import { ContentTypeRepository } from '@crombolo/data'
 import { signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
-const TYPES = `[content-type]
-key = "7c1f0a62-0001-4a7e-8f21-5b2c9d4e6a01"
-alias = "homePage"
-name = "Home Page"
-allow-at-root = true
-allow-children = ["article"]
+const HOME_PAGE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
+import { article } from './article.type.ts'
 
-[[property]]
-key = "7c1f0a62-0002-4a7e-8f21-5b2c9d4e6a01"
-alias = "title"
-name = "Title"
-type = "textstring"
+export const homePage = pageType({
+  key: '7c1f0a62-0001-4a7e-8f21-5b2c9d4e6a01',
+  name: 'Home Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [article]
+  },
+  properties: {
+    title: { type: textstring, name: 'Title', key: '7c1f0a62-0002-4a7e-8f21-5b2c9d4e6a01' },
+  },
+})
 `
 
-const ARTICLE = `[content-type]
-key = "7c1f0a62-0003-4a7e-8f21-5b2c9d4e6a01"
-alias = "article"
-name = "Article"
+const ARTICLE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-key = "7c1f0a62-0004-4a7e-8f21-5b2c9d4e6a01"
-alias = "title"
-name = "Title"
-type = "textstring"
+export const article = pageType({
+  key: '7c1f0a62-0003-4a7e-8f21-5b2c9d4e6a01',
+  name: 'Article',
+  properties: {
+    title: { type: textstring, name: 'Title', key: '7c1f0a62-0004-4a7e-8f21-5b2c9d4e6a01' },
+  },
+})
 `
 
-const ELEMENT = `[content-type]
-key = "7c1f0a62-0005-4a7e-8f21-5b2c9d4e6a01"
-alias = "pullQuote"
-name = "Pull Quote"
-is-element = true
-allow-in-library = true
+const ELEMENT = `import { blockType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-key = "7c1f0a62-0006-4a7e-8f21-5b2c9d4e6a01"
-alias = "quote"
-name = "Quote"
-type = "textstring"
+export const pullQuote = blockType({
+  key: '7c1f0a62-0005-4a7e-8f21-5b2c9d4e6a01',
+  name: 'Pull Quote',
+  allowInLibrary: true,
+  properties: {
+    quote: { type: textstring, name: 'Quote', key: '7c1f0a62-0006-4a7e-8f21-5b2c9d4e6a01' },
+  },
+})
 `
 
 const VIEW = `export default function View({ model }) {
@@ -77,14 +77,14 @@ describe('the query builder', () => {
     mkdirSync(join(process.cwd(), 'output'), { recursive: true })
     const root = mkdtempSync(join(process.cwd(), 'output', 'template-query-'))
     dirs.push(root)
-    mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-    mkdirSync(join(root, 'components'), { recursive: true })
-    writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-    writeFileSync(join(root, 'schema', 'content-types', 'home-page.toml'), TYPES)
-    writeFileSync(join(root, 'schema', 'content-types', 'article.toml'), ARTICLE)
-    writeFileSync(join(root, 'schema', 'content-types', 'pull-quote.toml'), ELEMENT)
-    writeFileSync(join(root, 'components', 'homePage.tsx'), VIEW)
-    writeFileSync(join(root, 'components', 'article.tsx'), VIEW)
+    writeFiles(root, {
+      'schema/schema.ts': SCHEMA_TS,
+      'components/pages/homePage.type.ts': HOME_PAGE,
+      'components/pages/article.type.ts': ARTICLE,
+      'components/blocks/pullQuote.type.ts': ELEMENT,
+      'components/pages/homePage.tsx': VIEW,
+      'components/pages/article.tsx': VIEW,
+    })
     const h = await signedInServer({
       config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
     })

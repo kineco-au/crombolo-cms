@@ -5,7 +5,7 @@
  * every form, always audited, the back office's deletions too.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { FormEntryRepository } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
@@ -17,46 +17,44 @@ import {
   signedInServer,
   signInAsGroup,
 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const CONTACT_KEY = '9c4a7d1e-0243-4b2a-9f31-6d8e2c5a7b40'
 const NEWSLETTER_KEY = '9c4a7d1e-1243-4b2a-9f31-6d8e2c5a7b40'
 
-const CONTACT = `[form]
-key = "${CONTACT_KEY}"
-alias = "contactUs"
-name = "Contact us"
+const CONTACT = `import { form } from '@crombolo/crombolo/schema'
 
-[[page]]
-caption = "Your details"
-
-  [[page.group]]
-
-    [[page.group.field]]
-    alias = "email"
-    type = "email"
-    caption = "Email address"
-
-    [[page.group.field]]
-    alias = "orderNumber"
-    type = "shortAnswer"
-    caption = "Order number"
-    sensitive = true
+export const contactUs = form({
+  key: '${CONTACT_KEY}',
+  name: 'Contact us',
+  pages: [
+    {
+      caption: 'Your details',
+      groups: [
+        {
+          fields: [
+            { alias: 'email', type: 'email', caption: 'Email address' },
+            { alias: 'orderNumber', type: 'shortAnswer', caption: 'Order number', sensitive: true },
+          ],
+        },
+      ],
+    },
+  ],
+})
 `
 
-const NEWSLETTER = `[form]
-key = "${NEWSLETTER_KEY}"
-alias = "newsletter"
-name = "Newsletter"
+const NEWSLETTER = `import { form } from '@crombolo/crombolo/schema'
 
-[[page]]
-caption = "Sign up"
-
-  [[page.group]]
-
-    [[page.group.field]]
-    alias = "email"
-    type = "email"
-    caption = "Email address"
+export const newsletter = form({
+  key: '${NEWSLETTER_KEY}',
+  name: 'Newsletter',
+  pages: [
+    {
+      caption: 'Sign up',
+      groups: [{ fields: [{ alias: 'email', type: 'email', caption: 'Email address' }] }],
+    },
+  ],
+})
 `
 
 const open: Harness[] = []
@@ -73,11 +71,12 @@ afterEach(async () => {
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'form-entries-remote-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'forms'), { recursive: true })
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'schema/forms/contactUs.ts': CONTACT,
+    'schema/forms/newsletter.ts': NEWSLETTER,
+  })
   mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'forms', 'contact-us.toml'), CONTACT)
-  writeFileSync(join(root, 'schema', 'forms', 'newsletter.toml'), NEWSLETTER)
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),

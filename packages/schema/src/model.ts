@@ -2,8 +2,8 @@ import type { SchemaForm, SchemaWorkflow, SeoMapping, SiteSearchLevel } from '@c
 import type { SchemaUserGroup } from './user-groups.ts'
 
 /**
- * The schema-as-code model: what a site's `schema/*.toml` files describe.
- * The shapes mirror the TOML vocabulary in docs/schema-as-code.md, with
+ * The schema-as-code model: what a site's definition files describe.
+ * The shapes mirror the vocabulary in docs/schema-as-code.md, with
  * defaults applied, so the rest of the system never sees a missing key.
  */
 export interface SchemaProperty {
@@ -98,7 +98,7 @@ export interface SchemaDataType {
   editorUi?: string
   folder?: string
   config: Record<string, unknown>
-  /** A block editor's blocks as `[[data-type.block]]` tables (story 161). */
+  /** A block editor's blocks, each its own entry (story 161). */
   blocks?: SchemaBlock[]
   since?: string
 }
@@ -153,24 +153,24 @@ export interface SchemaLanguage {
 }
 
 export interface SchemaSet {
-  /** From schema/schema.toml; "0" when the file is absent. */
+  /** From `schema/schema.ts`; "0" when the file is absent. */
   version: string
   contentTypes: SchemaContentType[]
-  /** `schema/media-types/*.toml`: the same vocabulary under `[media-type]`, without templates or cleanup. */
+  /** `schema/media-types/*.type.ts`: the same vocabulary, without templates or cleanup. */
   mediaTypes?: SchemaContentType[]
-  /** `schema/member-types/*.toml`: under `[member-type]`, no templates, cleanup or allowed children. */
+  /** `schema/member-types/*.type.ts`: no templates, cleanup or allowed children. */
   memberTypes?: SchemaContentType[]
   dataTypes: SchemaDataType[]
   languages: SchemaLanguage[]
-  /** `schema/forms/*.toml` — form definitions; see `docs/forms.md`. */
+  /** `schema/forms/` — form definitions; see `docs/forms.md`. */
   forms?: SchemaForm[]
-  /** `[urls]` in schema/schema.toml; Umbraco's defaults when absent. */
+  /** `urls` in `schema/schema.ts`; Umbraco's defaults when absent. */
   urls?: SchemaUrls
-  /** `[environments] names` in `schema.toml`: the copies of the site a value may vary for (story 387). */
+  /** `environments` in `schema.ts`: the copies of the site a value may vary for (story 387). */
   environments?: string[]
-  /** `schema/workflows/*.toml` — approval workflows; see `docs/workflows.md`. */
+  /** `schema/workflows/` — approval workflows; see `docs/workflows.md`. */
   workflows?: SchemaWorkflow[]
-  /** `schema/user-groups/*.toml` — the user groups the site declares (story 228). */
+  /** `schema/user-groups/*.ts` — the user groups the site declares (story 228). */
   userGroups?: SchemaUserGroup[]
 }
 
@@ -186,7 +186,7 @@ export interface SchemaProblem {
   /** A dotted path into the file, e.g. `tab[1].property[0].type`. */
   path: string
   message: string
-  /** The line: of a definition in TypeScript always, of a TOML file only when it could not be read. */
+  /** The line the problem is on, where the file says. */
   line?: number
 }
 

@@ -59,10 +59,6 @@ export default page(docsPage, {
 <p>Name a site, hosted or in a folder here, for --profile to choose: kept in ~/.crombolo/profiles. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo profile add &lt;name&gt; [&lt;url&gt;] [--path &lt;path&gt;] [--answers-as &lt;answers-as&gt;] [--force]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>A name for it: lower case letters, digits and dashes. Required.</td></tr><tr><td><code>url</code></td><td>A hosted site's address.</td></tr><tr><td><code>--path</code></td><td>A site folder on this machine, instead of an address.</td></tr><tr><td><code>--answers-as</code></td><td>The other host this address answers as, which you have checked is this site.</td></tr><tr><td><code>--force</code></td><td>Replace a profile of the same name.</td></tr></tbody></table>
-<h2 id="profile-import"><code>crombolo profile import</code></h2>
-<p>Copy this site's remotes.toml into your profiles. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo profile import [--replace]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--replace</code></td><td>Replace profiles of the same names.</td></tr></tbody></table>
 <h2 id="profile-list"><code>crombolo profile list</code></h2>
 <p>The profiles in ~/.crombolo/profiles, and whether you are signed in to each. Changes nothing.</p>
 <pre><code>crombolo profile list</code></pre>

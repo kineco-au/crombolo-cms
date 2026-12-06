@@ -10,7 +10,7 @@ import { recordEdit } from './adapters/change-recording.ts'
 
 export interface DefinitionSource {
   path: string
-  language: 'typescript' | 'toml'
+  language: 'typescript'
   content: string
 }
 
@@ -28,7 +28,7 @@ export function definitionSource(
   if (!file || !existsSync(file)) return undefined
   return {
     path: relative(dirname(schemaDir), file).replaceAll('\\', '/'),
-    language: file.endsWith('.ts') ? 'typescript' : 'toml',
+    language: 'typescript',
     content: readFileSync(file, 'utf8'),
   }
 }

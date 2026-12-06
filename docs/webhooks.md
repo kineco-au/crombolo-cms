@@ -88,10 +88,10 @@ type can no longer be read. A missed delete is worse than an extra one.
 
 Each webhook chooses, on its screen's **Where it's kept** panel:
 
-- **With the site's files**, as `schema/webhooks/<key>.toml`. It is versioned
+- **With the site's files**, as `schema/webhooks/<alias>.ts`. It is versioned
   and deployed with the site, and a backoffice edit writes the file back, as a
   form's does. A header that carries a secret names a server setting instead:
-  `Authorization = "env:CROMBOLO_WEBHOOK_SEARCH_TOKEN"`. A typed-in value is
+  `Authorization: 'env:CROMBOLO_WEBHOOK_SEARCH_TOKEN'`. A typed-in value is
   refused, so a secret never reaches a repository.
 - **In this environment only**, in the database. A secret may be typed in.
   The headers are sealed with AES-256-GCM using `CROMBOLO_SECRET_KEY` (32+
@@ -107,30 +107,8 @@ A typed-in secret never comes back from the server: the backoffice sees
 `********`, and sending that back keeps what is stored. An `env:` reference is
 not a secret, so it is shown as written.
 
-```toml
-[webhook]
-alias = "searchIndex"
-name = "Search index"
-url = "https://search.example/hook"
-events = ["Crombolo.ContentPublish", "Crombolo.ContentDelete"]
-content-types = ["article"]
-
-[webhook.headers]
-Authorization = "env:CROMBOLO_WEBHOOK_SEARCH_TOKEN"
-```
-
-A file is `schema/webhooks/<alias>.toml` (story 161). Its key is derived from
-the alias, so the file carries a `key` line only for a webhook made before, or
-in the back office, whose key differs. A back-office save names the file after
-the webhook's name. Content types are named by alias, and a uuid is read as a
-key. A content type the site has not got matches nothing, so a typo narrows
-the webhook rather than widening it, and the server logs it.
-`crombolo webhooks new <alias> --url … --event …` writes one, checked as the
-server reads it.
-
-Or, beside the types written in TypeScript, `schema/webhooks/<alias>.ts` (story 502):
-
 ```ts
+// schema/webhooks/searchIndex.ts
 import { webhook } from '@crombolo/crombolo/schema'
 import { article } from '../../components/pages/article.type.ts'
 
@@ -143,8 +121,15 @@ export const searchIndex = webhook({
 })
 ```
 
-Its types are imported, so one the site has not got does not compile, and a header's
-value must be `env:NAME` there too. A save, from the back office or
+A file is `schema/webhooks/<alias>.ts` (stories 161, 502), its alias the export's name.
+Its key is derived from the alias, so the file carries a `key` only for a webhook made
+before, or in the back office, whose key differs. A back-office save makes the alias
+from the webhook's name. Content types are imported from their files, so one the site
+has not got is an error in the editor and in `types check`.
+`crombolo webhooks new <alias> --url … --event …` writes one, checked as the
+server reads it.
+
+A header's value must be `env:NAME`. A save, from the back office or
 `crombolo webhooks update`, changes the file where it differs and keeps its comments. See
 `docs/schema-as-code.md`, "Set-up in TypeScript".
 
@@ -177,15 +162,16 @@ its cache for a page and every page that lists it.
   file's choice when it edits the webhook. Such a webhook cannot move into the
   database.
 
-```toml
-[webhook]
-alias = "nextRevalidate"
-url = "https://www.example.com/api/crombolo/revalidate"
-events = ["Crombolo.ContentPublish", "Crombolo.ContentUnpublish", "Crombolo.ContentDelete"]
-payload = "crombolo"
+```ts
+// schema/webhooks/nextRevalidate.ts
+import { webhook } from '@crombolo/crombolo/schema'
 
-[webhook.headers]
-X-Crombolo-Secret = "env:CROMBOLO_REVALIDATE_SECRET"
+export const nextRevalidate = webhook({
+  url: 'https://www.example.com/api/crombolo/revalidate',
+  events: ['Crombolo.ContentPublish', 'Crombolo.ContentUnpublish', 'Crombolo.ContentDelete'],
+  payload: 'crombolo',
+  headers: { 'X-Crombolo-Secret': 'env:CROMBOLO_REVALIDATE_SECRET' },
+})
 ```
 
 ## Delivery

@@ -602,11 +602,15 @@ export function loadBundle(dir: string): LoadedBundle {
       message:
         "it is an extension, which never carries the site's code, and it lists files under code/",
     })
-  if (manifest.bundleType === 'extension' && (manifest.carries?.components?.length ?? 0) > 0)
+  // An extension's types are files under components/ (story 509); its views are its package's.
+  if (
+    manifest.bundleType === 'extension' &&
+    (manifest.carries?.components ?? []).some((path) => !path.endsWith('.type.ts'))
+  )
     problems.push({
       file: MANIFEST_FILE,
       message:
-        'it is an extension, whose components live in its package and render in its own process, and it lists files under components/',
+        "it is an extension, whose components live in its package and render in its own process, and it lists files under components/ that are not types' definitions",
     })
   if (
     manifest.bundleType === 'extension' &&
@@ -808,7 +812,7 @@ export function loadBundle(dir: string): LoadedBundle {
 
   const nodes = read.flatMap((file) => {
     // Only `nodes/` holds nodes. Blobs have no text, and a carried section is a
-    // TOML or TSX file that has no business being parsed as one.
+    // TypeScript file that has no business being parsed as one.
     if (file.text === undefined || !file.path.startsWith('nodes/')) return []
     const node = parseNode(file.text, file.path, problems)
     if (node && nodePath(node.key) !== file.path)

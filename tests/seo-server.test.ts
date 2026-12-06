@@ -4,13 +4,14 @@
  * precedence, the editor's preview, the not-found page and `umbracoRedirect`.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SEO_FIELDS_PROPERTIES, SYSTEM_CONTENT_TYPE_KEYS } from '@crombolo/core'
 import { ContentTypeRepository, ensureSystemContentTypes } from '@crombolo/data'
 import { exportSchemaSet, loadSchemaDirectory, validateSchemaSet } from '@crombolo/schema'
 import type { CromboloConfig } from '@crombolo/server'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -25,23 +26,25 @@ afterEach(async () => {
 
 const SEO_KEY = SYSTEM_CONTENT_TYPE_KEYS.SeoFields
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page", "plain"]
-compositions = ["seoFields"]
+const PAGE = `import { contentPicker, pageType, seoFields } from '@crombolo/crombolo/schema'
+import { plain } from './plain.type.ts'
 
-[[property]]
-alias = "umbracoRedirect"
-name = "Redirect"
-type = "contentPicker"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage, plain]
+  },
+  compositions: [seoFields],
+  properties: {
+    umbracoRedirect: { type: contentPicker, name: 'Redirect' },
+  },
+})
 `
 
-const PLAIN_TOML = `[content-type]
-alias = "plain"
-name = "Plain"
-allow-at-root = true
+const PLAIN = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const plain = pageType({ name: 'Plain', allowAtRoot: true })
 `
 
 const VIEW = `import { SeoHead } from '@crombolo/crombolo'
@@ -50,17 +53,17 @@ export default function Page(props) {
 }
 `
 
-async function site(config: Partial<CromboloConfig> = {}, pageToml = PAGE_TOML) {
+async function site(config: Partial<CromboloConfig> = {}, pageType = PAGE) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'seo-'))
   dirs.push(root)
   const schemaDir = join(root, 'schema')
-  mkdirSync(join(schemaDir, 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
-  writeFileSync(join(schemaDir, 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(schemaDir, 'content-types', 'page.toml'), pageToml)
-  writeFileSync(join(schemaDir, 'content-types', 'plain.toml'), PLAIN_TOML)
-  for (const type of ['page', 'plain'])
-    writeFileSync(join(root, 'components', 'pages', `${type}.tsx`), VIEW)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': pageType,
+    'components/pages/contentPage.tsx': VIEW,
+    'components/pages/plain.type.ts': PLAIN,
+    'components/pages/plain.tsx': VIEW,
+  })
   const h = await signedInServer({
     config: { schemaDir, componentsDir: join(root, 'components'), ...config },
   })
@@ -77,7 +80,7 @@ async function site(config: Partial<CromboloConfig> = {}, pageToml = PAGE_TOML) 
     } = {},
   ) => {
     const created = await h.post(`${V1}/document`, {
-      documentType: { id: await typeKey(options.type ?? 'page') },
+      documentType: { id: await typeKey(options.type ?? 'contentPage') },
       parent: options.parent ? { id: options.parent } : null,
       values: (options.values ?? []).map((v) => ({ ...v, culture: null, segment: null })),
       variants: [{ culture: null, segment: null, name }],
@@ -109,7 +112,7 @@ describe('the Search & sharing type', () => {
     const seo = await new ContentTypeRepository(h.server.db).byKey(SEO_KEY)
     expect(seo?.alias).toBe('seoFields')
     expect(seo?.properties.map((p) => p.alias)).toEqual(SEO_FIELDS_PROPERTIES.map((p) => p.alias))
-    const page = await new ContentTypeRepository(h.server.db).byKey(await typeKey('page'))
+    const page = await new ContentTypeRepository(h.server.db).byKey(await typeKey('contentPage'))
     expect(page?.compositions.map((c) => c.contentTypeKey.toLowerCase())).toEqual([SEO_KEY])
     expect(await ensureSystemContentTypes(h.server.db)).toEqual([])
   })
@@ -123,7 +126,7 @@ describe('the Search & sharing type', () => {
   })
 
   test('keeps the fields it ships with, but takes new ones', async () => {
-    const { h, schemaDir } = await site({ schemaWritable: true })
+    const { h, root, schemaDir } = await site({ schemaWritable: true })
     const type = await h.json<{ properties: Array<Record<string, unknown>> }>(
       `${V1}/document-type/${SEO_KEY}`,
     )
@@ -149,18 +152,24 @@ describe('the Search & sharing type', () => {
     })
     expect(extended.status).toBe(200)
     // The extension is written down as the site's own file, which still validates.
-    const file = join(schemaDir, 'content-types', 'seo-fields.toml')
+    const file = join(root, 'components', 'pages', 'seoFields.type.ts')
     expect(existsSync(file)).toBe(true)
     expect(readFileSync(file, 'utf8')).toContain('seoKeywords')
     expect(validateSchemaSet(loadSchemaDirectory(schemaDir).set)).toEqual([])
   })
 
   test('a file that drops a shipped field is refused, naming it', async () => {
-    const { schemaDir } = await site()
-    writeFileSync(
-      join(schemaDir, 'content-types', 'seo-fields.toml'),
-      `[content-type]\nkey = "${SEO_KEY}"\nalias = "seoFields"\nname = "Search & sharing"\n\n[[property]]\nalias = "seoTitle"\nname = "Search title"\ntype = "textarea"\n`,
-    )
+    const { root, schemaDir } = await site()
+    writeFiles(root, {
+      'components/compositions/seoFields.type.ts': `import { composition, textarea } from '@crombolo/crombolo/schema'
+
+export const seoFields = composition({
+  key: '${SEO_KEY}',
+  name: 'Search & sharing',
+  properties: { seoTitle: { type: textarea, name: 'Search title' } },
+})
+`,
+    })
     const messages = validateSchemaSet(loadSchemaDirectory(schemaDir).set).map((p) => p.message)
     expect(messages).toContainEqual(
       expect.stringContaining('"seoTitle" field is provided by Crombolo'),
@@ -171,15 +180,26 @@ describe('the Search & sharing type', () => {
   })
 
   test('a type that does not vary cannot compose fields that do', async () => {
-    const { schemaDir } = await site()
-    const original = readFileSync(join(schemaDir, 'content-types', 'page.toml'), 'utf8')
+    const { root, schemaDir } = await site()
+    const file = join(root, 'components', 'pages', 'contentPage.type.ts')
+    writeFiles(root, {
+      'components/compositions/shared.type.ts': `import { composition, textstring } from '@crombolo/crombolo/schema'
+
+export const shared = composition({
+  name: 'Shared',
+  variesByCulture: true,
+  properties: { tagline: { type: textstring, name: 'Tagline', variesByCulture: true } },
+})
+`,
+    })
     writeFileSync(
-      join(schemaDir, 'content-types', 'shared.toml'),
-      `[content-type]\nalias = "shared"\nname = "Shared"\nvaries-by-culture = true\n\n[[property]]\nalias = "tagline"\nname = "Tagline"\ntype = "textstring"\nvaries-by-culture = true\n`,
-    )
-    writeFileSync(
-      join(schemaDir, 'content-types', 'page.toml'),
-      original.replace('compositions = ["seoFields"]', 'compositions = ["seoFields", "shared"]'),
+      file,
+      readFileSync(file, 'utf8')
+        .replace('compositions: [seoFields]', 'compositions: [seoFields, shared]')
+        .replace(
+          'import { plain }',
+          "import { shared } from '../compositions/shared.type.ts'\nimport { plain }",
+        ),
     )
     const messages = validateSchemaSet(loadSchemaDirectory(schemaDir).set).map((p) => p.message)
     expect(messages).toContainEqual(
@@ -328,13 +348,13 @@ describe('the editor preview', () => {
 })
 
 describe("a type's values (story 317)", () => {
-  const HEADED = PAGE_TOML.replace(
-    '[[property]]',
-    '[[property]]\nalias = "heading"\nname = "Heading"\ntype = "textstring"\n\n[[property]]',
-  )
+  const HEADED = PAGE.replace(
+    'properties: {',
+    "properties: {\n    heading: { type: textstring, name: 'Heading' },",
+  ).replace('contentPicker, pageType', 'contentPicker, pageType, textstring')
 
   test('an administrator sets them for every page of the type, in the database and the file', async () => {
-    const { h, page, seoApi, visit, schemaDir } = await site({}, HEADED)
+    const { h, page, seoApi, visit, root } = await site({}, HEADED)
     const home = await page('Home', { values: [{ alias: 'heading', value: 'Welcome home' }] })
 
     const before = await h.json<{
@@ -346,19 +366,19 @@ describe("a type's values (story 317)", () => {
     }>(seoApi(`/preview?document=${home}`))
     expect(before.mapping).toMatchObject({
       canEdit: true,
-      type: { alias: 'page', editable: true, pages: 1, seo: {} },
+      type: { alias: 'contentPage', editable: true, pages: 1, seo: {} },
     })
     expect(before.mapping.properties.find((p) => p.alias === 'seoImage')?.mediaPicker).toBe(true)
 
     const saved = await h.put(seoApi('/type'), {
-      contentType: 'page',
+      contentType: 'contentPage',
       seo: { title: '{heading} | Acme', description: '' },
     })
     expect(saved.status).toBe(200)
     expect(await saved.json()).toEqual({ seo: { title: '{heading} | Acme' }, pages: 1 })
-    expect(readFileSync(join(schemaDir, 'content-types', 'page.toml'), 'utf8')).toContain(
-      '[seo]\ntitle = "{heading} | Acme"',
-    )
+    expect(
+      readFileSync(join(root, 'components', 'pages', 'contentPage.type.ts'), 'utf8'),
+    ).toContain("seo: { title: '{heading} | Acme' }")
     expect(await (await visit('http://acme.test/')).text()).toContain(
       '<title>Welcome home | Acme</title>',
     )
@@ -367,7 +387,10 @@ describe("a type's values (story 317)", () => {
     )
     expect(after.meta.title).toEqual({ value: 'Welcome home | Acme', source: 'type' })
 
-    const wrong = await h.put(seoApi('/type'), { contentType: 'page', seo: { title: '{nope}' } })
+    const wrong = await h.put(seoApi('/type'), {
+      contentType: 'contentPage',
+      seo: { title: '{nope}' },
+    })
     expect(wrong.status).toBe(400)
     expect(((await wrong.json()) as { message: string }).message).toContain('no property "nope"')
   })
@@ -376,7 +399,9 @@ describe("a type's values (story 317)", () => {
     const { h, page, seoApi } = await site()
     const home = await page('Home')
     const writer = await signInAsGroup(h)
-    expect((await writer.put(seoApi('/type'), { contentType: 'page', seo: {} })).status).toBe(403)
+    expect(
+      (await writer.put(seoApi('/type'), { contentType: 'contentPage', seo: {} })).status,
+    ).toBe(403)
     const preview = await writer.json<{ mapping: { canEdit: boolean; properties: unknown[] } }>(
       seoApi(`/preview?document=${home}`),
     )
@@ -390,7 +415,10 @@ describe("a type's values (story 317)", () => {
       seoApi(`/preview?document=${home}`),
     )
     expect(preview.mapping.type.editable).toBe(false)
-    const refused = await h.put(seoApi('/type'), { contentType: 'page', seo: { title: 'x' } })
+    const refused = await h.put(seoApi('/type'), {
+      contentType: 'contentPage',
+      seo: { title: 'x' },
+    })
     expect(refused.status).toBe(409)
     expect(((await refused.json()) as { message: string }).message).toContain('with a deploy')
   })

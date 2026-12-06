@@ -4,7 +4,7 @@
  * alone until the merge brings them in.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   ChangeRepository,
@@ -15,6 +15,7 @@ import {
 import { workspaceHeaders } from '../packages/backoffice-host/plugin/workspace-client.js'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -27,58 +28,53 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const PAGE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: { title: { type: textstring, name: 'Title' } },
+})
 `
 
-const NEWS_TOML = `[content-type]
-alias = "news"
-name = "News"
-allow-at-root = true
-varies-by-culture = true
+const NEWS = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-varies-by-culture = true
+export const news = pageType({
+  name: 'News',
+  allowAtRoot: true,
+  variesByCulture: true,
+  properties: { title: { type: textstring, name: 'Title', variesByCulture: true } },
+})
 `
 
-const CONTACT = `[form]
-key = "9c4a7d1e-0001-4b2a-9f31-6d8e2c5a7b92"
-alias = "contactUs"
-name = "Contact us"
+const CONTACT = `import { form } from '@crombolo/crombolo/schema'
 
-[[page]]
-
-  [[page.group]]
-
-    [[page.group.field]]
-    alias = "email"
-    type = "email"
-    caption = "Email address"
-
-    [[page.group.field]]
-    alias = "note"
-    type = "longAnswer"
-    caption = "Note"
+export const contactUs = form({
+  key: '9c4a7d1e-0001-4b2a-9f31-6d8e2c5a7b92',
+  name: 'Contact us',
+  pages: [
+    {
+      groups: [
+        {
+          fields: [
+            { alias: 'email', type: 'email', caption: 'Email address' },
+            { alias: 'note', type: 'longAnswer', caption: 'Note' },
+          ],
+        },
+      ],
+    },
+  ],
+})
 `
 
-const SIGN_OFF = `[workflow]
-alias = "sign-off"
-name = "Sign-off"
-applies-to = { branches = [], content-types = ["page"] }
+const SIGN_OFF = `import { admin, workflow } from '@crombolo/crombolo/schema'
+import { contentPage } from '../../components/pages/contentPage.type.ts'
 
-[[stage]]
-alias = "review"
-approvers = ["admin"]
+export const signOff = workflow({
+  name: 'Sign-off',
+  appliesTo: { contentTypes: [contentPage] },
+  stages: [{ alias: 'review', approvers: [admin] }],
+})
 `
 
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
@@ -89,13 +85,13 @@ async function site(extra: Record<string, unknown> = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'workspace-designers-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'schema/forms', 'schema/workflows', 'components'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'schema', 'content-types', 'news.toml'), NEWS_TOML)
-  writeFileSync(join(root, 'schema', 'forms', 'contact-us.toml'), CONTACT)
-  writeFileSync(join(root, 'schema', 'workflows', 'sign-off.toml'), SIGN_OFF)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE,
+    'components/pages/news.type.ts': NEWS,
+    'schema/forms/contactUs.ts': CONTACT,
+    'schema/workflows/signOff.ts': SIGN_OFF,
+  })
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -146,7 +142,7 @@ describe(`the designers in a workspace (${dialectUnderTest})`, () => {
     const { send, opened, file } = await site()
     const sale = await opened('Spring sale')
     expect((await send('PUT', FORMS, JOBS, sale.key)).status).toBe(200)
-    expect(existsSync(file('forms', 'job-application.toml'))).toBe(false)
+    expect(existsSync(file('forms', 'jobApplication.ts'))).toBe(false)
 
     const aliases = async (workspace?: string) =>
       (
@@ -158,8 +154,8 @@ describe(`the designers in a workspace (${dialectUnderTest})`, () => {
     expect(await aliases()).toEqual(['contactUs'])
 
     expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
-    expect(readFileSync(file('forms', 'job-application.toml'), 'utf8')).toContain(
-      'alias = "jobApplication"',
+    expect(readFileSync(file('forms', 'jobApplication.ts'), 'utf8')).toContain(
+      'export const jobApplication = form(',
     )
   }, 20_000)
 
@@ -173,14 +169,14 @@ describe(`the designers in a workspace (${dialectUnderTest})`, () => {
       sale.key,
     )
     expect(removed.status).toBe(200)
-    expect(existsSync(file('forms', 'contact-us.toml'))).toBe(true)
+    expect(existsSync(file('forms', 'contactUs.ts'))).toBe(true)
     // Removing a definition loses it, so the merge asks for that to be accepted.
     expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(409)
     const merged = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {
-      accept: ['file-removed:forms/contact-us.toml'],
+      accept: ['file-removed:forms/contactUs.ts'],
     })
     expect(merged.status).toBe(200)
-    expect(existsSync(file('forms', 'contact-us.toml'))).toBe(false)
+    expect(existsSync(file('forms', 'contactUs.ts'))).toBe(false)
   }, 20_000)
 
   test('a workflow changed there leaves Shared’s, in its file and in force, until the merge', async () => {
@@ -189,15 +185,15 @@ describe(`the designers in a workspace (${dialectUnderTest})`, () => {
     const listed = (await (await send('GET', WORKFLOWS, undefined, sale.key)).json()) as {
       items: Array<Record<string, unknown>>
     }
-    const workflow = listed.items.find((w) => w.alias === 'sign-off') as Record<string, unknown>
+    const workflow = listed.items.find((w) => w.alias === 'signOff') as Record<string, unknown>
     const saved = await send(
       'PUT',
-      `${WORKFLOWS}/sign-off`,
+      `${WORKFLOWS}/signOff`,
       { workflow: { ...workflow, name: 'Careful sign-off' } },
       sale.key,
     )
     expect(saved.status, await saved.clone().text()).toBe(200)
-    expect(readFileSync(file('workflows', 'sign-off.toml'), 'utf8')).toContain('name = "Sign-off"')
+    expect(readFileSync(file('workflows', 'signOff.ts'), 'utf8')).toContain("name: 'Sign-off'")
     const inForce = async () => (await readWorkflows(h.server.db)).map((w) => w.workflow.name)
     expect(await inForce()).toEqual(['Sign-off'])
     const names = async (workspace?: string) =>
@@ -209,8 +205,8 @@ describe(`the designers in a workspace (${dialectUnderTest})`, () => {
     expect(await names(sale.key)).toEqual(['Careful sign-off'])
 
     expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
-    expect(readFileSync(file('workflows', 'sign-off.toml'), 'utf8')).toContain(
-      'name = "Careful sign-off"',
+    expect(readFileSync(file('workflows', 'signOff.ts'), 'utf8')).toContain(
+      "name: 'Careful sign-off'",
     )
     expect(await inForce()).toEqual(['Careful sign-off'])
   }, 20_000)
@@ -225,7 +221,8 @@ describe(`blueprints in a workspace (${dialectUnderTest})`, () => {
   })
   const setUp = async () => {
     const s = await site()
-    const typeKey = (await new ContentTypeRepository(s.h.server.db).byAlias('page'))?.key as string
+    const typeKey = (await new ContentTypeRepository(s.h.server.db).byAlias('contentPage'))
+      ?.key as string
     const names = async (workspace?: string) =>
       (
         (await (
@@ -354,16 +351,16 @@ describe(`removing what the site's data holds (${dialectUnderTest})`, () => {
         requested_at: new Date().toISOString(),
         requested_by: crypto.randomUUID(),
         state: 'waiting',
-        workflow: JSON.stringify({ alias: 'sign-off' }),
-        workflow_key: 'sign-off',
+        workflow: JSON.stringify({ alias: 'signOff' }),
+        workflow_key: 'signOff',
         workflow_version: '1',
       })
       .execute()
     const sale = await opened('Spring sale')
-    expect((await send('DELETE', `${WORKFLOWS}/sign-off`, undefined, sale.key)).status).toBe(200)
+    expect((await send('DELETE', `${WORKFLOWS}/signOff`, undefined, sale.key)).status).toBe(200)
     const refused = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
     expect(refused.status).toBe(409)
-    expect(await blockers(refused)).toContain('workflow-requests-withdrawn:sign-off')
+    expect(await blockers(refused)).toContain('workflow-requests-withdrawn:signOff')
     expect(
       (
         await send('POST', `${WORKSPACES}/${sale.key}/merge`, {
@@ -481,7 +478,7 @@ describe(`a direct edit in Shared (${dialectUnderTest})`, () => {
     }
     const workflow = listed.items[0] as Record<string, unknown>
     expect(
-      (await send('PUT', `${WORKFLOWS}/sign-off`, { workflow: { ...workflow, name: 'Careful' } }))
+      (await send('PUT', `${WORKFLOWS}/signOff`, { workflow: { ...workflow, name: 'Careful' } }))
         .status,
     ).toBe(200)
     const language = {
@@ -492,7 +489,8 @@ describe(`a direct edit in Shared (${dialectUnderTest})`, () => {
       fallbackIsoCode: null,
     }
     expect((await send('POST', `${V1}/language`, language)).status).toBe(201)
-    const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+    const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+      ?.key as string
     const made = await send('POST', `${V1}/document-blueprint`, {
       documentType: { id: typeKey },
       parent: null,
@@ -508,9 +506,9 @@ describe(`a direct edit in Shared (${dialectUnderTest})`, () => {
       for (const item of await changes.itemsOf(change.id, { pages: true })) paths.push(item.path)
     expect(paths).toEqual(
       expect.arrayContaining([
-        'schema/forms/job-application.toml',
-        'schema/workflows/sign-off.toml',
-        'schema/languages.toml',
+        'schema/forms/jobApplication.ts',
+        'schema/workflows/signOff.ts',
+        'schema/languages.ts',
       ]),
     )
     const pages = await h.server.db.q
@@ -525,7 +523,8 @@ describe(`a direct edit in Shared (${dialectUnderTest})`, () => {
 describe(`with content locked (${dialectUnderTest})`, () => {
   test('a language, a blueprint, a form and a workflow are read-only, saying why', async () => {
     const { h, send } = await site({ contentEditing: 'locked' })
-    const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+    const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+      ?.key as string
     const tries = [
       await send('POST', `${V1}/language`, {
         isoCode: 'da-DK',
@@ -541,7 +540,7 @@ describe(`with content locked (${dialectUnderTest})`, () => {
         variants: [{ culture: null, segment: null, name: 'Plain page' }],
       }),
       await send('PUT', FORMS, JOBS),
-      await send('DELETE', `${WORKFLOWS}/sign-off`),
+      await send('DELETE', `${WORKFLOWS}/signOff`),
     ]
     expect(tries.map((r) => r.status)).toEqual([409, 409, 409, 409])
     const forms = (await (await send('GET', FORMS)).json()) as { readOnlyBecause: string | null }

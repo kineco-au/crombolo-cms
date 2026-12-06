@@ -41,7 +41,7 @@ export interface GitHostOptions {
   siteName: string
 }
 
-/** Every `.toml` under `dir`, as repository paths. */
+/** Every definition under `dir`, as repository paths. */
 async function localSchema(dir: string, prefix: string): Promise<RepositoryFile[]> {
   if (!existsSync(dir)) return []
   const files: RepositoryFile[] = []
@@ -49,7 +49,7 @@ async function localSchema(dir: string, prefix: string): Promise<RepositoryFile[
     for (const entry of await readdir(at, { withFileTypes: true })) {
       const path = join(at, entry.name)
       if (entry.isDirectory()) await walk(path)
-      else if (entry.name.toLowerCase().endsWith('.toml')) {
+      else if (/\.ts$/i.test(entry.name) && !/\.d\.ts$/i.test(entry.name)) {
         files.push({
           path: `${prefix}/${relative(dir, path).split(sep).join('/')}`,
           contents: await readFile(path, 'utf8'),

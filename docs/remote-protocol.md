@@ -934,16 +934,15 @@ the same.
 
 | | |
 | --- | --- |
-| `GET <api>/environments/{id}/schema` | `{ version, files }`: every file in the schema folder's layout, TOML or TypeScript (story 505), by its `/`-separated path |
+| `GET <api>/environments/{id}/schema` | `{ version, files }`: every file in the schema folder's layout (story 505), by its `/`-separated path |
 | `POST <api>/environments/{id}/schema/edits` `{ edits, base?, retire?, force?, dryRun? }` | writes each file `edits` gives text for and removes each it gives `null` for; answers `{ changed, action?, version, findings }` |
 
 - **The level and permissions:** reading needs `read` and the pull permission;
   changing needs `content`, the push permission (and PushProtected on a
   protected environment) and ApplyStructure (403 `forbidden-structure`).
 - **Only schema files:** a path outside the layout, such as `migrations/`, is
-  400; the settings file, `schema.toml` or `schema.ts`, can be changed, never
-  removed, and brings only its settings, never its version, written in the form
-  the site keeps them.
+  400; the settings file, `schema.ts`, can be changed, never
+  removed, and brings only its settings, never its version.
 - **`base`** names what each file is expected to hold now, by the SHA-256 of its
   text, or `null` for no file. One that has moved on is 409 `changed-here`,
   naming it in `items`, and nothing is written. It is checked again under the
@@ -1000,7 +999,7 @@ joined by `/`, none empty, `.` or `..`, no backslash. It is a template (`compone
 `.tsx` or `.ts`), a stylesheet (`stylesheets/`, `.css`), a script (`scripts/`, `.js`), a
 file the site reads as it starts (`site/`: `package.json`, the lock file,
 `crombolo.config.ts`, and `routes/`, `jobs/`, `middleware/` or `handlers/`), a definition
-in `schema/` where the layout has a place for it, in TOML or TypeScript (story 505), so
+in `schema/` where the layout has a place for it (story 505), so
 never a value migration, or the dictionary. A change is format 2; one of format 1,
 whose pages carried their template, is refused with 400 `not-a-change`, naming 0.92. Any other path refuses the whole change with 400 `not-a-change`, naming it;
 no file is skipped.
@@ -1157,11 +1156,12 @@ names it, administrators included, and no group has it until someone gives it.
 (`packages/cli/src/remote/`, `packages/cli/src/profiles/`).
 
 - **Profiles** name the sites a person reaches, in `~/.crombolo/profiles`
-  (`CROMBOLO_PROFILES_FILE` puts it elsewhere), a TOML file of their own with a
-  table per profile: a hosted site's `url`, with an optional `environment`, or a
-  site folder's `path`, absolute or from `~`. A key it doesn't know, a bad name
-  or bad TOML is refused, naming the line. `profile add` and `profile remove`
-  rewrite only the table they are about, so the person's comments and order
+  (`CROMBOLO_PROFILES_FILE` puts it elsewhere), a file of their own with a
+  `[name]` section per profile and `key = "value"` lines under it: a hosted site's
+  `url`, with an optional `environment`, or a site folder's `path`, absolute or from
+  `~`. A key it doesn't know, a bad name or a line that does not read is refused,
+  naming the line. `profile add` and `profile remove` rewrite only the section they
+  are about, so the person's comments and order
   stay.
 - **Which site a command acts on:** `--profile`, then `CROMBOLO_PROFILE`, then
   `CROMBOLO_PROFILE_URL` with `CROMBOLO_PROFILE_ENVIRONMENT`, then the `default` profile. The
@@ -1197,9 +1197,6 @@ names it, administrators included, and no group has it until someone gives it.
   `CROMBOLO_PROFILE_URL` the address to set instead. A profile that already has
   `answers-as` is taken without asking. A host other than the one saved is refused, not
   offered again: change the profile to move it.
-- **A site folder's `remotes.toml`** (before story 352) is no longer read.
-  A command run where there is one says once how to move it:
-  `crombolo profile import`.
 - **A checkout and a hosted site's schema** (story 374): `types check --against`
   lists where they differ, `types export --from` mirrors the site's definitions
   into `schema/`, and the type commands' `--to` changes the files and then the

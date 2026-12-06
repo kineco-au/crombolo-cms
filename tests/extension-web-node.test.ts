@@ -5,13 +5,13 @@
  * writes its tables; its writes to the site's content are refused there.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository } from '@crombolo/data'
 import type { ServerHandle } from '@crombolo/server'
 import { siteDeclaring } from './support/bundles.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { bootServer, type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const servers: ServerHandle[] = []
@@ -71,10 +71,12 @@ export function shop() {
 }
 `
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const PAGE_TYPE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+})
 `
 
 const PAGE = `import { Extension } from '@crombolo/crombolo'
@@ -95,7 +97,7 @@ describe(`an extension on a node that serves the site alone (${dialectUnderTest}
             name: 'Shop',
             server: 'shop',
             migrations: 'compatible',
-            root: { path: '/shop', type: 'page' },
+            root: { path: '/shop', type: 'contentPage' },
             permissions: {
               'content.read': 'Shows the pages it sells',
               'content.write': 'Takes down a page',
@@ -108,11 +110,11 @@ describe(`an extension on a node that serves the site alone (${dialectUnderTest}
         files: { 'index.js': SHOP, 'card.jsx': CARD },
       },
     })
-    mkdirSync(join(dir, 'schema', 'content-types'), { recursive: true })
-    writeFileSync(join(dir, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-    writeFileSync(join(dir, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-    mkdirSync(join(dir, 'components', 'pages'), { recursive: true })
-    writeFileSync(join(dir, 'components', 'pages', 'page.tsx'), PAGE)
+    writeFiles(dir, {
+      'schema/schema.ts': SCHEMA_TS,
+      'components/pages/contentPage.type.ts': PAGE_TYPE,
+      'components/pages/contentPage.tsx': PAGE,
+    })
     const config = {
       siteDir: dir,
       schemaDir: join(dir, 'schema'),
@@ -127,7 +129,8 @@ describe(`an extension on a node that serves the site alone (${dialectUnderTest}
     // The node that serves the back office makes and publishes a page, and the tables.
     const h = await signedInServer({ config })
     open.push(h)
-    const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+    const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+      ?.key as string
     const created = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },
       parent: null,

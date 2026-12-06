@@ -10,6 +10,7 @@ import type { SchemaForm } from '@crombolo/core'
 import { AuditLog, FormHandlerSecretRepository } from '@crombolo/data'
 import { runHandler, sealSecret } from '@crombolo/server'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const FORMS = `${BACKOFFICE}/crombolo/api/forms`
 const FORM_KEY = '9c4a7d1e-0304-4b2a-9f31-6d8e2c5a7b40'
@@ -28,44 +29,39 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const FORM = `[form]
-key = "${FORM_KEY}"
-alias = "leads"
-name = "Leads"
+const FORM = `import { form } from '@crombolo/crombolo/schema'
 
-[[page]]
-
-  [[page.group]]
-
-    [[page.group.field]]
-    alias = "email"
-    type = "email"
-    caption = "Email"
-
-[[handler]]
-key = "${HANDLER_KEY}"
-type = "sendToUrl"
-name = "To the CRM"
-
-  [handler.settings]
-  url = "https://crm.example.com/leads"
-
-    [handler.settings.headers]
-    X-Source = "website"
-    Authorization = { secret = true }
+export const leads = form({
+  key: '${FORM_KEY}',
+  name: 'Leads',
+  pages: [{ groups: [{ fields: [{ alias: 'email', type: 'email', caption: 'Email' }] }] }],
+  get handlers() {
+    return [
+      {
+        key: '${HANDLER_KEY}',
+        type: 'sendToUrl',
+        name: 'To the CRM',
+        settings: {
+          url: 'https://crm.example.com/leads',
+          headers: { 'X-Source': 'website', Authorization: { secret: true } },
+        },
+      },
+    ]
+  },
+})
 `
 
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'forms-secret-'))
   dirs.push(root)
   mkdirSync(join(root, 'schema', 'forms'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'forms', 'leads.toml'), FORM)
+  writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
+  writeFileSync(join(root, 'schema', 'forms', 'leads.ts'), FORM)
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), secretKey: KEY, allowPrivateAddresses: false },
   })
   open.push(h)
-  return { h, file: join(root, 'schema', 'forms', 'leads.toml') }
+  return { h, file: join(root, 'schema', 'forms', 'leads.ts') }
 }
 
 const secretUrl = `${FORMS}/${FORM_KEY}/handlers/${HANDLER_KEY}/secrets/Authorization`

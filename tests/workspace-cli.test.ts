@@ -13,6 +13,7 @@ import { connect, DocumentRepository } from '@crombolo/data'
 import { seedKey } from '@crombolo/server'
 import { OUTCOMES } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 let root: string
@@ -96,17 +97,19 @@ const own = (site: string) =>
 beforeAll(() => {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   root = mkdtempSync(join(process.cwd(), 'output', 'workspace-cli-'))
-  mkdirSync(join(siteA(), 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(siteA(), 'components', 'pages'), { recursive: true })
-  writeFileSync(join(siteA(), 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(
-    join(siteA(), 'schema', 'content-types', 'page.toml'),
-    '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\n\n[[property]]\nalias = "title"\nname = "Title"\ntype = "textstring"\n',
-  )
-  writeFileSync(
-    join(siteA(), 'components', 'pages', 'page.tsx'),
-    "export default ({ model }) => <main><h1>{model.text('title')}</h1></main>\n",
-  )
+  writeFiles(siteA(), {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: { title: { type: textstring, name: 'Title' } },
+})
+`,
+    'components/pages/contentPage.tsx':
+      "export default ({ model }) => <main><h1>{model.text('title')}</h1></main>\n",
+  })
   writeFileSync(join(siteA(), 'crombolo.config.ts'), 'export default {}\n')
   writeFileSync(
     join(siteA(), 'tsconfig.json'),
@@ -119,7 +122,7 @@ beforeAll(() => {
   // Shared's first page, before workspaces: made with them off, so it is in Shared.
   const made = cli(
     siteA(),
-    ['content', 'new', '/Home', '--type', 'page', '--set', 'title=Welcome', '--publish'],
+    ['content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Welcome', '--publish'],
     false,
   )
   expect(made.code, made.err).toBe(0)

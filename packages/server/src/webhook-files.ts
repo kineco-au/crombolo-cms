@@ -1,11 +1,8 @@
 /**
- * A webhook as a file, `schema/webhooks/<alias>.toml` or `<alias>.ts` (story 502),
- * and the rules every webhook is held to. Listing and writing the directory is
- * `webhooks.ts`'s job. docs/webhooks.md.
- *
- * Since story 161 a webhook file names itself by alias, carries no key unless
- * one differs from the one its alias derives, and names its content types by
- * alias. A legacy `<key>.toml` with keys still reads.
+ * A webhook as a file, `schema/webhooks/<alias>.ts` (story 502), and the rules every
+ * webhook is held to. Listing and writing the directory is `webhooks.ts`'s job.
+ * docs/webhooks.md. A webhook file names itself by alias, carries no key unless one
+ * differs from the one its alias derives, and names its content types by import.
  */
 
 import { readFileSync } from 'node:fs'
@@ -89,10 +86,6 @@ export function webhookProblems(webhook: WebhookDefinition, store: WebhookStore)
   return problems
 }
 
-const quote = (value: string) => JSON.stringify(value)
-const list = (values: readonly string[]) => `[${values.map(quote).join(', ')}]`
-const key = (name: string) => (/^[A-Za-z0-9_-]+$/.test(name) ? name : quote(name))
-
 /** The key a webhook's alias derives, so a file need not carry one (story 161). */
 export const webhookKeyFor = (alias: string) => derivedKey('webhook', alias)
 
@@ -105,34 +98,6 @@ export function webhookAliasFor(name: string | null, key: string): string {
     )
     .join('')
   return /^[A-Za-z]/.test(camel) ? camel : `webhook${key.replaceAll('-', '').slice(0, 8)}`
-}
-
-/**
- * Canonical TOML, so a backoffice edit is a small diff. `contentTypes` is what
- * the file names them by — aliases — and defaults to the keys.
- */
-export function writeWebhookFile(
-  webhook: WebhookDefinition,
-  contentTypes: readonly string[] = webhook.contentTypeKeys,
-): string {
-  const alias = webhook.alias ?? webhookAliasFor(webhook.name, webhook.key)
-  const out = ['[webhook]']
-  if (webhook.key.toLowerCase() !== webhookKeyFor(alias)) out.push(`key = ${quote(webhook.key)}`)
-  out.push(`alias = ${quote(alias)}`)
-  if (webhook.name) out.push(`name = ${quote(webhook.name)}`)
-  if (webhook.description) out.push(`description = ${quote(webhook.description)}`)
-  out.push(`url = ${quote(webhook.url)}`)
-  if (!webhook.enabled) out.push('enabled = false')
-  out.push(`events = ${list(webhook.events)}`)
-  if (contentTypes.length > 0) out.push(`content-types = ${list(contentTypes)}`)
-  if (webhook.workflows?.length) out.push(`workflows = ${list(webhook.workflows)}`)
-  if (webhook.payload === 'crombolo') out.push('payload = "crombolo"')
-  const headers = Object.keys(webhook.headers).sort()
-  if (headers.length > 0) {
-    out.push('', '[webhook.headers]')
-    for (const name of headers) out.push(`${key(name)} = ${quote(webhook.headers[name] as string)}`)
-  }
-  return `${out.join('\n')}\n`
 }
 
 const KEYS = new Set([
@@ -148,20 +113,6 @@ const KEYS = new Set([
   'headers',
   'payload',
 ])
-
-/** A file back to a webhook, or what is wrong with it. Unknown keys are refused, as in every schema file. */
-export function parseWebhookFile(
-  file: string,
-  source: string,
-): { webhook?: WebhookDefinition; problems: string[] } {
-  let root: Record<string, unknown>
-  try {
-    root = Bun.TOML.parse(source) as Record<string, unknown>
-  } catch (error) {
-    return { problems: [`${file}: ${error instanceof Error ? error.message : String(error)}`] }
-  }
-  return webhookFromTable(file, root)
-}
 
 /** The page types, block types and compositions that ship, which a webhook imports from the package. */
 const shippedTypes = () =>
@@ -188,22 +139,20 @@ export function parseWebhookDefinition(
   return webhookFromTable(file, read.root)
 }
 
-/** Whether a file in `schema/webhooks/` holds a webhook: `<alias>.toml` or `<alias>.ts`. */
-export const isWebhookFile = (name: string): boolean => name.endsWith('.toml') || isSetupFile(name)
+/** Whether a file in `schema/webhooks/` holds a webhook: `<alias>.ts`. */
+export const isWebhookFile = (name: string): boolean => isSetupFile(name)
 
-/** One file of `schema/webhooks/`, in either form; `shown` is how a problem names it. */
+/** One file of `schema/webhooks/`; `shown` is how a problem names it. */
 export function readWebhookFile(
   dir: string,
   name: string,
   shown = `schema/webhooks/${name}`,
 ): { webhook?: WebhookDefinition; problems: string[] } {
   const source = readFileSync(join(dir, name), 'utf8')
-  return name.endsWith('.toml')
-    ? parseWebhookFile(shown, source)
-    : parseWebhookDefinition(join(dir, name), shown, source)
+  return parseWebhookDefinition(join(dir, name), shown, source)
 }
 
-/** A webhook from its file's tables, TOML or TypeScript. */
+/** A webhook from its file's tables. */
 export function webhookFromTable(
   file: string,
   root: Record<string, unknown>,

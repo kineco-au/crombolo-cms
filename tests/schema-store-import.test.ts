@@ -8,7 +8,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { contentCheck, contentImport } from '@crombolo/cli'
-import { ContentTypeRepository } from '@crombolo/data'
+import { DataTypeRepository } from '@crombolo/data'
 import {
   fileSystemMediaStore,
   installBundleContent,
@@ -26,17 +26,12 @@ import {
 } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
-const HOME = `[content-type]
-alias = "homePage"
-name = "Home Page"
-allow-at-root = true
-`
-const BROCHURE = `[content-type]
-alias = "brochure"
-name = "Brochure"
-allow-at-root = true
-`
+const dataType = (alias: string, name: string) =>
+  `import { dataType } from '@crombolo/crombolo/schema'\n\nexport const ${alias} = dataType({ name: '${name}', editor: 'Umbraco.TextBox' })\n`
+const HEADLINE = dataType('headline', 'Headline')
+const BROCHURE = dataType('brochure', 'Brochure')
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -57,16 +52,16 @@ const temp = (name: string) => {
 
 const storeIn = (dir: string): SchemaStore => schemaStoreOver(fileSystemMediaStore(dir))
 
-/** A store holding a schema with the home page type in it. */
-function storeWithHome() {
+/** A store holding a schema with the headline data type in it. */
+function storeWithHeadline() {
   const remote = temp('store')
-  mkdirSync(join(remote, 'content-types'), { recursive: true })
-  writeFileSync(join(remote, 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(remote, 'content-types', 'home-page.toml'), HOME)
+  mkdirSync(join(remote, 'data-types'), { recursive: true })
+  writeFileSync(join(remote, 'schema.ts'), SCHEMA_TS)
+  writeFileSync(join(remote, 'data-types', 'headline.type.ts'), HEADLINE)
   return remote
 }
 
-/** A bundle package carrying the brochure type, and no content. */
+/** A bundle package carrying the brochure data type, and no content. */
 async function brochurePackage(h: Harness): Promise<string> {
   const { set } = await exportBundle(h.server.db, {
     roots: [],
@@ -78,7 +73,7 @@ async function brochurePackage(h: Harness): Promise<string> {
     siteName: 'Source',
     nodeId: 'source',
   })
-  const sections: BundleFile[] = [{ path: 'schema/content-types/brochure.toml', text: BROCHURE }]
+  const sections: BundleFile[] = [{ path: 'schema/data-types/brochure.type.ts', text: BROCHURE }]
   const dir = temp('brochure-kit')
   for (const file of writeBundlePackage(writeBundle(set as ContentSet, undefined, sections), {
     name: '@acme/brochure',
@@ -97,7 +92,7 @@ async function brochurePackage(h: Harness): Promise<string> {
 
 describe(`an import with a schema store (${dialectUnderTest})`, () => {
   test('publishes the types it brings, so they survive a restart', async () => {
-    const remote = storeWithHome()
+    const remote = storeWithHeadline()
     const config = { schemaStore: storeIn(remote), schemaCacheDir: temp('cache') }
     const h = await signedInServer({ config })
     open.push(h)
@@ -106,7 +101,7 @@ describe(`an import with a schema store (${dialectUnderTest})`, () => {
       backupTaken: true,
     })
     expect(result.problems).toEqual([])
-    expect(await storeIn(remote).list()).toContain('content-types/brochure.toml')
+    expect(await storeIn(remote).list()).toContain('data-types/brochure.type.ts')
     await h.db.close()
     open.pop()
 
@@ -116,13 +111,13 @@ describe(`an import with a schema store (${dialectUnderTest})`, () => {
       keepDatabase: true,
     })
     open.push(next)
-    const types = new ContentTypeRepository(next.server.db)
+    const types = new DataTypeRepository(next.server.db)
     expect(await types.byAlias('brochure')).toBeDefined()
-    expect(await types.byAlias('homePage')).toBeDefined()
+    expect(await types.byAlias('headline')).toBeDefined()
   })
 
   test('the CLI reads the store, not an empty local directory', async () => {
-    const remote = storeWithHome()
+    const remote = storeWithHeadline()
     const root = temp('site')
     const sqliteFile = join(root, 'site.sqlite')
     const settings = {
@@ -131,7 +126,7 @@ describe(`an import with a schema store (${dialectUnderTest})`, () => {
       schemaStore: storeIn(remote),
       schemaCacheDir: temp('cache'),
     }
-    // The site as it runs: booted from the store, so the home page is in its database.
+    // The site as it runs: booted from the store, so the headline is in its database.
     const h = await signedInServer({ config: settings })
     const bundle = await brochurePackage(h)
     await h.db.close()
@@ -140,16 +135,16 @@ describe(`an import with a schema store (${dialectUnderTest})`, () => {
     const emptyLocal = temp('schema')
     const cli = () => loadConfig({ ...settings, schemaDir: emptyLocal })
     const checked = await contentCheck(cli(), { bundle })
-    // Against the store the new type is additive; against nothing, the home page
+    // Against the store the new type is additive; against nothing, the headline
     // would read as removed.
     expect(checked.sections?.schema?.classification).toBe('additive')
 
     const imported = await contentImport(cli(), { bundle, backupTaken: true })
     expect(imported.problems).toEqual([])
     expect((await storeIn(remote).list()).sort()).toEqual([
-      'content-types/brochure.toml',
-      'content-types/home-page.toml',
-      'schema.toml',
+      'data-types/brochure.type.ts',
+      'data-types/headline.type.ts',
+      'schema.ts',
     ])
   }, 10_000)
 })

@@ -1,10 +1,11 @@
 /**
- * A content file written in TypeScript (story 504), from the data its TOML holds:
+ * A content file written in TypeScript (story 504), from the data it holds:
  * the type and a block's type imported from their files, long text as a template
  * literal. Read back by `readContentDefinition`. See docs/bundles.md, "Content files".
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { libraryFormAliasOf } from '@crombolo/core'
 import { CONTENT_MODULE, type ContentFileKind } from './content-definitions.ts'
 import { DEFINITIONS_MODULE, type DefinedKind } from './definition.ts'
 import {
@@ -44,16 +45,19 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const backticked = (text: string) =>
   `\`${text.replaceAll('\\', '\\\\').replaceAll('`', '\\`').replaceAll('${', '\\${')}\``
 
+/** Where a content file's types and forms are kept. */
+export type ContentPlaces = Pick<DefinitionPlaces, 'fileOf' | 'builtIns' | 'formFileOf'>
+
 /**
- * A content file's text. `data` is what its TOML would hold; its `type` names the
- * type, which `places` finds the file of. A type with no file of its own is
- * written as its alias, which the CMS reads and the compiler does not check.
+ * A content file's text. `data` is what it holds; its `type` names the type, which
+ * `places` finds the file of. A Library form element imports its form in place of
+ * the type made from it (story 239).
  */
 export function printContentFile(
   file: string,
   kind: ContentFileKind,
   data: Readonly<Record<string, unknown>>,
-  places: Pick<DefinitionPlaces, 'fileOf' | 'builtIns'>,
+  places: ContentPlaces,
 ): string {
   const imports = new Map<string, string>([[HELPER[kind], CONTENT_MODULE]])
   /** A type by name, imported from its file or the package; undefined where it has none. */
@@ -100,10 +104,14 @@ export function printContentFile(
   let subject: string | undefined
   const takes = TYPE_KIND[kind]
   if (takes && typeof type === 'string') {
-    const name = typeName(type, takes)
-    if (!name)
+    const form = kind === 'element' ? libraryFormAliasOf(type) : undefined
+    const formFile = form === undefined ? undefined : places.formFileOf?.(form)
+    if (typeName(type, takes)) subject = type
+    else if (form !== undefined && formFile) {
+      imports.set(form, formFile)
+      subject = form
+    } else
       throw new Error(`"${type}" is not kept as a TypeScript file, so ${file} cannot import it`)
-    subject = type
   }
   const item = desired(kind === 'dictionary' ? data : rest, false)
   // Only `values` holds blocks and rich text.

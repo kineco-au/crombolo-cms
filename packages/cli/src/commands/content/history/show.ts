@@ -1,12 +1,12 @@
-import { tomlValue } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
 import { CliError } from '../../../errors.ts'
+import { shownValue } from '../../../support/describe.ts'
 import { sayValues } from '../../../support/pages.ts'
 import { profileFlags } from '../../../support/remote.ts'
 import { describeVersion, pickVersion, withUndo } from '../../../support/undo.ts'
 
-const shown = (value: unknown) => tomlValue(value) ?? JSON.stringify(value)
+const shown = (value: unknown) => shownValue(value) || JSON.stringify(value)
 
 /** One version of a page, as `content show` shows a page (story 353). */
 export default class ContentHistoryShow extends BaseCommand {

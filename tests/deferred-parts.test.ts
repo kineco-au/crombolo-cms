@@ -17,6 +17,7 @@ import {
   readDeferredAddress,
 } from '@crombolo/render'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -30,18 +31,22 @@ afterEach(async () => {
 })
 
 /** One type for each template the site has: a page is drawn by the file of its type's name. */
-const TYPES = ['page', 'greeted', 'gapped']
-const typeToml = (alias: string) => `[content-type]
-alias = "${alias}"
-name = "${alias}"
-allow-at-root = true
-allow-children = ${JSON.stringify(TYPES)}
+const TYPES = ['contentPage', 'greeted', 'gapped']
+const typeTs = (alias: string) => {
+  const others = TYPES.filter((other) => other !== alias)
+  return `import { pageType, textstring } from '@crombolo/crombolo/schema'
+${others.map((other) => `import { ${other} } from './${other}.type.ts'`).join('\n')}
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
+export const ${alias} = pageType({
+  name: '${alias}',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [${TYPES.join(', ')}]
+  },
+  properties: { title: { type: textstring, name: 'Title' } },
+})
 `
+}
 
 const LAYOUT = `import Greeting from './greeting.tsx'
 export const Layout = ({ title, children }) => (
@@ -78,15 +83,15 @@ export default () => <Gap reason="The basket has not moved" />
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'deferred-parts-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components/pages', 'components/shared'])
+  for (const dir of ['schema', 'components/pages', 'components/shared'])
     mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+  writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
   for (const alias of TYPES)
-    writeFileSync(join(root, 'schema', 'content-types', `${alias}.toml`), typeToml(alias))
+    writeFileSync(join(root, 'components', 'pages', `${alias}.type.ts`), typeTs(alias))
   writeFileSync(join(root, 'components', 'shared', 'layout.tsx'), LAYOUT)
   writeFileSync(join(root, 'components', 'shared', 'greeting.tsx'), GREETING)
   writeFileSync(
-    join(root, 'components', 'pages', 'page.tsx'),
+    join(root, 'components', 'pages', 'contentPage.tsx'),
     `import { Layout } from '../shared/layout.tsx'
 export default (props) => <Layout title={props.model.name} {...props}><h1>{props.model.text('title')}</h1></Layout>
 `,
@@ -124,7 +129,7 @@ export default () => <html><body><Missing /></body></html>
     )
     return key
   }
-  const home = await make('Home', 'page')
+  const home = await make('Home', 'contentPage')
   await make('Greeted', 'greeted', home)
   const gapped = await make('Gapped', 'gapped', home)
   const member = await h.post(`${V1}/member`, {

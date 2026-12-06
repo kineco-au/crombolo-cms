@@ -5,7 +5,7 @@
  * one form.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SchemaForm } from '@crombolo/core'
 import {
@@ -13,12 +13,11 @@ import {
   addFormGroup,
   addFormHandler,
   addFormPage,
-  fileNameFor,
   formConditionFrom,
+  loadSchemaDirectory,
   moveFormField,
   moveFormPage,
   newForm,
-  parseForm,
   removeFormField,
   removeFormGroup,
   removeFormHandler,
@@ -27,12 +26,43 @@ import {
   updateFormField,
   updateFormGroup,
   updateFormHandler,
-  writeForm,
 } from '@crombolo/schema'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
+
+const CONTENT_PAGE = `import { formPicker, pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  properties: { form: { type: formPicker, name: 'Form' } },
+})
+`
+
+const formFile = (alias: string, name: string) => `import { form } from '@crombolo/crombolo/schema'
+
+export const ${alias} = form({
+  name: '${name}',
+  pages: [
+    {
+      groups: [
+        {
+          fields: [
+            { alias: 'name', type: 'shortAnswer', caption: 'Name', mandatory: true, autocomplete: 'name' },
+            { alias: 'email', type: 'email', caption: 'Email', mandatory: true, autocomplete: 'email' },
+          ],
+        },
+      ],
+    },
+  ],
+})
+`
 
 const aliases = (form: SchemaForm) =>
   form.pages.map((page) => page.groups.map((group) => group.fields.map((field) => field.alias)))
@@ -181,9 +211,11 @@ describe('the commands, on a site with a page using a form', () => {
       out: proc.stdout.toString() + proc.stderr.toString(),
     }
   }
-  const file = (alias: string) =>
-    readFileSync(join(site, 'schema', 'forms', fileNameFor(alias)), 'utf8')
-  const form = (alias: string) => parseForm(alias, file(alias)).value as SchemaForm
+  const file = (alias: string) => readFileSync(join(site, 'schema', 'forms', `${alias}.ts`), 'utf8')
+  const form = (alias: string) =>
+    loadSchemaDirectory(join(site, 'schema')).set.forms?.find(
+      (f) => f.alias === alias,
+    ) as SchemaForm
   const outputs: string[] = []
   const run = (...args: string[]) => {
     const result = cli(...args)
@@ -193,20 +225,23 @@ describe('the commands, on a site with a page using a form', () => {
 
   beforeAll(() => {
     site = mkdtempSync(join(process.cwd(), 'output', 'forms-edit-'))
-    const files: Record<string, string> = {
-      'schema/schema.toml': '[schema]\nversion = "1.0.0"\n',
-      'schema/content-types/page.toml':
-        '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\nallow-children = ["page"]\n\n[[property]]\nalias = "form"\nname = "Form"\ntype = "formPicker"\n',
-      [`schema/forms/${fileNameFor('contact')}`]: writeForm(newForm('contact', 'Contact')),
-      [`schema/forms/${fileNameFor('survey')}`]: writeForm(newForm('survey', 'Survey')),
-      'components/page.tsx': 'export default () => <main />\n',
-      'content/pages/home.toml': 'type = "page"\nname = "Home"\n\n[values]\nform = "contact"\n',
-      'content/pages/home/thanks.toml': 'type = "page"\nname = "Thanks"\n',
-    }
-    for (const [path, body] of Object.entries(files)) {
-      mkdirSync(join(site, path, '..'), { recursive: true })
-      writeFileSync(join(site, path), body)
-    }
+    writeFiles(site, {
+      'schema/schema.ts': SCHEMA_TS,
+      'components/pages/contentPage.type.ts': CONTENT_PAGE,
+      'components/pages/contentPage.tsx': 'export default () => <main />\n',
+      'schema/forms/contact.ts': formFile('contact', 'Contact'),
+      'schema/forms/survey.ts': formFile('survey', 'Survey'),
+      'content/pages/home.ts': `import { page } from '@crombolo/crombolo/content'
+import { contentPage } from '../../components/pages/contentPage.type.ts'
+
+export default page(contentPage, { name: 'Home', values: { form: 'contact' } })
+`,
+      'content/pages/home/thanks.ts': `import { page } from '@crombolo/crombolo/content'
+import { contentPage } from '../../../components/pages/contentPage.type.ts'
+
+export default page(contentPage, { name: 'Thanks' })
+`,
+    })
     expect(cli('types', 'sync').code).toBe(0)
     const applied = cli('site', 'apply')
     expect(applied.code, applied.out).toBe(0)
@@ -278,7 +313,6 @@ describe('the commands, on a site with a page using a form', () => {
     )
     expect(shown.code, shown.out).toBe(0)
     expect(aliases(form('contact'))).toEqual([[['name', 'topic', 'email', 'company']]])
-    expect(file('contact')).toBe(writeForm(form('contact')))
     expect(
       run(
         'forms',
@@ -391,7 +425,6 @@ describe('the commands, on a site with a page using a form', () => {
     expect(run('forms', 'remove', 'survey').code).toBe(0)
     expect(run('forms', 'show', 'survey').code).toBe(ERROR_KINDS.not_found.exitCode)
     // The last line for scripts carries each problem's file, for tools (story 252)
-    for (const out of outputs)
-      expect(out.replace(/^\{"error".*$/m, '')).not.toMatch(/\.toml|schema\//i)
+    for (const out of outputs) expect(out.replace(/^\{"error".*$/m, '')).not.toMatch(/schema\//i)
   }, 60_000)
 })

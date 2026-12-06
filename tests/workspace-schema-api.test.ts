@@ -6,7 +6,7 @@
  * later changes in; and every type and data-type operation is classified.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   WORKSPACE_OPERATIONS,
@@ -14,10 +14,12 @@ import {
   WORKSPACE_SHARED_SCHEMA_READS,
 } from '@crombolo/api-management/domain'
 import { listOperations, loadSpec } from '@crombolo/contracts'
-import { ComponentRepository, ContentTypeRepository } from '@crombolo/data'
+import { typeTemplateKey } from '@crombolo/core'
+import { ContentTypeRepository } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -30,23 +32,20 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const PAGE_TYPE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-
-[[property]]
-alias = "summary"
-name = "Summary"
-type = "textstring"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: {
+    title: { type: textstring, name: 'Title' },
+    summary: { type: textstring, name: 'Summary' },
+  },
+})
 `
 
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
+const PAGE_FILE = 'components/pages/contentPage.type.ts'
 
 type TypeModel = { properties: Array<Record<string, unknown>> } & Record<string, unknown>
 
@@ -55,11 +54,11 @@ async function site(options: { writable?: boolean; remote?: boolean } = {}) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'workspace-schema-api-'))
   dirs.push(root)
   const schemaDir = join(root, 'schema')
-  for (const dir of ['schema/content-types', 'components'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(schemaDir, 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(schemaDir, 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE_TYPE,
+    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+  })
   const h = await signedInServer({
     config: {
       schemaDir,
@@ -81,8 +80,8 @@ async function site(options: { writable?: boolean; remote?: boolean } = {}) {
   })
   open.push(h)
   const db = h.server.db
-  const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
+  const componentKey = typeTemplateKey(typeKey)
   // An error the handler throws is answered 500, as the served site answers it.
   const send = (method: string, path: string, body?: unknown, workspace?: string) =>
     h
@@ -180,10 +179,11 @@ async function site(options: { writable?: boolean; remote?: boolean } = {}) {
     const body = (await response.json()) as { values: Array<{ alias: string; value: unknown }> }
     return Object.fromEntries(body.values.map((v) => [v.alias, v.value]))
   }
-  const pageFile = () => readFileSync(join(schemaDir, 'content-types', 'page.toml'), 'utf8')
+  const pageFile = () => readFileSync(join(root, PAGE_FILE), 'utf8')
   return {
     h,
     db,
+    root,
     schemaDir,
     typeKey,
     send,
@@ -219,7 +219,7 @@ describe(`a workspace's types over HTTP (${dialectUnderTest})`, () => {
 
     const files = await (await send('GET', `${WORKSPACES}/${sale.key}/files`)).json()
     expect(files).toMatchObject({
-      changes: [{ path: 'content-types/page.toml', class: 'additive' }],
+      changes: [{ path: PAGE_FILE, class: 'additive' }],
       conflicts: [],
     })
 
@@ -247,12 +247,12 @@ describe(`a workspace's types over HTTP (${dialectUnderTest})`, () => {
     const merged = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
     expect(merged.status).toBe(200)
     expect(aliases(await readType(typeKey))).toEqual(['title', 'summary', 'subtitle'])
-    expect(pageFile()).toContain('alias = "subtitle"')
+    expect(pageFile()).toContain('subtitle:')
     expect(await valuesOf(home)).toMatchObject({ subtitle: 'Spring' })
   })
 
   test('a type made in the workspace, with a page of it, arrives in Shared at merge', async () => {
-    const { db, send, opened, readType, typeKey, schemaDir } = await site()
+    const { send, opened, readType, typeKey, root } = await site()
     const sale = await opened('Spring sale')
     const own = (await readType(typeKey, sale.key)) as TypeModel
     const articleKey = crypto.randomUUID()
@@ -265,7 +265,7 @@ describe(`a workspace's types over HTTP (${dialectUnderTest})`, () => {
     expect(made.status).toBe(201)
     expect(await readType(articleKey, sale.key)).toBeDefined()
     expect(await readType(articleKey)).toBeUndefined()
-    const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
+    const componentKey = typeTemplateKey(typeKey)
     const news = await send(
       'POST',
       `${V1}/document`,
@@ -283,7 +283,7 @@ describe(`a workspace's types over HTTP (${dialectUnderTest})`, () => {
 
     expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
     expect(await readType(articleKey)).toBeDefined()
-    expect(existsSync(join(schemaDir, 'content-types', 'article.toml'))).toBe(true)
+    expect(existsSync(join(root, 'components', 'pages', 'article.type.ts'))).toBe(true)
     const read = await send('GET', `${V1}/document/${newsKey}`)
     expect(read.status).toBe(200)
     expect(((await read.json()) as { documentType: { id: string } }).documentType.id).toBe(
@@ -303,7 +303,7 @@ describe(`a workspace's types over HTTP (${dialectUnderTest})`, () => {
       sale.key,
     )
     expect(made.status).toBe(201)
-    const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
+    const componentKey = typeTemplateKey(typeKey)
     const news = await send(
       'POST',
       `${V1}/document`,
@@ -352,22 +352,22 @@ describe(`a workspace's types over HTTP (${dialectUnderTest})`, () => {
     expect(conflicted.map((e) => JSON.parse(String(e.facts)).webhook)).toEqual([
       expect.objectContaining({
         key: sale.key,
-        items: [{ kind: 'file', path: 'content-types/page.toml', name: 'content-types/page.toml' }],
+        items: [{ kind: 'file', path: PAGE_FILE, name: PAGE_FILE }],
       }),
     ])
 
     const refused = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
     expect(refused.status).toBe(409)
     expect(((await refused.json()) as { blockers: string[] }).blockers).toEqual([
-      'The definition content-types/page.toml was changed in both the workspace and Shared.',
+      `The definition ${PAGE_FILE} was changed in both the workspace and Shared.`,
     ])
     const answered = await send('POST', `${WORKSPACES}/${sale.key}/files/resolve`, {
-      path: 'content-types/page.toml',
+      path: PAGE_FILE,
       side: 'mine',
     })
     expect(answered.status).toBe(200)
     expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
-    expect(pageFile()).toContain('name = "Sale page"')
+    expect(pageFile()).toContain("name: 'Sale page'")
   })
 
   test('update from Shared brings Shared’s later change into the workspace', async () => {
@@ -437,7 +437,7 @@ describe(`a merge that removes or loses (${dialectUnderTest})`, () => {
     }
     expect(preview.files.items).toEqual([
       expect.objectContaining({
-        id: 'property-retired:page.summary',
+        id: 'property-retired:contentPage.summary',
         class: 'additive',
         accept: true,
       }),
@@ -445,7 +445,7 @@ describe(`a merge that removes or loses (${dialectUnderTest})`, () => {
     const refused = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
     expect(refused.status).toBe(409)
     expect(((await refused.json()) as { blockers: string[] }).blockers[0]).toContain(
-      'Accept "property-retired:page.summary"',
+      'Accept "property-retired:contentPage.summary"',
     )
     expect(
       (await send('POST', `${WORKSPACES}/${sale.key}/merge`, { accept: ['property-retired'] }))
@@ -556,7 +556,7 @@ describe(`a merge that removes or loses (${dialectUnderTest})`, () => {
     })
     expect(refused.status, await refused.clone().text()).toBe(409)
     expect(await blockers(refused)).toEqual([
-      'The definition content-types/page.toml was changed in both the workspace and Shared.',
+      `The definition ${PAGE_FILE} was changed in both the workspace and Shared.`,
     ])
   })
 })
@@ -582,10 +582,10 @@ describe(`a Shared delete of a type a workspace changed (${dialectUnderTest})`, 
     const merge = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
     expect(merge.status).toBe(409)
     expect(((await merge.json()) as { blockers: string[] }).blockers).toEqual([
-      'The definition content-types/page.toml was changed in both the workspace and Shared.',
+      `The definition ${PAGE_FILE} was changed in both the workspace and Shared.`,
     ])
   })
-  test('is refused the same way from the command line and by another workspace’s merge', async () => {
+  test('is refused by another workspace’s merge, and never edited from the command line', async () => {
     const { h, send, opened, readType, withProperty, typeKey, blockers } = await site({
       remote: true,
     })
@@ -598,13 +598,16 @@ describe(`a Shared delete of a type a workspace changed (${dialectUnderTest})`, 
       sale.key,
     )
 
+    // A page type is code: it reaches a site with a deploy, never as a schema edit.
     const fromCli = await h.server.fetch(
       new Request(`${ORIGIN}${REMOTE_API_PATH}/environments/production/schema/edits`, {
         method: 'POST',
         headers: { cookie: h.cookie(), 'content-type': 'application/json' },
-        body: JSON.stringify({ edits: { 'content-types/page.toml': null } }),
+        body: JSON.stringify({ edits: { [PAGE_FILE]: null }, force: true }),
       }),
     )
+    expect(fromCli.status, await fromCli.clone().text()).toBe(400)
+
     const rebrand = await opened('Rebrand')
     expect(
       (await send('DELETE', `${V1}/document-type/${typeKey}`, undefined, rebrand.key)).status,
@@ -613,29 +616,13 @@ describe(`a Shared delete of a type a workspace changed (${dialectUnderTest})`, 
       accept: ['type-retired'],
     })
     const said = (await blockers(byMerge.clone())).join(' ')
-    expect(
-      { fromCli: fromCli.status, byMerge: byMerge.status, type: (await readType(typeKey))?.alias },
-      `${await fromCli.clone().text()} | ${await byMerge.clone().text()}`,
-    ).toEqual({ fromCli: 409, byMerge: 409, type: 'page' })
+    expect(byMerge.status, await byMerge.clone().text()).toBe(409)
+    expect((await readType(typeKey))?.alias).toBe('contentPage')
     expect(said).not.toContain('Spring sale')
-    expect(await fromCli.json()).toMatchObject({
-      code: 'in-workspace',
-      items: ['content-types/page.toml'],
-    })
-
-    // An administrator removes it anyway, as a forced delete does.
-    const forced = await h.server.fetch(
-      new Request(`${ORIGIN}${REMOTE_API_PATH}/environments/production/schema/edits`, {
-        method: 'POST',
-        headers: { cookie: h.cookie(), 'content-type': 'application/json' },
-        body: JSON.stringify({ edits: { 'content-types/page.toml': null }, force: true }),
-      }),
-    )
-    expect(forced.status, await forced.clone().text()).toBe(200)
   })
 
-  test('a data type a workspace changed is refused, naming no workspace', async () => {
-    const { send, opened } = await site()
+  test('a data type a workspace changed is refused, naming no workspace, from the command line too', async () => {
+    const { h, send, opened } = await site({ remote: true })
     const made = await send('POST', `${V1}/data-type`, {
       name: 'Big Text',
       editorAlias: 'Umbraco.TextArea',
@@ -663,13 +650,29 @@ describe(`a Shared delete of a type a workspace changed (${dialectUnderTest})`, 
     expect(body).toMatchObject({ operationStatus: 'InWorkspace' })
     expect(JSON.stringify(body)).not.toContain('Spring sale')
     expect((await send('GET', `${V1}/data-type/${key}`)).status).toBe(200)
-    expect((await send('DELETE', `${V1}/data-type/${key}?force=true`)).status).toBe(200)
+
+    const edit = (force: boolean) =>
+      h.server.fetch(
+        new Request(`${ORIGIN}${REMOTE_API_PATH}/environments/production/schema/edits`, {
+          method: 'POST',
+          headers: { cookie: h.cookie(), 'content-type': 'application/json' },
+          body: JSON.stringify({ edits: { 'data-types/bigText.type.ts': null }, force }),
+        }),
+      )
+    const fromCli = await edit(false)
+    expect(fromCli.status, await fromCli.clone().text()).toBe(409)
+    expect(await fromCli.json()).toMatchObject({
+      code: 'in-workspace',
+      items: ['data-types/bigText.type.ts'],
+    })
+    expect(JSON.stringify(body)).not.toContain('Spring sale')
+    expect((await edit(true)).status).toBe(200)
   })
 })
 
 describe(`a merge Shared's definitions refuse (${dialectUnderTest})`, () => {
   test('answers 409 naming why, rehearsed or not, and writes nothing', async () => {
-    const { send, opened, makeType, readType, typeKey, blockers, schemaDir } = await site()
+    const { send, opened, makeType, readType, typeKey, blockers, root } = await site()
     const sale = await opened('Spring sale')
     const article = await makeType('article', sale.key, {
       allowedDocumentTypes: [{ documentType: { id: typeKey }, sortOrder: 0 }],
@@ -690,7 +693,7 @@ describe(`a merge Shared's definitions refuse (${dialectUnderTest})`, () => {
       says: expect.stringContaining('page'),
     })
     expect(await readType(article)).toBeUndefined()
-    expect(existsSync(join(schemaDir, 'content-types', 'article.toml'))).toBe(false)
+    expect(existsSync(join(root, 'components', 'pages', 'article.type.ts'))).toBe(false)
   })
 })
 
@@ -760,7 +763,7 @@ describe(`a type deleted in a workspace (${dialectUnderTest})`, () => {
     const merged = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
     expect(merged.status, await merged.clone().text()).toBe(409)
     expect(await blockers(merged)).toEqual([
-      'The definition content-types/page.toml was changed in both the workspace and Shared.',
+      `The definition ${PAGE_FILE} was changed in both the workspace and Shared.`,
     ])
   })
 })
@@ -798,7 +801,7 @@ describe(`the same type made in two workspaces (${dialectUnderTest})`, () => {
     const refused = await send('POST', `${WORKSPACES}/${rebrand.key}/merge`, {})
     expect(refused.status, await refused.clone().text()).toBe(409)
     expect(await blockers(refused)).toEqual([
-      'The definition content-types/article.toml is a type Shared also made, under the same alias. Update the workspace from Shared to join them, then merge.',
+      'The definition components/pages/article.type.ts is a type Shared also made, under the same alias. Update the workspace from Shared to join them, then merge.',
     ])
 
     const updated = await send('POST', `${WORKSPACES}/${rebrand.key}/update`, {})

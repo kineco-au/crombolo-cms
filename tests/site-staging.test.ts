@@ -7,7 +7,8 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ComponentRepository, ContentTypeRepository } from '@crombolo/data'
+import { typeTemplateKey } from '@crombolo/core'
+import { ContentTypeRepository } from '@crombolo/data'
 import type { ChangeBundle, ChangeBundlePage } from '@crombolo/transfer'
 import { dictionaryUdtOf, packCheckout } from '../packages/cli/src/support/site-bundle.ts'
 import {
@@ -19,7 +20,15 @@ import {
 import { packChange } from '../packages/server/src/remote-changes.ts'
 import { exportSite } from '../packages/server/src/site-file.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import {
+  BACKOFFICE,
+  giveAdminsInstallCode,
+  type Harness,
+  ORIGIN,
+  signedInServer,
+  V1,
+} from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -32,16 +41,25 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const PAGE_TYPE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: { title: { type: textstring, name: 'Title' } },
+})
 `
+
+/** The site's schema, one page type and its template, under `root`. */
+const writeSite = (root: string, pageType = PAGE_TYPE) =>
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': pageType,
+    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+  })
+
+const DICTIONARY = (greeting: string) =>
+  `import { dictionary } from '@crombolo/crombolo/content'\n\nexport default dictionary(${greeting})\n`
 
 const FROM_SITE = `${BACKOFFICE}/crombolo/api/changes/from-site`
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
@@ -59,11 +77,7 @@ async function site() {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'site-staging-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
+  writeSite(root)
   const h = await signedInServer({
     config: {
       siteDir: root,
@@ -75,8 +89,8 @@ async function site() {
   })
   open.push(h)
   const db = h.server.db
-  const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
+  const componentKey = typeTemplateKey(typeKey)
   const send = (method: string, path: string, body?: unknown) =>
     h.call(path, {
       method,
@@ -243,18 +257,16 @@ describe(`a site bundle staged as a change (${dialectUnderTest})`, () => {
     const s = await site()
     await s.page('Home', 'Welcome')
     const checkout = mkdtempSync(join(s.root, 'checkout-'))
-    for (const dir of ['schema/content-types', 'components'])
-      mkdirSync(join(checkout, dir), { recursive: true })
-    writeFileSync(join(checkout, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-    writeFileSync(
-      join(checkout, 'schema', 'content-types', 'page.toml'),
-      PAGE_TOML.replace('name = "Page"', 'name = "Plain page"'),
-    )
-    writeFileSync(join(checkout, 'components', 'page.tsx'), 'export default () => <main />\n')
-    const staged = await s.stage(packCheckout(checkout, 'riverside'), 'source=ci&into=CI&base=now')
+    writeSite(checkout, PAGE_TYPE.replace("name: 'Page'", "name: 'Plain page'"))
+    const bundle = packCheckout(checkout, 'riverside')
+    // A page type is a file under components/, carried with Install code (story 509).
+    const refused = await s.stage(bundle, 'source=ci&into=CI&base=now')
+    expect(refused.status).toBe(403)
+    await giveAdminsInstallCode(s.h)
+    const staged = await s.stage(bundle, 'source=ci&into=CI&base=now')
     expect(staged.status, JSON.stringify(staged.body)).toBe(200)
     expect(staged.body.pages).toEqual([])
-    expect(staged.body.files.map((f) => f.path)).toEqual(['schema/content-types/page.toml'])
+    expect(staged.body.files.map((f) => f.path)).toEqual(['components/pages/contentPage.type.ts'])
     expect(staged.body.workspace).toEqual(expect.any(String))
   }, 60_000)
 
@@ -306,7 +318,7 @@ describe(`a site bundle staged as a change (${dialectUnderTest})`, () => {
     expect((await s.h.call(`${V1}/dictionary/${footer}`)).status).toBe(404)
   }, 60_000)
 
-  test("a checkout's dictionary.toml is matched by name, and a language the site lacks is left out", async () => {
+  test("a checkout's dictionary is matched by name, and a language the site lacks is left out", async () => {
     const s = await site()
     await s.page('Home', 'Welcome')
     const made = await s.h.post(`${V1}/dictionary`, {
@@ -316,14 +328,10 @@ describe(`a site bundle staged as a change (${dialectUnderTest})`, () => {
     })
     const greeting = made.headers.get('umb-generated-resource') as string
     const checkout = mkdtempSync(join(s.root, 'checkout-'))
-    for (const dir of ['schema/content-types', 'components'])
-      mkdirSync(join(checkout, dir), { recursive: true })
-    writeFileSync(join(checkout, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-    writeFileSync(join(checkout, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-    writeFileSync(join(checkout, 'components', 'page.tsx'), 'export default () => <main />\n')
+    writeSite(checkout)
     writeFileSync(
-      join(checkout, 'dictionary.toml'),
-      '[Greeting]\n"en-US" = "Hi there"\n"fr-FR" = "Bonjour"\n',
+      join(checkout, 'dictionary.ts'),
+      DICTIONARY("{ Greeting: { 'en-US': 'Hi there', 'fr-FR': 'Bonjour' } }"),
     )
     const staged = await s.stage(packCheckout(checkout, 'riverside'), 'source=ci&into=CI&base=now')
     expect(staged.status, JSON.stringify(staged.body)).toBe(200)
@@ -338,8 +346,8 @@ describe(`a site bundle staged as a change (${dialectUnderTest})`, () => {
     }
     expect(now.translations).toEqual([{ isoCode: 'en-US', translation: 'Hi there' }])
 
-    writeFileSync(join(checkout, 'dictionary.toml'), 'Greeting = "not a table"\n')
-    expect(() => packCheckout(checkout, 'riverside')).toThrow('dictionary.toml cannot be read')
+    writeFileSync(join(checkout, 'dictionary.ts'), DICTIONARY("{ Greeting: 'not a table' }"))
+    expect(() => packCheckout(checkout, 'riverside')).toThrow('dictionary.ts cannot be read')
   }, 60_000)
 
   test('its dictionary is staged as the workspace keeps one, and merged by item', async () => {
@@ -376,7 +384,10 @@ describe(`a site bundle staged as a change (${dialectUnderTest})`, () => {
     const s = await site()
     await s.page('Home', 'Welcome')
     const bundle = await s.checkout()
-    writeFileSync(join(s.root, 'components', 'page.tsx'), 'export default () => <main>v2</main>\n')
+    writeFileSync(
+      join(s.root, 'components', 'pages', 'contentPage.tsx'),
+      'export default () => <main>v2</main>\n',
+    )
     const refused = await s.stage(bundle, 'source=ci&into=CI&base=now')
     expect(refused.status).toBe(403)
     expect(refused.body.message).toBe('You may not stage this site here')
@@ -434,7 +445,7 @@ describe(`a staged change needing what the site lacks (story 403, ${dialectUnder
     const blocks = await s.putChange(
       made({
         contentTypeKey: s.typeKey,
-        contentTypeAlias: 'page',
+        contentTypeAlias: 'contentPage',
         after: {
           name: 'Gig',
           published: false,
@@ -457,7 +468,7 @@ describe(`a staged change needing what the site lacks (story 403, ${dialectUnder
   test('a type this site has by its alias, under another key, is staged with this site’s', async () => {
     const s = await site()
     const staged = await s.putChange(
-      made({ contentTypeKey: crypto.randomUUID(), contentTypeAlias: 'page' }),
+      made({ contentTypeKey: crypto.randomUUID(), contentTypeAlias: 'contentPage' }),
       'stage=true',
     )
     expect(staged.status, JSON.stringify(staged.body)).toBe(200)
@@ -498,15 +509,17 @@ describe("a bundle's dictionary, fitted and measured (story 402)", () => {
     expect(stagedDictionary(bundle, null, false)).toBe(bundle)
   })
 
-  test("a checkout's dictionary.toml becomes a bundle's, keyed by name", () => {
-    expect(dictionaryUdtOf('[Greeting]\n"en-US" = "Hello"\n')).toContain('Greeting')
+  test("a checkout's dictionary becomes a bundle's, keyed by name", () => {
+    expect(
+      dictionaryUdtOf(DICTIONARY("{ Greeting: { 'en-US': 'Hello' } }"), 'dictionary.ts'),
+    ).toContain('Greeting')
   })
 })
 
 describe('a site bundle, read as a change', () => {
   test('its sections are kept where a workspace keeps its files; its code is not', () => {
-    expect(siteFileKey('schema/content-types/page.toml')).toBe('schema/content-types/page.toml')
-    expect(siteFileKey('components/page.tsx')).toBe('components/page.tsx')
+    expect(siteFileKey('schema/schema.ts')).toBe('schema/schema.ts')
+    expect(siteFileKey('components/pages/contentPage.tsx')).toBe('components/pages/contentPage.tsx')
     expect(siteFileKey('styles/site.css')).toBe('stylesheets/site.css')
     expect(siteFileKey('scripts/site.js')).toBe('scripts/site.js')
     expect(siteFileKey('code/server.ts')).toBeUndefined()
@@ -518,7 +531,7 @@ describe('a site bundle, read as a change', () => {
       siteStateOf({
         key: 'k',
         kind: 'document',
-        contentType: { key: 't', alias: 'page' },
+        contentType: { key: 't', alias: 'contentPage' },
         parent: null,
         sortOrder: 0,
         variants: [

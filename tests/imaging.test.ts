@@ -18,6 +18,7 @@ import {
   processImage,
 } from '@crombolo/server'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -211,7 +212,7 @@ describe('the media route and resize URLs', () => {
     dirs.push(root)
     mkdirSync(join(root, 'schema'), { recursive: true })
     mkdirSync(join(root, 'components'), { recursive: true })
-    writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+    writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
     const mediaDir = join(root, 'media')
     const h = await signedInServer({
       config: {
@@ -280,7 +281,7 @@ describe('the media route and resize URLs', () => {
     dirs.push(root)
     mkdirSync(join(root, 'schema'), { recursive: true })
     mkdirSync(join(root, 'components'), { recursive: true })
-    writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+    writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
     const mediaDir = join(root, 'media')
     const h = await signedInServer({
       config: {

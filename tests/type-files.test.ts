@@ -39,6 +39,7 @@ import {
   templateHref,
 } from '../packages/backoffice-host/plugin/type-tabs.js'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const TYPES = `${BACKOFFICE}/crombolo/api/types`
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
@@ -79,36 +80,28 @@ export default function BlogPost({ model }: PageProps<typeof blogPost>) {
 }
 `
 
-const LEGACY = `[content-type]
-alias = "legacy"
-name = "Legacy"
-allow-at-root = true
+const PHOTO = `import { mediaType } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
+export const photo = mediaType({
+  key: '5b0c8f7e-2d1a-4c3b-9e8f-7a6b5c4d3e21',
+  name: 'Photo',
+  allowAtRoot: true,
+})
 `
 
-const PHOTO = `[media-type]
-key = "5b0c8f7e-2d1a-4c3b-9e8f-7a6b5c4d3e21"
-alias = "photo"
-name = "Photo"
-allow-at-root = true
-`
+const STARS = `import { dataType } from '@crombolo/crombolo/schema'
 
-const STARS = `[data-type]
-key = "9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f"
-alias = "stars"
-name = "Stars"
-editor = "Umbraco.TextBox"
+export const stars = dataType({
+  key: '9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f',
+  name: 'Stars',
+  editor: 'Umbraco.TextBox',
+})
 `
 
 const SITE = {
-  'schema/schema.toml': '[schema]\nversion = "1.0.0"\n',
-  'schema/content-types/legacy.toml': LEGACY,
-  'schema/media-types/photo.toml': PHOTO,
-  'schema/data-types/stars.toml': STARS,
+  'schema/schema.ts': SCHEMA_TS,
+  'schema/media-types/photo.type.ts': PHOTO,
+  'schema/data-types/stars.type.ts': STARS,
   'components/compositions/byline.type.ts': BYLINE,
   'components/pages/blogPost.type.ts': BLOG_POST,
   'components/pages/blogPost.tsx': TEMPLATE('Post'),
@@ -207,11 +200,6 @@ describe('a type’s files, read', () => {
       template: null,
       templatePath: 'components/blocks/heroBlock.tsx',
     })
-    expect((await read('legacy')).source).toMatchObject({
-      path: 'schema/content-types/legacy.toml',
-      language: 'toml',
-      content: LEGACY,
-    })
   })
 })
 
@@ -248,7 +236,7 @@ describe('a media, member or data type’s Source', () => {
     const stars = '9c1d2e3f-4a5b-4c6d-8e7f-0a1b2c3d4e5f'
     expect(await read(`media/${photo}`)).toMatchObject({
       alias: 'photo',
-      source: { path: 'schema/media-types/photo.toml', language: 'toml', content: PHOTO },
+      source: { path: 'schema/media-types/photo.type.ts', language: 'typescript', content: PHOTO },
       editable: { template: false, source: true },
     })
     expect((await read(`data/${stars}`)).source?.content).toBe(STARS)
@@ -259,27 +247,19 @@ describe('a media, member or data type’s Source', () => {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ content }),
       })
-    const renamed = STARS.replace('name = "Stars"', 'name = "Star rating"')
-    expect((await save(`data/${stars}`, `# Five at most.\n${renamed}`)).status).toBe(200)
-    expect(readFileSync(at('schema/data-types/stars.toml'), 'utf8')).toStartWith('# Five at most.')
+    const renamed = STARS.replace("name: 'Stars'", "name: 'Star rating'")
+    expect((await save(`data/${stars}`, `// Five at most.\n${renamed}`)).status).toBe(200)
+    expect(readFileSync(at('schema/data-types/stars.type.ts'), 'utf8')).toStartWith(
+      '// Five at most.',
+    )
     expect((await h.json<{ name: string }>(`${V1}/data-type/${stars}`)).name).toBe('Star rating')
 
-    const refused = await save(`media/${photo}`, `${PHOTO}allow-at-root = "yes"\n`)
-    expect(refused.status).toBe(400)
-    expect(readFileSync(at('schema/media-types/photo.toml'), 'utf8')).toBe(PHOTO)
-  })
-})
-
-describe('a TOML type another composes', () => {
-  test('is a page type while it has a template, and a composition without one', async () => {
-    const { read, at } = await site()
-    writeFileSync(
-      at('schema/content-types/landing.toml'),
-      '[content-type]\nalias = "landing"\nname = "Landing"\ncompositions = ["legacy"]\n',
+    const refused = await save(
+      `media/${photo}`,
+      PHOTO.replace("name: 'Photo',", "name: 'Photo',\n  icon: pick(),"),
     )
-    expect((await read('legacy')).kind).toBe('compositions')
-    writeFileSync(at('components/pages/legacy.tsx'), TEMPLATE('Legacy'))
-    expect(await read('legacy')).toMatchObject({ kind: 'pages', template: TEMPLATE('Legacy') })
+    expect(refused.status).toBe(400)
+    expect(readFileSync(at('schema/media-types/photo.type.ts'), 'utf8')).toBe(PHOTO)
   })
 })
 
@@ -366,17 +346,10 @@ describe('the file a type is defined in', () => {
 
   test('an alias is not changed from here', async () => {
     const { send, at } = await site()
-    const next = LEGACY.replace('alias = "legacy"', 'alias = "older"')
-    const refused = await send('PUT', 'legacy', 'source', { content: next })
+    const next = HERO.replace('export const heroBlock', 'export const older')
+    const refused = await send('PUT', 'heroBlock', 'source', { content: next })
     expect(refused.status).toBe(400)
-    expect(readFileSync(at('schema/content-types/legacy.toml'), 'utf8')).toBe(LEGACY)
-  })
-
-  test('a TOML type’s file is saved too', async () => {
-    const { send, at } = await site()
-    const next = LEGACY.replace('name = "Legacy"', 'name = "Older"')
-    expect((await send('PUT', 'legacy', 'source', { content: next })).status).toBe(200)
-    expect(readFileSync(at('schema/content-types/legacy.toml'), 'utf8')).toBe(next)
+    expect(readFileSync(at('components/blocks/heroBlock.type.ts'), 'utf8')).toBe(HERO)
   })
 })
 
@@ -467,7 +440,7 @@ describe('who may change a type, and where', () => {
     expect(own.get('components/pages/blogPost.type.ts')).toBe(
       BLOG_POST.replace("name: 'Blog Post'", "name: 'Sale Post'"),
     )
-    expect((await read('legacy', { workspace: sale })).editable.type).toBe(true)
+    expect((await read('heroBlock', { workspace: sale })).editable.type).toBe(true)
     const saved = await send(
       'PUT',
       'blogPost',
@@ -481,7 +454,7 @@ describe('who may change a type, and where', () => {
     expect(readFileSync(at('components/pages/blogPost.tsx'), 'utf8')).toBe(TEMPLATE('Post'))
     expect((await read('blogPost', { workspace: sale })).template).toBe(TEMPLATE('Sale'))
     expect((await read('blogPost')).template).toBe(TEMPLATE('Post'))
-    const source = await send('PUT', 'legacy', 'source', { content: LEGACY }, { workspace: sale })
+    const source = await send('PUT', 'heroBlock', 'source', { content: HERO }, { workspace: sale })
     expect(source.status).toBe(403)
   })
 })
@@ -506,15 +479,14 @@ describe('a type’s tabs, in the back office', () => {
   test('has Template for a page or block type, and Source for one defined in a file', () => {
     expect(hasTemplateTab({ template: null })).toBe(true)
     expect(hasTemplateTab({ kind: 'compositions' })).toBe(false)
-    expect(hasSourceTab({ source: { path: 'x', language: 'toml', content: '' } })).toBe(true)
+    expect(hasSourceTab({ source: { path: 'x', language: 'typescript', content: '' } })).toBe(true)
     expect(hasSourceTab({})).toBe(false)
-    expect(sourceLanguage({ language: 'toml' })).toBe('plaintext')
-    expect(sourceLanguage({ language: 'typescript' })).toBe('tsx')
+    expect(sourceLanguage()).toBe('tsx')
   })
 
   test('names the file to the editor as a path under components', () => {
     expect(editorPath('components/pages/blogPost.type.ts')).toBe('/pages/blogPost.type.ts')
-    expect(editorPath('schema/content-types/legacy.toml')).toBeUndefined()
+    expect(editorPath('schema/data-types/stars.type.ts')).toBeUndefined()
   })
 
   test('marks a refusal at its whole line, and nothing without one', () => {

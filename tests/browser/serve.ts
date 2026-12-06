@@ -63,26 +63,26 @@ const root = mkdtempSync(join(repo, 'output', 'browser-site-'))
 cpSync(join(repo, 'apps/site/schema'), join(root, 'schema'), { recursive: true })
 cpSync(join(repo, 'apps/site/components'), join(root, 'components'), { recursive: true })
 
+const SCHEMA = '@crombolo/crombolo/schema'
+const pages = join(root, 'components', 'pages')
+const blocks = join(root, 'components', 'blocks')
+mkdirSync(blocks, { recursive: true })
+
 // The demo's real contact form, for the page editor's form picker regression.
 mkdirSync(join(root, 'schema', 'forms'), { recursive: true })
 cpSync(
-  join(repo, 'sites/harbourstone/schema/forms/contact.toml'),
-  join(root, 'schema/forms/harbourstone-contact.toml'),
+  join(repo, 'sites/harbourstone/schema/forms/contactEnquiry.ts'),
+  join(root, 'schema/forms/contactEnquiry.ts'),
 )
 writeFileSync(
-  join(root, 'schema/content-types/contact-form-test.toml'),
-  `[content-type]
-alias = "contactFormTest"
-name = "Contact form test"
-allow-at-root = true
+  join(pages, 'contactFormTest.type.ts'),
+  `import { formPicker, pageType } from '${SCHEMA}'
 
-[[tab]]
-name = "Form"
-
-[[tab.property]]
-alias = "enquiryForm"
-name = "Form"
-type = "formPicker"
+export const contactFormTest = pageType({
+  name: 'Contact form test',
+  allowAtRoot: true,
+  tabs: [{ name: 'Form', properties: { enquiryForm: { type: formPicker, name: 'Form' } } }],
+})
 `,
 )
 
@@ -90,13 +90,19 @@ type = "formPicker"
 // editor-coverage tests, and a view that renders a crop of its image picker.
 const editors = DEFAULT_DATA_TYPES.filter((d) => d.editorAlias !== 'Umbraco.ListView')
 writeFileSync(
-  join(root, 'schema', 'content-types', 'every-editor.toml'),
-  `[content-type]\nalias = "everyEditor"\nname = "Every editor"\nallow-at-root = true\n${editors
-    .map((d) => `\n[[property]]\nalias = "${d.alias}"\nname = "${d.name}"\ntype = "${d.alias}"\n`)
-    .join('')}`,
+  join(pages, 'everyEditor.type.ts'),
+  `import { pageType, ${editors.map((d) => d.alias).join(', ')} } from '${SCHEMA}'
+
+export const everyEditor = pageType({
+  name: 'Every editor',
+  allowAtRoot: true,
+  properties: {
+${editors.map((d) => `    ${d.alias}: { type: ${d.alias}, name: ${JSON.stringify(d.name)} },\n`).join('')}  },
+})
+`,
 )
 writeFileSync(
-  join(root, 'components', 'everyEditor.tsx'),
+  join(pages, 'everyEditor.tsx'),
   `export default async function EveryEditor({ model }) {
   const hero = await model.value('imageMediaPicker')
   return <main><h1>{model.name}</h1><img class="hero" src={hero?.cropUrl({ width: 40, height: 40 })} /></main>
@@ -106,22 +112,19 @@ writeFileSync(
 
 // A page that varies by culture, for the two-language tests
 writeFileSync(
-  join(root, 'schema', 'content-types', 'variant-page.toml'),
-  `[content-type]
-alias = "variantPage"
-name = "Variant page"
-allow-at-root = true
-varies-by-culture = true
+  join(pages, 'variantPage.type.ts'),
+  `import { pageType, textstring } from '${SCHEMA}'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-varies-by-culture = true
+export const variantPage = pageType({
+  name: 'Variant page',
+  allowAtRoot: true,
+  variesByCulture: true,
+  properties: { title: { type: textstring, name: 'Title', variesByCulture: true } },
+})
 `,
 )
 writeFileSync(
-  join(root, 'components', 'variantPage.tsx'),
+  join(pages, 'variantPage.tsx'),
   `export default function VariantPage({ model, culture }) {
   return <main><h1>{model.name}</h1><p class="title">{model.text('title', { fallback: 'language' })}</p><i>{culture}</i></main>
 }
@@ -142,46 +145,43 @@ export default function Receipt({ form }: EmailProps) {
 // An element type that is not allowed in the Library, for the workspace hint.
 // Written here rather than borrowed from the site: the backoffice rewrites the
 // site's own schema whenever someone flips that toggle, and did — the type this
-// test used to lean on has carried `allow-in-library` since it was committed.
+// test used to lean on has carried `allowInLibrary` since it was committed.
 writeFileSync(
-  join(root, 'schema', 'content-types', 'block-only.toml'),
-  `[content-type]
-key = "${BLOCK_ONLY_ELEMENT_TYPE}"
-alias = "blockOnly"
-name = "Block only"
-is-element = true
+  join(blocks, 'blockOnly.type.ts'),
+  `import { blockType, textstring } from '${SCHEMA}'
 
-[[property]]
-alias = "text"
-name = "Text"
-type = "textstring"
+export const blockOnly = blockType({
+  key: '${BLOCK_ONLY_ELEMENT_TYPE}',
+  name: 'Block only',
+  properties: { text: { type: textstring, name: 'Text' } },
+})
 `,
 )
 
 // A page with a block list of that element type, for the block alias test (story 253)
 writeFileSync(
-  join(root, 'schema', 'data-types', 'aliased-blocks.toml'),
-  `[data-type]
-alias = "aliasedBlocks"
-name = "Aliased blocks"
-editor = "Umbraco.BlockList"
-editor-ui = "Umb.PropertyEditorUi.BlockList"
+  join(root, 'schema', 'data-types', 'aliasedBlocks.type.ts'),
+  `import { dataType } from '${SCHEMA}'
+import { blockOnly } from '../../components/blocks/blockOnly.type.ts'
 
-[[data-type.block]]
-element = "blockOnly"
+export const aliasedBlocks = dataType({
+  name: 'Aliased blocks',
+  editor: 'Umbraco.BlockList',
+  editorUi: 'Umb.PropertyEditorUi.BlockList',
+  blocks: [{ element: blockOnly }],
+})
 `,
 )
 writeFileSync(
-  join(root, 'schema', 'content-types', 'aliased-blocks-page.toml'),
-  `[content-type]
-alias = "aliasedBlocksPage"
-name = "Aliased blocks page"
-allow-at-root = true
+  join(pages, 'aliasedBlocksPage.type.ts'),
+  `import { pageType } from '${SCHEMA}'
+import { aliasedBlocks } from '../../schema/data-types/aliasedBlocks.type.ts'
 
-[[property]]
-alias = "blocks"
-name = "Blocks"
-type = "aliasedBlocks"
+export const aliasedBlocksPage = pageType({
+  name: 'Aliased blocks page',
+  allowAtRoot: true,
+  properties: { blocks: { type: aliasedBlocks, name: 'Blocks' } },
+})
 `,
 )
 
@@ -599,12 +599,18 @@ cpSync(join(repo, 'apps/site/schema'), join(shopRoot, 'schema'), { recursive: tr
 cpSync(join(repo, 'apps/site/components'), join(shopRoot, 'components'), { recursive: true })
 writeFileSync(join(shopRoot, 'package.json'), JSON.stringify({ name: 'shop-site', private: true }))
 writeFileSync(
-  join(shopRoot, 'schema', 'content-types', 'shop-root.toml'),
-  `[content-type]
-alias = "shopRoot"
-name = "Shop root"
-compositions = ["homePage"]
-allow-children = ["contentPage"]
+  join(shopRoot, 'components', 'pages', 'shopRoot.type.ts'),
+  `import { pageType } from '${SCHEMA}'
+import { contentPage } from './contentPage.type.ts'
+import { homePage } from './homePage.type.ts'
+
+export const shopRoot = pageType({
+  name: 'Shop root',
+  compositions: [homePage],
+  get allowChildren() {
+    return [contentPage]
+  },
+})
 `,
 )
 const shopPackage = join(shopRoot, 'package-test-shop')

@@ -30,6 +30,7 @@ import {
 import { writeSeedPackage } from '../packages/cli/src/support/seed.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, ORIGIN, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -48,30 +49,29 @@ const temp = (name: string) => {
   return dir
 }
 
-const PAGE = `[content-type]
-key = "6f1d3c2a-0167-4a1e-9b2f-1c0d167a0001"
-alias = "page"
-name = "Page"
-allow-at-root = true
+const PAGE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
+export const contentPage = pageType({
+  key: '6f1d3c2a-0167-4a1e-9b2f-1c0d167a0001',
+  name: 'Page',
+  allowAtRoot: true,
+  properties: { title: { type: textstring, name: 'Title' } },
+})
 `
 
 /** A site directory: its schema, one view, and content files for one page. */
 function siteDirectory(title = 'Hello', code?: Record<string, string>) {
   const root = temp('remote-apply-site')
-  for (const dir of ['schema/content-types', 'components', 'content/pages'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE)
-  writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
-  writeFileSync(
-    join(root, 'content', 'pages', 'home.toml'),
-    `type = "page"\nname = "Home"\n\n[values]\ntitle = "${title}"\n`,
-  )
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE,
+    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+    'content/pages/home.ts': `import { page } from '@crombolo/crombolo/content'
+import { contentPage } from '../../components/pages/contentPage.type.ts'
+
+export default page(contentPage, { name: 'Home', values: { title: '${title}' } })
+`,
+  })
   // What a site with a lockfile always sends with its structure (story 241).
   writeFileSync(
     join(root, 'package.json'),

@@ -3,14 +3,11 @@
  * move rules, and `.udt` export and import as Umbraco writes them.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { DictionaryRepository } from '@crombolo/data'
 import {
   dictionaryToUdt,
   importDictionaryUdt,
   readUdt,
-  upgradeFormWords,
   writeDictionaryUdt,
   writeUdt,
 } from '@crombolo/server'
@@ -362,26 +359,5 @@ describe('an item’s words for a {#key} chip (story 297)', () => {
     expect((await writer.put(`${WORDS}/site.name`, { words: { 'en-US': 'Mine' } })).status).toBe(
       403,
     )
-  })
-})
-
-describe('forms written #key, upgraded (story 297)', () => {
-  test('a form file’s #key naming an item becomes {#key}; the rest stays as it was', async () => {
-    const { h, key } = await site()
-    await key('contact.send', null, { 'en-US': 'Send' })
-    const dir = mkdtempSync(join(process.cwd(), 'output', 'form-words-'))
-    try {
-      mkdirSync(join(dir, 'forms', 'contact'), { recursive: true })
-      const file = join(dir, 'forms', 'contact', 'contact.toml')
-      writeFileSync(file, 'submit-label = "#contact.send"\nnext-label = "#1 next"\n')
-      expect(await upgradeFormWords(h.server.db, dir)).toEqual([file])
-      expect(readFileSync(file, 'utf8')).toBe(
-        'submit-label = "{#contact.send}"\nnext-label = "#1 next"\n',
-      )
-      // Once upgraded, there is nothing left to do.
-      expect(await upgradeFormWords(h.server.db, dir)).toEqual([])
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
   })
 })

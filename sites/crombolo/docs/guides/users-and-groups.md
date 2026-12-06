@@ -52,12 +52,12 @@ bunx crombolo users enable sam@example.com
 A workflow asks one or more groups to approve a page before it is published:
 
 ```sh
-bunx crombolo workflows new article-sign-off --name "Article sign-off" \
+bunx crombolo workflows new articleSignOff --name "Article sign-off" \
   --content-type article --approver editors
-bunx crombolo workflows stage add article-sign-off legal --approver legal --required all
-bunx crombolo workflows stage update article-sign-off legal --send-back editor
-bunx crombolo workflows update article-sign-off --self-approval refused --scheduling
-bunx crombolo workflows show article-sign-off
+bunx crombolo workflows stage add articleSignOff legal --approver legal --required all
+bunx crombolo workflows stage update articleSignOff legal --send-back editor
+bunx crombolo workflows update articleSignOff --self-approval refused --scheduling
+bunx crombolo workflows show articleSignOff
 ```
 
 A workflow covers the content types and branches it names. Its stages run in order: a new stage follows the last ones unless `--after` names others, its approvers are groups the site has, and `--required` says how many of them must approve. A stage sends a page back to its editor, or to a stage before it.

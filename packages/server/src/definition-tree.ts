@@ -23,11 +23,11 @@ import {
   DEFINITION_EXTENSION,
   type DefinedKind,
   type DefinitionFile,
+  type DefinitionSaid,
   DefinitionSyntaxError,
   DefinitionWriteError,
   definitionModel,
   definitionPlaces,
-  fileNameFor,
   isSetupFile,
   type LoadedSchema,
   loadSchemaDirectory,
@@ -39,13 +39,6 @@ import {
   type SchemaTypeKind,
   TYPE_KIND_FILES,
   typeFileKey,
-  writeContentType,
-  writeDataType,
-  writeForm,
-  writeLanguages,
-  writeSchemaVersion,
-  writeUserGroup,
-  writeWorkflow,
 } from '@crombolo/schema'
 import { mergeTypeModels, type TypeFileMerge } from './type-file-merge.ts'
 
@@ -72,7 +65,7 @@ export function componentDefinitionKind(key: string): DefinedKind | undefined {
 export const isDefinitionKey = (key: string): boolean =>
   key.startsWith(SCHEMA_PREFIX) || componentDefinitionKind(key) !== undefined
 
-/** Why a definition written in TypeScript does not read, or undefined: TOML is read by its sync. */
+/** Why a definition does not read, or undefined. */
 export function unreadable(key: string, text: string): string | undefined {
   const name = key.split('/').at(-1) ?? ''
   try {
@@ -229,27 +222,18 @@ export function definedKindOfKey(key: string): DefinedKind | undefined {
     : undefined
 }
 
-/**
- * A definition as its TOML would say it, by the path that TOML would have in `schema/`:
- * how a change to it is described, whichever form it is in. Undefined where the tree
- * did not read it.
- */
-export function canonicalOf(
-  tree: DefinitionTree,
-  key: string,
-): { path: string; text: string } | undefined {
+/** What a definition says, by its key, as the tree read it: how a change to it is described. Undefined where unread. */
+export function saidOf(tree: DefinitionTree, key: string): DefinitionSaid | undefined {
   if (!key.startsWith(SCHEMA_PREFIX) && !componentDefinitionKind(key)) return undefined
   const rel = key.startsWith(SCHEMA_PREFIX) ? key.slice(SCHEMA_PREFIX.length) : ''
   const { set, files } = tree.loaded
   if (rel === 'schema.ts')
     return {
-      path: 'schema.toml',
-      text: writeSchemaVersion(set.version, set.urls, set.environments),
+      what: 'settings',
+      value: { version: set.version, urls: set.urls, environments: set.environments },
     }
-  if (rel === 'languages.ts') return { path: 'languages.toml', text: writeLanguages(set.languages) }
+  if (rel === 'languages.ts') return { what: 'languages', value: set.languages }
   const file = tree.fileOf(key)
-  if (rel && !rel.endsWith('.ts'))
-    return existsSync(file) ? { path: rel, text: readFileSync(file, 'utf8') } : undefined
   const said = [...files].find(([, f]) => f === file)?.[0]
   if (!said) return undefined
   const kinds: Array<[SchemaTypeKind, readonly SchemaContentType[]]> = [
@@ -259,30 +243,24 @@ export function canonicalOf(
   ]
   for (const [kind, list] of kinds) {
     const type = list.find((t) => typeFileKey(kind, t.alias) === said)
-    if (type)
-      return {
-        path: `${TYPE_KIND_FILES[kind].dir}/${fileNameFor(type.alias)}`,
-        text: writeContentType(type, kind),
-      }
+    if (type) return { what: 'type', value: type }
   }
   const [what, alias] = [said.slice(0, said.indexOf(':')), said.slice(said.indexOf(':') + 1)]
-  const toml = (folder: string, text: string | undefined) =>
-    text === undefined ? undefined : { path: `${folder}/${fileNameFor(alias)}`, text }
   if (what === 'data-type') {
-    const d = set.dataTypes.find((x) => x.alias === alias)
-    return toml('data-types', d && writeDataType(d))
+    const value = set.dataTypes.find((x) => x.alias === alias)
+    return value && { what: 'data-type', value }
   }
   if (what === 'form') {
-    const f = set.forms?.find((x) => x.alias === alias)
-    return toml('forms', f && writeForm(f))
+    const value = set.forms?.find((x) => x.alias === alias)
+    return value && { what: 'form', value }
   }
   if (what === 'workflow') {
-    const w = set.workflows?.find((x) => x.alias === alias)
-    return toml('workflows', w && writeWorkflow(w))
+    const value = set.workflows?.find((x) => x.alias === alias)
+    return value && { what: 'workflow', value }
   }
   if (what === 'user-group') {
-    const g = set.userGroups?.find((x) => x.alias === alias)
-    return toml('user-groups', g && writeUserGroup(g))
+    const value = set.userGroups?.find((x) => x.alias === alias)
+    return value && { what: 'settings', value }
   }
   return undefined
 }
@@ -309,7 +287,7 @@ function readType(
 
 /**
  * A type written in TypeScript merged as a type (story 505): the three sides read
- * against `tree`, Shared's definitions now, merged as a TOML type is (story 474), and
+ * against `tree`, Shared's definitions now, merged as a type's model is (story 474), and
  * the result written into Shared's file in place, so its comments stay. Undefined
  * where a side does not read here, which is left to the line merge.
  */

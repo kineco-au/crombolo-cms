@@ -6,24 +6,24 @@
  * what the other suites already hold the system to.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { connect, cromboloPlan, INITIAL_STATE, pendingMigrations, readState } from '@crombolo/data'
 import { loadConfig, siteStatus } from '@crombolo/server'
 import { canConnect, dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer } from './support/harness.ts'
+import { schemaTs, writeFiles } from './support/schema-files.ts'
 
-const TYPE = `[content-type]
-key = "6d1f9a70-2c55-4a7e-9f3b-1b2c3d4e5f60"
-alias = "page"
-name = "Page"
-allow-at-root = true
+const TYPE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-key = "6d1f9a70-2c55-4a7e-9f3b-1b2c3d4e5f61"
-alias = "title"
-name = "Title"
-type = "textstring"
+export const contentPage = pageType({
+  key: '6d1f9a70-2c55-4a7e-9f3b-1b2c3d4e5f60',
+  name: 'Page',
+  allowAtRoot: true,
+  properties: {
+    title: { key: '6d1f9a70-2c55-4a7e-9f3b-1b2c3d4e5f61', type: textstring, name: 'Title' },
+  },
+})
 `
 
 const VIEW = `export default function Page({ model }) {
@@ -44,11 +44,11 @@ describe(`status (${dialectUnderTest})`, () => {
     mkdirSync(join(process.cwd(), 'output'), { recursive: true })
     const root = mkdtempSync(join(process.cwd(), 'output', 'status-'))
     dirs.push(root)
-    mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-    mkdirSync(join(root, 'components'), { recursive: true })
-    writeFileSync(join(root, 'schema', 'schema.toml'), `[schema]\nversion = "${version}"\n`)
-    writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), TYPE)
-    writeFileSync(join(root, 'components', 'page.tsx'), VIEW)
+    writeFiles(root, {
+      'schema/schema.ts': schemaTs(version),
+      'components/pages/contentPage.type.ts': TYPE,
+      'components/pages/contentPage.tsx': VIEW,
+    })
     return root
   }
 

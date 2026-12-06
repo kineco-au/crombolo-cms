@@ -8,7 +8,7 @@
  * the truth, as for forms, and a read-only schema directory refuses the save.
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative, sep } from 'node:path'
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import type { SchemaWorkflow } from '@crombolo/core'
 import {
@@ -20,15 +20,15 @@ import {
 } from '@crombolo/data'
 import {
   DefinitionWriteError,
-  fileNameFor,
   isExportName,
   loadSchemaDirectory,
-  parseWorkflow,
+  readSetupText,
+  setupModel,
   setupPlacesOf,
   setupText,
   validateWorkflows,
+  workflowFromTable,
   workflowVersion,
-  writeWorkflow,
 } from '@crombolo/schema'
 import { ApprovalRefused, type Approvals } from './approvals.ts'
 import { folderAction, folderOf, folderPath, foldersIn } from './definition-folders.ts'
@@ -228,7 +228,7 @@ export async function handleApprovalsApi(
         return json({ ok: false, message: 'You do not have access to set up workflows.' }, 403)
       const alias = decodeURIComponent(match[1] as string)
       const here = loadSchemaDirectory(ctx.schemaDir).files.get(`workflow:${alias}`)
-      const file = here ?? join(ctx.schemaDir, 'workflows', fileNameFor(alias))
+      const file = here ?? join(ctx.schemaDir, 'workflows', `${alias}.ts`)
       if (request.method === 'DELETE') {
         if (match[2])
           return json({ ok: true, affected: await removalPreview(approvals, principal, alias) })
@@ -241,12 +241,40 @@ export async function handleApprovalsApi(
       }
       if (request.method !== 'PUT' && request.method !== 'POST') return undefined
       const b = await body()
-      // Through the file and the strict parser, as a hand-written one would be.
-      const source = writeWorkflow(b.workflow as SchemaWorkflow)
-      const parsed = parseWorkflow(`schema/workflows/${fileNameFor(alias)}`, source)
+      const given = b.workflow as SchemaWorkflow
+      if (typeof given?.alias !== 'string' || !isExportName(given.alias))
+        return json(
+          {
+            ok: false,
+            message: `"${given?.alias ?? ''}" cannot name a workflow: use letters and digits, as in policySignOff.`,
+          },
+          400,
+        )
+      const loaded = loadSchemaDirectory(ctx.schemaDir)
+      // It stays in its folder (story 289); a new one goes in the folder it was made in.
+      const dir = here
+        ? dirname(here)
+        : join(ctx.schemaDir, 'workflows', folderPath(b.folder) ?? '')
+      const target = join(dir, `${given.alias}.ts`)
+      const shown = `schema/${relative(ctx.schemaDir, target).split(sep).join('/')}`
+      const places = setupPlacesOf(loaded)
+      // Written as its file and read back through the strict reader, as a hand-written one is.
+      let text: string
+      try {
+        const previous = here && existsSync(here) ? readFileSync(here, 'utf8') : undefined
+        text = setupText(target, previous, { kind: 'workflow', workflow: given }, places)
+      } catch (error) {
+        if (error instanceof DefinitionWriteError)
+          return json({ ok: false, message: error.message }, 409)
+        throw error
+      }
+      const parsed = setupModel(
+        readSetupText(target, shown, text, 'workflow', places),
+        shown,
+        workflowFromTable,
+      )
       if (!parsed.value) return json({ ok: false, problems: parsed.problems }, 400)
       const workflow = parsed.value
-      const loaded = loadSchemaDirectory(ctx.schemaDir)
       const others = (loaded.set.workflows ?? []).filter(
         (w) => w.alias !== alias && w.alias !== workflow.alias,
       )
@@ -259,7 +287,7 @@ export async function handleApprovalsApi(
         for (const approver of stage.approvers)
           if (!groups.has(approver))
             problems.push({
-              file: `schema/workflows/${fileNameFor(workflow.alias)}`,
+              file: shown,
               path: `stage[${i}].approvers`,
               message: `there is no user group "${approver}"`,
             })
@@ -268,35 +296,6 @@ export async function handleApprovalsApi(
       const affected = await changePreview(approvals, principal, workflow)
       if (match[2]) return json({ ok: true, affected })
       if (!ctx.writable) return readOnly()
-      // It stays in its folder (story 289); a new one goes in the folder it was made in.
-      const dir = here
-        ? dirname(here)
-        : join(ctx.schemaDir, 'workflows', folderPath(b.folder) ?? '')
-      // A file in TypeScript is changed where it differs; a new one follows the types (story 503).
-      const places = setupPlacesOf(loaded)
-      const typescript = here
-        ? here.endsWith('.ts')
-        : places.typesInTypeScript && isExportName(workflow.alias)
-      const target = join(dir, typescript ? `${workflow.alias}.ts` : fileNameFor(workflow.alias))
-      let text = source
-      if (typescript) {
-        if (!isExportName(workflow.alias))
-          return json(
-            {
-              ok: false,
-              message: `"${workflow.alias}" cannot name a workflow kept in TypeScript: use letters and digits, as in policySignOff.`,
-            },
-            400,
-          )
-        try {
-          const previous = here && existsSync(here) ? readFileSync(here, 'utf8') : undefined
-          text = setupText(target, previous, { kind: 'workflow', workflow }, places)
-        } catch (error) {
-          if (error instanceof DefinitionWriteError)
-            return json({ ok: false, message: error.message }, 409)
-          throw error
-        }
-      }
       mkdirSync(dir, { recursive: true })
       // A renamed workflow leaves its old file behind otherwise.
       if (existsSync(file) && file !== target) rmSync(file)

@@ -4,13 +4,14 @@
  * one submission; without JavaScript every page shows together, as before.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { FORM_PAGE_FIELD, FORM_RENDERED_FIELD, FORM_TOKEN_FIELD } from '@crombolo/core'
 import { ContentTypeRepository, FormEntryRepository } from '@crombolo/data'
 import { FORM_SCRIPT } from '@crombolo/render'
-import { parseForm, writeForm } from '@crombolo/schema'
+import { loadSchemaDirectory } from '@crombolo/schema'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 interface Stepper {
   layout(form: unknown): void
@@ -98,62 +99,57 @@ describe('the stepper', () => {
 
 const FORM_KEY = '9c4a7d1e-0093-4b2a-9f31-6d8e2c5a7b93'
 
-const STEPPED = (step = true) => `[form]
-key = "${FORM_KEY}"
-alias = "application"
-name = "Application"
-${step ? 'step-pages = true\n' : ''}next-label = "Continue"
-message-on-submit = "Received."
+const STEPPED = (step = true) => `import { form } from '@crombolo/crombolo/schema'
 
-[[page]]
-caption = "About you"
-
-  [[page.group]]
-
-    [[page.group.field]]
-    alias = "name"
-    type = "shortAnswer"
-    caption = "Name"
-    mandatory = true
-
-    [[page.group.field]]
-    alias = "role"
-    type = "dropdown"
-    caption = "Role"
-    values = ["Student", "Staff"]
-
-    [[page.group.field]]
-    alias = "cv"
-    type = "fileUpload"
-    caption = "CV"
-    accept = [".pdf"]
-
-[[page]]
-caption = "Details"
-
-  [[page.group]]
-
-    [[page.group.field]]
-    alias = "studentId"
-    type = "shortAnswer"
-    caption = "Student number"
-    mandatory = true
-
-      [page.group.field.condition]
-      action = "show"
-      match = "all"
-      rule = [{ field = "role", operator = "is", value = "Student" }]
+export const application = form({
+  key: '${FORM_KEY}',
+  name: 'Application',
+${step ? '  stepPages: true,\n' : ''}  nextLabel: 'Continue',
+  messageOnSubmit: 'Received.',
+  pages: [
+    {
+      caption: 'About you',
+      groups: [
+        {
+          fields: [
+            { alias: 'name', type: 'shortAnswer', caption: 'Name', mandatory: true },
+            { alias: 'role', type: 'dropdown', caption: 'Role', values: ['Student', 'Staff'] },
+            { alias: 'cv', type: 'fileUpload', caption: 'CV', accept: ['.pdf'] },
+          ],
+        },
+      ],
+    },
+    {
+      caption: 'Details',
+      groups: [
+        {
+          fields: [
+            {
+              alias: 'studentId',
+              type: 'shortAnswer',
+              caption: 'Student number',
+              mandatory: true,
+              condition: {
+                action: 'show',
+                match: 'all',
+                rules: [{ field: 'role', operator: 'is', value: 'Student' }],
+              },
+            },
+          ],
+        },
+      ],
+    },
+  ],
+})
 `
 
-const TYPE = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const TYPE = `import { formPicker, pageType } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "form"
-name = "Form"
-type = "formPicker"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: { form: { type: formPicker, name: 'Form' } },
+})
 `
 
 const VIEW = `import { Form } from '@crombolo/crombolo'
@@ -176,18 +172,19 @@ afterEach(async () => {
 async function site(definition = STEPPED()) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'forms-steps-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'schema/forms', 'components/pages'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), TYPE)
-  writeFileSync(join(root, 'schema', 'forms', 'application.toml'), definition)
-  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': TYPE,
+    'schema/forms/application.ts': definition,
+    'components/pages/contentPage.tsx': VIEW,
+  })
   const mediaDir = join(root, 'media')
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components'), mediaDir },
   })
   open.push(h)
-  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+    ?.key as string
   const created = await h.post(`${V1}/document`, {
     documentType: { id: typeKey },
     parent: null,
@@ -217,13 +214,20 @@ async function site(definition = STEPPED()) {
 }
 
 describe('the file', () => {
-  test('step-pages round-trips, and is left out when off', () => {
-    const on = parseForm('schema/forms/a.toml', STEPPED()).value
-    expect(on?.stepPages).toBe(true)
-    expect(writeForm(on as never)).toContain('step-pages = true')
-    const off = parseForm('schema/forms/a.toml', STEPPED(false)).value
-    expect(off?.stepPages).toBeUndefined()
-    expect(writeForm(off as never)).not.toContain('step-pages')
+  test('stepPages is read, and is left out when off', () => {
+    const read = (step: boolean) => {
+      const root = mkdtempSync(join(process.cwd(), 'output', 'forms-steps-file-'))
+      dirs.push(root)
+      writeFiles(root, {
+        'schema/schema.ts': SCHEMA_TS,
+        'schema/forms/application.ts': STEPPED(step),
+      })
+      const loaded = loadSchemaDirectory(join(root, 'schema'))
+      expect(loaded.problems).toEqual([])
+      return loaded.set.forms?.[0]
+    }
+    expect(read(true)?.stepPages).toBe(true)
+    expect(read(false)?.stepPages).toBeUndefined()
   })
 })
 

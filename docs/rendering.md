@@ -22,9 +22,8 @@ components/shared/layout.tsx          a component: imported, never routed to
 - **One template per page type, found by name.** A page of type `blogPost` is drawn by
   `blogPost.tsx` under `components/pages/`, in whichever sub-folder its definition sits.
   A block is drawn by the file of its element type's name under `components/blocks/`.
-- **Nothing names a template.** A type has no `components` or `default-component`
-  setting; a type file that still has either is refused, naming the line. A page stores
-  no template, and one stored before is not read. There is no `?altTemplate=`.
+- **Nothing names a template.** A type has no setting for one, and a page stores none
+  (story 509 dropped the template a page stored). There is no `?altTemplate=`.
 - **A type with no template file has no page of its own:** a settings type, a folder. A
   request for such a page is answered as any address with nothing at it, with the
   site's not-found page, and it is left out of the sitemap. It keeps its place in the
@@ -87,7 +86,7 @@ Umbraco's, then **Template** and **Source**. A composition has no Template.
   'subtitle'." The editor is given the type's file and `@crombolo/crombolo/schema`
   (`<backoffice>/crombolo/api/editor-types`), so it agrees with `crombolo types check`.
   A template not typed from its type's file gets no underline.
-- **Source** is the file the type is defined in, TypeScript or TOML. Design and Source
+- **Source** is the file the type is defined in. Design and Source
   edit the same file: a comment written in Source is still there after a save from
   Design. A save from Source that leaves the file unreadable, defining another alias, or
   that the site will not take, is refused with its line, and the file is put back.
@@ -332,10 +331,9 @@ Any component can read the page being rendered, without it being passed down:
 
 ```tsx
 import { usePage } from '@crombolo/crombolo'
-import type { HomePage } from '../schema/content-types'
 
 function Breadcrumbs() {
-  const { model, nav } = usePage<HomePage>()
+  const { model, nav } = usePage()
   return (
     <nav>
       {nav.ancestors(model).map((page) => <a href={page.url}>{page.name}</a>)}
@@ -539,11 +537,8 @@ export default function BlogPost({ model }: PageProps<typeof blogPost>) {
   a project that also holds `blogPost.ts`, whatever `include` says, so a definition
   named for its alias alone would leave its template unchecked.
 
-**A type still in TOML** has no file to import. `crombolo generate` writes
-`schema/content-types.d.ts` for those types alone, an interface each
-(`PageProps<HomePage>`), as before; a TypeScript type is left out of it unless a TOML
-type's blocks name it. With no TOML type left it writes nothing and removes the file.
-Story 509 takes it away with TOML. `generate --delivery` is unchanged.
+`crombolo generate --delivery` writes the types an app reading the Delivery API takes;
+a template needs nothing generated.
 
 ### Value conversion
 
@@ -1241,7 +1236,7 @@ segment appears in the URLs below it, so Home's child is `/about-us`, not
 first-sorted wins, as Umbraco resolves it.
 
 **Showing the top level** (`HideTopLevelNodeFromPath = false`) is
-`hide-top-level = false` under `[urls]` in `schema/schema.toml`, or the
+`urls: { hideTopLevel: false }` in `schema/schema.ts`, or the
 **Page addresses** dashboard in Settings, which writes that file — read-only
 where the schema files are. Every path then starts with its top-level page's
 segment, the first one's included (`/home/about-us`); `/` still answers with
@@ -1328,32 +1323,11 @@ hostname reports a protocol-relative URL (`//example.com/about`). A host with
 no domain routes as above. The request's culture reaches the view as
 `culture`.
 
-#### Where they come from: `domains.toml`
+#### Where they come from: `domains.ts`
 
 A hostname is the one piece of site metadata that differs in every environment,
-so it is neither content nor schema. A site may keep `domains.toml` beside
-`crombolo.config.ts`:
-
-```toml
-[[domain]]
-node = "/"
-host = "${SITE_HOST}"
-
-[[domain]]
-node = "/Home/French"
-host = "fr.harbourstone.example"
-culture = "fr-FR"
-```
-
-`node` is a content path, a node uuid, or `/` for the site's root page — refused
-rather than guessed at when more than one page sits at the root. `${VAR}` is
-read from the environment when the file is applied, which is how one committed
-file serves development, staging and production; a variable that is not set
-there leaves that hostname unbound and says so, rather than binding a
-half-built name that answers for nobody. A culture may be left out, and the
-hostname then serves the site's default one.
-
-Or `domains.ts`, in the same form as the types (story 502), its languages imported:
+so it is neither content nor schema. A site may keep `domains.ts` beside
+`crombolo.config.ts`, in the same form as the types (story 502), its languages imported:
 
 ```ts
 import { siteDomains } from '@crombolo/crombolo/schema'
@@ -1365,6 +1339,14 @@ export const domains = siteDomains([
 ])
 ```
 
+`node` is a content path, a node uuid, or `/` for the site's root page — refused
+rather than guessed at when more than one page sits at the root. `${VAR}` is
+read from the environment when the file is applied, which is how one committed
+file serves development, staging and production; a variable that is not set
+there leaves that hostname unbound and says so, rather than binding a
+half-built name that answers for nobody. A culture may be left out, and the
+hostname then serves the site's default one.
+
 A save from the dialog or `crombolo domains set` changes it where it differs, keeping
 its comments, and keeps what it replaced as `domains.ts.bak`.
 
@@ -1373,7 +1355,7 @@ deleting an entry unbinds that hostname — the same bargain
 `syncConfiguredRedirects` makes for rules declared in the config. Each entry
 states a page's *whole* assignment, so two entries naming the same page in
 different words (`/` and `/Home`) are refused rather than silently replacing
-one another. A site with no `domains.toml` is left alone entirely: nothing to
+one another. A site with no `domains.ts` is left alone entirely: nothing to
 converge onto means the backoffice stays the only way, as it was before.
 
 Applying the file — at boot, after a push, or from `crombolo domains` in another
@@ -1403,12 +1385,12 @@ and URL are Danish, and a page not published in Danish does not exist. Without
 a hostname, routes are the default language's; a varying page's URL in another
 culture with no hostname for it is `#`, Umbraco's unroutable marker.
 
-A hostname can be a path alone (story 290): `host = "/es"` in `domains.toml`
+A hostname can be a path alone (story 290): `host: '/es'` in `domains.ts`
 serves that culture under `/es` on every hostname and port, so one file works
 on localhost and in production, and the page's URLs stay relative. The default
 language stays at the root with no entry of its own. A value in a content file
-for a property that varies goes under `[values.<culture>]`, the default
-language's included.
+for a property that varies goes under its culture in `values`
+(`values: { 'es-ES': { … } }`), the default language's included.
 
 A Library element reads its values in the page's culture, then its fallbacks,
 as a page does. A form is one form in every language, with labels that name
@@ -1701,19 +1683,20 @@ answers it from drafts ([`delivery-api.md`](delivery-api.md), "Preview").
 
 ## Site settings
 
-A content type marked `site-settings = true` holds what every page of a site
+A content type marked `siteSettings: true` holds what every page of a site
 shares, edited as a page in Content (story `058`):
 
-```toml
-[content-type]
-alias = "siteSettings"
-name = "Site Settings"
-site-settings = true
+```ts
+// components/pages/siteSettings.type.ts
+import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "phone"
-name = "Phone"
-type = "textstring"
+export const siteSettings = pageType({
+  name: 'Site Settings',
+  siteSettings: true,
+  properties: {
+    phone: { type: textstring, name: 'Phone' },
+  },
+})
 ```
 
 Its page goes directly below the site's root, which must allow the type as a
@@ -2777,7 +2760,7 @@ template that lists blocks. It is Umbraco's partial-per-element-type convention
   does.
 - **Tooling:**
   - `crombolo components new --block <alias>` writes the file, typed with
-    `BlockProps<Alias>` from `schema/content-types.d.ts`;
+    `BlockProps<typeof alias>` from the type's file beside it;
   - `components check` warns of a block component whose name is no element
     type.
 
@@ -2786,19 +2769,18 @@ The code is in `packages/render/src/blocks.ts`.
 ## Hostnames
 
 Schema travels between environments; hostnames cannot, because they mean
-something different in each one. A site may keep them in `domains.toml` beside
+something different in each one. A site may keep them in `domains.ts` beside
 `crombolo.config.ts`, with `${VAR}` read from the environment when it is
 applied, so one committed file serves them all:
 
-```toml
-[[domain]]
-node = "/"
-host = "${SITE_HOST}"
+```ts
+import { siteDomains } from '@crombolo/crombolo/schema'
+import { frFR } from './schema/languages.ts'
 
-[[domain]]
-node = "/Home/French"
-host = "fr.harbourstone.example"
-culture = "fr-FR"
+export const domains = siteDomains([
+  { node: '/', host: '${SITE_HOST}' },
+  { node: '/Home/French', host: 'fr.harbourstone.example', culture: frFR },
+])
 ```
 
 ```bash
@@ -2810,7 +2792,7 @@ bunx crombolo domains undo            # put back the file the last write replace
 ```
 
 The file is the truth: boot converges the `domain` table onto it, so deleting an
-entry unbinds that hostname. A site with no `domains.toml` is left alone, and
+entry unbinds that hostname. A site with no `domains.ts` is left alone, and
 the backoffice stays the only way — and on a site that has one, a save in the
 backoffice writes the file too, so the next boot does not undo it.
 `docs/rendering.md` has the routing rules.

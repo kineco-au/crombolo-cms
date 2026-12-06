@@ -21,7 +21,7 @@ afterEach(() => {
 
 describe("story 481: a change's files", () => {
   test('a path is one place: no empty, dot or dot-dot part, backslash or NUL', () => {
-    for (const path of ['components/a.tsx', 'schema/content-types/page.toml', 'a'])
+    for (const path of ['components/a.tsx', 'schema/data-types/blocks.type.ts', 'a'])
       expect(isPlainFilePath(path), path).toBe(true)
     for (const path of ['', '/a', 'a/', 'a//b', 'a/./b', 'a/../b', '..', 'a\\b', 'a\0b', 7, null])
       expect(isPlainFilePath(path), String(path)).toBe(false)
@@ -49,11 +49,12 @@ describe("story 481: a change's files", () => {
       'site/package.json',
       'site/crombolo.config.ts',
       'site/routes/api/ping.ts',
-      'schema/schema.toml',
-      'schema/languages.toml',
-      'schema/content-types/page.toml',
-      'schema/user-groups/editors.toml',
-      'schema/forms/jobs/apply.toml',
+      'components/pages/contentPage.type.ts',
+      'schema/schema.ts',
+      'schema/languages.ts',
+      'schema/data-types/blocks.type.ts',
+      'schema/user-groups/editors.ts',
+      'schema/forms/jobs/apply.ts',
       'content/dictionary.jsonl',
     ])
       expect(changeFileProblem(path), path).toBeUndefined()
@@ -65,8 +66,8 @@ describe("story 481: a change's files", () => {
       'site/.env',
       'site/routes/../crombolo.config.ts',
       'schema/migrations/evil.ts',
-      'schema/content-types/page.json',
-      'schema/unknown/page.toml',
+      'schema/data-types/blocks.json',
+      'schema/unknown/blocks.ts',
       'content/other.jsonl',
       'node_modules/x/index.js',
     ])
@@ -115,7 +116,7 @@ describe("story 481: a change's files", () => {
           'site/package.json': '{}',
           'scripts/menu.js': 'x',
           'stylesheets/plain.css': 'main {}',
-          'schema/content-types/page.toml': 'x',
+          'schema/data-types/blocks.type.ts': 'x',
         }),
         config,
       ),
@@ -143,13 +144,13 @@ describe("story 481: a change's files", () => {
 describe('story 482: who brings a user group', () => {
   test('a group file is one that lands in user-groups, however it is written', () => {
     for (const path of [
-      'user-groups/a.toml',
-      'User-Groups/a.toml',
-      './user-groups/a.toml',
-      '/user-groups/a.toml',
+      'user-groups/a.ts',
+      'User-Groups/a.ts',
+      './user-groups/a.ts',
+      '/user-groups/a.ts',
     ])
       expect(isGroupFile(path), path).toBe(true)
-    for (const path of ['content-types/user-groups.toml', 'forms/user-groups/a.toml'])
+    for (const path of ['data-types/user-groups.type.ts', 'forms/user-groups/a.ts'])
       expect(isGroupFile(path), path).toBe(false)
   })
 
@@ -169,7 +170,7 @@ describe('story 482: who brings a user group', () => {
     const schemaDir = join(root, 'site', 'schema')
     const bundle = join(root, 'bundle', 'schema')
     for (const dir of [schemaDir, bundle])
-      for (const sub of ['user-groups', 'content-types'])
+      for (const sub of ['user-groups', 'data-types'])
         mkdirSync(join(dir, sub), { recursive: true })
     const files = new Map<string, string>()
     const carry = (path: string, text: string, here?: string) => {
@@ -177,17 +178,17 @@ describe('story 482: who brings a user group', () => {
       files.set(`schema/${path}`, join(bundle, path))
       if (here !== undefined) writeFileSync(join(schemaDir, path), here)
     }
-    carry('user-groups/same.toml', 'a', 'a')
-    carry('user-groups/altered.toml', 'b', 'a')
-    carry('user-groups/new.toml', 'c')
-    carry('content-types/page.toml', 'd')
+    carry('user-groups/same.ts', 'a', 'a')
+    carry('user-groups/altered.ts', 'b', 'a')
+    carry('user-groups/new.ts', 'c')
+    carry('data-types/blocks.type.ts', 'd')
     const changed = groupChanges({ schemaDir } as CromboloConfig, {
       carries: { schema: [...files.keys()] },
       files,
     })
     expect(changed.map((file) => [file.path, file.action])).toEqual([
-      ['schema/user-groups/altered.toml', 'overwrite'],
-      ['schema/user-groups/new.toml', 'create'],
+      ['schema/user-groups/altered.ts', 'overwrite'],
+      ['schema/user-groups/new.ts', 'create'],
     ])
   })
 })

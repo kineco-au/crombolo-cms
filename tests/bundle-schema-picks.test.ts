@@ -201,8 +201,9 @@ describe('a created bundle with picks', () => {
       'schema/user-groups/writers.ts',
       'schema/workflows/articleApproval.ts',
     ])
-    // The type travels as its own file, beside its template (story 507).
-    expect([...entries.keys()]).toContain('src/server/components/pages/article.type.ts')
+    // The type travels as its own file, as data rather than code (stories 507, 509).
+    expect([...entries.keys()]).toContain('components/pages/article.type.ts')
+    expect([...entries.keys()].some((path) => path.startsWith('src/server/'))).toBe(false)
     const manifest = JSON.parse(new TextDecoder().decode(entries.get('bundle.json'))) as {
       carries: Record<string, string[]>
     }

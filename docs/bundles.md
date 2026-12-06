@@ -288,7 +288,7 @@ acme-tasks-1.0.0.tgz
         ├── bundle.json        the payload's manifest: what it is, and which sections it carries
         ├── nodes/<uuid>.json  picked content, media and element nodes   ┐
         ├── media/<key>        the media bytes, listed in media.json      │
-        ├── schema/*.toml      types and languages, canonical TOML       │ each
+        ├── schema/…           types and languages, as the site writes them │ each
         ├── components/…       components, at whatever depth             │ optional
         ├── styles/…           stylesheets                               │
         ├── scripts/…          scripts                                   │
@@ -387,7 +387,7 @@ format of its own:
 | Half | Comes from |
 | --- | --- |
 | Content, media, elements, blueprints, media bytes | `exportBundle` (`transfer/src/export.ts:165`) then `writeBundle` (`write.ts:149`), which returns exactly the `BundleFile[]` a zip wants |
-| Document, media and member types, data types, languages | `exportSchemaSet` (`schema/src/export.ts:188`) and the writers behind `writeSchemaFiles` (`:331`) — canonical TOML, the same files `schema/` holds |
+| Document, media and member types, data types, languages | `exportSchemaSet` (`schema/src/export.ts`) and `siteFiles` — the same files the site holds |
 | Components, stylesheets, scripts | read through `FileSystemPort` (`api-management/src/ports-files.ts`) |
 | Dictionary items | `dictionaryToUdt` (`server/src/dictionary-transfer.ts:31`) |
 
@@ -416,8 +416,8 @@ allowed and carries nothing.
 
 The `bundle.json` inside is a real transfer bundle, so the content half of a
 package is loadable by the importer that already exists. The schema half is
-canonical TOML, so it is applied by copying it into `schema/` and running the
-sync that a deploy already runs. Nothing here needs a bespoke installer.
+the site's own definition files, so it is applied by copying them in and running
+the sync that a deploy already runs. Nothing here needs a bespoke installer.
 
 ### Packing
 
@@ -490,7 +490,7 @@ in the response is a derived filename rather than a real path.
 
 Umbraco's package migrations are C# migrations shipped inside a package and run
 against the site's database. Nothing in this CMS carries them: extensions are
-client-side (Part 2), and schema changes travel as TOML through a deploy. So
+client-side (Part 2), and schema changes travel as files through a deploy. So
 there is no such thing as a package with a pending migration here, and the
 honest answers are an empty page and a 404 — not a stub standing in for work
 that is coming.
@@ -1294,55 +1294,26 @@ is declared.
 ```
 content/
 ├── pages/
-│   ├── home.toml          # a page; its URL segment is the file name
+│   ├── home.ts            # a page; its URL segment is the file name
 │   └── home/              # the pages under it
-│       ├── about.toml
-│       └── contact.toml
+│       ├── about.ts
+│       └── contact.ts
 ├── library/
-│   └── hero-card.toml     # a Library element (at the top level only, for now)
+│   └── hero-card.ts       # a Library element
 ├── media/
 │   └── logos/             # a media folder
 │       ├── mark.png       # a media item, typed by its extension
-│       └── mark.png.toml  # its sidecar, optional
-└── dictionary.toml        # the dictionary, optional
+│       └── mark.png.ts    # its sidecar, optional
+└── dictionary.ts          # the dictionary, optional
 ```
 
 A site that still has the old `seed/` folder is refused, with the commands
 that move it: `git mv seed content && git mv content/content content/pages`
 (story 167).
 
-Every file here may be TypeScript instead, `home.ts`, `mark.png.ts`, `.folder.ts`
-and `dictionary.ts` (story 504, "An item in TypeScript" below). One item in both
-forms is refused.
+### An item (story 504)
 
-### An item
-
-```toml
-type = "page"            # the content type alias; required
-name = "Home"            # or { "en-US" = "Home", "fr-FR" = "Accueil" }; default: from the file name
-key = "…"                # optional: otherwise derived from the path
-order = 1                # optional: siblings sort by order, then name
-template = "page"        # optional: default, the type's own
-published = false        # optional: everything else is published by `site apply --publish`
-
-[values]
-title = "Welcome"
-
-[values.fr-FR]           # values for one culture
-title = "Bienvenue"
-```
-
-**Keys.** An item's key is a version 5 uuid of its kind and path
-(`content/home/about`) under Crombolo's own namespace
-(`packages/server/src/seed/keys.ts`). A rebuild therefore names the same
-nodes, and two sites built from the same files share keys, which is what lets
-pulls and pushes match them. Renaming a file makes a new page. `site apply`
-says so, and stops, when a page of that name is already there under another
-key, and `key = "…"` keeps the old one.
-
-### An item in TypeScript (story 504)
-
-The same item, typed by its type's file, read and never run:
+An item is typed by its type's file, read and never run:
 
 ```ts
 import { html, page } from '@crombolo/crombolo/content'
@@ -1350,15 +1321,17 @@ import { card } from '../../components/blocks/card.type.ts'
 import { homePage } from '../../components/pages/homePage.type.ts'
 
 export default page(homePage, {
-  name: { 'en-US': 'Home', 'fr-FR': 'Accueil' },
-  order: 1,
+  name: { 'en-US': 'Home', 'fr-FR': 'Accueil' }, // default: from the file name
+  key: '…', // optional: otherwise derived from the path
+  order: 1, // optional: siblings sort by order, then name
+  published: false, // optional: everything else is published by `site apply --publish`
   values: {
     title: 'Welcome',
     body: html`<h2>Hello</h2>`,
     related: '/home/about',
     cards: [{ type: card, values: { heading: 'One' } }],
     'title@production': 'Welcome, live',
-    'fr-FR': { title: 'Bienvenue' },
+    'fr-FR': { title: 'Bienvenue' }, // values for one culture
   },
 })
 ```
@@ -1366,21 +1339,29 @@ export default page(homePage, {
 - **The helpers:** `page(type, { … })` for a page, `element(type, { … })` for a Library
   element, `media({ … })` or `media(type, { … })` for a sidecar, `folder({ name, key })`
   for a Library folder and `dictionary({ … })`, all from `@crombolo/crombolo/content`.
-  The file's one export is its default; a page's name still comes from its file.
+  The file's one export is its default; a page's name comes from its file unless
+  `name` gives one.
 - **The type is imported,** and so is a block's element type, so a property the type
   has not got, or a value its editor cannot take, does not compile. A picker's path, a
   link and a form stay text, checked when the site is built, so moving a page rewrites
   no other file. A type moved or renamed is followed into the files that import it,
   and a renamed property into the items and blocks of its type.
-- **The values** are the TOML's: a language's under its code, `title@production` for
-  one environment, and each editor's shorthand below. Rich text that is HTML is
-  `` html`…` `` (`{ html = "…" }` in TOML); long text of any kind may be a backtick
-  string. Neither holds `${…}`: a content file computes nothing.
-- **Checked by the CMS,** in `site build --check` and `site apply`, as TOML is, with
-  each finding's line; the editor checks the file that is open. `crombolo types check
-  --static` leaves `content/` out of what it compiles: 3,030 pages are checked by the CMS
-  in about 0.6 s (0.5 s as TOML), and compiling them all is story 512.
-- **`content export`** writes TypeScript when the site's types are in TypeScript.
+- **The values:** a language's under its code, `title@production` for one environment,
+  and each editor's shorthand below. Rich text that is HTML is `` html`…` ``; long text
+  of any kind may be a backtick string. Neither holds `${…}`: a content file computes
+  nothing.
+- **Checked by the CMS,** in `site build --check` and `site apply`, with each finding's
+  line; the editor checks the file that is open. `crombolo types check --static` leaves
+  `content/` out of what it compiles: 3,030 pages are checked by the CMS in about 0.6 s,
+  and compiling them all is story 512.
+
+**Keys.** An item's key is a version 5 uuid of its kind and path
+(`content/home/about`) under Crombolo's own namespace
+(`packages/server/src/seed/keys.ts`). A rebuild therefore names the same
+nodes, and two sites built from the same files share keys, which is what lets
+pulls and pushes match them. Renaming a file makes a new page. `site apply`
+says so, and stops, when a page of that name is already there under another
+key, and a `key` keeps the old one.
 
 ### Values
 
@@ -1389,44 +1370,44 @@ Values are given by property alias, in a shorthand for each editor:
 | Editor | Shorthand | Stored as |
 | --- | --- | --- |
 | Text box, text area | a string | the string |
-| Rich text | Markdown, or `{ html = "…" }` | `{ markup, blocks: null }`; Markdown's links to content paths become local links, and HTML is taken exactly as written |
+| Rich text | Markdown, or `` html`…` `` | `{ markup, blocks: null }`; Markdown's links to content paths become local links, and HTML is taken exactly as written |
 | Content picker | a content path, `/home/about` | `umb://document/<key>` |
 | Media picker | a media path, or a list of them | the picker's items, with each item's type |
 | Element picker | a Library path, or a list | the element keys |
 | Form picker | a Library form's path, `forms/contact-sales`, or a form's alias | the Library form's key, or the form's |
 | Multi-URL picker | paths, URLs, or `{ path \| url, name, target }` | the links |
-| Block list and block grid | `[{ type = "<element alias>", key = "…", values = {…}, settings = { type, key, values } }]` (grid: `columns`, `rows`, and `areas = [{ key = "<area key>", blocks = [ … ] }]`, its blocks written the same way) | layout, content data and settings data; a block's key is derived unless it gives one |
-| Single block | one `{ type = "<element alias>", key = "…", values = {…}, settings = {…} }`, as a table rather than a list; more than one is refused (story 345) | the same, with one layout entry |
+| Block list and block grid | `[{ type: card, key: '…', values: {…}, settings: { type, key, values } }]`, the element type imported (grid: `columns`, `rows`, and `areas: [{ key: '<area key>', blocks: [ … ] }]`, its blocks written the same way) | layout, content data and settings data; a block's key is derived unless it gives one |
+| Single block | one `{ type: card, key: '…', values: {…}, settings: {…} }`, an object rather than a list; more than one is refused (story 345) | the same, with one layout entry |
 | Tags | a list of strings | the list |
-| Date | a TOML date, or an ISO 8601 string | a date picker's `YYYY-MM-DD HH:mm:ss`, as a save stores it; with a time zone, the ISO 8601 string |
+| Date | an ISO 8601 string | a date picker's `YYYY-MM-DD HH:mm:ss`, as a save stores it; with a time zone, the ISO 8601 string |
 | Toggle | `true` or `false` | the boolean |
 | Number | a number | the number |
 
 - **A path** names an item in the files by its path (`/home/about`), or a page
   already on the site by its names. A uuid is taken as it is.
 - **Any other editor** takes its value in the editor's stored shape, as does
-  any value given as a table that is not one of the shorthands.
+  any value given as an object that is not one of the shorthands.
   `content export` writes that shape.
 
 ### Media
 
 **The Library** is `content/library/`, where a folder is a Library folder, nested as deep as the
 Library's (story 242), and its elements are the files in it. A folder's name comes from its
-directory; `.folder.toml` in it gives a `name` or `key` the directory can't, and `content
+directory; `.folder.ts` in it gives a `name` or `key` the directory can't, and `content
 export` writes one only then.
 
-`content/dictionary.toml` holds the dictionary, in the format of
+`content/dictionary.ts` holds the dictionary, in the format of
 `docs/content-transfer.md`, "The dictionary as a file". It travels as the
 bundle's `dictionary.udt` and applies by key, so an item a site already made in
 the back office under the same name is left as it is. A language the site has
-not got, or a value that is neither a translation nor a table, is a finding.
+not got, or a value that is neither a translation nor an object, is a finding.
 
 A file under `content/media/` becomes a media item:
 - **Type:** the type its extension implies, as an upload's is.
 - **Folders:** a directory becomes a Folder.
-- **Sidecar:** `photo.jpg.toml` gives `name`, `type`, `key`, `order`,
-  `focalPoint = { left, top }` and `[values]`, which is where an image's
-  `altText` goes.
+- **Sidecar:** `photo.jpg.ts` gives `name`, `key`, `order`, `focalPoint: { left, top }`
+  and `values`, which is where an image's `altText` goes; `media(type, { … })` names a
+  media type.
 - **On a site never started:** an image in a folder applies from the first
   command, since opening the database lets Folder hold the built-in media
   types (story 180).
@@ -1441,22 +1422,19 @@ A file under `content/media/` becomes a media item:
 | `crombolo site build --check` | builds the site's bundle and writes nothing; exits 20 with each finding as `file:line  message` |
 | `crombolo site build [<dir>] [--template <id>] --out <dir>` | a bundle of a site directory: its schema, views, styles and content files, built with no database of its own (story 164) |
 | `crombolo site apply [--publish] [--resolve …] [--dry-run]` | with no argument, or `.`, builds this site's content files and imports them; `--dry-run` is the import's check |
-| `crombolo content export --root <page>… \| --source --all` | writes content files from a site: the pages named, or with `--all` every page, Library element and media item with its file, in shorthand where `site apply` reads it back (story 164); in TypeScript when the site's types are (story 504) |
+| `crombolo content export --root <page>… \| --source --all` | writes content files from a site: the pages named, or with `--all` every page, Library element and media item with its file, in shorthand where `site apply` reads it back (stories 164, 504) |
 | `crombolo start --bundle .` | applies this site's content files before the site serves, once for each change to them |
 
 - **What `site build --check` finds:** an unknown type or property, a value
   its editor cannot take, a path that names nothing, a language the site has
   not got, a type its parent does not allow, an element in the content tree or
-  a page in the Library, a duplicate key, and a TOML syntax error.
+  a page in the Library, a duplicate key, and a file that does not read.
 - **Where it reads from:** `site build --check` makes a throwaway database
   from the directory's own schema, so it needs no site, in CI or anywhere
   else. `site apply` builds the files against this site's database, so a
   path there may name a page only this site has, and a renamed page is found;
   any finding stops it before anything is written.
-- **Lines:** `Bun.TOML` gives no positions, so a TOML finding's line comes from
-  reading the file's tables and keys (`seed/lines.ts`); a TypeScript file's comes
-  from the parser (`readContentDefinition`).
-- **A syntax error** is placed by parsing ever longer prefixes of the file.
+- **Lines:** a finding's line comes from the parser (`readContentDefinition`).
 
 ### Applying, and applying again
 

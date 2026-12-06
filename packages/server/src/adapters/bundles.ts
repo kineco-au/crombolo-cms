@@ -2,7 +2,7 @@
  * Bundles: the definitions, and the npm package a download builds from one.
  * `docs/bundles.md`.
  *
- * Nothing new is serialized here. Schema travels as the canonical TOML
+ * Nothing new is serialized here. Schema travels as the definition files
  * `@crombolo/schema` already writes, content and media as the bundle
  * `@crombolo/transfer` already exports, files as themselves, and dictionary
  * items as the `.udt` the dictionary already exports. The build is composition,

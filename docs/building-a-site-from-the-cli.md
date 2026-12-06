@@ -90,7 +90,6 @@ each page type, and `components new --block` writes one for a block:
 
 ```sh
 bunx crombolo components new --block highlight
-bunx crombolo generate        # the model types the views are checked against
 ```
 
 `components/pages/homePage.tsx` was then changed to render the body and blocks:
@@ -128,7 +127,7 @@ bunx crombolo users groups new editors --name Editors --section content --sectio
   --permission content:read --permission content:update \
   --permission content:publish --language all
 
-bunx crombolo workflows new homepage-sign-off --content-type homePage --approver editors
+bunx crombolo workflows new homepageSignOff --content-type homePage --approver editors
 ```
 
 A form picked on a page is rendered with `<Form>` ([`forms.md`](forms.md)).

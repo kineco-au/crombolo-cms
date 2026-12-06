@@ -11,6 +11,7 @@ import { type CromboloConfig, fileKeychain, loadConfig } from '@crombolo/server'
 import { type SiteSignIn, signInName } from '../../packages/cli/src/support/local-sign-in.ts'
 import { ROOT } from '../../scripts/packages.ts'
 import { ADMIN, bootServer, type Harness, signIn } from './harness.ts'
+import { SCHEMA_TS } from './schema-files.ts'
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const SECRET_KEY = 'a-test-secret-key-that-is-long-enough-to-use'
@@ -27,7 +28,7 @@ export function localSite(name: string): LocalSite {
   const dir = mkdtempSync(join(process.cwd(), 'output', `${name}-`))
   for (const folder of ['schema', 'components', 'css', 'scripts', 'media'])
     mkdirSync(join(dir, folder), { recursive: true })
-  writeFileSync(join(dir, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+  writeFileSync(join(dir, 'schema', 'schema.ts'), SCHEMA_TS)
   writeFileSync(join(dir, 'crombolo.config.ts'), 'export default {}\n')
   const folders = {
     siteDir: dir,

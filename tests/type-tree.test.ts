@@ -7,10 +7,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { dirname, join } from 'node:path'
 import { SECTION_ALIASES } from '@crombolo/core'
 import { ContentTypeRepository, WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
-import { kindByUse, loadSchemaDirectory } from '@crombolo/schema'
+import { loadSchemaDirectory } from '@crombolo/schema'
 import type { CromboloConfig } from '@crombolo/server'
 import { followMoves } from '../packages/server/src/file-moves.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const TYPES = `${BACKOFFICE}/crombolo/api/types`
 
@@ -67,15 +68,8 @@ export default function BlogPost({ model }: PageProps<typeof blogPost>) {
 const LAYOUT =
   'export const Layout = ({ children }: { children?: any }) => <html><body>{children}</body></html>\n'
 
-const toml = (alias: string, extra = '', property = 'title') =>
-  `[content-type]\nalias = "${alias}"\nname = "${alias}"\n${extra}\n` +
-  `[[property]]\nalias = "${property}"\nname = "${property}"\ntype = "textstring"\n`
-
 const SITE = {
-  'schema/schema.toml': '[schema]\nversion = "1.0.0"\n',
-  'schema/content-types/legacy.toml': toml('legacy', 'compositions = ["oldFields"]'),
-  'schema/content-types/oldFields.toml': toml('oldFields', '', 'summary'),
-  'schema/content-types/oldBlock.toml': toml('oldBlock', 'is-element = true'),
+  'schema/schema.ts': SCHEMA_TS,
   'components/compositions/byline.type.ts': BYLINE,
   'components/pages/blogPost.type.ts': BLOG_POST,
   'components/pages/blogPost.tsx': TEMPLATE,
@@ -166,44 +160,20 @@ describe('imports follow a moved file', () => {
   })
 })
 
-describe('a TOML type’s kind is how it is used', () => {
-  test('an element is a block type; one composed, with no template, is a composition', () => {
-    const composed = new Set(['fields', 'landing'])
-    const hasTemplate = (alias: string) => alias === 'landing'
-    expect(kindByUse({ alias: 'hero', isElement: true }, composed, hasTemplate)).toBe('blocks')
-    expect(kindByUse({ alias: 'fields', isElement: false }, composed, hasTemplate)).toBe(
-      'compositions',
-    )
-    expect(kindByUse({ alias: 'landing', isElement: false }, composed, hasTemplate)).toBe('pages')
-    expect(kindByUse({ alias: 'loose', isElement: false }, composed, hasTemplate)).toBe('pages')
-  })
-})
-
 describe('the tree of types', () => {
-  test('lists each kind with its folders and its types, a TOML type loose under the kind its use gives', async () => {
+  test('lists each kind with its folders and its types', async () => {
     const { listed } = await site()
     const tree = await listed()
     expect(tree.editable).toBe(true)
-    expect(names(tree.kinds.pages)).toEqual([
-      'blogPost',
-      'fileFolder',
-      'fileItem',
-      'homePage',
-      'legacy',
-    ])
-    expect(names(tree.kinds.blocks)).toEqual(['heroes/heroBlock', 'menu', 'menuItem', 'oldBlock'])
-    expect(names(tree.kinds.compositions)).toEqual([
-      'byline',
-      'cacheFields',
-      'oldFields',
-      'seoFields',
-    ])
+    expect(names(tree.kinds.pages)).toEqual(['blogPost', 'fileFolder', 'fileItem', 'homePage'])
+    expect(names(tree.kinds.blocks)).toEqual(['heroes/heroBlock', 'menu', 'menuItem'])
+    expect(names(tree.kinds.compositions)).toEqual(['byline', 'cacheFields', 'seoFields'])
     expect(tree.kinds.blocks.folders).toEqual(['heroes'])
     const movable = (alias: string) =>
       Object.values(tree.kinds)
         .flatMap((kind) => kind.items)
         .find((item) => item.alias === alias)?.movable
-    expect([movable('blogPost'), movable('legacy')]).toEqual([true, false])
+    expect(movable('blogPost')).toBe(true)
   })
 
   test('a folder made is one folder under components/, renamed and deleted there', async () => {
@@ -308,12 +278,12 @@ describe('the tree of types', () => {
     expect(names((await listed()).kinds.pages)).toContain('news/blogPost')
   })
 
-  test('a folder holding types is not deleted, a TOML type is not moved, and a file in the way stops a move', async () => {
+  test('a folder holding types is not deleted, an unknown type is not moved, and a file in the way stops a move', async () => {
     const { h, send, at } = await site()
     const kept = await send(h, 'DELETE', '/tree-folders', { kind: 'blocks', path: 'heroes' })
     expect(kept.status).toBe(409)
     expect(existsSync(at('components/blocks/heroes/heroBlock.type.ts'))).toBe(true)
-    expect((await send(h, 'POST', '/tree-move', { alias: 'legacy', folder: 'blog' })).status).toBe(
+    expect((await send(h, 'POST', '/tree-move', { alias: 'nothing', folder: 'blog' })).status).toBe(
       404,
     )
     mkdirSync(at('components/pages/blog'))

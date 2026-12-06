@@ -44,7 +44,7 @@ function runWith(args: string[], env: Record<string, string>) {
 function repoSite(): string {
   const dir = join(SITES, 'example')
   mkdirSync(join(dir, 'content', 'pages'), { recursive: true })
-  writeFileSync(join(dir, 'content', 'pages', 'home.toml'), 'type = "home"\n')
+  writeFileSync(join(dir, 'content', 'pages', 'home.ts'), 'export default page(home, {})\n')
   mkdirSync(join(dir, 'media'), { recursive: true })
   mkdirSync(join(dir, 'components'), { recursive: true })
   writeFileSync(
@@ -102,7 +102,7 @@ describe('a site in sites/', () => {
     mkdirSync(join(dir, 'node_modules', 'crombolo'), { recursive: true })
     writeFileSync(join(dir, 'crombolo.sqlite.content-import.bak'), '')
     copySite(dir, copy)
-    for (const kept of ['site.json', 'components/home.tsx', 'content/pages/home.toml'])
+    for (const kept of ['site.json', 'components/home.tsx', 'content/pages/home.ts'])
       expect(existsSync(join(copy, kept))).toBe(true)
     for (const left of [
       'crombolo.sqlite',
@@ -116,14 +116,14 @@ describe('a site in sites/', () => {
   test('keeps the copy between runs, and --fresh replaces it', () => {
     repoSite()
     mkdirSync(copy, { recursive: true })
-    writeFileSync(join(copy, 'made-in-the-backoffice.toml'), '')
+    writeFileSync(join(copy, 'made-in-the-backoffice.ts'), '')
     const kept = run(['demo/example', '--dry-run'])
     expect(kept.out).toContain('reusing')
     expect(kept.out).not.toContain('would copy')
     const fresh = run(['demo/example', '--fresh', '--dry-run'])
     expect(fresh.out).toContain('would remove')
     expect(fresh.out).toContain('would copy')
-    expect(existsSync(join(copy, 'made-in-the-backoffice.toml'))).toBe(true)
+    expect(existsSync(join(copy, 'made-in-the-backoffice.ts'))).toBe(true)
   })
 
   test('--in-place runs the site itself, against its own database', () => {

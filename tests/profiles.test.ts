@@ -1,5 +1,5 @@
 /**
- * Story 352: `~/.crombolo/profiles` in place of a site's remotes.toml — the
+ * Story 352: `~/.crombolo/profiles` in place of a site's remotes file — the
  * file read strictly and changed a table at a time, the order a command
  * chooses its site in, and the default never moving a command that can act
  * here. Every profiles file here is the test's own, by CROMBOLO_PROFILES_FILE.
@@ -115,13 +115,49 @@ describe('the profiles file', () => {
     )
     expect(refusal('[Live]\nurl = "https://a.example"\n')).toContain('profile "Live" is not a name')
     expect(refusal('[a]\nurl = "https://a.example"\n[b]\nurl = \n')).toContain(
-      'line 4: this is not TOML',
+      'line 3: profile "b" has a url that is not text',
+    )
+    expect(refusal('[a]\nurl = "https://a.example"\nsomething\n')).toContain(
+      'line 3: this line is not `key = "value"`',
+    )
+    expect(refusal('url = "https://a.example"\n')).toContain(
+      'line 1: this line is not under a [profile]',
+    )
+    expect(refusal('[a]\nurl = "https://a.example"\n[a]\npath = "/srv/a"\n')).toContain(
+      'line 3: profile "a" is there twice',
     )
     expect(refusal('[a]\nurl = "https://a.example"\npath = "/srv/a"\n')).toContain(
       'needs exactly one of url',
     )
     expect(refusal('[a]\npath = "dev/a"\n')).toContain('which is relative')
     expect(refusal('[a]\npath = "/srv/a"\nenvironment = "x"\n')).toContain('only a url takes')
+  })
+
+  test('comments, blank lines and quoted values holding = or # read as written', () => {
+    const file = join(temp('profiles'), 'profiles')
+    writeFileSync(
+      file,
+      [
+        '# my sites',
+        '',
+        '  [live]   # the real one',
+        '   url = "https://live.example/?a=b#top"   # with a query',
+        "environment = 'pre#prod'",
+        '',
+        '    # a folder',
+        '["copy"]',
+        'path="/srv/a = b"',
+        '',
+        "['esc']",
+        'url = "https://esc.example/\\"q\\""',
+        '',
+      ].join('\n'),
+    )
+    expect(readProfiles(file)).toEqual([
+      { name: 'live', url: 'https://live.example/?a=b#top', environment: 'pre#prod' },
+      { name: 'copy', path: '/srv/a = b' },
+      { name: 'esc', url: 'https://esc.example/"q"' },
+    ])
   })
 
   test('add, replace and remove change only that profile, comments and all', () => {
@@ -284,44 +320,6 @@ describe('choosing the site', () => {
 })
 
 describe('the commands', () => {
-  test('profile import copies remotes.toml, refusing a clash unless --replace', () => {
-    const dir = temp('import')
-    writeFileSync(
-      join(dir, 'remotes.toml'),
-      '[remotes.production]\nurl = "https://live.example"\nenvironment = "production"\n\n[remotes.staging]\nurl = "https://staging.example"\n',
-    )
-    writeFileSync(join(dir, 'profiles'), '# mine\n[staging]\nurl = "https://elsewhere.example"\n')
-    const refused = run(dir, ['profile', 'import', '-o', 'json'])
-    expect(refused.code).toBe(ERROR_KINDS.conflict.exitCode)
-    expect(refused.err).toContain('already have staging')
-    expect(readProfiles(join(dir, 'profiles')).map((p) => p.name)).toEqual(['staging'])
-
-    const replaced = run(dir, ['profile', 'import', '--replace', '-o', 'json'])
-    expect(replaced.code).toBe(0)
-    expect(JSON.parse(replaced.out).items.map((i: { action: string }) => i.action)).toEqual([
-      'added',
-      'replaced',
-    ])
-    expect(readProfiles(join(dir, 'profiles'))).toEqual([
-      { name: 'staging', url: 'https://staging.example' },
-      { name: 'production', url: 'https://live.example', environment: 'production' },
-    ])
-    expect(readFileSync(join(dir, 'profiles'), 'utf8')).toStartWith('# mine\n')
-    const again = run(dir, ['profile', 'import', '-o', 'json'])
-    expect(JSON.parse(again.out).items.map((i: { action: string }) => i.action)).toEqual([
-      'exists',
-      'exists',
-    ])
-  }, 10_000)
-
-  test('a folder with a remotes.toml says once how to move it', () => {
-    const dir = temp('warned')
-    writeFileSync(join(dir, 'remotes.toml'), '[remotes.live]\nurl = "https://live.example"\n')
-    const result = run(dir, ['remote', 'trust', 'list'])
-    expect(result.err.match(/crombolo profile import/g)).toHaveLength(1)
-    expect(result.code).toBe(ERROR_KINDS.usage.exitCode)
-  })
-
   test('--remote and a site named as an argument are refused, saying what to use', () => {
     const dir = temp('gone')
     for (const [args, hint] of [

@@ -158,6 +158,34 @@ export const FORM_HANDLER_NAMES_UNDO = [
   'ALTER TABLE form_workflow_secret RENAME COLUMN handler_key TO workflow_key',
 ]
 
+/** The statements that undo 118 on SQLite: a page's stored template and a type's list come back. */
+export const PAGE_TEMPLATES_DROPPED_UNDO = [
+  `CREATE TABLE content_type_template (
+     content_type_node_id INTEGER NOT NULL REFERENCES content_type (node_id),
+     template_node_id INTEGER NOT NULL REFERENCES template (node_id),
+     is_default INTEGER NOT NULL,
+     PRIMARY KEY (content_type_node_id, template_node_id)
+   )`,
+  'ALTER TABLE document_version ADD COLUMN template_id INTEGER REFERENCES template (node_id)',
+]
+
+/** Undoes 118 (story 509): the column and the table it dropped, made again empty. */
+export async function undoPageTemplatesDropped(db: Db): Promise<void> {
+  const t = db.dialect.types
+  await db.exec(
+    `CREATE TABLE content_type_template (
+       content_type_node_id ${t.integer} NOT NULL REFERENCES content_type (node_id),
+       template_node_id ${t.integer} NOT NULL REFERENCES template (node_id),
+       is_default ${t.boolean} NOT NULL,
+       PRIMARY KEY (content_type_node_id, template_node_id)
+     )`,
+  )
+  await db.exec(
+    `ALTER TABLE document_version ADD COLUMN template_id ${t.integer} REFERENCES template (node_id)`,
+  )
+  await db.exec("DELETE FROM migration_history WHERE name = 'DropPageTemplates'")
+}
+
 /** Undoes 117 (story 511): the form handler tables take their old names again. */
 export async function undoFormHandlerNames(db: Db): Promise<void> {
   for (const statement of FORM_HANDLER_NAMES_UNDO) await db.exec(statement)
@@ -175,6 +203,8 @@ export async function undoMediaMemberUploads(db: Db): Promise<void> {
   // 059, forms in the Library (story 239), 058, bundle schema picks (story
   // 226), and 057, site settings types (story 058): columns on tables that stay.
   // 072, what each extension did (story 327): a table of its own.
+  // 118, a page's stored template dropped (story 509): the column and the table made again.
+  await undoPageTemplatesDropped(db)
   // 117, a form's workflows are its handlers (story 511): the tables renamed back.
   await undoFormHandlerNames(db)
   // 116, the site's files by hash (story 493): four tables and a column on a table that stays.

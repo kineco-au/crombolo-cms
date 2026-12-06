@@ -22,6 +22,7 @@ import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
 import { drained } from '../packages/cli/src/main.ts'
 import { buildManifest } from '../packages/cli/src/manifest.ts'
 import { ROOT, sharedVersion } from '../scripts/packages.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 let dir: string
@@ -333,33 +334,25 @@ describe('init', () => {
 
 describe('components new', () => {
   test("writes an e-mail template when a form's Send email names the alias", () => {
-    mkdirSync(join(dir, 'schema', 'forms'), { recursive: true })
-    writeFileSync(join(dir, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-    writeFileSync(
-      join(dir, 'schema', 'forms', 'contact-us.toml'),
-      `[form]
-alias = "contactUs"
-name = "Contact us"
+    writeFiles(dir, {
+      'schema/schema.ts': SCHEMA_TS,
+      'schema/forms/contactUs.ts': `import { form } from '@crombolo/crombolo/schema'
 
-[[page]]
-
-  [[page.group]]
-
-    [[page.group.field]]
-    alias = "email"
-    type = "email"
-    caption = "Email"
-
-[[handler]]
-type = "sendEmail"
-name = "Tell the team"
-
-  [handler.settings]
-  to = "team@example.com"
-  subject = "Hello"
-  template = "emails/receipt"
+export const contactUs = form({
+  name: 'Contact us',
+  pages: [{ groups: [{ fields: [{ alias: 'email', type: 'email', caption: 'Email' }] }] }],
+  get handlers() {
+    return [
+      {
+        type: 'sendEmail',
+        name: 'Tell the team',
+        settings: { to: 'team@example.com', subject: 'Hello', template: 'emails/receipt' },
+      },
+    ]
+  },
+})
 `,
-    )
+    })
     const email = run(['components', 'new', 'emails/receipt', '-o', 'json'])
     expect(email.code).toBe(0)
     const result = JSON.parse(email.out) as { created: string }
@@ -381,10 +374,17 @@ name = "Tell the team"
 
 describe('writing schema from the command line (story 161)', () => {
   test('types, data types, languages, forms, workflows and webhooks, each refusing what would not apply', () => {
-    mkdirSync(join(dir, 'schema'), { recursive: true })
-    writeFileSync(join(dir, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-    // A database of this test's own, whichever dialect the suite runs on.
-    const env = { CROMBOLO_DB: 'sqlite', CROMBOLO_SQLITE_FILE: join(dir, 'site.db') }
+    writeFiles(dir, {
+      'schema/schema.ts': SCHEMA_TS,
+      'components/pages/home.type.ts': `import { pageType } from '@crombolo/crombolo/schema'\n\nexport const home = pageType({ name: 'Home', allowAtRoot: true })\n`,
+    })
+    // A database of this test's own, whichever dialect the suite runs on; the suite keeps
+    // its components elsewhere, and this site's are beside its schema.
+    const env = {
+      CROMBOLO_DB: 'sqlite',
+      CROMBOLO_SQLITE_FILE: join(dir, 'site.db'),
+      CROMBOLO_COMPONENTS_DIR: 'components',
+    }
     const cli = (...args: string[]) => run([...args, '-o', 'json'], undefined, env)
     const ok = (...args: string[]) => {
       const result = cli(...args)
@@ -396,16 +396,14 @@ describe('writing schema from the command line (story 161)', () => {
       expect(result.envelope(), args.join(' ')).toMatchObject({ kind })
       return result
     }
-    const file = (path: string) => readFileSync(join(dir, 'schema', path), 'utf8')
+    const file = (path: string) => readFileSync(join(dir, path), 'utf8')
 
     ok('types', 'new', 'content-type', 'feature', '--element')
     expect(
       ok('types', 'new', 'data-type', 'pageBlocks', '--editor', 'block-list', '--block', 'feature')
         .created,
-    ).toEqual(['schema/data-types/page-blocks.toml'])
-    expect(file('data-types/page-blocks.toml')).toContain(
-      '[[data-type.block]]\nelement = "feature"',
-    )
+    ).toEqual(['schema/data-types/pageBlocks.type.ts'])
+    expect(file('schema/data-types/pageBlocks.type.ts')).toContain('blocks: [{ element: feature }]')
     refused('conflict', 'types', 'new', 'data-type', 'pageBlocks', '--editor', 'block-list')
     refused(
       'refused',
@@ -431,23 +429,23 @@ describe('writing schema from the command line (story 161)', () => {
     )
 
     // An alias that names nothing is refused before anything is written.
-    refused('refused', 'types', 'new', 'content-type', 'page', '--compose', 'nothing')
-    expect(existsSync(join(dir, 'schema', 'content-types', 'page.toml'))).toBe(false)
+    refused('refused', 'types', 'new', 'content-type', 'contentPage', '--compose', 'nothing')
+    expect(existsSync(join(dir, 'components', 'pages', 'contentPage.type.ts'))).toBe(false)
     ok(
       'types',
       'new',
       'content-type',
-      'page',
+      'contentPage',
       '--at-root',
       '--allow-child',
-      'page',
+      'contentPage',
       '--list-view',
       '--vary-by-culture',
     )
-    const page = file('content-types/page.toml')
-    expect(page).toContain('collection = "listViewContent"')
-    expect(page).toContain('allow-children = ["page"]')
-    expect(page).not.toContain('key =')
+    const page = file('components/pages/contentPage.type.ts')
+    expect(page).toContain('collection: listViewContent')
+    expect(page).toContain('return [contentPage]')
+    expect(page).not.toContain('key:')
 
     ok('languages', 'add', 'fr-FR', '--fallback', 'en-US')
     expect(ok('languages', 'list').languages).toEqual([
@@ -470,10 +468,10 @@ describe('writing schema from the command line (story 161)', () => {
     refused('refused', 'languages', 'add', 'de-DE', '--fallback', 'it-IT')
 
     ok('forms', 'new', 'contact')
-    expect(file('forms/contact.toml')).toContain('type = "email"')
+    expect(file('schema/forms/contact.ts')).toContain("type: 'email'")
     refused('conflict', 'forms', 'new', 'contact')
 
-    ok('workflows', 'new', 'signOff', '--content-type', 'page')
+    ok('workflows', 'new', 'signOff', '--content-type', 'contentPage')
     refused('refused', 'workflows', 'new', 'other', '--content-type', 'nothing')
 
     ok(
@@ -485,11 +483,11 @@ describe('writing schema from the command line (story 161)', () => {
       '--event',
       'Crombolo.ContentPublish',
       '--content-type',
-      'page',
+      'contentPage',
     )
-    const hook = file('webhooks/searchIndex.toml')
-    expect(hook).toContain('content-types = ["page"]')
-    expect(hook).not.toContain('key =')
+    const hook = file('schema/webhooks/searchIndex.ts')
+    expect(hook).toContain('contentTypes: [contentPage]')
+    expect(hook).not.toContain('key:')
     refused(
       'conflict',
       'webhooks',
@@ -508,9 +506,8 @@ describe('writing schema from the command line (story 161)', () => {
 
 describe('a type written in TypeScript (story 496)', () => {
   test('is checked with its file and line, and a command changes it where it differs (497)', () => {
-    mkdirSync(join(dir, 'schema'), { recursive: true })
     mkdirSync(join(dir, 'components', 'pages'), { recursive: true })
-    writeFileSync(join(dir, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+    writeFiles(dir, { 'schema/schema.ts': SCHEMA_TS })
     const file = join(dir, 'components', 'pages', 'landing.type.ts')
     const text =
       "// The front door.\nimport { pageType } from '@crombolo/crombolo/schema'\n\nexport const landing = pageType({\n  name: 'Landing', // as editors see it\n})\n"
@@ -550,39 +547,51 @@ describe('a type written in TypeScript (story 496)', () => {
 
 describe('block components (story 184)', () => {
   test('components new --block writes a typed block component for an element type only', () => {
-    mkdirSync(join(dir, 'schema', 'content-types'), { recursive: true })
-    writeFileSync(join(dir, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-    writeFileSync(
-      join(dir, 'schema', 'content-types', 'quote.toml'),
-      '[content-type]\nalias = "quote"\nname = "Quote"\nis-element = true\n\n[[property]]\nalias = "said"\nname = "Said"\ntype = "textstring"\n',
-    )
-    writeFileSync(
-      join(dir, 'schema', 'content-types', 'page.toml'),
-      '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\n',
-    )
-    const made = run(['components', 'new', '--block', 'quote', '-o', 'json'])
+    writeFiles(dir, {
+      'schema/schema.ts': SCHEMA_TS,
+      'components/blocks/quote.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
+
+export const quote = blockType({
+  name: 'Quote',
+  properties: { said: { type: textstring, name: 'Said' } },
+})
+`,
+      'components/pages/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({ name: 'Page', allowAtRoot: true })
+`,
+    })
+    // The suite keeps its components elsewhere; this site's are beside its schema.
+    const env = { CROMBOLO_COMPONENTS_DIR: 'components' }
+    const made = run(['components', 'new', '--block', 'quote', '-o', 'json'], undefined, env)
     expect(made.code, made.err).toBe(0)
     const result = JSON.parse(made.out) as { created: string; block: boolean }
     expect(result.block).toBe(true)
     expect(result.created).toEndWith('blocks/quote.tsx')
     const written = readFileSync(resolve(dir, result.created), 'utf8')
     expect(written).toContain("import type { BlockProps } from '@crombolo/crombolo'")
-    expect(written).toContain("import type { Quote } from '../../schema/content-types'")
+    expect(written).toContain("import type { quote } from './quote.type.ts'")
     expect(written).toContain("content.text('said')")
 
-    expect(run(['components', 'new', '--block', 'page']).envelope()).toMatchObject({
+    expect(
+      run(['components', 'new', '--block', 'contentPage'], undefined, env).envelope(),
+    ).toMatchObject({
       kind: 'usage',
     })
-    expect(run(['components', 'new', '--block', 'nothing']).envelope()).toMatchObject({
+    expect(
+      run(['components', 'new', '--block', 'nothing'], undefined, env).envelope(),
+    ).toMatchObject({
       kind: 'usage',
     })
-    expect(run(['components', 'new', '--block', 'quote']).envelope()).toMatchObject({
-      kind: 'conflict',
-    })
+    expect(run(['components', 'new', '--block', 'quote'], undefined, env).envelope()).toMatchObject(
+      {
+        kind: 'conflict',
+      },
+    )
 
     // A block component that names no element type is reported, and breaks nothing.
     writeFileSync(resolve(dir, result.created, '..', 'ghost.tsx'), 'export default () => <p />\n')
-    const checked = JSON.parse(run(['components', 'check', '-o', 'json']).out) as {
+    const checked = JSON.parse(run(['components', 'check', '-o', 'json'], undefined, env).out) as {
       orphanBlocks: string[]
     }
     expect(checked.orphanBlocks).toEqual(['blocks/ghost'])

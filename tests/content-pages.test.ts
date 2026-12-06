@@ -5,7 +5,7 @@
  * and a page they made exported to a content file and read back.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { deliveryValue, type OutputContext } from '@crombolo/api-delivery'
 import { duplicateBlockAlias } from '@crombolo/content'
@@ -14,6 +14,7 @@ import { seedKey } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
 import { ADMIN, BACKOFFICE, bootServer, ORIGIN, signIn } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 
@@ -118,22 +119,58 @@ describe('the commands, on a site with page types and a block list', () => {
 
   beforeAll(() => {
     site = mkdtempSync(join(process.cwd(), 'output', 'content-pages-'))
-    const files: Record<string, string> = {
-      'schema/schema.toml': '[schema]\nversion = "1.0.0"\n',
-      'schema/content-types/highlight.toml':
-        '[content-type]\nalias = "highlight"\nname = "Highlight"\nis-element = true\n\n[[property]]\nalias = "heading"\nname = "Heading"\ntype = "textstring"\n\n[[property]]\nalias = "detail"\nname = "Detail"\ntype = "textarea"\n',
-      'schema/content-types/page.toml':
-        '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\nallow-children = ["page"]\n\n[[property]]\nalias = "title"\nname = "Title"\ntype = "textstring"\n\n[[property]]\nalias = "body"\nname = "Body"\ntype = "richtext"\n\n[[property]]\nalias = "related"\nname = "Related"\ntype = "contentPicker"\n\n[[property]]\nalias = "featured"\nname = "Featured"\ntype = "trueFalse"\n\n[[property]]\nalias = "blocks"\nname = "Blocks"\ntype = "pageBlocks"\n',
-      'schema/content-types/note.toml': '[content-type]\nalias = "note"\nname = "Note"\n',
-      'schema/data-types/page-blocks.toml':
-        '[data-type]\nalias = "pageBlocks"\nname = "Page blocks"\neditor = "Umbraco.BlockList"\n\n[[data-type.block]]\nelement = "highlight"\n',
-      'components/pages/page.tsx':
+    writeFiles(site, {
+      'schema/schema.ts': SCHEMA_TS,
+      'components/blocks/highlight.type.ts': `import { blockType, textarea, textstring } from '@crombolo/crombolo/schema'
+
+export const highlight = blockType({
+  name: 'Highlight',
+  properties: {
+    heading: { type: textstring, name: 'Heading' },
+    detail: { type: textarea, name: 'Detail' },
+  },
+})
+`,
+      'components/pages/contentPage.type.ts': `import {
+  contentPicker,
+  pageType,
+  richtext,
+  textstring,
+  trueFalse,
+} from '@crombolo/crombolo/schema'
+import { pageBlocks } from '../../schema/data-types/pageBlocks.type.ts'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  properties: {
+    title: { type: textstring, name: 'Title' },
+    body: { type: richtext, name: 'Body' },
+    related: { type: contentPicker, name: 'Related' },
+    featured: { type: trueFalse, name: 'Featured' },
+    blocks: { type: pageBlocks, name: 'Blocks' },
+  },
+})
+`,
+      'components/pages/note.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+
+export const note = pageType({ name: 'Note' })
+`,
+      'schema/data-types/pageBlocks.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+import { highlight } from '../../components/blocks/highlight.type.ts'
+
+export const pageBlocks = dataType({
+  name: 'Page blocks',
+  editor: 'Umbraco.BlockList',
+  blocks: [{ element: highlight }],
+})
+`,
+      'components/pages/contentPage.tsx':
         "export default ({ model }) => <main><h1>{model.text('title')}</h1><p>{model.value('blocks')?.byAlias?.('sourdough')?.content.text('heading')}</p></main>\n",
-    }
-    for (const [path, body] of Object.entries(files)) {
-      mkdirSync(join(site, path, '..'), { recursive: true })
-      writeFileSync(join(site, path), body)
-    }
+    })
     ok('types', 'sync')
   }, 120_000)
   afterAll(() => rmSync(site, { recursive: true, force: true }))
@@ -144,7 +181,7 @@ describe('the commands, on a site with page types and a block list', () => {
       'new',
       '/Home',
       '--type',
-      'page',
+      'contentPage',
       '--set',
       'title=Welcome',
       '--set',
@@ -166,10 +203,19 @@ describe('the commands, on a site with page types and a block list', () => {
 
   test('a page under another, a picked page by its path, and --publish', () => {
     // Not while the page above it is a draft: nothing is made.
-    const early = cli('content', 'new', '/Home/Visit us', '--type', 'page', '--publish')
+    const early = cli('content', 'new', '/Home/Visit us', '--type', 'contentPage', '--publish')
     expect(early.code).toBe(ERROR_KINDS.refused.exitCode)
     ok('content', 'publish', '/Home')
-    ok('content', 'new', '/Home/Visit us', '--type', 'page', '--set', 'related=/Home', '--publish')
+    ok(
+      'content',
+      'new',
+      '/Home/Visit us',
+      '--type',
+      'contentPage',
+      '--set',
+      'related=/Home',
+      '--publish',
+    )
     expect(valueIn('/Home/Visit us', 'related')).toBe('/Home')
     expect(shown('/Home/Visit us').variants[0]?.state).toBe('Published')
   }, 30_000)
@@ -177,7 +223,7 @@ describe('the commands, on a site with page types and a block list', () => {
   test('content show --references: what uses the page (story 355)', () => {
     const text = ok('content', 'show', '/Home', '--references').out
     expect(text).toContain('Used by 1 page.')
-    expect(text).toContain('page     /Home/Visit us  (page)')
+    expect(text).toContain('page     /Home/Visit us  (contentPage)')
     const asJson = JSON.parse(ok('content', 'show', '/Home', '--references', '-o', 'json').out) as {
       references: { total: number; items: Array<{ kind: string; path: string; name: string }> }
     }
@@ -191,18 +237,26 @@ describe('the commands, on a site with page types and a block list', () => {
 
   test('refused, with nothing made: a taken name, a place the type is not allowed, a bad value', () => {
     const refused = ERROR_KINDS.refused.exitCode
-    expect(cli('content', 'new', '/Home/Visit us', '--type', 'page').code).toBe(refused)
+    expect(cli('content', 'new', '/Home/Visit us', '--type', 'contentPage').code).toBe(refused)
     const placed = cli('content', 'new', '/Home/Aside', '--type', 'note')
     expect(placed.code).toBe(refused)
     expect(placed.out).toContain('--allow-child note')
     // The rule every page made or moved meets, said as the API says it.
     expect(placed.out).toContain(`isn't allowed under "Home"`)
-    const bad = cli('content', 'new', '/Home/Gone', '--type', 'page', '--set', 'related=/Nowhere')
+    const bad = cli(
+      'content',
+      'new',
+      '/Home/Gone',
+      '--type',
+      'contentPage',
+      '--set',
+      'related=/Nowhere',
+    )
     expect(bad.code).toBe(refused)
     expect(bad.out).toContain('"/Nowhere" is not a page')
-    expect(cli('content', 'new', '/Home/Gone', '--type', 'page', '--set', 'nope=1').code).toBe(
-      refused,
-    )
+    expect(
+      cli('content', 'new', '/Home/Gone', '--type', 'contentPage', '--set', 'nope=1').code,
+    ).toBe(refused)
     const found = JSON.parse(ok('content', 'find', '-o', 'json').out) as { total: number }
     expect(found.total).toBe(2)
   }, 30_000)
@@ -280,7 +334,7 @@ describe('the commands, on a site with page types and a block list', () => {
       cli('content', 'block', 'add', '/Home', 'blocks', '--type', 'highlight', ...more)
     expect(add('--alias', 'SOURDOUGH').code).toBe(ERROR_KINDS.refused.exitCode)
     expect(add('--alias', '2nd').code).toBe(ERROR_KINDS.usage.exitCode)
-    expect(cli('content', 'block', 'add', '/Home', 'blocks', '--type', 'page').code).toBe(
+    expect(cli('content', 'block', 'add', '/Home', 'blocks', '--type', 'contentPage').code).toBe(
       ERROR_KINDS.refused.exitCode,
     )
     expect(cli('content', 'block', 'remove', '/Home', 'blocks', 'nothing').code).toBe(
@@ -293,9 +347,9 @@ describe('the commands, on a site with page types and a block list', () => {
 
   test('exported as a content file, aliases and all, and read back the same', () => {
     ok('content', 'export', '--root', '/Home')
-    const file = readFileSync(join(site, 'content/pages/home.toml'), 'utf8')
-    expect(file).toContain('alias = "sourdough"')
-    expect(file).not.toMatch(/^key = /m)
+    const file = readFileSync(join(site, 'content/pages/home.ts'), 'utf8')
+    expect(file).toContain("alias: 'sourdough'")
+    expect(file).not.toMatch(/^ {2}key: /m)
     ok('content', 'block', 'update', '/Home', 'blocks', 'sourdough', '--set', 'heading=Changed')
     // Changed here since: the file wins only when told to.
     expect(cli('site', 'apply').code).toBe(ERROR_KINDS.refused.exitCode)
@@ -386,7 +440,7 @@ describe('the commands, on a site with page types and a block list', () => {
       expect(remote.references.total).toBe(1)
       const text = await hosted('content', 'show', '/Home/Visit us')
       expect(text.code, text.err).toBe(0)
-      expect(text.out).toContain('/Home/Visit us  (Page, page)')
+      expect(text.out).toContain('/Home/Visit us  (Page, contentPage)')
       expect((await hosted('content', 'show', '/Nowhere')).code).toBe(
         ERROR_KINDS.not_found.exitCode,
       )
@@ -402,12 +456,24 @@ describe('the commands, on a site with page types and a block list', () => {
 
   test('a content file whose blocks share an alias is refused', () => {
     writeFileSync(
-      join(site, 'content/pages/twice.toml'),
-      'type = "page"\n\n[values]\nblocks = [\n  { type = "highlight", alias = "a", values = { heading = "1" } },\n  { type = "highlight", alias = "A", values = { heading = "2" } },\n]\n',
+      join(site, 'content/pages/twice.ts'),
+      `import { page } from '@crombolo/crombolo/content'
+import { highlight } from '../../components/blocks/highlight.type.ts'
+import { contentPage } from '../../components/pages/contentPage.type.ts'
+
+export default page(contentPage, {
+  values: {
+    blocks: [
+      { type: highlight, alias: 'a', values: { heading: '1' } },
+      { type: highlight, alias: 'A', values: { heading: '2' } },
+    ],
+  },
+})
+`,
     )
     const run = cli('site', 'apply')
     expect(run.code).not.toBe(0)
     expect(run.out).toContain('two blocks are called "A"')
-    rmSync(join(site, 'content/pages/twice.toml'))
+    rmSync(join(site, 'content/pages/twice.ts'))
   }, 30_000)
 })

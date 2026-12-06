@@ -6,7 +6,7 @@ export default element(step, {
   name: 'Model your content',
   order: 22,
   values: {
-    heading: 'Model your content',
-    detail: `Sign in at http://localhost:8080/crombolo and create your content types. Each one is saved as a TOML file under schema/, ready to commit.`,
+    heading: 'Model your content in code',
+    detail: `Define your page types and templates in TypeScript. Your editor assists with property completion, and the types can be quickly copied between environments.`,
   },
 })

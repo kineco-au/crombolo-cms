@@ -27,10 +27,14 @@ meta. Redirect management is the `simple-redirects` bundle
 
 A site opts a type in by composing it:
 
-```toml
-[content-type]
-alias = "contentPage"
-compositions = ["seoFields"]
+```ts
+import { pageType, seoFields } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Content Page',
+  compositions: [seoFields],
+  …
+})
 ```
 
 No file is needed for `seoFields` itself. Like the Folder, Image and File media
@@ -39,7 +43,7 @@ shipped with the CMS, ensured at every boot by its fixed key, exempt from schema
 retirement, not deletable, alias fixed.
 
 Unlike them, a site may **extend** it. Adding a field in the backoffice writes
-`schema/content-types/seo-fields.toml`, and a hand-written file with the same
+the site's own `seoFields` file, and a hand-written file with the same
 alias and key does the same. What a site may not do is remove, re-alias or
 retype a field the CMS ships with — `<SeoHead>` and the sitemap read those by
 alias. The validator refuses such a file and names the field; the Management API
@@ -59,7 +63,7 @@ it differs from what ships.
 The fields ship **invariant**. A value is stored by its property's own variance,
 not masked by the composing type's, so a culture-varying field on a type that does
 not vary would split one page's value by language. A multilingual site turns
-variance on in its own `seo-fields.toml`, and the validator then requires every
+variance on in its own `seoFields` file, and the validator then requires every
 type composing it to vary by culture as well.
 
 ## Fallbacks
@@ -82,21 +86,22 @@ code is meant. Where it replaces a type's setting, the value says so (`over: 'ty
 ## Where a type's values come from
 
 Story 317. A content type sets where its pages take their title, description,
-sharing image and preferred address from when a page gives none, in an `[seo]`
-table in its schema file:
+sharing image and preferred address from when a page gives none, in an `seo`
+object in its type's file:
 
-```toml
-[seo]
-title = "{heading} | {#site.name}"
-description = "{summary}"
-image = "heroImage"            # a media picker property, or a media item's key
-canonical = ""
+```ts
+seo: {
+  title: '{heading} | {#site.name}',
+  description: '{summary}',
+  image: 'heroImage', // a media picker property, or a media item's key
+  canonical: '',
+},
 ```
 
 - **A value** is fixed text, `{alias}` for a property of the page read as text in
   its culture, `{#key}` for a dictionary item's words in its culture, or a mix.
   `{{` and `}}` write a brace.
-- **The page's own fields** take the same tokens: `seoTitle = "{heading} — offer"`
+- **The page's own fields** take the same tokens: a `seoTitle` of `{heading} — offer`
   is that page's setting.
 - **An empty value** is unset, and so is one whose tokens all read empty: the next
   source answers.

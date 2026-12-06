@@ -10,6 +10,7 @@ import { ContentTypeRepository } from '@crombolo/data'
 import { RawHtml } from '@crombolo/render'
 import { type Child, element, Fragment, jsx, renderToString } from '@crombolo/render/jsx-runtime'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const later = <T>(value: T, ms = 5): Promise<T> =>
   new Promise((resolve) => setTimeout(() => resolve(value), ms))
@@ -101,15 +102,13 @@ describe('the JSX runtime', () => {
   })
 })
 
-const HOME = `[content-type]
-alias = "homePage"
-name = "Home page"
-allow-at-root = true
+const HOME = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "heading"
-name = "Heading"
-type = "textstring"
+export const homePage = pageType({
+  name: 'Home page',
+  allowAtRoot: true,
+  properties: { heading: { type: textstring, name: 'Heading' } },
+})
 `
 
 /** Marks the signal's abort where the test can see it, then waits for ever. */
@@ -138,10 +137,10 @@ describe('an async page', () => {
   async function site(components: Record<string, string>, renderTimeoutMs?: number) {
     const root = mkdtempSync(join(process.cwd(), 'output', 'async-rendering-'))
     dirs.push(root)
-    for (const dir of ['schema/content-types', 'components/pages'])
+    for (const dir of ['schema', 'components/pages'])
       mkdirSync(join(root, dir), { recursive: true })
-    writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-    writeFileSync(join(root, 'schema', 'content-types', 'home.toml'), HOME)
+    writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
+    writeFileSync(join(root, 'components', 'pages', 'homePage.type.ts'), HOME)
     for (const [name, source] of Object.entries(components))
       writeFileSync(join(root, 'components', name), source)
     const h = await signedInServer({
@@ -268,35 +267,27 @@ describe('the events page in docs/adding-a-page.md', () => {
   async function eventsSite(feedUrl: string) {
     const root = mkdtempSync(join(process.cwd(), 'output', 'adding-a-page-'))
     dirs.push(root)
-    for (const dir of ['schema/content-types', 'components/pages', 'components/shared'])
+    for (const dir of ['schema', 'components/pages', 'components/shared'])
       mkdirSync(join(root, dir), { recursive: true })
-    writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+    writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
     writeFileSync(
-      join(root, 'schema', 'content-types', 'events-page.toml'),
-      `[content-type]
-alias = "eventsPage"
-name = "Events Page"
-allow-at-root = true
+      join(root, 'components', 'pages', 'eventsPage.type.ts'),
+      `import { pageType, richtext, textstring } from '@crombolo/crombolo/schema'
 
-[[tab]]
-name = "Content"
-
-[[tab.property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-mandatory = true
-
-[[tab.property]]
-alias = "intro"
-name = "Introduction"
-type = "richtext"
-
-[[tab.property]]
-alias = "feedUrl"
-name = "Events feed URL"
-type = "textstring"
-mandatory = true
+export const eventsPage = pageType({
+  name: 'Events Page',
+  allowAtRoot: true,
+  tabs: [
+    {
+      name: 'Content',
+      properties: {
+        title: { type: textstring, name: 'Title', mandatory: true },
+        intro: { type: richtext, name: 'Introduction' },
+        feedUrl: { type: textstring, name: 'Events feed URL', mandatory: true },
+      },
+    },
+  ],
+})
 `,
     )
     writeFileSync(

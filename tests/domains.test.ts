@@ -1,27 +1,27 @@
 /**
- * `domains.toml`: the file that says which hostnames reach which page.
+ * `domains.ts`: the file that says which hostnames reach which page.
  *
  * The cases that matter are the ones where being wrong is quiet — an
  * interpolation that resolves to nothing, an entry deleted from the file, a
  * site with no file at all — plus the end of the chain: a hostname declared in
  * the file actually serving that page.
  */
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DomainRepository } from '@crombolo/data'
 import {
   DOMAINS_BACKUP_FILE,
-  DOMAINS_FILE,
-  parseDomainsFile,
+  type DomainDeclaration,
+  readDomainsFile,
   resolvePlaceholders,
   syncDomainsFile,
   undoDomainsFile,
   writeDomains,
-  writeDomainsFile,
 } from '@crombolo/server'
 import { canConnect, dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 /** `${SITE_HOST}` written so the linter does not read it as an unescaped template. */
 const SITE_HOST = `\${SITE_HOST}`
@@ -29,19 +29,69 @@ const HOST = `\${HOST}`
 const SITE_OTHER_HOST = `\${OTHER_HOST}`
 
 const TYPE_KEY = '2b6c2d1e-9b48-4a7f-8d53-4f2f0f5c2a01'
-const TYPE = `[content-type]
-key = "${TYPE_KEY}"
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+const TYPE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-key = "2b6c2d1e-9b48-4a7f-8d53-4f2f0f5c2a02"
-alias = "title"
-name = "Title"
-type = "textstring"
+export const contentPage = pageType({
+  key: '${TYPE_KEY}',
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  properties: {
+    title: { type: textstring, name: 'Title', key: '2b6c2d1e-9b48-4a7f-8d53-4f2f0f5c2a02' },
+  },
+})
 `
+
+const LANGUAGES = `import { language } from '@crombolo/crombolo/schema'
+
+export const enUS = language({ iso: 'en-US', name: 'English', default: true })
+`
+
+/** A language the site has not got, for a file that names one. */
+const FRENCH = `import { language } from '@crombolo/crombolo/schema'
+
+export const frFR = language({ iso: 'fr-FR', name: 'French' })
+`
+
+const DOMAINS = 'domains.ts'
+const CULTURES: Record<string, string> = { 'en-US': 'enUS', 'fr-FR': 'frFR' }
+
+/** `domains.ts` declaring each, its cultures imported. */
+function domainsTs(declarations: readonly DomainDeclaration[]): string {
+  const entry = (d: DomainDeclaration) =>
+    [
+      `node: '${d.node}'`,
+      ...(d.host ? [`host: '${d.host}'`] : []),
+      ...(d.culture ? [`culture: ${CULTURES[d.culture]}`] : []),
+      ...(d.defaultCulture ? [`defaultCulture: ${CULTURES[d.defaultCulture]}`] : []),
+    ].join(', ')
+  return `import { siteDomains } from '@crombolo/crombolo/schema'
+import { frFR } from './french.ts'
+import { enUS } from './schema/languages.ts'
+
+export const domains = siteDomains([
+${declarations.map((d) => `  { ${entry(d)} },\n`).join('')}])
+`
+}
+
+/** A folder with the languages a domains file may name, and the file. */
+function domainsFolder(text: string, languages = LANGUAGES): string {
+  const root = mkdtempSync(join(process.cwd(), 'output', 'domains-file-'))
+  made.push(root)
+  writeFiles(root, {
+    'schema/languages.ts': languages,
+    'french.ts': FRENCH,
+    [DOMAINS]: text,
+  })
+  return root
+}
+
+const made: string[] = []
+afterAll(() => {
+  for (const dir of made) rmSync(dir, { recursive: true, force: true })
+})
 
 const VIEW = `export default function Page({ model }) {
   return <main><h1>{model.text('title')}</h1></main>
@@ -50,23 +100,18 @@ const VIEW = `export default function Page({ model }) {
 
 describe('the domains file', () => {
   test('reads what it declares, and says what it cannot', () => {
-    const read = parseDomainsFile(`
-[[domain]]
-node = "/"
-host = "harbourstone.example"
+    const read = readDomainsFile(
+      domainsFolder(`import { siteDomains } from '@crombolo/crombolo/schema'
+import { frFR } from './french.ts'
 
-[[domain]]
-node = "/French"
-host = "fr.harbourstone.example"
-culture = "fr-FR"
-default-culture = "fr-FR"
-
-[[domain]]
-host = "orphan.example"
-
-[[domain]]
-node = "/Nothing"
-`)
+export const domains = siteDomains([
+  { node: '/', host: 'harbourstone.example' },
+  { node: '/French', host: 'fr.harbourstone.example', culture: frFR, defaultCulture: frFR },
+  { host: 'orphan.example' },
+  { node: '/Nothing' },
+])
+`),
+    ) as NonNullable<ReturnType<typeof readDomainsFile>>
     expect(read.declarations).toEqual([
       { node: '/', host: 'harbourstone.example', culture: undefined, defaultCulture: undefined },
       {
@@ -82,23 +127,23 @@ node = "/Nothing"
     ])
   })
 
-  test('is written as a file somebody could have written by hand, and reads back the same', () => {
+  test('is written as a file somebody could have written by hand, and reads back the same', async () => {
     const declarations = [
       { node: '/', host: SITE_HOST },
       { node: '/French', host: 'fr.example', culture: 'fr-FR', defaultCulture: 'fr-FR' },
     ]
-    const written = writeDomainsFile(declarations)
-    expect(written).toContain('[[domain]]')
-    expect(written).toContain(`host = "${SITE_HOST}"`)
-    expect(parseDomainsFile(written).declarations).toEqual(
+    // Writing imports each culture from the site's languages.
+    const root = domainsFolder(
+      domainsTs([]).replace("import { frFR } from './french.ts'\n", ''),
+      `${LANGUAGES}\nexport const frFR = language({ iso: 'fr-FR', name: 'French' })\n`,
+    )
+    await writeDomains(root, declarations)
+    const written = readFileSync(join(root, DOMAINS), 'utf8')
+    expect(written).toContain('siteDomains([')
+    expect(written).toContain(`host: '${SITE_HOST}'`)
+    expect(readDomainsFile(root)?.declarations).toEqual(
       declarations.map((d) => ({ culture: undefined, defaultCulture: undefined, ...d })),
     )
-  })
-
-  test('refuses TOML it cannot read rather than applying half of it', () => {
-    const read = parseDomainsFile('[[domain]\nnode = "/"')
-    expect(read.declarations).toEqual([])
-    expect(read.problems[0]).toContain('invalid TOML')
   })
 
   test('takes hostnames from the environment, and reports one that is not set', () => {
@@ -126,12 +171,14 @@ describe(`applying the domains file (${dialectUnderTest})`, () => {
     mkdirSync(join(process.cwd(), 'output'), { recursive: true })
     const root = mkdtempSync(join(process.cwd(), 'output', 'domains-'))
     dirs.push(root)
-    mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-    mkdirSync(join(root, 'components', 'pages'), { recursive: true })
-    writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-    writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), TYPE)
-    writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
-    if (domains !== undefined) writeFileSync(join(root, DOMAINS_FILE), domains)
+    writeFiles(root, {
+      'schema/schema.ts': SCHEMA_TS,
+      'schema/languages.ts': LANGUAGES,
+      'french.ts': FRENCH,
+      'components/pages/contentPage.type.ts': TYPE,
+      'components/pages/contentPage.tsx': VIEW,
+      ...(domains === undefined ? {} : { [DOMAINS]: domains }),
+    })
     const h = await signedInServer({
       config: {
         siteDir: root,
@@ -174,10 +221,7 @@ describe(`applying the domains file (${dialectUnderTest})`, () => {
     expect(await resolved()).toBe('Home')
 
     // What `crombolo domains apply` does, from another process, on the same database.
-    writeFileSync(
-      join(root, DOMAINS_FILE),
-      writeDomainsFile([{ node: '/Other', host: 'other.example' }]),
-    )
+    writeFileSync(join(root, DOMAINS), domainsTs([{ node: '/Other', host: 'other.example' }]))
     const before = await count()
     await syncDomainsFile(h.server.db, root)
     expect(await count()).toBe(before + 1)
@@ -193,10 +237,7 @@ describe(`applying the domains file (${dialectUnderTest})`, () => {
     if (!(await canConnect())) throw new Error(`no ${dialectUnderTest} to test against`)
     const { h, root, page, bound } = await site()
     await page('Home')
-    writeFileSync(
-      join(root, DOMAINS_FILE),
-      writeDomainsFile([{ node: '/', host: 'harbourstone.example' }]),
-    )
+    writeFileSync(join(root, DOMAINS), domainsTs([{ node: '/', host: 'harbourstone.example' }]))
 
     const report = await syncDomainsFile(h.server.db, root)
     expect(report.problems).toEqual([])
@@ -218,8 +259,8 @@ describe(`applying the domains file (${dialectUnderTest})`, () => {
     const home = await page('Home')
     await page('French', home)
     writeFileSync(
-      join(root, DOMAINS_FILE),
-      writeDomainsFile([
+      join(root, DOMAINS),
+      domainsTs([
         { node: '/', host: SITE_HOST },
         { node: '/Home/French', host: 'fixed.example' },
       ]),
@@ -242,10 +283,10 @@ describe(`applying the domains file (${dialectUnderTest})`, () => {
     const { h, root, page, bound } = await site()
     const home = await page('Home')
     await page('French', home)
-    const file = join(root, DOMAINS_FILE)
+    const file = join(root, DOMAINS)
     writeFileSync(
       file,
-      writeDomainsFile([
+      domainsTs([
         { node: '/', host: 'first.example' },
         { node: '/Home/French', host: 'second.example' },
       ]),
@@ -253,14 +294,14 @@ describe(`applying the domains file (${dialectUnderTest})`, () => {
     await syncDomainsFile(h.server.db, root)
     expect((await bound()).sort()).toEqual(['first.example', 'second.example'])
 
-    writeFileSync(file, writeDomainsFile([{ node: '/', host: 'first.example' }]))
+    writeFileSync(file, domainsTs([{ node: '/', host: 'first.example' }]))
     const report = await syncDomainsFile(h.server.db, root)
     // The page the file stopped naming is unbound, and counted.
     expect(await bound()).toEqual(['first.example'])
     expect(report.removed).toBe(1)
 
     // And emptying the file entirely unbinds the lot.
-    writeFileSync(file, writeDomainsFile([]))
+    writeFileSync(file, domainsTs([]))
     const emptied = await syncDomainsFile(h.server.db, root)
     expect(await bound()).toEqual([])
     expect(emptied.removed).toBe(1)
@@ -271,8 +312,8 @@ describe(`applying the domains file (${dialectUnderTest})`, () => {
     const { h, root, page, bound } = await site()
     await page('Home')
     writeFileSync(
-      join(root, DOMAINS_FILE),
-      writeDomainsFile([
+      join(root, DOMAINS),
+      domainsTs([
         { node: '/', host: 'first.example' },
         { node: '/Home', host: 'second.example' },
       ]),
@@ -311,8 +352,8 @@ describe(`applying the domains file (${dialectUnderTest})`, () => {
     const { h, root, page, bound } = await site()
     await page('Home')
     writeFileSync(
-      join(root, DOMAINS_FILE),
-      writeDomainsFile([
+      join(root, DOMAINS),
+      domainsTs([
         { node: '/Nowhere', host: 'a.example' },
         { node: '/', host: 'b.example', culture: 'fr-FR' },
       ]),
@@ -331,7 +372,7 @@ describe(`applying the domains file (${dialectUnderTest})`, () => {
     const { h, root, page, bound } = await site()
     await page('Home')
     await page('Another')
-    writeFileSync(join(root, DOMAINS_FILE), writeDomainsFile([{ node: '/', host: 'a.example' }]))
+    writeFileSync(join(root, DOMAINS), domainsTs([{ node: '/', host: 'a.example' }]))
 
     const report = await syncDomainsFile(h.server.db, root)
     expect(report.problems[0]).toContain('2 root pages')
@@ -343,11 +384,11 @@ describe(`applying the domains file (${dialectUnderTest})`, () => {
     if (!(await canConnect())) throw new Error(`no ${dialectUnderTest} to test against`)
     const { h, root, page } = await site()
     await page('Home')
-    const file = join(root, DOMAINS_FILE)
-    writeFileSync(file, writeDomainsFile([{ node: '/', host: 'round.example', culture: 'en-US' }]))
+    const file = join(root, DOMAINS)
+    writeFileSync(file, domainsTs([{ node: '/', host: 'round.example', culture: 'en-US' }]))
     const report = await syncDomainsFile(h.server.db, root)
     expect(report.problems).toEqual([])
-    expect(readFileSync(file, 'utf8')).toContain('culture = "en-US"')
+    expect(readFileSync(file, 'utf8')).toContain('culture: enUS')
     expect(report.applied[0]?.culture).toBe('en-US')
   })
 
@@ -355,10 +396,7 @@ describe(`applying the domains file (${dialectUnderTest})`, () => {
     if (!(await canConnect())) throw new Error(`no ${dialectUnderTest} to test against`)
     const { h, root, page } = await site()
     await page('Home')
-    writeFileSync(
-      join(root, DOMAINS_FILE),
-      writeDomainsFile([{ node: '/', host: 'plain.example' }]),
-    )
+    writeFileSync(join(root, DOMAINS), domainsTs([{ node: '/', host: 'plain.example' }]))
     expect((await syncDomainsFile(h.server.db, root)).problems).toEqual([])
     // The repository wants a real language, so leaving the culture out must not
     // reach it as an empty string — which refused the binding outright.
@@ -370,10 +408,7 @@ describe(`applying the domains file (${dialectUnderTest})`, () => {
     if (!(await canConnect())) throw new Error(`no ${dialectUnderTest} to test against`)
     const { h, root, page } = await site()
     await page('Home')
-    writeFileSync(
-      join(root, DOMAINS_FILE),
-      writeDomainsFile([{ node: '/', host: '/es', culture: 'en-US' }]),
-    )
+    writeFileSync(join(root, DOMAINS), domainsTs([{ node: '/', host: '/es', culture: 'en-US' }]))
     expect((await syncDomainsFile(h.server.db, root)).problems).toEqual([])
     expect((await new DomainRepository(h.server.db).all())[0]?.domainName).toBe('/es')
     h.server.cache.invalidate()
@@ -389,7 +424,7 @@ describe(`applying the domains file (${dialectUnderTest})`, () => {
 
   test('keeps the file it replaced, so a wrong hostname is one command to undo', async () => {
     if (!(await canConnect())) throw new Error(`no ${dialectUnderTest} to test against`)
-    const { h, root, page, bound } = await site()
+    const { h, root, page, bound } = await site(domainsTs([]))
     await page('Home')
     await writeDomains(root, [{ node: '/', host: 'right.example' }])
     await syncDomainsFile(h.server.db, root)
@@ -420,7 +455,7 @@ describe(`applying the domains file (${dialectUnderTest})`, () => {
 
   test('a save in the backoffice writes the file too, and says so', async () => {
     if (!(await canConnect())) throw new Error(`no ${dialectUnderTest} to test against`)
-    const { h, root, page, bound } = await site()
+    const { h, root, page, bound } = await site(domainsTs([]))
     const home = await page('Home')
     // The site keeps a file, so the dialog has to keep it in step — otherwise
     // the next boot converges onto the file and undoes what was just saved.
@@ -434,10 +469,10 @@ describe(`applying the domains file (${dialectUnderTest})`, () => {
       domains: [{ domainName: 'from-dialog.example', isoCode: 'en-US' }],
     })
     expect(response.status).toBe(200)
-    expect(response.headers.get('Umb-Notifications')).toContain(DOMAINS_FILE)
+    expect(response.headers.get('Umb-Notifications')).toContain(DOMAINS)
     expect(await bound()).toEqual(['from-dialog.example'])
 
-    const declarations = parseDomainsFile(readFileSync(join(root, DOMAINS_FILE), 'utf8'))
+    const declarations = readDomainsFile(root) as NonNullable<ReturnType<typeof readDomainsFile>>
     expect(declarations.declarations.map((d) => d.host)).toContain('from-dialog.example')
     // Another page's entry is left exactly as written: rewriting the file from
     // the database would bake this machine's environment into it.
@@ -458,7 +493,7 @@ describe(`applying the domains file (${dialectUnderTest})`, () => {
     })
     expect(response.status).toBe(200)
     // Nothing about a file, because there is none to write.
-    expect(response.headers.get('Umb-Notifications') ?? '').not.toContain(DOMAINS_FILE)
+    expect(response.headers.get('Umb-Notifications') ?? '').not.toContain(DOMAINS)
     expect(await bound()).toEqual(['dialog-only.example'])
   })
 })

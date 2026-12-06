@@ -23,6 +23,7 @@ import {
 } from '@crombolo/render'
 import { buildIslands, type CromboloConfig, checkComponents } from '@crombolo/server'
 import { type Harness, ORIGIN, signedInServer } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 describe('a client module', () => {
   test("is one whose first statement is 'use client', comments allowed before it", () => {
@@ -212,15 +213,13 @@ describe('the loader', () => {
   })
 })
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const PAGE_TYPE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: { title: { type: textstring, name: 'Title' } },
+})
 `
 
 const COUNTER = `/** @jsxImportSource react */
@@ -273,15 +272,12 @@ afterAll(async () => {
 
 async function site(files: Record<string, string>, config: Partial<CromboloConfig> = {}) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'islands-'))
-  for (const dir of [
-    'schema/content-types',
-    'components/pages',
-    'components/shared',
-    'components/client',
-  ])
+  for (const dir of ['components/pages', 'components/shared', 'components/client'])
     mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE_TYPE,
+  })
   for (const [path, text] of Object.entries(files))
     writeFileSync(join(root, 'components', path), text)
   const h = await signedInServer({
@@ -297,7 +293,7 @@ async function site(files: Record<string, string>, config: Partial<CromboloConfi
   const docs = new DocumentRepository(db, { nodeState: h.server.schema.nodeState })
   const doc = await docs.create({
     key: crypto.randomUUID(),
-    contentTypeKey: (await new ContentTypeRepository(db).byAlias('page'))?.key as string,
+    contentTypeKey: (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string,
     parentKey: null,
     variants: [{ culture: null, segment: null, name: 'Home' }],
     values: [{ alias: 'title', culture: null, segment: null, value: 'Home' }],
@@ -311,7 +307,7 @@ async function site(files: Record<string, string>, config: Partial<CromboloConfi
 describe('islands on a page', () => {
   test('render placeholders with their props, and the page links the loader once', async () => {
     const { visit } = await site({
-      'pages/page.tsx': PAGE,
+      'pages/contentPage.tsx': PAGE,
       'shared/counter.tsx': COUNTER,
       'client/map.ts': MAP,
     })
@@ -336,7 +332,7 @@ describe('islands on a page', () => {
 
   test('their browser code is built with the generation and served for good', async () => {
     const { visit } = await site({
-      'pages/page.tsx': PAGE,
+      'pages/contentPage.tsx': PAGE,
       'shared/counter.tsx': COUNTER,
       'client/map.ts': MAP,
     })
@@ -361,7 +357,7 @@ describe('islands on a page', () => {
 
   test('a function as a prop is a template error naming it', async () => {
     const { visit } = await site({
-      'pages/page.tsx': `import Counter from '../shared/counter.tsx'\nexport default () => <Counter start={1} onDone={() => 1} />\n`,
+      'pages/contentPage.tsx': `import Counter from '../shared/counter.tsx'\nexport default () => <Counter start={1} onDone={() => 1} />\n`,
       'shared/counter.tsx': COUNTER,
     })
     const response = await visit('/')
@@ -378,7 +374,7 @@ export default function Bad() { return null }
 describe('the boundary', () => {
   test('a client module importing server code fails the build, naming both, and the page still renders', async () => {
     const { visit } = await site({
-      'pages/page.tsx': `import Bad from '../shared/bad.tsx'\nexport default () => <main><Bad fallback={<p>later</p>} /></main>\n`,
+      'pages/contentPage.tsx': `import Bad from '../shared/bad.tsx'\nexport default () => <main><Bad fallback={<p>later</p>} /></main>\n`,
       'shared/bad.tsx': BAD,
     })
     const response = await visit('/')
@@ -439,7 +435,11 @@ describe('the boundary', () => {
 
 describe('a Vite build', () => {
   test('is served in place of Crombolo’s, its manifest made over by source path', async () => {
-    const files = { 'pages/page.tsx': PAGE, 'shared/counter.tsx': COUNTER, 'client/map.ts': MAP }
+    const files = {
+      'pages/contentPage.tsx': PAGE,
+      'shared/counter.tsx': COUNTER,
+      'client/map.ts': MAP,
+    }
     const { visit, root } = await site(files, { islands: { manifest: 'dist/.vite/manifest.json' } })
     mkdirSync(join(root, 'dist', '.vite'), { recursive: true })
     mkdirSync(join(root, 'dist', 'assets'), { recursive: true })

@@ -1,5 +1,5 @@
 /**
- * The strict TOML reader both schema parsers use.
+ * The strict reader of a definition's tables, as the TypeScript reader shapes them.
  *
  * Strict by design: an unknown key is an error, because a misspelt key is the
  * most common mistake a non-developer makes and silently ignoring it would hide
@@ -8,7 +8,7 @@
  */
 import type { SchemaProblem } from './model.ts'
 
-export type Toml = Record<string, unknown>
+export type Table = Record<string, unknown>
 
 export interface ParseResult<T> {
   value: T | undefined
@@ -23,22 +23,22 @@ export class Reader {
     this.problems.push({ file: this.file, path, message })
   }
 
-  table(value: unknown, path: string): Toml | undefined {
-    if (value && typeof value === 'object' && !Array.isArray(value)) return value as Toml
+  table(value: unknown, path: string): Table | undefined {
+    if (value && typeof value === 'object' && !Array.isArray(value)) return value as Table
     this.problem(path, 'expected a table')
     return undefined
   }
 
-  tables(value: unknown, path: string): Toml[] {
+  tables(value: unknown, path: string): Table[] {
     if (value === undefined) return []
     if (!Array.isArray(value)) {
-      this.problem(path, 'expected an array of tables ([[...]])')
+      this.problem(path, 'expected a list')
       return []
     }
-    return value.filter((v, i) => this.table(v, `${path}[${i}]`) !== undefined) as Toml[]
+    return value.filter((v, i) => this.table(v, `${path}[${i}]`) !== undefined) as Table[]
   }
 
-  str(t: Toml, key: string, path: string, required = false): string | undefined {
+  str(t: Table, key: string, path: string, required = false): string | undefined {
     const v = t[key]
     if (v === undefined) {
       if (required) this.problem(`${path}.${key}`, 'is required')
@@ -51,7 +51,7 @@ export class Reader {
     return v
   }
 
-  bool(t: Toml, key: string, path: string, fallback: boolean): boolean {
+  bool(t: Table, key: string, path: string, fallback: boolean): boolean {
     const v = t[key]
     if (v === undefined) return fallback
     if (typeof v !== 'boolean') {
@@ -61,7 +61,7 @@ export class Reader {
     return v
   }
 
-  num(t: Toml, key: string, path: string): number | undefined {
+  num(t: Table, key: string, path: string): number | undefined {
     const v = t[key]
     if (v === undefined) return undefined
     if (typeof v !== 'number') {
@@ -71,7 +71,7 @@ export class Reader {
     return v
   }
 
-  strs(t: Toml, key: string, path: string): string[] {
+  strs(t: Table, key: string, path: string): string[] {
     const v = t[key]
     if (v === undefined) return []
     if (!Array.isArray(v) || v.some((x) => typeof x !== 'string')) {
@@ -81,50 +81,10 @@ export class Reader {
     return v as string[]
   }
 
-  unknown(t: Toml, allowed: readonly string[], path: string): void {
+  unknown(t: Table, allowed: readonly string[], path: string): void {
     for (const key of Object.keys(t)) {
       if (!allowed.includes(key))
         this.problem(`${path}.${key}`, `unknown key; expected one of ${allowed.join(', ')}`)
     }
   }
-}
-
-export function toml(source: string, r: Reader): Toml | undefined {
-  try {
-    return Bun.TOML.parse(source) as Toml
-  } catch (error) {
-    const line = syntaxErrorLine(source)
-    r.problems.push({
-      file: r.file,
-      path: '',
-      message: `invalid TOML: ${(error as Error).message}`,
-      ...(line !== undefined ? { line } : {}),
-    })
-    return undefined
-  }
-}
-
-const parses = (source: string) => {
-  try {
-    Bun.TOML.parse(source)
-    return true
-  } catch {
-    return false
-  }
-}
-
-/**
- * The line a TOML syntax error is on: the first from which every longer start
- * of the file fails to read. Bun's error does not say, and a start that cuts a
- * multi-line array or string in half fails too, so the first failing start is
- * not enough.
- */
-export function syntaxErrorLine(source: string): number | undefined {
-  const lines = source.split('\n')
-  let line: number | undefined
-  for (let n = lines.length; n > 0; n--) {
-    if (parses(lines.slice(0, n).join('\n'))) break
-    line = n
-  }
-  return line
 }

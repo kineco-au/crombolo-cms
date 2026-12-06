@@ -34,6 +34,7 @@ import {
 import { installDatabase, loadConfig, syncSchemaDirectory } from '@crombolo/server'
 import { freshDb } from './support/db.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -55,7 +56,7 @@ async function site(options: { withSiteMediaTypes?: boolean } = {}) {
   dirs.push(root)
   mkdirSync(join(root, 'schema', 'media-types'), { recursive: true })
   mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+  writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
   if (options.withSiteMediaTypes ?? true)
     for (const [path, content] of Object.entries(siteMediaTypeFiles()))
       writeFileSync(join(root, path), content)
@@ -307,7 +308,7 @@ describe('Folder on a site never started (story 180)', () => {
     const root = mkdtempSync(join(process.cwd(), 'output', 'never-started-'))
     dirs.push(root)
     mkdirSync(join(root, 'schema', 'media-types'), { recursive: true })
-    writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+    writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
     for (const [path, content] of Object.entries(files)) writeFileSync(join(root, path), content)
     const db = await freshDb()
     dbs.push(db)
@@ -337,8 +338,17 @@ describe('Folder on a site never started (story 180)', () => {
 
   test('a file that defines Folder says itself what it allows', async () => {
     const site = await siteNeverStarted({
-      'schema/media-types/folder.toml':
-        '[media-type]\nalias = "Folder"\nname = "Folder"\nicon = "icon-folder"\nallow-at-root = true\nallow-children = ["Folder"]\n',
+      'schema/media-types/Folder.type.ts': `import { mediaType } from '@crombolo/crombolo/schema'
+
+export const Folder = mediaType({
+  name: 'Folder',
+  icon: 'icon-folder',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [Folder]
+  },
+})
+`,
     })
     const report = await syncSchemaDirectory(site.db, site.config, { nodeId: 'n', revision: '1' })
     expect(report.action, JSON.stringify(report.problems)).toBe('applied')

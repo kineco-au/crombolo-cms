@@ -10,7 +10,7 @@ export default class AuditStream extends BaseCommand {
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> audit stream --since 2026-10-01 > audit.ndjson',
-    '<%= config.bin %> audit stream --follow --after 41812 | vector --config ship.toml',
+    '<%= config.bin %> audit stream --follow --after 41812 | vector --config ship.yaml',
   ]
   static override flags = {
     ...auditFlags,

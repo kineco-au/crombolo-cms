@@ -8,11 +8,11 @@ import {
   loadSchemaDirectory,
   parseDefinition,
 } from '@crombolo/schema'
-import { TOML, TS } from './support/definitions-fixture.ts'
+import { TS } from './support/definitions-fixture.ts'
 
 /**
  * Story 496: a content type is a TypeScript file in a restricted form, read and
- * never run, and gives the model the same type in TOML gives.
+ * never run.
  */
 
 const made: string[] = []
@@ -45,17 +45,20 @@ const page = (name: string, body = '') =>
 const byAlias = <T extends { alias: string }>(list: readonly T[] = []) =>
   [...list].sort((a, b) => a.alias.localeCompare(b.alias))
 
-describe('a type written in TypeScript is the type written in TOML (496)', () => {
-  test('the two give one model and one hash', () => {
-    const toml = load(TOML)
+describe('a type written in TypeScript (496)', () => {
+  test('each kind reads, its folder and kind from where its file is', () => {
     const ts = load(TS)
-    expect(toml.problems).toEqual([])
     expect(ts.problems).toEqual([])
-    expect(byAlias(ts.set.contentTypes)).toEqual(byAlias(toml.set.contentTypes))
-    expect(byAlias(ts.set.dataTypes)).toEqual(byAlias(toml.set.dataTypes))
-    expect(byAlias(ts.set.mediaTypes)).toEqual(byAlias(toml.set.mediaTypes))
-    expect(byAlias(ts.set.memberTypes)).toEqual(byAlias(toml.set.memberTypes))
-    expect(hashSchemaSet(ts.set)).toBe(hashSchemaSet(toml.set))
+    expect(byAlias(ts.set.contentTypes).map((t) => t.alias)).toEqual([
+      'blogPost',
+      'contentPage',
+      'heroBlock',
+      'pageMeta',
+      'siteSettings',
+    ])
+    expect(ts.set.dataTypes.map((t) => t.alias)).toEqual(['pageBlocks'])
+    expect(ts.set.mediaTypes?.map((t) => t.alias)).toContain('diagram')
+    expect(ts.set.memberTypes?.map((t) => t.alias)).toContain('subscriber')
     expect(ts.set.contentTypes.find((t) => t.alias === 'blogPost')?.folder).toBe('blog/posts')
     expect(ts.set.contentTypes.find((t) => t.alias === 'heroBlock')?.isElement).toBe(true)
   })
@@ -81,25 +84,14 @@ export const heroBlock = blockType({
     )
   })
 
-  test('the file map names each definition by its alias, as it does a TOML file', () => {
+  test('the file map names each definition by its alias', () => {
     const { files } = load(TS)
     expect(files.get('contentPage')).toEndWith('components/pages/contentPage.type.ts')
     expect(files.get('data-type:pageBlocks')).toEndWith('schema/data-types/pageBlocks.type.ts')
     expect(files.get('media-type:diagram')).toEndWith('schema/media-types/diagram.type.ts')
   })
 
-  test('a site may hold both while it is converted, and the components folder may be elsewhere', () => {
-    const mixed = load({
-      'schema/content-types/hero-block.toml': TOML[
-        'schema/content-types/hero-block.toml'
-      ] as string,
-      'components/pages/siteSettings.type.ts': TS[
-        'components/pages/siteSettings.type.ts'
-      ] as string,
-    })
-    expect(mixed.problems).toEqual([])
-    expect(mixed.set.contentTypes.map((t) => t.alias).sort()).toEqual(['heroBlock', 'siteSettings'])
-
+  test('the components folder may be elsewhere', () => {
     const schemaDir = site({
       'views/pages/siteSettings.type.ts': TS['components/pages/siteSettings.type.ts'] as string,
     })
@@ -251,14 +243,6 @@ describe('a definition is held to its folder, its name and its kind (496)', () =
       }),
     ).toEqual([
       'components/blocks/hero.type.ts:- "hero" is also the alias in components/pages/landing/hero.type.ts: an alias is one type\'s, wherever its file is',
-    ])
-    expect(
-      said({
-        'components/pages/hero.type.ts': page('hero'),
-        'schema/content-types/hero.toml': '[content-type]\nalias = "hero"\nname = "Hero"\n',
-      }),
-    ).toEqual([
-      'components/pages/hero.type.ts:- "hero" is also the alias in schema/content-types/hero.toml: an alias is one type\'s, wherever its file is',
     ])
   })
 

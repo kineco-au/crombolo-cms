@@ -981,6 +981,8 @@ async function installBundleContentAs(
   }
 
   const carriesSchema = (carried.carries.schema ?? []).length > 0
+  // Story 509: page, block and composition types are files under components/.
+  const carriesTypes = (carried.carries.components ?? []).some((path) => path.endsWith('.type.ts'))
   // ---- 2. One transaction
   let schemaAction: string | undefined
   let dictionary: SectionResult['dictionary']
@@ -992,7 +994,7 @@ async function installBundleContentAs(
           // Story 383: replacing a site that holds pages is a change marked as replacing everything.
           const replacing = replace ? await new ChangeRepository(tx).holdsPages() : false
           const pruned = replace ? await pruneSite(tx, set, replace, config.nodeId) : []
-          if (staged?.next.schema) {
+          if (staged?.next.schema || (staged?.next.components && carriesTypes)) {
             const report = await syncSchemaDirectory(
               tx,
               stagedConfig(config, staged),
@@ -1097,7 +1099,7 @@ async function installBundleContentAs(
   // in it: each owner is replaced in a transaction of its own.
   const siteData = set.siteData ? await applySiteData(db, config, set.siteData) : undefined
   // Domains belong to where the site runs, never to the file: rebound by the
-  // site's own `domains.toml` onto the pages now in its tree.
+  // site's own `domains.ts` onto the pages now in its tree.
   if (replace) await syncDomainsFile(db, config.siteDir)
   await writeReport(db, result.check.findings, { source: 'transfer', scope: manifest.id })
   await new TransferAnswerRepository(db).clear(manifest.id)

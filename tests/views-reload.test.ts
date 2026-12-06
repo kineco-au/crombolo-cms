@@ -12,12 +12,14 @@
  * because the case that matters is a template saved on one node reaching
  * another. Both run as production, where modules are cached hardest.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { typeTemplateKey } from '@crombolo/core'
 import { ContentTypeRepository, cacheInstructionsAfter } from '@crombolo/data'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -30,15 +32,13 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const HOME = `[content-type]
-alias = "homePage"
-name = "Home page"
-allow-at-root = true
+const HOME = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "heading"
-name = "Heading"
-type = "textstring"
+export const homePage = pageType({
+  name: 'Home page',
+  allowAtRoot: true,
+  properties: { heading: { type: textstring, name: 'Heading' } },
+})
 `
 
 /** A template that renders through a layout, so a component-only edit is testable. */
@@ -55,10 +55,10 @@ describe('a template edited under a running node', () => {
   async function site() {
     const root = mkdtempSync(join(process.cwd(), 'output', 'views-reload-'))
     dirs.push(root)
-    for (const dir of ['schema/content-types', 'components/components', 'components/pages'])
+    for (const dir of ['schema', 'components/components', 'components/pages'])
       mkdirSync(join(root, dir), { recursive: true })
-    writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-    writeFileSync(join(root, 'schema', 'content-types', 'home.toml'), HOME)
+    writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
+    writeFileSync(join(root, 'components', 'pages', 'homePage.type.ts'), HOME)
     writeFileSync(join(root, 'components', 'pages', 'homePage.tsx'), TEMPLATE)
     writeFileSync(join(root, 'components', 'components', 'layout.tsx'), layout('first'))
     return {

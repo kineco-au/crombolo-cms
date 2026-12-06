@@ -7,7 +7,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   ContentTypeRepository,
@@ -19,35 +19,34 @@ import { JWT_TOKEN_TYPE, oidc, REMOTE_API_PATH, TOKEN_EXCHANGE_GRANT } from '@cr
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const API = `${ORIGIN}${REMOTE_API_PATH}`
 const APPROVALS = `${BACKOFFICE}/crombolo/api/approvals`
 const AUDIENCE = 'api://crombolo-remote'
 
-const TYPE = (alias: string) => `[content-type]
-alias = "${alias}"
-name = "${alias}"
-allow-at-root = true
+const TYPE = (alias: string) => `import { pageType, textarea } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "body"
-name = "Body"
-type = "textarea"
+export const ${alias} = pageType({
+  name: '${alias}',
+  allowAtRoot: true,
+  properties: { body: { type: textarea, name: 'Body' } },
+})
 `
 
-const WORKFLOW = (onEdit: string) => `[workflow]
-alias = "policy-sign-off"
-name = "Policy sign-off"
-applies-to = { branches = [], content-types = ["policy"] }
-publishers-may-skip = true
-on-edit = "${onEdit}"
-unpublish = true
-# Story 229: the administrator is the stage's only approver, so may approve their own.
-self-approval = "allowed"
+// Story 229: the administrator is the stage's only approver, so may approve their own.
+const WORKFLOW = (onEdit: string) => `import { admin, workflow } from '@crombolo/crombolo/schema'
+import { policy } from '../../components/pages/policy.type.ts'
 
-[[stage]]
-alias = "legal"
-approvers = ["admin"]
+export const policySignOff = workflow({
+  name: 'Policy sign-off',
+  appliesTo: { contentTypes: [policy] },
+  publishersMaySkip: true,
+  onEdit: '${onEdit}',
+  unpublish: true,
+  selfApproval: 'allowed',
+  stages: [{ alias: 'legal', approvers: [admin] }],
+})
 `
 
 let issuer = ''
@@ -87,15 +86,15 @@ afterEach(async () => {
 async function site(onEdit = 'withdraw') {
   const root = mkdtempSync(join(process.cwd(), 'output', 'exchange-workflows-'))
   dirs.push(root)
-  for (const dir of ['content-types', 'workflows'])
-    mkdirSync(join(root, 'schema', dir), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  for (const alias of ['policy', 'note']) {
-    writeFileSync(join(root, 'schema', 'content-types', `${alias}.toml`), TYPE(alias))
-    writeFileSync(join(root, 'components', `${alias}.tsx`), 'export default () => <main />\n')
+  const files: Record<string, string> = {
+    'schema/schema.ts': SCHEMA_TS,
+    'schema/workflows/policySignOff.ts': WORKFLOW(onEdit),
   }
-  writeFileSync(join(root, 'schema', 'workflows', 'policy-sign-off.toml'), WORKFLOW(onEdit))
+  for (const alias of ['policy', 'note']) {
+    files[`components/pages/${alias}.type.ts`] = TYPE(alias)
+    files[`components/pages/${alias}.tsx`] = 'export default () => <main />\n'
+  }
+  writeFiles(root, files)
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),

@@ -68,7 +68,7 @@ function liveSite(code = LIVE): string {
             name: 'Live',
             server: 'live',
             migrations: 'compatible',
-            root: { path: '/live', type: 'page' },
+            root: { path: '/live', type: 'contentPage' },
             permissions: {
               'data.tables': 'Keeps its notes',
               'routes.public': 'Answers on the site',

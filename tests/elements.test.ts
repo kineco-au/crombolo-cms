@@ -8,13 +8,14 @@
  * decide which types it may offer.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { SYSTEM_CONTENT_TYPE_KEYS } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
 import { PublishedCache } from '@crombolo/render'
 import { generateTypes, loadSchemaDirectory, validateSchemaSet } from '@crombolo/schema'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 import { notShipped } from './support/shipped.ts'
 
 const open: Harness[] = []
@@ -28,30 +29,23 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-/** An element type: a content type carrying `is-element` and `allow-in-library`. */
-const QUOTE_TOML = `[content-type]
-alias = "quote"
-name = "Quote"
-icon = "icon-quote"
-is-element = true
-allow-in-library = true
+/** An element type: a block type allowed in the Library. */
+const QUOTE = `import { blockType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "body"
-name = "Body"
-type = "textstring"
-mandatory = true
+export const quote = blockType({
+  name: 'Quote',
+  icon: 'icon-quote',
+  allowInLibrary: true,
+  properties: { body: { type: textstring, name: 'Body', mandatory: true } },
+})
 `
 
 async function site(extraTypes: Record<string, string> = {}) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'elements-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'quote.toml'), QUOTE_TOML)
-  for (const [alias, toml] of Object.entries(extraTypes))
-    writeFileSync(join(root, 'schema', 'content-types', `${alias}.toml`), toml)
+  writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, 'components/blocks/quote.type.ts': QUOTE })
+  for (const [alias, text] of Object.entries(extraTypes))
+    writeFiles(root, { [`components/blocks/${alias}.type.ts`]: text })
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
@@ -278,22 +272,18 @@ describe('the element editor', () => {
 })
 
 describe('publishing in the Library, as the back office sends it (story 266)', () => {
-  const VARIANT_TOML = `[content-type]
-alias = "banner"
-name = "Banner"
-is-element = true
-allow-in-library = true
-varies-by-culture = true
+  const VARIANT = `import { blockType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "headline"
-name = "Headline"
-type = "textstring"
-varies-by-culture = true
+export const banner = blockType({
+  name: 'Banner',
+  allowInLibrary: true,
+  variesByCulture: true,
+  properties: { headline: { type: textstring, name: 'Headline', variesByCulture: true } },
+})
 `
 
   async function multilingual() {
-    const s = await site({ banner: VARIANT_TOML })
+    const s = await site({ banner: VARIANT })
     const { h } = s
     expect(
       (
@@ -555,23 +545,24 @@ describe('references', () => {
 })
 
 describe('published elements in a template', () => {
-  const HERO_TOML = `[data-type]
-key = "7d9e3a44-2c11-4f6a-9d1b-2f0a5c8e4411"
-alias = "heroPicker"
-name = "Hero Picker"
-editor = "Umbraco.ElementPicker"
-editor-ui = "Umb.PropertyEditorUi.ElementPicker"
+  const HERO = `import { dataType } from '@crombolo/crombolo/schema'
+
+export const heroPicker = dataType({
+  key: '7d9e3a44-2c11-4f6a-9d1b-2f0a5c8e4411',
+  name: 'Hero Picker',
+  editor: 'Umbraco.ElementPicker',
+  editorUi: 'Umb.PropertyEditorUi.ElementPicker',
+})
 `
 
-  const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+  const PAGE = `import { pageType } from '@crombolo/crombolo/schema'
+import { heroPicker } from '../../schema/data-types/heroPicker.type.ts'
 
-[[property]]
-alias = "heroes"
-name = "Heroes"
-type = "heroPicker"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: { heroes: { type: heroPicker, name: 'Heroes' } },
+})
 `
 
   const VIEW = `export default function Page({ model }) {
@@ -595,14 +586,13 @@ type = "heroPicker"
   async function pickerSite() {
     const root = mkdtempSync(join(process.cwd(), 'output', 'element-picker-'))
     dirs.push(root)
-    mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-    mkdirSync(join(root, 'schema', 'data-types'), { recursive: true })
-    mkdirSync(join(root, 'components', 'pages'), { recursive: true })
-    writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-    writeFileSync(join(root, 'schema', 'content-types', 'quote.toml'), QUOTE_TOML)
-    writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-    writeFileSync(join(root, 'schema', 'data-types', 'hero-picker.toml'), HERO_TOML)
-    writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
+    writeFiles(root, {
+      'schema/schema.ts': SCHEMA_TS,
+      'components/blocks/quote.type.ts': QUOTE,
+      'components/pages/contentPage.type.ts': PAGE,
+      'components/pages/contentPage.tsx': VIEW,
+      'schema/data-types/heroPicker.type.ts': HERO,
+    })
     const h = await signedInServer({
       config: {
         schemaDir: join(root, 'schema'),
@@ -613,7 +603,7 @@ type = "heroPicker"
     open.push(h)
     const types = new ContentTypeRepository(h.server.db)
     const quoteKey = (await types.byAlias('quote'))?.key as string
-    const pageKey = (await types.byAlias('page'))?.key as string
+    const pageKey = (await types.byAlias('contentPage'))?.key as string
 
     const element = async (name: string, text: string, publish = true) => {
       const created = await h.post(`${V1}/element`, {
@@ -775,79 +765,73 @@ type = "heroPicker"
 
 describe('`crombolo generate` for the element picker', () => {
   const QUOTE_KEY = 'b1f2c3d4-0000-4a11-9c22-3e4f5a6b7c88'
+  const picker = (alias: string, key: string, name: string, allowed?: string) =>
+    `import { dataType } from '@crombolo/crombolo/schema'
+
+export const ${alias} = dataType({
+  key: '${key}',
+  name: '${name}',
+  editor: 'Umbraco.ElementPicker',
+  editorUi: 'Umb.PropertyEditorUi.ElementPicker',${allowed ? `\n  config: { allowedContentTypes: '${allowed}' },` : ''}
+})
+`
   const files: Record<string, string> = {
-    'schema/schema.toml': '[schema]\nversion = "1.0.0"\n',
-    'schema/content-types/quote.toml': `[content-type]
-key = "${QUOTE_KEY}"
-alias = "quote"
-name = "Quote"
-is-element = true
-allow-in-library = true
+    'schema/schema.ts': SCHEMA_TS,
+    'components/blocks/quote.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "body"
-name = "Body"
-type = "textstring"
+export const quote = blockType({
+  key: '${QUOTE_KEY}',
+  name: 'Quote',
+  allowInLibrary: true,
+  properties: { body: { type: textstring, name: 'Body' } },
+})
 `,
-    'schema/content-types/aside.toml': `[content-type]
-key = "c2e3d4f5-0000-4b22-8d33-4f5a6b7c8d99"
-alias = "aside"
-name = "Aside"
-is-element = true
-allow-in-library = true
-`,
-    'schema/data-types/any-hero.toml': `[data-type]
-key = "11111111-0000-4c33-9e44-5a6b7c8d9e00"
-alias = "anyHero"
-name = "Any Hero"
-editor = "Umbraco.ElementPicker"
-editor-ui = "Umb.PropertyEditorUi.ElementPicker"
-`,
-    'schema/data-types/quote-hero.toml': `[data-type]
-key = "22222222-0000-4d44-af55-6b7c8d9e0f11"
-alias = "quoteHero"
-name = "Quote Hero"
-editor = "Umbraco.ElementPicker"
-editor-ui = "Umb.PropertyEditorUi.ElementPicker"
-config = { allowedContentTypes = "${QUOTE_KEY}" }
-`,
-    'schema/data-types/either-hero.toml': `[data-type]
-key = "33333333-0000-4e55-bf66-7c8d9e0f1122"
-alias = "eitherHero"
-name = "Either Hero"
-editor = "Umbraco.ElementPicker"
-editor-ui = "Umb.PropertyEditorUi.ElementPicker"
-config = { allowedContentTypes = "${QUOTE_KEY},c2e3d4f5-0000-4b22-8d33-4f5a6b7c8d99" }
-`,
-    'schema/content-types/page.toml': `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+    'components/blocks/aside.type.ts': `import { blockType } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "anyHeroes"
-name = "Any"
-type = "anyHero"
+export const aside = blockType({
+  key: 'c2e3d4f5-0000-4b22-8d33-4f5a6b7c8d99',
+  name: 'Aside',
+  allowInLibrary: true,
+})
+`,
+    'schema/data-types/anyHero.type.ts': picker(
+      'anyHero',
+      '11111111-0000-4c33-9e44-5a6b7c8d9e00',
+      'Any Hero',
+    ),
+    'schema/data-types/quoteHero.type.ts': picker(
+      'quoteHero',
+      '22222222-0000-4d44-af55-6b7c8d9e0f11',
+      'Quote Hero',
+      QUOTE_KEY,
+    ),
+    'schema/data-types/eitherHero.type.ts': picker(
+      'eitherHero',
+      '33333333-0000-4e55-bf66-7c8d9e0f1122',
+      'Either Hero',
+      `${QUOTE_KEY},c2e3d4f5-0000-4b22-8d33-4f5a6b7c8d99`,
+    ),
+    'components/pages/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+import { anyHero } from '../../schema/data-types/anyHero.type.ts'
+import { eitherHero } from '../../schema/data-types/eitherHero.type.ts'
+import { quoteHero } from '../../schema/data-types/quoteHero.type.ts'
 
-[[property]]
-alias = "quoteHeroes"
-name = "Quotes"
-type = "quoteHero"
-
-[[property]]
-alias = "eitherHeroes"
-name = "Either"
-type = "eitherHero"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: {
+    anyHeroes: { type: anyHero, name: 'Any' },
+    quoteHeroes: { type: quoteHero, name: 'Quotes' },
+    eitherHeroes: { type: eitherHero, name: 'Either' },
+  },
+})
 `,
   }
 
   test('narrows to the element types the picker allows, and stays a list', () => {
     const root = mkdtempSync(join(process.cwd(), 'output', 'element-gen-'))
     dirs.push(root)
-    for (const [path, content] of Object.entries(files)) {
-      mkdirSync(join(root, path, '..'), { recursive: true })
-      writeFileSync(join(root, path), content)
-    }
+    writeFiles(root, files)
     const types = generateTypes(loadSchemaDirectory(join(root, 'schema')).set)
 
     // Nothing configured: any element, so no narrowing is possible.
@@ -864,36 +848,33 @@ describe('an element type in a schema file', () => {
   test('is refused when it declares what only a routed type has', () => {
     const root = mkdtempSync(join(process.cwd(), 'output', 'element-validate-'))
     dirs.push(root)
-    mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-    writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
     // Every one of these belongs to a type with a URL. Silently ignoring them
     // would leave the file saying one thing and the editor another.
-    writeFileSync(
-      join(root, 'schema', 'content-types', 'bad.toml'),
-      `[content-type]
-key = "9a1b2c3d-0000-4e55-8f66-7a8b9c0d1e22"
-alias = "badElement"
-name = "Bad Element"
-is-element = true
-allow-at-root = true
-allow-children = ["badElement"]
+    writeFiles(root, {
+      'schema/schema.ts': SCHEMA_TS,
+      'components/blocks/badElement.type.ts': `import { blockType } from '@crombolo/crombolo/schema'
+
+export const badElement = blockType({
+  key: '9a1b2c3d-0000-4e55-8f66-7a8b9c0d1e22',
+  name: 'Bad Element',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [badElement]
+  },
+})
 `,
-    )
-    const problems = validateSchemaSet(loadSchemaDirectory(join(root, 'schema')).set)
-    const paths = problems.map((p) => p.path)
-    expect(paths).toContain('content-type.allow-at-root')
-    expect(paths).toContain('content-type.allow-children')
-    // Each says why, and points at allow-in-library where that is the answer.
-    expect(problems.map((p) => p.message).join('\n')).toContain('not in the content tree')
-    expect(problems.map((p) => p.message).join('\n')).toContain('allow-in-library')
+    })
+    const { problems } = loadSchemaDirectory(join(root, 'schema'))
+    expect(problems.map((p) => [p.path, p.message])).toEqual([
+      ['allowAtRoot', '`allowAtRoot` is for a page type'],
+      ['allowChildren', '`allowChildren` is for a page type'],
+    ])
   })
 
   test('is accepted when it declares only what an element has', () => {
     const root = mkdtempSync(join(process.cwd(), 'output', 'element-validate-ok-'))
     dirs.push(root)
-    mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-    writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-    writeFileSync(join(root, 'schema', 'content-types', 'quote.toml'), QUOTE_TOML)
+    writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, 'components/blocks/quote.type.ts': QUOTE })
     expect(validateSchemaSet(loadSchemaDirectory(join(root, 'schema')).set)).toEqual([])
   })
 })

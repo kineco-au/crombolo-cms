@@ -12,9 +12,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { RemotePermissions } from '@crombolo/core'
+import { RemotePermissions, typeTemplateKey } from '@crombolo/core'
 import {
-  ComponentRepository,
   ContentTypeRepository,
   ExternalLoginRepository,
   externalLoginProvider,
@@ -43,21 +42,21 @@ import {
   V1,
 } from './support/harness.ts'
 
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+
 const CHANGES = `${BACKOFFICE}/crombolo/api/changes`
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
 const HOME = '6b2f1f0e-3c1d-4a8e-9f00-000000000394'
 const AUDIENCE = 'api://crombolo-remote'
 const APPLY_AUDIENCE = 'api://crombolo-apply'
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const PAGE_TYPE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: { title: { type: textstring, name: 'Title' } },
+})
 `
 
 let issuer = ''
@@ -118,11 +117,11 @@ async function site(config: Partial<CromboloConfig> = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'changes-api-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE_TYPE,
+    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+  })
   const h = await signedInServer({
     config: {
       siteDir: root,
@@ -143,8 +142,8 @@ async function site(config: Partial<CromboloConfig> = {}) {
   })
   open.push(h)
   const db = h.server.db
-  const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
+  const componentKey = typeTemplateKey(typeKey)
   const send = (method: string, path: string, body?: unknown, headers = {}) =>
     h.call(path, {
       method,
@@ -672,11 +671,14 @@ describe(`what a change may carry, and from whom (${dialectUnderTest})`, () => {
     })
     return tokenOf(writer)
   }
-  const GROUP_TOML = `[user-group]
-alias = "writer"
-name = "Writers"
-sections = ["content", "pages", "users", "settings"]
-permissions = ["Umb.Document.Read", "${RemotePermissions.InstallCode}"]
+  const GROUP = `import { userGroup } from '@crombolo/crombolo/schema'
+
+export const writer = userGroup({
+  name: 'Writers',
+  sections: ['content', 'pages', 'users', 'settings'],
+  permissions: ['Umb.Document.Read', '${RemotePermissions.InstallCode}'],
+  languages: [],
+})
 `
 
   test('story 481: a file outside its place refuses the whole change, and nothing is written', async () => {
@@ -735,12 +737,12 @@ permissions = ["Umb.Document.Read", "${RemotePermissions.InstallCode}"]
     const target = await site()
     const root = dirs.at(-1) as string
     const token = await applier(target.h)
-    const sent = await carrying(bundle, [added('schema/user-groups/writer.toml', GROUP_TOML)])
+    const sent = await carrying(bundle, [added('schema/user-groups/writer.ts', GROUP)])
     for (const query of ['?check=true', '']) {
       const refused = await target.put(token, sent, query)
       expect(refused.status, query).toBe(409)
       const body = (await refused.json()) as { conflicts: Array<{ item: string; says: string }> }
-      expect(body.conflicts.map((c) => c.item)).toEqual(['schema/user-groups/writer.toml'])
+      expect(body.conflicts.map((c) => c.item)).toEqual(['schema/user-groups/writer.ts'])
       expect(body.conflicts[0]?.says).toContain('Only an administrator, signed in')
     }
     expect(await target.title(HOME)).toBe('Welcome')
@@ -753,7 +755,7 @@ permissions = ["Umb.Document.Read", "${RemotePermissions.InstallCode}"]
 
     // The same file as the site already has is no change to a group, whoever sends it.
     mkdirSync(join(root, 'schema', 'user-groups'), { recursive: true })
-    writeFileSync(join(root, 'schema', 'user-groups', 'writer.toml'), GROUP_TOML)
+    writeFileSync(join(root, 'schema', 'user-groups', 'writer.ts'), GROUP)
     const same = await target.put(token, sent, '?check=true')
     const answer = (await same.json()) as { refused?: boolean; conflicts: Array<{ says: string }> }
     expect(answer.conflicts.filter((c) => c.says.includes('administrator'))).toEqual([])

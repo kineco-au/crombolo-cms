@@ -9,7 +9,7 @@ import {
 } from '@crombolo/crombolo/schema'
 
 // Every article is approved before it is published: schema/workflows/
-// article-approval.toml covers this type.
+// articleApproval.ts covers this type.
 export const article = pageType({
   name: 'Article',
   description: 'A story: headline, image with its credit, the piece and its sources',

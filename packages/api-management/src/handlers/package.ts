@@ -177,7 +177,7 @@ export function registerPackageHandlers(router: ManagementApiRouter, port: Packa
   /**
    * Umbraco's package migrations are C# migrations shipped inside a package.
    * Nothing carries them here — extensions are client-side and schema changes
-   * travel as TOML through a deploy — so there is never a package with a
+   * travel as definition files through a deploy — so there is never a package with a
    * pending migration, and saying so is the honest answer rather than a stub.
    */
   router.handle('GetPackageMigrationStatus', (ctx) => {

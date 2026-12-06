@@ -1,36 +1,21 @@
 /**
  * A direct edit of the site's definitions or files, recorded as a change by its
- * author (story 381). A type or data type is recorded as its file, exported as
- * the schema writes it, before and after the save; a component, stylesheet or
- * script as its text. A person's edits gather in one change until ten minutes
+ * author (story 381). A type or data type is recorded as its file before and
+ * after the save; a component, stylesheet or script as its text. A person's edits gather in one change until ten minutes
  * pass with none.
  */
 import type { FileResult, FileSystemPort } from '@crombolo/api-management/domain'
 import { type ChangeClass, costlier } from '@crombolo/core'
 import { ChangeRepository, type Db } from '@crombolo/data'
-import {
-  describeFileChange,
-  exportSchemaSet,
-  fileNameFor,
-  type SchemaTypeKind,
-  TYPE_KIND_FILES,
-  writeContentType,
-  writeDataType,
-} from '@crombolo/schema'
+import { describeFileChange } from '@crombolo/schema'
 import { noteFileWritten } from '../workspace-conflicts.ts'
 
-/** The class a file's change costs, by its items. */
-const classOf = (path: string, before: string | null, after: string | null, definition: boolean) =>
-  describeFileChange(path, before, after, { definition }).reduce<ChangeClass>(
+/** The class one file's change costs, by its path in the site and its items. */
+export const fileClass = (path: string, before: string | null, after: string | null) =>
+  describeFileChange(path, before, after).reduce<ChangeClass>(
     (worst, i) => costlier(worst, i.class),
     'none',
   )
-
-/** The class one file's change costs, by its key: a definition under `schema/`, or any file. */
-export const fileClass = (path: string, before: string | null, after: string | null) => {
-  const definition = path.startsWith('schema/')
-  return classOf(definition ? path.slice('schema/'.length) : path, before, after, definition)
-}
 
 /** Records one file's direct edit, when someone made it and it changed. */
 export async function recordEdit(
@@ -42,49 +27,13 @@ export async function recordEdit(
 ): Promise<void> {
   if (!by || before === after) return
   noteFileWritten(path, by)
-  const definition = path.startsWith('schema/')
   await new ChangeRepository(db).recordEdit(by, {
     path,
     kind: before === null ? 'file-added' : after === null ? 'file-removed' : 'file-changed',
-    class: classOf(definition ? path.slice('schema/'.length) : path, before, after, definition),
+    class: fileClass(path, before, after),
     before,
     after,
   })
-}
-
-/** A type's file as the schema writes it, from the database: its text, or null when there is none. */
-export async function typeFile(
-  db: Db,
-  kind: SchemaTypeKind,
-  key: string,
-): Promise<{ path: string; text: string } | undefined> {
-  const set = await exportSchemaSet(db, '1.0.0')
-  const list =
-    kind === 'document'
-      ? set.contentTypes
-      : kind === 'media'
-        ? (set.mediaTypes ?? [])
-        : (set.memberTypes ?? [])
-  const type = list.find((t) => t.key?.toLowerCase() === key.toLowerCase())
-  return type
-    ? {
-        path: `schema/${TYPE_KIND_FILES[kind].dir}/${fileNameFor(type.alias)}`,
-        text: writeContentType(type, kind),
-      }
-    : undefined
-}
-
-/** A data type's file, likewise. */
-export async function dataTypeFile(
-  db: Db,
-  key: string,
-): Promise<{ path: string; text: string } | undefined> {
-  const found = (await exportSchemaSet(db, '1.0.0')).dataTypes.find(
-    (d) => d.key?.toLowerCase() === key.toLowerCase(),
-  )
-  return found
-    ? { path: `schema/data-types/${fileNameFor(found.alias)}`, text: writeDataType(found) }
-    : undefined
 }
 
 /** A file area's port, each direct write recorded as its author's change. */

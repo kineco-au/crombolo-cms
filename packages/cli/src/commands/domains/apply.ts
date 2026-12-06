@@ -3,7 +3,7 @@ import { appliedFields, applyDomains } from '../../support/domains.ts'
 import { siteConfig } from '../../support/site.ts'
 
 export default class DomainsApply extends BaseCommand {
-  static override summary = 'apply domains.toml here, as a boot does'
+  static override summary = 'apply domains.ts here, as a boot does'
   static override audit = {
     category: 'settings',
     action: 'ApplyDomains',

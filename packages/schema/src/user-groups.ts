@@ -1,9 +1,8 @@
 /**
- * `schema/user-groups/*.toml` — user groups a site declares (story 228): what a
+ * `schema/user-groups/*.ts` — user groups a site declares (story 228): what a
  * group is (its name, sections, permission verbs, languages and owners), never
  * where it starts or who is in it, which each environment's Users section keeps. Strict
- * as the type parser is, and canonical on the way out, so
- * `parseUserGroup(writeUserGroup(x))` equals `x`. `docs/schema-as-code.md`.
+ * as the type reader is. `docs/schema-as-code.md`.
  */
 import {
   ADMIN_GROUP_ALIAS,
@@ -15,7 +14,7 @@ import {
   SECTION_ALIASES,
   withoutPrunedPermissions,
 } from '@crombolo/core'
-import { type ParseResult, Reader, type Toml, toml } from './reader.ts'
+import type { ParseResult, Reader, Table } from './reader.ts'
 
 export interface SchemaUserGroup {
   alias: string
@@ -42,15 +41,8 @@ const KEYS = [
   'owners',
 ]
 
-export function parseUserGroup(file: string, source: string): ParseResult<SchemaUserGroup> {
-  const r = new Reader(file)
-  const root = toml(source, r)
-  if (!root) return { value: undefined, problems: r.problems }
-  return userGroupFromTable(r, root)
-}
-
-/** A group from its file's tables, TOML or `userGroup({ … })`. */
-export function userGroupFromTable(r: Reader, root: Toml): ParseResult<SchemaUserGroup> {
+/** A group from its file's tables, as `userGroup({ … })` is read into. */
+export function userGroupFromTable(r: Reader, root: Table): ParseResult<SchemaUserGroup> {
   r.unknown(root, ['user-group'], '')
   const t = r.table(root['user-group'], 'user-group')
   if (!t) {
@@ -112,7 +104,8 @@ export function userGroupFromTable(r: Reader, root: Toml): ParseResult<SchemaUse
 const str = (value: string) => JSON.stringify(value)
 const list = (values: readonly string[]) => `[${values.map(str).join(', ')}]`
 
-export function writeUserGroup(group: SchemaUserGroup): string {
+/** A group's canonical text, which the schema's hash is taken over: it must not change. */
+export function canonicalUserGroup(group: SchemaUserGroup): string {
   const out = ['[user-group]', `alias = ${str(group.alias)}`, `name = ${str(group.name)}`]
   if (group.description !== undefined) out.push(`description = ${str(group.description)}`)
   if (group.icon !== undefined) out.push(`icon = ${str(group.icon)}`)

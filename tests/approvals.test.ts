@@ -5,7 +5,7 @@
  * a request that says when to publish, and the schedule job that does it.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   ChangeRepository,
@@ -15,54 +15,70 @@ import {
 } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const API = `${BACKOFFICE}/crombolo/api/approvals`
 
-const POLICY_TOML = `[content-type]
-alias = "policy"
-name = "Policy"
-allow-at-root = true
-allow-children = ["policy"]
+const POLICY = `import { pageType, textarea } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "body"
-name = "Body"
-type = "textarea"
+export const policy = pageType({
+  name: 'Policy',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [policy]
+  },
+  properties: { body: { type: textarea, name: 'Body' } },
+})
 `
 
-const WORKFLOW_TOML = (extra = '') => `[workflow]
-alias = "policy-sign-off"
-name = "Policy sign-off"
-applies-to = { branches = [], content-types = ["policy"] }
-publishers-may-skip = false
-on-edit = "withdraw"
-self-approval = "refused"
-comments = "on-send-back"
-unpublish = true
-on-change = "restart"
-${extra}
-[[stage]]
-alias = "legal"
-approvers = ["legal"]
-next = ["brand", "editorial"]
-send-back = "editor"
+/** An approver group of the site's own, which `site` gives a writer's rights. */
+const group = (alias: string) =>
+  `import { userGroup } from '@crombolo/crombolo/schema'\n\nexport const ${alias} = userGroup({ name: '${alias}', sections: ['content'] })\n`
 
-[[stage]]
-alias = "brand"
-approvers = ["brand"]
-next = ["final"]
-send-back = "legal"
+const entries = (settings: Record<string, string>) =>
+  Object.entries(settings).map(([k, v]) => `, ${k}: ${v}`)
 
-[[stage]]
-alias = "editorial"
-approvers = ["editor"]
-next = ["final"]
+/** A stage, its settings written as TypeScript. */
+const stage = (alias: string, approvers: string, settings: Record<string, string> = {}) =>
+  `    { alias: '${alias}', approvers: [${approvers}]${entries(settings).join('')} },\n`
 
-[[stage]]
-alias = "final"
-approvers = ["admin"]
-required = "all"
+/** A workflow over Policy, as the site's file says it. */
+const workflowFile = (
+  alias: string,
+  name: string,
+  settings: Record<string, string>,
+  stages: string,
+) => `import { admin, editor, workflow } from '@crombolo/crombolo/schema'
+import { policy } from '../../components/pages/policy.type.ts'
+import { brand } from '../user-groups/brand.ts'
+import { legal } from '../user-groups/legal.ts'
+
+export const ${alias} = workflow({
+  name: '${name}',
+  appliesTo: { contentTypes: [policy] }${entries(settings).join('')},
+  stages: [
+${stages}  ],
+})
 `
+
+const WORKFLOW = (settings: Record<string, string> = {}) =>
+  workflowFile(
+    'policySignOff',
+    'Policy sign-off',
+    {
+      publishersMaySkip: 'false',
+      onEdit: "'withdraw'",
+      selfApproval: "'refused'",
+      comments: "'on-send-back'",
+      unpublish: 'true',
+      onChange: "'restart'",
+      ...settings,
+    },
+    stage('legal', 'legal', { next: "['brand', 'editorial']", sendBack: "'editor'" }) +
+      stage('brand', 'brand', { next: "['final']", sendBack: "'legal'" }) +
+      stage('editorial', 'editor', { next: "['final']" }) +
+      stage('final', 'admin', { required: "'all'" }),
+  )
 
 interface View {
   key: string
@@ -89,16 +105,18 @@ afterEach(async () => {
 })
 
 /** A site with a Policy type under the workflow, its approver groups, and a client per person. */
-async function site(workflow = WORKFLOW_TOML()) {
+async function site(workflow = WORKFLOW()) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'approvals-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'schema', 'workflows'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'policy.toml'), POLICY_TOML)
-  writeFileSync(join(root, 'schema', 'workflows', 'policy-sign-off.toml'), workflow)
-  writeFileSync(join(root, 'components', 'policy.tsx'), 'export default () => <main />\n')
+  const alias = /export const (\w+)/.exec(workflow)?.[1] as string
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'schema/user-groups/legal.ts': group('legal'),
+    'schema/user-groups/brand.ts': group('brand'),
+    [`schema/workflows/${alias}.ts`]: workflow,
+    'components/pages/policy.type.ts': POLICY,
+    'components/pages/policy.tsx': 'export default () => <main />\n',
+  })
   const admin = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
@@ -112,7 +130,7 @@ async function site(workflow = WORKFLOW_TOML()) {
     expect(
       await groups.save({
         ...writer,
-        key: crypto.randomUUID(),
+        key: ((await groups.byAlias(alias))?.key as string) ?? crypto.randomUUID(),
         alias,
         name: alias,
         sections: [...writer.sections, 'workflow'],
@@ -275,9 +293,7 @@ describe(`approval before publishing (${dialectUnderTest})`, () => {
   })
 
   test('a locked page refuses an edit while it waits', async () => {
-    const { people, page, send } = await site(
-      WORKFLOW_TOML().replace('on-edit = "withdraw"', 'on-edit = "lock"'),
-    )
+    const { people, page, send } = await site(WORKFLOW({ onEdit: "'lock'" }))
     const key = await page('Locked')
     await send(key)
     const refused = await people.writer.put(`${V1}/document/${key}`, {
@@ -326,16 +342,16 @@ describe(`approval before publishing (${dialectUnderTest})`, () => {
         .filter((s) => s.alias !== 'brand')
         .map((s) => (s.alias === 'legal' ? { ...s, next: ['editorial'] } : s)),
     }
-    const preview = await people.admin.post(`${API}/workflows/policy-sign-off/preview`, {
+    const preview = await people.admin.post(`${API}/workflows/policySignOff/preview`, {
       workflow: changed,
     })
     expect((await preview.json()).affected).toEqual([
       { key: sent.key, page: 'Restart me', outcome: 'restart' },
     ])
     expect(
-      (await people.writer.put(`${API}/workflows/policy-sign-off`, { workflow: changed })).status,
+      (await people.writer.put(`${API}/workflows/policySignOff`, { workflow: changed })).status,
     ).toBe(403)
-    const saved = await people.admin.put(`${API}/workflows/policy-sign-off`, { workflow: changed })
+    const saved = await people.admin.put(`${API}/workflows/policySignOff`, { workflow: changed })
     expect(saved.status, await saved.clone().text()).toBe(200)
 
     const tab = await people.writer.json<{ request: View }>(`${API}/page/${key}`)
@@ -348,7 +364,7 @@ describe(`approval before publishing (${dialectUnderTest})`, () => {
       ...changed,
       stages: changed.stages.map((s) => (s.alias === 'final' ? { ...s, next: ['legal'] } : s)),
     }
-    const refused = await people.admin.put(`${API}/workflows/policy-sign-off`, { workflow: looped })
+    const refused = await people.admin.put(`${API}/workflows/policySignOff`, { workflow: looped })
     expect(refused.status).toBe(400)
   })
 
@@ -437,37 +453,29 @@ describe(`approval before publishing (${dialectUnderTest})`, () => {
 })
 
 /** Legal alone, nothing else set: a workflow that does not allow a time. */
-const ONE_STAGE_PLAIN = `[workflow]
-alias = "plain"
-name = "Plain sign-off"
-applies-to = { branches = [], content-types = ["policy"] }
-publishers-may-skip = false
-
-[[stage]]
-alias = "legal"
-approvers = ["legal"]
-`
+const ONE_STAGE_PLAIN = workflowFile(
+  'plain',
+  'Plain sign-off',
+  { publishersMaySkip: 'false' },
+  stage('legal', 'legal'),
+)
 
 describe(`each workflow's settings (${dialectUnderTest})`, () => {
   /** Legal alone, then final: the smallest graph each setting can be seen on. */
-  const ONE_STAGE = (settings: Record<string, string>, legal: Record<string, string> = {}) => {
-    const lines = Object.entries(settings).map(([k, v]) => `${k} = ${v}`)
-    const stage = Object.entries(legal).map(([k, v]) => `${k} = ${v}`)
-    return `[workflow]
-alias = "policy-sign-off"
-name = "Policy sign-off"
-applies-to = { branches = [], content-types = ["policy"] }
-${lines.join('\n')}
-
-[[stage]]
-alias = "legal"
-approvers = ["legal"]
-${stage.join('\n')}
-`
-  }
+  const ONE_STAGE = (
+    settings: Record<string, string>,
+    legal: Record<string, string> = {},
+    after = '',
+  ) =>
+    workflowFile(
+      'policySignOff',
+      'Policy sign-off',
+      settings,
+      stage('legal', 'legal', legal) + after,
+    )
 
   test('publishers may skip, when the workflow lets them', async () => {
-    const { people, page } = await site(ONE_STAGE({ 'publishers-may-skip': 'true' }))
+    const { people, page } = await site(ONE_STAGE({ publishersMaySkip: 'true' }))
     const key = await page('Skippable')
     expect(
       (await people.editor.put(`${V1}/document/${key}/publish`, { publishSchedules: [] })).status,
@@ -476,7 +484,7 @@ ${stage.join('\n')}
 
   test('a stage needing two waits for a second, different, approver', async () => {
     const { people, page, send, act, published } = await site(
-      ONE_STAGE({ 'publishers-may-skip': 'false' }, { required: '2' }),
+      ONE_STAGE({ publishersMaySkip: 'false' }, { required: '2' }),
     )
     const second = await signInAsGroup(people.admin, 'legal', 'legal2@example.com')
     open.push(second)
@@ -491,7 +499,7 @@ ${stage.join('\n')}
 
   test('automatic: a stage the sender belongs to counts them as approving', async () => {
     const { people, page, send, published } = await site(
-      ONE_STAGE({ 'publishers-may-skip': 'false', 'self-approval': '"automatic"' }),
+      ONE_STAGE({ publishersMaySkip: 'false', selfApproval: "'automatic'" }),
     )
     const key = await page('Auto', people.legal)
     const sent = await send(key, people.legal)
@@ -502,7 +510,7 @@ ${stage.join('\n')}
 
   test('comments always: an approval needs one too', async () => {
     const { people, page, send, act } = await site(
-      ONE_STAGE({ 'publishers-may-skip': 'false', comments: '"always"' }),
+      ONE_STAGE({ publishersMaySkip: 'false', comments: "'always'" }),
     )
     const sent = await send(await page('Say why'))
     expect((await act(sent.key, 'approve', people.legal)).status).toBe(400)
@@ -511,7 +519,7 @@ ${stage.join('\n')}
 
   test('approve-latest: an edit goes into the request, and the latest is what publishes', async () => {
     const { people, page, send, act } = await site(
-      ONE_STAGE({ 'publishers-may-skip': 'false', 'on-edit': '"approve-latest"' }),
+      ONE_STAGE({ publishersMaySkip: 'false', onEdit: "'approve-latest'" }),
     )
     const key = await page('Latest')
     const sent = await send(key)
@@ -528,14 +536,13 @@ ${stage.join('\n')}
   })
 
   test('lock-after-first-approval: editable until someone approves', async () => {
-    const { people, page, send, act } = await site(`${ONE_STAGE(
-      { 'publishers-may-skip': 'false', 'on-edit': '"lock-after-first-approval"' },
-      { next: '["final"]' },
-    )}
-[[stage]]
-alias = "final"
-approvers = ["admin"]
-`)
+    const { people, page, send, act } = await site(
+      ONE_STAGE(
+        { publishersMaySkip: 'false', onEdit: "'lock-after-first-approval'" },
+        { next: "['final']" },
+        stage('final', 'admin'),
+      ),
+    )
     const key = await page('Lockable')
     const sent = await send(key)
     const save = (text: string) =>
@@ -552,14 +559,14 @@ approvers = ["admin"]
   test('on-change keep and withdraw', async () => {
     for (const rule of ['keep', 'withdraw'] as const) {
       const { people, page, send } = await site(
-        ONE_STAGE({ 'publishers-may-skip': 'false', 'on-change': `"${rule}"` }),
+        ONE_STAGE({ publishersMaySkip: 'false', onChange: `'${rule}'` }),
       )
       const key = await page(`On change ${rule}`)
       await send(key)
       const { items } = await people.admin.json<{ items: Array<Record<string, unknown>> }>(
         `${API}/workflows`,
       )
-      const saved = await people.admin.put(`${API}/workflows/policy-sign-off`, {
+      const saved = await people.admin.put(`${API}/workflows/policySignOff`, {
         workflow: { ...items[0], comments: 'always' },
       })
       expect(saved.status).toBe(200)
@@ -572,7 +579,7 @@ approvers = ["admin"]
 
   test('deleting a workflow withdraws what waits under it, whatever on-change says (234)', async () => {
     const { people, page, send } = await site(
-      ONE_STAGE({ 'publishers-may-skip': 'false', 'on-change': '"keep"' }),
+      ONE_STAGE({ publishersMaySkip: 'false', onChange: "'keep'" }),
     )
     const key = await page('Under a deleted workflow')
     const sent = await send(key)
@@ -581,7 +588,7 @@ approvers = ["admin"]
     expect(await active()).toBe(true)
 
     const preview = await people.admin.json<{ affected: unknown[] }>(
-      `${API}/workflows/policy-sign-off/preview`,
+      `${API}/workflows/policySignOff/preview`,
       { method: 'DELETE' },
     )
     expect(preview.affected).toEqual([
@@ -590,8 +597,8 @@ approvers = ["admin"]
     const listed = await people.admin.json<{ items: unknown[] }>(`${API}/workflows`)
     expect(listed.items).toHaveLength(1)
 
-    expect((await people.writer.del(`${API}/workflows/policy-sign-off`)).status).toBe(403)
-    expect((await people.admin.del(`${API}/workflows/policy-sign-off`)).status).toBe(200)
+    expect((await people.writer.del(`${API}/workflows/policySignOff`)).status).toBe(403)
+    expect((await people.admin.del(`${API}/workflows/policySignOff`)).status).toBe(200)
     const tab = await people.writer.json<{ request?: View; past: View[] }>(`${API}/page/${key}`)
     expect(tab.request).toBeUndefined()
     expect(tab.past[0]?.state).toBe('withdrawn')
@@ -604,13 +611,13 @@ approvers = ["admin"]
   })
 
   test('a branch is covered by the workflow naming it, nearest first; new pages are gated too', async () => {
-    const { people, page } = await site(ONE_STAGE({ 'publishers-may-skip': 'false' }))
+    const { people, page } = await site(ONE_STAGE({ publishersMaySkip: 'false' }))
     // Narrow the workflow from the type to one branch.
     const root = await page('Policies', people.admin)
     const { items } = await people.admin.json<{ items: Array<Record<string, unknown>> }>(
       `${API}/workflows`,
     )
-    const saved = await people.admin.put(`${API}/workflows/policy-sign-off`, {
+    const saved = await people.admin.put(`${API}/workflows/policySignOff`, {
       workflow: { ...items[0], appliesTo: { branches: [root], contentTypes: [] } },
     })
     expect(saved.status, await saved.clone().text()).toBe(200)
@@ -634,23 +641,14 @@ approvers = ["admin"]
 
 describe(`scheduled publishing through approval (${dialectUnderTest})`, () => {
   /** Legal alone, a request may carry a time; other settings as given. */
-  const TIMED = (settings: Record<string, string> = {}) => {
-    const lines = Object.entries({
-      'publishers-may-skip': 'false',
-      scheduling: 'true',
-      ...settings,
-    }).map(([k, v]) => `${k} = ${v}`)
-    return `[workflow]
-alias = "timed"
-name = "Timed sign-off"
-applies-to = { branches = [], content-types = ["policy"] }
-${lines.join('\n')}
+  const TIMED = (settings: Record<string, string> = {}) =>
+    workflowFile(
+      'timed',
+      'Timed sign-off',
+      { publishersMaySkip: 'false', scheduling: 'true', ...settings },
+      stage('legal', 'legal'),
+    )
 
-[[stage]]
-alias = "legal"
-approvers = ["legal"]
-`
-  }
   const inAnHour = () => new Date(Date.now() + 3600_000)
   const later = (date: Date, ms = 1000) => new Date(date.getTime() + ms)
 
@@ -817,7 +815,7 @@ approvers = ["legal"]
   })
 
   test('lock: a scheduled page cannot be changed until its time', async () => {
-    const { people, page, sendAt, act, save } = await timedSite({ 'on-edit': '"lock"' })
+    const { people, page, sendAt, act, save } = await timedSite({ onEdit: "'lock'" })
     const key = await page('Locked in')
     const sent = (await (
       await sendAt(key, [{ culture: null, publishTime: inAnHour() }])
@@ -830,7 +828,7 @@ approvers = ["legal"]
 
   test('approve-latest: an edit while scheduled is what goes out', async () => {
     const { people, page, sendAt, act, run, save } = await timedSite({
-      'on-edit': '"approve-latest"',
+      onEdit: "'approve-latest'",
     })
     const key = await page('Latest')
     const at = inAnHour()
@@ -862,7 +860,7 @@ approvers = ["legal"]
   })
 
   test('a direct publish by someone who may skip the workflow supersedes it', async () => {
-    const { people, page, sendAt, act, tab } = await timedSite({ 'publishers-may-skip': 'true' })
+    const { people, page, sendAt, act, tab } = await timedSite({ publishersMaySkip: 'true' })
     const key = await page('Overtaken')
     const sent = (await (
       await sendAt(key, [{ culture: null, publishTime: inAnHour() }])
@@ -879,7 +877,7 @@ approvers = ["legal"]
 
   test('a page that cannot be published at its time goes back to its editor', async () => {
     const { people, page, sendAt, act, tab, run } = await timedSite({
-      'publishers-may-skip': 'true',
+      publishersMaySkip: 'true',
     })
     const parent = await page('Parent', people.admin)
     expect(
@@ -942,7 +940,7 @@ approvers = ["legal"]
   })
 
   test('a workflow change leaves a scheduled request alone', async () => {
-    const { people, page, sendAt, act, tab } = await timedSite({ 'on-change': '"withdraw"' })
+    const { people, page, sendAt, act, tab } = await timedSite({ onChange: "'withdraw'" })
     const key = await page('Steady')
     const sent = (await (
       await sendAt(key, [{ culture: null, publishTime: inAnHour() }])
@@ -965,18 +963,12 @@ approvers = ["legal"]
 
 // Story 413: an approved publish is passed on as the editor's change, naming the approver.
 describe(`an approved publish is passed on (${dialectUnderTest}, story 413)`, () => {
-  const TIMED = `[workflow]
-alias = "timed"
-name = "Timed sign-off"
-applies-to = { branches = [], content-types = ["policy"] }
-publishers-may-skip = false
-scheduling = true
-unpublish = true
-
-[[stage]]
-alias = "legal"
-approvers = ["legal"]
-`
+  const TIMED = workflowFile(
+    'timed',
+    'Timed sign-off',
+    { publishersMaySkip: 'false', scheduling: 'true', unpublish: 'true' },
+    stage('legal', 'legal'),
+  )
   type Told = {
     key: string
     by?: string

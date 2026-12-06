@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import { ContentTypeRepository, DataTypeRepository } from '@crombolo/data'
 import { nextSchemaVersion } from '@crombolo/schema'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const dirs: string[] = []
 const open: Harness[] = []
@@ -70,17 +71,20 @@ const TYPE = {
 
 /** A writable schema directory and a server over it. */
 async function site() {
-  const schemaDir = mkdtempSync(join(process.cwd(), 'output', 'schema-version-'))
-  dirs.push(schemaDir)
-  mkdirSync(join(schemaDir, 'content-types'), { recursive: true })
-  writeFileSync(join(schemaDir, 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  const h = await signedInServer({ config: { schemaDir, schemaWritable: true } })
+  const root = mkdtempSync(join(process.cwd(), 'output', 'schema-version-'))
+  dirs.push(root)
+  const schemaDir = join(root, 'schema')
+  mkdirSync(schemaDir)
+  writeFileSync(join(schemaDir, 'schema.ts'), SCHEMA_TS)
+  // Its own components/, where a page type's file is written.
+  const componentsDir = join(root, 'components')
+  const h = await signedInServer({ config: { schemaDir, componentsDir, schemaWritable: true } })
   open.push(h)
   return { h, schemaDir }
 }
 
 const version = (schemaDir: string) =>
-  /version = "([^"]+)"/.exec(readFileSync(join(schemaDir, 'schema.toml'), 'utf8'))?.[1]
+  /version: '([^']+)'/.exec(readFileSync(join(schemaDir, 'schema.ts'), 'utf8'))?.[1]
 
 describe('a change made through the backoffice', () => {
   test('creating a type is a minor', async () => {

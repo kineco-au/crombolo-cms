@@ -8,23 +8,21 @@ import { describe, expect, test } from 'bun:test'
 import { ACCEPTED_BY_NAME, CHANGE_CLASSES, costlier, needsAcceptance } from '@crombolo/core'
 import { describeFileChange, unaccepted } from '@crombolo/schema'
 
-const PAGE = `[content-type]
-alias = "page"
-name = "Page"
+const page = (properties: string, imports = 'textstring') =>
+  `import { pageType, ${imports} } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-
-[[property]]
-alias = "summary"
-name = "Summary"
-type = "textstring"
+export const article = pageType({
+  name: 'Article',
+  properties: {
+${properties}  },
+})
 `
+const TITLE = "    title: { type: textstring, name: 'Title' },\n"
+const SUMMARY = "    summary: { type: textstring, name: 'Summary' },\n"
+const PAGE = page(TITLE + SUMMARY)
 
 const describe_ = (before: string | null, after: string | null) =>
-  describeFileChange('content-types/page.toml', before, after, { definition: true })
+  describeFileChange('components/pages/article.type.ts', before, after)
 
 describe('the classes of a change', () => {
   test('every kind has one of the four, and every removal or rename is accepted by name', () => {
@@ -40,41 +38,35 @@ describe('the classes of a change', () => {
   test('a change that only adds needs nothing accepted', () => {
     const items = describe_(
       PAGE,
-      `${PAGE}\n[[property]]\nalias = "intro"\nname = "Intro"\ntype = "textstring"\n`,
+      page(`${TITLE + SUMMARY}    intro: { type: textstring, name: 'Intro' },\n`),
     )
-    expect(items.map((i) => i.id)).toEqual(['property-added:page.intro'])
+    expect(items.map((i) => i.id)).toEqual(['property-added:article.intro'])
     expect(unaccepted(items, [])).toEqual([])
   })
 
   test('a removed property is retired, and a changed editor loses data: each accepted', () => {
-    const after = PAGE.replace(
-      '[[property]]\nalias = "summary"\nname = "Summary"\ntype = "textstring"\n',
-      '',
-    ).replace('type = "textstring"', 'type = "textarea"')
+    const after = page("    title: { type: textarea, name: 'Title' },\n", 'textarea')
     const items = describe_(PAGE, after)
     expect(items.map((i) => [i.id, i.class])).toEqual([
-      ['property-editor-changed:page.title', 'breaking'],
-      ['property-retired:page.summary', 'additive'],
+      ['property-editor-changed:article.title', 'breaking'],
+      ['property-retired:article.summary', 'additive'],
     ])
     expect(unaccepted(items, []).map((i) => i.id)).toHaveLength(2)
-    expect(unaccepted(items, ['property-retired', 'property-editor-changed:page.title'])).toEqual(
-      [],
-    )
+    expect(
+      unaccepted(items, ['property-retired', 'property-editor-changed:article.title']),
+    ).toEqual([])
   })
 
   test('renames, rules and variation are told apart', () => {
     const keyed = PAGE.replace(
-      'alias = "title"',
-      'key = "11111111-1111-4111-8111-111111111111"\nalias = "title"',
+      'title: { type',
+      "title: { key: '11111111-1111-4111-8111-111111111111', type",
     )
     const items = describe_(
       keyed,
       keyed
-        .replace('alias = "title"', 'alias = "heading"')
-        .replace(
-          'name = "Summary"\ntype = "textstring"',
-          'name = "Summary"\ntype = "textstring"\nmandatory = true',
-        ),
+        .replace('title: {', 'heading: {')
+        .replace("name: 'Summary' }", "name: 'Summary', mandatory: true }"),
     )
     expect(items.map((i) => i.kind)).toEqual(['property-renamed', 'property-made-mandatory'])
   })
@@ -82,8 +74,8 @@ describe('the classes of a change', () => {
   test('a type and a file added or removed', () => {
     expect(describe_(null, PAGE).map((i) => i.kind)).toEqual(['type-added'])
     expect(describe_(PAGE, null).map((i) => [i.kind, i.accept])).toEqual([['type-retired', true]])
-    expect(
-      describeFileChange('components/old.tsx', 'x', null, { definition: false }).map((i) => i.id),
-    ).toEqual(['file-removed:components/old.tsx'])
+    expect(describeFileChange('components/old.tsx', 'x', null).map((i) => i.id)).toEqual([
+      'file-removed:components/old.tsx',
+    ])
   })
 })

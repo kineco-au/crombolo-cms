@@ -4,7 +4,7 @@
  * dashboard's indexers and searchers. docs/search.md.
  */
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
@@ -19,8 +19,8 @@ import {
   searchWords,
   valueText,
 } from '@crombolo/data'
-import { parseContentType, writeContentType } from '@crombolo/schema'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -33,71 +33,54 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const PAGE = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+const PAGE = `import { pageType, textarea, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-
-[[property]]
-alias = "bodyText"
-name = "Body"
-type = "textarea"
-
-[[property]]
-alias = "internalNotes"
-name = "Internal notes"
-type = "textarea"
-searchable = false
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  properties: {
+    title: { type: textstring, name: 'Title' },
+    bodyText: { type: textarea, name: 'Body' },
+    internalNotes: { type: textarea, name: 'Internal notes', searchable: false },
+  },
+})
 `
 
-const PHOTO = `[media-type]
-alias = "photo"
-name = "Photo"
-allow-at-root = true
+const PHOTO = `import { mediaType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "caption"
-name = "Caption"
-type = "textstring"
+export const photo = mediaType({
+  name: 'Photo',
+  allowAtRoot: true,
+  properties: { caption: { type: textstring, name: 'Caption' } },
+})
 `
 
-const CUSTOMER = `[member-type]
-key = "7b0f1c3d-0043-4a2b-8c4d-000000000001"
-alias = "customer"
-name = "Customer"
+const CUSTOMER = `import { memberType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "nickname"
-name = "Nickname"
-type = "textstring"
-
-[[property]]
-alias = "secretWord"
-name = "Secret word"
-type = "textstring"
-sensitive = true
+export const customer = memberType({
+  key: '7b0f1c3d-0043-4a2b-8c4d-000000000001',
+  name: 'Customer',
+  properties: {
+    nickname: { type: textstring, name: 'Nickname' },
+    secretWord: { type: textstring, name: 'Secret word', sensitive: true },
+  },
+})
 `
 
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'search-'))
   dirs.push(root)
-  for (const dir of ['content-types', 'media-types', 'member-types'])
-    mkdirSync(join(root, 'schema', dir), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE)
-  writeFileSync(join(root, 'schema', 'media-types', 'photo.toml'), PHOTO)
-  writeFileSync(join(root, 'schema', 'member-types', 'customer.toml'), CUSTOMER)
-  writeFileSync(
-    join(root, 'components', 'page.tsx'),
-    'export default function Page({ model }) { return <h1>{model.name}</h1> }\n',
-  )
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE,
+    'components/pages/contentPage.tsx':
+      'export default function Page({ model }) { return <h1>{model.name}</h1> }\n',
+    'schema/media-types/photo.type.ts': PHOTO,
+    'schema/member-types/customer.type.ts': CUSTOMER,
+  })
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
@@ -105,8 +88,9 @@ async function site() {
   // The tests run the indexer themselves, so nothing indexes behind their back.
   h.server.jobs.stop()
   const types = new ContentTypeRepository(h.server.db)
-  const typeKey = (await types.byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string
+  const typeKey = (await types.byAlias('contentPage'))?.key as string
+  const componentKey = (await new ComponentRepository(h.server.db).byAlias('contentPage'))
+    ?.key as string
 
   const page = async (
     name: string,
@@ -248,7 +232,7 @@ describe(`backoffice search (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () => {
 
     // A property taken off the type takes its words out of the index with it.
     const types = new ContentTypeRepository(h.server.db)
-    const type = await types.byAlias('page')
+    const type = await types.byAlias('contentPage')
     if (!type) throw new Error('no page type')
     await types.save({
       ...type,
@@ -485,21 +469,6 @@ describe('indexing beside other writers', () => {
 })
 
 describe(`a property kept out of search (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () => {
-  test('reads and writes as searchable = false, and only when false', () => {
-    const parsed = parseContentType('page.toml', PAGE)
-    expect(parsed.problems).toEqual([])
-    const type = parsed.value
-    if (!type) throw new Error('no type')
-    const notes = type.properties.find((property) => property.alias === 'internalNotes')
-    expect(notes?.searchable).toBe(false)
-    expect(type.properties.find((property) => property.alias === 'title')?.searchable).toBe(
-      undefined,
-    )
-    const written = writeContentType(type)
-    expect(written.match(/searchable/g)).toEqual(['searchable'])
-    expect(written).toContain('searchable = false')
-  })
-
   test('is not indexed, survives a save that does not mention it, and is indexed once allowed', async () => {
     const { h, page, search, index } = await site()
     const key = await page('Memo', { bodyText: 'public words', internalNotes: 'confidential' })
@@ -513,8 +482,11 @@ describe(`a property kept out of search (${process.env.CROMBOLO_DB ?? 'sqlite'})
 
     // A backoffice save carries no such flag; the property keeps it.
     const types = new ContentTypeRepository(h.server.db)
-    const type = await types.byAlias('page')
+    const type = await types.byAlias('contentPage')
     if (!type) throw new Error('no page type')
+    expect(type.properties.find((property) => property.alias === 'title')?.searchable).toBe(
+      undefined,
+    )
     const { searchable: _, ...withoutFlag } = type.properties.find(
       (property) => property.alias === 'internalNotes',
     ) as (typeof type.properties)[number]
@@ -525,7 +497,7 @@ describe(`a property kept out of search (${process.env.CROMBOLO_DB ?? 'sqlite'})
         property.alias === 'internalNotes' ? withoutFlag : property,
       ),
     })
-    const kept = (await types.byAlias('page'))?.properties.find(
+    const kept = (await types.byAlias('contentPage'))?.properties.find(
       (property) => property.alias === 'internalNotes',
     )
     expect(kept?.searchable).toBe(false)
@@ -533,7 +505,7 @@ describe(`a property kept out of search (${process.env.CROMBOLO_DB ?? 'sqlite'})
     expect(await search('confidential')).toEqual([])
 
     // Allowing it is a change to the type's properties, so its pages are indexed again.
-    const saved = await types.byAlias('page')
+    const saved = await types.byAlias('contentPage')
     if (!saved) throw new Error('no page type')
     await types.save({
       ...saved,

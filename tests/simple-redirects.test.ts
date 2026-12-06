@@ -7,6 +7,7 @@
  * rules, so this bundle cannot delete a rule the site's configuration owns, nor
  * edit one the URL tracker recorded, however the request is phrased.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -15,6 +16,7 @@ import { redirect } from '@crombolo/render'
 import type { CromboloConfig } from '@crombolo/server'
 import { REDIRECTS_BUNDLE_ID } from '@crombolo/simple-redirects'
 import { type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -35,11 +37,15 @@ afterEach(async () => {
 const rulesPath = (h: Harness) =>
   `${h.server.paths.pluginPath}/api/bundle/${REDIRECTS_BUNDLE_ID}/rules`
 
-const TYPE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+const TYPE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+})
 `
 
 const VIEW = `export default function Page({ model }) {
@@ -63,11 +69,11 @@ interface Rule {
 async function site(config: Partial<CromboloConfig> = {}) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'simple-redirects-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
+  mkdirSync(join(root, 'schema'), { recursive: true })
   mkdirSync(join(root, 'components', 'pages'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), TYPE_TOML)
-  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
+  writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
+  writeFileSync(join(root, 'components', 'pages', 'contentPage.type.ts'), TYPE)
+  writeFileSync(join(root, 'components', 'pages', 'contentPage.tsx'), VIEW)
   // The site depends on the package, and its config grants it, so it runs in a
   // process of its own (story 311); the workspace's copy resolves from the
   // repository root.
@@ -90,7 +96,8 @@ async function site(config: Partial<CromboloConfig> = {}) {
   })
   open.push(h)
 
-  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+    ?.key as string
 
   const page = async (name: string, parent: string | null = null) => {
     const created = await h.post(`${V1}/document`, {

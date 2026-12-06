@@ -5,7 +5,7 @@
  * forgets, retries and reports through them with no full-text rows written.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   type SearchItem,
@@ -22,6 +22,7 @@ import {
 } from '@crombolo/data'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { memorySearch } from './support/memory-search.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -34,16 +35,20 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const type = (alias: string) => `[content-type]
-alias = "${alias}"
-name = "${alias}"
-allow-at-root = true
-allow-children = ["article", "news"]
+const type = (
+  alias: string,
+  other: string,
+) => `import { pageType, textarea } from '@crombolo/crombolo/schema'
+import { ${other} } from './${other}.type.ts'
 
-[[property]]
-alias = "bodyText"
-name = "Body"
-type = "textarea"
+export const ${alias} = pageType({
+  name: '${alias}',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [article, news]
+  },
+  properties: { bodyText: { type: textarea, name: 'Body' } },
+})
 `
 
 const RESULTS = `import { search } from '@crombolo/crombolo'
@@ -59,13 +64,13 @@ export default async function Page({ model, request }) {
 async function site(config: Record<string, unknown> = {}) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'search-providers-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  for (const alias of ['article', 'news'])
-    writeFileSync(join(root, 'schema', 'content-types', `${alias}.toml`), type(alias))
-  for (const alias of ['article', 'news'])
-    writeFileSync(join(root, 'components', 'pages', `${alias}.tsx`), RESULTS)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/article.type.ts': type('article', 'news'),
+    'components/pages/news.type.ts': type('news', 'article'),
+    'components/pages/article.tsx': RESULTS,
+    'components/pages/news.tsx': RESULTS,
+  })
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),

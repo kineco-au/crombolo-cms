@@ -4,7 +4,7 @@
  * what a field holds across every form, a dry run first.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { FormEntryRepository } from '@crombolo/data'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
@@ -17,22 +17,21 @@ import {
   sessionFor,
   withSiteDb,
 } from './support/local-site.ts'
+import { writeFiles } from './support/schema-files.ts'
 
 const KEY = '9c4a7d1e-2243-4b2a-9f31-6d8e2c5a7b40'
-const CONTACT = `[form]
-key = "${KEY}"
-alias = "contactUs"
-name = "Contact us"
+const CONTACT = `import { form } from '@crombolo/crombolo/schema'
 
-[[page]]
-caption = "Your details"
-
-  [[page.group]]
-
-    [[page.group.field]]
-    alias = "email"
-    type = "email"
-    caption = "Email address"
+export const contactUs = form({
+  key: '${KEY}',
+  name: 'Contact us',
+  pages: [
+    {
+      caption: 'Your details',
+      groups: [{ fields: [{ alias: 'email', type: 'email', caption: 'Email address' }] }],
+    },
+  ],
+})
 `
 
 type Run = { code: number | null; out: string; err: string }
@@ -47,8 +46,7 @@ describe('form entries in a site folder (story 243)', () => {
 
   beforeAll(async () => {
     here = localSite('form-entries-cli')
-    mkdirSync(join(here.dir, 'schema', 'forms'), { recursive: true })
-    writeFileSync(join(here.dir, 'schema', 'forms', 'contact-us.toml'), CONTACT)
+    writeFiles(here.dir, { 'schema/forms/contactUs.ts': CONTACT })
     const synced = cli(here, ['types', 'sync'])
     expect(synced.code, synced.err).toBe(0)
     await withSiteDb(here, async (db) => {

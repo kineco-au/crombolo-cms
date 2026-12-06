@@ -19,158 +19,134 @@ import {
 import { type ContentSet, exportBundle, importBundle } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const CARD = 'c4a9d1f0-0456-4000-8000-000000000001'
 const CARD_SETTINGS = 'c4a9d1f0-0456-4000-8000-000000000002'
 const QUOTE = 'c4a9d1f0-0456-4000-8000-000000000003'
 const COLUMNS = 'c4a9d1f0-0456-4000-8000-000000000004'
 const CAPTION = 'c4a9d1f0-0456-4000-8000-000000000005'
-const LEFT = 'c4a9d1f0-0456-4000-8000-0000000000a1'
 
-const element = (key: string, alias: string, properties: string, varies = false) => `[content-type]
-key = "${key}"
-alias = "${alias}"
-name = "${alias[0]?.toUpperCase()}${alias.slice(1)}"
-is-element = true
-${varies ? 'varies-by-culture = true\n' : ''}
-${properties}`
+const BLOCKS = '../../components/blocks'
 
 const files: Record<string, string> = {
-  'schema/schema.toml': '[schema]\nversion = "1.0.0"\n',
-  'schema/content-types/card.toml': element(
-    CARD,
-    'card',
-    `[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-mandatory = true
-mandatory-message = "A card needs a title"
+  'schema/schema.ts': SCHEMA_TS,
+  'components/blocks/card.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "code"
-name = "Code"
-type = "textstring"
-regex = "^[A-Z]+$"
+export const card = blockType({
+  key: '${CARD}',
+  name: 'Card',
+  properties: {
+    title: {
+      type: textstring,
+      name: 'Title',
+      mandatory: true,
+      mandatoryMessage: 'A card needs a title',
+    },
+    code: { type: textstring, name: 'Code', regex: '^[A-Z]+$' },
+  },
+})
 `,
-  ),
-  'schema/content-types/card-settings.toml': element(
-    CARD_SETTINGS,
-    'cardSettings',
-    `[[property]]
-alias = "theme"
-name = "Theme"
-type = "textstring"
-mandatory = true
+  'components/blocks/cardSettings.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
+
+export const cardSettings = blockType({
+  key: '${CARD_SETTINGS}',
+  name: 'CardSettings',
+  properties: { theme: { type: textstring, name: 'Theme', mandatory: true } },
+})
 `,
-  ),
-  'schema/content-types/quote.toml': element(
-    QUOTE,
-    'quote',
-    `[[property]]
-alias = "text"
-name = "Text"
-type = "textstring"
+  'components/blocks/quote.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
+
+export const quote = blockType({
+  key: '${QUOTE}',
+  name: 'Quote',
+  properties: { text: { type: textstring, name: 'Text' } },
+})
 `,
-  ),
-  'schema/content-types/columns.toml': element(COLUMNS, 'columns', ''),
-  'schema/content-types/caption.toml': element(
-    CAPTION,
-    'caption',
-    `[[property]]
-alias = "caption"
-name = "Caption"
-type = "textstring"
-mandatory = true
-varies-by-culture = true
+  'components/blocks/columns.type.ts': `import { blockType } from '@crombolo/crombolo/schema'
+
+export const columns = blockType({ key: '${COLUMNS}', name: 'Columns' })
 `,
-    true,
-  ),
-  'schema/data-types/cards.toml': `[data-type]
-alias = "cards"
-name = "Cards"
-editor = "Umbraco.BlockList"
-editor-ui = "Umb.PropertyEditorUi.BlockList"
+  'components/blocks/caption.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
 
-[data-type.config.validationLimit]
-min = 1
-max = 2
-
-[[data-type.config.blocks]]
-contentElementTypeKey = "${CARD}"
-settingsElementTypeKey = "${CARD_SETTINGS}"
+export const caption = blockType({
+  key: '${CAPTION}',
+  name: 'Caption',
+  variesByCulture: true,
+  properties: {
+    caption: { type: textstring, name: 'Caption', mandatory: true, variesByCulture: true },
+  },
+})
 `,
-  'schema/data-types/layout.toml': `[data-type]
-alias = "layout"
-name = "Layout"
-editor = "Umbraco.BlockGrid"
-editor-ui = "Umb.PropertyEditorUi.BlockGrid"
+  'schema/data-types/cards.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+import { card } from '${BLOCKS}/card.type.ts'
+import { cardSettings } from '${BLOCKS}/cardSettings.type.ts'
 
-[data-type.config]
-gridColumns = 12
-
-[[data-type.config.blocks]]
-contentElementTypeKey = "${COLUMNS}"
-
-[[data-type.config.blocks.areas]]
-key = "${LEFT}"
-alias = "left"
-columnSpan = 6
-rowSpan = 1
-maxAllowed = 1
-
-[[data-type.config.blocks.areas.specifiedAllowance]]
-elementTypeKey = "${QUOTE}"
-
-[[data-type.config.blocks]]
-contentElementTypeKey = "${QUOTE}"
-allowAtRoot = false
+export const cards = dataType({
+  name: 'Cards',
+  editor: 'Umbraco.BlockList',
+  editorUi: 'Umb.PropertyEditorUi.BlockList',
+  config: { validationLimit: { min: 1, max: 2 } },
+  blocks: [{ element: card, settings: cardSettings }],
+})
 `,
-  'schema/data-types/captions.toml': `[data-type]
-alias = "captions"
-name = "Captions"
-editor = "Umbraco.BlockList"
-editor-ui = "Umb.PropertyEditorUi.BlockList"
+  'schema/data-types/layout.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+import { columns } from '${BLOCKS}/columns.type.ts'
+import { quote } from '${BLOCKS}/quote.type.ts'
 
-[[data-type.config.blocks]]
-contentElementTypeKey = "${CAPTION}"
+export const layout = dataType({
+  name: 'Layout',
+  editor: 'Umbraco.BlockGrid',
+  editorUi: 'Umb.PropertyEditorUi.BlockGrid',
+  config: { gridColumns: 12 },
+  blocks: [
+    {
+      element: columns,
+      areas: [{ alias: 'left', columnSpan: 6, rowSpan: 1, max: 1, allow: [quote] }],
+    },
+    { element: quote, allowAtRoot: false },
+  ],
+})
 `,
-  'schema/data-types/body.toml': `[data-type]
-alias = "body"
-name = "Body"
-editor = "Umbraco.RichText"
-editor-ui = "Umb.PropertyEditorUi.Tiptap"
+  'schema/data-types/captions.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+import { caption } from '${BLOCKS}/caption.type.ts'
 
-[[data-type.config.blocks]]
-contentElementTypeKey = "${QUOTE}"
+export const captions = dataType({
+  name: 'Captions',
+  editor: 'Umbraco.BlockList',
+  editorUi: 'Umb.PropertyEditorUi.BlockList',
+  blocks: [{ element: caption }],
+})
 `,
-  'schema/content-types/page.toml': `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-varies-by-culture = true
+  'schema/data-types/body.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+import { quote } from '${BLOCKS}/quote.type.ts'
 
-[[property]]
-alias = "cards"
-name = "Cards"
-type = "cards"
-
-[[property]]
-alias = "layout"
-name = "Layout"
-type = "layout"
-
-[[property]]
-alias = "captions"
-name = "Captions"
-type = "captions"
-
-[[property]]
-alias = "body"
-name = "Body"
-type = "body"
+export const body = dataType({
+  name: 'Body',
+  editor: 'Umbraco.RichText',
+  editorUi: 'Umb.PropertyEditorUi.Tiptap',
+  blocks: [{ element: quote }],
+})
 `,
-  'components/pages/page.tsx': `export default function Page({ model }) {
+  'components/pages/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+import { body } from '../../schema/data-types/body.type.ts'
+import { captions } from '../../schema/data-types/captions.type.ts'
+import { cards } from '../../schema/data-types/cards.type.ts'
+import { layout } from '../../schema/data-types/layout.type.ts'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  variesByCulture: true,
+  properties: {
+    cards: { type: cards, name: 'Cards' },
+    layout: { type: layout, name: 'Layout' },
+    captions: { type: captions, name: 'Captions' },
+    body: { type: body, name: 'Body' },
+  },
+})
+`,
+  'components/pages/contentPage.tsx': `export default function Page({ model }) {
   return (
     <main>
       <ul>{(model.value('cards') ?? []).map((c) => <li class="card">{c.content.text('title')}</li>)}</ul>
@@ -259,7 +235,8 @@ async function site(extraLanguage = false) {
         })
       ).status,
     ).toBe(201)
-  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+    ?.key as string
   const cultures = extraLanguage ? ['en-US', 'da-DK'] : ['en-US']
   const body = (values: unknown[], name = 'Home') => ({
     documentType: { id: typeKey },
@@ -343,6 +320,11 @@ describe(`the block editors refuse what Umbraco's refuse (${dialectUnderTest})`,
     ).toEqual({ '$.values[0].value.contentData[0]': ['Quote is not allowed at this spot.'] })
 
     const columns = data(COLUMNS, {})
+    const layout = await new DataTypeRepository(h.server.db).byAlias('layout')
+    const blocks = layout?.values.find((v) => v.alias === 'blocks')?.value as Array<{
+      areas?: Array<{ key: string }>
+    }>
+    const left = blocks[0]?.areas?.[0]?.key as string
     const grid = (inArea: Data[], atRoot: Data[] = []) => ({
       layout: {
         'Umbraco.BlockGrid': [
@@ -352,7 +334,7 @@ describe(`the block editors refuse what Umbraco's refuse (${dialectUnderTest})`,
             rowSpan: 1,
             areas: [
               {
-                key: LEFT,
+                key: left,
                 items: inArea.map((b) => ({ contentKey: b.key, columnSpan: 6, rowSpan: 1 })),
               },
             ],

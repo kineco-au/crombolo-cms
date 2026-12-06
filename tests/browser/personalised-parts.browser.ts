@@ -155,7 +155,7 @@ test("a view's relative imports resolve to the site's views, and a wrong one is 
       const { monaco } = await import('@umbraco-cms/backoffice/external/monaco-editor')
       const model = monaco.editor.getModels().find((m) => m.uri.path.endsWith('.tsx'))
       model?.setValue(
-        "import Good from './everyEditor.tsx'\nimport Bad from './nowhere.tsx'\nexport default () => [Good, Bad]\n",
+        "import Good from './pages/everyEditor.tsx'\nimport Bad from './nowhere.tsx'\nexport default () => [Good, Bad]\n",
       )
       await new Promise((settled) => setTimeout(settled, 3000))
       return monaco.editor

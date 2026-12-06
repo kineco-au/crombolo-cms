@@ -19,7 +19,7 @@ changes a thing?
 
 | Part | Changes with | Lives in |
 | --- | --- | --- |
-| Form definition — pages, groups, fields, validation, handlers | a deploy, or an editor on a site with a schema store | **Files** `schema/forms/*.toml` |
+| Form definition — pages, groups, fields, validation, handlers | a deploy, or an editor on a site with a schema store | **Files** `schema/forms/**/<alias>.ts` |
 | Entries (submissions) and their state | a visitor submitting, an editor approving | **Database** |
 | Entry values | the same | **Database** |
 | Uploaded files | the same | the media store's blob space |
@@ -42,7 +42,7 @@ Forms but not Settings finds the same tree in the Forms section. Handlers list i
 their own.
 
 Forms and handlers list in a tree beside the editor (story 289), and can sit in folders. A
-folder is a real subfolder, `schema/forms/contact/enquiry.toml`, so it travels with the code
+folder is a real subfolder, `schema/forms/contact/enquiry.ts`, so it travels with the code
 and shows in a diff, and it goes in bundles, `push` and `pull` like any other file.
 
 - **A form is found by its key or alias, never its path,** so moving one breaks nothing.
@@ -57,100 +57,59 @@ The Forms root of the tree lists every form's entries, and each form has an Entr
 
 ## The file format
 
-**Built** — `schema/forms/*.toml`, parsed by `parse-forms.ts`, written by
-`write-forms.ts` and validated by `validate-forms.ts`, all in
-`@crombolo/schema`. `parseForm(writeForm(x))` equals `x`, which is what lets the
-backoffice write a file somebody will read in a diff.
-
-Same vocabulary as the other schema files: kebab-case keys and arrays of tables
-for the tree. A form is found by its `key` where it has one, else by its alias
-(story 161). A form whose UUID is already stored in content (a form picker's
-value) keeps its `key` line, so renaming its alias is not a delete. A new form
-needs none: `crombolo forms new <alias>` writes one asking for a name and an
-email address.
-
-```toml
-[form]
-alias = "contactUs"
-name = "Contact us"
-store-entries = true
-requires-approval = false
-submit-label = "Send"
-message-on-submit = "Thanks — we'll be in touch."
-
-[[page]]
-caption = "Your details"
-
-  [[page.group]]
-  caption = "About you"
-  columns = 2
-
-    [[page.group.field]]
-    alias = "email"
-    type = "shortAnswer"
-    caption = "Email address"
-    mandatory = true
-    mandatory-message = "We need an email address to reply"
-    pattern = "^[^@\\s]+@[^@\\s]+$"
-    pattern-message = "That does not look like an email address"
-
-    [[page.group.field]]
-    alias = "enquiryType"
-    type = "dropdown"
-    caption = "What is this about?"
-    values = ["Sales", "Support", "Something else"]
-
-    [[page.group.field]]
-    alias = "orderNumber"
-    type = "shortAnswer"
-    caption = "Order number"
-    sensitive = true
-
-      [page.group.field.condition]
-      action = "show"
-      match = "all"
-      rule = [{ field = "enquiryType", operator = "is", value = "Support" }]
-
-[[handler]]
-type = "sendEmail"
-name = "Tell the team"
-on = "submit"
-
-  [handler.settings]
-  to = "enquiries@example.com"
-  reply-to = "{email}"
-  subject = "Contact form: {enquiryType}"
-```
-
-`{alias}` substitutes a submitted value, in `to`, `subject`, `body` and
-`reply-to` alike. `template = "emails/receipt"` sends a TSX e-mail template
-instead of the plain body ("An e-mail template", below). A sensitive answer is
-left out of every part of the e-mail unless the handler sets
-`include-sensitive = true`.
-
-`condition` sits on the field, group or page it governs. `handler.on` is the
-state transition that triggers it, which is what makes an approval flow possible
-without a second concept.
-
-### A form in TypeScript (story 503)
-
-A form may be `schema/forms/**/<alias>.ts`, read as its TOML is and never run. The
-alias is the export's name, and the keys are camelCase:
+`schema/forms/**/<alias>.ts` (story 503), read and never run as a type is, the alias
+the export's name. The fields are checked by `parse-forms.ts` and `validate-forms.ts`
+in `@crombolo/schema`. A form is found by its `key` where it has one, else by its alias
+(story 161). A form whose UUID is already stored in content (a form picker's value)
+keeps its `key`, so renaming its alias is not a delete. A new form needs none:
+`crombolo forms new <alias>` writes one asking for a name and an email address.
 
 ```ts
+// schema/forms/contactUs.ts
 import { form } from '@crombolo/crombolo/schema'
 import { enquiry } from '../../components/pages/enquiry.type.ts'
 import { tellCrm } from '../../handlers/crm.ts'
 
 export const contactUs = form({
   name: 'Contact us',
+  storeEntries: true,
+  requiresApproval: false,
+  submitLabel: 'Send',
+  messageOnSubmit: "Thanks — we'll be in touch.",
   pages: [
     {
+      caption: 'Your details',
       groups: [
         {
+          caption: 'About you',
+          columns: 2,
           fields: [
-            { alias: 'email', type: 'email', caption: 'Your e-mail', mandatory: true },
-            { alias: 'age', type: 'number', caption: 'Age' },
+            {
+              alias: 'email',
+              type: 'shortAnswer',
+              caption: 'Email address',
+              mandatory: true,
+              mandatoryMessage: 'We need an email address to reply',
+              pattern: '^[^@\\s]+@[^@\\s]+$',
+              patternMessage: 'That does not look like an email address',
+            },
+            {
+              alias: 'enquiryType',
+              type: 'dropdown',
+              caption: 'What is this about?',
+              values: ['Sales', 'Support', 'Something else'],
+            },
+            {
+              alias: 'orderNumber',
+              type: 'shortAnswer',
+              caption: 'Order number',
+              sensitive: true,
+              condition: {
+                action: 'show',
+                match: 'all',
+                rules: [{ field: 'enquiryType', operator: 'is', value: 'Support' }],
+              },
+            },
           ],
         },
       ],
@@ -158,13 +117,32 @@ export const contactUs = form({
   ],
   get handlers() {
     return [
-      { type: 'sendEmail', name: 'Tell the team', settings: { to: 'team@example.com', subject: 'Enquiry', replyTo: 'email' } },
+      {
+        type: 'sendEmail',
+        name: 'Tell the team',
+        on: 'submit',
+        settings: {
+          to: 'enquiries@example.com',
+          replyTo: '{email}',
+          subject: 'Contact form: {enquiryType}',
+        },
+      },
       { type: 'saveAsContent', name: 'Keep it', settings: { contentType: enquiry, parent: '/enquiries' } },
       { run: tellCrm, name: 'Tell the CRM', on: 'submit' },
     ]
   },
 })
 ```
+
+`{alias}` substitutes a submitted value, in `to`, `subject`, `body` and
+`replyTo` alike. `template: 'emails/receipt'` sends a TSX e-mail template
+instead of the plain body ("An e-mail template", below). A sensitive answer is
+left out of every part of the e-mail unless the handler sets
+`includeSensitive: true`.
+
+`condition` sits on the field, group or page it governs. A handler's `on` is the
+state transition that triggers it, which is what makes an approval flow possible
+without a second concept.
 
 - **A built-in handler's settings are camelCase** (`replyTo`, `includeSensitive`), and
   Save as content's `contentType` imports the type. A bundle's handler's settings are
@@ -176,15 +154,11 @@ export const contactUs = form({
 - **Conditions name fields by alias,** as strings, checked when the form loads.
 - **The form designer saves the file in place,** changing only what differs and
   keeping its comments; pages and groups are matched by the fields they hold, then
-  their caption, and handlers by key, then name. A new form is written in the form the
-  site's types are in. The designer's Source tab shows the file, and saves it when it
-  still reads and still defines the form.
+  their caption, and handlers by key, then name. The designer's Source tab shows the
+  file, and saves it when it still reads and still defines the form.
 - **A type moved or renamed** is followed into the forms that import it.
-- **In a workspace** a form kept in TypeScript is changed in the workspace's copy, as one
-  in TOML is, and merged by line; a merge that leaves it unreadable is a conflict
-  (story 505).
-
-A form in TOML cannot name the site's code: `run` and `validator` are refused there.
+- **In a workspace** a form is changed in the workspace's copy and merged by line; a
+  merge that leaves it unreadable is a conflict (story 505).
 
 ## A form in every language
 
@@ -192,14 +166,15 @@ A form is one form, whatever languages a site has (story 293). `{#key}` names a 
 (story 297), and shows in the page's language, then its fallbacks, then as the item's name. It can
 be the whole of a text or a part of one:
 
-```toml
-submit-label = "{#contact.send}"
-
-[[page.group.field]]
-alias = "visitorName"
-type = "shortAnswer"
-caption = "{#contact.name}"
-mandatory-message = "Please tell us {#contact.nameNeeded}"
+```ts
+submitLabel: '{#contact.send}',
+…
+{
+  alias: 'visitorName',
+  type: 'shortAnswer',
+  caption: '{#contact.name}',
+  mandatoryMessage: 'Please tell us {#contact.nameNeeded}',
+},
 ```
 
 - **What can name one:** the caption and help text of a field, a group or a page, a placeholder,
@@ -209,13 +184,10 @@ mandatory-message = "Please tell us {#contact.nameNeeded}"
   a dictionary source.
 - **A key that names no item shows as written,** and so does any `#` outside braces: "#1 choice"
   is only text. `crombolo site build --check` reports a `{#key}` that matches nothing in
-  `content/dictionary.toml`, when a site has that file.
-- **From `#key` to `{#key}`.** Story 293 wrote a whole text of `#key`. On a site whose schema it
-  may write, the server rewrites each one that names an item as it starts, on the lines that hold
-  words, so a choice's value and the file's comments stay as they are. A site whose schema is
-  read-only, or kept in a shared store, still reads `#key` for this release, and
-  `site build --check` reports each one as `bare-dictionary-word`. The designer writes `{#key}`
-  on its next save.
+  `content/dictionary.ts`, when a site has that file.
+- **From `#key` to `{#key}`.** Story 293 wrote a whole text of `#key`. `site build --check`
+  reports each one left as `bare-dictionary-word`, and the designer writes `{#key}` on its next
+  save.
 - **One resolution.** The published cache fills in a form's words as it fills in its choices, so
   `<Form>`, the Delivery API and the submission check read the same text.
 - **A submission saves its language,** from `Accept-Language` or the page it came from. Entries
@@ -249,7 +221,7 @@ can add handler types too: see "Types from a bundle", below.
 | `dropdown` | one string | `values`, or a `source` |
 | `singleChoice` | one string | radios over `values` or a `source` |
 | `multipleChoice` | string array | checkboxes over `values` or a `source` |
-| `fileUpload` | blob keys | `accept`, `max-size`; goes through the same value intake as media |
+| `fileUpload` | blob keys | `accept`, `maxSizeKb`; goes through the same value intake as media |
 | `dataConsent` | one boolean | mandatory by default, and the text is the label |
 | `titleAndDescription` | nothing | presentational |
 | `richText` | nothing | presentational |
@@ -289,12 +261,12 @@ export const acmeForms = (): ServerBundle => ({
 })
 ```
 
-**In the file,** a bundle field keeps its settings in a `settings` table:
-`settings = { country = "AU" }`. A bundle handler uses `[handler.settings]`, as
+**In the file,** a bundle field keeps its settings in a `settings` object:
+`settings: { country: 'AU' }`. A bundle handler uses its `settings`, as
 the built-ins do. Both are held to the declared settings: one it does not
 declare, one it requires that is missing, or a value of the wrong kind is
 refused by name. The type's own `validate` then runs. A built-in field still
-refuses a `settings` table, and any setting that does not apply to it.
+refuses `settings`, and any setting that does not apply to it.
 
 **A type no wired bundle provides is refused by name**, at boot, by `crombolo
 schema check`, and in the designer: "the field type "postcode" is not built in,
@@ -331,16 +303,17 @@ the nodes that serve the backoffice.
 A choice field can take its options from a list kept once, instead of carrying
 its own `values` (Umbraco Forms calls this a prevalue source):
 
-```toml
-[[page.group.field]]
-alias = "department"
-type = "dropdown"
-source = { kind = "content", parent = "6f1d4a8e-…" }    # a page's published children
-
-[[page.group.field]]
-alias = "region"
-type = "singleChoice"
-source = { kind = "dictionary", parent = "Regions" }    # a dictionary item's children
+```ts
+{
+  alias: 'department',
+  type: 'dropdown',
+  source: { kind: 'content', parent: '6f1d4a8e-…' }, // a page's published children
+},
+{
+  alias: 'region',
+  type: 'singleChoice',
+  source: { kind: 'dictionary', parent: 'Regions' }, // a dictionary item's children
+},
 ```
 
 - **Each option has a key and a label.** The key is what is stored when it is
@@ -475,18 +448,18 @@ workflow …` still work for this release, as deprecated names.
 **Built.** Three, each a function over the submission:
 
 - **`sendEmail`** — through the email port. `to`, `subject`, `cc`, `bcc`,
-  `reply-to`, `from`, `body`, `template`, `attach-uploads`, `include-sensitive`.
+  `replyTo`, `from`, `body`, `template`, `attachUploads`, `includeSensitive`.
   With neither `body` nor `template` it sends a plain list of captions and
   answers, which is what most forms want.
-- **`saveAsContent`** — creates a document of `content-type` from `map` (field alias → property
-  alias), named from `name-field`, under `parent`, published when `publish` is
+- **`saveAsContent`** — creates a document of `contentType` (imported) from `map` (field alias → property
+  alias), named from `nameField`, under `parent`, published when `publish` is
   true.
 - **`sendToUrl`** — POSTs JSON: `{form, formName, entryId, submittedAt, fields}`.
-  `method`, `headers` and `include-standard-fields` are configurable.
+  `method`, `headers` and `includeStandardFields` are configurable.
 
 ### The site's own handlers (story 503)
 
-A form written in TypeScript may name handlers the site writes, and one validator.
+A form may name handlers the site writes, and one validator.
 They are code, kept in `handlers/` at the site's root, found there with no entry in
 the config, changed with Code and carried by a change with the site's other start-up
 files. A form imports them only from there; an import from anywhere else is refused
@@ -529,8 +502,7 @@ export const checkContact = formValidator<typeof contactUs>((entry) =>
   whole form, or messages by field alias, shown against those fields. A paged form runs
   it on the last page's submit. One that cannot be loaded or throws refuses the
   submission rather than let it through unchecked.
-- **The designer** lists the handlers `handlers/` exports, beside the types, for a form
-  written in TypeScript. A site handler is a row it can rename, switch between submit
+- **The designer** lists the handlers `handlers/` exports, beside the types. A site handler is a row it can rename, switch between submit
   and approve, or take out; its code is changed in `handlers/`.
 
 ### Where a form may send
@@ -555,10 +527,8 @@ and any visitor sets it off, so it is held to the rule webhooks follow
   is not read from the server, as it is for a webhook. A key or token the
   receiver needs is a **secret header**, named in the form and set on the site:
 
-  ```toml
-    [handler.settings.headers]
-    X-Source = "website"
-    Authorization = { secret = true }
+  ```ts
+  headers: { 'X-Source': 'website', Authorization: { secret: true } },
   ```
 
   Its value is set in the designer, under the handler's Secret headers, by
@@ -575,7 +545,7 @@ and any visitor sets it off, so it is held to the rule webhooks follow
 ### An e-mail template
 
 **Built** (story `091`). `template` names a component under `components/`, by
-its alias as a content type names a page's: `template = "emails/receipt"` is
+its path under `components/`: `template: 'emails/receipt'` is
 `components/emails/receipt.tsx`. The handler renders it to HTML and sends a
 plain-text part derived from that HTML beside it, so the template is the only
 thing anybody writes. [`writing-components.md`](writing-components.md#an-e-mail)
@@ -596,7 +566,7 @@ export default function Receipt({ form, fields, value, site }: EmailProps) { …
 | `form` | the whole `SchemaForm` |
 | `fields` | every field that collects something, in the form's order: `alias`, `caption`, `type`, `values` (a choice's label before its stored value, as `{alias}` shows it), `answered`, `sensitive`, `leftOut` |
 | `value(alias)` | what was entered, joined as `{alias}` joins it; empty for nothing or a field left out |
-| `entry` | `id` (null for a form that stores none) and `submittedAt` — when the run was queued, which for `on = "approve"` is the approval |
+| `entry` | `id` (null for a form that stores none) and `submittedAt` — when the run was queued, which for `on: 'approve'` is the approval |
 | `site` | `name` (the SEO site name, else `siteName`) and `url` (`applicationUrl`) |
 | `subject` | the subject line, already substituted |
 | `signal` | aborts when the render runs out of time |
@@ -690,7 +660,7 @@ A failure is classified rather than retried blindly:
 submission already judged to be a bot is how a form becomes a relay. The entry
 is still stored and flagged.
 
-`on = "approve"` handlers are queued when an entry is approved, from the values
+`on: 'approve'` handlers are queued when an entry is approved, from the values
 the entry holds — so the approval is what triggers them, and rejecting runs
 nothing.
 
@@ -736,11 +706,11 @@ export default function Page({ model, submission }) {
 
 `model.value('contactForm')` is a `formPicker` property, and the value converter
 resolves the stored key to the definition — so a view gets the form, not a UUID.
-`value()` is untyped, so a hand-written view casts it (`as SchemaForm | null`);
-`crombolo generate` is what removes the cast.
+A template typed from its type's file (`PageProps<typeof contactPage>`) gets it typed
+as the form, with no cast.
 
 The demo template is the worked example:
-`sites/harbourstone/schema/forms/contact.toml` is pointed at by the
+`sites/harbourstone/schema/forms/contactEnquiry.ts` is pointed at by the
 Contact page's `enquiryForm` property and rendered by `components/pages/contactPage.tsx`. It
 is also where the conditional-field rule is exercised: `company` appears only for
 a trade enquiry, and the server discards its value when the condition does not
@@ -796,7 +766,7 @@ The form carries `data-step-pages`, and its Back and Next buttons render
 - **Enter on an earlier page means Next.** After a refused final submission,
   the form opens on the first page with an error.
 - **Without JavaScript, every page shows at once** and the form is checked on
-  submit, exactly as with `step-pages` off. The browser does the stepping, so
+  submit, exactly as with `stepPages` off. The browser does the stepping, so
   no answer needs carrying through the server.
 
 A form reaches a page through a `formPicker` data type — **built**, seeded with
@@ -823,7 +793,7 @@ Two answers, by what the client asked for:
 | Client | Accepted | Refused |
 | --- | --- | --- |
 | `fetch` (`Accept: application/json`) | `200 {ok, message, entryId}` | `422 {ok: false, errors}` |
-| A browser | `303` to the page, or to `redirect-to` | `303` back to the page |
+| A browser | `303` to the page, or to `redirectTo` | `303` back to the page |
 
 The browser path is what makes this work without JavaScript: the endpoint
 redirects back and the form reappears **inside its own layout**, with either its
@@ -884,9 +854,9 @@ Here there is no contract to match, so the API is designed for this CMS.
   stays in the Forms section. An unavailable saved form stays visible until
   deliberately cleared, and a failed field load can be retried.
 - The **designer** is a table, not a canvas. A form is a file, and what somebody
-  edits here is written straight back to TOML, so the shape that matters is the
-  one a diff shows. Saving sends the whole definition; the server writes it to
-  TOML and **reads it back with the strict parser** before keeping it, so a
+  edits here is written straight back to its file, so the shape that matters is the
+  one a diff shows. Saving sends the whole definition; the server edits the file in
+  place and **reads it back with the strict parser** before keeping it, so a
   refusal in the designer is the same refusal a hand-written file would get, and
   a rejected save never touches the file on disk.
 - The designer edits the **layout** (story `094`):
@@ -986,7 +956,7 @@ script puts the attribute back when it reveals the field.
 ## Library forms
 
 **Built** (story 239). The split is the one content types make: a developer
-owns the form, its TOML and the designer, and an editor owns a **Library
+owns the form, its file and the designer, and an editor owns a **Library
 form**, an element that uses one form and carries the words around it. One
 form can back several ("Contact – Sales", "Contact – Support").
 
@@ -998,7 +968,11 @@ form can back several ("Contact – Sales", "Contact – Support").
   form.
   - **Key:** `derivedKey('form-type', key ?? alias)`, so it is stable for as
     long as the form's key or alias is.
-  - **Alias:** `<alias>Form`, for example `contactUsForm`.
+  - **Alias:** `<alias>Element`, for example `contactUsElement` (`<alias>Form`
+    before 0.93, renamed by the sync).
+  - **Its content file** imports the form and is written against it:
+    `export default element(contactUs, { values: { heading: 'Write to us' } })`, the
+    values typed by what an editor sets (509).
   - **Records its form:** `content_type.form_key` names the form, which is how
     the sync, the export and the drift check know to leave the type alone.
   - **Locked:** the management API refuses to save or delete it, and its
@@ -1009,14 +983,14 @@ form can back several ("Contact – Sales", "Contact – Support").
 - **What an editor sets:** a heading, an introduction (rich text), the submit
   button's text, the thank-you message or a page to go to after sending, and
   who is e-mailed about each entry. Each word left empty falls back to the
-  TOML's (`submit-label`, `message-on-submit`, `redirect-to`, a send-e-mail
-  handler's `to`). Fields, labels, validation and handlers stay in the TOML.
+  form file's (`submitLabel`, `messageOnSubmit`, `redirectTo`, a send-e-mail
+  handler's `to`). Fields, labels, validation and handlers stay in the file.
 - **The page's Form picker** offers Library forms, grouped by form, and stores
   the chosen one's key. `model.value(...)` gives the form with the words laid
   over (`applyLibraryForm` in `core/src/form-library.ts`), and its `library`
   carries the heading, introduction and recipients. Templates are unchanged.
   - **A page saved before Library forms** names a form itself, and still
-    shows it in the TOML's words.
+    shows it in the form file's words.
   - **An unpublished or deleted Library form** shows no form.
 - **Submission.** `<Form>` posts the Library form's key in `_crombolo_library`,
   and the token is signed over the form's key and the Library form's together
@@ -1025,7 +999,7 @@ form can back several ("Contact – Sales", "Contact – Support").
   - **The entry** records it in `form_entry.library_key` (migration 059), and
     Entries can filter by it (`?library=<key>`, or `none`).
   - **Recipients** are copied into the queued run, so a later edit or
-    unpublish does not change an e-mail already on its way. An `on = "approve"`
+    unpublish does not change an e-mail already on its way. An `on: 'approve'`
     handler uses the Library form's recipients as they are when the entry is
     approved.
 - **The Delivery API** gives an app the heading and introduction, and the

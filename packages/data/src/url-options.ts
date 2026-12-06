@@ -1,6 +1,6 @@
 /**
  * How this site's URLs are built, as Umbraco's `HideTopLevelNodeFromPath`
- * sets it. Synced from `schema/schema.toml` and changed in Settings; read by
+ * sets it. Synced from `schema/schema.ts` and changed in Settings; read by
  * the published cache. docs/rendering.md, "URLs".
  */
 import type { Db } from './database.ts'

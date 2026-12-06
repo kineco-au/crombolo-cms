@@ -1,5 +1,5 @@
 /**
- * Block editors' blocks as `[[data-type.block]]` tables (story 161): each
+ * Block editors' blocks, a data type's `blocks` (story 161): each
  * names its element and settings types by alias, with its label, size, group
  * and, in a grid, its spans and areas. Sync compiles them into the config the
  * back office reads — `blocks`, and `blockGroups` for named groups — and export

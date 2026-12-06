@@ -3,7 +3,7 @@
  * does, as one block rather than a list of one.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { deliveryValue, type OutputContext } from '@crombolo/api-delivery'
 import { duplicateBlockAlias } from '@crombolo/content'
@@ -18,6 +18,7 @@ import {
 } from '@crombolo/schema'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const SINGLE = 'Umbraco.SingleBlock'
@@ -104,24 +105,39 @@ describe('a Single Block in the schema (story 345)', () => {
   beforeAll(() => {
     mkdirSync(join(ROOT, 'output'), { recursive: true })
     dir = mkdtempSync(join(ROOT, 'output', 'single-block-schema-'))
-    const files: Record<string, string> = {
-      'schema.toml': '[schema]\nversion = "1.0.0"\n',
-      'content-types/hero.toml':
-        '[content-type]\nalias = "hero"\nname = "Hero"\nis-element = true\n\n[[property]]\nalias = "heading"\nname = "Heading"\ntype = "textstring"\n',
-      'content-types/page.toml':
-        '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\n\n[[property]]\nalias = "hero"\nname = "Hero"\ntype = "heroBlock"\n',
-      'data-types/hero-block.toml':
-        '[data-type]\nalias = "heroBlock"\nname = "Hero block"\neditor = "Umbraco.SingleBlock"\n\n[[data-type.block]]\nelement = "hero"\n',
-    }
-    for (const [path, body] of Object.entries(files)) {
-      mkdirSync(join(dir, path, '..'), { recursive: true })
-      writeFileSync(join(dir, path), body)
-    }
+    writeFiles(dir, {
+      'schema/schema.ts': SCHEMA_TS,
+      'components/blocks/hero.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
+
+export const hero = blockType({
+  name: 'Hero',
+  properties: { heading: { type: textstring, name: 'Heading' } },
+})
+`,
+      'components/pages/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+import { heroBlock } from '../../schema/data-types/heroBlock.type.ts'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: { hero: { type: heroBlock, name: 'Hero' } },
+})
+`,
+      'schema/data-types/heroBlock.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+import { hero } from '../../components/blocks/hero.type.ts'
+
+export const heroBlock = dataType({
+  name: 'Hero block',
+  editor: 'Umbraco.SingleBlock',
+  blocks: [{ element: hero }],
+})
+`,
+    })
   })
   afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
   test('is typed by `generate` and `generate --delivery` as one block or null', () => {
-    const { set } = loadSchemaDirectory(dir)
+    const { set } = loadSchemaDirectory(join(dir, 'schema'))
     expect(generateTypes(set)).toContain(
       '"hero"?: (BlockItem & { content: TypedElement<Hero>; settings: PublishedElement | null }) | null',
     )
@@ -131,7 +147,7 @@ describe('a Single Block in the schema (story 345)', () => {
   })
 
   test('its element types are checked as its data type’s references', () => {
-    const { set } = loadSchemaDirectory(dir)
+    const { set } = loadSchemaDirectory(join(dir, 'schema'))
     expect(validateSchemaSet(set)).toEqual([])
     const notElement = {
       ...set,
@@ -181,23 +197,49 @@ describe('a Single Block from the command line and in content files (story 345)'
 
   beforeAll(() => {
     site = mkdtempSync(join(ROOT, 'output', 'single-block-site-'))
-    const files: Record<string, string> = {
-      'schema/schema.toml': '[schema]\nversion = "1.0.0"\n',
-      'schema/content-types/hero.toml':
-        '[content-type]\nalias = "hero"\nname = "Hero"\nis-element = true\n\n[[property]]\nalias = "heading"\nname = "Heading"\ntype = "textstring"\n',
-      'schema/content-types/page.toml':
-        '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\n\n[[property]]\nalias = "hero"\nname = "Hero"\ntype = "heroBlock"\n\n[[property]]\nalias = "grid"\nname = "Grid"\ntype = "heroGrid"\n',
-      'schema/data-types/hero-grid.toml':
-        '[data-type]\nalias = "heroGrid"\nname = "Hero grid"\neditor = "Umbraco.BlockGrid"\n\n[[data-type.block]]\nelement = "hero"\n',
-      'schema/data-types/hero-block.toml':
-        '[data-type]\nalias = "heroBlock"\nname = "Hero block"\neditor = "Umbraco.SingleBlock"\n\n[[data-type.block]]\nelement = "hero"\n',
-    }
-    for (const [path, body] of Object.entries(files)) {
-      mkdirSync(join(site, path, '..'), { recursive: true })
-      writeFileSync(join(site, path), body)
-    }
+    writeFiles(site, {
+      'schema/schema.ts': SCHEMA_TS,
+      'components/blocks/hero.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
+
+export const hero = blockType({
+  name: 'Hero',
+  properties: { heading: { type: textstring, name: 'Heading' } },
+})
+`,
+      'components/pages/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+import { heroBlock } from '../../schema/data-types/heroBlock.type.ts'
+import { heroGrid } from '../../schema/data-types/heroGrid.type.ts'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: {
+    hero: { type: heroBlock, name: 'Hero' },
+    grid: { type: heroGrid, name: 'Grid' },
+  },
+})
+`,
+      'schema/data-types/heroGrid.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+import { hero } from '../../components/blocks/hero.type.ts'
+
+export const heroGrid = dataType({
+  name: 'Hero grid',
+  editor: 'Umbraco.BlockGrid',
+  blocks: [{ element: hero }],
+})
+`,
+      'schema/data-types/heroBlock.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+import { hero } from '../../components/blocks/hero.type.ts'
+
+export const heroBlock = dataType({
+  name: 'Hero block',
+  editor: 'Umbraco.SingleBlock',
+  blocks: [{ element: hero }],
+})
+`,
+    })
     ok('types', 'sync')
-    ok('content', 'new', '/Home', '--type', 'page')
+    ok('content', 'new', '/Home', '--type', 'contentPage')
   }, 120_000)
   afterAll(() => rmSync(site, { recursive: true, force: true }))
 
@@ -221,30 +263,55 @@ describe('a Single Block from the command line and in content files (story 345)'
   test('a content file writes it as one block, not a list, and reads it back', () => {
     add('--alias', 'banner', '--set', 'heading=Exported')
     ok('content', 'export', '--root', '/Home')
-    const file = readFileSync(join(site, 'content/pages/home.toml'), 'utf8')
-    expect(file).toMatch(/hero = \{/)
-    expect(file).not.toMatch(/hero = \[/)
+    const file = readFileSync(join(site, 'content/pages/home.ts'), 'utf8')
+    expect(file).toMatch(/hero: \{/)
+    expect(file).not.toMatch(/hero: \[/)
     ok('content', 'block', 'update', '/Home', 'hero', 'banner', '--set', 'heading=Changed')
     ok('site', 'apply', '--resolve-all=take-bundle')
     expect(heroOf('/Home')).toMatchObject({ alias: 'banner', values: { heading: 'Exported' } })
   }, 60_000)
 
   test('a content file holding two blocks for it is refused', () => {
-    writeFileSync(
-      join(site, 'content/pages/twice.toml'),
-      'type = "page"\n\n[values]\nhero = [\n  { type = "hero", values = { heading = "1" } },\n  { type = "hero", values = { heading = "2" } },\n]\n',
-    )
+    writeFiles(site, {
+      'content/pages/twice.ts': `import { page } from '@crombolo/crombolo/content'
+import { hero } from '../../components/blocks/hero.type.ts'
+import { contentPage } from '../../components/pages/contentPage.type.ts'
+
+export default page(contentPage, {
+  values: {
+    hero: [
+      { type: hero, values: { heading: '1' } },
+      { type: hero, values: { heading: '2' } },
+    ],
+  },
+})
+`,
+    })
     const run = cli('site', 'apply')
     expect(run.code).not.toBe(0)
     expect(run.out).toContain('a Single Block holds one block')
-    rmSync(join(site, 'content/pages/twice.toml'))
+    rmSync(join(site, 'content/pages/twice.ts'))
   }, 60_000)
 
   test('a grid block’s areas are written and read back as blocks of their own', () => {
-    writeFileSync(
-      join(site, 'content/pages/grid.toml'),
-      'type = "page"\n\n[values]\ngrid = [\n  { type = "hero", values = { heading = "Outer" }, areas = [ { key = "main", blocks = [ { type = "hero", values = { heading = "Inner" } } ] } ] },\n]\n',
-    )
+    writeFiles(site, {
+      'content/pages/grid.ts': `import { page } from '@crombolo/crombolo/content'
+import { hero } from '../../components/blocks/hero.type.ts'
+import { contentPage } from '../../components/pages/contentPage.type.ts'
+
+export default page(contentPage, {
+  values: {
+    grid: [
+      {
+        type: hero,
+        values: { heading: 'Outer' },
+        areas: [{ key: 'main', blocks: [{ type: hero, values: { heading: 'Inner' } }] }],
+      },
+    ],
+  },
+})
+`,
+    })
     ok('site', 'apply')
     const shown = JSON.parse(ok('content', 'show', '/Grid', '-o', 'json').out) as {
       values: Array<{ property: string; value: unknown }>

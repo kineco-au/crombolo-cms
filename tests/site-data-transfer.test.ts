@@ -33,6 +33,7 @@ import { siteDeclaring, stubBundlePackage } from './support/bundles.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { TASKS_ID, tasksBundle, tasksV1 } from './support/fixture-bundle.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const PASSPHRASE = 'a passphrase long enough to use'
 
@@ -102,9 +103,9 @@ async function site(options: { wireTasks?: boolean } = {}) {
     },
   })
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'css', 'scripts', 'media'])
+  for (const dir of ['schema', 'css', 'scripts', 'media'])
     mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+  writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
   const h = await signedInServer({
     config: {
       siteDir: root,

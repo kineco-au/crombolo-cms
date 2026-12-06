@@ -20,12 +20,16 @@ import {
   withSiteDb,
 } from './support/local-site.ts'
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
-compositions = ["seoFields"]
+const PAGE_TYPE = `import { pageType, seoFields } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  compositions: [seoFields],
+})
 `
 
 const VIEW = `import { SeoHead } from '@crombolo/crombolo'
@@ -80,18 +84,17 @@ describe('in a site folder', () => {
 
   beforeAll(() => {
     here = localSite('seo-cli')
-    mkdirSync(join(here.dir, 'schema', 'content-types'))
-    writeFileSync(join(here.dir, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
     mkdirSync(join(here.dir, 'components', 'pages'), { recursive: true })
-    writeFileSync(join(here.dir, 'components', 'pages', 'page.tsx'), VIEW)
+    writeFileSync(join(here.dir, 'components', 'pages', 'contentPage.type.ts'), PAGE_TYPE)
+    writeFileSync(join(here.dir, 'components', 'pages', 'contentPage.tsx'), VIEW)
     writeFileSync(join(here.dir, 'share.png'), PNG)
     configure("{ seo: { titleSuffix: ' | Configured' } }")
     ok('types', 'sync')
     home = json<{ key: string }>(
-      run(['content', 'new', '/Home', '--type', 'page', '--publish', '-o', 'json']),
+      run(['content', 'new', '/Home', '--type', 'contentPage', '--publish', '-o', 'json']),
     ).key
     missing = json<{ key: string }>(
-      run(['content', 'new', '/Home/Missing', '--type', 'page', '--publish', '-o', 'json']),
+      run(['content', 'new', '/Home/Missing', '--type', 'contentPage', '--publish', '-o', 'json']),
     ).key
     ok('media', 'import', join(here.dir, 'share.png'))
     image = json<Field>(run(['seo', 'set', 'defaultImage', '/share.png', '-o', 'json']))

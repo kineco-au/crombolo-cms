@@ -29,13 +29,14 @@ export function cmsGuide(version = VERSION): string {
 This is a [crombolo](https://github.com/kineco-au/crombolo-cms) site, made with crombolo ${version}.
 
 - **The folders:**
-  - \`schema/\` holds the content types, data types and workflows, as TOML files;
-  - \`components/\` holds the views, as TSX, one per template or block;
+  - \`components/pages\` and \`components/blocks\` hold the page and block types, each
+    \`<alias>.type.ts\` beside its template \`<alias>.tsx\`; \`components/compositions\` the types they compose;
+  - \`schema/\` holds the data, media and member types, the languages, forms, workflows and user groups;
   - \`public/\` holds files served as they are;
   - \`crombolo.config.ts\` holds the site's settings.
-- **Schema is files.** Change a type by editing its file in \`schema/\`, then \`crombolo types check\`
+- **Schema is files.** Change a type by editing its file, then \`crombolo types check\`
   and \`crombolo types sync\`. \`crombolo schema\` describes every command for a machine.
-- **Types:** \`crombolo generate\` writes the TypeScript types the components use, after a schema change.
+- **Types:** a template imports its type from the file beside it: \`PageProps<typeof home>\`.
 - **Work in a workspace, and move it as one change:** \`crombolo workspace open <name>\`, change
   it, \`crombolo workspace check <name>\`, then \`crombolo workspace push <name> --to <site> --to-env
   <env> --yes\` and \`crombolo workspace merge <name> --profile <site> --env <env> --yes\` there.

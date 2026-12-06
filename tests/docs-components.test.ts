@@ -10,6 +10,7 @@ import { ContentTypeRepository } from '@crombolo/data'
 import { Renderer } from '@crombolo/render'
 import { generateTypes, loadSchemaDirectory } from '@crombolo/schema'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const GUIDE = join(import.meta.dir, '..', 'docs', 'writing-components.md')
 
@@ -24,63 +25,55 @@ function examples(): Map<string, string> {
   return files
 }
 
-const SHOWCASE = `[content-type]
-alias = "showcasePage"
-name = "Showcase Page"
-allow-at-root = true
-allow-children = ["showcasePage"]
-compositions = ["seoFields"]
+const SHOWCASE = `import { pageType, richtext, seoFields, textstring } from '@crombolo/crombolo/schema'
 
-[[tab]]
-name = "Content"
-
-[[tab.property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-mandatory = true
-
-[[tab.property]]
-alias = "body"
-name = "Body"
-type = "richtext"
-
-[[tab.property]]
-alias = "feedUrl"
-name = "Events feed URL"
-type = "textstring"
+export const showcasePage = pageType({
+  name: 'Showcase Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [showcasePage]
+  },
+  compositions: [seoFields],
+  tabs: [
+    {
+      name: 'Content',
+      properties: {
+        title: { type: textstring, name: 'Title', mandatory: true },
+        body: { type: richtext, name: 'Body' },
+        feedUrl: { type: textstring, name: 'Events feed URL' },
+      },
+    },
+  ],
+})
 `
 
 // The Blocks example's page and its block's element type (story 184).
-const LANDING = `[content-type]
-alias = "landingPage"
-name = "Landing Page"
-allow-at-root = true
+const LANDING = `import { pageType } from '@crombolo/crombolo/schema'
+import { landingSections } from '../../schema/data-types/landingSections.type.ts'
 
-[[property]]
-alias = "sections"
-name = "Sections"
-type = "landingSections"
+export const landingPage = pageType({
+  name: 'Landing Page',
+  allowAtRoot: true,
+  properties: { sections: { type: landingSections, name: 'Sections' } },
+})
 `
 
-const QUOTE = `[content-type]
-alias = "quote"
-name = "Quote"
-is-element = true
+const QUOTE = `import { blockType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "said"
-name = "Said"
-type = "textstring"
+export const quote = blockType({
+  name: 'Quote',
+  properties: { said: { type: textstring, name: 'Said' } },
+})
 `
 
-const SECTIONS = `[data-type]
-alias = "landingSections"
-name = "Landing sections"
-editor = "Umbraco.BlockList"
+const SECTIONS = `import { dataType } from '@crombolo/crombolo/schema'
+import { quote } from '../../components/blocks/quote.type.ts'
 
-[[data-type.block]]
-element = "quote"
+export const landingSections = dataType({
+  name: 'Landing sections',
+  editor: 'Umbraco.BlockList',
+  blocks: [{ element: quote }],
+})
 `
 
 const open: Harness[] = []
@@ -98,13 +91,13 @@ afterEach(async () => {
 function siteFromGuide(): string {
   const root = mkdtempSync(join(process.cwd(), 'output', 'docs-components-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'showcase-page.toml'), SHOWCASE)
-  writeFileSync(join(root, 'schema', 'content-types', 'landing-page.toml'), LANDING)
-  writeFileSync(join(root, 'schema', 'content-types', 'quote.toml'), QUOTE)
-  mkdirSync(join(root, 'schema', 'data-types'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'data-types', 'landing-sections.toml'), SECTIONS)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/showcasePage.type.ts': SHOWCASE,
+    'components/pages/landingPage.type.ts': LANDING,
+    'components/blocks/quote.type.ts': QUOTE,
+    'schema/data-types/landingSections.type.ts': SECTIONS,
+  })
   writeFileSync(
     join(root, 'schema', 'content-types.d.ts'),
     generateTypes(loadSchemaDirectory(join(root, 'schema')).set),

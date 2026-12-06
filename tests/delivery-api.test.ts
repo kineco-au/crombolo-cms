@@ -4,7 +4,7 @@
  * requests from another origin.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   accessTo,
@@ -25,14 +25,10 @@ import {
   requestedCulture,
   resolveDeliveryApiSettings,
 } from '@crombolo/api-delivery'
-import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
-import {
-  ComponentRepository,
-  ContentTypeRepository,
-  DocumentRepository,
-  PublicAccessRepository,
-} from '@crombolo/data'
+import { SYSTEM_MEDIA_TYPE_KEYS, typeTemplateKey } from '@crombolo/core'
+import { ContentTypeRepository, DocumentRepository, PublicAccessRepository } from '@crombolo/data'
 import { type Harness, ORIGIN, signedInServer } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 describe('settings', () => {
   test('serve what the site publishes, to any origin, by default (story 348); a client id gains its prefix', () => {
@@ -180,26 +176,20 @@ describe('members-only pages', () => {
   })
 })
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+const PAGE_TYPE = `import { contentPicker, pageType, richtext, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-
-[[property]]
-alias = "related"
-name = "Related"
-type = "contentPicker"
-
-[[property]]
-alias = "body"
-name = "Body"
-type = "richtext"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  properties: {
+    title: { type: textstring, name: 'Title' },
+    related: { type: contentPicker, name: 'Related' },
+    body: { type: richtext, name: 'Body' },
+  },
+})
 `
 
 const open: Harness[] = []
@@ -219,11 +209,11 @@ const API = '/umbraco/delivery/api/v2'
 async function site(deliveryApi: DeliveryApiOptions = { enabled: true }) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'delivery-api-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE_TYPE,
+    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+  })
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -234,8 +224,8 @@ async function site(deliveryApi: DeliveryApiOptions = { enabled: true }) {
   open.push(h)
   const db = h.server.db
   const docs = new DocumentRepository(db, { nodeState: h.server.schema.nodeState })
-  const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
+  const componentKey = typeTemplateKey(typeKey)
   const page = async (name: string, parentKey: string | null, related?: string, body?: string) => {
     const doc = await docs.create({
       key: crypto.randomUUID(),
@@ -300,7 +290,7 @@ describe('the Delivery API over HTTP', () => {
     const { json, home, news, story } = await site()
     const item = await json<Item>(`/content/item/${story}`)
     expect(item).toMatchObject({
-      contentType: 'page',
+      contentType: 'contentPage',
       name: 'Story',
       id: story,
       route: { path: '/news/story', queryString: null, startItem: { id: home, path: 'home' } },
@@ -484,7 +474,7 @@ describe('the Delivery API over HTTP', () => {
               tag: 'a',
               attributes: {
                 destinationId: other,
-                destinationType: 'page',
+                destinationType: 'contentPage',
                 linkType: 'Content',
                 route: {
                   path: '/other',

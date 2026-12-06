@@ -476,7 +476,7 @@ describe('creating a site, end to end through the CLI', () => {
     const created = await cli('scaffold', 'types', 'new', 'content-type', 'note', '--at-root')
     expect(created.code, created.out).toBe(0)
     expect(created.out).toContain('added    the content type "Note"')
-    expect(created.out).not.toContain('.toml')
+    expect(created.out).not.toContain('.type.ts')
     expect(created.out).toContain('components/pages/note.tsx')
     expect(created.out).toContain('schema   applied')
     expect(existsSync(join(siteDir('scaffold'), 'components', 'pages', 'note.tsx'))).toBe(true)

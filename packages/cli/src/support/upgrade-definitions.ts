@@ -15,14 +15,15 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
-import { connect } from '@crombolo/data'
+import { libraryFormTypeAlias } from '@crombolo/core'
+import { type CoreTables, connect, queryFor } from '@crombolo/data'
 import {
   builtInDefinitions,
+  CONTENT_HELPERS,
   type ContentFileKind,
+  type ContentPlaces,
   type DefinedKind,
-  type DefinitionPlaces,
   hashSchemaSet,
-  type LoadedSchema,
   loadSchemaDirectory,
   printContentFile,
   type SchemaContentType,
@@ -30,12 +31,13 @@ import {
   SiteFilesError,
   siteFiles,
 } from '@crombolo/schema'
+import { type CromboloConfig, setupWebhookOf } from '@crombolo/server'
 import {
-  type CromboloConfig,
-  parseWebhookFile,
-  readDomainsFile,
-  setupWebhookOf,
-} from '@crombolo/server'
+  type LegacySchema,
+  readLegacyDomains,
+  readLegacySchema,
+  readLegacyWebhook,
+} from './legacy-definitions.ts'
 
 export interface ConversionDirs {
   siteDir: string
@@ -83,9 +85,6 @@ export interface ConversionPlan {
 }
 
 export class ConversionError extends Error {}
-
-/** What a content file imports from the package, which no type may be called (story 507). */
-export const CONTENT_HELPERS = new Set(['page', 'element', 'media', 'folder', 'dictionary', 'html'])
 
 /** What `siteFiles` writes, a set it refuses said as the conversion refused. */
 function refusedAs<T>(write: () => T): T {
@@ -336,12 +335,12 @@ function readStripped(dirs: ConversionDirs) {
     }
   }
   try {
-    const loaded = loadSchemaDirectory(schemaCopy, { componentsDir: mirror(dirs.componentsDir) })
+    const loaded = readLegacySchema(schemaCopy)
     const real = (file: string) =>
       file.startsWith(copy) ? join(dirs.siteDir, relative(copy, file)) : file
     for (const [key, file] of loaded.files) {
       loaded.files.set(key, real(file))
-      if (file.endsWith('.toml')) sources.set(real(file), readFileSync(real(file), 'utf8'))
+      sources.set(real(file), readFileSync(real(file), 'utf8'))
     }
     return { loaded, lines, sources }
   } finally {
@@ -368,8 +367,6 @@ function loadWritten(dirs: ConversionDirs, writes: ReadonlyMap<string, string>, 
     rmSync(copy, { recursive: true, force: true })
   }
 }
-
-const isDefinitionTs = (file: string | undefined) => file?.endsWith('.ts') ?? false
 
 /**
  * What converting the site would write and remove, checked: nothing is written by
@@ -428,7 +425,6 @@ export function planConversion(
   const templateOf = new Map<string, string>()
   const others = new Set<string>()
   for (const type of set.contentTypes) {
-    if (isDefinitionTs(loaded.files.get(type.alias))) continue
     const listed = lines.get(type.alias)
     if (listed && listed.components.length > 0) {
       const kept = listed.defaultComponent ?? (listed.components[0] as string)
@@ -473,9 +469,8 @@ export function planConversion(
     ),
   }
   const webhooks = webhooksOf(dirs, set.contentTypes)
-  const domains = existsSync(join(dirs.siteDir, 'domains.toml'))
-    ? (readDomainsFile(dirs.siteDir)?.declarations ?? [])
-    : []
+  const domainsFile = join(dirs.siteDir, 'domains.toml')
+  const domains = existsSync(domainsFile) ? readLegacyDomains(domainsFile).declarations : []
   const options = (templates: Record<string, string>) => ({
     templates,
     scaffold: false,
@@ -561,14 +556,16 @@ export function planConversion(
 
   // Content, typed against the definitions where they will be.
   const definitionAt = new Map<string, string>()
+  const formAt = new Map<string, string>()
   for (const file of written)
     if (file.path.endsWith('.type.ts'))
       definitionAt.set(basename(file.path, '.type.ts'), at(file.path))
-  const places: Pick<DefinitionPlaces, 'fileOf' | 'builtIns'> = {
+    else if (file.path.startsWith('schema/forms/') && file.path.endsWith('.ts'))
+      formAt.set(basename(file.path, '.ts'), at(file.path))
+  const places: ContentPlaces = {
     builtIns: builtInDefinitions(),
-    fileOf: (_kind: DefinedKind, alias: string) =>
-      definitionAt.get(alias) ??
-      (isDefinitionTs(loaded.files.get(alias)) ? loaded.files.get(alias) : undefined),
+    fileOf: (_kind: DefinedKind, alias: string) => definitionAt.get(alias),
+    formFileOf: (alias: string) => formAt.get(alias),
   }
   const contentDir = join(dirs.siteDir, 'content')
   const contentFiles: Array<{ file: string; kind: ContentFileKind }> = []
@@ -617,7 +614,7 @@ const isSettingsOrLanguages = (path: string, dirs: ConversionDirs) =>
 /** Each written file's TOML source, by the written file's site path. */
 function sourcesByPath(
   dirs: ConversionDirs,
-  loaded: LoadedSchema,
+  loaded: LegacySchema,
   webhookFiles: ReadonlyMap<string, string>,
 ): (path: string) => string | undefined {
   const out = new Map<string, string>()
@@ -663,7 +660,7 @@ function webhooksOf(dirs: ConversionDirs, types: readonly SchemaContentType[]) {
   const files = new Map<string, string>()
   const byKey = new Map(types.flatMap((t) => (t.key ? [[t.key.toLowerCase(), t.alias]] : [])))
   for (const file of tomlFilesIn(join(dirs.schemaDir, 'webhooks'))) {
-    const parsed = parseWebhookFile(basename(file), readFileSync(file, 'utf8'))
+    const parsed = readLegacyWebhook(basename(file), file)
     if (!parsed.webhook)
       throw new ConversionError(`${relative(dirs.siteDir, file)}: ${parsed.problems.join('; ')}`)
     const aliases = parsed.webhook.contentTypeKeys.map((k) => byKey.get(k.toLowerCase()) ?? k)
@@ -692,9 +689,14 @@ export function applyConversion(plan: ConversionPlan): void {
     }
 }
 
+/** A 0.92 page version's stored template, which 0.93's migration drops. */
+type StoredTemplates = CoreTables & {
+  document_version: CoreTables['document_version'] & { template_id: number | null }
+}
+
 /**
  * Each page's stored template, from the site's database opened read-only: what 0.92
- * chose per page. Unread when the database cannot be opened.
+ * chose per page. Unread when the database cannot be opened or is already migrated.
  */
 export async function pagesOnTemplates(
   config: Pick<CromboloConfig, 'dialect' | 'sqliteFile'>,
@@ -710,7 +712,7 @@ export async function pagesOnTemplates(
   try {
     const t = db.dialect.boolValue(true) as boolean
     const f = db.dialect.boolValue(false) as boolean
-    const rows = await db.q
+    const rows = await queryFor<StoredTemplates>(db)
       .selectFrom('content_version as cv')
       .innerJoin('document_version as dv', 'dv.id', 'cv.id')
       .innerJoin('template as tp', 'tp.node_id', 'dv.template_id')
@@ -762,14 +764,27 @@ function isoDates(value: unknown): unknown {
   return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, isoDates(v)]))
 }
 
+const LEGACY_FORM_SUFFIX = 'Form'
+
 /** A content file's TOML as TypeScript at `to`, its head comment above the export. */
 export function contentText(
   toml: string,
   to: string,
   kind: ContentFileKind,
-  places: Pick<DefinitionPlaces, 'fileOf' | 'builtIns'>,
+  places: ContentPlaces,
 ): string {
   const data = contentData(kind, Bun.TOML.parse(toml) as Record<string, unknown>)
+  // A Library form's type was `<form>Form` until 0.93.
+  const type = data.type
+  if (
+    kind === 'element' &&
+    typeof type === 'string' &&
+    type.endsWith(LEGACY_FORM_SUFFIX) &&
+    !places.fileOf('block', type)
+  ) {
+    const form = type.slice(0, -LEGACY_FORM_SUFFIX.length)
+    if (places.formFileOf?.(form)) data.type = libraryFormTypeAlias({ alias: form })
+  }
   const head = headComment(toml)
   const text = printContentFile(to, kind, data, places)
   return head.length > 0

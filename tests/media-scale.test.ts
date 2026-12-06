@@ -29,18 +29,17 @@ import {
   generatedUrl,
   generateMediaLibrary,
 } from './support/media-library.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const ITEMS = Number(Bun.env.CROMBOLO_MEDIA_SCALE_ITEMS ?? 20_000)
 
-const PAGE = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const PAGE = `import { multipleMediaPicker, pageType } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "photos"
-name = "Photos"
-type = "multipleMediaPicker"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: { photos: { type: multipleMediaPicker, name: 'Photos' } },
+})
 `
 
 const VIEW = `export default async function Page({ model }) {
@@ -96,12 +95,12 @@ async function fullScans(db: Db, sql: string, params: unknown[]): Promise<string
 
 beforeAll(async () => {
   root = mkdtempSync(join(process.cwd(), 'output', 'media-scale-'))
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
   mkdirSync(join(root, 'media', 'generated'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE)
-  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE,
+    'components/pages/contentPage.tsx': VIEW,
+  })
   h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -146,7 +145,8 @@ describe(`a library of ${ITEMS.toLocaleString('en')} media items (${dialectUnder
   })
 
   test('a page renders the items it picks, and a file is served, by indexed lookups', async () => {
-    const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
+    const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+      ?.key as string
     const picked = library.samples.slice(0, 3)
     const created = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },

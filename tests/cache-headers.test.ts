@@ -4,7 +4,7 @@
  * "Keep copies for", the narrowest winning; never anything personal.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DeliveryApiOptions } from '@crombolo/api-delivery'
 import { ContentTypeRepository, DocumentRepository, PublicAccessRepository } from '@crombolo/data'
@@ -19,51 +19,51 @@ import {
   tagValue,
 } from '@crombolo/render'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page", "news"]
-compositions = ["cacheFields"]
+const PAGE_TYPE = `import { cacheFields, contentPicker, pageType, textstring } from '@crombolo/crombolo/schema'
+import { news } from './news.type.ts'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-
-[[property]]
-alias = "related"
-name = "Related"
-type = "contentPicker"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage, news]
+  },
+  compositions: [cacheFields],
+  properties: {
+    title: { type: textstring, name: 'Title' },
+    related: { type: contentPicker, name: 'Related' },
+  },
+})
 `
 
-const NEWS_TOML = `[content-type]
-alias = "news"
-name = "News"
-allow-at-root = true
+const NEWS_TYPE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
+export const news = pageType({
+  name: 'News',
+  allowAtRoot: true,
+  properties: { title: { type: textstring, name: 'Title' } },
+})
 `
 
-const PHOTO_TOML = `[media-type]
-alias = "photo"
-name = "Photo"
-allow-at-root = true
-compositions = ["mediaCacheFields"]
+const PHOTO_TYPE = `import { imageCropper, mediaCacheFields, mediaType } from '@crombolo/crombolo/schema'
 
-[[group]]
-name = "Photo"
-alias = "photo"
-
-  [[group.property]]
-  alias = "umbracoFile"
-  name = "File"
-  type = "imageCropper"
+export const photo = mediaType({
+  name: 'Photo',
+  allowAtRoot: true,
+  compositions: [mediaCacheFields],
+  groups: [
+    {
+      name: 'Photo',
+      alias: 'photo',
+      properties: { umbracoFile: { type: imageCropper, name: 'File' } },
+    },
+  ],
+})
 `
+
+const VIEW = "export default ({ model }) => <main>{model.text('title')}</main>\n"
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -84,16 +84,13 @@ async function png(): Promise<Uint8Array<ArrayBuffer>> {
 async function site(cache: CacheOptions = {}, deliveryApi: DeliveryApiOptions = { enabled: true }) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'cache-headers-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'schema/media-types', 'components/pages'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'schema', 'content-types', 'news.toml'), NEWS_TOML)
-  writeFileSync(join(root, 'schema', 'media-types', 'photo.toml'), PHOTO_TOML)
-  writeFileSync(
-    join(root, 'components', 'pages', 'page.tsx'),
-    "export default ({ model }) => <main>{model.text('title')}</main>\n",
-  )
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE_TYPE,
+    'components/pages/contentPage.tsx': VIEW,
+    'components/pages/news.type.ts': NEWS_TYPE,
+    'schema/media-types/photo.type.ts': PHOTO_TYPE,
+  })
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -127,9 +124,9 @@ async function site(cache: CacheOptions = {}, deliveryApi: DeliveryApiOptions = 
     h.server.cache.invalidate()
     return doc.key
   }
-  const home = await make('page', 'Home', null)
+  const home = await make('contentPage', 'Home', null)
   const news = await make('news', 'News', home)
-  const story = await make('page', 'Story', home, [
+  const story = await make('contentPage', 'Story', home, [
     { alias: 'related', value: `umb://document/${news.replaceAll('-', '')}` },
   ])
   h.server.cache.invalidate()
@@ -178,10 +175,10 @@ describe('lifetimes', () => {
     expect(control(await api(`/content/item/${news}`))).toBe(
       'public, max-age=300, stale-while-revalidate=30, stale-if-error=604800',
     )
-    const hourly = await make('page', 'Hourly', home, [
+    const hourly = await make('contentPage', 'Hourly', home, [
       { alias: 'cacheKeepFor', value: ['1 hour'] },
     ])
-    const never = await make('page', 'Never', home, [
+    const never = await make('contentPage', 'Never', home, [
       { alias: 'cacheKeepFor', value: ["Don't keep copies"] },
     ])
     expect(control(await visit('/hourly'))).toBe(
@@ -322,7 +319,7 @@ describe('the policy', () => {
       value: (alias: string) => (alias === 'cacheKeepFor' ? keepFor : undefined),
     })
     const kept = (maxAge: number) => ({ maxAge, staleIfError: 604800 })
-    expect(lifetimeFor(settings, item('page'))).toEqual(kept(60))
+    expect(lifetimeFor(settings, item('contentPage'))).toEqual(kept(60))
     expect(lifetimeFor(settings, item('news'))).toEqual(kept(300))
     expect(lifetimeFor(settings, item('news', ['1 minute']))).toEqual(kept(60))
     expect(lifetimeFor(settings, item('news', 'nonsense'))).toEqual(kept(300))
@@ -386,8 +383,10 @@ describe('check: kept and checked back with the site (story 259)', () => {
 
   test("a page's own choice wins, and keeping nothing still keeps nothing", async () => {
     const { visit, make, home } = await site({ mode: 'check', validator: 'published' })
-    await make('page', 'Hourly', home, [{ alias: 'cacheKeepFor', value: ['1 hour'] }])
-    await make('page', 'Never', home, [{ alias: 'cacheKeepFor', value: ["Don't keep copies"] }])
+    await make('contentPage', 'Hourly', home, [{ alias: 'cacheKeepFor', value: ['1 hour'] }])
+    await make('contentPage', 'Never', home, [
+      { alias: 'cacheKeepFor', value: ["Don't keep copies"] },
+    ])
     expect(control(await visit('/hourly'))).toBe(
       'public, max-age=3600, stale-while-revalidate=86400, stale-if-error=604800',
     )

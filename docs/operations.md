@@ -305,7 +305,7 @@ arriving on `main` is not; `pullRequest: false` commits straight to the branch.
 
 Over GitHub's REST API rather than a `git` binary, because the CMS image has no
 git and should not grow one, and a shallow clone per diff to compare a handful of
-TOML files would be absurd. The commit is built the long way — blobs, a tree, a
+definition files would be absurd. The commit is built the long way — blobs, a tree, a
 commit, then moving a ref — so the whole change lands as one commit, which is what
 a reviewer wants, and a partly-applied change is not a state that can happen.
 `GitProvider` is the seam; GitHub is the implementation that ships.
@@ -737,7 +737,7 @@ crombolo push [--from <profile>] [--to <profile>] [--force [--auto-approve]] [--
 ```
 
 - **Profiles** are the person's own, in `~/.crombolo/profiles` (or
-  `CROMBOLO_PROFILES_FILE`), one TOML table each, with a hosted site's `url`
+  `CROMBOLO_PROFILES_FILE`), one `[name]` section each, with a hosted site's `url`
   and optional `environment`, or a site folder's `path`. Nothing in a site's
   folder names them, so nothing there is committed. `crombolo profile list`
   shows them, and where each sign-in is kept.
@@ -773,9 +773,6 @@ crombolo push [--from <profile>] [--to <profile>] [--force [--auto-approve]] [--
   On a machine with no keychain, such as a container, they go in
   `~/.crombolo/credentials`, which only its owner can read, and `crombolo
   login` says so. `CROMBOLO_CREDENTIALS=keychain|file` chooses one.
-- **A `remotes.toml`** in a site's folder, from before story 352, is no longer
-  read: `crombolo profile import` there copies it into your profiles, and once
-  everyone has, it can be deleted.
 - **Exit codes:** as every command's ([Exit codes](#exit-codes)). The ones a
   pull or push meets most: 3 gave up waiting (the job carries on at the remote;
   `crombolo remote job <id>` watches it again), 4 not signed in or the sign-in
@@ -911,7 +908,7 @@ named for a hosted site is checked there instead:
 | `users sessions [end]` (your own; someone else's is an administrator's) | any | |
 | `members *`, `members groups *` | Members | |
 | `api-client rotate` | Users | yes |
-| `types *` (not `types rewrite`), `webhooks *`, `audit *`, `events *`, `index *`, `seo *`, `cache rebuild`, `health`, `status`, `maintenance status`, `languages add\|update\|remove` | Settings | |
+| `types *`, `webhooks *`, `audit *`, `events *`, `index *`, `seo *`, `cache rebuild`, `health`, `status`, `maintenance status`, `languages add\|update\|remove` | Settings | |
 | `site apply\|export\|show\|urls\|key\|runs\|revert`, `extension list\|enable\|disable` | Settings | |
 | `site import`, `push`, `pull`, `maintenance pause\|resume`, `keys trust\|trusted\|untrust`, `extension install\|uninstall\|grant\|settings\|purge` | Settings | yes |
 | `languages list`, `site deploy`, `remote job`, `remote trust *` | any | |
@@ -920,7 +917,7 @@ named for a hosted site is checked there instead:
 **Never signed in.** Starting and recovery (`init`, `start`, `restart`, `upgrade`,
 `upgrade check|ledger`, `admin reset-password`), signing in and choosing a site (`login`,
 `logout`, `whoami`, `profile *`), and the commands that only work with files: `generate`,
-`schema`, `components *`, `assets *`, `site build|check|check-code`, `types rewrite`,
+`schema`, `components *`, `assets *`, `site build|check|check-code`,
 `bundle digest|sign|verify`, `keys create|list`, `extension build|check|migrate`. Each
 command declares `access` (`none`, `site` or `person`), and `tests/cli-access.test.ts`
 fails one that declares nothing and pins the `none` list.
@@ -1015,9 +1012,9 @@ worked example. CI runs it, one step per test, in this order:
 | --- | --- |
 | Scaffold | `crombolo init --name "Hello"` |
 | A page type and its view | `crombolo types new content-type contentPage --at-root` |
-| Another property | `crombolo types property add page body --type textarea` |
+| Another property | `crombolo types property add contentPage body --type textarea` |
 | Check | `crombolo types check` |
-| The home page | `content/pages/home.toml`, then `crombolo site build --check` and `site apply` |
+| The home page | `content/pages/home.ts`, then `crombolo site build --check` and `site apply` |
 | Publish | `crombolo content publish /Home` |
 | An image in a folder | `crombolo media import <dir>`, then `media move` |
 | An administrator | `crombolo admin reset-password -o json` |
@@ -1526,12 +1523,12 @@ export default defineConfig({
 and *1 day*; left empty, the type's or the site's applies. A type opts in as it
 does to Search & sharing:
 
-```toml
-# schema/content-types/article.toml
-compositions = ["seoFields", "cacheFields"]
+```ts
+// components/pages/article.type.ts
+compositions: [seoFields, cacheFields],
 
-# schema/media-types/document.toml
-compositions = ["mediaCacheFields"]
+// schema/media-types/document.type.ts
+compositions: [mediaCacheFields],
 ```
 
 - **A list** — a Delivery API query, `items`, a search — takes the shortest
@@ -2041,7 +2038,7 @@ answering the public site, which the editor, and on which schema state.
 | [`roadmap.md`](roadmap.md)                               | direction, risks and deliberate divergences                                                                                        |
 | [`stories/`](stories/README.md)                          | every piece of work, built and planned, by epic and state                                                                          |
 | [`testing.md`](testing.md)                               | test strategy and what story `001` covers                                                                                                   |
-| [`schema-as-code.md`](schema-as-code.md)                 | content types, data types and languages as TOML files; sync; the backoffice writes them                                                |
+| [`schema-as-code.md`](schema-as-code.md)                 | content types, data types and languages as TypeScript files; sync; the backoffice writes them                                          |
 | [`packaging-and-upgrades.md`](packaging-and-upgrades.md) | how a site consumes the framework; migration ledger, `--plan`, expand/contract; the pre-upgrade check and `--fix` that gate the upgrade |
 | [`schema-at-runtime.md`](schema-at-runtime.md)           | the shared schema store, importing files at runtime, how the version moves with the change, and getting it back into git                   |
 | [`content-transfer.md`](content-transfer.md)             | moving content between environments: the bundle format, what travels and what never does, dependency classification, naming a node         |

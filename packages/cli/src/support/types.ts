@@ -10,7 +10,6 @@ import {
   type SyncReport,
   type ValueMigration,
   validateSchemaSet,
-  writeSchemaVersion,
 } from '@crombolo/schema'
 import {
   bootstrapDatabase,
@@ -60,7 +59,7 @@ export function refuseProblems(
  */
 export function refuseOwnProblems(set: SchemaSet, file: string, schemaDir: string): void {
   refuseProblems(
-    validateSchemaSet(set).filter((p) => p.file === file || p.file === `${file}.toml`),
+    validateSchemaSet(set).filter((p) => p.file === file || p.file.startsWith(`${file}.`)),
     schemaDir,
     'Nothing was changed: the site would not accept it.',
   )
@@ -183,19 +182,14 @@ export async function raiseVersionIfChanged(
   )
   if (!first?.hash || first.hash === hashSchemaSet(loaded.set)) return undefined
   const next = nextMinor(version)
-  const edit = setupFileEdit(
-    config,
-    loaded,
-    {
-      kind: 'site',
-      settings: {
-        version: next,
-        ...(loaded.set.urls ? { urls: loaded.set.urls } : {}),
-        ...(loaded.set.environments ? { environments: loaded.set.environments } : {}),
-      },
+  const edit = setupFileEdit(config, loaded, {
+    kind: 'site',
+    settings: {
+      version: next,
+      ...(loaded.set.urls ? { urls: loaded.set.urls } : {}),
+      ...(loaded.set.environments ? { environments: loaded.set.environments } : {}),
     },
-    { current: '', next: writeSchemaVersion(next, loaded.set.urls, loaded.set.environments) },
-  )
+  })
   await writeFile(edit.file, edit.next)
   io.say(`  version  ${version} → ${next}: the definitions changed since ${version}`)
   await applySchema(io, config)

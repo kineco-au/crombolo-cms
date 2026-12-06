@@ -247,8 +247,7 @@ export interface SchemaWatcher {
 
 /** Re-syncs on every change under `schema/`; development only. */
 /** A file of `schema/` the definitions are read from: not generated types. */
-const isSchemaSource = (file: string): boolean =>
-  file.endsWith('.toml') || (file.endsWith('.ts') && !file.endsWith('.d.ts'))
+const isSchemaSource = (file: string): boolean => file.endsWith('.ts') && !file.endsWith('.d.ts')
 
 export function watchSchema(
   db: Db,
@@ -592,7 +591,7 @@ export interface SchemaImportResult {
  * Applies the schema files to the database at runtime, rather than only at boot.
  *
  * This is what makes the files the source of truth rather than a projection of
- * the database: a TOML edited in a commit, published by another node, or written
+ * the database: a definition edited in a commit, published by another node, or written
  * by the backoffice arrives here and is imported the same way, through one path.
  *
  * Deliberately never automatic. It runs when someone asks, or when an operation

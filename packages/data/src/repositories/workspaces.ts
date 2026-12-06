@@ -930,10 +930,6 @@ export async function dropWorkspaceSchema(db: Db, id: number): Promise<void> {
         eb.or([eb('content_type_id', 'in', types), eb('allowed_content_type_id', 'in', types)]),
       )
       .execute()
-    await db.q
-      .deleteFrom('content_type_template')
-      .where('content_type_node_id', 'in', types)
-      .execute()
     await db.q.deleteFrom('content_type').where('workspace_id', '=', id).execute()
   }
   await db.q.deleteFrom('data_type').where('workspace_id', '=', id).execute()

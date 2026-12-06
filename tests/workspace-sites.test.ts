@@ -18,6 +18,7 @@ import {
 } from '../packages/server/src/workspaces.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -30,10 +31,9 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const PAGE_TYPE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({ name: 'Page', allowAtRoot: true })
 `
 
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
@@ -45,25 +45,16 @@ async function site(
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'workspace-sites-'))
   dirs.push(root)
-  for (const dir of [
-    'schema/content-types',
-    'components/pages',
-    'components/parts',
-    'css',
-    'scripts',
-  ])
+  for (const dir of ['components/parts', 'css', 'scripts'])
     mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(
-    join(root, 'components', 'pages', 'page.tsx'),
-    options.page ??
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE_TYPE,
+    'components/pages/contentPage.tsx':
+      options.page ??
       "import Heading from '../parts/heading.tsx'\nexport default () => <main><Heading /></main>\n",
-  )
-  writeFileSync(
-    join(root, 'components', 'parts', 'heading.tsx'),
-    'export default () => <h1>Welcome</h1>\n',
-  )
+    'components/parts/heading.tsx': 'export default () => <h1>Welcome</h1>\n',
+  })
   for (let n = 0; n < (options.components ?? 0); n++)
     writeFileSync(
       join(root, 'components', 'parts', `part-${n}.tsx`),
@@ -102,7 +93,7 @@ async function site(
     expect(response.status).toBe(201)
     return (await response.json()) as { key: string }
   }
-  const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
   const created = await send('POST', `${V1}/document`, {
     documentType: { id: typeKey },
     parent: null,

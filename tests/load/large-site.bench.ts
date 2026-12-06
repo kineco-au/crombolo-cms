@@ -74,29 +74,21 @@ const BUDGETS = {
   'slowest render in a burst': 1000,
 } as const
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
-varies-by-culture = true
+const PAGE_TYPE = `import { pageType, textarea, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-varies-by-culture = true
-
-[[property]]
-alias = "summary"
-name = "Summary"
-type = "textarea"
-varies-by-culture = true
-
-[[property]]
-alias = "code"
-name = "Code"
-type = "textstring"
+export const textPage = pageType({
+  name: 'Text Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [textPage]
+  },
+  variesByCulture: true,
+  properties: {
+    title: { type: textstring, name: 'Title', variesByCulture: true },
+    summary: { type: textarea, name: 'Summary', variesByCulture: true },
+    code: { type: textstring, name: 'Code' },
+  },
+})
 `
 
 const VIEW = `export default function Page({ model, nav }) {
@@ -155,8 +147,8 @@ let deep: Made
 /** Each page's sections, breadth first: a wide archive under home, then a fan-out to DEPTH. */
 async function generate(): Promise<void> {
   const db = h.server.db
-  const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(db).byAlias('textPage'))?.key as string
+  const componentKey = (await new ComponentRepository(db).byAlias('textPage'))?.key as string
   const docs = new DocumentRepository(db, {
     nodeState: h.server.schema.nodeState,
     nodeId: h.server.config.nodeId,
@@ -221,11 +213,14 @@ async function generate(): Promise<void> {
 
 beforeAll(async () => {
   root = mkdtempSync(join(process.cwd(), 'output', 'large-site-'))
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'components', 'page.tsx'), VIEW)
+  mkdirSync(join(root, 'schema'), { recursive: true })
+  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
+  writeFileSync(
+    join(root, 'schema', 'schema.ts'),
+    "import { siteSettings } from '@crombolo/crombolo/schema'\n\nexport const settings = siteSettings({ version: '1.0.0' })\n",
+  )
+  writeFileSync(join(root, 'components', 'pages', 'textPage.type.ts'), PAGE_TYPE)
+  writeFileSync(join(root, 'components', 'pages', 'textPage.tsx'), VIEW)
   h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),

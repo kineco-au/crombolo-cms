@@ -53,7 +53,7 @@ export default page(contentPage, {
 <pre><code>crombolo schema check [--static] [--against &lt;against&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--static</code></td><td>Validate the files only, no database.</td></tr><tr><td><code>--against</code></td><td>List where a hosted site's definitions differ from the files, changing neither.</td></tr><tr><td><code>--env</code></td><td>The --against site's environment.</td></tr></tbody></table>
 <h2 id="schema-export"><code>crombolo schema export</code></h2>
-<p>Write the database's definitions as schema/ files, or a hosted site's with --from. Safe to run again: a second run changes nothing more.</p>
+<p>Write the database's definitions as the site's files, or a hosted site's with --from. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo schema export [--from &lt;from&gt;] [--env &lt;env&gt;] [--yes] [--dry-run]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--from</code></td><td>The hosted site to bring them from, by its profile.</td></tr><tr><td><code>--env</code></td><td>The --from site's environment.</td></tr><tr><td><code>--yes</code></td><td>With --from: change the files without asking.</td></tr><tr><td><code>--dry-run</code></td><td>With --from: say what would change, and change nothing.</td></tr></tbody></table>
 <h2 id="schema-new"><code>crombolo schema new</code></h2>
@@ -64,9 +64,6 @@ export default page(contentPage, {
 <p>Delete properties retired more than N days ago, with their values. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo schema purge --older-than &lt;older-than&gt; [--backup-taken]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--older-than</code></td><td>How long, in days, a property must have been retired. Required.</td></tr><tr><td><code>--backup-taken</code></td><td>A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP.</td></tr></tbody></table>
-<h2 id="schema-rewrite"><code>crombolo schema rewrite</code></h2>
-<p>Rewrite every schema/ file canonically. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo schema rewrite</code></pre>
 <h2 id="schema-sync"><code>crombolo schema sync</code></h2>
 <p>Apply the site's definitions to its database. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo schema sync [--force-retire-types]</code></pre>
@@ -118,7 +115,7 @@ export default page(contentPage, {
 <pre><code>crombolo schema check [--static] [--against &lt;against&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--static</code></td><td>Validate the files only, no database.</td></tr><tr><td><code>--against</code></td><td>List where a hosted site's definitions differ from the files, changing neither.</td></tr><tr><td><code>--env</code></td><td>The --against site's environment.</td></tr></tbody></table>
 <h2 id="schema-export"><code>crombolo schema export</code></h2>
-<p>Write the database's definitions as schema/ files, or a hosted site's with --from. Safe to run again: a second run changes nothing more.</p>
+<p>Write the database's definitions as the site's files, or a hosted site's with --from. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo schema export [--from &lt;from&gt;] [--env &lt;env&gt;] [--yes] [--dry-run]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--from</code></td><td>The hosted site to bring them from, by its profile.</td></tr><tr><td><code>--env</code></td><td>The --from site's environment.</td></tr><tr><td><code>--yes</code></td><td>With --from: change the files without asking.</td></tr><tr><td><code>--dry-run</code></td><td>With --from: say what would change, and change nothing.</td></tr></tbody></table>
 <h2 id="schema-new"><code>crombolo schema new</code></h2>
@@ -129,9 +126,6 @@ export default page(contentPage, {
 <p>Delete properties retired more than N days ago, with their values. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo schema purge --older-than &lt;older-than&gt; [--backup-taken]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--older-than</code></td><td>How long, in days, a property must have been retired. Required.</td></tr><tr><td><code>--backup-taken</code></td><td>A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP.</td></tr></tbody></table>
-<h2 id="schema-rewrite"><code>crombolo schema rewrite</code></h2>
-<p>Rewrite every schema/ file canonically. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo schema rewrite</code></pre>
 <h2 id="schema-sync"><code>crombolo schema sync</code></h2>
 <p>Apply the site's definitions to its database. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo schema sync [--force-retire-types]</code></pre>

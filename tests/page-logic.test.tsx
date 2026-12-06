@@ -6,15 +6,16 @@
  * preview.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository, DocumentRepository } from '@crombolo/data'
 import type { CromboloConfig } from '@crombolo/server'
 import { unresolvedStatusPages } from '@crombolo/server'
 import { type Harness, ORIGIN, signedInServer } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const TYPES = [
-  'page',
+  'contentPage',
   'status',
   'broken',
   'static',
@@ -26,20 +27,28 @@ const TYPES = [
 ]
 
 /** One type for each template: a page is drawn by the file of its type's name. */
-const typeToml = (alias: string) => `[content-type]
-alias = "${alias}"
-name = "${alias}"
-allow-at-root = true
-allow-children = [${TYPES.map((t) => `"${t}"`).join(', ')}]
+const typeFile = (alias: string) => (alias === 'nested' ? `nested/${alias}` : alias)
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
+const typeTs = (alias: string) => {
+  const up = alias === 'nested' ? '../' : './'
+  const imports = TYPES.filter((t) => t !== alias)
+    .map((t) => `import { ${t} } from '${up}${typeFile(t)}.type.ts'\n`)
+    .join('')
+  return `import { pageType, textstring } from '@crombolo/crombolo/schema'
+${imports}
+export const ${alias} = pageType({
+  name: '${alias}',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [${TYPES.join(', ')}]
+  },
+  properties: { title: { type: textstring, name: 'Title' } },
+})
 `
+}
 
 const VIEWS: Record<string, string> = {
-  'page.tsx': `import { cookies, headers } from '@crombolo/crombolo/headers'
+  'contentPage.tsx': `import { cookies, headers } from '@crombolo/crombolo/headers'
 import * as nav from '@crombolo/crombolo/navigation'
 import { site } from '@crombolo/crombolo/server'
 import { usePage } from '@crombolo/crombolo'
@@ -170,13 +179,10 @@ async function boot(config: Partial<CromboloConfig> = {}): Promise<Site> {
   // on with its jobs still running (Postgres).
   for (const { h } of sites) await h.db.close().catch(() => {})
   const root = mkdtempSync(join(process.cwd(), 'output', 'page-logic-'))
-  for (const dir of ['schema/content-types', 'components/pages/nested'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  for (const alias of TYPES)
-    writeFileSync(join(root, 'schema', 'content-types', `${alias}.toml`), typeToml(alias))
-  for (const [file, source] of Object.entries(VIEWS))
-    writeFileSync(join(root, 'components', 'pages', file), source)
+  const files: Record<string, string> = { 'schema/schema.ts': SCHEMA_TS }
+  for (const alias of TYPES) files[`components/pages/${typeFile(alias)}.type.ts`] = typeTs(alias)
+  for (const [file, source] of Object.entries(VIEWS)) files[`components/pages/${file}`] = source
+  writeFiles(root, files)
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -190,7 +196,7 @@ async function boot(config: Partial<CromboloConfig> = {}): Promise<Site> {
   const docs = new DocumentRepository(db, { nodeState: h.server.schema.nodeState })
   const types = new ContentTypeRepository(db)
   let home: string | null = null
-  const make = async (name: string, title: string, type = 'page') => {
+  const make = async (name: string, title: string, type = 'contentPage') => {
     const doc = await docs.create({
       key: crypto.randomUUID(),
       contentTypeKey: (await types.byAlias(type))?.key as string,
@@ -359,7 +365,7 @@ describe('without status pages', () => {
     const html = await response.text()
     expect(html).toContain('Something went wrong')
     expect(html).toContain('kaboom')
-    expect(html).toMatch(/components\/pages\/page\.tsx:\d+/)
+    expect(html).toMatch(/components\/pages\/contentPage\.tsx:\d+/)
     expect(html).toContain('Reference:')
   })
 })

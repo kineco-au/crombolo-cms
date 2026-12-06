@@ -3,12 +3,14 @@
  * names it places it under the media root and stores its path, served at
  * `/media/…`.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository } from '@crombolo/data'
 import { MediaFileStore, safeFileName } from '@crombolo/server'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -105,20 +107,16 @@ describe('the media file store', () => {
   })
 })
 
-const TYPE_TOML = `[content-type]
-alias = "download"
-name = "Download"
-allow-at-root = true
+const TYPE = `import { imageCropper, pageType, upload } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "attachment"
-name = "Attachment"
-type = "upload"
-
-[[property]]
-alias = "picture"
-name = "Picture"
-type = "imageCropper"
+export const download = pageType({
+  name: 'Download',
+  allowAtRoot: true,
+  properties: {
+    attachment: { type: upload, name: 'Attachment' },
+    picture: { type: imageCropper, name: 'Picture' },
+  },
+})
 `
 
 const VIEW = `export default function Download({ model }) {
@@ -128,10 +126,10 @@ const VIEW = `export default function Download({ model }) {
 
 async function site() {
   const root = tempDir('uploads-site-')
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
+  mkdirSync(join(root, 'schema'), { recursive: true })
   mkdirSync(join(root, 'components', 'pages'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'download.toml'), TYPE_TOML)
+  writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
+  writeFileSync(join(root, 'components', 'pages', 'download.type.ts'), TYPE)
   writeFileSync(join(root, 'components', 'pages', 'download.tsx'), VIEW)
   const h = await signedInServer({
     config: {

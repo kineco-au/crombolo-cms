@@ -697,7 +697,7 @@ export interface SchemaForm {
   validator?: string
   /**
    * Set when the form is shown through a Library form (story 239): which one,
-   * and the editor's words that have no TOML counterpart. Never in a file.
+   * and the editor's words that have no counterpart in its file. Never in a file.
    */
   library?: LibraryFormWords
 }

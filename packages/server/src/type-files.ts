@@ -1,6 +1,6 @@
 /**
  * A type's two files as the type's editor opens them (story 501): its template,
- * and the file it is defined in, TypeScript or TOML. Read and saved by the type's
+ * and the file it is defined in. Read and saved by the type's
  * key. A template is written where the components are, so a workspace keeps its
  * own; a definition is Shared's, and the database follows what is saved.
  */
@@ -93,7 +93,7 @@ function sourceOf(options: TypeFilesOptions, file: string | undefined) {
     ? {
         source: {
           path: shownPath(options, file),
-          language: isDefinitionFile(file) ? ('typescript' as const) : ('toml' as const),
+          language: 'typescript' as const,
           content: readFileSync(file, 'utf8'),
         },
       }
@@ -169,7 +169,7 @@ export interface TypeFilesRead {
   template?: string | null
   /** Where its template is, or goes: `components/…`; absent for a composition. */
   templatePath?: string
-  source?: { path: string; language: 'typescript' | 'toml'; content: string }
+  source?: { path: string; language: 'typescript'; content: string }
   /** Its properties, its compositions' included, each with the name of its data type. */
   properties: TypeProperty[]
   /** A page type's pages, the most recently edited first; absent for any other kind. */

@@ -4,7 +4,7 @@ summary: Build and change the content model from the command line — types, the
 order: 2
 ---
 
-The content model is the site's types: what a page, a block, a media item or a member holds. You build it with the `types` commands, each checked against the site before anything changes and applied at once. It is kept as files under `schema/` that you commit, so a change to the model is a diff you can review, and every environment runs the model its deploy carries.
+The content model is the site's types: what a page, a block, a media item or a member holds. You build it with the `types` commands, each checked against the site before anything changes and applied at once. It is kept as files beside your views and under `schema/` that you commit, so a change to the model is a diff you can review, and every environment runs the model its deploy carries.
 
 ## What lives where
 
@@ -37,7 +37,7 @@ bunx crombolo types new content-type landingPage --compose article --allow-child
 bunx crombolo types new media-type brochure
 ```
 
-A content type starts with a mandatory title, and a view at `components/pages/article.tsx` (`--no-view` leaves the view out). A type composed of one that has a title takes that one instead, and `--no-title` starts any type without. An element type, the kind blocks are made of, starts empty and has no view, since it has no page; `--title` and `--library` give it a title and offer it in the Library.
+A content type starts with a mandatory title. Its file is `components/pages/article.type.ts`, with its view beside it at `components/pages/article.tsx` (`--no-view` leaves the view out). A type composed of one that has a title takes that one instead, and `--no-title` starts any type without. An element type, the kind blocks are made of, starts empty and has no view, since it has no page; `--title` and `--library` give it a title and offer it in the Library.
 
 A content type also takes `--allow-child`, `--vary-by-culture`, `--vary-by-segment` and `--list-view`.
 
@@ -154,63 +154,79 @@ bunx crombolo types check            # and what applying them would do to this d
 
 ## Typed views
 
-```sh
-bunx crombolo generate
-```
-
-`generate` writes an interface for each content type with every property it has, compositions included. Name one in `PageProps` and the view is typed:
+A view imports its type's file, and is typed from it:
 
 ```tsx
 import type { PageProps } from '@crombolo/crombolo'
-import type { Article } from '../../schema/content-types'
+import type { article } from './article.type.ts'
 
-export default function ArticlePage({ model }: PageProps<Article>) {
+export default function ArticlePage({ model }: PageProps<typeof article>) {
   return <h1>{model.text('title')}</h1>
 }
 ```
 
-A misspelt property is now a compile error, which `crombolo components check` reports in CI. Run `generate` again whenever a type changes, and commit what it writes.
+A misspelt property is a compile error, which `crombolo types check` reports in CI. Nothing needs generating: change the type, and the view is checked against the change.
 
 ## The files
 
-The definitions are kept under `schema/`, one per file, and that folder is what you commit:
+A page type, a block type or a composition sits beside its view under `components/`. Everything else is under `schema/`. One definition per file, named for its alias:
 
 ```text
+components/
+├── pages/
+│   ├── article.type.ts      a page type
+│   └── article.tsx          its view
+├── blocks/
+└── compositions/
 schema/
-├── schema.toml              the definitions' version, and how page addresses are built
-├── content-types/
+├── schema.ts                the definitions' version, and how page addresses are built
+├── languages.ts
+├── data-types/
 ├── media-types/
 ├── member-types/
-├── data-types/
 ├── forms/
 ├── workflows/
 ├── user-groups/
-├── webhooks/
-└── languages.toml
+└── webhooks/
+domains.ts                   hostnames, when the site keeps them in a file
 ```
 
 You never need to open them, but you may. A file edited by hand is read, checked and applied exactly as a command's change is, and the commands then work on it. A content type looks like this:
 
-```toml
-[content-type]
-alias = "article"
-name = "Article"
-allow-at-root = true
-compositions = ["seoFields"]
+```ts
+import { pageType, seoFields, textstring } from '@crombolo/crombolo/schema'
 
-[[tab]]
-name = "Content"
-
-[[tab.property]]
-alias = "title"
-name = "Title"
-type = "textstring"
-mandatory = true
+export const article = pageType({
+  name: 'Article',
+  allowAtRoot: true,
+  compositions: [seoFields],
+  tabs: [
+    {
+      name: 'Content',
+      properties: {
+        title: { type: textstring, name: 'Title', mandatory: true },
+      },
+    },
+  ],
+})
 ```
 
-A problem in a file that does not read at all is named by its file and line. `description` and `notes` are kept when a file is rewritten, but ordinary `#` comments are not, since the commands and the back office write these files too. The back office writes the same files in development; in production they are read-only.
+Another type, a data type or a language is imported from its file, so your editor points out one that doesn't exist. A file is read, never run: it holds values only, and a problem in it is named by its file and line. Your comments are kept when a command or the back office changes the file. The back office writes the same files in development; in production they are read-only.
 
-For a site whose types were made in the back office before you began committing them, `types export` writes them out as files. When a release changes the file format, `types rewrite` rewrites every file in the current layout as one reviewable change.
+No type may be called `page`, `element`, `media`, `folder`, `dictionary` or `html`: those names are taken by content files.
+
+For a site whose types were made in the back office before you began committing them, `types export` writes them out as files.
+
+### A site from before 0.93
+
+Before 0.93 these files were in another format, which 0.93 doesn't read. Update the packages, then convert the site with one command before you start it:
+
+```sh
+bunx crombolo upgrade definitions --dry-run   # what it would change
+bunx crombolo upgrade definitions
+```
+
+It converts the types, set-up, forms, workflows and content files, and moves each type beside its view. It changes nothing unless the result is the same content model.
 
 ## Where next
 

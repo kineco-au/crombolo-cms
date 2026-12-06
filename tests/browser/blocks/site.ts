@@ -4,8 +4,8 @@
  * and a page that varies by culture holding a block that does too. `serve.ts` writes
  * them into the throwaway site; the journeys under `blocks/` drive them.
  */
-import { writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 
 export const BLOCK_KEYS = {
   card: 'b10c4560-0456-4000-8000-000000000001',
@@ -27,9 +27,18 @@ export const STORED_PROBLEM_PAGE = 'Blocks saved before the rules'
 /** The page it sits below. */
 export const STORED_PROBLEM_HOLDER = 'Blocks kept from before'
 
-const element = (file: string, key: string, alias: string, name: string, body: string) => [
-  `schema/content-types/${file}.toml`,
-  `[content-type]\nkey = "${key}"\nalias = "${alias}"\nname = "${name}"\nis-element = true\n${body}`,
+const SCHEMA =
+  "import { blockType, dataType, pageType, textstring } from '@crombolo/crombolo/schema'"
+
+const element = (alias: string, key: string, name: string, body: string) => [
+  `components/blocks/${alias}.type.ts`,
+  `${SCHEMA}\n\nexport const ${alias} = blockType({\n  key: '${key}',\n  name: '${name}',\n${body}})\n`,
+]
+
+/** A data type whose config names its blocks by key, as the back office stores it. */
+const blockData = (alias: string, name: string, editor: string, ui: string, config: object) => [
+  `schema/data-types/${alias}.type.ts`,
+  `${SCHEMA}\n\nexport const ${alias} = dataType({\n  name: '${name}',\n  editor: '${editor}',\n  editorUi: '${ui}',\n  config: ${JSON.stringify(config, null, 2)},\n})\n`,
 ]
 
 const RICH_TEXT_EXTENSIONS = [
@@ -40,83 +49,183 @@ const RICH_TEXT_EXTENSIONS = [
   'Umb.Tiptap.TrailingNode',
 ]
 
+const dataTypeImport = (alias: string) =>
+  `import { ${alias} } from '../../schema/data-types/${alias}.type.ts'`
+
 export function writeBlockSite(root: string): void {
   const k = BLOCK_KEYS
+  const card = {
+    contentElementTypeKey: k.card,
+    settingsElementTypeKey: k.cardSettings,
+    label: 'Card {=title}',
+  }
   const files: string[][] = [
     element(
-      'block-card',
-      k.card,
       'blockCard',
+      k.card,
       'Card',
-      `\n[[property]]\nalias = "title"\nname = "Title"\ntype = "textstring"\nmandatory = true\nmandatory-message = "${CARD_TITLE_MESSAGE}"\n`,
+      `  properties: {\n    title: { type: textstring, name: 'Title', mandatory: true, mandatoryMessage: '${CARD_TITLE_MESSAGE}' },\n  },\n`,
     ),
     element(
-      'block-card-settings',
-      k.cardSettings,
       'blockCardSettings',
+      k.cardSettings,
       'Card settings',
-      '\n[[property]]\nalias = "theme"\nname = "Theme"\ntype = "textstring"\n',
+      "  properties: { theme: { type: textstring, name: 'Theme' } },\n",
     ),
     element(
-      'block-note',
-      k.note,
       'blockNote',
+      k.note,
       'Note',
-      '\n[[property]]\nalias = "text"\nname = "Text"\ntype = "textstring"\n',
+      "  properties: { text: { type: textstring, name: 'Text' } },\n",
     ),
-    element('block-columns', k.columns, 'blockColumns', 'Columns', ''),
+    element('blockColumns', k.columns, 'Columns', ''),
     element(
-      'block-quote',
-      k.quote,
       'blockQuote',
+      k.quote,
       'Quote',
-      '\n[[property]]\nalias = "text"\nname = "Text"\ntype = "textstring"\n',
+      "  properties: { text: { type: textstring, name: 'Text' } },\n",
     ),
     element(
-      'block-caption',
-      k.caption,
       'blockCaption',
+      k.caption,
       'Caption',
-      'varies-by-culture = true\n\n[[property]]\nalias = "caption"\nname = "Caption"\ntype = "textstring"\nvaries-by-culture = true\n',
+      "  variesByCulture: true,\n  properties: { caption: { type: textstring, name: 'Caption', variesByCulture: true } },\n",
+    ),
+    blockData('blockCards', 'Block cards', 'Umbraco.BlockList', 'Umb.PropertyEditorUi.BlockList', {
+      validationLimit: { min: 1, max: 3 },
+      blocks: [card],
+    }),
+    blockData('blockNotes', 'Block notes', 'Umbraco.BlockList', 'Umb.PropertyEditorUi.BlockList', {
+      useInlineEditingAsDefault: true,
+      blocks: [{ contentElementTypeKey: k.note }, card],
+    }),
+    blockData(
+      'blockLayout',
+      'Block layout',
+      'Umbraco.BlockGrid',
+      'Umb.PropertyEditorUi.BlockGrid',
+      {
+        gridColumns: 12,
+        blocks: [
+          {
+            contentElementTypeKey: k.columns,
+            areaGridColumns: 12,
+            allowAtRoot: true,
+            allowInAreas: false,
+            areas: [
+              {
+                key: k.left,
+                alias: 'left',
+                columnSpan: 6,
+                rowSpan: 1,
+                maxAllowed: 1,
+                specifiedAllowance: [{ elementTypeKey: k.quote }],
+              },
+              { key: k.right, alias: 'right', columnSpan: 6, rowSpan: 1 },
+            ],
+          },
+          {
+            contentElementTypeKey: k.card,
+            label: 'Card {=title}',
+            allowAtRoot: true,
+            allowInAreas: true,
+            columnSpanOptions: [{ columnSpan: 6 }, { columnSpan: 12 }],
+          },
+          {
+            contentElementTypeKey: k.quote,
+            label: 'Quote {=text}',
+            allowAtRoot: false,
+            allowInAreas: true,
+          },
+        ],
+      },
+    ),
+    blockData(
+      'blockHero',
+      'Block hero',
+      'Umbraco.SingleBlock',
+      'Umb.PropertyEditorUi.BlockSingle',
+      {
+        blocks: [{ contentElementTypeKey: k.card, label: 'Card {=title}' }],
+      },
+    ),
+    blockData(
+      'blockRichText',
+      'Block rich text',
+      'Umbraco.RichText',
+      'Umb.PropertyEditorUi.Tiptap',
+      {
+        extensions: RICH_TEXT_EXTENSIONS,
+        toolbar: [
+          [
+            ['Umb.Tiptap.Toolbar.Bold', 'Umb.Tiptap.Toolbar.Italic'],
+            ['Umb.Tiptap.Toolbar.BlockPicker'],
+          ],
+        ],
+        blocks: [{ contentElementTypeKey: k.quote, label: 'Quote {=text}' }],
+      },
+    ),
+    blockData(
+      'blockCaptions',
+      'Block captions',
+      'Umbraco.BlockList',
+      'Umb.PropertyEditorUi.BlockList',
+      {
+        blocks: [{ contentElementTypeKey: k.caption, label: 'Caption {=caption}' }],
+      },
     ),
     [
-      'schema/data-types/block-cards.toml',
-      `[data-type]\nalias = "blockCards"\nname = "Block cards"\neditor = "Umbraco.BlockList"\neditor-ui = "Umb.PropertyEditorUi.BlockList"\n\n[data-type.config.validationLimit]\nmin = 1\nmax = 3\n\n[[data-type.config.blocks]]\ncontentElementTypeKey = "${k.card}"\nsettingsElementTypeKey = "${k.cardSettings}"\nlabel = "Card {=title}"\n`,
+      'components/pages/blocksPage.type.ts',
+      `${SCHEMA}
+${['blockCards', 'blockNotes', 'blockLayout', 'blockHero', 'blockRichText'].map(dataTypeImport).join('\n')}
+
+export const blocksPage = pageType({
+  name: '${BLOCKS_PAGE}',
+  allowAtRoot: true,
+  groups: [
+    {
+      name: 'Blocks',
+      properties: {
+        cards: { type: blockCards, name: 'Cards' },
+        notes: { type: blockNotes, name: 'Notes' },
+        layout: { type: blockLayout, name: 'Layout' },
+        hero: { type: blockHero, name: 'Hero' },
+        body: { type: blockRichText, name: 'Body' },
+      },
+    },
+  ],
+})
+`,
     ],
     [
-      'schema/data-types/block-notes.toml',
-      `[data-type]\nalias = "blockNotes"\nname = "Block notes"\neditor = "Umbraco.BlockList"\neditor-ui = "Umb.PropertyEditorUi.BlockList"\n\n[data-type.config]\nuseInlineEditingAsDefault = true\n\n[[data-type.config.blocks]]\ncontentElementTypeKey = "${k.note}"\n\n[[data-type.config.blocks]]\ncontentElementTypeKey = "${k.card}"\nsettingsElementTypeKey = "${k.cardSettings}"\nlabel = "Card {=title}"\n`,
+      'components/pages/blocksHolder.type.ts',
+      `${SCHEMA}
+import { blocksPage } from './blocksPage.type.ts'
+
+export const blocksHolder = pageType({
+  name: 'Blocks holder',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [blocksPage]
+  },
+})
+`,
     ],
     [
-      'schema/data-types/block-layout.toml',
-      `[data-type]\nalias = "blockLayout"\nname = "Block layout"\neditor = "Umbraco.BlockGrid"\neditor-ui = "Umb.PropertyEditorUi.BlockGrid"\n\n[data-type.config]\ngridColumns = 12\n\n[[data-type.config.blocks]]\ncontentElementTypeKey = "${k.columns}"\nareaGridColumns = 12\nallowAtRoot = true\nallowInAreas = false\n\n[[data-type.config.blocks.areas]]\nkey = "${k.left}"\nalias = "left"\ncolumnSpan = 6\nrowSpan = 1\nmaxAllowed = 1\n\n[[data-type.config.blocks.areas.specifiedAllowance]]\nelementTypeKey = "${k.quote}"\n\n[[data-type.config.blocks.areas]]\nkey = "${k.right}"\nalias = "right"\ncolumnSpan = 6\nrowSpan = 1\n\n[[data-type.config.blocks]]\ncontentElementTypeKey = "${k.card}"\nlabel = "Card {=title}"\nallowAtRoot = true\nallowInAreas = true\n\n[[data-type.config.blocks.columnSpanOptions]]\ncolumnSpan = 6\n\n[[data-type.config.blocks.columnSpanOptions]]\ncolumnSpan = 12\n\n[[data-type.config.blocks]]\ncontentElementTypeKey = "${k.quote}"\nlabel = "Quote {=text}"\nallowAtRoot = false\nallowInAreas = true\n`,
+      'components/pages/blocksVariantPage.type.ts',
+      `${SCHEMA}
+${dataTypeImport('blockCaptions')}
+
+export const blocksVariantPage = pageType({
+  name: '${BLOCKS_VARIANT_PAGE}',
+  allowAtRoot: true,
+  variesByCulture: true,
+  groups: [{ name: 'Blocks', properties: { captions: { type: blockCaptions, name: 'Captions' } } }],
+})
+`,
     ],
     [
-      'schema/data-types/block-hero.toml',
-      `[data-type]\nalias = "blockHero"\nname = "Block hero"\neditor = "Umbraco.SingleBlock"\neditor-ui = "Umb.PropertyEditorUi.BlockSingle"\n\n[[data-type.config.blocks]]\ncontentElementTypeKey = "${k.card}"\nlabel = "Card {=title}"\n`,
-    ],
-    [
-      'schema/data-types/block-rich-text.toml',
-      `[data-type]\nalias = "blockRichText"\nname = "Block rich text"\neditor = "Umbraco.RichText"\neditor-ui = "Umb.PropertyEditorUi.Tiptap"\n\n[data-type.config]\nextensions = ${JSON.stringify(RICH_TEXT_EXTENSIONS)}\ntoolbar = [[["Umb.Tiptap.Toolbar.Bold", "Umb.Tiptap.Toolbar.Italic"], ["Umb.Tiptap.Toolbar.BlockPicker"]]]\n\n[[data-type.config.blocks]]\ncontentElementTypeKey = "${k.quote}"\nlabel = "Quote {=text}"\n`,
-    ],
-    [
-      'schema/data-types/block-captions.toml',
-      `[data-type]\nalias = "blockCaptions"\nname = "Block captions"\neditor = "Umbraco.BlockList"\neditor-ui = "Umb.PropertyEditorUi.BlockList"\n\n[[data-type.config.blocks]]\ncontentElementTypeKey = "${k.caption}"\nlabel = "Caption {=caption}"\n`,
-    ],
-    [
-      'schema/content-types/blocks-page.toml',
-      `[content-type]\nalias = "blocksPage"\nname = "${BLOCKS_PAGE}"\nallow-at-root = true\n\n[[group]]\nname = "Blocks"\n\n[[group.property]]\nalias = "cards"\nname = "Cards"\ntype = "blockCards"\n\n[[group.property]]\nalias = "notes"\nname = "Notes"\ntype = "blockNotes"\n\n[[group.property]]\nalias = "layout"\nname = "Layout"\ntype = "blockLayout"\n\n[[group.property]]\nalias = "hero"\nname = "Hero"\ntype = "blockHero"\n\n[[group.property]]\nalias = "body"\nname = "Body"\ntype = "blockRichText"\n`,
-    ],
-    [
-      'schema/content-types/blocks-holder.toml',
-      '[content-type]\nalias = "blocksHolder"\nname = "Blocks holder"\nallow-at-root = true\nallow-children = ["blocksPage"]\n',
-    ],
-    [
-      'schema/content-types/blocks-variant-page.toml',
-      `[content-type]\nalias = "blocksVariantPage"\nname = "${BLOCKS_VARIANT_PAGE}"\nallow-at-root = true\nvaries-by-culture = true\n\n[[group]]\nname = "Blocks"\n\n[[group.property]]\nalias = "captions"\nname = "Captions"\ntype = "blockCaptions"\n`,
-    ],
-    [
-      'components/blocksPage.tsx',
+      'components/pages/blocksPage.tsx',
       `const Card = ({ content }) => <li class="card">{content.text('title')}</li>
 const Note = ({ content }) => <li class="note">{content.text('text')}</li>
 const Quote = ({ content }) => <q class="quote">{content.text('text')}</q>
@@ -138,12 +247,16 @@ export default async function BlocksPage({ model }) {
 `,
     ],
     [
-      'components/blocksVariantPage.tsx',
+      'components/pages/blocksVariantPage.tsx',
       `export default function BlocksVariantPage({ model }) {
   return <main><ol>{(model.value('captions') ?? []).map((item) => <li class="caption">{item.content.text('caption')}</li>)}</ol></main>
 }
 `,
     ],
   ]
-  for (const [path, body] of files) writeFileSync(join(root, path as string), body as string)
+  for (const [path, body] of files) {
+    const file = join(root, path as string)
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, body as string)
+  }
 }

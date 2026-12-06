@@ -6,15 +6,11 @@
  */
 
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { contentChangeFor } from '@crombolo/api-management'
-import {
-  ComponentRepository,
-  ContentNotificationRepository,
-  ContentTypeRepository,
-  DbDate,
-} from '@crombolo/data'
+import { typeTemplateKey } from '@crombolo/core'
+import { ContentNotificationRepository, ContentTypeRepository, DbDate } from '@crombolo/data'
 import {
   createContentNotificationRunner,
   type EmailMessage,
@@ -24,6 +20,7 @@ import {
 import { UNAVAILABLE } from '../packages/backoffice-host/plugin/notifications-dialog.js'
 import { ROOT } from '../scripts/packages.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -36,16 +33,16 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const TYPE = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
-allow-children = ["page"]
+const TYPE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [contentPage]
+  },
+  properties: { title: { type: textstring, name: 'Title' } },
+})
 `
 
 function capturing(result: 'ok' | 'fail' = 'ok'): EmailPort & { sent: EmailMessage[] } {
@@ -76,11 +73,11 @@ async function until<T>(read: () => Promise<T>, done: (value: T) => boolean): Pr
 async function site(email: EmailPort | null = capturing()) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'content-notifications-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), TYPE)
-  writeFileSync(join(root, 'components', 'page.tsx'), 'export default () => <main />\n')
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': TYPE,
+    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+  })
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -90,8 +87,9 @@ async function site(email: EmailPort | null = capturing()) {
     },
   })
   open.push(h)
-  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('page'))?.key as string
-  const componentKey = (await new ComponentRepository(h.server.db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
+    ?.key as string
+  const componentKey = typeTemplateKey(typeKey)
   const create = async (name: string, parent: string | null = null) => {
     const response = await h.post(`${V1}/document`, {
       documentType: { id: typeKey },

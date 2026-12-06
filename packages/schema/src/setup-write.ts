@@ -41,6 +41,7 @@ import {
   readSetupDefinition,
   SETUP_HELPERS,
   type SetupKind,
+  type SetupRead,
 } from './setup-definitions.ts'
 import type { SchemaUserGroup } from './user-groups.ts'
 import { BUILT_IN_HANDLER_SETTINGS } from './validate-forms.ts'
@@ -87,18 +88,15 @@ export interface SetupPlaces {
   fileText?: (file: string) => string | undefined
 }
 
-/** Where each set-up file is: its TOML name and its TypeScript one. */
+/** Where each set-up file is. */
 export function setupPaths(
   kind: SetupKind,
   dirs: { schemaDir: string; siteDir: string },
   alias = '',
   /** The folder a workflow or form is kept in, under its kind's. */
   folder = '',
-): { toml: string; ts: string } {
-  const at = (dir: string, name: string) => ({
-    toml: join(dir, `${name}.toml`),
-    ts: join(dir, `${name}.ts`),
-  })
+): { ts: string } {
+  const at = (dir: string, name: string) => ({ ts: join(dir, `${name}.ts`) })
   switch (kind) {
     case 'site':
       return at(dirs.schemaDir, 'schema')
@@ -115,19 +113,6 @@ export function setupPaths(
     case 'form':
       return at(join(dirs.schemaDir, 'forms', folder), alias)
   }
-}
-
-/**
- * The file a set-up change is written to: the TypeScript one where it is there, the
- * TOML one where that is there, and otherwise the form the site's types are in.
- */
-export function setupTarget(
-  paths: { toml: string; ts: string },
-  typesInTypeScript: boolean,
-): { file: string; typescript: boolean } {
-  if (existsSync(paths.ts)) return { file: paths.ts, typescript: true }
-  if (existsSync(paths.toml) || !typesInTypeScript) return { file: paths.toml, typescript: false }
-  return { file: paths.ts, typescript: true }
 }
 
 const RESERVED = new Set(['do', 'if', 'in', 'for', 'let', 'new', 'try', 'var', 'case', 'enum'])
@@ -334,7 +319,7 @@ const someValues = (list: readonly string[] | undefined) =>
   values(list ?? []) as Desired & { kind: 'list' }
 
 function desiredField(f: SchemaFormField): Desired {
-  // Consent is mandatory unless it says otherwise, as its TOML is.
+  // Consent is mandatory unless it says otherwise.
   const mandatoryByDefault = f.type === 'dataConsent'
   return new Entries()
     .set('key', f.key)
@@ -628,16 +613,7 @@ export function setupText(
       text = W.applied(previous, 0, previous.length, edits)
     }
   }
-  const builtInTypes = new Set(
-    [...builtInDefinitions()]
-      .filter(([, k]) => k === 'page' || k === 'block' || k === 'composition')
-      .map(([alias]) => alias),
-  )
-  const read = readSetupDefinition(file, shown, text, value.kind, {
-    builtInTypes,
-    handlersDir: join(places.schemaDir, '..', 'handlers'),
-    fileText: places.fileText,
-  })
+  const read = readSetupText(file, shown, text, value.kind, places)
   if (read.problems.length > 0)
     throw new DefinitionWriteError(
       `Nothing was written: ${shown} would not read back. ${read.problems.map((p) => p.message).join('; ')}`,
@@ -645,49 +621,56 @@ export function setupText(
   return text
 }
 
-/** Where a loaded site's set-up names its types, and whether its types are in TypeScript. */
-export function setupPlacesOf(loaded: LoadedSchema): SetupPlaces & { typesInTypeScript: boolean } {
+/** A set-up file's text read as the site at `places` reads it. */
+export function readSetupText(
+  file: string,
+  shown: string,
+  text: string,
+  kind: SetupKind,
+  places: Pick<SetupPlaces, 'schemaDir' | 'fileText'>,
+): SetupRead {
+  const builtInTypes = new Set(
+    [...builtInDefinitions()]
+      .filter(([, k]) => k === 'page' || k === 'block' || k === 'composition')
+      .map(([alias]) => alias),
+  )
+  return readSetupDefinition(file, shown, text, kind, {
+    builtInTypes,
+    handlersDir: join(places.schemaDir, '..', 'handlers'),
+    fileText: places.fileText,
+  })
+}
+
+/** Where a loaded site's set-up names its types. */
+export function setupPlacesOf(loaded: LoadedSchema): SetupPlaces {
   return {
     schemaDir: loaded.dirs.schemaDir,
     typeFile: (alias) => {
       const file = loaded.files.get(alias)
       return file?.endsWith(DEFINITION_EXTENSION) ? file : undefined
     },
-    typesInTypeScript: loaded.definitions.size > 0,
   }
 }
 
-/**
- * A set-up change as the file it goes to, with its text before and after: in
- * TypeScript where the file is, else the TOML the caller gives.
- */
+/** A set-up change as the file it goes to, with its text before and after. */
 export function setupEdit(
-  paths: { toml: string; ts: string },
-  places: SetupPlaces & { typesInTypeScript: boolean },
+  paths: { ts: string },
+  places: SetupPlaces,
   value: SetupValue,
-  toml: { current: string; next: string },
-): { file: string; current: string; next: string; typescript: boolean } {
-  const target = setupTarget(paths, places.typesInTypeScript)
-  if (!target.typescript) return { file: target.file, ...toml, typescript: false }
-  const current = existsSync(target.file) ? readFileSync(target.file, 'utf8') : ''
+): { file: string; current: string; next: string } {
+  const current = existsSync(paths.ts) ? readFileSync(paths.ts, 'utf8') : ''
   return {
-    file: target.file,
+    file: paths.ts,
     current,
-    next: setupText(target.file, current || undefined, value, places),
-    typescript: true,
+    next: setupText(paths.ts, current || undefined, value, places),
   }
 }
 
-/** Writes a set-up change to its file, in the form the file is in; answers the file. */
-export function writeSetup(
-  paths: { toml: string; ts: string },
-  places: SetupPlaces & { typesInTypeScript: boolean },
-  value: SetupValue,
-  toml: () => string,
-): string {
-  const edit = setupEdit(paths, places, value, { current: '', next: '' })
+/** Writes a set-up change to its file; answers the file. */
+export function writeSetup(paths: { ts: string }, places: SetupPlaces, value: SetupValue): string {
+  const edit = setupEdit(paths, places, value)
   mkdirSync(dirname(edit.file), { recursive: true })
-  writeFileSync(edit.file, edit.typescript ? edit.next : toml())
+  writeFileSync(edit.file, edit.next)
   return edit.file
 }
 

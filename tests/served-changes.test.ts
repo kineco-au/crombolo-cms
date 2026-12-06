@@ -6,6 +6,7 @@
  * schedule is passed on as a publish is; and a host leaves a person a notice. Story 397:
  * a publish in a person's own workspace is passed on too.
  */
+
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -39,6 +40,7 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
+import { SCHEMA_TS } from './support/schema-files.ts'
 
 const PLUGIN = `${BACKOFFICE}/crombolo/api`
 const SERVED = `${PLUGIN}/changes/served`
@@ -46,15 +48,13 @@ const NOTICES = `${PLUGIN}/notices`
 const HOME = '6b2f1f0e-3c1d-4a8e-9f00-000000000395'
 const AUDIENCE = 'api://crombolo-remote'
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const PAGE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
-[[property]]
-alias = "title"
-name = "Title"
-type = "textstring"
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: { title: { type: textstring, name: 'Title' } },
+})
 `
 
 let issuer = ''
@@ -122,11 +122,13 @@ async function site(config: Partial<CromboloConfig> = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'served-'))
   dirs.push(root)
-  for (const dir of ['schema/content-types', 'components/pages'])
-    mkdirSync(join(root, dir), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), 'export default () => <main />\n')
+  for (const dir of ['schema', 'components/pages']) mkdirSync(join(root, dir), { recursive: true })
+  writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
+  writeFileSync(join(root, 'components', 'pages', 'contentPage.type.ts'), PAGE)
+  writeFileSync(
+    join(root, 'components', 'pages', 'contentPage.tsx'),
+    'export default () => <main />\n',
+  )
   const h = await signedInServer({
     config: {
       siteDir: root,
@@ -140,7 +142,7 @@ async function site(config: Partial<CromboloConfig> = {}) {
   })
   open.push(h)
   const db = h.server.db
-  const typeKey = (await new ContentTypeRepository(db).byAlias('page'))?.key as string
+  const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
   const send = (method: string, path: string, body?: unknown, headers = {}, as = h) =>
     as.call(path, {
       method,
@@ -359,7 +361,7 @@ describe(`what is live, where a site is made (${dialectUnderTest})`, () => {
     expect((await s.report(before)).status).toBe(200)
     expect(await s.announcedBy(() => s.publish())).toMatchObject({
       by: 'person',
-      needs: [{ key: made.change, items: [{ kind: 'documentType', alias: 'page' }] }],
+      needs: [{ key: made.change, items: [{ kind: 'documentType', alias: 'contentPage' }] }],
     })
 
     expect((await s.report(made.change)).status).toBe(200)

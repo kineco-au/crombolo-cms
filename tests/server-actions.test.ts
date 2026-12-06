@@ -4,7 +4,7 @@
  * action answering a JSON caller; an island given one as a prop.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isOk, isOutcome, reviveActions } from '@crombolo/common'
 import { ContentTypeRepository, DocumentRepository } from '@crombolo/data'
@@ -17,6 +17,7 @@ import {
   returnPath,
 } from '@crombolo/server'
 import { type Harness, ORIGIN, signedInServer } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -29,10 +30,12 @@ afterEach(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
 })
 
-const PAGE_TOML = `[content-type]
-alias = "page"
-name = "Page"
-allow-at-root = true
+const PAGE_TYPE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+})
 `
 
 const ACTIONS = `import { Outcome, ok } from '@crombolo/common'
@@ -72,9 +75,6 @@ export default function Page() {
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'actions-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
-  mkdirSync(join(root, 'actions'), { recursive: true })
   writeFileSync(
     join(root, 'package.json'),
     JSON.stringify({
@@ -83,10 +83,12 @@ async function site() {
       imports: { '#actions/*': './actions/*' },
     }),
   )
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
-  writeFileSync(join(root, 'schema', 'content-types', 'page.toml'), PAGE_TOML)
-  writeFileSync(join(root, 'components', 'pages', 'page.tsx'), VIEW)
-  writeFileSync(join(root, 'actions', 'notes.ts'), ACTIONS)
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/pages/contentPage.type.ts': PAGE_TYPE,
+    'components/pages/contentPage.tsx': VIEW,
+    'actions/notes.ts': ACTIONS,
+  })
   const notes = await import(join(root, 'actions', 'notes.ts'))
   const h = await signedInServer({
     config: {
@@ -103,7 +105,7 @@ async function site() {
   const docs = new DocumentRepository(db, { nodeState: h.server.schema.nodeState })
   const doc = await docs.create({
     key: crypto.randomUUID(),
-    contentTypeKey: (await new ContentTypeRepository(db).byAlias('page'))?.key as string,
+    contentTypeKey: (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string,
     parentKey: null,
     variants: [{ culture: null, segment: null, name: 'Home' }],
     values: [],

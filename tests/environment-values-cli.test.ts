@@ -4,11 +4,12 @@
  * shared value left as it was. A property that does not vary by environment refuses one.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { connect, type Db, DocumentRepository } from '@crombolo/data'
 import { seedKey } from '@crombolo/server'
 import { ROOT } from '../scripts/packages.ts'
+import { writeFiles } from './support/schema-files.ts'
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 let site: string
@@ -50,24 +51,31 @@ async function titles(key: string): Promise<Record<string, unknown>> {
 beforeAll(() => {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   site = mkdtempSync(join(process.cwd(), 'output', 'environment-values-cli-'))
-  mkdirSync(join(site, 'schema', 'content-types'), { recursive: true })
-  mkdirSync(join(site, 'components'), { recursive: true })
-  writeFileSync(
-    join(site, 'schema', 'schema.toml'),
-    '[schema]\nversion = "1.0.0"\n\n[environments]\nnames = ["staging", "production"]\n',
-  )
-  writeFileSync(
-    join(site, 'schema', 'content-types', 'page.toml'),
-    '[content-type]\nalias = "page"\nname = "Page"\nallow-at-root = true\n\n[[property]]\nalias = "title"\nname = "Title"\ntype = "textstring"\nvaries-by-environment = true\n\n[[property]]\nalias = "intro"\nname = "Intro"\ntype = "textstring"\n',
-  )
-  writeFileSync(join(site, 'components', 'page.tsx'), 'export default () => <main />\n')
+  writeFiles(site, {
+    'schema/schema.ts': `import { siteSettings } from '@crombolo/crombolo/schema'
+
+export const settings = siteSettings({ version: '1.0.0', environments: ['staging', 'production'] })
+`,
+    'components/pages/contentPage.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const contentPage = pageType({
+  name: 'Page',
+  allowAtRoot: true,
+  properties: {
+    title: { type: textstring, name: 'Title', variesByEnvironment: true },
+    intro: { type: textstring, name: 'Intro' },
+  },
+})
+`,
+    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+  })
   expect(cli(['types', 'sync']).code).toBe(0)
 }, 60_000)
 afterAll(() => rmSync(site, { recursive: true, force: true }))
 
 describe('a value per environment from the command line', () => {
   test('content update sets one environment’s value, and refuses one where it does not vary', async () => {
-    const made = cli(['content', 'new', '/Home', '--type', 'page', '--set', 'title=Welcome'])
+    const made = cli(['content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Welcome'])
     expect(made.code, made.err).toBe(0)
     const set = cli(['content', 'update', '/Home', '--set', 'title@production=Live'])
     expect(set.code, set.err).toBe(0)
@@ -81,11 +89,15 @@ describe('a value per environment from the command line', () => {
   }, 30_000)
 
   test('a content file sets one environment’s value beside the shared one', async () => {
-    mkdirSync(join(site, 'content', 'pages'), { recursive: true })
-    writeFileSync(
-      join(site, 'content', 'pages', 'about.toml'),
-      'type = "page"\n\n[values]\ntitle = "About"\n"title@production" = "About us, live"\n',
-    )
+    writeFiles(site, {
+      'content/pages/about.ts': `import { page } from '@crombolo/crombolo/content'
+import { contentPage } from '../../components/pages/contentPage.type.ts'
+
+export default page(contentPage, {
+  values: { title: 'About', 'title@production': 'About us, live' },
+})
+`,
+    })
     const applied = cli(['site', 'apply'])
     expect(applied.code, applied.err).toBe(0)
     expect(await titles(seedKey('content/about'))).toEqual({

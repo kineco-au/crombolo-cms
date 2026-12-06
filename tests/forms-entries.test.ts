@@ -7,7 +7,7 @@
  * permission.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { FormEntryRepository } from '@crombolo/data'
 import {
@@ -18,6 +18,7 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
+import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -34,44 +35,41 @@ const FORM_KEY = '9c4a7d1e-0001-4b2a-9f31-6d8e2c5a7b40'
 const OTHER_KEY = '9c4a7d1e-00ff-4b2a-9f31-6d8e2c5a7b40'
 const FORMS_API = `${BACKOFFICE}/crombolo/api/forms`
 
-const CONTACT = `[form]
-key = "${FORM_KEY}"
-alias = "contactUs"
-name = "Contact us"
+const CONTACT = `import { form } from '@crombolo/crombolo/schema'
 
-[[page]]
-caption = "Your details"
-
-  [[page.group]]
-
-    [[page.group.field]]
-    alias = "email"
-    type = "email"
-    caption = "Email address"
-    mandatory = true
-
-    [[page.group.field]]
-    alias = "topics"
-    type = "multipleChoice"
-    caption = "Topics"
-    values = ["Sales", "Support"]
-
-    [[page.group.field]]
-    alias = "orderNumber"
-    type = "shortAnswer"
-    caption = "Order number"
-    sensitive = true
+export const contactUs = form({
+  key: '${FORM_KEY}',
+  name: 'Contact us',
+  pages: [
+    {
+      caption: 'Your details',
+      groups: [
+        {
+          fields: [
+            { alias: 'email', type: 'email', caption: 'Email address', mandatory: true },
+            {
+              alias: 'topics',
+              type: 'multipleChoice',
+              caption: 'Topics',
+              values: ['Sales', 'Support'],
+            },
+            { alias: 'orderNumber', type: 'shortAnswer', caption: 'Order number', sensitive: true },
+          ],
+        },
+      ],
+    },
+  ],
+})
 `
 
 /** A site with a forms directory, so the routes read real definitions. */
-async function site(forms: Record<string, string> = { 'contact-us.toml': CONTACT }) {
+async function site(forms: Record<string, string> = { 'contactUs.ts': CONTACT }) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'forms-'))
   dirs.push(root)
-  mkdirSync(join(root, 'schema', 'forms'), { recursive: true })
   mkdirSync(join(root, 'components'), { recursive: true })
-  writeFileSync(join(root, 'schema', 'schema.toml'), '[schema]\nversion = "1.0.0"\n')
+  writeFiles(root, { 'schema/schema.ts': SCHEMA_TS })
   for (const [name, source] of Object.entries(forms))
-    writeFileSync(join(root, 'schema', 'forms', name), source)
+    writeFiles(root, { [`schema/forms/${name}`]: source })
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),
@@ -239,7 +237,7 @@ describe('the entry repository (sqlite and postgres)', () => {
     const entries = new FormEntryRepository(h.server.db)
     const created = await entries.create(entry())
     // The definition is a file; removing it must not take the submissions.
-    rmSync(join(root, 'schema', 'forms', 'contact-us.toml'))
+    rmSync(join(root, 'schema', 'forms', 'contactUs.ts'))
     const read = await entries.byId(created.id)
     expect(read?.formKey).toBe(FORM_KEY)
     expect(read?.formAlias).toBe('contactUs')
@@ -385,7 +383,7 @@ describe('the forms endpoints', () => {
     const { h, root } = await site()
     const entries = new FormEntryRepository(h.server.db)
     const created = await entries.create(entry())
-    rmSync(join(root, 'schema', 'forms', 'contact-us.toml'))
+    rmSync(join(root, 'schema', 'forms', 'contactUs.ts'))
 
     const read = await h.json<{
       formAlias: string
@@ -403,11 +401,14 @@ describe('the forms endpoints', () => {
     // the file and the key, which is what makes it fixable.
     let message = ''
     try {
-      await site({ 'broken.toml': '[form]\nalias = "b"\n' })
+      await site({
+        'broken.ts':
+          "import { form } from '@crombolo/crombolo/schema'\n\nexport const broken = form({ pages: [] })\n",
+      })
     } catch (error) {
       message = error instanceof Error ? error.message : String(error)
     }
     expect(message).toContain('schema/ has problems')
-    expect(message).toContain('schema/forms/broken.toml: form.name: is required')
+    expect(message).toContain('schema/forms/broken.ts')
   })
 })

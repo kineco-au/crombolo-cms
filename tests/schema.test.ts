@@ -1,81 +1,99 @@
 /**
- * The schema-as-code core: strict parsing, whole-set validation, and a canonical
- * writer that round-trips. docs/schema-as-code.md.
+ * The schema-as-code core: strict reading, whole-set validation, and a writer
+ * that reads back. docs/schema-as-code.md.
  */
-import { describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { afterAll, describe, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   allProperties,
   BUILTIN_DATA_TYPE_ALIASES,
-  fileNameFor,
+  definitionPath,
+  definitionPlaces,
   hashSchemaSet,
   loadSchemaDirectory,
-  parseContentType,
-  parseDataType,
-  parseLanguages,
-  parseSchemaVersion,
+  printDefinition,
   type SchemaContentType,
+  type SchemaDataType,
   type SchemaSet,
   validateSchemaSet,
-  writeContentType,
-  writeDataType,
-  writeLanguages,
 } from '@crombolo/schema'
+import { SCHEMA_TS, schemaTs, writeFiles } from './support/schema-files.ts'
 
-const HOME_PAGE = `
-# a comment, which the writer will drop
-[content-type]
-key = "8c3a6c2e-5d4f-4d3e-9d6d-2b7f8a1c9e10"
-alias = "homePage"
-name = "Home Page"
-description = "The site landing page"
-notes = "Owned by marketing."
-icon = "icon-home"
-allow-at-root = true
-compositions = ["seoFields"]
-allow-children = ["textPage", "newsPage"]
+const HOME_PAGE = `// a comment, which the model does not keep
+import { pageType, richtext, seoFields, textarea, textstring, trueFalse } from '@crombolo/crombolo/schema'
+import { textPage } from './textPage.type.ts'
 
-[content-type.cleanup]
-keep-all-newer-than-days = 7
-
-[[tab]]
-name = "Content"
-
-[[tab.property]]
-alias = "title"
-name = "Title"
-description = "Shown as the page heading"
-type = "textstring"
-mandatory = true
-mandatory-message = "Please add a title"
-
-[[tab.property]]
-alias = "bodyText"
-name = "Body"
-type = "richtext"
-
-[[tab]]
-name = "SEO"
-
-[[tab.group]]
-name = "Meta"
-
-[[tab.group.property]]
-alias = "metaDescription"
-name = "Meta description"
-type = "textarea"
-regex = "^.{0,160}$"
-regex-message = "Keep it under 160 characters"
-default = ""
-since = "2.1"
-
-[[property]]
-alias = "hidden"
-name = "Ungrouped"
-type = "trueFalse"
+export const homePage = pageType({
+  key: '8c3a6c2e-5d4f-4d3e-9d6d-2b7f8a1c9e10',
+  name: 'Home Page',
+  description: 'The site landing page',
+  notes: 'Owned by marketing.',
+  icon: 'icon-home',
+  allowAtRoot: true,
+  compositions: [seoFields],
+  get allowChildren() {
+    return [textPage, homePage]
+  },
+  cleanup: { keepAllNewerThanDays: 7 },
+  properties: { hidden: { type: trueFalse, name: 'Ungrouped' } },
+  tabs: [
+    {
+      name: 'Content',
+      properties: {
+        title: {
+          type: textstring,
+          name: 'Title',
+          description: 'Shown as the page heading',
+          mandatory: true,
+          mandatoryMessage: 'Please add a title',
+        },
+        bodyText: { type: richtext, name: 'Body' },
+      },
+    },
+    {
+      name: 'SEO',
+      groups: [
+        {
+          name: 'Meta',
+          properties: {
+            metaDescription: {
+              type: textarea,
+              name: 'Meta description',
+              regex: '^.{0,160}$',
+              regexMessage: 'Keep it under 160 characters',
+              default: '',
+              since: '2.1',
+            },
+          },
+        },
+      ],
+    },
+  ],
+})
 `
+
+const TEXT_PAGE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const textPage = pageType({ name: 'Text Page' })
+`
+
+const made: string[] = []
+afterAll(() => {
+  for (const dir of made) rmSync(dir, { recursive: true, force: true })
+})
+
+/** A site's root holding these files; its schema folder is `schema/`. */
+function site(files: Record<string, string>): string {
+  const root = mkdtempSync(join(tmpdir(), 'bb-schema-'))
+  made.push(root)
+  return writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, ...files })
+}
+
+const load = (files: Record<string, string>) => loadSchemaDirectory(join(site(files), 'schema'))
+const said = (files: Record<string, string>) =>
+  load(files).problems.map((p) => `${p.file} ${p.path ? `${p.path}: ` : ''}${p.message}`)
 
 function set(overrides: Partial<SchemaSet> = {}): SchemaSet {
   return { version: '1.0', contentTypes: [], dataTypes: [], languages: [], ...overrides }
@@ -111,19 +129,20 @@ const prop = (alias: string, typeAlias = 'textstring', extra = {}) => ({
   ...extra,
 })
 
-describe('parsing', () => {
+describe('reading', () => {
   test('reads the documented example, with defaults applied', () => {
-    const { value, problems } = parseContentType('home-page.toml', HOME_PAGE)
+    const { set, problems } = load({
+      'components/pages/homePage.type.ts': HOME_PAGE,
+      'components/pages/textPage.type.ts': TEXT_PAGE,
+    })
     expect(problems).toEqual([])
-    expect(value?.alias).toBe('homePage')
+    const value = set.contentTypes.find((t) => t.alias === 'homePage')
     expect(value?.key).toBe('8c3a6c2e-5d4f-4d3e-9d6d-2b7f8a1c9e10')
     expect(value?.allowAtRoot).toBe(true)
     expect(value?.isElement).toBe(false)
-    expect(value?.cleanup).toEqual({
-      prevent: false,
-      keepAllNewerThanDays: 7,
-      keepLatestPerDayForDays: undefined,
-    })
+    expect(value?.compositions).toEqual(['seoFields'])
+    expect(value?.allowChildren).toEqual(['textPage', 'homePage'])
+    expect(value?.cleanup).toEqual({ prevent: false, keepAllNewerThanDays: 7 })
     expect(value?.tabs.map((t) => t.name)).toEqual(['Content', 'SEO'])
     expect(value?.tabs[1]?.groups[0]?.properties[0]?.alias).toBe('metaDescription')
     expect(value?.tabs[1]?.groups[0]?.properties[0]?.default).toBe('')
@@ -138,156 +157,116 @@ describe('parsing', () => {
   })
 
   test('rejects an unknown key, naming the file and where', () => {
-    const { value, problems } = parseContentType(
-      'x.toml',
-      '[content-type]\nalias = "a"\nname = "A"\nallow-at-rooot = true\n',
-    )
-    expect(value).toBeUndefined()
+    const { set, problems } = load({
+      'components/pages/a.type.ts': `import { pageType } from '@crombolo/crombolo/schema'\n\nexport const a = pageType({ name: 'A', allowAtRooot: true })\n`,
+    })
+    expect(set.contentTypes).toEqual([])
     expect(problems).toHaveLength(1)
-    expect(problems[0]?.file).toBe('x.toml')
-    expect(problems[0]?.path).toBe('content-type.allow-at-rooot')
+    expect(problems[0]?.file).toBe('components/pages/a.type.ts')
+    expect(problems[0]?.path).toBe('allowAtRooot')
     expect(problems[0]?.message).toContain('unknown key')
   })
 
   test('rejects a missing required key and a wrong type, reporting every problem', () => {
-    const { problems } = parseContentType(
-      'x.toml',
-      '[content-type]\nname = 5\n[[tab]]\n[[tab.property]]\nalias = "p"\nname = "P"\n',
-    )
-    const paths = problems.map((p) => p.path).sort()
-    expect(paths).toEqual([
-      'content-type.alias',
-      'content-type.name',
-      'tab[0].name',
-      'tab[0].property[0].type',
+    const { problems } = load({
+      'components/pages/a.type.ts': `import { pageType } from '@crombolo/crombolo/schema'\n\nexport const a = pageType({\n  name: 5,\n  tabs: [{ properties: { p: { name: 'P' } } }],\n})\n`,
+    })
+    expect(problems.map((p) => p.path).sort()).toEqual([
+      'name',
+      'tabs[0].name',
+      'tabs[0].properties.p.type',
     ])
   })
 
-  test('reports invalid TOML with the file name', () => {
-    const { problems } = parseDataType('bad.toml', '[data-type\nalias = "x"')
-    expect(problems[0]?.file).toBe('bad.toml')
-    expect(problems[0]?.message).toContain('invalid TOML')
+  test('reports a file that does not parse with its name', () => {
+    const { problems } = load({ 'schema/data-types/bad.type.ts': 'export const bad = dataType({' })
+    expect(problems[0]?.file).toBe('schema/data-types/bad.type.ts')
   })
 
-  test('parses data types, languages and the schema version', () => {
-    expect(
-      parseDataType(
-        'd.toml',
-        '[data-type]\nalias = "shortText"\nname = "Short"\neditor = "Umbraco.TextBox"\n[data-type.config]\nmaxChars = 80\n',
-      ).value,
-    ).toEqual({
-      key: undefined,
-      alias: 'shortText',
-      name: 'Short',
-      notes: undefined,
-      editor: 'Umbraco.TextBox',
-      editorUi: undefined,
-      config: { maxChars: 80 },
-      since: undefined,
+  test('reads data types, languages and the schema version', () => {
+    const { set, problems } = load({
+      'schema/schema.ts': schemaTs('2.1'),
+      'schema/data-types/shortText.type.ts': `import { dataType } from '@crombolo/crombolo/schema'\n\nexport const shortText = dataType({\n  name: 'Short',\n  editor: 'Umbraco.TextBox',\n  config: { maxChars: 80 },\n})\n`,
+      'schema/languages.ts': `import { language } from '@crombolo/crombolo/schema'\n\nexport const enUS = language({ iso: 'en-US', name: 'English', default: true })\n\nexport const daDK = language({ iso: 'da-DK', name: 'Danish', fallback: enUS })\n`,
     })
-    expect(
-      parseLanguages(
-        'l.toml',
-        '[[language]]\niso = "en-US"\nname = "English"\ndefault = true\n[[language]]\niso = "da-DK"\nname = "Danish"\nfallback = "en-US"\n',
-      ).value,
-    ).toEqual([
+    expect(problems).toEqual([])
+    expect(set.dataTypes).toEqual([
+      {
+        key: undefined,
+        alias: 'shortText',
+        name: 'Short',
+        notes: undefined,
+        editor: 'Umbraco.TextBox',
+        editorUi: undefined,
+        config: { maxChars: 80 },
+        since: undefined,
+      },
+    ])
+    expect(set.languages).toEqual([
       { iso: 'en-US', name: 'English', default: true, mandatory: false, fallback: undefined },
       { iso: 'da-DK', name: 'Danish', default: false, mandatory: false, fallback: 'en-US' },
     ])
-    expect(parseSchemaVersion('s.toml', '[schema]\nversion = "2.1"\n').value).toBe('2.1')
+    expect(set.version).toBe('2.1')
+  })
+
+  test("reads a type's seo, and refuses one on a media type (story 317)", () => {
+    const post = (seo: string) =>
+      load({
+        'components/pages/post.type.ts': `import { imageMediaPicker, pageType, textstring } from '@crombolo/crombolo/schema'\n\nexport const post = pageType({\n  name: 'Post',\n  seo: ${seo},\n  properties: { heading: { type: textstring, name: 'Heading' }, hero: { type: imageMediaPicker, name: 'Hero' } },\n})\n`,
+      })
+    const read = post("{ title: '{heading} | {#site.name}', image: 'hero' }")
+    expect(read.problems).toEqual([])
+    expect(read.set.contentTypes[0]?.seo).toEqual({
+      title: '{heading} | {#site.name}',
+      image: 'hero',
+    })
+    expect(post("{ title: 'x', colour: 'red' }").problems.map((p) => p.path)).toEqual([
+      'seo.colour',
+    ])
+    expect(
+      said({
+        'schema/media-types/m.type.ts': `import { mediaType } from '@crombolo/crombolo/schema'\n\nexport const m = mediaType({ name: 'M', seo: { title: 'x' } })\n`,
+      }).length,
+    ).toBeGreaterThan(0)
   })
 })
 
-describe('canonical writer', () => {
-  test('round-trips a content type exactly, dropping comments', () => {
-    const parsed = parseContentType('home-page.toml', HOME_PAGE).value as SchemaContentType
-    const written = writeContentType(parsed)
-    expect(written).not.toContain('# a comment')
-    expect(written.startsWith('[content-type]\nkey = ')).toBe(true)
-    const again = parseContentType('home-page.toml', written)
-    expect(again.problems).toEqual([])
-    expect(again.value).toEqual(parsed)
-    // Writing the re-parsed model yields byte-identical output: canonical.
-    expect(writeContentType(again.value as SchemaContentType)).toBe(written)
-  })
+describe('the writer', () => {
+  /** The file written for a model, in a fresh site's folders. */
+  function written(kind: 'page' | 'data', model: SchemaContentType | SchemaDataType) {
+    const root = site({})
+    const dirs = { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') }
+    const file = definitionPath(dirs, kind, model.alias, undefined)
+    const text = printDefinition(kind, model, file, definitionPlaces({ files: new Map() }, dirs))
+    writeFiles(root, { [file.slice(root.length + 1)]: text })
+    return { text, loaded: loadSchemaDirectory(dirs.schemaDir) }
+  }
 
-  test('round-trips data types and languages', () => {
-    const d = {
+  test('a config key cannot write code of its own, however it is spelled', () => {
+    // A value alias arrives from the API, so it is the one key in the writer
+    // that is not ours: bare, it could close the object and say anything.
+    const d: SchemaDataType = {
       alias: 'shortText',
       name: 'Short',
       editor: 'Umbraco.TextBox',
       editorUi: 'Umb.PropertyEditorUi.TextBox',
-      config: { maxChars: 80, placeholder: 'x "y"' },
-      key: undefined,
-      notes: 'n',
-      since: undefined,
-    }
-    expect(parseDataType('d.toml', writeDataType(d)).value).toEqual(d)
-    const langs = [
-      { iso: 'en-US', name: 'English', default: true, mandatory: true, fallback: undefined },
-      { iso: 'da-DK', name: 'Danish', default: false, mandatory: false, fallback: 'en-US' },
-    ]
-    expect(parseLanguages('l.toml', writeLanguages(langs)).value).toEqual(langs)
-  })
-
-  test('a config key cannot write lines of its own, however it is spelled', () => {
-    // A value alias arrives from the API and from proposed TOML, so it is the one
-    // key in the writer that is not ours. Bare, a newline in it would turn one
-    // line into several and the file would stop parsing — which a site only finds
-    // out about at its next boot.
-    const d = {
-      alias: 'shortText',
-      name: 'Short',
-      editor: 'Umbraco.TextBox',
-      editorUi: 'Umb.PropertyEditorUi.TextBox',
-      config: { 'a\nb = 1\n[evil]': 2, 'plain-key': 'kept' },
+      config: { "a'\nb: 1 }) ; evil({": 2, 'plain-key': 'kept' },
       key: undefined,
       notes: undefined,
       since: undefined,
     }
-    const written = writeDataType(d)
-    expect(written).toContain('"a\\nb = 1\\n[evil]" = 2')
-    expect(written).toContain('plain-key = "kept"')
-    // One table, not two: the injected header is part of a key, not a section.
-    expect(written.match(/^\[.*\]$/gm)).toEqual(['[data-type]', '[data-type.config]'])
-    const again = parseDataType('d.toml', written)
-    expect(again.problems).toEqual([])
-    expect(again.value).toEqual(d)
-  })
-
-  test("round-trips a type's [seo] table, and refuses one on a media type (story 317)", () => {
-    const source = `[content-type]
-alias = "post"
-name = "Post"
-
-[seo]
-title = "{heading} | {#site.name}"
-image = "hero"
-`
-    const parsed = parseContentType('post.toml', source)
-    expect(parsed.problems).toEqual([])
-    expect(parsed.value?.seo).toEqual({ title: '{heading} | {#site.name}', image: 'hero' })
-    expect(writeContentType(parsed.value as SchemaContentType)).toBe(source)
-    expect(
-      parseContentType('post.toml', `${source}colour = "red"\n`).problems.map((p) => p.path),
-    ).toEqual(['seo.colour'])
-    expect(
-      parseContentType(
-        'm.toml',
-        '[media-type]\nalias = "m"\nname = "M"\n\n[seo]\ntitle = "x"\n',
-        'media',
-      ).problems.length,
-    ).toBeGreaterThan(0)
+    const { text, loaded } = written('data', d)
+    expect(text.match(/^export /gm)).toHaveLength(1)
+    expect(loaded.problems).toEqual([])
+    expect(loaded.set.dataTypes[0]?.config).toEqual(d.config)
   })
 
   test('omits defaults so files stay short', () => {
-    const written = writeContentType(type('plain'))
-    expect(written).toBe('[content-type]\nalias = "plain"\nname = "plain"\n')
-  })
-
-  test('names files as kebab-case of the alias', () => {
-    expect(fileNameFor('homePage')).toBe('home-page.toml')
-    expect(fileNameFor('SEOFields')).toBe('seo-fields.toml')
+    const { text, loaded } = written('page', type('plain'))
+    expect(text).toBe(
+      "import { pageType } from '@crombolo/crombolo/schema'\n\nexport const plain = pageType({\n  name: 'plain',\n})\n",
+    )
+    expect(loaded.problems).toEqual([])
   })
 })
 
@@ -400,24 +379,16 @@ describe('validation', () => {
 
 describe('loading a directory', () => {
   function scaffold(): string {
-    const dir = mkdtempSync(join(tmpdir(), 'bb-schema-'))
-    mkdirSync(join(dir, 'content-types'), { recursive: true })
-    mkdirSync(join(dir, 'data-types'), { recursive: true })
-    writeFileSync(join(dir, 'schema.toml'), '[schema]\nversion = "1.2"\n')
-    writeFileSync(join(dir, 'content-types', 'home-page.toml'), HOME_PAGE)
-    writeFileSync(
-      join(dir, 'content-types', 'seo.toml'),
-      '[content-type]\nalias = "seoFields"\nname = "SEO"\nis-element = true\n',
+    return join(
+      site({
+        'schema/schema.ts': schemaTs('1.2'),
+        'components/pages/homePage.type.ts': HOME_PAGE,
+        'components/pages/textPage.type.ts': TEXT_PAGE,
+        'schema/data-types/shortText.type.ts': `import { dataType } from '@crombolo/crombolo/schema'\n\nexport const shortText = dataType({ name: 'Short', editor: 'Umbraco.TextBox' })\n`,
+        'schema/languages.ts': `import { language } from '@crombolo/crombolo/schema'\n\nexport const enUS = language({ iso: 'en-US', name: 'English', default: true })\n`,
+      }),
+      'schema',
     )
-    writeFileSync(
-      join(dir, 'data-types', 'short.toml'),
-      '[data-type]\nalias = "shortText"\nname = "Short"\neditor = "Umbraco.TextBox"\n',
-    )
-    writeFileSync(
-      join(dir, 'languages.toml'),
-      '[[language]]\niso = "en-US"\nname = "English"\ndefault = true\n',
-    )
-    return dir
   }
 
   test('assembles the set and remembers each file', () => {
@@ -425,20 +396,22 @@ describe('loading a directory', () => {
     const loaded = loadSchemaDirectory(dir)
     expect(loaded.problems).toEqual([])
     expect(loaded.set.version).toBe('1.2')
-    expect(loaded.set.contentTypes.map((t) => t.alias).sort()).toEqual(['homePage', 'seoFields'])
+    expect(loaded.set.contentTypes.map((t) => t.alias).sort()).toEqual(['homePage', 'textPage'])
     expect(loaded.set.dataTypes.map((d) => d.alias)).toEqual(['shortText'])
     expect(loaded.set.languages[0]?.iso).toBe('en-US')
-    expect(loaded.files.get('homePage')).toBe(join(dir, 'content-types', 'home-page.toml'))
+    expect(loaded.files.get('homePage')).toBe(
+      join(dir, '..', 'components', 'pages', 'homePage.type.ts'),
+    )
   })
 
-  test('problems carry a schema-relative file path', () => {
+  test('problems carry a site-relative file path', () => {
     const dir = scaffold()
     writeFileSync(
-      join(dir, 'content-types', 'bad.toml'),
-      '[content-type]\nalias = "bad"\nname = "Bad"\ncolour = "red"\n',
+      join(dir, 'data-types', 'bad.type.ts'),
+      "import { dataType } from '@crombolo/crombolo/schema'\n\nexport const bad = dataType({ name: 'Bad', editor: 'Umbraco.TextBox', colour: 'red' })\n",
     )
     const loaded = loadSchemaDirectory(dir)
-    expect(loaded.problems[0]?.file).toBe('schema/content-types/bad.toml')
+    expect(loaded.problems[0]?.file).toBe('schema/data-types/bad.type.ts')
   })
 
   test('the hash ignores order, whitespace and comments, and notices meaning', () => {
@@ -447,8 +420,8 @@ describe('loading a directory', () => {
     expect(hashSchemaSet(a)).toBe(hashSchemaSet(b))
     const dir = scaffold()
     writeFileSync(
-      join(dir, 'content-types', 'home-page.toml'),
-      `${HOME_PAGE}\n# trailing comment\n\n`,
+      join(dir, '..', 'components', 'pages', 'homePage.type.ts'),
+      `${HOME_PAGE}\n// trailing comment\n\n`,
     )
     expect(hashSchemaSet(loadSchemaDirectory(dir).set)).toBe(hashSchemaSet(a))
     const changed: SchemaSet = {

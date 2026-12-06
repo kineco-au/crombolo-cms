@@ -6,7 +6,7 @@
  * reads throughout and going 503 after the cut-over.
  */
 import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { hashPassword, passwordConfigJson } from '@crombolo/auth'
 import {
@@ -37,6 +37,7 @@ import {
 } from '@crombolo/schema'
 import { canConnect, dialectUnderTest, freshDb } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
+import { schemaTs, writeFiles } from './support/schema-files.ts'
 
 const open: Db[] = []
 const servers: Harness[] = []
@@ -79,59 +80,39 @@ async function another(): Promise<Db> {
   return seeded(db)
 }
 
+/** A site at `version` with `files`, by their paths in it; its schema folder. */
 function schemaDir(version: string, files: Record<string, string>): string {
-  const dir = mkdtempSync(join(process.cwd(), 'output', 'upgrade-'))
-  dirs.push(dir)
-  mkdirSync(join(dir, 'content-types'), { recursive: true })
-  mkdirSync(join(dir, 'migrations'), { recursive: true })
-  writeFileSync(join(dir, 'schema.toml'), `[schema]\nversion = "${version}"\n`)
-  for (const [name, source] of Object.entries(files)) writeFileSync(join(dir, name), source)
-  return dir
+  const root = mkdtempSync(join(process.cwd(), 'output', 'upgrade-'))
+  dirs.push(root)
+  mkdirSync(join(root, 'schema', 'migrations'), { recursive: true })
+  writeFiles(root, { 'schema/schema.ts': schemaTs(version), ...files })
+  return join(root, 'schema')
 }
 
 const K = (n: number) => `0b1c8e3a-3333-4a5b-9c1d-${String(n).padStart(12, '0')}`
 
-const ARTICLE = (properties: string) => `[content-type]
-key = "${K(1)}"
-alias = "article"
-name = "Article"
-allow-at-root = true
+const ARTICLE_FILE = 'components/pages/article.type.ts'
 
-[[property]]
-key = "${K(2)}"
-alias = "title"
-name = "Title"
-type = "textstring"
-${properties}`
+const ARTICLE = (properties: string, alias = 'article', key = K(1), titleKey = K(2)) =>
+  `import { pageType, richtext, textarea, textstring } from '@crombolo/crombolo/schema'
 
-const SUMMARY = `
-[[property]]
-key = "${K(3)}"
-alias = "summary"
-name = "Summary"
-type = "textarea"
+export const ${alias} = pageType({
+  key: '${key}',
+  name: 'Article',
+  allowAtRoot: true,
+  properties: {
+    title: { key: '${titleKey}', type: textstring, name: 'Title' },
+${properties}  },
+})
 `
-const INTRO = `
-[[property]]
-key = "${K(4)}"
-alias = "intro"
-name = "Intro"
-type = "textarea"
+
+const SUMMARY = `    summary: { key: '${K(3)}', type: textarea, name: 'Summary' },
 `
-const TEASER = (type: string) => `
-[[property]]
-key = "${K(5)}"
-alias = "teaser"
-name = "Teaser"
-type = "${type}"
+const INTRO = `    intro: { key: '${K(4)}', type: textarea, name: 'Intro' },
 `
-const REQUIRED_SUMMARY = `
-[[property]]
-key = "${K(3)}"
-alias = "summary"
-name = "Summary"
-type = "textarea"
-mandatory = true
+const TEASER = (type: string) => `    teaser: { key: '${K(5)}', type: ${type}, name: 'Teaser' },
+`
+const REQUIRED_SUMMARY = `    summary: { key: '${K(3)}', type: textarea, name: 'Summary', mandatory: true },
 `
 
 const MIGRATION = `import { defineValueMigration } from '@crombolo/schema'
@@ -188,10 +169,10 @@ describe(`upgrade: check, fix, cut over (${dialectUnderTest})`, () => {
   })
 
   test('a rename with a value migration promotes through two databases with different content', async () => {
-    const v1 = schemaDir('1.0.0', { 'content-types/article.toml': ARTICLE(SUMMARY) })
+    const v1 = schemaDir('1.0.0', { [ARTICLE_FILE]: ARTICLE(SUMMARY) })
     const v2 = schemaDir('1.1.0', {
-      'content-types/article.toml': ARTICLE(INTRO),
-      'migrations/0001-summary-to-intro.ts': MIGRATION,
+      [ARTICLE_FILE]: ARTICLE(INTRO),
+      'schema/migrations/0001-summary-to-intro.ts': MIGRATION,
     })
     const migrations = await loadValueMigrations(v2)
     expect(migrations.map((m) => m.id)).toEqual(['0001-summary-to-intro'])
@@ -336,9 +317,9 @@ describe(`upgrade: check, fix, cut over (${dialectUnderTest})`, () => {
       },
     })
     const db = await prepared()
-    const v1 = schemaDir('1.0.0', { 'content-types/article.toml': ARTICLE(TEASER('textstring')) })
+    const v1 = schemaDir('1.0.0', { [ARTICLE_FILE]: ARTICLE(TEASER('textstring')) })
     const v2 = schemaDir('1.1.0', {
-      'content-types/article.toml': ARTICLE(`${TEASER('richtext')}${REQUIRED_SUMMARY}`),
+      [ARTICLE_FILE]: ARTICLE(`${TEASER('richtext')}${REQUIRED_SUMMARY}`),
     })
     const options = {
       mode: 'production' as const,
@@ -464,8 +445,8 @@ describe(`upgrade: check, fix, cut over (${dialectUnderTest})`, () => {
 
   test('the upgrade policy: pending-allowed proceeds over what needs a person; --force records why', async () => {
     const db = await prepared()
-    const v1 = schemaDir('1.0.0', { 'content-types/article.toml': ARTICLE('') })
-    const v2 = schemaDir('1.1.0', { 'content-types/article.toml': ARTICLE(REQUIRED_SUMMARY) })
+    const v1 = schemaDir('1.0.0', { [ARTICLE_FILE]: ARTICLE('') })
+    const v2 = schemaDir('1.1.0', { [ARTICLE_FILE]: ARTICLE(REQUIRED_SUMMARY) })
     const options = { mode: 'development' as const, componentAliases: templates }
     await runUpgrade(db, loadSchemaDirectory(v1), node(S1), {
       ...options,
@@ -518,18 +499,16 @@ describe('an old instance through an upgrade (sqlite)', () => {
     async () => {
       const root = mkdtempSync(join(process.cwd(), 'output', 'upgrade-site-'))
       dirs.push(root)
-      mkdirSync(join(root, 'components'), { recursive: true })
-      writeFileSync(
-        join(root, 'components', 'article.tsx'),
-        `export default function Article({ model }) { return <h1>{model.text('title')}</h1> }\n`,
-      )
-      const v1 = schemaDir('1.0.0', { 'content-types/article.toml': ARTICLE('') })
-      const v2 = schemaDir('1.1.0', { 'content-types/article.toml': ARTICLE(SUMMARY) })
+      const v1 = schemaDir('1.0.0', {
+        [ARTICLE_FILE]: ARTICLE(''),
+        'components/pages/article.tsx': `export default function Article({ model }) { return <h1>{model.text('title')}</h1> }\n`,
+      })
+      const v2 = schemaDir('1.1.0', { [ARTICLE_FILE]: ARTICLE(SUMMARY) })
       const sqliteFile = join(root, 'site.sqlite')
       const a = await signedInServer({
         config: {
           schemaDir: v1,
-          componentsDir: join(root, 'components'),
+          componentsDir: join(v1, '..', 'components'),
           sqliteFile,
           schemaRevision: '1',
           nodeId: 'node-a',
@@ -592,7 +571,7 @@ describe(`upgrade from a database behind the framework (${dialectUnderTest})`, (
   test('check reports the framework steps and defers the site part; upgrade applies them first', async () => {
     const db = await freshDb()
     open.push(db)
-    const v1 = schemaDir('1.0.0', { 'content-types/article.toml': ARTICLE('') })
+    const v1 = schemaDir('1.0.0', { [ARTICLE_FILE]: ARTICLE('') })
     const options = { mode: 'production' as const, componentAliases: templates }
     const check = await runCheck(db, loadSchemaDirectory(v1), node(S1), options)
     expect(check.siteChecked).toBe(false)
@@ -618,7 +597,7 @@ describe(`the removed-type check (${dialectUnderTest})`, () => {
   test('the shipped types need no file; a site type removed with content still blocks', async () => {
     const db = await prepared()
     const options = { mode: 'production' as const, componentAliases: templates }
-    const v1 = schemaDir('1.0.0', { 'content-types/article.toml': ARTICLE('') })
+    const v1 = schemaDir('1.0.0', { [ARTICLE_FILE]: ARTICLE('') })
     expect(
       (await runFix(db, loadSchemaDirectory(v1), node(S1), { ...options, by: 'cli' })).sync.action,
     ).toBe('applied')
@@ -636,11 +615,9 @@ describe(`the removed-type check (${dialectUnderTest})`, () => {
     const kept = await runCheck(db, loadSchemaDirectory(v1), node(S1), options)
     expect(kept.findings.filter((f) => f.code === 'type-removed-with-content')).toEqual([])
 
-    const OTHER = ARTICLE('')
-      .replace(K(1), K(9))
-      .replace('"article"', '"other"')
-      .replace(K(2), K(8))
-    const v2 = schemaDir('1.0.0', { 'content-types/other.toml': OTHER })
+    const v2 = schemaDir('1.0.0', {
+      'components/pages/other.type.ts': ARTICLE('', 'other', K(9), K(8)),
+    })
     const removed = await runCheck(db, loadSchemaDirectory(v2), node(S1), options)
     expect(
       removed.findings

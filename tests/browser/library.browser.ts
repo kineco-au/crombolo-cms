@@ -3,8 +3,8 @@
  *
  * The regression this guards: Create offering nothing but Folder. That is correct
  * when a site has no element type, and wrong the moment it has one — Umbraco offers
- * a type there only when it carries both `is-element` and `allow-in-library`, which
- * `apps/site`'s `quote.toml` does.
+ * a type there only when it is an element type allowed in the Library, which
+ * `apps/site`'s `quote.type.ts` is.
  */
 import { BLOCK_ONLY_ELEMENT_TYPE, expect, signIn, test } from './fixtures.ts'
 
@@ -68,7 +68,7 @@ test('the workspace hints that an element type is not in the Library until that 
   await workspace(BLOCK_ONLY_ELEMENT_TYPE)
   await expect(hint.getByText(/Not in the Library/)).toBeVisible()
 
-  // `quote.toml` carries both flags, so it says nothing.
+  // `quote.type.ts` is allowed in the Library, so it says nothing.
   await workspace('3f2a9c17-6d84-4b0e-9a55-1c7e2d40b8f3')
   await expect(hint.getByText(/Not in the Library/)).toHaveCount(0)
 
