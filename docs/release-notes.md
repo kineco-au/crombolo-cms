@@ -12,6 +12,8 @@ point at `docs/stories/`.
   margin around it, the Properties panel slides in over its right edge rather than
   opening off the screen, and the tabs read Design, Template, Structure, Settings,
   Source.
+- **A type's name and description fit its header.** The description no longer hangs over
+  the view below it.
 
 ## v0.93.0 — 2026-12-06
 

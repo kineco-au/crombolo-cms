@@ -44,6 +44,23 @@ const typeInEditor = async (page: Page, text: string) => {
   await page.keyboard.type(text)
 }
 
+test('a type’s name and description fit its header, over nothing below', async ({ page }) => {
+  await signIn(page)
+  const key = await typeKey(page, 'homePage')
+  for (const view of ['design', 'template']) {
+    await page.goto(typeAt(key, view))
+    const description = page.locator('umb-content-type-workspace-editor-header >> #description')
+    await expect(description).toBeVisible()
+    const below = page.locator('umb-workspace-editor umb-body-layout >> #main').first()
+    await expect
+      .poll(async () => {
+        const [a, b] = [await description.boundingBox(), await below.boundingBox()]
+        return a && b ? a.y + a.height <= b.y : false
+      }, view)
+      .toBe(true)
+  }
+})
+
 test('a page type has Template and Source tabs, and no Templates', async ({ page }) => {
   await signIn(page)
   const key = await typeKey(page, 'homePage')
