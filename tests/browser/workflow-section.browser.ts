@@ -10,7 +10,7 @@ const API = '/crombolo/crombolo/api/approvals'
 
 /** Covers nothing, so the rest of the suite publishes as before. */
 const WORKFLOW = {
-  alias: 'browser-check',
+  alias: 'browserCheck',
   name: 'Browser check',
   appliesTo: { branches: [], contentTypes: [] },
   publishersMaySkip: true,

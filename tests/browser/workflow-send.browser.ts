@@ -36,7 +36,7 @@ test('Send for approval sits beside Save and publish, and opens a request', asyn
   const key = created.headers()['umb-generated-resource'] as string
 
   // A workflow over this page alone, so the rest of the suite publishes as before.
-  const alias = `send-${key.slice(0, 8)}`
+  const alias = `send${key.slice(0, 8)}`
   const saved = await page.request.put(`${APPROVALS}/workflows/${alias}`, {
     data: {
       workflow: {
