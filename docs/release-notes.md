@@ -81,6 +81,9 @@ point at `docs/stories/`.
 
 ### Fixes
 
+- **Extension signatures are checked with the patched Sigstore libraries.** `sigstore` 4.1.1
+  and `@sigstore/core` 3.2.1 close two advisories: a certificate's identity constraints that
+  were not enforced, and a signed envelope's payload type that was not bound.
 - **A type's Structure settings are on Settings (526).** A page type's, block type's,
   composition's and media type's Settings show only what that kind can hold, "Is an
   element type" is gone, and history cleanup reads "Clean up old versions". A link to the
