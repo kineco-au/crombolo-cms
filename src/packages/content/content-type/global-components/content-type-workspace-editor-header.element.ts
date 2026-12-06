@@ -105,19 +105,23 @@ export class UmbContentTypeWorkspaceEditorHeaderElement extends UmbLitElement {
 				</uui-button>
 
 				<div id="editors">
-					<umb-input-with-alias
-						id="name"
-						label=${this.localize.term('placeholders_entername')}
-						.value=${this._name}
-						.alias=${this._alias}
-						?auto-generate-alias=${this._isNew}
-						?readonly=${this._readOnly}
-						.autocomplete=${'off'}
-						@change=${this.#onNameAndAliasChange}
-						required
-						${umbBindToValidation(this, '$.name', this._name)}
-						${umbFocus()}>
-					</umb-input-with-alias>
+					<div id="name-row">
+						<umb-input-with-alias
+							id="name"
+							label=${this.localize.term('placeholders_entername')}
+							.value=${this._name}
+							.alias=${this._alias}
+							?auto-generate-alias=${this._isNew}
+							?readonly=${this._readOnly}
+							.autocomplete=${'off'}
+							@change=${this.#onNameAndAliasChange}
+							required
+							${umbBindToValidation(this, '$.name', this._name)}
+							${umbFocus()}>
+						</umb-input-with-alias>
+						<!-- Crombolo: a page type, block type or composition says its kind (story 522). -->
+						<crombolo-type-kind></crombolo-type-kind>
+					</div>
 
 					<uui-input
 						id="description"
@@ -156,8 +160,15 @@ export class UmbContentTypeWorkspaceEditorHeaderElement extends UmbLitElement {
 				min-height: 0;
 			}
 
+			#name-row {
+				display: flex;
+				align-items: center;
+				gap: var(--uui-size-space-3);
+			}
+
 			#name {
-				width: 100%;
+				flex: 1 1 auto;
+				min-width: 0;
 				z-index: 1;
 			}
 
