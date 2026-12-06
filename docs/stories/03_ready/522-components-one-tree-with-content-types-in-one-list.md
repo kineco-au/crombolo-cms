@@ -32,13 +32,18 @@ nodes for media, member and data types, all open. The screens were drawn on 2026
   kind.
 - **Nothing is open to begin with** beyond what the address names.
 - **Media, member and data types stay below as they are** until `525`.
+- **The list:** Content types, or a folder of it, chosen in the tree lists its types and
+  folders in the main area, as above.
 
-## To decide when planning
+## Decided when planning (2026-12-06)
 
-- A type's switch: Structure | Source, as decided while the tab was to be Design, or
-  Design | Source as today, now that it is not.
-- What the main area shows with nothing chosen: a line of text as now, or the list of
-  the open row.
+- **A type's switch stays Design | Source.** The tab is Components, so "Design" no longer
+  names two things; it matches a form's Design tab, and "Structure" would clash with the
+  Structure box on a type's Settings (`526`).
+- **With a row or folder chosen and no item open, the main area lists what it holds:**
+  name, kind and folder, in the tree's order; choosing a row opens it. With nothing chosen
+  the area is empty. In this story only Content types and its folders list there; media,
+  member and data types follow in `525`.
 
 ## Acceptance criteria
 
@@ -48,4 +53,6 @@ nodes for media, member and data types, all open. The screens were drawn on 2026
 - [ ] The tree opens closed, with a count on Content types.
 - [ ] A folder is made, renamed and deleted, and a type of each kind moved into it.
 - [ ] Nothing to change is offered where code is locked or without Code.
+- [ ] Content types or a folder chosen lists its types with name, kind and folder, and a
+      row opens its type; with nothing chosen the area is empty.
 - [ ] A browser test reaches a type through the tree.
