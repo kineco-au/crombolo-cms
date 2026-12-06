@@ -40,7 +40,7 @@ export const gapLine = (gap: ComponentGap) =>
  * loaded by, with the type it draws.
  */
 export function typeTemplates(config: CromboloConfig): Map<string, string> {
-  const files = templatesIn(config.componentsDir, 'page')
+  const files = templatesIn(config.componentsDir, 'type')
   const found = new Map<string, string>()
   for (const type of declaredTypes(config)) {
     const alias = type.isElement ? undefined : files.get(type.alias)

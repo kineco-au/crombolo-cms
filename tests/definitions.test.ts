@@ -79,21 +79,23 @@ export const heroBlock = blockType({
 })
 // the end
 `
-    expect(hashSchemaSet(load({ ...TS, 'components/blocks/heroBlock.type.ts': hero }).set)).toBe(
-      before,
-    )
+    expect(
+      hashSchemaSet(load({ ...TS, 'components/content-types/heroBlock.type.ts': hero }).set),
+    ).toBe(before)
   })
 
   test('the file map names each definition by its alias', () => {
     const { files } = load(TS)
-    expect(files.get('contentPage')).toEndWith('components/pages/contentPage.type.ts')
+    expect(files.get('contentPage')).toEndWith('components/content-types/contentPage.type.ts')
     expect(files.get('data-type:pageBlocks')).toEndWith('schema/data-types/pageBlocks.type.ts')
     expect(files.get('media-type:diagram')).toEndWith('schema/media-types/diagram.type.ts')
   })
 
   test('the components folder may be elsewhere', () => {
     const schemaDir = site({
-      'views/pages/siteSettings.type.ts': TS['components/pages/siteSettings.type.ts'] as string,
+      'views/content-types/siteSettings.type.ts': TS[
+        'components/content-types/siteSettings.type.ts'
+      ] as string,
     })
     expect(loadSchemaDirectory(schemaDir).set.contentTypes).toEqual([])
     const elsewhere = loadSchemaDirectory(schemaDir, {
@@ -111,16 +113,16 @@ describe('a file is read and never run (496)', () => {
 writeFileSync(${JSON.stringify(marker)}, 'ran')
 export const sneaky = pageType({ name: 'Sneaky' })
 `
-    const problems = said({ 'components/pages/sneaky.type.ts': text })
+    const problems = said({ 'components/content-types/sneaky.type.ts': text })
     expect(problems).toHaveLength(1)
-    expect(problems[0]).toStartWith('components/pages/sneaky.type.ts:3 not a definition:')
+    expect(problems[0]).toStartWith('components/content-types/sneaky.type.ts:3 not a definition:')
     expect(Bun.file(marker).size).toBe(0)
   })
 
   test('code inside a definition is refused where it is, with what may stand there', () => {
     const text = page('home', "icon: process.env.ICON ?? 'icon-home'")
-    expect(said({ 'components/pages/home.type.ts': text })).toEqual([
-      "components/pages/home.type.ts:2 not a definition: `process` is used whole, as it was imported: a value is a string, a number, true, false, null, a list, an object or an imported name. In components/pages/ a .type.ts file is a type's definition",
+    expect(said({ 'components/content-types/home.type.ts': text })).toEqual([
+      "components/content-types/home.type.ts:2 not a definition: `process` is used whole, as it was imported: a value is a string, a number, true, false, null, a list, an object or an imported name. In components/content-types/ a .type.ts file is a type's definition",
     ])
   })
 })
@@ -214,20 +216,49 @@ describe('what is outside the form is refused, named (496)', () => {
 })
 
 describe('a definition is held to its folder, its name and its kind (496)', () => {
-  test('a helper that disagrees with its folder is refused', () => {
-    expect(said({ 'components/blocks/hero.type.ts': page('hero') })).toEqual([
-      'components/blocks/hero.type.ts:2 `pageType` makes a page type, and this folder holds block types: use `blockType`, or move the file',
+  test('page types, block types and compositions share a folder, the call saying which (520)', () => {
+    const loaded = load({
+      'components/content-types/mixed/card.type.ts':
+        "import { blockType } from '@crombolo/crombolo/schema'\nexport const card = blockType({ name: 'Card' })\n",
+      'components/content-types/mixed/seo.type.ts':
+        "import { composition } from '@crombolo/crombolo/schema'\nexport const seo = composition({ name: 'SEO' })\n",
+      'components/content-types/mixed/landing.type.ts': `${IMPORTS}import { seo } from './seo.type.ts'\nexport const landing = pageType({ name: 'Landing', compositions: [seo] })\n`,
+    })
+    expect(loaded.problems).toEqual([])
+    expect(
+      byAlias(loaded.set.contentTypes).map((t) => [t.alias, t.isElement, t.folder ?? '']),
+    ).toEqual([
+      ['card', true, 'mixed'],
+      ['landing', false, 'mixed'],
+      ['seo', false, 'mixed'],
     ])
+  })
+
+  test('a call that makes another kind is refused there (520)', () => {
+    expect(
+      said({
+        'components/content-types/notes.type.ts':
+          "import { mediaType } from '@crombolo/crombolo/schema'\nexport const notes = mediaType({ name: 'Notes' })\n",
+      }),
+    ).toEqual([
+      'components/content-types/notes.type.ts:2 `mediaType` makes a media type, and this folder holds page types, block types or compositions: move the file',
+    ])
+  })
+
+  test('the old kind folders are not read (520)', () => {
+    const loaded = load({ 'components/pages/home.type.ts': page('home') })
+    expect(loaded.problems).toEqual([])
+    expect(loaded.set.contentTypes).toEqual([])
   })
 
   test('a helper file among the definitions is refused, and one in shared/ is not read', () => {
     const helper = 'export function formatDate(date: Date) {\n  return date.toISOString()\n}\n'
-    expect(said({ 'components/pages/dates.type.ts': helper })).toEqual([
-      "components/pages/dates.type.ts:1 not a definition: expected `const`, found `function`. In components/pages/ a .type.ts file is a type's definition",
+    expect(said({ 'components/content-types/dates.type.ts': helper })).toEqual([
+      "components/content-types/dates.type.ts:1 not a definition: expected `const`, found `function`. In components/content-types/ a .type.ts file is a type's definition",
     ])
     const shared = load({
       'components/shared/dates.ts': helper,
-      'components/pages/home.tsx': helper,
+      'components/content-types/home.tsx': helper,
     })
     expect(shared.problems).toEqual([])
     expect(shared.set.contentTypes).toEqual([])
@@ -238,40 +269,41 @@ describe('a definition is held to its folder, its name and its kind (496)', () =
       "import { blockType } from '@crombolo/crombolo/schema'\nexport const hero = blockType({ name: 'Hero' })\n"
     expect(
       said({
-        'components/pages/landing/hero.type.ts': page('hero'),
-        'components/blocks/hero.type.ts': block,
+        'components/content-types/landing/hero.type.ts': page('hero'),
+        'components/content-types/hero.type.ts': block,
       }),
     ).toEqual([
-      'components/blocks/hero.type.ts:- "hero" is also the alias in components/pages/landing/hero.type.ts: an alias is one type\'s, wherever its file is',
+      'components/content-types/landing/hero.type.ts:- "hero" is also the alias in components/content-types/hero.type.ts: an alias is one type\'s, wherever its file is',
     ])
   })
 
   test('a file is named for what it exports, and calls a function that makes a definition', () => {
-    expect(said({ 'components/pages/home-page.type.ts': page('homePage') })).toEqual([
-      "components/pages/home-page.type.ts:2 exports `homePage` from a file named home-page.type.ts: a definition's file is named for it",
+    expect(said({ 'components/content-types/home-page.type.ts': page('homePage') })).toEqual([
+      "components/content-types/home-page.type.ts:2 exports `homePage` from a file named home-page.type.ts: a definition's file is named for it",
     ])
     expect(
       said({
-        'components/pages/home.type.ts': "export const home = defineType({ name: 'Home' })\n",
+        'components/content-types/home.type.ts':
+          "export const home = defineType({ name: 'Home' })\n",
       }),
     ).toEqual([
-      'components/pages/home.type.ts:1 `defineType` does not make a definition: a page type is made with `pageType`',
+      'components/content-types/home.type.ts:1 `defineType` does not make a definition: a definition here is made with `pageType`, `blockType` or `composition`',
     ])
     expect(
       said({
-        'components/pages/home.type.ts':
+        'components/content-types/home.type.ts':
           "import { pageType } from './mine.type.ts'\nexport const home = pageType({ name: 'Home' })\n",
       }),
     ).toEqual([
-      "components/pages/home.type.ts:2 `pageType` is imported from '@crombolo/crombolo/schema'",
+      "components/content-types/home.type.ts:2 `pageType` is imported from '@crombolo/crombolo/schema'",
     ])
   })
 
   test('a reference is an import, followed to its file and checked by kind', () => {
     const using = (line: string, imports = '') =>
       said({
-        'components/pages/other.type.ts': page('other'),
-        'components/pages/home.type.ts': `${IMPORTS}${imports}export const home = pageType({\n  name: 'Home',\n  ${line}\n})\n`,
+        'components/content-types/other.type.ts': page('other'),
+        'components/content-types/home.type.ts': `${IMPORTS}${imports}export const home = pageType({\n  name: 'Home',\n  ${line}\n})\n`,
       })
     const other = "import { other } from './other.type.ts'\n"
     // A page type may be composed, as in Umbraco (story 507); a data type may not.
@@ -283,76 +315,76 @@ describe('a definition is held to its folder, its name and its kind (496)', () =
       ),
     ).toHaveLength(1)
     expect(using("properties: { title: { type: 'textstring', name: 'Title' } },")).toEqual([
-      'components/pages/home.type.ts:4 properties.title.type: expected a data type by name, imported at the top of the file',
+      'components/content-types/home.type.ts:4 properties.title.type: expected a data type by name, imported at the top of the file',
     ])
     expect(using('properties: { title: { type: richtext, name: "Title" } },')).toEqual([
-      'components/pages/home.type.ts:4 properties.title.type: `richtext` is not imported',
+      'components/content-types/home.type.ts:4 properties.title.type: `richtext` is not imported',
     ])
     expect(using('properties: { title: { type: pageType, name: "Title" } },')).toEqual([
-      'components/pages/home.type.ts:4 properties.title.type: `pageType` is not a data type',
+      'components/content-types/home.type.ts:4 properties.title.type: `pageType` is not a data type',
     ])
     expect(using('compositions: [gone],', "import { gone } from './gone.type.ts'\n")).toEqual([
-      'components/pages/home.type.ts:5 compositions[0]: `gone` comes from ./gone.type.ts, which is not a definition',
+      'components/content-types/home.type.ts:5 compositions[0]: `gone` comes from ./gone.type.ts, which is not a definition',
     ])
     expect(using('compositions: [seo],', "import { seo } from 'some-package'\n")).toEqual([
-      "components/pages/home.type.ts:5 compositions[0]: `seo` comes from 'some-package': a definition is imported by its file's path, and a built-in from '@crombolo/crombolo/schema'",
+      "components/content-types/home.type.ts:5 compositions[0]: `seo` comes from 'some-package': a definition is imported by its file's path, and a built-in from '@crombolo/crombolo/schema'",
     ])
     expect(using('icon: other,', other)).toEqual([
-      'components/pages/home.type.ts:5 icon: `other` is a name, and this takes a value: a name stands only where a type is referred to',
+      'components/content-types/home.type.ts:5 icon: `other` is a name, and this takes a value: a name stands only where a type is referred to',
     ])
   })
 
   test('allowed children are a getter, always, and may name the type itself', () => {
     const home = (line: string) =>
       said({
-        'components/pages/home.type.ts': `${IMPORTS}export const home = pageType({\n  name: 'Home',\n  ${line}\n})\n`,
+        'components/content-types/home.type.ts': `${IMPORTS}export const home = pageType({\n  name: 'Home',\n  ${line}\n})\n`,
       })
     expect(home('get allowChildren() { return [home] },')).toEqual([])
     expect(home('allowChildren: [home],')).toEqual([
-      'components/pages/home.type.ts:4 allowChildren: `allowChildren` is written as a getter, so that a definition may name itself: `get allowChildren() { return [ … ] }`',
+      'components/content-types/home.type.ts:4 allowChildren: `allowChildren` is written as a getter, so that a definition may name itself: `get allowChildren() { return [ … ] }`',
     ])
     expect(home('get compositions() { return [] },')).toEqual([
-      'components/pages/home.type.ts:4 compositions: only `allowChildren` is written as a getter: write `compositions: …`',
+      'components/content-types/home.type.ts:4 compositions: only `allowChildren` is written as a getter: write `compositions: …`',
     ])
     expect(home('get allowChildren() { return [textstring] },')).toEqual([
-      'components/pages/home.type.ts:4 allowChildren[0]: `textstring` is not a page type',
+      'components/content-types/home.type.ts:4 allowChildren[0]: `textstring` is not a page type',
     ])
   })
 
   test('each kind takes only its own keys, and what the folder and the name say is not said twice', () => {
     const block = (line: string) =>
       said({
-        'components/blocks/hero.type.ts': `import { blockType } from '@crombolo/crombolo/schema'\nexport const hero = blockType({\n  name: 'Hero',\n  ${line}\n})\n`,
+        'components/content-types/hero.type.ts': `import { blockType } from '@crombolo/crombolo/schema'\nexport const hero = blockType({\n  name: 'Hero',\n  ${line}\n})\n`,
       })
     expect(block('allowAtRoot: true,')).toEqual([
-      'components/blocks/hero.type.ts:4 allowAtRoot: `allowAtRoot` is for a page type',
+      'components/content-types/hero.type.ts:4 allowAtRoot: `allowAtRoot` is for a page type',
     ])
     expect(block('isElement: true,')).toEqual([
-      'components/blocks/hero.type.ts:4 isElement: the folder says it: a block type is one under components/blocks/',
+      'components/content-types/hero.type.ts:4 isElement: the call says it: a block type is made with `blockType`',
     ])
     expect(block("folder: 'Blocks',")).toEqual([
-      'components/blocks/hero.type.ts:4 folder: the folder the file is in is its folder',
+      'components/content-types/hero.type.ts:4 folder: the folder the file is in is its folder',
     ])
     expect(block("alias: 'hero',")).toEqual([
-      'components/blocks/hero.type.ts:4 alias: the name the definition is exported as is its alias',
+      'components/content-types/hero.type.ts:4 alias: the name the definition is exported as is its alias',
     ])
     expect(block("components: ['blocks/hero'],")).toEqual([
-      "components/blocks/hero.type.ts:4 components: a type's template is the file of its name beside it",
+      "components/content-types/hero.type.ts:4 components: a type's template is the file of its name beside it",
     ])
     expect(block('colour: 1,')[0]).toStartWith(
-      'components/blocks/hero.type.ts:4 colour: unknown key; expected one of key, name, description',
+      'components/content-types/hero.type.ts:4 colour: unknown key; expected one of key, name, description',
     )
   })
 
   test('what the model asks of a type is said where the file says it', () => {
     expect(
       said({
-        'components/pages/home.type.ts': `${IMPORTS}export const home = pageType({\n  icon: 'icon-home',\n  tabs: [\n    {\n      name: 'Content',\n      properties: {\n        title: { type: textstring, mandatory: 'yes' },\n      },\n    },\n  ],\n})\n`,
+        'components/content-types/home.type.ts': `${IMPORTS}export const home = pageType({\n  icon: 'icon-home',\n  tabs: [\n    {\n      name: 'Content',\n      properties: {\n        title: { type: textstring, mandatory: 'yes' },\n      },\n    },\n  ],\n})\n`,
       }),
     ).toEqual([
-      'components/pages/home.type.ts:2 name: is required',
-      'components/pages/home.type.ts:8 tabs[0].properties.title.name: is required',
-      'components/pages/home.type.ts:8 tabs[0].properties.title.mandatory: expected true or false',
+      'components/content-types/home.type.ts:2 name: is required',
+      'components/content-types/home.type.ts:8 tabs[0].properties.title.name: is required',
+      'components/content-types/home.type.ts:8 tabs[0].properties.title.mandatory: expected true or false',
     ])
   })
 })

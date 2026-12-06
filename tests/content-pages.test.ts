@@ -121,7 +121,7 @@ describe('the commands, on a site with page types and a block list', () => {
     site = mkdtempSync(join(process.cwd(), 'output', 'content-pages-'))
     writeFiles(site, {
       'schema/schema.ts': SCHEMA_TS,
-      'components/blocks/highlight.type.ts': `import { blockType, textarea, textstring } from '@crombolo/crombolo/schema'
+      'components/content-types/highlight.type.ts': `import { blockType, textarea, textstring } from '@crombolo/crombolo/schema'
 
 export const highlight = blockType({
   name: 'Highlight',
@@ -131,7 +131,7 @@ export const highlight = blockType({
   },
 })
 `,
-      'components/pages/contentPage.type.ts': `import {
+      'components/content-types/contentPage.type.ts': `import {
   contentPicker,
   pageType,
   richtext,
@@ -155,12 +155,12 @@ export const contentPage = pageType({
   },
 })
 `,
-      'components/pages/note.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+      'components/content-types/note.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
 
 export const note = pageType({ name: 'Note' })
 `,
       'schema/data-types/pageBlocks.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
-import { highlight } from '../../components/blocks/highlight.type.ts'
+import { highlight } from '../../components/content-types/highlight.type.ts'
 
 export const pageBlocks = dataType({
   name: 'Page blocks',
@@ -168,7 +168,7 @@ export const pageBlocks = dataType({
   blocks: [{ element: highlight }],
 })
 `,
-      'components/pages/contentPage.tsx':
+      'components/content-types/contentPage.tsx':
         "export default ({ model }) => <main><h1>{model.text('title')}</h1><p>{model.value('blocks')?.byAlias?.('sourdough')?.content.text('heading')}</p></main>\n",
     })
     ok('types', 'sync')
@@ -458,8 +458,8 @@ export const pageBlocks = dataType({
     writeFileSync(
       join(site, 'content/pages/twice.ts'),
       `import { page } from '@crombolo/crombolo/content'
-import { highlight } from '../../components/blocks/highlight.type.ts'
-import { contentPage } from '../../components/pages/contentPage.type.ts'
+import { highlight } from '../../components/content-types/highlight.type.ts'
+import { contentPage } from '../../components/content-types/contentPage.type.ts'
 
 export default page(contentPage, {
   values: {

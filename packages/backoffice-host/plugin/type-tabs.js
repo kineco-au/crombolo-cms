@@ -291,13 +291,25 @@ export function applyTypeTabs(extensionRegistry) {
 export const templateHref = (typeKey) =>
   `section/content/structure/workspace/document-type/edit/${typeKey}/view/template`
 
-/** The fork's seam: "Edit template" on a page's Info, for those who may change the template. */
+const KIND_SHOWN = { pages: 'page', blocks: 'block', compositions: 'composition' }
+
+/** What a type's Settings shows it as (story 526): page, block or composition, from its kind. */
+export const settingsKind = (files) => KIND_SHOWN[files?.kind]
+
+/**
+ * The fork's seams: "Edit template" on a page's Info, for those who may change the
+ * template, and the kind a type's Settings shows it as.
+ */
 export const TYPE_TEMPLATE_HOOKS = {
   async typeTemplateHref(typeKey) {
     if (!typeKey) return undefined
     const { typeFiles } = await import('./types-client.js')
     const files = await typeFiles(typeKey)
     return files?.editable?.template ? templateHref(typeKey) : undefined
+  },
+  async typeKind(typeKey) {
+    const { typeFiles } = await import('./types-client.js')
+    return settingsKind(await typeFiles(typeKey))
   },
 }
 

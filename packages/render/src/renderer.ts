@@ -81,14 +81,13 @@ export interface RenderOptions {
    */
   islandsManifest?: (generation: string | undefined) => string | undefined
   /**
-   * Components an extension owns (story 312): `<id>/<name>`, or a block's
-   * `blocks/<alias>`, where the site has none of its own. Each renders in the
-   * extension's process.
+   * Components an extension owns (story 312): `<id>/<name>`, where the site has none
+   * of its own. Each renders in the extension's process.
    */
   extensionComponents?: {
     module(alias: string): ComponentModule | undefined
-    /** The alias of the component an extension offers under a page type's name (story 498). */
-    pageAlias?(type: string): string | undefined
+    /** The alias of the template an extension offers under a type's name (stories 498, 520). */
+    templateAlias?(type: string): string | undefined
   }
   /** The stylesheet every page links in its head (story 452): the server's Tailwind, hashed. */
   stylesheet?: () => string | undefined
@@ -347,7 +346,7 @@ export class Renderer {
     // reaches here from the database, and a path from the database is a path
     // from a request. Each segment is checked rather than the whole string, so
     // `..`, an absolute path and a drive letter are all refused while
-    // `pages/homePage` resolves.
+    // `content-types/homePage` resolves.
     if (!isSafeComponentAlias(alias)) return undefined
     const dir = this.#importDir()
     // A template may be a folder, as a Next.js route is, so its partials sit beside it.
@@ -688,11 +687,11 @@ export class Renderer {
 
   /**
    * The template that draws a page type (story 498): the site's file of the
-   * type's name under `pages/`, else an extension's component of that name.
+   * type's name under `content-types/`, else an extension's template of that name.
    * Undefined for a type with no page of its own.
    */
   templateOf(type: string): string | undefined {
-    return this.#templates('page').get(type) ?? this.#extensionComponents?.pageAlias?.(type)
+    return this.#templates('type').get(type) ?? this.#extensionComponents?.templateAlias?.(type)
   }
 
   #templates(kind: TemplateKind): Map<string, string> {
@@ -708,13 +707,16 @@ export class Renderer {
   }
 
   /**
-   * A block's component (story 184): the file of its alias under
-   * `components/blocks/`, in any sub-folder, and nowhere else. The alias is one plain segment, so an element type alias can
-   * never reach outside `blocks/`.
+   * A block's component (stories 184, 520): the file of its element type's alias under
+   * `components/content-types/`, in any sub-folder, else an extension's template of
+   * that name. The alias is one plain segment, so it never reaches outside the folder.
    */
   async blockComponent(alias: string, used?: Set<string>) {
     if (!/^[A-Za-z0-9_-]+$/.test(alias)) return undefined
-    const module = await this.#load(this.#templates('block').get(alias) ?? `blocks/${alias}`, used)
+    const found =
+      this.#templates('type').get(alias) ?? this.#extensionComponents?.templateAlias?.(alias)
+    if (!found) return undefined
+    const module = await this.#load(found, used)
     return module?.default as ((props: never) => Child | Promise<Child>) | undefined
   }
 

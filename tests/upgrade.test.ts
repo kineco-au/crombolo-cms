@@ -91,7 +91,7 @@ function schemaDir(version: string, files: Record<string, string>): string {
 
 const K = (n: number) => `0b1c8e3a-3333-4a5b-9c1d-${String(n).padStart(12, '0')}`
 
-const ARTICLE_FILE = 'components/pages/article.type.ts'
+const ARTICLE_FILE = 'components/content-types/article.type.ts'
 
 const ARTICLE = (properties: string, alias = 'article', key = K(1), titleKey = K(2)) =>
   `import { pageType, richtext, textarea, textstring } from '@crombolo/crombolo/schema'
@@ -501,7 +501,7 @@ describe('an old instance through an upgrade (sqlite)', () => {
       dirs.push(root)
       const v1 = schemaDir('1.0.0', {
         [ARTICLE_FILE]: ARTICLE(''),
-        'components/pages/article.tsx': `export default function Article({ model }) { return <h1>{model.text('title')}</h1> }\n`,
+        'components/content-types/article.tsx': `export default function Article({ model }) { return <h1>{model.text('title')}</h1> }\n`,
       })
       const v2 = schemaDir('1.1.0', { [ARTICLE_FILE]: ARTICLE(SUMMARY) })
       const sqliteFile = join(root, 'site.sqlite')
@@ -616,7 +616,7 @@ describe(`the removed-type check (${dialectUnderTest})`, () => {
     expect(kept.findings.filter((f) => f.code === 'type-removed-with-content')).toEqual([])
 
     const v2 = schemaDir('1.0.0', {
-      'components/pages/other.type.ts': ARTICLE('', 'other', K(9), K(8)),
+      'components/content-types/other.type.ts': ARTICLE('', 'other', K(9), K(8)),
     })
     const removed = await runCheck(db, loadSchemaDirectory(v2), node(S1), options)
     expect(

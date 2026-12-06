@@ -1,5 +1,5 @@
 import { element } from '@crombolo/crombolo/content'
-import { feature } from '../../components/blocks/feature.type.ts'
+import { feature } from '../../components/content-types/feature.type.ts'
 
 export default element(feature, {
   key: '9fbf656c-7b94-4f38-9c45-b4a93dea980d',

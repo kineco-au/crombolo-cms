@@ -1,5 +1,5 @@
 import { html, page } from '@crombolo/crombolo/content'
-import { contentPage } from '../../../components/pages/contentPage.type.ts'
+import { contentPage } from '../../../components/content-types/contentPage.type.ts'
 
 export default page(contentPage, {
   key: 'd2997ebb-36ca-47cb-bbc8-31fefca787c0',

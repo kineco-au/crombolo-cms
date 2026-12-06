@@ -70,15 +70,37 @@ components/shared/layout.tsx
 - **The back office's tree keeps its three headings** until `522`, listing each kind
   from the one folder.
 
+## What was built (2026-12-06)
+
+- **One folder, the call says the kind.** `CONTENT_TYPES_DIR` (`type-kind.ts`) is
+  `content-types`; `readDefinition` takes the kinds a folder holds and reads the kind from
+  the call (`pageType`, `blockType`, `composition`). A call that makes none of them is
+  refused: "a definition here is made with `pageType`, `blockType` or `composition`". The
+  old folders are not read.
+- **Templates by name, one lookup.** `templatesIn(dir, 'type')` replaces `'page'` and
+  `'block'`; the renderer finds a block's template there, in any sub-folder, then an
+  extension's (`templateAlias` replaces `pageAlias` and the `blocks/` prefix).
+- **Everything that named the folders:** definition paths and moves, the type tree (a
+  folder may hold any kind, so each heading lists every folder until `522`), the Code
+  tree's hidden folder, change transfer's type files, workspace marks and checks, the
+  definition-import check in `components check`, the served schema and the extension
+  root.
+- **`components check`** reports `strayTemplates` in place of `orphanBlocks`.
+- **Sites and templates converted** with `moveFiles` (`file-moves.ts`), imports
+  rewritten; their READMEs, the demo's getting-started folders and the product bundle
+  regenerated. `upgrade definitions` (from 0.92) writes the new layout.
+- **Tests:** mixed kinds in one folder, a wrong call refused, the old folders not read,
+  a block's template in a sub-folder and an extension's block template; fixtures moved.
+
 ## Acceptance criteria
 
-- [ ] A page type, a block type and a composition in one folder are read, saved from the
+- [x] A page type, a block type and a composition in one folder are read, saved from the
       back office and moved, and `types check` passes.
-- [ ] A page and a block are drawn by the template of their type's name, in any folder.
-- [ ] `types new` writes each kind into `components/content-types/`.
-- [ ] A definition whose call is no kind is refused, naming the file.
-- [ ] A `.tsx` under `content-types/` named for no type is named by `components check`.
-- [ ] An extension's page and block templates are found from `content-types/`.
-- [ ] Every site in `sites/` starts and builds in the new layout.
-- [ ] `docs/schema-as-code.md`, `docs/writing-components.md` and `docs/extensions.md`
+- [x] A page and a block are drawn by the template of their type's name, in any folder.
+- [x] `types new` writes each kind into `components/content-types/`.
+- [x] A definition whose call is no kind is refused, naming the file.
+- [x] A `.tsx` under `content-types/` named for no type is named by `components check`.
+- [x] An extension's page and block templates are found from `content-types/`.
+- [x] Every site in `sites/` starts and builds in the new layout.
+- [x] `docs/schema-as-code.md`, `docs/writing-components.md` and `docs/extensions.md`
       describe the layout.

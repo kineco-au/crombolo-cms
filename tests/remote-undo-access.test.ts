@@ -76,8 +76,8 @@ describe(`history, versions and the bin for an editor held to a branch (${dialec
     root = mkdtempSync(join(process.cwd(), 'output', 'undo-access-'))
     writeFiles(root, {
       'schema/schema.ts': SCHEMA_TS,
-      'components/pages/contentPage.type.ts': TYPE,
-      'components/pages/contentPage.tsx': 'export default () => <main />\n',
+      'components/content-types/contentPage.type.ts': TYPE,
+      'components/content-types/contentPage.tsx': 'export default () => <main />\n',
     })
     h = await signedInServer({
       config: {

@@ -217,13 +217,13 @@ describe('content transfer, end to end through the CLI', () => {
     dir = mkdtempSync(join(ROOT, 'output', 'integration-'))
     site = join(dir, 'site')
     mkdirSync(join(site, 'schema'), { recursive: true })
-    mkdirSync(join(site, 'components', 'pages'), { recursive: true })
+    mkdirSync(join(site, 'components', 'content-types'), { recursive: true })
     writeFileSync(
       join(site, 'schema', 'schema.ts'),
       "import { siteSettings } from '@crombolo/crombolo/schema'\n\nexport const settings = siteSettings({ version: '1.0.0' })\n",
     )
-    writeFileSync(join(site, 'components', 'pages', 'textPage.type.ts'), PAGE_TYPE)
-    writeFileSync(join(site, 'components', 'pages', 'textPage.tsx'), VIEW)
+    writeFileSync(join(site, 'components', 'content-types', 'textPage.type.ts'), PAGE_TYPE)
+    writeFileSync(join(site, 'components', 'content-types', 'textPage.tsx'), VIEW)
     writeFileSync(join(site, 'seed.ts'), SEED)
 
     // Both environments get the same schema, which is what a deploy guarantees.

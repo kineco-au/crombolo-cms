@@ -73,8 +73,8 @@ async function site(config: Record<string, unknown> = {}) {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': TYPE,
-    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+    'components/content-types/contentPage.type.ts': TYPE,
+    'components/content-types/contentPage.tsx': 'export default () => <main />\n',
   })
   const h = await signedInServer({
     config: {

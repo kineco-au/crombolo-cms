@@ -1,13 +1,13 @@
 /**
- * A type's template is the file of its name (story 498): a page type's under
- * `pages/`, a block type's under `blocks/`, in whatever sub-folder its
- * definition sits in; a form's component likewise under `forms/` (story 096).
+ * A type's template is the file of its name (story 498) under `content-types/`
+ * (story 520), in whatever sub-folder its definition sits in; a form's component
+ * likewise under `forms/` (story 096).
  */
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 /** The folder each kind of template is kept under: a form's component under `forms/` (story 096). */
-export const TEMPLATE_DIRS = { page: 'pages', block: 'blocks', form: 'forms' } as const
+export const TEMPLATE_DIRS = { type: 'content-types', form: 'forms' } as const
 
 export type TemplateKind = keyof typeof TEMPLATE_DIRS
 
@@ -15,7 +15,7 @@ const NAME = /^([A-Za-z0-9_-]+)\.tsx$/
 
 /**
  * Every template of a kind under a components folder, by the type alias it
- * draws, as the alias it is loaded by (`pages/blog/blogPost`). Where two files
+ * draws, as the alias it is loaded by (`content-types/blog/blogPost`). Where two files
  * share a name the first in path order is kept; `duplicateTemplates` names them.
  */
 export function templatesIn(componentsDir: string, kind: TemplateKind): Map<string, string> {

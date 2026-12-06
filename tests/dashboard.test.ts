@@ -50,7 +50,7 @@ function site(version: string, extra: string) {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': schemaTs(version),
-    'components/pages/article.type.ts': ARTICLE(extra),
+    'components/content-types/article.type.ts': ARTICLE(extra),
   })
   return {
     root,
@@ -375,7 +375,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
 
     // The developer adds a required property and restarts: pending-allowed, so boot proceeds and reports
     writeFiles(s.root, {
-      'components/pages/article.type.ts': ARTICLE(REQUIRED_SUMMARY),
+      'components/content-types/article.type.ts': ARTICLE(REQUIRED_SUMMARY),
       'schema/schema.ts': schemaTs('1.1.0'),
     })
     const second = await signedInServer({
@@ -452,7 +452,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
     open.pop()
 
     writeFiles(s.root, {
-      'components/pages/article.type.ts': ARTICLE(REQUIRED_SUMMARY),
+      'components/content-types/article.type.ts': ARTICLE(REQUIRED_SUMMARY),
       'schema/schema.ts': schemaTs('1.1.0'),
     })
     const { createServer, loadConfig, UpgradeRequiredError } = await import('@crombolo/server')
@@ -467,7 +467,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
     expect((failure as Error).message).toContain('crombolo upgrade check')
     // An additive change (an optional property) rolls out at boot as before
     writeFiles(s.root, {
-      'components/pages/article.type.ts': ARTICLE(
+      'components/content-types/article.type.ts': ARTICLE(
         REQUIRED_SUMMARY.replace('      mandatory: true,\n', ''),
       ),
     })

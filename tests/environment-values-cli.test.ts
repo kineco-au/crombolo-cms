@@ -56,7 +56,7 @@ beforeAll(() => {
 
 export const settings = siteSettings({ version: '1.0.0', environments: ['staging', 'production'] })
 `,
-    'components/pages/contentPage.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
+    'components/content-types/contentPage.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
 export const contentPage = pageType({
   name: 'Page',
@@ -67,7 +67,7 @@ export const contentPage = pageType({
   },
 })
 `,
-    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+    'components/content-types/contentPage.tsx': 'export default () => <main />\n',
   })
   expect(cli(['types', 'sync']).code).toBe(0)
 }, 60_000)
@@ -91,7 +91,7 @@ describe('a value per environment from the command line', () => {
   test('a content file sets one environment’s value beside the shared one', async () => {
     writeFiles(site, {
       'content/pages/about.ts': `import { page } from '@crombolo/crombolo/content'
-import { contentPage } from '../../components/pages/contentPage.type.ts'
+import { contentPage } from '../../components/content-types/contentPage.type.ts'
 
 export default page(contentPage, {
   values: { title: 'About', 'title@production': 'About us, live' },

@@ -84,9 +84,9 @@ describe('in a site folder', () => {
 
   beforeAll(() => {
     here = localSite('seo-cli')
-    mkdirSync(join(here.dir, 'components', 'pages'), { recursive: true })
-    writeFileSync(join(here.dir, 'components', 'pages', 'contentPage.type.ts'), PAGE_TYPE)
-    writeFileSync(join(here.dir, 'components', 'pages', 'contentPage.tsx'), VIEW)
+    mkdirSync(join(here.dir, 'components', 'content-types'), { recursive: true })
+    writeFileSync(join(here.dir, 'components', 'content-types', 'contentPage.type.ts'), PAGE_TYPE)
+    writeFileSync(join(here.dir, 'components', 'content-types', 'contentPage.tsx'), VIEW)
     writeFileSync(join(here.dir, 'share.png'), PNG)
     configure("{ seo: { titleSuffix: ' | Configured' } }")
     ok('types', 'sync')

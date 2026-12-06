@@ -1,5 +1,5 @@
 import { element } from '@crombolo/crombolo/content'
-import { step } from '../../components/blocks/step.type.ts'
+import { step } from '../../components/content-types/step.type.ts'
 
 export default element(step, {
   key: 'c7d11c0f-afa9-4269-9f26-c52e8cb09b0e',

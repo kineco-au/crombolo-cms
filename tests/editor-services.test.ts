@@ -36,7 +36,7 @@ describe('tags', () => {
     dirs.push(root)
     writeFiles(root, {
       'schema/schema.ts': SCHEMA_TS,
-      'components/pages/post.type.ts': POST,
+      'components/content-types/post.type.ts': POST,
     })
     const h = await signedInServer({
       config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },

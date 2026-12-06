@@ -42,14 +42,14 @@ describe("story 481: a change's files", () => {
 
   test('each area takes its own files, and nothing else is carried', () => {
     for (const path of [
-      'components/pages/home.tsx',
+      'components/content-types/home.tsx',
       'components/lib/dates.ts',
       'stylesheets/site.css',
       'scripts/menu.js',
       'site/package.json',
       'site/crombolo.config.ts',
       'site/routes/api/ping.ts',
-      'components/pages/contentPage.type.ts',
+      'components/content-types/contentPage.type.ts',
       'schema/schema.ts',
       'schema/languages.ts',
       'schema/data-types/blocks.type.ts',

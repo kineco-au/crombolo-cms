@@ -130,7 +130,7 @@ describe(`user groups defined outside the site (${dialectUnderTest})`, () => {
     const root = mkdtempSync(join(process.cwd(), 'output', 'groups-managed-site-'))
     writeFiles(root, {
       'schema/schema.ts': SCHEMA_TS,
-      'components/pages/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'\n\nexport const contentPage = pageType({ name: 'Page', allowAtRoot: true })\n`,
+      'components/content-types/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'\n\nexport const contentPage = pageType({ name: 'Page', allowAtRoot: true })\n`,
     })
     const { h, directory } = await site({
       schemaDir: join(root, 'schema'),

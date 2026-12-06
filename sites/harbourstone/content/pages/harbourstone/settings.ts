@@ -1,5 +1,5 @@
 import { page } from '@crombolo/crombolo/content'
-import { siteSettings } from '../../../components/pages/siteSettings.type.ts'
+import { siteSettings } from '../../../components/content-types/siteSettings.type.ts'
 
 export default page(siteSettings, {
   key: '5c3b6e2a-7d41-4f0e-9b8c-1a2d3e4f5058',

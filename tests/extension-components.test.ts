@@ -139,9 +139,9 @@ async function brochureSite(grant: string[] = ['templates'], entry: Record<strin
   })
   writeFiles(dir, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/brochure.type.ts': BROCHURE_TYPE,
-    'components/pages/contentPage.type.ts': PAGE_TYPE,
-    'components/pages/contentPage.tsx': PAGE,
+    'components/content-types/brochure.type.ts': BROCHURE_TYPE,
+    'components/content-types/contentPage.type.ts': PAGE_TYPE,
+    'components/content-types/contentPage.tsx': PAGE,
     'components/shared/layout.tsx': LAYOUT,
     'components/shared/plain.tsx': PLAIN,
   })
@@ -220,7 +220,7 @@ describe('an extension’s components', () => {
     const setting = listed.items
       .find((item) => item.id === 'brochures')
       ?.settings?.find((candidate) => candidate.key === 'layout')
-    expect(setting?.values).toEqual(['pages/contentPage', 'shared/layout', 'shared/plain'])
+    expect(setting?.values).toEqual(['shared/layout', 'shared/plain'])
     expect(setting?.value).toBe('shared/layout')
     const refused = await h.post(`${BACKOFFICE}/crombolo/api/bundles/settings`, {
       id: 'brochures',

@@ -37,7 +37,7 @@ const ENQUIRY = `import { pageType } from '@crombolo/crombolo/schema'
 export const enquiry = pageType({ name: 'Enquiry' })
 `
 const FORM_TS = `import { form } from '@crombolo/crombolo/schema'
-import { enquiry } from '../../components/pages/enquiry.type.ts'
+import { enquiry } from '../../components/content-types/enquiry.type.ts'
 
 export const contactUs = form({
   name: 'Contact us',
@@ -86,7 +86,7 @@ export const contactUs = form({
   },
 })
 `
-const BASE = { 'components/pages/enquiry.type.ts': ENQUIRY }
+const BASE = { 'components/content-types/enquiry.type.ts': ENQUIRY }
 
 const formIn = (schemaDir: string): SchemaForm => {
   const loaded = loadSchemaDirectory(schemaDir)
@@ -97,7 +97,9 @@ const fromTs = () => formIn(site({ ...BASE, 'schema/forms/contactUs.ts': FORM_TS
 const places = (schemaDir: string) => ({
   schemaDir,
   typeFile: (alias: string) =>
-    alias === 'enquiry' ? join(dirname(schemaDir), 'components/pages/enquiry.type.ts') : undefined,
+    alias === 'enquiry'
+      ? join(dirname(schemaDir), 'components/content-types/enquiry.type.ts')
+      : undefined,
 })
 
 describe('a form written in TypeScript', () => {
@@ -106,7 +108,7 @@ describe('a form written in TypeScript', () => {
       ...BASE,
       'schema/forms/contactUs.ts': FORM_TS.replace("replyTo: 'email'", "replyTo: 'email', cc2: 'x'")
         .replace('contentType: enquiry', "contentType: 'enquiry'")
-        .replace("import { enquiry } from '../../components/pages/enquiry.type.ts'\n", ''),
+        .replace("import { enquiry } from '../../components/content-types/enquiry.type.ts'\n", ''),
     })
     const problems = said(schemaDir)
     expect(problems[0]).toStartWith(
@@ -179,8 +181,8 @@ describe('a save', () => {
     const root = dirname(schemaDir)
     const [edit] = followingSetup(
       schemaDir,
-      { file: join(root, 'components/pages/enquiry.type.ts'), alias: 'enquiry' },
-      { file: join(root, 'components/pages/lead.type.ts'), alias: 'lead' },
+      { file: join(root, 'components/content-types/enquiry.type.ts'), alias: 'enquiry' },
+      { file: join(root, 'components/content-types/lead.type.ts'), alias: 'lead' },
     )
     expect(edit?.file).toEndWith('forms/desk/contactUs.ts')
     expect(edit?.next).toContain('settings: { contentType: lead,')
@@ -201,7 +203,7 @@ describe('the designer', () => {
     const schemaDir = site(
       {
         'schema/schema.ts': `import { siteSettings } from '@crombolo/crombolo/schema'\n\nexport const settings = siteSettings({ version: '1.0.0' })\n`,
-        'components/pages/enquiry.tsx':
+        'components/content-types/enquiry.tsx':
           'export default function Enquiry({ model }) { return <main>{model.name}</main> }\n',
         ...BASE,
         ...files,
@@ -274,7 +276,7 @@ describe('the Template tab (story 096)', () => {
     const schemaDir = site(
       {
         'schema/schema.ts': `import { siteSettings } from '@crombolo/crombolo/schema'\n\nexport const settings = siteSettings({ version: '1.0.0' })\n`,
-        'components/pages/enquiry.tsx':
+        'components/content-types/enquiry.tsx':
           'export default function Enquiry({ model }) { return <main>{model.name}</main> }\n',
         ...BASE,
         'schema/forms/contactUs.ts': FORM_TS,
@@ -326,7 +328,7 @@ describe('the command line', () => {
     const local = localSite('form-definitions')
     made.push(local.dir)
     for (const [path, text] of Object.entries({
-      'components/pages/enquiry.tsx':
+      'components/content-types/enquiry.tsx':
         'export default function Enquiry({ model }) { return <main>{model.name}</main> }\n',
       ...BASE,
     })) {

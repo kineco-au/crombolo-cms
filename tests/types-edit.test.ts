@@ -128,7 +128,8 @@ describe('the commands, on a site with pages', () => {
     const proc = Bun.spawnSync(['bun', BIN, ...args], { cwd: site, env: env(), stdin: 'ignore' })
     return { code: proc.exitCode, out: proc.stdout.toString() + proc.stderr.toString() }
   }
-  const file = () => readFileSync(join(site, 'components', 'pages', 'contentPage.type.ts'), 'utf8')
+  const file = () =>
+    readFileSync(join(site, 'components', 'content-types', 'contentPage.type.ts'), 'utf8')
   const shown = (alias = 'contentPage') =>
     JSON.parse(cli('types', 'show', alias, '-o', 'json').out) as {
       tabs: string[]
@@ -140,7 +141,7 @@ describe('the commands, on a site with pages', () => {
     site = mkdtempSync(join(process.cwd(), 'output', 'types-edit-'))
     const files: Record<string, string> = {
       'schema/schema.ts': SCHEMA_TS,
-      'components/pages/contentPage.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
+      'components/content-types/contentPage.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
 export const contentPage = pageType({
   name: 'Page',
@@ -151,9 +152,9 @@ export const contentPage = pageType({
   tabs: [{ name: 'Content', properties: { title: { type: textstring, name: 'Title' } } }],
 })
 `,
-      'components/pages/contentPage.tsx': 'export default () => <main />\n',
+      'components/content-types/contentPage.tsx': 'export default () => <main />\n',
       'content/pages/home.ts': `import { page } from '@crombolo/crombolo/content'
-import { contentPage } from '../../components/pages/contentPage.type.ts'
+import { contentPage } from '../../components/content-types/contentPage.type.ts'
 
 export default page(contentPage, { name: 'Home', values: { title: 'Welcome' } })
 `,

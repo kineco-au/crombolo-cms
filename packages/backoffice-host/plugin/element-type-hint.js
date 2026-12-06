@@ -41,9 +41,9 @@ export default class CromboloElementTypeHintElement extends UmbElementMixin(LitE
     return html`<uui-tag
       color="default"
       look="secondary"
-      title="An element type is only offered in the Library's Create dialog when 'Allow in Library' is on, under the Structure tab. Leave it off for an element type that exists for block editors."
+      title="An element type is only offered in the Library's Create dialog when 'Allow in Library' is on, on the Settings tab. Leave it off for an element type that exists for block editors."
     >
-      Not in the Library — see Structure
+      Not in the Library — see Settings
     </uui-tag>`
   }
 

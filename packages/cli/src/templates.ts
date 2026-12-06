@@ -401,7 +401,7 @@ function packageJson(options: {
 /** The folders a site is read from by name, made in every new site whatever it starts with. */
 export const SITE_FOLDERS: readonly string[] = [
   'components',
-  'components/blocks',
+  'components/content-types',
   'content/pages',
   'content/library',
   'content/media',

@@ -15,7 +15,7 @@ function siteDir(): string {
     .filter(
       (entry) =>
         entry.startsWith('browser-site-') &&
-        existsSync(join(tmp, entry, 'components', 'pages', 'everyEditor.type.ts')),
+        existsSync(join(tmp, entry, 'components', 'content-types', 'everyEditor.type.ts')),
     )
     .map((entry) => ({ entry, at: statSync(join(tmp, entry)).mtimeMs }))
     .sort((a, b) => b.at - a.at)[0]?.entry

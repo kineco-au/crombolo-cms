@@ -74,7 +74,7 @@ export const cardPicker = dataType({
 })
 `,
   'schema/data-types/cardBlocks.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
-import { card } from '../../components/blocks/card.type.ts'
+import { card } from '../../components/content-types/card.type.ts'
 
 export const cardBlocks = dataType({
   name: 'Card Blocks',
@@ -83,7 +83,7 @@ export const cardBlocks = dataType({
   blocks: [{ element: card }],
 })
 `,
-  'components/blocks/card.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
+  'components/content-types/card.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
 
 export const card = blockType({
   key: '${CARD_KEY}',
@@ -92,7 +92,7 @@ export const card = blockType({
   properties: { heading: { type: textstring, name: 'Heading' } },
 })
 `,
-  'components/pages/contentPage.type.ts': `import {
+  'components/content-types/contentPage.type.ts': `import {
   contentPicker,
   datePicker,
   imageMediaPicker,
@@ -128,8 +128,8 @@ export const contentPage = pageType({
   },
 })
 `,
-  'components/pages/contentPage.tsx': 'export default () => <main />\n',
-  'components/pages/localised.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
+  'components/content-types/contentPage.tsx': 'export default () => <main />\n',
+  'components/content-types/localised.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
 export const localised = pageType({
   name: 'Localised',
@@ -141,10 +141,10 @@ export const localised = pageType({
 }
 
 const TYPE_FILES: Record<string, string> = {
-  contentPage: 'components/pages/contentPage.type.ts',
-  localised: 'components/pages/localised.type.ts',
-  contactPage: 'components/pages/contactPage.type.ts',
-  card: 'components/blocks/card.type.ts',
+  contentPage: 'components/content-types/contentPage.type.ts',
+  localised: 'components/content-types/localised.type.ts',
+  contactPage: 'components/content-types/contactPage.type.ts',
+  card: 'components/content-types/card.type.ts',
 }
 
 /** A page (`content/`) or Library element (`library/`) file, by its path under `content/` as the fixtures name it. */
@@ -352,7 +352,7 @@ describe(`compiling a seed (${dialectUnderTest})`, () => {
   test('what is wrong is named with its file and line', async () => {
     const { compile } = await site({
       'content/home.ts': `import { page } from '@crombolo/crombolo/content'
-import { contentPage } from '../../components/pages/contentPage.type.ts'
+import { contentPage } from '../../components/content-types/contentPage.type.ts'
 
 export default page(contentPage, {
   values: {
@@ -365,21 +365,21 @@ export default page(contentPage, {
 `,
       'content/home/loose.ts': item('content/home/loose.ts', 'localised', '{}'),
       'content/twin.ts': `import { page } from '@crombolo/crombolo/content'
-import { contentPage } from '../../components/pages/contentPage.type.ts'
+import { contentPage } from '../../components/content-types/contentPage.type.ts'
 
 export default page(contentPage, {
   key: '${seedKey('content/home')}',
 })
 `,
       'content/greek.ts': `import { page } from '@crombolo/crombolo/content'
-import { localised } from '../../components/pages/localised.type.ts'
+import { localised } from '../../components/content-types/localised.type.ts'
 
 export default page(localised, {
   values: { 'el-GR': { title: 'Γεια' } },
 })
 `,
       'content/broken.ts': `import { page } from '@crombolo/crombolo/content'
-import { contentPage } from '../../components/pages/contentPage.type.ts'
+import { contentPage } from '../../components/content-types/contentPage.type.ts'
 
 export default page(contentPage, { name: })
 `,
@@ -410,7 +410,7 @@ export const contact = form({
   ],
 })
 `,
-  'components/pages/contactPage.type.ts': `import { formPicker, pageType } from '@crombolo/crombolo/schema'
+  'components/content-types/contactPage.type.ts': `import { formPicker, pageType } from '@crombolo/crombolo/schema'
 
 export const contactPage = pageType({
   name: 'Contact Page',
@@ -472,7 +472,7 @@ describe(`the Library in content files (${dialectUnderTest})`, () => {
       {
         ...LIBRARY_SEED,
         'content/wrong.ts': `import { page } from '@crombolo/crombolo/content'
-import { contactPage } from '../../components/pages/contactPage.type.ts'
+import { contactPage } from '../../components/content-types/contactPage.type.ts'
 
 export default page(contactPage, {
   values: { enquiryForm: 'top' },

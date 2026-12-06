@@ -47,7 +47,7 @@ function folder() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'public-folder-'))
   dirs.push(root)
   mkdirSync(join(root, 'schema'), { recursive: true })
-  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
+  mkdirSync(join(root, 'components', 'content-types'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
   return root
 }
@@ -222,8 +222,12 @@ describe.each(['all', 'web'] as const)('a public file on an `%s` node', (role) =
 describe('a page at the same address', () => {
   test('loses to the file', async () => {
     const root = folder()
-    write(root, 'components/pages/contentPage.type.ts', PAGE_TYPE)
-    write(root, 'components/pages/contentPage.tsx', 'export default () => <h1>The page</h1>\n')
+    write(root, 'components/content-types/contentPage.type.ts', PAGE_TYPE)
+    write(
+      root,
+      'components/content-types/contentPage.tsx',
+      'export default () => <h1>The page</h1>\n',
+    )
     const h = await signedInServer({
       config: {
         siteDir: root,

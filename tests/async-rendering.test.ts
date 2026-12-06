@@ -137,10 +137,10 @@ describe('an async page', () => {
   async function site(components: Record<string, string>, renderTimeoutMs?: number) {
     const root = mkdtempSync(join(process.cwd(), 'output', 'async-rendering-'))
     dirs.push(root)
-    for (const dir of ['schema', 'components/pages'])
+    for (const dir of ['schema', 'components/content-types'])
       mkdirSync(join(root, dir), { recursive: true })
     writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
-    writeFileSync(join(root, 'components', 'pages', 'homePage.type.ts'), HOME)
+    writeFileSync(join(root, 'components', 'content-types', 'homePage.type.ts'), HOME)
     for (const [name, source] of Object.entries(components))
       writeFileSync(join(root, 'components', name), source)
     const h = await signedInServer({
@@ -172,7 +172,7 @@ describe('an async page', () => {
 
   test('an async template and an async layout render the page', async () => {
     const h = await site({
-      'pages/homePage.tsx': `export const layout = 'layout'
+      'content-types/homePage.tsx': `export const layout = 'layout'
 const later = (value) => new Promise((resolve) => setTimeout(() => resolve(value), 5))
 async function Aside() {
   return <aside>{await later('aside')}</aside>
@@ -197,11 +197,11 @@ export default async function Home({ model }) {
   })
 
   test('a page past the time limit fails as a template error naming it, and its signal aborts', async () => {
-    const h = await site({ 'pages/homePage.tsx': HANGS }, 100)
+    const h = await site({ 'content-types/homePage.tsx': HANGS }, 100)
     const response = await h.server.fetch(new Request(`${ORIGIN}/`))
     expect(response.status).toBe(500)
     expect(await response.text()).toContain(
-      'Rendering &#39;pages/homePage&#39; took longer than 100ms.',
+      'Rendering &#39;content-types/homePage&#39; took longer than 100ms.',
     )
     expect((globalThis as { __renderAborted?: string }).__renderAborted).toContain(
       'took longer than 100ms',
@@ -210,7 +210,7 @@ export default async function Home({ model }) {
 
   test('a finished render lets go of its signal, so nothing listening keeps the page alive', async () => {
     const h = await site({
-      'pages/homePage.tsx': `export default function Home({ signal }) {
+      'content-types/homePage.tsx': `export default function Home({ signal }) {
   globalThis.__renderSignal = signal
   signal.addEventListener('abort', () => {})
   return <p>done</p>
@@ -225,7 +225,7 @@ export default async function Home({ model }) {
   })
 
   test('a visitor who leaves stops the render, and it is not reported as a template error', async () => {
-    const h = await site({ 'pages/homePage.tsx': HANGS }, 0)
+    const h = await site({ 'content-types/homePage.tsx': HANGS }, 0)
     const state = globalThis as { __renderStarted?: boolean }
     state.__renderStarted = false
     const visitor = new AbortController()
@@ -267,11 +267,11 @@ describe('the events page in docs/adding-a-page.md', () => {
   async function eventsSite(feedUrl: string) {
     const root = mkdtempSync(join(process.cwd(), 'output', 'adding-a-page-'))
     dirs.push(root)
-    for (const dir of ['schema', 'components/pages', 'components/shared'])
+    for (const dir of ['schema', 'components/content-types', 'components/shared'])
       mkdirSync(join(root, dir), { recursive: true })
     writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
     writeFileSync(
-      join(root, 'components', 'pages', 'eventsPage.type.ts'),
+      join(root, 'components', 'content-types', 'eventsPage.type.ts'),
       `import { pageType, richtext, textstring } from '@crombolo/crombolo/schema'
 
 export const eventsPage = pageType({
@@ -291,8 +291,8 @@ export const eventsPage = pageType({
 `,
     )
     writeFileSync(
-      join(root, 'components', 'pages', 'eventsPage.tsx'),
-      guideComponent('pages/eventsPage.tsx'),
+      join(root, 'components', 'content-types', 'eventsPage.tsx'),
+      guideComponent('content-types/eventsPage.tsx'),
     )
     writeFileSync(
       join(root, 'components', 'shared', 'layout.tsx'),

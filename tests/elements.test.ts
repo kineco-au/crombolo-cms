@@ -43,9 +43,12 @@ export const quote = blockType({
 async function site(extraTypes: Record<string, string> = {}) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'elements-'))
   dirs.push(root)
-  writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, 'components/blocks/quote.type.ts': QUOTE })
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/content-types/quote.type.ts': QUOTE,
+  })
   for (const [alias, text] of Object.entries(extraTypes))
-    writeFiles(root, { [`components/blocks/${alias}.type.ts`]: text })
+    writeFiles(root, { [`components/content-types/${alias}.type.ts`]: text })
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
@@ -588,9 +591,9 @@ export const contentPage = pageType({
     dirs.push(root)
     writeFiles(root, {
       'schema/schema.ts': SCHEMA_TS,
-      'components/blocks/quote.type.ts': QUOTE,
-      'components/pages/contentPage.type.ts': PAGE,
-      'components/pages/contentPage.tsx': VIEW,
+      'components/content-types/quote.type.ts': QUOTE,
+      'components/content-types/contentPage.type.ts': PAGE,
+      'components/content-types/contentPage.tsx': VIEW,
       'schema/data-types/heroPicker.type.ts': HERO,
     })
     const h = await signedInServer({
@@ -777,7 +780,7 @@ export const ${alias} = dataType({
 `
   const files: Record<string, string> = {
     'schema/schema.ts': SCHEMA_TS,
-    'components/blocks/quote.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
+    'components/content-types/quote.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
 
 export const quote = blockType({
   key: '${QUOTE_KEY}',
@@ -786,7 +789,7 @@ export const quote = blockType({
   properties: { body: { type: textstring, name: 'Body' } },
 })
 `,
-    'components/blocks/aside.type.ts': `import { blockType } from '@crombolo/crombolo/schema'
+    'components/content-types/aside.type.ts': `import { blockType } from '@crombolo/crombolo/schema'
 
 export const aside = blockType({
   key: 'c2e3d4f5-0000-4b22-8d33-4f5a6b7c8d99',
@@ -811,7 +814,7 @@ export const aside = blockType({
       'Either Hero',
       `${QUOTE_KEY},c2e3d4f5-0000-4b22-8d33-4f5a6b7c8d99`,
     ),
-    'components/pages/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+    'components/content-types/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
 import { anyHero } from '../../schema/data-types/anyHero.type.ts'
 import { eitherHero } from '../../schema/data-types/eitherHero.type.ts'
 import { quoteHero } from '../../schema/data-types/quoteHero.type.ts'
@@ -852,7 +855,7 @@ describe('an element type in a schema file', () => {
     // would leave the file saying one thing and the editor another.
     writeFiles(root, {
       'schema/schema.ts': SCHEMA_TS,
-      'components/blocks/badElement.type.ts': `import { blockType } from '@crombolo/crombolo/schema'
+      'components/content-types/badElement.type.ts': `import { blockType } from '@crombolo/crombolo/schema'
 
 export const badElement = blockType({
   key: '9a1b2c3d-0000-4e55-8f66-7a8b9c0d1e22',
@@ -874,7 +877,10 @@ export const badElement = blockType({
   test('is accepted when it declares only what an element has', () => {
     const root = mkdtempSync(join(process.cwd(), 'output', 'element-validate-ok-'))
     dirs.push(root)
-    writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, 'components/blocks/quote.type.ts': QUOTE })
+    writeFiles(root, {
+      'schema/schema.ts': SCHEMA_TS,
+      'components/content-types/quote.type.ts': QUOTE,
+    })
     expect(validateSchemaSet(loadSchemaDirectory(join(root, 'schema')).set)).toEqual([])
   })
 })

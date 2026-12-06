@@ -28,9 +28,8 @@ The back office is at <http://localhost:8080/crombolo>, and the start prints how
 ```text
 ├── actions/             code the pages call on the server
 ├── components/          the types of page and block, and their views
-│   ├── blocks/          each type of block, beside its view
+│   ├── content-types/   each type of page and block, beside its view
 │   ├── forms/           each form's markup
-│   ├── pages/           each type of page, beside its view
 │   └── shared/          the parts pages share
 ├── content/             the starting content, as files
 │   ├── library/         shared content
@@ -63,7 +62,7 @@ The first start adds the database, unless it is on Postgres, with `media/`, `log
 
 ## Where to look first
 
-`components/blocks/` has a view for each block, and `content/pages/home.ts` a page made of them.
+`components/content-types/` has a view for each block, and `content/pages/home.ts` a page made of them.
 
 ## Credits
 

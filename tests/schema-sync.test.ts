@@ -66,7 +66,7 @@ function schemaDir(version: string, files: Record<string, string>): string {
   return join(root, 'schema')
 }
 
-const ARTICLE_FILE = 'components/pages/article.type.ts'
+const ARTICLE_FILE = 'components/content-types/article.type.ts'
 const BIG_TEXT_FILE = 'schema/data-types/bigText.type.ts'
 
 /** The keys a deploy to production carries, where the files have them. */
@@ -414,10 +414,10 @@ export const daDK = language({ iso: 'da-DK', name: 'Danish', fallback: enUS })
     const db = await prepared()
     const dir = schemaDir('1.0.0', {
       [ARTICLE_FILE]: articleFile({
-        imports: ["import { seo } from '../compositions/seo.type.ts'"],
+        imports: ["import { seo } from './seo.type.ts'"],
         more: ['  compositions: [seo],', '  get allowChildren() {', '    return [article]', '  },'],
       }),
-      'components/compositions/seo.type.ts': `import { composition, textstring } from '@crombolo/crombolo/schema'
+      'components/content-types/seo.type.ts': `import { composition, textstring } from '@crombolo/crombolo/schema'
 
 export const seo = composition({
   name: 'SEO',
@@ -509,7 +509,10 @@ describe(`schema sync extras (${dialectUnderTest})`, () => {
     const db = await prepared()
     await sync(db, schemaDir('1.0.0', { [ARTICLE_FILE]: articleFile({ summary: 'textarea' }) }))
     const renamed = schemaDir('1.0.1', {
-      'components/pages/story.type.ts': articleFile({ alias: 'story', summary: 'textarea' }),
+      'components/content-types/story.type.ts': articleFile({
+        alias: 'story',
+        summary: 'textarea',
+      }),
     })
     const report = await sync(db, renamed, { ...NODE, version: '1.0.1' })
     expect(report.action).toBe('applied')

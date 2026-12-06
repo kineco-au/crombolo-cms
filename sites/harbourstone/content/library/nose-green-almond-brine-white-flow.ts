@@ -1,5 +1,5 @@
 import { element } from '@crombolo/crombolo/content'
-import { tastingNote } from '../../components/blocks/tastingNote.type.ts'
+import { tastingNote } from '../../components/content-types/tastingNote.type.ts'
 
 export default element(tastingNote, {
   key: '16d8f874-6993-41b1-89c8-5717a7e478ad',

@@ -79,7 +79,7 @@ export const contentPage = pageType({ name: 'Page', allowAtRoot: true })
 /** A data type file naming `imports` from the blocks folder. */
 const DATA_TYPE = (alias: string, body: string, imports: string[] = []) =>
   `import { dataType } from '@crombolo/crombolo/schema'
-${imports.map((name) => `import { ${name} } from '../../components/blocks/${name}.type.ts'\n`).join('')}
+${imports.map((name) => `import { ${name} } from '../../components/content-types/${name}.type.ts'\n`).join('')}
 export const ${alias} = dataType(${body})
 `
 
@@ -150,8 +150,8 @@ describe('aliases in config', () => {
 
   test('types check names an unknown alias, a non-element, and the wrong kind', () => {
     const dir = schemaDir({
-      'components/blocks/feature.type.ts': ELEMENT('feature'),
-      'components/pages/contentPage.type.ts': PAGE,
+      'components/content-types/feature.type.ts': ELEMENT('feature'),
+      'components/content-types/contentPage.type.ts': PAGE,
       'schema/data-types/picker.type.ts': DATA_TYPE(
         'picker',
         "{\n  name: 'Picker',\n  editor: 'Umbraco.ElementPicker',\n  config: { allowedContentTypes: ['feature', 'contentPage', 'nothing'] },\n}",
@@ -198,8 +198,8 @@ describe('block tables', () => {
   const read = (body = BLOCKS) => {
     const loaded = loadSchemaDirectory(
       schemaDir({
-        'components/blocks/feature.type.ts': ELEMENT('feature'),
-        'components/blocks/quote.type.ts': ELEMENT('quote'),
+        'components/content-types/feature.type.ts': ELEMENT('feature'),
+        'components/content-types/quote.type.ts': ELEMENT('quote'),
         'schema/data-types/pageBlocks.type.ts': DATA_TYPE('pageBlocks', body, ['feature', 'quote']),
       }),
     )
@@ -262,8 +262,8 @@ describe(`syncing aliases (${dialectUnderTest})`, () => {
   test('a data type naming a type this same change adds resolves it, and export writes it back', async () => {
     const db = await prepared()
     const dir = schemaDir({
-      'components/blocks/feature.type.ts': ELEMENT('feature'),
-      'components/blocks/quote.type.ts': ELEMENT('quote'),
+      'components/content-types/feature.type.ts': ELEMENT('feature'),
+      'components/content-types/quote.type.ts': ELEMENT('quote'),
       'schema/data-types/picker.type.ts': DATA_TYPE(
         'picker',
         "{\n  name: 'Picker',\n  editor: 'Umbraco.ElementPicker',\n  config: { allowedContentTypes: ['feature'] },\n}",

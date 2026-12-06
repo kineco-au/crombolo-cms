@@ -127,16 +127,16 @@ describe('the committed bundle', () => {
 
   test('carries the site’s schema and views with its content', () => {
     for (const file of [
-      'components/pages/docsPage.type.ts',
-      'components/pages/docsSection.type.ts',
-      'components/pages/docsPage.tsx',
+      'components/content-types/docsPage.type.ts',
+      'components/content-types/docsSection.type.ts',
+      'components/content-types/docsPage.tsx',
       'components/shared/docs.tsx',
       'styles/tailwind.css',
     ])
       expect(existsSync(join(BUNDLE, file)), file).toBe(true)
     // And as the site has them, so the bundle is never a stale copy.
-    expect(readFileSync(join(BUNDLE, 'components/pages/docsPage.tsx'), 'utf8')).toBe(
-      readFileSync(join(ROOT, 'sites/crombolo/components/pages/docsPage.tsx'), 'utf8'),
+    expect(readFileSync(join(BUNDLE, 'components/content-types/docsPage.tsx'), 'utf8')).toBe(
+      readFileSync(join(ROOT, 'sites/crombolo/components/content-types/docsPage.tsx'), 'utf8'),
     )
   })
 })
@@ -283,7 +283,7 @@ describe('installed on a site that has none of it', () => {
 
     // A view that differs here — edited on the platform, or older than the
     // release — is refused without permission, and replaced with it.
-    const view = join(root, 'components/pages/docsPage.tsx')
+    const view = join(root, 'components/content-types/docsPage.tsx')
     writeFileSync(view, readFileSync(view, 'utf8').replace('Suggest a change', 'Propose a change'))
     const install = (replaceFiles: boolean) =>
       installBundleContent(h.server.db, h.server.config, {
@@ -293,7 +293,9 @@ describe('installed on a site that has none of it', () => {
         backupTaken: true,
         replaceFiles,
       })
-    expect((await install(false)).problems.join('\n')).toContain('components/pages/docsPage.tsx')
+    expect((await install(false)).problems.join('\n')).toContain(
+      'components/content-types/docsPage.tsx',
+    )
     expect((await install(true)).problems).toEqual([])
     expect(readFileSync(view, 'utf8')).toContain('Suggest a change')
   }, 20_000)

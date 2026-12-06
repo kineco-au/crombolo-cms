@@ -138,7 +138,9 @@ describe(`pending elements (${dialectUnderTest})`, () => {
     // The live deployment
     const live = await syncSchema(
       db,
-      loadSchemaDirectory(schemaDir('1.0.0', { 'components/pages/article.type.ts': ARTICLE_V1 })),
+      loadSchemaDirectory(
+        schemaDir('1.0.0', { 'components/content-types/article.type.ts': ARTICLE_V1 }),
+      ),
       { nodeId: 'node-a', ...V1 },
       { mode: 'production' },
     )
@@ -150,7 +152,9 @@ describe(`pending elements (${dialectUnderTest})`, () => {
     // `check --fix` from the next artifact: the mandatory summary arrives under a prepared state
     const early = await syncSchema(
       db,
-      loadSchemaDirectory(schemaDir('1.1.0', { 'components/pages/article.type.ts': ARTICLE_V2 })),
+      loadSchemaDirectory(
+        schemaDir('1.1.0', { 'components/content-types/article.type.ts': ARTICLE_V2 }),
+      ),
       { nodeId: 'cli', ...V2 },
       { mode: 'production', status: 'prepared' },
     )
@@ -207,8 +211,8 @@ describe(`pending elements (${dialectUnderTest})`, () => {
   test('a type with since in its file is hidden from the create menu until its version, on every node', async () => {
     const db = await prepared()
     const dir = schemaDir('1.1.0', {
-      'components/pages/article.type.ts': ARTICLE_V1,
-      'components/pages/landing.type.ts': LANDING_SINCE,
+      'components/content-types/article.type.ts': ARTICLE_V1,
+      'components/content-types/landing.type.ts': LANDING_SINCE,
     })
     expect(
       (

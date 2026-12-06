@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseDefinition, type ValueNode } from './definition-parse.ts'
 import type { SchemaProblem } from './model.ts'
+import { CONTENT_TYPES_DIR } from './type-kind.ts'
 
 export type DefinitionKind =
   | 'content type'
@@ -71,7 +72,7 @@ const isRecord = (value: unknown): value is Data =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
 interface DefinitionFile {
-  /** Relative to the site, as problems name it: `components/pages/home.type.ts`. */
+  /** Relative to the site, as problems name it: `components/content-types/home.type.ts`. */
   file: string
   dir: string
   data?: Data
@@ -115,13 +116,6 @@ function readDefinitionFile(siteDir: string, file: string): DefinitionFile {
   const dir = file.split('/').slice(0, 2).join('/')
   const single = SINGLE_FILES[file]
   if (single) return { file, dir, definition: single }
-  const kind: DefinitionKind | undefined =
-    DIRS.find((d) => `schema/${d.dir}` === dir)?.kind ??
-    (dir === 'components/blocks'
-      ? 'element type'
-      : dir.startsWith('components/')
-        ? 'content type'
-        : undefined)
   const text = readFileSync(join(siteDir, file), 'utf8')
   let syntax: ReturnType<typeof parseDefinition>
   try {
@@ -130,6 +124,13 @@ function readDefinitionFile(siteDir: string, file: string): DefinitionFile {
     const claimed = /export\s+const\s+([A-Za-z_$][\w$]*)/.exec(text)?.[1]
     return { file, dir, ...(claimed ? { claimedAlias: claimed } : {}) }
   }
+  const kind: DefinitionKind | undefined =
+    DIRS.find((d) => `schema/${d.dir}` === dir)?.kind ??
+    (dir === `components/${CONTENT_TYPES_DIR}`
+      ? syntax.helper === 'blockType'
+        ? 'element type'
+        : 'content type'
+      : undefined)
   if (!kind) return { file, dir }
   const data = plain(syntax.argument) as Data
   const name = data.name
@@ -146,8 +147,8 @@ function definitionFiles(schemaDir: string): DefinitionFile[] {
   const files = [
     ...Object.keys(SINGLE_FILES).filter((file) => existsSync(join(siteDir, file))),
     ...DIRS.flatMap(({ dir }) => tsFiles(siteDir, `schema/${dir}`)),
-    ...['pages', 'blocks', 'compositions'].flatMap((dir) =>
-      tsFiles(siteDir, `components/${dir}`).filter((file) => file.endsWith('.type.ts')),
+    ...tsFiles(siteDir, `components/${CONTENT_TYPES_DIR}`).filter((file) =>
+      file.endsWith('.type.ts'),
     ),
   ]
   return files.map((file) => readDefinitionFile(siteDir, file))

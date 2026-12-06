@@ -39,7 +39,10 @@ const VIEW = `export default async function Article({ model }) {
 
 /** The article type and its view, into a site's components folder. */
 export function writeArticleSchema(_schemaDir: string, componentsDir: string): void {
-  writeFiles(componentsDir, { 'pages/article.type.ts': ARTICLE, 'pages/article.tsx': VIEW })
+  writeFiles(componentsDir, {
+    'content-types/article.type.ts': ARTICLE,
+    'content-types/article.tsx': VIEW,
+  })
 }
 
 /** A small PNG, `width` by `height`. */

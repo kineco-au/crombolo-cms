@@ -398,7 +398,7 @@ describe('content types', () => {
     const h = await harness()
     // The journey an editor takes: tick "Is Element Type" on the Settings tab,
     // save, and the Library's Create dialog still offers nothing — because
-    // "Allow in Library" is a second toggle, on the Structure tab. Umbraco
+    // "Allow in Library" is a second toggle, on the Settings tab (story 526). Umbraco
     // requires both, and this is the step that is easy to miss.
     const created = await h.post(
       `${V1}/document-type`,

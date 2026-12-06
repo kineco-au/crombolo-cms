@@ -46,8 +46,8 @@ describe(`status (${dialectUnderTest})`, () => {
     dirs.push(root)
     writeFiles(root, {
       'schema/schema.ts': schemaTs(version),
-      'components/pages/contentPage.type.ts': TYPE,
-      'components/pages/contentPage.tsx': VIEW,
+      'components/content-types/contentPage.type.ts': TYPE,
+      'components/content-types/contentPage.tsx': VIEW,
     })
     return root
   }

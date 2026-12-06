@@ -78,7 +78,7 @@ test('a page type has Content and Template tabs, Source on Content, and no Templ
   await expect
     .poll(async () => (await editorText(page)).text)
     .toBe((await files(page, key)).template)
-  expect((await editorText(page)).uri).toContain('/components/pages/')
+  expect((await editorText(page)).uri).toContain('/components/content-types/')
 
   await tabs.filter({ hasText: /^\s*Content\s*$/ }).click()
   const view = page.getByRole('group', { name: 'View' })

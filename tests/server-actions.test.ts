@@ -85,8 +85,8 @@ async function site() {
   )
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': PAGE_TYPE,
-    'components/pages/contentPage.tsx': VIEW,
+    'components/content-types/contentPage.type.ts': PAGE_TYPE,
+    'components/content-types/contentPage.tsx': VIEW,
     'actions/notes.ts': ACTIONS,
   })
   const notes = await import(join(root, 'actions', 'notes.ts'))

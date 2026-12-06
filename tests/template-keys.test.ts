@@ -35,7 +35,10 @@ export const contentPage = pageType({ name: 'Page', allowAtRoot: true })
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'template-keys-'))
   dirs.push(root)
-  writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, 'components/pages/contentPage.type.ts': PAGE })
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/content-types/contentPage.type.ts': PAGE,
+  })
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })

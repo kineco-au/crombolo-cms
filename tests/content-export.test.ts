@@ -44,8 +44,8 @@ function pageSite() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'crombolo-export-'))
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': PAGE_TYPE,
-    'components/pages/contentPage.tsx': VIEW,
+    'components/content-types/contentPage.type.ts': PAGE_TYPE,
+    'components/content-types/contentPage.tsx': VIEW,
   })
   return { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components'), root }
 }

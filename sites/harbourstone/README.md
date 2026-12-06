@@ -27,8 +27,7 @@ The back office is at <http://localhost:8080/crombolo>, and the start prints how
 ```text
 ├── actions/            code the pages call on the server
 ├── components/         the types of page and block, and their views
-│   ├── blocks/         each type of block, beside its view
-│   ├── pages/          each type of page, beside its view
+│   ├── content-types/  each type of page and block, beside its view
 │   └── shared/         the parts pages share
 ├── content/            the starting content, as files
 │   ├── library/        shared content
@@ -58,7 +57,7 @@ The first start adds the database, unless it is on Postgres, with `media/`, `log
 
 ## Where to look first
 
-`components/pages/` has a view for each type of page. `bunx crombolo types show expression` shows how a bottling is put together.
+`components/content-types/` has a view for each type of page. `bunx crombolo types show expression` shows how a bottling is put together.
 
 ## Credits
 

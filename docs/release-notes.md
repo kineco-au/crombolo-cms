@@ -6,6 +6,27 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### Breaking changes
+
+- **Page types, block types and compositions share one folder (520).** They are kept in
+  `components/content-types/`, in any folders, each beside its template, and the call in a
+  definition says its kind: `pageType`, `blockType` or `composition`. `components/pages/`,
+  `components/blocks/` and `components/compositions/` are no longer read. A block is drawn
+  by the template of its element type's name there, and an extension offers its page and
+  block templates by the type's name, from its own `components/content-types/`.
+- **`crombolo components check` reports `strayTemplates`** (a file under `content-types/`
+  named for no page or block type) in place of `orphanBlocks` (520).
+
+### Upgrading
+
+- **Move a site's types before starting it (520).** Move everything under
+  `components/pages/`, `components/blocks/` and `components/compositions/` into
+  `components/content-types/`, keeping sub-folders, and fix the relative imports that
+  named them: content files, the definitions in `schema/`, and a type that imported one
+  of another kind (`'../compositions/seo.type.ts'` becomes `'./seo.type.ts'`). A
+  command that does this, and a refusal at start for a site not moved, are story 521,
+  which ships in the same release.
+
 ### New
 
 - **A form's markup is a component (096).** `components/forms/<alias>.tsx` draws the form
@@ -21,6 +42,10 @@ point at `docs/stories/`.
 
 ### Fixes
 
+- **A type's Structure settings are on Settings (526).** A page type's, block type's,
+  composition's and media type's Settings show only what that kind can hold, "Is an
+  element type" is gone, and history cleanup reads "Clean up old versions". A link to the
+  old Structure tab opens Settings.
 - **A type's Template tab fills the tab and follows Design.** The template editor has no
   margin around it, the Properties panel slides in over its right edge rather than
   opening off the screen, and the tabs read Design, Template, Structure, Settings,

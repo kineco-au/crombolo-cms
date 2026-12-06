@@ -98,8 +98,8 @@ beforeAll(async () => {
   mkdirSync(join(root, 'media', 'generated'), { recursive: true })
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': PAGE,
-    'components/pages/contentPage.tsx': VIEW,
+    'components/content-types/contentPage.type.ts': PAGE,
+    'components/content-types/contentPage.tsx': VIEW,
   })
   h = await signedInServer({
     config: {

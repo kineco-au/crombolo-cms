@@ -27,11 +27,11 @@ const QUOTE = 'c4a9d1f0-0456-4000-8000-000000000003'
 const COLUMNS = 'c4a9d1f0-0456-4000-8000-000000000004'
 const CAPTION = 'c4a9d1f0-0456-4000-8000-000000000005'
 
-const BLOCKS = '../../components/blocks'
+const BLOCKS = '../../components/content-types'
 
 const files: Record<string, string> = {
   'schema/schema.ts': SCHEMA_TS,
-  'components/blocks/card.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
+  'components/content-types/card.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
 
 export const card = blockType({
   key: '${CARD}',
@@ -47,7 +47,7 @@ export const card = blockType({
   },
 })
 `,
-  'components/blocks/cardSettings.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
+  'components/content-types/cardSettings.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
 
 export const cardSettings = blockType({
   key: '${CARD_SETTINGS}',
@@ -55,7 +55,7 @@ export const cardSettings = blockType({
   properties: { theme: { type: textstring, name: 'Theme', mandatory: true } },
 })
 `,
-  'components/blocks/quote.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
+  'components/content-types/quote.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
 
 export const quote = blockType({
   key: '${QUOTE}',
@@ -63,11 +63,11 @@ export const quote = blockType({
   properties: { text: { type: textstring, name: 'Text' } },
 })
 `,
-  'components/blocks/columns.type.ts': `import { blockType } from '@crombolo/crombolo/schema'
+  'components/content-types/columns.type.ts': `import { blockType } from '@crombolo/crombolo/schema'
 
 export const columns = blockType({ key: '${COLUMNS}', name: 'Columns' })
 `,
-  'components/blocks/caption.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
+  'components/content-types/caption.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
 
 export const caption = blockType({
   key: '${CAPTION}',
@@ -128,7 +128,7 @@ export const body = dataType({
   blocks: [{ element: quote }],
 })
 `,
-  'components/pages/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+  'components/content-types/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
 import { body } from '../../schema/data-types/body.type.ts'
 import { captions } from '../../schema/data-types/captions.type.ts'
 import { cards } from '../../schema/data-types/cards.type.ts'
@@ -146,7 +146,7 @@ export const contentPage = pageType({
   },
 })
 `,
-  'components/pages/contentPage.tsx': `export default function Page({ model }) {
+  'components/content-types/contentPage.tsx': `export default function Page({ model }) {
   return (
     <main>
       <ul>{(model.value('cards') ?? []).map((c) => <li class="card">{c.content.text('title')}</li>)}</ul>

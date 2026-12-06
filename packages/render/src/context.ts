@@ -63,7 +63,7 @@ export interface RequestValues {
   headers: Headers
 }
 
-/** Loads `components/blocks/<alias>.tsx`'s default export, or nothing when there is none. */
+/** Loads the default export of a block type's template, or nothing when there is none. */
 export type BlockComponentLoader = (
   alias: string,
 ) => Promise<((props: never) => Child | Promise<Child>) | undefined>

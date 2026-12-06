@@ -1,6 +1,6 @@
 /**
  * A site's definitions as files by key (story 505): `schema/…`, and the `.type.ts`
- * files under `components/pages`, `blocks` and `compositions`. A check, a merge or a
+ * files under `components/content-types`. A check, a merge or a
  * workspace lays them out in a folder of their own, the two folders placed as the
  * site has them so that each file's imports find what they name.
  */
@@ -54,8 +54,8 @@ export interface DefinitionLayout {
 
 const posix = (path: string) => path.split(sep).join('/')
 
-/** The kind a type's file under `components/` holds, by its key; undefined for any other. */
-export function componentDefinitionKind(key: string): DefinedKind | undefined {
+/** The kinds a type's file under `components/` may hold, by its key; undefined for any other. */
+export function componentDefinitionKind(key: string): readonly DefinedKind[] | undefined {
   if (!key.startsWith(COMPONENTS_PREFIX) || !key.endsWith(DEFINITION_EXTENSION)) return undefined
   const [folder] = key.slice(COMPONENTS_PREFIX.length).split('/')
   return COMPONENT_DEFINITION_DIRS[folder ?? '']
@@ -212,8 +212,8 @@ const SCHEMA_TYPE_KINDS: Readonly<Record<string, DefinedKind>> = {
   'data-types': 'data',
 }
 
-/** The kind a key's `.type.ts` file holds, wherever it is; undefined for any other file. */
-export function definedKindOfKey(key: string): DefinedKind | undefined {
+/** The kind a key's `.type.ts` file holds, or may, wherever it is; undefined for any other file. */
+export function definedKindOfKey(key: string): DefinedKind | readonly DefinedKind[] | undefined {
   if (!key.endsWith(DEFINITION_EXTENSION)) return undefined
   if (key.startsWith(COMPONENTS_PREFIX)) return componentDefinitionKind(key)
   const [folder, name, more] = key.slice(SCHEMA_PREFIX.length).split('/')

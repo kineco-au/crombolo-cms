@@ -159,8 +159,8 @@ a `default` and, for a page template, the `layout` it suggests. They are built
 into the same file as its server half.
 
 - **What renders where:** the page, its layouts and the site's components render
-  in the CMS. When the render reaches one the extension owns (`<id>/<name>` as a
-  page's template, `blocks/<alias>` as a block's, or `<Extension use>`), that one
+  in the CMS. When the render reaches one the extension owns (a page's or a block's
+  template, offered under its type's name, or `<Extension use>`), that one
   component is a `render` call (`extension-components.ts`), and its HTML goes in
   its place. The renderer finds it where the site has no component of that path
   (`Renderer`'s `extensionComponents`).

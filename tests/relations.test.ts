@@ -92,7 +92,7 @@ describe('reading references out of a value', () => {
 
 const FILES: Record<string, string> = {
   'schema/schema.ts': SCHEMA_TS,
-  'components/pages/contentPage.type.ts': `import { contentPicker, pageType } from '@crombolo/crombolo/schema'
+  'components/content-types/contentPage.type.ts': `import { contentPicker, pageType } from '@crombolo/crombolo/schema'
 
 export const contentPage = pageType({
   key: '7a1c9c1e-0d4b-4c35-9d0c-6f2a1e2b3ca2',

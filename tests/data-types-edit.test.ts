@@ -129,21 +129,21 @@ describe('the commands, on a site with a page', () => {
     site = mkdtempSync(join(process.cwd(), 'output', 'data-types-edit-'))
     writeFiles(site, {
       'schema/schema.ts': SCHEMA_TS,
-      'components/blocks/quote.type.ts': `import { blockType, textarea } from '@crombolo/crombolo/schema'
+      'components/content-types/quote.type.ts': `import { blockType, textarea } from '@crombolo/crombolo/schema'
 
 export const quote = blockType({
   name: 'Quote',
   properties: { text: { type: textarea, name: 'Text' } },
 })
 `,
-      'components/blocks/feature.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
+      'components/content-types/feature.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
 
 export const feature = blockType({
   name: 'Feature',
   properties: { heading: { type: textstring, name: 'Heading' } },
 })
 `,
-      'components/pages/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+      'components/content-types/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
 import { pageBlocks } from '../../schema/data-types/pageBlocks.type.ts'
 import { pagePicker } from '../../schema/data-types/pagePicker.type.ts'
 import { shortText } from '../../schema/data-types/shortText.type.ts'
@@ -161,7 +161,7 @@ export const contentPage = pageType({
   },
 })
 `,
-      'components/pages/contentPage.tsx': 'export default () => <main />\n',
+      'components/content-types/contentPage.tsx': 'export default () => <main />\n',
       'schema/data-types/shortText.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
 
 export const shortText = dataType({
@@ -171,7 +171,7 @@ export const shortText = dataType({
 })
 `,
       'schema/data-types/pageBlocks.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
-import { quote } from '../../components/blocks/quote.type.ts'
+import { quote } from '../../components/content-types/quote.type.ts'
 
 export const pageBlocks = dataType({
   name: 'Page blocks',
@@ -201,12 +201,12 @@ export const rating = dataType({
 export const unused = dataType({ name: 'Unused', editor: 'Umbraco.TextArea' })
 `,
       'content/pages/home.ts': `import { page } from '@crombolo/crombolo/content'
-import { contentPage } from '../../components/pages/contentPage.type.ts'
+import { contentPage } from '../../components/content-types/contentPage.type.ts'
 
 export default page(contentPage, { name: 'Home', values: { title: 'Welcome' } })
 `,
       'content/pages/home/news.ts': `import { page } from '@crombolo/crombolo/content'
-import { contentPage } from '../../../components/pages/contentPage.type.ts'
+import { contentPage } from '../../../components/content-types/contentPage.type.ts'
 
 export default page(contentPage, { name: 'News', values: { title: 'News' } })
 `,

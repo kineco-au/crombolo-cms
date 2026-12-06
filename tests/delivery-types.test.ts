@@ -18,10 +18,10 @@ const HERO_KEY = '6f1d2c3b-0000-4000-8000-000000000001'
 
 const SITE: Record<string, string> = {
   'schema/schema.ts': SCHEMA_TS,
-  'components/pages/contentPage.type.ts': `import { approvedColor, contentPicker, datePicker, dropdown, dropdownMultiple, mediaPicker, memberPicker, multiUrlPicker, numeric, pageType, richtext, tags, textstring, trueFalse } from '@crombolo/crombolo/schema'
+  'components/content-types/contentPage.type.ts': `import { approvedColor, contentPicker, datePicker, dropdown, dropdownMultiple, mediaPicker, memberPicker, multiUrlPicker, numeric, pageType, richtext, tags, textstring, trueFalse } from '@crombolo/crombolo/schema'
 import { heroBlocks } from '../../schema/data-types/heroBlocks.type.ts'
 import { mediaTree } from '../../schema/data-types/mediaTree.type.ts'
-import { seo } from '../compositions/seo.type.ts'
+import { seo } from './seo.type.ts'
 
 export const contentPage = pageType({
   name: 'Page',
@@ -47,14 +47,14 @@ export const contentPage = pageType({
   },
 })
 `,
-  'components/compositions/seo.type.ts': `import { composition, textstring } from '@crombolo/crombolo/schema'
+  'components/content-types/seo.type.ts': `import { composition, textstring } from '@crombolo/crombolo/schema'
 
 export const seo = composition({
   name: 'SEO',
   properties: { metaTitle: { type: textstring, name: 'Meta title' } },
 })
 `,
-  'components/pages/settings.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
+  'components/content-types/settings.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
 export const settings = pageType({
   name: 'Settings',
@@ -64,7 +64,7 @@ export const settings = pageType({
   },
 })
 `,
-  'components/blocks/hero.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
+  'components/content-types/hero.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
 
 export const hero = blockType({
   key: '${HERO_KEY}',
@@ -75,7 +75,7 @@ export const hero = blockType({
 })
 `,
   'schema/data-types/heroBlocks.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
-import { hero } from '../../components/blocks/hero.type.ts'
+import { hero } from '../../components/content-types/hero.type.ts'
 
 export const heroBlocks = dataType({
   name: 'Hero blocks',

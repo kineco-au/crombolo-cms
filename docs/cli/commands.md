@@ -2262,7 +2262,7 @@ crombolo components check
 - `problems` (array of object)
 - `typeProblems` (array of string)
 - `typesNote` (string)
-- `orphanBlocks` (array of string)
+- `strayTemplates` (array of string)
 - `gaps` (array of object)
 - `publicClashes` (array of object)
 - `fileClashes` (array of object)
@@ -2316,7 +2316,7 @@ crombolo components new [<alias>] [--block <block>] [--folder]
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `alias` | string | The component's alias. |
-| `--block` | string | An element type's block component: components/blocks/<alias>.tsx. |
+| `--block` | string | An element type's block component: components/content-types/<alias>.tsx. |
 | `--folder` | boolean | Components/<alias>/page.tsx, so the page's own parts can sit beside it. |
 
 **Output** (single, with `-o json`):

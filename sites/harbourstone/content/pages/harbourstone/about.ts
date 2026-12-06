@@ -1,6 +1,6 @@
 import { html, page } from '@crombolo/crombolo/content'
-import { highlight } from '../../../components/blocks/highlight.type.ts'
-import { contentPage } from '../../../components/pages/contentPage.type.ts'
+import { contentPage } from '../../../components/content-types/contentPage.type.ts'
+import { highlight } from '../../../components/content-types/highlight.type.ts'
 
 export default page(contentPage, {
   key: 'cb4c569e-c28a-43b6-a4d7-d33bb544e973',

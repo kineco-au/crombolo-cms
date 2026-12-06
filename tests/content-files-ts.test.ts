@@ -58,7 +58,7 @@ export const enUS = language({ iso: 'en-US', name: 'English', default: true })
 
 export const frFR = language({ iso: 'fr-FR', name: 'French' })
 `,
-  'components/blocks/card.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
+  'components/content-types/card.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
 
 export const card = blockType({
   name: 'Card',
@@ -67,7 +67,7 @@ export const card = blockType({
 })
 `,
   'schema/data-types/cardBlocks.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
-import { card } from '../../components/blocks/card.type.ts'
+import { card } from '../../components/content-types/card.type.ts'
 
 export const cardBlocks = dataType({
   name: 'Card Blocks',
@@ -76,7 +76,7 @@ export const cardBlocks = dataType({
   blocks: [{ element: card }],
 })
 `,
-  'components/pages/contentPage.type.ts': `import {
+  'components/content-types/contentPage.type.ts': `import {
   contentPicker,
   imageMediaPicker,
   pageType,
@@ -102,7 +102,7 @@ export const contentPage = pageType({
   },
 })
 `,
-  'components/pages/localised.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
+  'components/content-types/localised.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
 export const localised = pageType({
   name: 'Localised',
@@ -111,16 +111,16 @@ export const localised = pageType({
   properties: { title: { type: textstring, name: 'Title', variesByCulture: true } },
 })
 `,
-  'components/pages/contentPage.tsx': 'export default () => <main />\n',
-  'components/pages/localised.tsx': 'export default () => <main />\n',
+  'components/content-types/contentPage.tsx': 'export default () => <main />\n',
+  'components/content-types/localised.tsx': 'export default () => <main />\n',
 }
 
 const MEDIA = { 'content/media/logos/mark.png': PIXEL }
 
 const TS: Record<string, string | Buffer> = {
   'content/pages/home.ts': `import { page } from '@crombolo/crombolo/content'
-import { card } from '../../components/blocks/card.type.ts'
-import { contentPage } from '../../components/pages/contentPage.type.ts'
+import { card } from '../../components/content-types/card.type.ts'
+import { contentPage } from '../../components/content-types/contentPage.type.ts'
 
 export default page(contentPage, {
   name: 'Home',
@@ -134,7 +134,7 @@ export default page(contentPage, {
 })
 `,
   'content/pages/home/about.ts': `import { html, page } from '@crombolo/crombolo/content'
-import { contentPage } from '../../../components/pages/contentPage.type.ts'
+import { contentPage } from '../../../components/content-types/contentPage.type.ts'
 
 // Comments are fine.
 export default page(contentPage, {
@@ -144,7 +144,7 @@ export default page(contentPage, {
 })
 `,
   'content/pages/bonjour.ts': `import { page } from '@crombolo/crombolo/content'
-import { localised } from '../../components/pages/localised.type.ts'
+import { localised } from '../../components/content-types/localised.type.ts'
 
 export default page(localised, {
   name: { 'en-US': 'Hello', 'fr-FR': 'Bonjour' },
@@ -152,7 +152,7 @@ export default page(localised, {
 })
 `,
   'content/library/hero-card.ts': `import { element } from '@crombolo/crombolo/content'
-import { card } from '../../components/blocks/card.type.ts'
+import { card } from '../../components/content-types/card.type.ts'
 
 export default element(card, { values: { heading: 'The hero' } })
 `,
@@ -228,7 +228,7 @@ describe(`content files in TypeScript (${dialectUnderTest})`, () => {
   test('what is wrong is named with its file and line', async () => {
     const build = await built({
       'content/pages/home.ts': `import { page } from '@crombolo/crombolo/content'
-import { contentPage } from '../../components/pages/contentPage.type.ts'
+import { contentPage } from '../../components/content-types/contentPage.type.ts'
 
 export default page(contentPage, {
   values: {
@@ -239,12 +239,12 @@ export default page(contentPage, {
 })
 `,
       'content/pages/other.ts': `import { page } from '@crombolo/crombolo/content'
-import { card } from '../../components/blocks/card.type.ts'
+import { card } from '../../components/content-types/card.type.ts'
 
 export default page(card, { name: 'Other' })
 `,
       'content/pages/run.ts': `import { page } from '@crombolo/crombolo/content'
-import { contentPage } from '../../components/pages/contentPage.type.ts'
+import { contentPage } from '../../components/content-types/contentPage.type.ts'
 
 export default page(contentPage, {
   name: 'Run',
@@ -260,7 +260,7 @@ export default page(contentPage, {
         file: 'content/pages/other.ts',
         line: 4,
         code: 'syntax',
-        message: '`card` is not a page type ../../components/blocks/card.type.ts exports',
+        message: '`card` is not a page type ../../components/content-types/card.type.ts exports',
       },
       {
         file: 'content/pages/run.ts',
@@ -312,7 +312,7 @@ describe(`content export of a site whose types are in TypeScript (${dialectUnder
     expect(
       read('content/pages/home/about.ts'),
     ).toBe(`import { html, page } from '@crombolo/crombolo/content'
-import { contentPage } from '../../../components/pages/contentPage.type.ts'
+import { contentPage } from '../../../components/content-types/contentPage.type.ts'
 
 export default page(contentPage, {
   name: 'About',
@@ -394,8 +394,8 @@ describe('reading a content file', () => {
 describe('a rename', () => {
   test('follows a moved and renamed type into the content files that import it', () => {
     const root = folder(TS)
-    const was = join(root, 'components/blocks/card.type.ts')
-    const now = join(root, 'components/blocks/cards/tile.type.ts')
+    const was = join(root, 'components/content-types/card.type.ts')
+    const now = join(root, 'components/content-types/cards/tile.type.ts')
     const edits = followingContent(
       join(root, 'content'),
       { file: was, alias: 'card' },
@@ -406,7 +406,7 @@ describe('a rename', () => {
       'content/pages/home.ts',
     ])
     expect(edits[1]?.next).toContain(
-      "import { tile } from '../../components/blocks/cards/tile.type.ts'",
+      "import { tile } from '../../components/content-types/cards/tile.type.ts'",
     )
     expect(edits[1]?.next).toContain("cards: [{ type: tile, values: { heading: 'One' } }]")
     expect(edits[0]?.next).toContain('export default element(tile, {')
@@ -414,8 +414,8 @@ describe('a rename', () => {
 
   test("renames a property in an item of its type, a language's values and a block's", () => {
     const source = `import { page } from '@crombolo/crombolo/content'
-import { card } from '../../components/blocks/card.type.ts'
-import { localised } from '../../components/pages/localised.type.ts'
+import { card } from '../../components/content-types/card.type.ts'
+import { localised } from '../../components/content-types/localised.type.ts'
 
 export default page(localised, {
   values: {
@@ -457,7 +457,7 @@ describe('types check', () => {
       },
     })
     const wrong = `import { page } from '@crombolo/crombolo/content'
-import { contentPage } from '../../components/pages/contentPage.type.ts'
+import { contentPage } from '../../components/content-types/contentPage.type.ts'
 
 export default page(contentPage, { values: { subtitle: 'x' } })
 `

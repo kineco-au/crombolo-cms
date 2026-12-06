@@ -1,5 +1,5 @@
 import { page } from '@crombolo/crombolo/content'
-import { featureList } from '../../../components/pages/featureList.type.ts'
+import { featureList } from '../../../components/content-types/featureList.type.ts'
 
 export default page(featureList, {
   name: { 'en-US': 'Features', 'es-ES': 'Funciones' },

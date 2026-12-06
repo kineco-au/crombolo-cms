@@ -177,7 +177,7 @@ export const frFR = language({ iso: 'fr-FR', name: 'French' })
 
 export const deDE = language({ iso: 'de-DE', name: 'German' })
 `,
-      'components/pages/contentPage.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
+      'components/content-types/contentPage.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
 export const contentPage = pageType({
   name: 'Page',
@@ -186,12 +186,12 @@ export const contentPage = pageType({
   properties: { title: { type: textstring, name: 'Title', variesByCulture: true } },
 })
 `,
-      'components/pages/contentPage.tsx': 'export default () => <main />\n',
+      'components/content-types/contentPage.tsx': 'export default () => <main />\n',
       'schema/user-groups/editors.ts': group('editors', 'Editors', ['content']),
       'schema/user-groups/reviewers.ts': group('reviewers', 'Reviewers', ['content'], 'enUS'),
       'schema/user-groups/drafters.ts': group('drafters', 'Drafters', ['content', 'media'], 'frFR'),
       'content/pages/home.ts': `import { page } from '@crombolo/crombolo/content'
-import { contentPage } from '../../components/pages/contentPage.type.ts'
+import { contentPage } from '../../components/content-types/contentPage.type.ts'
 
 export default page(contentPage, {
   name: { 'en-US': 'Home', 'fr-FR': 'Accueil' },

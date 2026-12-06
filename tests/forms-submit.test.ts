@@ -86,8 +86,8 @@ async function site(definition = CONTACT) {
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
     'schema/forms/contactUs.ts': definition,
-    'components/pages/contentPage.type.ts': TYPE,
-    'components/pages/contentPage.tsx': VIEW,
+    'components/content-types/contentPage.type.ts': TYPE,
+    'components/content-types/contentPage.tsx': VIEW,
   })
   const h = await signedInServer({
     config: {

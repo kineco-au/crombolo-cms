@@ -188,11 +188,11 @@ describe('resolved options', () => {
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'forms-sources-'))
   dirs.push(root)
-  for (const dir of ['schema/forms', 'components/pages'])
+  for (const dir of ['schema/forms', 'components/content-types'])
     mkdirSync(join(root, dir), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
   writeFileSync(
-    join(root, 'components', 'pages', 'contentPage.type.ts'),
+    join(root, 'components', 'content-types', 'contentPage.type.ts'),
     `import { formPicker, pageType } from '@crombolo/crombolo/schema'
 
 export const contentPage = pageType({
@@ -207,7 +207,7 @@ export const contentPage = pageType({
   )
   writeFileSync(join(root, 'schema', 'forms', 'enquiry.ts'), DEFINITION)
   writeFileSync(
-    join(root, 'components', 'pages', 'contentPage.tsx'),
+    join(root, 'components', 'content-types', 'contentPage.tsx'),
     `import { Form } from '@crombolo/crombolo'
 export default function Page({ model, submission }) {
   const form = model.value('form')

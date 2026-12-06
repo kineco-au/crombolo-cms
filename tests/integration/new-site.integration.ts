@@ -309,7 +309,7 @@ describe('creating a site, end to end through the CLI', () => {
     expect(first.banner).toMatch(/bundle\s+\S+: .*1 published/)
     const html = await page(first, '/')
     expect(html).toContain('Welcome to Crombolo')
-    expect(html).toContain('components/pages/contentPage.tsx')
+    expect(html).toContain('components/content-types/contentPage.tsx')
     // The logo is the page's image, and its bytes are where the page says.
     const logo = /<img[^>]* src="([^"]+)"[^>]* alt="Crombolo logo"/.exec(html)?.[1]
     expect(logo).toBeDefined()
@@ -477,9 +477,11 @@ describe('creating a site, end to end through the CLI', () => {
     expect(created.code, created.out).toBe(0)
     expect(created.out).toContain('added    the content type "Note"')
     expect(created.out).not.toContain('.type.ts')
-    expect(created.out).toContain('components/pages/note.tsx')
+    expect(created.out).toContain('components/content-types/note.tsx')
     expect(created.out).toContain('schema   applied')
-    expect(existsSync(join(siteDir('scaffold'), 'components', 'pages', 'note.tsx'))).toBe(true)
+    expect(existsSync(join(siteDir('scaffold'), 'components', 'content-types', 'note.tsx'))).toBe(
+      true,
+    )
 
     const added = await cli(
       'scaffold',
@@ -501,7 +503,10 @@ describe('creating a site, end to end through the CLI', () => {
     const check = await cli('scaffold', 'types', 'check', '--static')
     expect(check.code, check.out).toBe(0)
     expect(
-      readFileSync(join(siteDir('scaffold'), 'components', 'pages', 'note.type.ts'), 'utf8'),
+      readFileSync(
+        join(siteDir('scaffold'), 'components', 'content-types', 'note.type.ts'),
+        'utf8',
+      ),
     ).toContain('summary')
 
     // And it will not quietly write the same property twice.
@@ -522,7 +527,7 @@ describe('creating a site, end to end through the CLI', () => {
   test('checks the components it shipped, and lists what is in components/', async () => {
     const listed = await cli('demo', 'components', 'list')
     expect(listed.code, listed.out).toBe(0)
-    expect(listed.out).toContain('template  components/pages/homePage.tsx')
+    expect(listed.out).toContain('template  components/content-types/homePage.tsx')
     expect(listed.out).toContain('← homePage')
     // A template because a content type names it; the shared layout is named
     // by nothing, so it is a component wherever it sits.

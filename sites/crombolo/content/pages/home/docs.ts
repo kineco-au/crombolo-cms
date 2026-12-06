@@ -1,5 +1,5 @@
 import { page } from '@crombolo/crombolo/content'
-import { docsSection } from '../../../components/pages/docsSection.type.ts'
+import { docsSection } from '../../../components/content-types/docsSection.type.ts'
 
 export default page(docsSection, {
   key: '3ae2a2eb-66a7-40a2-bcbf-72d32bc0b5d6',

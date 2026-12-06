@@ -8,7 +8,7 @@
 
 import type { SchemaWorkflow } from '@crombolo/core'
 import { CHANGE_CLASSES, type ChangeClass, type ChangeKind, needsAcceptance } from '@crombolo/core'
-import { type DefinedKind, definitionModel, readDefinition } from './definition.ts'
+import { CONTENT_KINDS, type DefinedKind, definitionModel, readDefinition } from './definition.ts'
 import { DEFINITION_EXTENSION } from './definition-parse.ts'
 import type { SchemaForm } from './forms.ts'
 import { builtInDefinitions } from './load.ts'
@@ -22,6 +22,7 @@ import {
 import { languagesFromTable } from './parse.ts'
 import { formFromTable } from './parse-forms.ts'
 import { readSetupDefinition, setupModel } from './setup-definitions.ts'
+import { CONTENT_TYPES_DIR } from './type-kind.ts'
 import { workflowFromTable } from './workflows.ts'
 
 /** One item of a change. */
@@ -64,16 +65,14 @@ export type DefinitionSaid =
   | { what: 'settings'; value: unknown }
 
 /** The folders of a site whose `.type.ts` files are definitions, and what each holds. */
-const DEFINED_FOLDERS: Record<string, DefinedKind> = {
-  'components/pages': 'page',
-  'components/blocks': 'block',
-  'components/compositions': 'composition',
+const DEFINED_FOLDERS: Record<string, DefinedKind | readonly DefinedKind[]> = {
+  [`components/${CONTENT_TYPES_DIR}`]: CONTENT_KINDS,
   'schema/data-types': 'data',
   'schema/media-types': 'media',
   'schema/member-types': 'member',
 }
 
-const definedKindOf = (path: string): DefinedKind | undefined =>
+const definedKindOf = (path: string): DefinedKind | readonly DefinedKind[] | undefined =>
   path.endsWith(DEFINITION_EXTENSION)
     ? DEFINED_FOLDERS[path.split('/').slice(0, 2).join('/')]
     : undefined
@@ -90,7 +89,7 @@ export function saidOfText(path: string, text: string): DefinitionSaid | undefin
     const index = { byFile: new Map(), unread: EVERY_FILE, builtIns: builtInDefinitions() }
     const built = definitionModel(read, index).value
     if (!built) return undefined
-    return kind === 'data'
+    return read.kind === 'data'
       ? { what: 'data-type', value: built as SchemaDataType }
       : { what: 'type', value: built as SchemaContentType }
   }

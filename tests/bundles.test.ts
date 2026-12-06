@@ -299,7 +299,7 @@ describe('the download', () => {
       await create({ name: 'Schema only', documentTypes: [type.id] }),
     )
     expect([...entries.keys()]).toContain('schema/schema.ts')
-    expect(text(entries, `components/pages/${type.alias}.type.ts`)).toContain(
+    expect(text(entries, `components/content-types/${type.alias}.type.ts`)).toContain(
       `export const ${type.alias} = pageType(`,
     )
   })
@@ -311,7 +311,7 @@ describe('the download', () => {
       h,
       await create({ name: 'By alias', documentTypes: [type.alias] }),
     )
-    expect([...entries.keys()]).toContain('components/pages/byAlias.type.ts')
+    expect([...entries.keys()]).toContain('components/content-types/byAlias.type.ts')
   })
 
   test('leaves out a type that was not picked', async () => {
@@ -323,7 +323,7 @@ describe('the download', () => {
       await create({ name: 'One type', documentTypes: [wanted.id] }),
     )
     const files = [...entries.keys()].filter((path) => path.endsWith('.type.ts'))
-    expect(files).toEqual(['components/pages/wanted.type.ts'])
+    expect(files).toEqual(['components/content-types/wanted.type.ts'])
   })
 
   test('picks a data type by key and leaves the rest out', async () => {
@@ -575,7 +575,7 @@ describe('the files half of a package', () => {
     // A template is a page type's: the one a test makes draws this type.
     writeFiles(root, {
       'schema/schema.ts': SCHEMA_TS,
-      'components/pages/homePage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+      'components/content-types/homePage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
 
 export const homePage = pageType({ name: 'Home Page', allowAtRoot: true })
 `,
@@ -656,7 +656,9 @@ export const homePage = pageType({ name: 'Home Page', allowAtRoot: true })
     const id = await create({ name: 'Templates', templates: [key] })
     const entries = await downloadPackage(h, id)
     // An extension's components are its code, declared by its factory (story 312).
-    expect(text(entries, 'src/server/components/pages/homePage.tsx')).toContain('<h1>Home</h1>')
+    expect(text(entries, 'src/server/components/content-types/homePage.tsx')).toContain(
+      '<h1>Home</h1>',
+    )
     expect(text(entries, 'src/server/index.ts')).toContain(`"homePage": c0`)
     expect(JSON.parse(text(entries, 'package.json'))).toMatchObject({
       exports: { '.': './src/server/index.ts' },
@@ -675,7 +677,7 @@ export const homePage = pageType({ name: 'Home Page', allowAtRoot: true })
     })
     expect(kind.status).toBe(200)
     const site = await downloadPackage(h, id)
-    expect(text(site, 'components/pages/homePage.tsx')).toContain('<h1>Home</h1>')
+    expect(text(site, 'components/content-types/homePage.tsx')).toContain('<h1>Home</h1>')
     expect(site.has('src/server/index.ts')).toBe(false)
     expect(JSON.parse(text(site, 'package.json'))).toMatchObject({
       private: true,

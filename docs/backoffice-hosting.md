@@ -116,7 +116,7 @@ bun run vendor:backoffice
     `relateToOriginal: false`.
   - **A type can open read-only** (story 501): the type workspaces have a
     `readOnlyGuard`, as content workspaces do. While a rule permits it the header,
-    the design editor, Structure and Settings take no change and offer none. The
+    the design editor and Settings take no change and offer none. The
     plugin sets the rule from the server's answer (`type-read-only.js`) and hides
     Save with it.
   - **`umbCromboloHooks`:** the seams Crombolo's plugin plugs into, exported
@@ -133,6 +133,9 @@ bun run vendor:backoffice
     writes, and `extraInserts` adds "A personalised part" (`view-parts.js`).
   - **An editor's own read of its entity:** `edit-conflicts.js`.
   - **Notifications:** whether they can be chosen (`notifications-dialog.js`).
+  - **A type's Settings** (story 526): `typeKind` says whether a document type is a
+    page type, a block type or a composition (`type-tabs.js`), and Settings shows only
+    the boxes that kind can hold.
 - **The plugin patches nothing at runtime.** `tests/plugin-boundary.test.ts`
   fails on a prototype rewritten, a property redefined, another element's
   shadow DOM touched, or a module Umbraco does not export imported. The plugin

@@ -47,7 +47,7 @@ async function site() {
   mkdirSync(join(root, 'scripts'), { recursive: true })
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+    'components/content-types/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
 
 export const contentPage = pageType({
   name: 'Page',
@@ -57,20 +57,20 @@ export const contentPage = pageType({
   },
 })
 `,
-    'components/pages/contentPage.tsx':
+    'components/content-types/contentPage.tsx':
       "import Heading from '../parts/heading.tsx'\nexport default () => <main><Heading /></main>\n",
     'components/parts/heading.tsx':
       "export default ({ text }) => <h1>{text === undefined ? 'Welcome' : text.shout()}</h1>\n",
     // Story 418: a type with no template, as a headless site's are, and one only members see.
-    'components/pages/headless.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+    'components/content-types/headless.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
 
 export const headless = pageType({ name: 'Headless', allowAtRoot: true })
 `,
-    'components/pages/members.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+    'components/content-types/members.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
 
 export const members = pageType({ name: 'Members', allowAtRoot: true })
 `,
-    'components/pages/members.tsx':
+    'components/content-types/members.tsx':
       'export default ({ member }) => <main>{member.roles.join()}</main>\n',
     'css/site.css': 'body { color: black; }\n',
     'package.json': '{ "name": "site" }\n',
@@ -194,7 +194,7 @@ describe(`Shared checked since a change (${dialectUnderTest})`, () => {
     const from = await base()
     const first = await merged('Titles', (workspace) =>
       saveView(
-        '/pages/contentPage.tsx',
+        '/content-types/contentPage.tsx',
         "import Heading from '../parts/heading.tsx'\nexport default ({ model }) => <main><Heading text={model.name} /></main>\n",
         workspace,
       ),
@@ -330,7 +330,7 @@ describe(`Shared checked since a change (${dialectUnderTest})`, () => {
       const { key } = (await opened.json()) as { key: string }
       await change(key)
       await saveView(
-        '/pages/members.tsx',
+        '/content-types/members.tsx',
         "export default ({ member }) => { throw new Error('for ' + (member ? member.roles.join() : 'nobody')) }\n",
         key,
       )

@@ -284,7 +284,7 @@ const PAGE = `import { pageType } from '@crombolo/crombolo/schema'
 export const blogPost = pageType({ name: 'Blog post' })
 `
 const WEBHOOK_TS = `import { seoFields, webhook } from '@crombolo/crombolo/schema'
-import { blogPost } from '../../components/pages/blogPost.type.ts'
+import { blogPost } from '../../components/content-types/blogPost.type.ts'
 
 // Clears the front end's cache.
 export const nextRevalidate = webhook({
@@ -303,7 +303,7 @@ describe('a webhook written in TypeScript', () => {
 
   test('is read with its types imported', () => {
     const dir = root({
-      'components/pages/blogPost.type.ts': PAGE,
+      'components/content-types/blogPost.type.ts': PAGE,
       'schema/webhooks/nextRevalidate.ts': WEBHOOK_TS,
     })
     const ts = read(dir, 'nextRevalidate.ts')
@@ -326,7 +326,7 @@ describe('a webhook written in TypeScript', () => {
       'schema/webhooks/nextRevalidate.ts': WEBHOOK_TS,
     })
     expect(read(dir, 'nextRevalidate.ts').problems).toEqual([
-      'schema/webhooks/nextRevalidate.ts:9: contentTypes[0]: `blogPost` is not a page type, block type or composition ../../components/pages/blogPost.type.ts exports',
+      'schema/webhooks/nextRevalidate.ts:9: contentTypes[0]: `blogPost` is not a page type, block type or composition ../../components/content-types/blogPost.type.ts exports',
     ])
   })
 })
@@ -501,9 +501,9 @@ export const chiefs = userGroup({
   })
 
   test('a new webhook imports its types; one with no file of its own cannot be named', () => {
-    const { schemaDir, root } = placed({ 'components/pages/blogPost.type.ts': PAGE })
+    const { schemaDir, root } = placed({ 'components/content-types/blogPost.type.ts': PAGE })
     const typeFile = (alias: string) =>
-      alias === 'blogPost' ? join(root, 'components/pages/blogPost.type.ts') : undefined
+      alias === 'blogPost' ? join(root, 'components/content-types/blogPost.type.ts') : undefined
     const hook = {
       alias: 'nextRevalidate',
       name: 'Next.js front end',
@@ -580,19 +580,19 @@ export const domains = siteDomains([
 describe('a type moved or renamed', () => {
   test('is followed into the webhooks that import it', () => {
     const schemaDir = site({
-      'components/pages/blogPost.type.ts': PAGE,
+      'components/content-types/blogPost.type.ts': PAGE,
       'schema/webhooks/nextRevalidate.ts': WEBHOOK_TS,
     })
     const root = dirname(schemaDir)
     const [edit] = followingSetup(
       schemaDir,
-      { file: join(root, 'components/pages/blogPost.type.ts'), alias: 'blogPost' },
-      { file: join(root, 'components/pages/news/article.type.ts'), alias: 'article' },
+      { file: join(root, 'components/content-types/blogPost.type.ts'), alias: 'blogPost' },
+      { file: join(root, 'components/content-types/news/article.type.ts'), alias: 'article' },
     )
     expect(edit?.next).toBe(
       WEBHOOK_TS.replace(
-        "import { blogPost } from '../../components/pages/blogPost.type.ts'",
-        "import { article } from '../../components/pages/news/article.type.ts'",
+        "import { blogPost } from '../../components/content-types/blogPost.type.ts'",
+        "import { article } from '../../components/content-types/news/article.type.ts'",
       ).replace('[blogPost, seoFields]', '[article, seoFields]'),
     )
   })

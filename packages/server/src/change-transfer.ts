@@ -75,7 +75,7 @@ import { readUdt, type UdtItem } from './udt.ts'
 
 /** A type's file, by its alias; page, block and composition types' are under components/ (story 509). */
 const TYPE_FILE =
-  /^(?:components\/(?:pages|blocks|compositions)\/(?:.+\/)?|schema\/(?:media|member)-types\/)([^/]+)\.type\.ts$/
+  /^(?:components\/content-types\/(?:.+\/)?|schema\/(?:media|member)-types\/)([^/]+)\.type\.ts$/
 
 type PageKind = ChangeBundlePage['kind']
 const PAGE_KINDS: readonly PageKind[] = ['document', 'media', 'element', 'blueprint']

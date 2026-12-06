@@ -11,6 +11,7 @@ import {
   WorkspaceFileRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
+import { CONTENT_TYPES_DIR } from '@crombolo/schema'
 import { readDictionaryLines, WORKSPACE_DICTIONARY } from './adapters/workspace-dictionary.ts'
 
 export type WorkspaceMark = 'changed' | 'new' | 'moved' | 'deleted'
@@ -124,7 +125,7 @@ export async function workspaceMarks(db: Db, workspaceId: number): Promise<Works
     const within = file.path.slice(area.length)
     mark(`/${within}`, as)
     if (area === 'components/') {
-      const type = within.startsWith('pages/')
+      const type = within.startsWith(`${CONTENT_TYPES_DIR}/`)
         ? typeKeys.get(
             within
               .replace(/\.tsx$/, '')

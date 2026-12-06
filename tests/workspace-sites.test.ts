@@ -49,8 +49,8 @@ async function site(
     mkdirSync(join(root, dir), { recursive: true })
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': PAGE_TYPE,
-    'components/pages/contentPage.tsx':
+    'components/content-types/contentPage.type.ts': PAGE_TYPE,
+    'components/content-types/contentPage.tsx':
       options.page ??
       "import Heading from '../parts/heading.tsx'\nexport default () => <main><Heading /></main>\n",
     'components/parts/heading.tsx': 'export default () => <h1>Welcome</h1>\n',

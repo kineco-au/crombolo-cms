@@ -1,5 +1,5 @@
 import { page } from '@crombolo/crombolo/content'
-import { whiskyList } from '../../../components/pages/whiskyList.type.ts'
+import { whiskyList } from '../../../components/content-types/whiskyList.type.ts'
 
 export default page(whiskyList, {
   key: '2efbdb5b-7888-4a49-bca5-c0f85b76e472',

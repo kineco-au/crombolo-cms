@@ -35,7 +35,7 @@ const WORKFLOW = (
   approver: string,
   self = 'refused',
 ) => `import { workflow } from '@crombolo/crombolo/schema'
-import { policy } from '../../components/pages/policy.type.ts'
+import { policy } from '../../components/content-types/policy.type.ts'
 import { ${approver} } from '../../groups/${approver}.ts'
 
 export const signOff = workflow({
@@ -85,8 +85,8 @@ async function site(workflow: string) {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/policy.type.ts': POLICY,
-    'components/pages/policy.tsx': 'export default () => <main />\n',
+    'components/content-types/policy.type.ts': POLICY,
+    'components/content-types/policy.tsx': 'export default () => <main />\n',
     'schema/workflows/signOff.ts': workflow,
     'groups/legal.ts': GROUP('legal'),
     'groups/compliance.ts': GROUP('compliance'),

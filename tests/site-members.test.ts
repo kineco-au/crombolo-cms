@@ -73,8 +73,8 @@ async function site(members?: Record<string, unknown>) {
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
     'schema/member-types/recorder.type.ts': TYPE,
-    'components/pages/contentPage.type.ts': PAGE_TYPE,
-    'components/pages/contentPage.tsx': VIEW,
+    'components/content-types/contentPage.type.ts': PAGE_TYPE,
+    'components/content-types/contentPage.tsx': VIEW,
   })
   const seen: unknown[] = []
   const work = {

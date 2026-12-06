@@ -49,7 +49,7 @@ const workflowFile = (
   settings: Record<string, string>,
   stages: string,
 ) => `import { admin, editor, workflow } from '@crombolo/crombolo/schema'
-import { policy } from '../../components/pages/policy.type.ts'
+import { policy } from '../../components/content-types/policy.type.ts'
 import { brand } from '../user-groups/brand.ts'
 import { legal } from '../user-groups/legal.ts'
 
@@ -114,8 +114,8 @@ async function site(workflow = WORKFLOW()) {
     'schema/user-groups/legal.ts': group('legal'),
     'schema/user-groups/brand.ts': group('brand'),
     [`schema/workflows/${alias}.ts`]: workflow,
-    'components/pages/policy.type.ts': POLICY,
-    'components/pages/policy.tsx': 'export default () => <main />\n',
+    'components/content-types/policy.type.ts': POLICY,
+    'components/content-types/policy.tsx': 'export default () => <main />\n',
   })
   const admin = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },

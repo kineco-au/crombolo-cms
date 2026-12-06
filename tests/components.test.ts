@@ -54,7 +54,7 @@ function site(files: Record<string, string>): { root: string; componentsDir: str
 describe('what is in components/', () => {
   test('is every .tsx at any depth, aliased by its path', () => {
     const { componentsDir } = site({
-      'components/pages/homePage.tsx': GOOD,
+      'components/content-types/homePage.tsx': GOOD,
       'components/shared/layout.tsx': GOOD,
       'components/spare.tsx': GOOD,
       'components/notes.md': 'not a component',
@@ -62,7 +62,10 @@ describe('what is in components/', () => {
     // The alias carries the folder, which is what lets two files share a
     // basename and still be told apart by the schema.
     expect(listComponents(componentsDir)).toEqual([
-      { alias: 'pages/homePage', path: join(componentsDir, 'pages', 'homePage.tsx') },
+      {
+        alias: 'content-types/homePage',
+        path: join(componentsDir, 'content-types', 'homePage.tsx'),
+      },
       { alias: 'shared/layout', path: join(componentsDir, 'shared', 'layout.tsx') },
       { alias: 'spare', path: join(componentsDir, 'spare.tsx') },
     ])
@@ -77,10 +80,13 @@ describe('what is in components/', () => {
     // The old layout could not express this: one flat level of templates meant
     // one file per alias, full stop.
     const { componentsDir } = site({
-      'components/pages/card.tsx': GOOD,
+      'components/content-types/card.tsx': GOOD,
       'components/shared/card.tsx': GOOD,
     })
-    expect(listComponents(componentsDir).map((c) => c.alias)).toEqual(['pages/card', 'shared/card'])
+    expect(listComponents(componentsDir).map((c) => c.alias)).toEqual([
+      'content-types/card',
+      'shared/card',
+    ])
   })
 })
 
@@ -91,7 +97,7 @@ describe('an alias is a path, so it has to stay inside the root', () => {
   })
 
   test('allows a plain name and a nested one', () => {
-    for (const alias of ['homePage', 'pages/homePage', 'a/b/c'])
+    for (const alias of ['homePage', 'content-types/homePage', 'a/b/c'])
       expect([alias, isSafeAlias(alias)]).toEqual([alias, true])
   })
 
@@ -168,7 +174,7 @@ describe('checking the components', () => {
   test('allows an import that stays inside the tree', async () => {
     const { root, componentsDir } = site({
       'components/shared/layout.tsx': GOOD,
-      'components/pages/homePage.tsx': `import '../shared/layout.tsx'\nexport default () => 'x'\n`,
+      'components/content-types/homePage.tsx': `import '../shared/layout.tsx'\nexport default () => 'x'\n`,
     })
     const report = await checkComponents({ componentsDir, siteDir: root })
     expect(report.problems.filter((p) => p.message.includes('outside components/'))).toEqual([])
@@ -309,7 +315,7 @@ describe('the files beside the views', () => {
     const { componentsDir } = site({
       'components/emails/shell.tsx':
         "import type { EmailLayoutProps } from '@crombolo/crombolo'\nexport default ({ children }: EmailLayoutProps) => <div>{children}</div>\n",
-      'components/pages/home.tsx': GOOD,
+      'components/content-types/home.tsx': GOOD,
       'components/shared/receipt-table.tsx':
         "import type { EmailProps } from '@crombolo/crombolo'\nexport const Table = (_: EmailProps) => <table />\n",
     })
@@ -361,9 +367,9 @@ describe('the files beside the views', () => {
     expect(listEmailTemplates(componentsDir)).toEqual([
       { alias: 'emails/contact-receipt', name: 'Contact receipt' },
     ])
-    expect(listEmailTemplates(componentsDir, ['pages/home', 'gone'])).toEqual([
+    expect(listEmailTemplates(componentsDir, ['content-types/home', 'gone'])).toEqual([
+      { alias: 'content-types/home', name: 'Home' },
       { alias: 'emails/contact-receipt', name: 'Contact receipt' },
-      { alias: 'pages/home', name: 'Home' },
     ])
   })
 

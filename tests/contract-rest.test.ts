@@ -59,10 +59,10 @@ async function scaffold() {
   mkdirSync(join(root, 'scripts'), { recursive: true })
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/site.type.ts': type('site', 'Site', 'section'),
-    'components/pages/section.type.ts': type('section', 'Section', 'site'),
-    'components/pages/site.tsx': VIEW,
-    'components/pages/section.tsx': VIEW,
+    'components/content-types/site.type.ts': type('site', 'Site', 'section'),
+    'components/content-types/section.type.ts': type('section', 'Section', 'site'),
+    'components/content-types/site.tsx': VIEW,
+    'components/content-types/section.tsx': VIEW,
     'css/theme/grid.css': '.grid {}',
     'css/notes.txt': 'not served',
   })

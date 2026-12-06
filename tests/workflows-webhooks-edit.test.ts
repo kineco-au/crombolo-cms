@@ -179,7 +179,7 @@ describe('the commands, on a site with a request waiting', () => {
     site = mkdtempSync(join(process.cwd(), 'output', 'workflows-webhooks-edit-'))
     writeFiles(site, {
       'schema/schema.ts': SCHEMA_TS,
-      'components/pages/contentPage.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
+      'components/content-types/contentPage.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
 export const contentPage = pageType({
   name: 'Page',
@@ -187,12 +187,12 @@ export const contentPage = pageType({
   properties: { title: { type: textstring, name: 'Title' } },
 })
 `,
-      'components/pages/contentPage.tsx': 'export default () => <main />\n',
-      'components/pages/news.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+      'components/content-types/contentPage.tsx': 'export default () => <main />\n',
+      'components/content-types/news.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
 
 export const news = pageType({ name: 'News', allowAtRoot: true })
 `,
-      'components/pages/article.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+      'components/content-types/article.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
 
 export const article = pageType({ name: 'Article', allowAtRoot: true })
 `,
@@ -327,7 +327,7 @@ export const searchIndex = webhook({
     expect(readFileSync(file, 'utf8')).toBe(
       [
         "import { webhook } from '@crombolo/crombolo/schema'",
-        "import { contentPage } from '../../components/pages/contentPage.type.ts'",
+        "import { contentPage } from '../../components/content-types/contentPage.type.ts'",
         '',
         'export const searchIndex = webhook({',
         "  url: 'https://search.example/hook',",

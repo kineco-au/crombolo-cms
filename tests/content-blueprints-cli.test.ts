@@ -57,7 +57,7 @@ interface Shown {
 function blueprintSite(name: string): LocalSite {
   const site = localSite(name)
   writeTreeSchema(site.dir)
-  writeFiles(site.dir, { 'components/pages/news.type.ts': NEWS })
+  writeFiles(site.dir, { 'components/content-types/news.type.ts': NEWS })
   for (const args of [
     ['languages', 'add', 'fr-FR'],
     ['types', 'sync'],

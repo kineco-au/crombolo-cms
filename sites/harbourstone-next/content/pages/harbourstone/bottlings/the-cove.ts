@@ -1,5 +1,5 @@
 import { html, page } from '@crombolo/crombolo/content'
-import { expression } from '../../../../components/pages/expression.type.ts'
+import { expression } from '../../../../components/content-types/expression.type.ts'
 
 export default page(expression, {
   key: '6ad8f0f3-9334-47f1-b805-80c4b4b4fa88',

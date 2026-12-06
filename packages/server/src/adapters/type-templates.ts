@@ -55,7 +55,7 @@ export interface TypeTemplateFiles {
 export function createTypeTemplateFiles(options: TypeTemplateFilesOptions): TypeTemplateFiles {
   const { components } = options
   const aliasOf = (type: { alias: string; isElement: boolean }) =>
-    templatesIn(options.componentsDir, type.isElement ? 'block' : 'page').get(type.alias) ??
+    templatesIn(options.componentsDir, 'type').get(type.alias) ??
     templateAliasFor(
       loadSchemaDirectory(options.schemaDir, { componentsDir: options.componentsDir }),
       type,
@@ -225,7 +225,7 @@ export async function typeTemplateIndex(
   db: Db,
   componentsDir: string,
 ): Promise<Array<{ key: string; alias: string; type: string }>> {
-  const files = templatesIn(componentsDir, 'page')
+  const files = templatesIn(componentsDir, 'type')
   return (await new ContentTypeRepository(db).all()).flatMap((type) => {
     const alias = type.isElement ? undefined : files.get(type.alias)
     return alias ? [{ key: typeTemplateKey(type.key), alias, type: type.alias }] : []

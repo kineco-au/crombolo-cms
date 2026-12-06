@@ -404,7 +404,7 @@ describe('the media a bundle carries', () => {
  */
 describe('the sections a bundle can carry', () => {
   const SCHEMA = 'schema/data-types/campaignPicker.type.ts'
-  const VIEW = 'components/pages/campaignPage.tsx'
+  const VIEW = 'components/content-types/campaignPage.tsx'
   const sections = (): BundleFile[] => [
     {
       path: SCHEMA,

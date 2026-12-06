@@ -21,7 +21,7 @@ export const policy = pageType({ name: 'Policy', allowAtRoot: true })
 `
 
 const WORKFLOW = `import { workflow } from '@crombolo/crombolo/schema'
-import { policy } from '../../components/pages/policy.type.ts'
+import { policy } from '../../components/content-types/policy.type.ts'
 import { legal } from '../../groups/legal.ts'
 
 export const signOff = workflow({
@@ -77,8 +77,8 @@ async function site() {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/policy.type.ts': POLICY,
-    'components/pages/policy.tsx': 'export default () => <main />\n',
+    'components/content-types/policy.type.ts': POLICY,
+    'components/content-types/policy.tsx': 'export default () => <main />\n',
     'schema/workflows/signOff.ts': WORKFLOW,
     'groups/legal.ts': LEGAL,
   })

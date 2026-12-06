@@ -7,40 +7,43 @@ fallback semantics, the same layout chain, the same routing.
 ## Components on disk
 
 Every `.tsx` a site renders lives under one root, `components/`, at whatever
-depth suits it. A **template** is the file named for a page type, under
-`components/pages/`; everything else is only ever reached by an `import`.
+depth suits it. A **template** is the file named for a page or block type, under
+`components/content-types/`; everything else is only ever reached by an `import`.
 
 ### A type's template is the file of its name (story 498)
 
 ```
-components/pages/blog/blogPost.type.ts     the type's definition
-components/pages/blog/blogPost.tsx    its template
-components/blocks/heroBlock.tsx       a block type's, found the same way
-components/shared/layout.tsx          a component: imported, never routed to
+components/content-types/blog/blogPost.type.ts   the type's definition
+components/content-types/blog/blogPost.tsx       its template
+components/content-types/heroBlock.tsx           a block type's, found the same way
+components/shared/layout.tsx                     a component: imported, never routed to
 ```
 
 - **One template per page type, found by name.** A page of type `blogPost` is drawn by
-  `blogPost.tsx` under `components/pages/`, in whichever sub-folder its definition sits.
-  A block is drawn by the file of its element type's name under `components/blocks/`.
+  `blogPost.tsx` under `components/content-types/`, in whichever sub-folder its definition
+  sits. A block is drawn by the file of its element type's name, found the same way
+  (story 520).
 - **Nothing names a template.** A type has no setting for one, and a page stores none
   (story 509 dropped the template a page stored). There is no `?altTemplate=`.
 - **A type with no template file has no page of its own:** a settings type, a folder. A
   request for such a page is answered as any address with nothing at it, with the
   site's not-found page, and it is left out of the sitemap. It keeps its place in the
   tree, its path, and its answer in the Delivery API. A misnamed template file looks
-  the same; `crombolo components check` lists a file under `pages/` that draws no type.
+  the same; `crombolo components check` lists a file under `content-types/` that draws no
+  type.
 - **Only `<alias>.tsx`.** The folder form, `<alias>/page.tsx`, is not a page type's
   template. Parts a template shares with nothing else sit beside it under another name,
   or in a folder of their own.
 - **Types that look alike** each have a short template that renders one shared
   component: `export { default } from '../appPage.tsx'`.
-- **Two files of one name** under `pages/` are ambiguous; the first in path order draws
+- **Two files of one name** under `content-types/` are ambiguous; the first in path order draws
   the type.
 - **A renamed type's template is renamed with it,** from the back office and from
   `crombolo types rename`. What it imports from its definition keeps the name the
   template uses: `import { article as blogPost } from './article.type.ts'`.
-- **An extension's page type** is drawn by the component the extension offers under the
-  type's name. The site's own `components/pages/<alias>.tsx` wins over it.
+- **An extension's page or block type** is drawn by the template the extension offers
+  under the type's name, from its own `components/content-types/`. The site's own
+  `components/content-types/<alias>.tsx` wins over it.
 
 **This is a deliberate divergence.** Umbraco keeps a list of templates per type, a
 default among them, and a choice on every page. No site here used the choice, and a
@@ -75,8 +78,20 @@ Anything else is saved as written.
 
 ### Edited on the type (story 501)
 
-A page or block type opens with five tabs: Design, Structure and Settings, which are
-Umbraco's, then **Template** and **Source**. A composition has no Template.
+A page or block type opens with three tabs: **Content**, **Template** and **Settings**;
+a composition has no Template, and a media type has Content and Settings. Settings holds
+what was Umbraco's Structure tab as well (story 526), and shows only what the type's
+kind can hold:
+
+| Box | Page type | Block type | Composition | Media type |
+|---|---|---|---|---|
+| Structure | Allow at root, allowed child types | Allow in the Library | — | Allow at root, allowed child types |
+| Presentation | Collection | — | — | Collection |
+| Data variations | Language; segment where the site uses segments | Language | Language | — |
+| History cleanup | Yes | Only when allowed in the Library | — | — |
+
+"Is an element type" is not offered: a type's kind is chosen when it is made. The old
+address of the Structure tab opens Settings.
 
 - **Template** is the type's one template, in an editor that fills the tab. A type
   with none shows "New template", which writes what `crombolo components new` writes.
@@ -670,7 +685,7 @@ convention is in [`writing-components.md`](writing-components.md), "Coming from
 Next.js").
 
 ```tsx
-// components/pages/my-records.tsx
+// components/content-types/my-records.tsx
 import { notFound, redirect } from '@crombolo/crombolo/navigation'
 import { site } from '@crombolo/crombolo/server'
 
@@ -1213,10 +1228,10 @@ sharing fields. It runs before the page, in its render, so it may await
 
 ### Folder templates
 
-A template may be a folder, as a Next.js route is: the alias `pages/my-records`
-resolves to `pages/my-records.tsx` or `pages/my-records/page.tsx`, the file
-winning if both exist, so a page's own parts can sit beside it.
-`crombolo components new --folder` makes one. In `blocks/` and `emails/`,
+A component may be a folder, as a Next.js route is: the alias `shared/my-records`
+resolves to `shared/my-records.tsx` or `shared/my-records/page.tsx`, the file
+winning if both exist, so its own parts can sit beside it.
+`crombolo components new --folder` makes one. In `content-types/` and `emails/`,
 where each file is one component, `page.tsx` is a component named `page`.
 Next.js's `not-found.tsx` and `error.tsx` beside a page are not supported; the
 status pages and the message an outcome carries cover them.
@@ -1687,7 +1702,7 @@ A content type marked `siteSettings: true` holds what every page of a site
 shares, edited as a page in Content (story `058`):
 
 ```ts
-// components/pages/siteSettings.type.ts
+// components/content-types/siteSettings.type.ts
 import { pageType, textstring } from '@crombolo/crombolo/schema'
 
 export const siteSettings = pageType({
@@ -2002,7 +2017,7 @@ waits for a visitor to find it. `components check` is that failure brought forwa
 bunx crombolo components check             # compile every view; report a template with no file
 bunx crombolo components list              # what is in components/, and which type declares each
 bunx crombolo components new shared/header        # components/shared/header.tsx
-bunx crombolo components new --block quote        # components/blocks/quote.tsx, for an element type
+bunx crombolo components new --block quote        # quote.tsx beside its definition, for an element type
 bunx crombolo assets list             # the stylesheets and scripts beside them
 bunx crombolo assets new stylesheet print.css
 ```
@@ -2237,7 +2252,7 @@ export default defineConfig({ actions: { profile } })
 ```
 
 ```tsx
-// components/pages/profilePage.tsx
+// components/content-types/profilePage.tsx
 import { actionState } from '@crombolo/crombolo'
 import * as profile from '#actions/profile.ts'
 
@@ -2718,7 +2733,8 @@ that cares puts it under a workflow. Nothing more is required of it.
 
 A block renders with its own component, found by its element type (story 184):
 `<Blocks items={model.value('sections')} />` renders each block with
-`components/blocks/<element alias>.tsx`'s default export, given `{ content,
+its element type's template's default export, the file of its alias under
+`components/content-types/` (story 520), given `{ content,
 settings, block }`. A Single Block's value, one block or `null`, is taken as
 well as a list: `<Blocks items={model.value('hero')} />` (story 345).
 
@@ -2735,7 +2751,7 @@ template that lists blocks. It is Umbraco's partial-per-element-type convention
   the page's own views generation, so a changed block component is taken up
   as a changed template is. The alias must be one plain segment
   (`[A-Za-z0-9_-]`), so an element type alias cannot reach outside
-  `components/blocks/`.
+  `components/content-types/`.
 - **A template's own mapping wins**, there only: `<Blocks items={…}
   components={{ quote: PullQuote }} />`. Harbourstone renders its `highlight`
   blocks as rows through the file, and as figures on the home page by mapping

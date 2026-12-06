@@ -967,9 +967,9 @@ describe('an extension whose page templates sit in a site layout (story 312)', (
     const root = site()
     const components = join(root, 'components')
     mkdirSync(join(components, 'shared'), { recursive: true })
-    mkdirSync(join(components, 'blocks'), { recursive: true })
+    mkdirSync(join(components, 'content-types'), { recursive: true })
     writeFileSync(join(components, 'shared', 'layout.tsx'), 'export default () => null\n')
-    writeFileSync(join(components, 'blocks', 'quote.tsx'), 'export default () => null\n')
+    writeFileSync(join(components, 'content-types', 'quote.tsx'), 'export default () => null\n')
     const asking = (suggested: string) =>
       marketplace({
         root,

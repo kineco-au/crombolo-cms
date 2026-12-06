@@ -37,7 +37,7 @@ bunx crombolo types new content-type landingPage --compose article --allow-child
 bunx crombolo types new media-type brochure
 ```
 
-A content type starts with a mandatory title. Its file is `components/pages/article.type.ts`, with its view beside it at `components/pages/article.tsx` (`--no-view` leaves the view out). A type composed of one that has a title takes that one instead, and `--no-title` starts any type without. An element type, the kind blocks are made of, starts empty and has no view, since it has no page; `--title` and `--library` give it a title and offer it in the Library.
+A content type starts with a mandatory title. Its file is `components/content-types/article.type.ts`, with its view beside it at `components/content-types/article.tsx` (`--no-view` leaves the view out). A type composed of one that has a title takes that one instead, and `--no-title` starts any type without. An element type, the kind blocks are made of, starts empty and has no view, since it has no page; `--title` and `--library` give it a title and offer it in the Library.
 
 A content type also takes `--allow-child`, `--vary-by-culture`, `--vary-by-segment` and `--list-view`.
 
@@ -169,15 +169,15 @@ A misspelt property is a compile error, which `crombolo types check` reports in 
 
 ## The files
 
-A page type, a block type or a composition sits beside its view under `components/`. Everything else is under `schema/`. One definition per file, named for its alias:
+A page type, a block type or a composition sits beside its view under `components/content-types/`, in any folders you like. Everything else is under `schema/`. One definition per file, named for its alias:
 
 ```text
 components/
-├── pages/
-│   ├── article.type.ts      a page type
-│   └── article.tsx          its view
-├── blocks/
-└── compositions/
+└── content-types/
+    ├── article.type.ts      a page type
+    ├── article.tsx          its view
+    ├── heroBlock.type.ts    a block type
+    └── pageMeta.type.ts     a composition
 schema/
 ├── schema.ts                the definitions' version, and how page addresses are built
 ├── languages.ts

@@ -54,10 +54,10 @@ async function site(options: { components?: number } = {}) {
     mkdirSync(join(root, dir), { recursive: true })
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': PAGE,
-    'components/pages/contentPage.tsx':
+    'components/content-types/contentPage.type.ts': PAGE,
+    'components/content-types/contentPage.tsx':
       "import Heading from '../parts/heading.tsx'\nexport default () => <main><Heading /></main>\n",
-    'components/blocks/promo.type.ts': PROMO,
+    'components/content-types/promo.type.ts': PROMO,
   })
   writeFileSync(
     join(root, 'components', 'parts', 'heading.tsx'),

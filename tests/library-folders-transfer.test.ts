@@ -54,9 +54,9 @@ async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'library-folders-'))
   dirs.push(root)
   mkdirSync(join(root, 'schema'), { recursive: true })
-  mkdirSync(join(root, 'components', 'blocks'), { recursive: true })
+  mkdirSync(join(root, 'components', 'content-types'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
-  writeFileSync(join(root, 'components', 'blocks', 'quote.type.ts'), QUOTE)
+  writeFileSync(join(root, 'components', 'content-types', 'quote.type.ts'), QUOTE)
   const h = await signedInServer({
     config: {
       siteDir: root,

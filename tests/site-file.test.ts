@@ -188,8 +188,8 @@ async function site() {
   mkdirSync(join(root, 'media'), { recursive: true })
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': PAGE,
-    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+    'components/content-types/contentPage.type.ts': PAGE,
+    'components/content-types/contentPage.tsx': 'export default () => <main />\n',
     'css/site.css': 'body { color: red }\n',
     'scripts/site.js': 'console.log("hi")\n',
   })
@@ -290,7 +290,7 @@ describe(`a whole-site export (${dialectUnderTest})`, () => {
       'scripts',
       'styles',
     ])
-    expect(manifest.carries?.components).toContain('components/pages/contentPage.type.ts')
+    expect(manifest.carries?.components).toContain('components/content-types/contentPage.type.ts')
     expect(manifest.counts).toMatchObject({ document: 1, media: 1 })
     expect(manifest.blobs.every((blob) => blob.included)).toBe(true)
     expect(result.media.carried).toBe(1)

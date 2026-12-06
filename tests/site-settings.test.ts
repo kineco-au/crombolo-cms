@@ -62,9 +62,9 @@ const VIEW = `export default function Page({ model, nav, settings }) {
 
 const FILES = {
   'schema/schema.ts': SCHEMA_TS,
-  'components/pages/contentPage.type.ts': PAGE,
-  'components/pages/siteSettings.type.ts': SETTINGS(),
-  'components/pages/contentPage.tsx': VIEW,
+  'components/content-types/contentPage.type.ts': PAGE,
+  'components/content-types/siteSettings.type.ts': SETTINGS(),
+  'components/content-types/contentPage.tsx': VIEW,
 }
 
 /** A site folder with these files, answering its schema folder. */
@@ -122,7 +122,7 @@ describe('a site-settings type', () => {
     const block = loadSchemaDirectory(
       files({
         'schema/schema.ts': SCHEMA_TS,
-        'components/blocks/siteSettings.type.ts': SETTINGS('blockType'),
+        'components/content-types/siteSettings.type.ts': SETTINGS('blockType'),
       }),
     )
     expect(block.problems.map((p) => p.message).join()).toContain('is for a page type')

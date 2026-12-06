@@ -64,8 +64,11 @@ function siteFiles(options: { classes?: string; input?: string; head?: string } 
   mkdirSync(join(root, 'css'), { recursive: true })
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': PAGE_TYPE,
-    'components/pages/contentPage.tsx': view(options.classes ?? 'p-4 text-red-500', options.head),
+    'components/content-types/contentPage.type.ts': PAGE_TYPE,
+    'components/content-types/contentPage.tsx': view(
+      options.classes ?? 'p-4 text-red-500',
+      options.head,
+    ),
   })
   writeFileSync(join(root, 'css', 'site.css'), 'h1 { margin: 0 }\n')
   if (options.input !== undefined) writeFileSync(join(root, 'css', 'tailwind.css'), options.input)
@@ -416,7 +419,7 @@ describe('a new site', () => {
 
   test('styles its template with Tailwind’s classes', () => {
     const template = readFileSync(
-      'packages/cli/templates/basic/files/components/pages/contentPage.tsx',
+      'packages/cli/templates/basic/files/components/content-types/contentPage.tsx',
       'utf8',
     )
     expect(template).toContain('className="')

@@ -1261,9 +1261,9 @@
           "nullable": true
         },
         {
-          "name": "orphanBlocks",
+          "name": "strayTemplates",
           "type": "array",
-          "description": "components under blocks/ whose name is no element type",
+          "description": "components under content-types/ whose name is no page or block type",
           "items": {
             "type": "string"
           }
@@ -1388,7 +1388,7 @@
         {
           "name": "--block",
           "type": "string",
-          "description": "an element type's block component: components/blocks/<alias>.tsx"
+          "description": "an element type's block component: components/content-types/<alias>.tsx"
         },
         {
           "name": "--folder",

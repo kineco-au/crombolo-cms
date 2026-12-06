@@ -347,7 +347,7 @@ beforeAll(async () => {
   databases.set(first, await siteDatabase(dir, 'made'))
   await ok(first, 'init', '--name', 'Harbour', '--empty')
   await ok(first, 'types', 'new', 'content-type', 'textPage', '--name', 'Text page', '--at-root')
-  writeFileSync(join(first, 'components', 'pages', 'textPage.tsx'), TEMPLATE)
+  writeFileSync(join(first, 'components', 'content-types', 'textPage.tsx'), TEMPLATE)
   await ok(
     first,
     'content',

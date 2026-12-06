@@ -70,8 +70,8 @@ async function site(extra: Record<string, unknown> = {}, files: Record<string, s
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': pageTypeFile('contentPage', 'Page'),
-    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+    'components/content-types/contentPage.type.ts': pageTypeFile('contentPage', 'Page'),
+    'components/content-types/contentPage.tsx': 'export default () => <main />\n',
     ...files,
   })
   const h = await signedInServer({
@@ -1062,7 +1062,7 @@ describe(`a staged change’s schedule is set however it is merged (${dialectUnd
   test('a page a workflow covers is not scheduled: its time waits with its approval', async () => {
     const NOTICE = pageTypeFile('notice', 'Notice')
     const WORKFLOW = `import { admin, workflow } from '@crombolo/crombolo/schema'
-import { notice } from '../../components/pages/notice.type.ts'
+import { notice } from '../../components/content-types/notice.type.ts'
 
 export const notices = workflow({
   name: 'Notices',
@@ -1074,7 +1074,7 @@ export const notices = workflow({
   stages: [{ alias: 'legal', approvers: [admin] }],
 })
 `
-    const source = await site({}, { 'components/pages/notice.type.ts': NOTICE })
+    const source = await site({}, { 'components/content-types/notice.type.ts': NOTICE })
     const told = announcements(source)
     await told.fresh()
     const at = inAnHour()
@@ -1083,7 +1083,7 @@ export const notices = workflow({
     await source.close()
 
     const served = await site(LOCKED, {
-      'components/pages/notice.type.ts': NOTICE,
+      'components/content-types/notice.type.ts': NOTICE,
       'schema/workflows/notices.ts': WORKFLOW,
     })
     await served.merge(await stagedAndMerged(served, made.bundle))
@@ -1415,7 +1415,7 @@ describe(`a promoted delete goes to the recycle bin (${dialectUnderTest}, story 
   }, 60_000)
 
   const CARD = {
-    'components/blocks/card.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
+    'components/content-types/card.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
 
 export const card = blockType({
   name: 'Card',

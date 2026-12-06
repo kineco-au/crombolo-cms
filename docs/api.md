@@ -307,7 +307,7 @@ after one release rather than the usual two minors: 0.93.0 reads only the files
 
 | Was | Now |
 | --- | --- |
-| `writeContentType(type)` to `schema/content-types/<file>` | `siteFiles(set)`: `components/pages/<alias>.type.ts`, `blocks/` or `compositions/` |
+| `writeContentType(type)` to `schema/content-types/<file>` | `siteFiles(set)`: `components/content-types/<alias>.type.ts` |
 | `writeDataType`, `writeMediaType`, `writeMemberType` | `siteFiles(set)`: `schema/<kind>-types/<alias>.type.ts` |
 | `writeLanguages`, `writeSchemaVersion` | `siteFiles(set)`: `schema/languages.ts`, `schema/schema.ts` |
 | `writeDomainsFile(domains)` | `siteFiles(set, { domains })`: `domains.ts` |

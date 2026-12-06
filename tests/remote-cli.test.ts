@@ -71,12 +71,12 @@ export const contentPage = pageType({ name: 'Page', allowAtRoot: true })
 
 /** A site's folders, with one page type. */
 function siteFolders(root: string) {
-  for (const dir of ['schema', 'components/pages', 'css', 'scripts', 'media'])
+  for (const dir of ['schema', 'components/content-types', 'css', 'scripts', 'media'])
     mkdirSync(join(root, dir), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
-  writeFileSync(join(root, 'components', 'pages', 'contentPage.type.ts'), PAGE)
+  writeFileSync(join(root, 'components', 'content-types', 'contentPage.type.ts'), PAGE)
   writeFileSync(
-    join(root, 'components', 'pages', 'contentPage.tsx'),
+    join(root, 'components', 'content-types', 'contentPage.tsx'),
     'export default () => <main />\n',
   )
   return {

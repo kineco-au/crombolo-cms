@@ -31,11 +31,11 @@ export const settings = siteSettings({ version: '1.0.0' })
 // The site's first language.
 export const enUS = language({ iso: 'en-US', name: 'English (United States)', default: true })
 `,
-  'components/pages/article.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+  'components/content-types/article.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
 
 export const article = pageType({ name: 'Article', allowAtRoot: true })
 `,
-  'components/pages/article.tsx':
+  'components/content-types/article.tsx':
     'export default function Page({ model }) { return <main>{model.name}</main> }\n',
   'schema/user-groups/subEditors.ts': `import { userGroup } from '@crombolo/crombolo/schema'
 
@@ -48,7 +48,7 @@ export const subEditors = userGroup({
 })
 `,
   'schema/webhooks/search.ts': `import { webhook } from '@crombolo/crombolo/schema'
-import { article } from '../../components/pages/article.type.ts'
+import { article } from '../../components/content-types/article.type.ts'
 
 // The search index is told of each page published.
 export const search = webhook({

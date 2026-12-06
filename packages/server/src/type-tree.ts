@@ -1,7 +1,7 @@
 /**
  * Page types, block types and compositions as the tree lists them (story 500):
- * each kind with the folders under its folder of `components/`, read from disk,
- * and its types. A folder made, renamed or deleted is that one folder; a type
+ * each kind with the folders of `components/content-types/`, which every kind shares
+ * (story 520), read from disk, and its types. A folder made, renamed or deleted is that one folder; a type
  * moved takes its definition and its template, and the imports follow.
  */
 import { existsSync, readdirSync, rmdirSync } from 'node:fs'
@@ -20,12 +20,15 @@ import {
 import { templatesIn } from '@crombolo/render'
 import {
   builtInDefinitions,
+  CONTENT_TYPES_DIR,
   hashSchemaSet,
   isDefinitionFile,
   kindByUse,
+  type LoadedSchema,
   loadSchemaDirectory,
   TYPE_KINDS,
   type TypeKind,
+  typeKindOf,
 } from '@crombolo/schema'
 import { recordEdit } from './adapters/change-recording.ts'
 import type { SchemaFiles } from './adapters/schema-files.ts'
@@ -62,13 +65,19 @@ const load = (files: SchemaFiles) =>
 
 const isTypeKind = (value: unknown): value is TypeKind => TYPE_KINDS.includes(value as TypeKind)
 
-/** The kind and folder a definition's file gives its type, or undefined outside the three folders. */
+/**
+ * The kind its call gives a definition, and the folder its file is in, or undefined for
+ * a file outside `content-types/`.
+ */
 function placeOf(
+  loaded: LoadedSchema,
   componentsDir: string,
   file: string,
 ): { kind: TypeKind; folder: string } | undefined {
-  const [kind, ...rest] = relative(componentsDir, dirname(file)).split(sep)
-  return isTypeKind(kind) ? { kind, folder: rest.join('/') } : undefined
+  const [top, ...rest] = relative(componentsDir, dirname(file)).split(sep)
+  const defined = loaded.definitions.get(file)
+  const kind = defined ? typeKindOf(defined.kind) : undefined
+  return top === CONTENT_TYPES_DIR && kind ? { kind, folder: rest.join('/') } : undefined
 }
 
 /** The kind of a type that ships and has no file on the site. */
@@ -96,14 +105,15 @@ export async function typeTree(
     ),
   )
   const composedAliases = new Set(types.filter((t) => composed.has(t.key)).map((t) => t.alias))
-  const templates = templatesIn(componentsDir, 'page')
+  const templates = templatesIn(componentsDir, 'type')
   const shipped = builtInDefinitions()
   const tree = Object.fromEntries(
     TYPE_KINDS.map((kind) => [kind, { items: [], folders: foldersIn(componentsDir, kind) }]),
   ) as unknown as TypeTree
   for (const type of types) {
     const file = loaded?.files.get(type.alias)
-    const place = file && isDefinitionFile(file) ? placeOf(componentsDir, file) : undefined
+    const place =
+      file && loaded && isDefinitionFile(file) ? placeOf(loaded, componentsDir, file) : undefined
     const kind =
       place?.kind ??
       SHIPPED[shipped.get(type.alias) ?? ''] ??
@@ -155,7 +165,7 @@ async function settle(change: TypeTreeChange, moved: readonly MovedFile[]): Prom
     const file = loaded.files.get(type.alias)
     if (!file || !landed.has(file)) continue
     const found = await repo.byAlias(type.alias)
-    const place = placeOf(componentsDir, file)
+    const place = placeOf(loaded, componentsDir, file)
     if (!found || !place) continue
     await repo.move(found.key, await folders.ensurePath(place.folder.split('/').filter(Boolean)))
   }
@@ -172,17 +182,18 @@ async function settle(change: TypeTreeChange, moved: readonly MovedFile[]): Prom
 
 const roots = (files: SchemaFiles) => [componentsDirOf(files), files.schemaDir]
 
-/** A type's definition and its template go to a folder of their kind, which is made if it is not there. */
+/** A type's definition and its template go to a folder, which is made if it is not there. */
 export function moveType(change: TypeTreeChange, alias: unknown, rawFolder: unknown) {
   return change.db.locks.withLock(Locks.Schema, async (): Promise<FolderResult> => {
     const componentsDir = componentsDirOf(change.files)
-    const file = load(change.files).files.get(String(alias))
-    const place = file && isDefinitionFile(file) ? placeOf(componentsDir, file) : undefined
+    const loaded = load(change.files)
+    const file = loaded.files.get(String(alias))
+    const place = file && isDefinitionFile(file) ? placeOf(loaded, componentsDir, file) : undefined
     if (!file || !place) return refused('notFound', 'There is nothing to move.')
     const folder = folderPath(rawFolder)
     if (folder === undefined) return refused('invalid', 'That is not a name for a folder.')
     if (folder === place.folder) return { ok: true, path: folder }
-    const target = join(componentsDir, place.kind, folder)
+    const target = join(componentsDir, CONTENT_TYPES_DIR, folder)
     const template = join(dirname(file), `${String(alias)}.tsx`)
     const moves = new Map(
       [file, ...(existsSync(template) ? [template] : [])].map((from) => [
@@ -197,7 +208,7 @@ export function moveType(change: TypeTreeChange, alias: unknown, rawFolder: unkn
   })
 }
 
-/** A folder renamed, or moved within its kind, with everything in it. */
+/** A folder renamed, or moved, with everything in it. */
 export function renameTypeFolder(
   change: TypeTreeChange,
   kind: TypeKind,
@@ -208,7 +219,7 @@ export function renameTypeFolder(
     const from = folderPath(rawFrom)
     const to = folderPath(rawTo)
     if (!from || !to) return refused('invalid', 'That is not a name for a folder.')
-    const root = join(componentsDirOf(change.files), kind)
+    const root = join(componentsDirOf(change.files), CONTENT_TYPES_DIR)
     if (!existsSync(join(root, from))) return refused('notFound', `There is no folder ${from}.`)
     if (to === from || to.startsWith(`${from}/`))
       return refused('invalid', 'A folder cannot go inside itself.')

@@ -211,8 +211,8 @@ async function site(deliveryApi: DeliveryApiOptions = { enabled: true }) {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': PAGE_TYPE,
-    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+    'components/content-types/contentPage.type.ts': PAGE_TYPE,
+    'components/content-types/contentPage.tsx': 'export default () => <main />\n',
   })
   const h = await signedInServer({
     config: {

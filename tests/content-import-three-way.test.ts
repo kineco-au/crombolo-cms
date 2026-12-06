@@ -56,9 +56,9 @@ async function site() {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': PAGE_TYPE,
-    'components/pages/contentPage.tsx': 'export default () => <main />\n',
-    'components/pages/leaf.type.ts': LEAF_TYPE,
+    'components/content-types/contentPage.type.ts': PAGE_TYPE,
+    'components/content-types/contentPage.tsx': 'export default () => <main />\n',
+    'components/content-types/leaf.type.ts': LEAF_TYPE,
   })
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },

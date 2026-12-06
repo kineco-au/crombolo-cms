@@ -85,7 +85,7 @@ export const notes = dataType({
 })
 `
 const ASIDES = `import { dataType } from '@crombolo/crombolo/schema'
-import { aside } from '../../components/blocks/aside.type.ts'
+import { aside } from '../../components/content-types/aside.type.ts'
 
 export const asides = dataType({
   name: 'Asides',
@@ -108,9 +108,9 @@ describe('a Markdown property on a page', () => {
     const schema = join(root, 'schema')
     writeFiles(root, {
       'schema/schema.ts': SCHEMA_TS,
-      'components/pages/contentPage.type.ts': PAGE,
-      'components/pages/contentPage.tsx': VIEW,
-      'components/blocks/aside.type.ts': ASIDE,
+      'components/content-types/contentPage.type.ts': PAGE,
+      'components/content-types/contentPage.tsx': VIEW,
+      'components/content-types/aside.type.ts': ASIDE,
       'schema/data-types/notes.type.ts': NOTES,
       'schema/data-types/asides.type.ts': ASIDES,
     })

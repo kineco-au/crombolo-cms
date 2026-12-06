@@ -5,6 +5,7 @@
  * installed. A page type's template is offered under the type's name (story 498).
  * The rest is its payload, as data. docs/bundles.md, "The Bundle Editor".
  */
+import { CONTENT_TYPES_DIR } from '@crombolo/schema'
 import type { BundleFile, BundlePackageInfo, ContentSet } from '@crombolo/transfer'
 
 const COMPONENTS = 'components/'
@@ -16,13 +17,13 @@ export const CREATED_EXTENSION_FACTORY = 'extension'
 const aliasOf = (path: string) => path.slice(COMPONENTS.length).replace(/\.tsx$/, '')
 
 /**
- * The name the extension offers a component under. A page type's template is
- * found by the type's name (story 498), so one under `pages/` is offered by its
- * file's name alone.
+ * The name the extension offers a component under. A type's template is found by
+ * the type's name (stories 498, 520), so one under `content-types/` is offered by
+ * its file's name alone.
  */
 const offeredAs = (path: string) => {
   const alias = aliasOf(path)
-  return alias.startsWith('pages/') ? (alias.split('/').at(-1) as string) : alias
+  return alias.startsWith(`${CONTENT_TYPES_DIR}/`) ? (alias.split('/').at(-1) as string) : alias
 }
 
 /**

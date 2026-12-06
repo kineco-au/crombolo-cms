@@ -38,7 +38,7 @@ async function site() {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
+    'components/content-types/contentPage.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
 export const contentPage = pageType({
   name: 'Page',
@@ -46,7 +46,7 @@ export const contentPage = pageType({
   properties: { title: { type: textstring, name: 'Title' } },
 })
 `,
-    'components/pages/contentPage.tsx':
+    'components/content-types/contentPage.tsx':
       "export default ({ model }) => {\n  if (model.text('title') === 'Boom') throw new Error('boom went the page')\n  return <main />\n}\n",
   })
   const h = await signedInServer({

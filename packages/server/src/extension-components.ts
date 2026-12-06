@@ -28,8 +28,8 @@ export interface ExtensionComponentSource {
 export interface ExtensionComponents {
   /** The component `<id>/<name>` as a module the renderer runs, or undefined when none is. */
   module(alias: string): ComponentModule | undefined
-  /** The alias of the component offered under a page type's name (story 498). */
-  pageAlias(type: string): string | undefined
+  /** The alias of the template offered under a type's name (stories 498, 520). */
+  templateAlias(type: string): string | undefined
   /** The layout each extension's `layout` setting names, where one does. */
   layouts(): { id: string; layout: string }[]
   /** Every component the extensions offer, as `<id>/<name>` with the extension's name: for the template picker. */
@@ -38,8 +38,6 @@ export interface ExtensionComponents {
   add(source: ExtensionComponentSource): void
   remove(id: string): void
 }
-
-const BLOCKS = 'blocks/'
 
 /** How many pages and elements one render sends with their values; past it, values are calls. */
 const VALUES_PER_RENDER = 200
@@ -152,20 +150,13 @@ export function createExtensionComponents(
 
   return {
     module(alias) {
-      // A block's component is found by its element type's alias, in whichever
-      // extension offers it.
-      if (alias.startsWith(BLOCKS)) {
-        const name = alias
-        const source = live.find((candidate) => offers(candidate, name))
-        return source ? moduleFor(source, name) : undefined
-      }
       const slash = alias.indexOf('/')
       if (slash < 1) return undefined
       const source = byId.get(alias.slice(0, slash))
       const name = alias.slice(slash + 1)
       return source && offers(source, name) ? moduleFor(source, name) : undefined
     },
-    pageAlias(type) {
+    templateAlias(type) {
       const source = live.find((candidate) => offers(candidate, type))
       return source ? `${source.process.id}/${type}` : undefined
     },
@@ -177,12 +168,10 @@ export function createExtensionComponents(
     },
     listed() {
       return live.flatMap((source) =>
-        (source.process.description?.components ?? [])
-          .filter((component) => !component.name.startsWith(BLOCKS))
-          .map((component) => ({
-            alias: `${source.process.id}/${component.name}`,
-            extension: source.process.name,
-          })),
+        (source.process.description?.components ?? []).map((component) => ({
+          alias: `${source.process.id}/${component.name}`,
+          extension: source.process.name,
+        })),
       )
     },
     add(source) {

@@ -27,7 +27,7 @@ export const quote = blockType({ name: 'Quote' })
 `
 
 const BLOCKS = `import { dataType } from '@crombolo/crombolo/schema'
-import { quote } from '../../components/blocks/quote.type.ts'
+import { quote } from '../../components/content-types/quote.type.ts'
 
 export const quoteBlocks = dataType({
   name: 'Quote Blocks',
@@ -37,7 +37,7 @@ export const quoteBlocks = dataType({
 })
 `
 
-const TYPE_FILE = ['components', 'blocks', 'quote.type.ts'] as const
+const TYPE_FILE = ['components', 'content-types', 'quote.type.ts'] as const
 const SETTINGS_FILE = ['schema', 'schema.ts'] as const
 
 /** A site whose block list offers the element type `quote`, its files writable. */
@@ -47,7 +47,7 @@ async function site() {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/blocks/quote.type.ts': QUOTE,
+    'components/content-types/quote.type.ts': QUOTE,
     'schema/data-types/quoteBlocks.type.ts': BLOCKS,
   })
   const h = await signedInServer({

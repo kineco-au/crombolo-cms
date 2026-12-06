@@ -76,7 +76,7 @@ describe('the commands', () => {
     site = mkdtempSync(join(process.cwd(), 'output', 'plain-names-'))
     writeFiles(site, {
       'schema/schema.ts': SCHEMA_TS,
-      'components/pages/contentPage.type.ts':
+      'components/content-types/contentPage.type.ts':
         "import { pageType } from '@crombolo/crombolo/schema'\n\nexport const contentPage = pageType({ name: 'Page', allowAtRoot: true })\n",
     })
     ok('types', 'sync')

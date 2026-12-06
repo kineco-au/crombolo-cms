@@ -40,8 +40,8 @@ async function site(settings: Record<string, unknown> = {}) {
   mkdirSync(join(root, 'scripts'), { recursive: true })
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': PAGE_TYPE,
-    'components/pages/contentPage.tsx':
+    'components/content-types/contentPage.type.ts': PAGE_TYPE,
+    'components/content-types/contentPage.tsx':
       "import Heading from '../parts/heading.tsx'\nexport default () => <main><Heading /></main>\n",
     'components/parts/heading.tsx': 'export default () => <h1>Welcome</h1>\n',
     'css/site.css': 'body { color: black; }\n',

@@ -66,10 +66,10 @@ async function site(config: Record<string, unknown> = {}) {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/article.type.ts': type('article', 'news'),
-    'components/pages/news.type.ts': type('news', 'article'),
-    'components/pages/article.tsx': RESULTS,
-    'components/pages/news.tsx': RESULTS,
+    'components/content-types/article.type.ts': type('article', 'news'),
+    'components/content-types/news.type.ts': type('news', 'article'),
+    'components/content-types/article.tsx': RESULTS,
+    'components/content-types/news.tsx': RESULTS,
   })
   const h = await signedInServer({
     config: {

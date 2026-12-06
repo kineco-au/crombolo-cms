@@ -1,5 +1,5 @@
 import { html, page } from '@crombolo/crombolo/content'
-import { contactPage } from '../../../components/pages/contactPage.type.ts'
+import { contactPage } from '../../../components/content-types/contactPage.type.ts'
 
 export default page(contactPage, {
   name: { 'en-US': 'Contact', 'es-ES': 'Contacto' },

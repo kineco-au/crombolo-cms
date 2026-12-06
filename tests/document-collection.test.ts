@@ -51,9 +51,9 @@ async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'document-collection-'))
   dirs.push(root)
   mkdirSync(join(root, 'schema'), { recursive: true })
-  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
+  mkdirSync(join(root, 'components', 'content-types'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
-  writeFileSync(join(root, 'components', 'pages', 'contentPage.type.ts'), PAGE)
+  writeFileSync(join(root, 'components', 'content-types', 'contentPage.type.ts'), PAGE)
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })

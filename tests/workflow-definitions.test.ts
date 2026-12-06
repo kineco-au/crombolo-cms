@@ -46,7 +46,7 @@ export const subEditors = userGroup({
 })
 `
 const DESK_TS = `import { editor, workflow } from '@crombolo/crombolo/schema'
-import { article } from '../../../components/pages/article.type.ts'
+import { article } from '../../../components/content-types/article.type.ts'
 import { subEditors } from '../../user-groups/subEditors.ts'
 
 export const articleApproval = workflow({
@@ -82,7 +82,7 @@ const WORKFLOW_TS = DESK_TS.replace('../../../components', '../../components').r
   '../user-groups',
 )
 const BASE = {
-  'components/pages/article.type.ts': ARTICLE,
+  'components/content-types/article.type.ts': ARTICLE,
   'schema/user-groups/subEditors.ts': SUB_EDITORS,
 }
 
@@ -119,7 +119,10 @@ describe('an approval workflow written in TypeScript', () => {
       'schema/workflows/desk/articleApproval.ts': DESK_TS.replace(
         'approvers: [subEditors]',
         "approvers: ['subEditors']",
-      ).replace("import { article } from '../../../components/pages/article.type.ts'\n", ''),
+      ).replace(
+        "import { article } from '../../../components/content-types/article.type.ts'\n",
+        '',
+      ),
     })
     expect(said(schemaDir)).toEqual([
       'schema/workflows/desk/articleApproval.ts:6 appliesTo.contentTypes[0]: `article` is not imported',
@@ -134,7 +137,7 @@ describe('a save', () => {
     schemaDir,
     typeFile: (alias: string) =>
       alias === 'article'
-        ? join(dirname(schemaDir), 'components/pages/article.type.ts')
+        ? join(dirname(schemaDir), 'components/content-types/article.type.ts')
         : undefined,
   })
 
@@ -189,14 +192,14 @@ describe('a type moved or renamed', () => {
     const root = dirname(schemaDir)
     const [edit] = followingSetup(
       schemaDir,
-      { file: join(root, 'components/pages/article.type.ts'), alias: 'article' },
-      { file: join(root, 'components/pages/news/story.type.ts'), alias: 'story' },
+      { file: join(root, 'components/content-types/article.type.ts'), alias: 'article' },
+      { file: join(root, 'components/content-types/news/story.type.ts'), alias: 'story' },
     )
     expect(edit?.file).toEndWith('workflows/desk/articleApproval.ts')
     expect(edit?.next).toBe(
       DESK_TS.replace(
-        "import { article } from '../../../components/pages/article.type.ts'",
-        "import { story } from '../../../components/pages/news/story.type.ts'",
+        "import { article } from '../../../components/content-types/article.type.ts'",
+        "import { story } from '../../../components/content-types/news/story.type.ts'",
       ).replace('[article]', '[story]'),
     )
   })
@@ -216,7 +219,7 @@ describe('the designer', () => {
     const schemaDir = site(
       {
         'schema/schema.ts': SCHEMA_TS,
-        'components/pages/article.tsx':
+        'components/content-types/article.tsx':
           'export default function Article({ model }) { return <main>{model.name}</main> }\n',
         ...BASE,
         ...files,
@@ -289,7 +292,7 @@ describe('the command line', () => {
     const local = localSite('workflow-definitions')
     made.push(local.dir)
     writeFiles(local.dir, {
-      'components/pages/article.tsx':
+      'components/content-types/article.tsx':
         'export default function Article({ model }) { return <main>{model.name}</main> }\n',
       ...BASE,
     })

@@ -39,8 +39,8 @@ export function writeTreeSite(): string {
 export function writeTreeSchema(root: string): string {
   return writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': PAGE_TYPE,
-    'components/pages/contentPage.tsx': VIEW,
+    'components/content-types/contentPage.type.ts': PAGE_TYPE,
+    'components/content-types/contentPage.tsx': VIEW,
   })
 }
 

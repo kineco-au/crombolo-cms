@@ -64,8 +64,8 @@ cpSync(join(repo, 'apps/site/schema'), join(root, 'schema'), { recursive: true }
 cpSync(join(repo, 'apps/site/components'), join(root, 'components'), { recursive: true })
 
 const SCHEMA = '@crombolo/crombolo/schema'
-const pages = join(root, 'components', 'pages')
-const blocks = join(root, 'components', 'blocks')
+const pages = join(root, 'components', 'content-types')
+const blocks = join(root, 'components', 'content-types')
 mkdirSync(blocks, { recursive: true })
 
 // The demo's real contact form, for the page editor's form picker regression.
@@ -162,7 +162,7 @@ export const blockOnly = blockType({
 writeFileSync(
   join(root, 'schema', 'data-types', 'aliasedBlocks.type.ts'),
   `import { dataType } from '${SCHEMA}'
-import { blockOnly } from '../../components/blocks/blockOnly.type.ts'
+import { blockOnly } from '../../components/content-types/blockOnly.type.ts'
 
 export const aliasedBlocks = dataType({
   name: 'Aliased blocks',
@@ -599,7 +599,7 @@ cpSync(join(repo, 'apps/site/schema'), join(shopRoot, 'schema'), { recursive: tr
 cpSync(join(repo, 'apps/site/components'), join(shopRoot, 'components'), { recursive: true })
 writeFileSync(join(shopRoot, 'package.json'), JSON.stringify({ name: 'shop-site', private: true }))
 writeFileSync(
-  join(shopRoot, 'components', 'pages', 'shopRoot.type.ts'),
+  join(shopRoot, 'components', 'content-types', 'shopRoot.type.ts'),
   `import { pageType } from '${SCHEMA}'
 import { contentPage } from './contentPage.type.ts'
 import { homePage } from './homePage.type.ts'

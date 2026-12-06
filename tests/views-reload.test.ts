@@ -55,11 +55,11 @@ describe('a template edited under a running node', () => {
   async function site() {
     const root = mkdtempSync(join(process.cwd(), 'output', 'views-reload-'))
     dirs.push(root)
-    for (const dir of ['schema', 'components/components', 'components/pages'])
+    for (const dir of ['schema', 'components/components', 'components/content-types'])
       mkdirSync(join(root, dir), { recursive: true })
     writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
-    writeFileSync(join(root, 'components', 'pages', 'homePage.type.ts'), HOME)
-    writeFileSync(join(root, 'components', 'pages', 'homePage.tsx'), TEMPLATE)
+    writeFileSync(join(root, 'components', 'content-types', 'homePage.type.ts'), HOME)
+    writeFileSync(join(root, 'components', 'content-types', 'homePage.tsx'), TEMPLATE)
     writeFileSync(join(root, 'components', 'components', 'layout.tsx'), layout('first'))
     return {
       root,
@@ -162,7 +162,7 @@ export default function Home({ model }) {
     // The hash it carries is the generation the write produced, so a receiver
     // knows when it has arrived.
     expect(views[0]?.payload.hash).toBe(writer.server.health().components.hash as string)
-    expect(views[0]?.payload.alias).toBe('pages/homePage')
+    expect(views[0]?.payload.alias).toBe('content-types/homePage')
   }, 10_000)
 
   test('reaches a node that had already cached the module, once it polls', async () => {

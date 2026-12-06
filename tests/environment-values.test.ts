@@ -66,8 +66,8 @@ async function site(extra: Record<string, unknown> = {}) {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA,
-    'components/pages/contentPage.type.ts': PAGE_TYPE,
-    'components/pages/contentPage.tsx':
+    'components/content-types/contentPage.type.ts': PAGE_TYPE,
+    'components/content-types/contentPage.tsx':
       "export default ({ model }) => <main><h1>{model.text('title')}</h1></main>\n",
   })
   const h = await signedInServer({
@@ -427,7 +427,7 @@ export const contentPage = pageType({
 })
 `
     const after = before.replace(', variesByEnvironment: true', '')
-    const items = describeFileChange('components/pages/contentPage.type.ts', before, after)
+    const items = describeFileChange('components/content-types/contentPage.type.ts', before, after)
     expect(items.map((i) => i.kind)).toContain('property-environments-dropped')
 
     const s = await site()

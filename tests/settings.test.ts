@@ -341,7 +341,7 @@ describe('story 021 content types', () => {
 
   test('a folder in the file is created by the sync', async () => {
     const { h } = await site({
-      'components/pages/Content/Editorial/news.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
+      'components/content-types/Content/Editorial/news.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
 export const news = pageType({
   key: '0b1c8e3a-5555-4a5b-9c1d-000000000001',
@@ -378,7 +378,9 @@ export const news = pageType({
     }>(`${V1}/document-type/${copyKey}`)
     expect(copy).toMatchObject({ alias: 'articleCopy', name: 'Article (copy)' })
     expect(copy.properties[0]?.alias).toBe('title')
-    expect(written(schemaDir).fileOf('articleCopy')).toBe('components/pages/articleCopy.type.ts')
+    expect(written(schemaDir).fileOf('articleCopy')).toBe(
+      'components/content-types/articleCopy.type.ts',
+    )
 
     const template = await h.post(`${V1}/document-type/${key}/template`, {
       alias: 'article',
@@ -388,7 +390,7 @@ export const news = pageType({
     expect(template.status).toBe(201)
     const componentKey = template.headers.get('umb-generated-resource') as string
     expect(componentKey).toBe(typeTemplateKey(key))
-    expect(readFileSync(join(componentsDir, 'pages', 'article.tsx'), 'utf8')).toContain(
+    expect(readFileSync(join(componentsDir, 'content-types', 'article.tsx'), 'utf8')).toContain(
       'export default function Article',
     )
     const type = await h.json<{
@@ -398,9 +400,9 @@ export const news = pageType({
     expect(type.allowedTemplates).toEqual([{ id: componentKey }])
     expect(type.defaultTemplate).toEqual({ id: componentKey })
     // The type names no template: the file of its name is the one.
-    expect(readFileSync(join(componentsDir, 'pages', 'article.type.ts'), 'utf8')).not.toContain(
-      'component',
-    )
+    expect(
+      readFileSync(join(componentsDir, 'content-types', 'article.type.ts'), 'utf8'),
+    ).not.toContain('component')
   })
 })
 
@@ -546,7 +548,7 @@ describe('story 021 templates and languages', () => {
     expect(page.status).toBe(201)
     const pageKey = page.headers.get('umb-generated-resource') as string
     expect(pageKey).toBe(typeTemplateKey(pageType))
-    expect(readFileSync(join(componentsDir, 'pages', 'contentPage.tsx'), 'utf8')).toContain(
+    expect(readFileSync(join(componentsDir, 'content-types', 'contentPage.tsx'), 'utf8')).toContain(
       'function P()',
     )
     const loose = await h.post(`${V1}/template`, {

@@ -37,7 +37,7 @@ async function site(files: Record<string, string> = {}) {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': PAGE,
+    'components/content-types/contentPage.type.ts': PAGE,
     ...files,
   })
   const h = await signedInServer({
@@ -264,7 +264,7 @@ export const partner = memberType({
 
 export const other = memberType({ name: 'Other', allowChildren: [] })
 `,
-      'components/pages/contentPage.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
+      'components/content-types/contentPage.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
 export const contentPage = pageType({
   name: 'Page',

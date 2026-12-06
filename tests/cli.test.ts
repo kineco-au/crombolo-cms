@@ -406,7 +406,7 @@ describe('writing schema from the command line (story 161)', () => {
   test('types, data types, languages, forms, workflows and webhooks, each refusing what would not apply', () => {
     writeFiles(dir, {
       'schema/schema.ts': SCHEMA_TS,
-      'components/pages/home.type.ts': `import { pageType } from '@crombolo/crombolo/schema'\n\nexport const home = pageType({ name: 'Home', allowAtRoot: true })\n`,
+      'components/content-types/home.type.ts': `import { pageType } from '@crombolo/crombolo/schema'\n\nexport const home = pageType({ name: 'Home', allowAtRoot: true })\n`,
     })
     // A database of this test's own, whichever dialect the suite runs on; the suite keeps
     // its components elsewhere, and this site's are beside its schema.
@@ -460,7 +460,7 @@ describe('writing schema from the command line (story 161)', () => {
 
     // An alias that names nothing is refused before anything is written.
     refused('refused', 'types', 'new', 'content-type', 'contentPage', '--compose', 'nothing')
-    expect(existsSync(join(dir, 'components', 'pages', 'contentPage.type.ts'))).toBe(false)
+    expect(existsSync(join(dir, 'components', 'content-types', 'contentPage.type.ts'))).toBe(false)
     ok(
       'types',
       'new',
@@ -472,7 +472,7 @@ describe('writing schema from the command line (story 161)', () => {
       '--list-view',
       '--vary-by-culture',
     )
-    const page = file('components/pages/contentPage.type.ts')
+    const page = file('components/content-types/contentPage.type.ts')
     expect(page).toContain('collection: listViewContent')
     expect(page).toContain('return [contentPage]')
     expect(page).not.toContain('key:')
@@ -536,9 +536,9 @@ describe('writing schema from the command line (story 161)', () => {
 
 describe('a type written in TypeScript (story 496)', () => {
   test('is checked with its file and line, and a command changes it where it differs (497)', () => {
-    mkdirSync(join(dir, 'components', 'pages'), { recursive: true })
+    mkdirSync(join(dir, 'components', 'content-types'), { recursive: true })
     writeFiles(dir, { 'schema/schema.ts': SCHEMA_TS })
-    const file = join(dir, 'components', 'pages', 'landing.type.ts')
+    const file = join(dir, 'components', 'content-types', 'landing.type.ts')
     const text =
       "// The front door.\nimport { pageType } from '@crombolo/crombolo/schema'\n\nexport const landing = pageType({\n  name: 'Landing', // as editors see it\n})\n"
     writeFileSync(file, text)
@@ -556,21 +556,21 @@ describe('a type written in TypeScript (story 496)', () => {
 
     // A new type is written the way the site's others are, and a rename takes the file.
     expect(cli('types', 'new', 'content-type', 'promo', '--name', 'Promo').code).toBe(0)
-    expect(readFileSync(join(dir, 'components', 'pages', 'promo.type.ts'), 'utf8')).toContain(
-      'export const promo = pageType({',
-    )
+    expect(
+      readFileSync(join(dir, 'components', 'content-types', 'promo.type.ts'), 'utf8'),
+    ).toContain('export const promo = pageType({')
     expect(cli('types', 'rename', 'promo', 'offer').code).toBe(0)
-    expect(existsSync(join(dir, 'components', 'pages', 'promo.type.ts'))).toBe(false)
-    expect(readFileSync(join(dir, 'components', 'pages', 'offer.type.ts'), 'utf8')).toContain(
-      'export const offer = pageType({',
-    )
+    expect(existsSync(join(dir, 'components', 'content-types', 'promo.type.ts'))).toBe(false)
+    expect(
+      readFileSync(join(dir, 'components', 'content-types', 'offer.type.ts'), 'utf8'),
+    ).toContain('export const offer = pageType({')
     expect(cli('types', 'remove', 'offer').code).toBe(0)
-    expect(existsSync(join(dir, 'components', 'pages', 'offer.type.ts'))).toBe(false)
+    expect(existsSync(join(dir, 'components', 'content-types', 'offer.type.ts'))).toBe(false)
 
     writeFileSync(file, text.replace("'Landing',", "'Landing' + 1,"))
     const broken = cli('types', 'check', '--static')
     expect(broken.code).not.toBe(0)
-    expect(`${broken.out}${broken.err}`).toContain('components/pages/landing.type.ts')
+    expect(`${broken.out}${broken.err}`).toContain('components/content-types/landing.type.ts')
     expect(`${broken.out}${broken.err}`).toContain('`+` is not allowed')
   }, 60_000)
 })
@@ -579,14 +579,14 @@ describe('block components (story 184)', () => {
   test('components new --block writes a typed block component for an element type only', () => {
     writeFiles(dir, {
       'schema/schema.ts': SCHEMA_TS,
-      'components/blocks/quote.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
+      'components/content-types/quote.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
 
 export const quote = blockType({
   name: 'Quote',
   properties: { said: { type: textstring, name: 'Said' } },
 })
 `,
-      'components/pages/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+      'components/content-types/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
 
 export const contentPage = pageType({ name: 'Page', allowAtRoot: true })
 `,
@@ -597,7 +597,7 @@ export const contentPage = pageType({ name: 'Page', allowAtRoot: true })
     expect(made.code, made.err).toBe(0)
     const result = JSON.parse(made.out) as { created: string; block: boolean }
     expect(result.block).toBe(true)
-    expect(result.created).toEndWith('blocks/quote.tsx')
+    expect(result.created).toEndWith('content-types/quote.tsx')
     const written = readFileSync(resolve(dir, result.created), 'utf8')
     expect(written).toContain("import type { BlockProps } from '@crombolo/crombolo'")
     expect(written).toContain("import type { quote } from './quote.type.ts'")
@@ -619,12 +619,12 @@ export const contentPage = pageType({ name: 'Page', allowAtRoot: true })
       },
     )
 
-    // A block component that names no element type is reported, and breaks nothing.
+    // A template that names no type is reported, and breaks nothing (story 520).
     writeFileSync(resolve(dir, result.created, '..', 'ghost.tsx'), 'export default () => <p />\n')
     const checked = JSON.parse(run(['components', 'check', '-o', 'json'], undefined, env).out) as {
-      orphanBlocks: string[]
+      strayTemplates: string[]
     }
-    expect(checked.orphanBlocks).toEqual(['blocks/ghost'])
+    expect(checked.strayTemplates).toEqual(['content-types/ghost'])
   }, 60_000)
 
   test('components check names a public file at a reserved address (story 284)', () => {

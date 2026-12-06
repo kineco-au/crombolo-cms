@@ -23,7 +23,7 @@ import { ROOT } from '../scripts/packages.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
-const PAGE_TYPE = 'components/pages/contentPage.type.ts'
+const PAGE_TYPE = 'components/content-types/contentPage.type.ts'
 
 const prop = (alias: string, type = 'textstring') => ({
   alias,
@@ -168,14 +168,14 @@ describe('the commands, on a site with a page, a block and a view', () => {
     site = mkdtempSync(join(process.cwd(), 'output', 'types-rename-'))
     writeFiles(site, {
       'schema/schema.ts': SCHEMA_TS,
-      'components/blocks/quote.type.ts': `import { blockType, textarea } from '@crombolo/crombolo/schema'
+      'components/content-types/quote.type.ts': `import { blockType, textarea } from '@crombolo/crombolo/schema'
 
 export const quote = blockType({
   name: 'Quote',
   properties: { text: { type: textarea, name: 'Text' } },
 })
 `,
-      'components/pages/contentPage.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
+      'components/content-types/contentPage.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
 import { pageBlocks } from '../../schema/data-types/pageBlocks.type.ts'
 
 export const contentPage = pageType({
@@ -188,7 +188,7 @@ export const contentPage = pageType({
 })
 `,
       'schema/data-types/pageBlocks.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
-import { quote } from '../../components/blocks/quote.type.ts'
+import { quote } from '../../components/content-types/quote.type.ts'
 
 export const pageBlocks = dataType({
   name: 'Page blocks',
@@ -196,11 +196,11 @@ export const pageBlocks = dataType({
   blocks: [{ element: quote }],
 })
 `,
-      'components/pages/contentPage.tsx':
+      'components/content-types/contentPage.tsx':
         "export default ({ model }) => <main class={model.contentType.alias === 'contentPage' ? 'page' : ''}>{model.text('title')}</main>\n",
       'content/pages/home.ts': `import { page } from '@crombolo/crombolo/content'
-import { quote } from '../../components/blocks/quote.type.ts'
-import { contentPage } from '../../components/pages/contentPage.type.ts'
+import { quote } from '../../components/content-types/quote.type.ts'
+import { contentPage } from '../../components/content-types/contentPage.type.ts'
 
 export default page(contentPage, {
   name: 'Home',
@@ -224,7 +224,7 @@ export default page(contentPage, {
     }
     expect(shown.usedInContentFiles).toEqual(['page /home'])
     expect(shown.usedInViews).toEqual([
-      'components/pages/contentPage.tsx: tests for it, reads title',
+      'components/content-types/contentPage.tsx: tests for it, reads title',
     ])
   })
 
@@ -233,7 +233,7 @@ export default page(contentPage, {
     const refused = cli('types', 'property', 'rename', 'contentPage', 'title', 'headline')
     expect(refused.code, refused.out).toBe(ERROR_KINDS.refused.exitCode)
     expect(refused.out).toContain('page /home')
-    expect(refused.out).toContain('view components/pages/contentPage.tsx')
+    expect(refused.out).toContain('view components/content-types/contentPage.tsx')
     expect(refused.out).toContain('--everywhere')
     expect(read(PAGE_TYPE)).toBe(before)
   })
@@ -254,7 +254,7 @@ export default page(contentPage, {
     )
     expect(read(PAGE_TYPE)).toContain('headline: {')
     expect(read('content/pages/home.ts')).toContain("headline: 'Welcome'")
-    expect(read('components/pages/contentPage.tsx')).toContain("model.text('headline')")
+    expect(read('components/content-types/contentPage.tsx')).toContain("model.text('headline')")
     expect(await values('headline')).toEqual(['Welcome'])
     expect(await values('title')).toEqual([])
   })
@@ -263,8 +263,8 @@ export default page(contentPage, {
     const run = cli('types', 'rename', 'quote', 'pullQuote', '--everywhere')
     expect(run.code, run.out).toBe(0)
     expect(run.out).toContain('content type "quote" is renamed "pullQuote"')
-    expect(existsSync(join(site, 'components/blocks/quote.type.ts'))).toBe(false)
-    expect(read('components/blocks/pullQuote.type.ts')).toContain('export const pullQuote')
+    expect(existsSync(join(site, 'components/content-types/quote.type.ts'))).toBe(false)
+    expect(read('components/content-types/pullQuote.type.ts')).toContain('export const pullQuote')
     expect(read('schema/data-types/pageBlocks.type.ts')).toContain('element: pullQuote')
     expect(read('content/pages/home.ts')).toContain('type: pullQuote')
     const page = JSON.parse(cli('types', 'show', 'contentPage', '-o', 'json').out) as {
@@ -290,7 +290,7 @@ export default page(contentPage, {
     expect(dry.code, dry.out).toBe(0)
     expect(dry.out).toContain('Nothing was changed (--dry-run)')
     expect(read(PAGE_TYPE)).toBe(before)
-    expect(read('components/pages/contentPage.tsx')).toContain("=== 'contentPage'")
+    expect(read('components/content-types/contentPage.tsx')).toContain("=== 'contentPage'")
     expect(dry.out).not.toMatch(/\.type\.ts|schema\//i)
   })
 })

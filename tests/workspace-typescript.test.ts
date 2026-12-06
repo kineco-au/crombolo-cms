@@ -30,7 +30,7 @@ export const byline = composition({
 
 const BLOG_POST = `// A post, with its byline.
 import { pageType, textstring } from '@crombolo/crombolo/schema'
-import { byline } from '../compositions/byline.type.ts'
+import { byline } from './byline.type.ts'
 
 export const blogPost = pageType({
   name: 'Blog Post',
@@ -87,7 +87,7 @@ describe('what a change carries (story 505)', () => {
       expect(schemaPathOf(path)).toBeUndefined()
     expect(changeFileProblem('schema/schema.ts')).toBeUndefined()
     expect(changeFileProblem('schema/data-types/stars.type.ts')).toBeUndefined()
-    expect(changeFileProblem('components/pages/blogPost.type.ts')).toBeUndefined()
+    expect(changeFileProblem('components/content-types/blogPost.type.ts')).toBeUndefined()
     expect(changeFileProblem('schema/data-types/stars.ts')).toBe(
       'has no place among the definitions',
     )
@@ -96,21 +96,25 @@ describe('what a change carries (story 505)', () => {
 
   test('a definition is anything in schema/, and a type’s file in components/', () => {
     expect(isDefinitionKey('schema/forms/contact.ts')).toBe(true)
-    expect(isDefinitionKey('components/pages/blog/blogPost.type.ts')).toBe(true)
-    expect(isDefinitionKey('components/pages/blogPost.tsx')).toBe(false)
+    expect(isDefinitionKey('components/content-types/blog/blogPost.type.ts')).toBe(true)
+    expect(isDefinitionKey('components/content-types/blogPost.tsx')).toBe(false)
     expect(isDefinitionKey('components/shared/card.type.ts')).toBe(false)
-    expect(definedKindOfKey('components/blocks/hero.type.ts')).toBe('block')
+    expect(definedKindOfKey('components/content-types/hero.type.ts')).toEqual([
+      'page',
+      'block',
+      'composition',
+    ])
     expect(definedKindOfKey('schema/media-types/photo.type.ts')).toBe('media')
     expect(definedKindOfKey('schema/data-types/stars.type.ts')).toBe('data')
     expect(definedKindOfKey('schema/forms/contact.ts')).toBeUndefined()
   })
 
   test('a definition the lines left unreadable is said so, with its line', () => {
-    expect(unreadable('components/pages/blogPost.type.ts', BLOG_POST)).toBeUndefined()
+    expect(unreadable('components/content-types/blogPost.type.ts', BLOG_POST)).toBeUndefined()
     expect(unreadable('schema/schema.ts', SCHEMA_TS)).toBeUndefined()
-    expect(unreadable('components/pages/blogPost.type.ts', BLOG_POST.replace('})\n', ''))).toMatch(
-      /^line \d+: /,
-    )
+    expect(
+      unreadable('components/content-types/blogPost.type.ts', BLOG_POST.replace('})\n', '')),
+    ).toMatch(/^line \d+: /)
   })
 })
 
@@ -118,12 +122,12 @@ describe('a type in TypeScript merged as a type (story 505)', () => {
   const tree = (blogPost: string) =>
     openDefinitionTree(
       new Map([
-        ['components/compositions/byline.type.ts', BYLINE],
-        ['components/pages/blogPost.type.ts', blogPost],
+        ['components/content-types/byline.type.ts', BYLINE],
+        ['components/content-types/blogPost.type.ts', blogPost],
       ]),
       LAYOUT,
     )
-  const KEY = 'components/pages/blogPost.type.ts'
+  const KEY = 'components/content-types/blogPost.type.ts'
 
   test('each side’s change is kept, written into Shared’s file with its comments', () => {
     const theirs = withSummary(BLOG_POST)
@@ -204,9 +208,9 @@ afterEach(async () => {
 const SITE = {
   'schema/schema.ts': SCHEMA_TS,
   'schema/data-types/stars.type.ts': STARS,
-  'components/compositions/byline.type.ts': BYLINE,
-  'components/pages/blogPost.type.ts': BLOG_POST,
-  'components/pages/blogPost.tsx': `export default () => <html><body>Post</body></html>\n`,
+  'components/content-types/byline.type.ts': BYLINE,
+  'components/content-types/blogPost.type.ts': BLOG_POST,
+  'components/content-types/blogPost.tsx': `export default () => <html><body>Post</body></html>\n`,
 }
 
 async function site(config: Partial<CromboloConfig> = {}) {
@@ -260,13 +264,13 @@ describe(`a workspace with its definitions in TypeScript (story 505)`, () => {
     const sale = await opened('Sale')
     const saved = await saveType('blogPost', { name: 'Sale Post' }, sale.key)
     expect(saved.status, await saved.clone().text()).toBe(200)
-    expect(readFileSync(at('components/pages/blogPost.type.ts'), 'utf8')).toBe(BLOG_POST)
+    expect(readFileSync(at('components/content-types/blogPost.type.ts'), 'utf8')).toBe(BLOG_POST)
     // Meanwhile Shared's file gains a property, by hand.
-    writeFileSync(at('components/pages/blogPost.type.ts'), withSummary(BLOG_POST))
+    writeFileSync(at('components/content-types/blogPost.type.ts'), withSummary(BLOG_POST))
 
     const merged = await merge(sale.key)
     expect(merged.status, await merged.clone().text()).toBe(200)
-    expect(readFileSync(at('components/pages/blogPost.type.ts'), 'utf8')).toBe(
+    expect(readFileSync(at('components/content-types/blogPost.type.ts'), 'utf8')).toBe(
       withSummary(BLOG_POST).replace("name: 'Blog Post'", "name: 'Sale Post'"),
     )
     // The version is moved in the site's own settings file.
@@ -293,6 +297,6 @@ describe(`a workspace with its definitions in TypeScript (story 505)`, () => {
     const saved = await saveType('blogPost', { name: 'Locked Post' })
     expect(saved.status).toBe(409)
     expect(await saved.text()).toContain("kept with the site's code")
-    expect(readFileSync(at('components/pages/blogPost.type.ts'), 'utf8')).toBe(BLOG_POST)
+    expect(readFileSync(at('components/content-types/blogPost.type.ts'), 'utf8')).toBe(BLOG_POST)
   }, 30_000)
 })

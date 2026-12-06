@@ -3,6 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, sep } from 'node:path'
 import {
   blockScaffold,
+  CONTENT_TYPES_DIR,
   definedBeside,
   formComponentScaffold,
   templateAliasFor,
@@ -29,14 +30,14 @@ export default class ComponentsNew extends BaseCommand {
     '<%= config.bin %> components new pages/article',
     '<%= config.bin %> components new --block quote',
     '<%= config.bin %> components new forms/contactUs',
-    '<%= config.bin %> components new --folder pages/my-records',
+    '<%= config.bin %> components new --folder shared/my-records',
   ]
   static override args = {
     alias: Args.string({ description: "the component's alias" }),
   }
   static override flags = {
     block: Flags.string({
-      summary: "an element type's block component: components/blocks/<alias>.tsx",
+      summary: "an element type's block component: components/content-types/<alias>.tsx",
       helpValue: '<element alias>',
     }),
     folder: Flags.boolean({
@@ -78,11 +79,12 @@ export default class ComponentsNew extends BaseCommand {
     const type =
       named ??
       pages.find(
-        (candidate) => alias.startsWith('pages/') && alias.split('/').at(-1) === candidate.alias,
+        (candidate) =>
+          alias.startsWith(`${CONTENT_TYPES_DIR}/`) && alias.split('/').at(-1) === candidate.alias,
       )
     if (type && flags.folder)
       this.fail('usage', "A page type's template is one file of its name, not a folder.")
-    const present = type ? templatesIn(config.componentsDir, 'page').get(type.alias) : undefined
+    const present = type ? templatesIn(config.componentsDir, 'type').get(type.alias) : undefined
     if (present)
       this.fail('conflict', `${here(join(config.componentsDir, `${present}.tsx`))} already exists.`)
     const file = componentFileFor(config.componentsDir, placed, { folder: flags.folder })
@@ -93,7 +95,7 @@ export default class ComponentsNew extends BaseCommand {
         formsNamingEmailTemplate(config, args.alias).length > 0)
     if (!type && !email)
       this.say(
-        `  note     "${args.alias}" draws no page type: a page type's template is the file of its name under pages/`,
+        `  note     "${args.alias}" draws no page type: a page type's template is the file of its name under ${CONTENT_TYPES_DIR}/`,
       )
     await mkdir(join(file, '..'), { recursive: true })
     await writeFile(
@@ -108,7 +110,7 @@ export default class ComponentsNew extends BaseCommand {
     return { created: here(file), template: Boolean(type), email, block: false, form: false }
   }
 
-  /** `components/blocks/<alias>.tsx`, for an element type that exists (story 184). */
+  /** A block type's template, beside its definition, for an element type that exists (stories 184, 520). */
   async #block(
     alias: string,
     extra: string | undefined,
@@ -119,7 +121,7 @@ export default class ComponentsNew extends BaseCommand {
     const type = loaded.set.contentTypes.find((candidate) => candidate.alias === alias)
     if (!type) this.fail('usage', `There is no element type "${alias}".`)
     if (!type.isElement) this.fail('usage', `"${alias}" is a page type, not an element type.`)
-    const present = templatesIn(config.componentsDir, 'block').get(alias)
+    const present = templatesIn(config.componentsDir, 'type').get(alias)
     if (present)
       this.fail('conflict', `${here(join(config.componentsDir, `${present}.tsx`))} already exists.`)
     const file = componentFileFor(config.componentsDir, templateAliasFor(loaded, type))

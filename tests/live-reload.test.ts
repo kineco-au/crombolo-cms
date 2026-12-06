@@ -344,8 +344,8 @@ describe('on a real site', () => {
     sqliteFile = join(root, 'site.sqlite')
     writeFiles(root, {
       'schema/schema.ts': SCHEMA_TS,
-      'components/pages/contentPage.type.ts': TYPE,
-      'components/pages/contentPage.tsx': VIEW,
+      'components/content-types/contentPage.type.ts': TYPE,
+      'components/content-types/contentPage.tsx': VIEW,
     })
     config = {
       siteDir: root,
@@ -391,7 +391,7 @@ describe('on a real site', () => {
     expect(html).toContain(
       '<span class="at">&gt; 2 |   if (name === &#39;Broken&#39;) throw new Error(&#39;the card broke&#39;)</span>',
     )
-    expect(html).toContain('While rendering <code>pages/contentPage › Card</code>')
+    expect(html).toContain('While rendering <code>content-types/contentPage › Card</code>')
     expect(html).toContain(LIVE_RELOAD_TAG)
   })
 
@@ -413,7 +413,7 @@ describe('on a real site', () => {
     await reloadFor('views')
 
     writeFiles(root, {
-      'components/pages/note.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+      'components/content-types/note.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
 
 export const note = pageType({ name: 'Note' })
 `,

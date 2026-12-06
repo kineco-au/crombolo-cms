@@ -65,7 +65,7 @@ function changedDefinitions(
       // Story 498: a renamed type's template is renamed with it.
       if (kind === 'document')
         try {
-          edits.push(...templateRenameEdits(config.componentsDir, type, from, type.alias))
+          edits.push(...templateRenameEdits(config.componentsDir, from, type.alias))
         } catch (error) {
           if (!(error instanceof TemplateRenameClash)) throw error
           throw new CliError('refused', `Nothing was changed: ${error.message}.`)

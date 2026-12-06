@@ -68,7 +68,7 @@ export const contactUs = form({
 `
 
 const SIGN_OFF = `import { admin, workflow } from '@crombolo/crombolo/schema'
-import { contentPage } from '../../components/pages/contentPage.type.ts'
+import { contentPage } from '../../components/content-types/contentPage.type.ts'
 
 export const signOff = workflow({
   name: 'Sign-off',
@@ -87,8 +87,8 @@ async function site(extra: Record<string, unknown> = {}) {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': PAGE,
-    'components/pages/news.type.ts': NEWS,
+    'components/content-types/contentPage.type.ts': PAGE,
+    'components/content-types/news.type.ts': NEWS,
     'schema/forms/contactUs.ts': CONTACT,
     'schema/workflows/signOff.ts': SIGN_OFF,
   })

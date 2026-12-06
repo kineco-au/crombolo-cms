@@ -103,10 +103,10 @@ const publish = async (key: string) => {
 beforeAll(async () => {
   root = mkdtempSync(join(process.cwd(), 'output', 'content-query-'))
   mkdirSync(join(root, 'schema'), { recursive: true })
-  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
+  mkdirSync(join(root, 'components', 'content-types'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
-  writeFileSync(join(root, 'components', 'pages', 'section.type.ts'), SECTION)
-  writeFileSync(join(root, 'components', 'pages', 'article.type.ts'), ARTICLE)
+  writeFileSync(join(root, 'components', 'content-types', 'section.type.ts'), SECTION)
+  writeFileSync(join(root, 'components', 'content-types', 'article.type.ts'), ARTICLE)
   h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),

@@ -45,8 +45,8 @@ export const contentPage = pageType({
 })
 `
 
-const PAGE = 'components/pages/contentPage.type.ts'
-const ARTICLE = 'components/pages/article.type.ts'
+const PAGE = 'components/content-types/contentPage.type.ts'
+const ARTICLE = 'components/content-types/article.type.ts'
 
 const OWNER = crypto.randomUUID()
 
@@ -57,7 +57,7 @@ async function site() {
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
     [PAGE]: PAGE_TS,
-    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+    'components/content-types/contentPage.tsx': 'export default () => <main />\n',
   })
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
@@ -155,7 +155,7 @@ export const short = dataType({
 
 const WITH_ARTICLE_AND_SEO = PAGE_TS.replace(
   "import { pageType, textstring } from '@crombolo/crombolo/schema'\n",
-  "import { pageType, textstring } from '@crombolo/crombolo/schema'\nimport { seo } from '../compositions/seo.type.ts'\nimport { article } from './article.type.ts'\n",
+  "import { pageType, textstring } from '@crombolo/crombolo/schema'\nimport { seo } from './seo.type.ts'\nimport { article } from './article.type.ts'\n",
 )
   .replace('return [contentPage]', 'return [contentPage, article]')
   .replace('  allowAtRoot: true,\n', '  allowAtRoot: true,\n  compositions: [seo],\n')
@@ -260,7 +260,7 @@ describe(`a workspace's types (${dialectUnderTest})`, () => {
     const { h, db, root, workspace } = await site()
     const sale = await workspace()
     await syncIn(h, root, sale, {
-      'components/compositions/seo.type.ts': SEO_TS,
+      'components/content-types/seo.type.ts': SEO_TS,
       [ARTICLE]: articleTs('textstring'),
       [PAGE]: WITH_ARTICLE_AND_SEO,
     })

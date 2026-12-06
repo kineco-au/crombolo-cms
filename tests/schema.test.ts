@@ -132,8 +132,8 @@ const prop = (alias: string, typeAlias = 'textstring', extra = {}) => ({
 describe('reading', () => {
   test('reads the documented example, with defaults applied', () => {
     const { set, problems } = load({
-      'components/pages/homePage.type.ts': HOME_PAGE,
-      'components/pages/textPage.type.ts': TEXT_PAGE,
+      'components/content-types/homePage.type.ts': HOME_PAGE,
+      'components/content-types/textPage.type.ts': TEXT_PAGE,
     })
     expect(problems).toEqual([])
     const value = set.contentTypes.find((t) => t.alias === 'homePage')
@@ -158,18 +158,18 @@ describe('reading', () => {
 
   test('rejects an unknown key, naming the file and where', () => {
     const { set, problems } = load({
-      'components/pages/a.type.ts': `import { pageType } from '@crombolo/crombolo/schema'\n\nexport const a = pageType({ name: 'A', allowAtRooot: true })\n`,
+      'components/content-types/a.type.ts': `import { pageType } from '@crombolo/crombolo/schema'\n\nexport const a = pageType({ name: 'A', allowAtRooot: true })\n`,
     })
     expect(set.contentTypes).toEqual([])
     expect(problems).toHaveLength(1)
-    expect(problems[0]?.file).toBe('components/pages/a.type.ts')
+    expect(problems[0]?.file).toBe('components/content-types/a.type.ts')
     expect(problems[0]?.path).toBe('allowAtRooot')
     expect(problems[0]?.message).toContain('unknown key')
   })
 
   test('rejects a missing required key and a wrong type, reporting every problem', () => {
     const { problems } = load({
-      'components/pages/a.type.ts': `import { pageType } from '@crombolo/crombolo/schema'\n\nexport const a = pageType({\n  name: 5,\n  tabs: [{ properties: { p: { name: 'P' } } }],\n})\n`,
+      'components/content-types/a.type.ts': `import { pageType } from '@crombolo/crombolo/schema'\n\nexport const a = pageType({\n  name: 5,\n  tabs: [{ properties: { p: { name: 'P' } } }],\n})\n`,
     })
     expect(problems.map((p) => p.path).sort()).toEqual([
       'name',
@@ -212,7 +212,7 @@ describe('reading', () => {
   test("reads a type's seo, and refuses one on a media type (story 317)", () => {
     const post = (seo: string) =>
       load({
-        'components/pages/post.type.ts': `import { imageMediaPicker, pageType, textstring } from '@crombolo/crombolo/schema'\n\nexport const post = pageType({\n  name: 'Post',\n  seo: ${seo},\n  properties: { heading: { type: textstring, name: 'Heading' }, hero: { type: imageMediaPicker, name: 'Hero' } },\n})\n`,
+        'components/content-types/post.type.ts': `import { imageMediaPicker, pageType, textstring } from '@crombolo/crombolo/schema'\n\nexport const post = pageType({\n  name: 'Post',\n  seo: ${seo},\n  properties: { heading: { type: textstring, name: 'Heading' }, hero: { type: imageMediaPicker, name: 'Hero' } },\n})\n`,
       })
     const read = post("{ title: '{heading} | {#site.name}', image: 'hero' }")
     expect(read.problems).toEqual([])
@@ -382,8 +382,8 @@ describe('loading a directory', () => {
     return join(
       site({
         'schema/schema.ts': schemaTs('1.2'),
-        'components/pages/homePage.type.ts': HOME_PAGE,
-        'components/pages/textPage.type.ts': TEXT_PAGE,
+        'components/content-types/homePage.type.ts': HOME_PAGE,
+        'components/content-types/textPage.type.ts': TEXT_PAGE,
         'schema/data-types/shortText.type.ts': `import { dataType } from '@crombolo/crombolo/schema'\n\nexport const shortText = dataType({ name: 'Short', editor: 'Umbraco.TextBox' })\n`,
         'schema/languages.ts': `import { language } from '@crombolo/crombolo/schema'\n\nexport const enUS = language({ iso: 'en-US', name: 'English', default: true })\n`,
       }),
@@ -400,7 +400,7 @@ describe('loading a directory', () => {
     expect(loaded.set.dataTypes.map((d) => d.alias)).toEqual(['shortText'])
     expect(loaded.set.languages[0]?.iso).toBe('en-US')
     expect(loaded.files.get('homePage')).toBe(
-      join(dir, '..', 'components', 'pages', 'homePage.type.ts'),
+      join(dir, '..', 'components', 'content-types', 'homePage.type.ts'),
     )
   })
 
@@ -420,7 +420,7 @@ describe('loading a directory', () => {
     expect(hashSchemaSet(a)).toBe(hashSchemaSet(b))
     const dir = scaffold()
     writeFileSync(
-      join(dir, '..', 'components', 'pages', 'homePage.type.ts'),
+      join(dir, '..', 'components', 'content-types', 'homePage.type.ts'),
       `${HOME_PAGE}\n// trailing comment\n\n`,
     )
     expect(hashSchemaSet(loadSchemaDirectory(dir).set)).toBe(hashSchemaSet(a))

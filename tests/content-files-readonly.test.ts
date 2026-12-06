@@ -33,7 +33,7 @@ async function site(locked: boolean) {
   for (const dir of ['css', 'scripts']) mkdirSync(join(root, dir), { recursive: true })
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': PAGE,
+    'components/content-types/contentPage.type.ts': PAGE,
   })
   writeFileSync(join(root, 'components', 'nav.tsx'), 'export default () => <nav />\n')
   writeFileSync(join(root, 'css', 'site.css'), 'body { margin: 0 }\n')
@@ -98,7 +98,7 @@ describe('read-only content files (story 337)', () => {
     expect(((await withTemplate.json()) as { detail: string }).detail).toContain(
       "kept with the site's code",
     )
-    expect(existsSync(join(root, 'components', 'pages', 'contentPage.tsx'))).toBe(false)
+    expect(existsSync(join(root, 'components', 'content-types', 'contentPage.tsx'))).toBe(false)
   })
 
   test('the back office is told production mode exactly when the files are read-only', async () => {

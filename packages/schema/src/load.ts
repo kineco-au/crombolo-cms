@@ -20,6 +20,7 @@ import {
 } from './canonical.ts'
 import { canonicalForm } from './canonical-form.ts'
 import {
+  CONTENT_KINDS,
   type DefinedKind,
   type DefinitionFile,
   definitionModel,
@@ -45,6 +46,7 @@ import {
   type SetupKind,
   setupModel,
 } from './setup-definitions.ts'
+import { CONTENT_TYPES_DIR } from './type-kind.ts'
 import { canonicalUserGroup, type SchemaUserGroup, userGroupFromTable } from './user-groups.ts'
 import { canonicalWorkflow, workflowFromTable } from './workflows.ts'
 
@@ -102,10 +104,8 @@ export interface LoadSchemaOptions {
 }
 
 /** The folders under `components/` whose `.type.ts` files are definitions, and what each holds. */
-export const COMPONENT_DEFINITION_DIRS: Record<string, DefinedKind> = {
-  pages: 'page',
-  blocks: 'block',
-  compositions: 'composition',
+export const COMPONENT_DEFINITION_DIRS: Record<string, readonly DefinedKind[]> = {
+  [CONTENT_TYPES_DIR]: CONTENT_KINDS,
 }
 
 /** The folders under `schema/` that may hold definitions in TypeScript. */
@@ -135,7 +135,7 @@ export function builtInDefinitions(): Map<string, DefinedKind> {
 interface FoundDefinition {
   file: string
   shown: string
-  kind: DefinedKind
+  kind: DefinedKind | readonly DefinedKind[]
   folder?: string
   hint?: string
 }

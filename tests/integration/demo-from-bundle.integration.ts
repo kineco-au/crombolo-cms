@@ -180,7 +180,7 @@ describe('a demo site in three commands', () => {
     )
     await Bun.write(
       join(dir, 'broken', 'content', 'pages', 'home.ts'),
-      "import { page } from '@crombolo/crombolo/content'\nimport { nothing } from '../../components/pages/nothing.type.ts'\n\nexport default page(nothing, { name: 'Home' })\n",
+      "import { page } from '@crombolo/crombolo/content'\nimport { nothing } from '../../components/content-types/nothing.type.ts'\n\nexport default page(nothing, { name: 'Home' })\n",
     )
     const built = await cli('broken', 'site', 'build', '--out', './out')
     expect(built.code).not.toBe(0)

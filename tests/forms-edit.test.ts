@@ -227,17 +227,17 @@ describe('the commands, on a site with a page using a form', () => {
     site = mkdtempSync(join(process.cwd(), 'output', 'forms-edit-'))
     writeFiles(site, {
       'schema/schema.ts': SCHEMA_TS,
-      'components/pages/contentPage.type.ts': CONTENT_PAGE,
-      'components/pages/contentPage.tsx': 'export default () => <main />\n',
+      'components/content-types/contentPage.type.ts': CONTENT_PAGE,
+      'components/content-types/contentPage.tsx': 'export default () => <main />\n',
       'schema/forms/contact.ts': formFile('contact', 'Contact'),
       'schema/forms/survey.ts': formFile('survey', 'Survey'),
       'content/pages/home.ts': `import { page } from '@crombolo/crombolo/content'
-import { contentPage } from '../../components/pages/contentPage.type.ts'
+import { contentPage } from '../../components/content-types/contentPage.type.ts'
 
 export default page(contentPage, { name: 'Home', values: { form: 'contact' } })
 `,
       'content/pages/home/thanks.ts': `import { page } from '@crombolo/crombolo/content'
-import { contentPage } from '../../../components/pages/contentPage.type.ts'
+import { contentPage } from '../../../components/content-types/contentPage.type.ts'
 
 export default page(contentPage, { name: 'Thanks' })
 `,

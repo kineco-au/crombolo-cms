@@ -28,10 +28,10 @@ export default class ComponentsCheck extends BaseCommand {
       { name: 'typeProblems', type: 'array', items: { type: 'string' } },
       { name: 'typesNote', type: 'string', nullable: true },
       {
-        name: 'orphanBlocks',
+        name: 'strayTemplates',
         type: 'array',
         items: { type: 'string' },
-        description: 'components under blocks/ whose name is no element type',
+        description: 'components under content-types/ whose name is no page or block type',
       },
       {
         name: 'gaps',
@@ -77,35 +77,18 @@ export default class ComponentsCheck extends BaseCommand {
       this.say(`  types    tsc --noEmit over ${here(config.siteDir)}`)
       for (const problem of report.types.problems) this.say(`  [types]  ${problem}`)
     }
-    // A block component renders an element type's blocks by its name; one that
-    // names none is never used, which is worth saying but breaks nothing.
-    const elements = new Set(
-      declaredTypes(config)
-        .filter((type) => type.isElement)
-        .map((type) => type.alias),
-    )
-    const orphanBlocks = report.components
-      .map((component) => component.alias)
-      .filter(
-        (alias) => alias.startsWith('blocks/') && !elements.has(alias.split('/').at(-1) ?? ''),
-      )
-    for (const alias of orphanBlocks)
+    // A type's template is the file of its name under content-types/ (stories 498,
+    // 520): one of another name draws nothing, which is worth saying but breaks nothing,
+    // and two of one name leave only the first drawing.
+    const types = new Set(declaredTypes(config).map((type) => type.alias))
+    const strayTemplates = [...templatesIn(config.componentsDir, 'type')]
+      .filter(([type]) => !types.has(type))
+      .map(([, alias]) => alias)
+    for (const alias of strayTemplates)
       this.say(
-        `  [warn]   components/${alias}.tsx renders blocks of "${alias.slice(7)}", which is no element type`,
+        `  [warn]   components/${alias}.tsx draws "${alias.split('/').at(-1)}", which is no page or block type`,
       )
-    // A page type's template is the file of its name (story 498): one under pages/ of
-    // another name draws nothing, and two of one name leave only the first drawing.
-    const pages = new Set(
-      declaredTypes(config)
-        .filter((type) => !type.isElement)
-        .map((type) => type.alias),
-    )
-    for (const [type, alias] of templatesIn(config.componentsDir, 'page'))
-      if (!pages.has(type))
-        this.say(
-          `  [warn]   components/${alias}.tsx draws pages of "${type}", which is no page type`,
-        )
-    for (const { type, aliases } of duplicateTemplates(config.componentsDir, 'page'))
+    for (const { type, aliases } of duplicateTemplates(config.componentsDir, 'type'))
       this.say(
         `  [warn]   "${type}" has ${aliases.length} templates, and components/${aliases[0]}.tsx draws it: ` +
           aliases
@@ -131,7 +114,7 @@ export default class ComponentsCheck extends BaseCommand {
       problems: report.problems.map((p) => ({ file: p.file, message: p.message })),
       typeProblems: report.types.problems,
       typesNote: report.types.note ?? null,
-      orphanBlocks,
+      strayTemplates,
       gaps: report.gaps,
       publicClashes: clashes,
       fileClashes: files,

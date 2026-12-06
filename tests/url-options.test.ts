@@ -161,8 +161,8 @@ async function served(options: { urls?: string; writable?: boolean } = {}) {
   const schemaDir = join(root, 'schema')
   writeFiles(root, {
     'schema/schema.ts': settingsTs(options.urls),
-    'components/pages/contentPage.type.ts': PAGE_TYPE,
-    'components/pages/contentPage.tsx':
+    'components/content-types/contentPage.type.ts': PAGE_TYPE,
+    'components/content-types/contentPage.tsx':
       'export default function Page({ model }) { return <main>{model.name}</main> }\n',
   })
   const h = await signedInServer({

@@ -1,5 +1,5 @@
 import { html, page } from '@crombolo/crombolo/content'
-import { developerPage } from '../../../components/pages/developerPage.type.ts'
+import { developerPage } from '../../../components/content-types/developerPage.type.ts'
 
 export default page(developerPage, {
   key: 'fa2dd680-27ba-4811-8dc2-101cb3813c6d',

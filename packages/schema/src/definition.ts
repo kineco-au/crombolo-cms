@@ -61,7 +61,7 @@ const NOUN: Record<DefinedKind, { one: string; many: string }> = {
 export interface DefinitionFile {
   /** Where it is on disk. */
   file: string
-  /** How it is named in a problem: `components/pages/blog/blogPost.type.ts`. */
+  /** How it is named in a problem: `components/content-types/blog/blogPost.type.ts`. */
   shown: string
   source: string
   syntax: DefinitionSyntax
@@ -93,7 +93,7 @@ const written = (keys: readonly string[], without: readonly string[] = []) =>
 /** What the file's name and its folder already say. */
 const SAID_ELSEWHERE: Record<string, string> = {
   alias: 'the name the definition is exported as is its alias',
-  isElement: 'the folder says it: a block type is one under components/blocks/',
+  isElement: 'the call says it: a block type is made with `blockType`',
   components: "a type's template is the file of its name beside it",
   defaultComponent: "a type's template is the file of its name beside it",
 }
@@ -155,17 +155,26 @@ export interface ReadDefinition {
   problems: SchemaProblem[]
 }
 
+/** The kinds `components/content-types/` holds, told apart by their call (story 520). */
+export const CONTENT_KINDS: readonly DefinedKind[] = ['page', 'block', 'composition']
+
+const listed = (kinds: readonly DefinedKind[], say: (kind: DefinedKind) => string) =>
+  kinds.length === 1
+    ? say(kinds[0] as DefinedKind)
+    : `${kinds.slice(0, -1).map(say).join(', ')} or ${say(kinds.at(-1) as DefinedKind)}`
+
 /**
- * Reads one file as a definition of the kind its folder holds. `hint` is said
- * after a file that is not one at all.
+ * Reads one file as a definition of a kind its folder holds: the kind its call makes,
+ * where the folder holds several. `hint` is said after a file that is not one at all.
  */
 export function readDefinition(
   file: string,
   shown: string,
   source: string,
-  expects: DefinedKind,
+  holds: DefinedKind | readonly DefinedKind[],
   options: { folder?: string; hint?: string } = {},
 ): ReadDefinition {
+  const kinds: readonly DefinedKind[] = typeof holds === 'string' ? [holds] : holds
   let syntax: DefinitionSyntax
   try {
     syntax = parseDefinition(source)
@@ -188,16 +197,15 @@ export function readDefinition(
   const kind = (Object.keys(DEFINITION_HELPERS) as DefinedKind[]).find(
     (k) => DEFINITION_HELPERS[k] === syntax.helper,
   )
-  const helper = DEFINITION_HELPERS[expects]
-  if (!kind)
+  const made =
+    kinds.length === 1
+      ? `${NOUN[kinds[0] as DefinedKind].one} is made with \`${DEFINITION_HELPERS[kinds[0] as DefinedKind]}\``
+      : `a definition here is made with ${listed(kinds, (k) => `\`${DEFINITION_HELPERS[k]}\``)}`
+  if (!kind) at(syntax.helperSpan, `\`${syntax.helper}\` does not make a definition: ${made}`)
+  else if (!kinds.includes(kind))
     at(
       syntax.helperSpan,
-      `\`${syntax.helper}\` does not make a definition: ${NOUN[expects].one} is made with \`${helper}\``,
-    )
-  else if (kind !== expects)
-    at(
-      syntax.helperSpan,
-      `\`${syntax.helper}\` makes ${NOUN[kind].one}, and this folder holds ${NOUN[expects].many}: use \`${helper}\`, or move the file`,
+      `\`${syntax.helper}\` makes ${NOUN[kind].one}, and this folder holds ${listed(kinds, (k) => NOUN[k].many)}: ${kinds.length === 1 ? `${made}, or move the file` : 'move the file'}`,
     )
   const from = syntax.imports.find((i) => i.names.some((n) => n.name === syntax.helper))
   if (kind && from?.from !== DEFINITIONS_MODULE)
@@ -215,7 +223,7 @@ export function readDefinition(
       shown,
       source,
       syntax,
-      kind: expects,
+      kind: kind as DefinedKind,
       alias: syntax.name,
       ...(options.folder ? { folder: options.folder } : {}),
     },

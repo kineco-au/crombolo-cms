@@ -31,7 +31,7 @@ const SCHEMA =
   "import { blockType, dataType, pageType, textstring } from '@crombolo/crombolo/schema'"
 
 const element = (alias: string, key: string, name: string, body: string) => [
-  `components/blocks/${alias}.type.ts`,
+  `components/content-types/${alias}.type.ts`,
   `${SCHEMA}\n\nexport const ${alias} = blockType({\n  key: '${key}',\n  name: '${name}',\n${body}})\n`,
 ]
 
@@ -175,7 +175,7 @@ export function writeBlockSite(root: string): void {
       },
     ),
     [
-      'components/pages/blocksPage.type.ts',
+      'components/content-types/blocksPage.type.ts',
       `${SCHEMA}
 ${['blockCards', 'blockNotes', 'blockLayout', 'blockHero', 'blockRichText'].map(dataTypeImport).join('\n')}
 
@@ -198,7 +198,7 @@ export const blocksPage = pageType({
 `,
     ],
     [
-      'components/pages/blocksHolder.type.ts',
+      'components/content-types/blocksHolder.type.ts',
       `${SCHEMA}
 import { blocksPage } from './blocksPage.type.ts'
 
@@ -212,7 +212,7 @@ export const blocksHolder = pageType({
 `,
     ],
     [
-      'components/pages/blocksVariantPage.type.ts',
+      'components/content-types/blocksVariantPage.type.ts',
       `${SCHEMA}
 ${dataTypeImport('blockCaptions')}
 
@@ -225,7 +225,7 @@ export const blocksVariantPage = pageType({
 `,
     ],
     [
-      'components/pages/blocksPage.tsx',
+      'components/content-types/blocksPage.tsx',
       `const Card = ({ content }) => <li class="card">{content.text('title')}</li>
 const Note = ({ content }) => <li class="note">{content.text('text')}</li>
 const Quote = ({ content }) => <q class="quote">{content.text('text')}</q>
@@ -247,7 +247,7 @@ export default async function BlocksPage({ model }) {
 `,
     ],
     [
-      'components/pages/blocksVariantPage.tsx',
+      'components/content-types/blocksVariantPage.tsx',
       `export default function BlocksVariantPage({ model }) {
   return <main><ol>{(model.value('captions') ?? []).map((item) => <li class="caption">{item.content.text('caption')}</li>)}</ol></main>
 }

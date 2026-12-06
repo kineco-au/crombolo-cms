@@ -1,5 +1,5 @@
 import { page } from '@crombolo/crombolo/content'
-import { sectionPage } from '../../../components/pages/sectionPage.type.ts'
+import { sectionPage } from '../../../components/content-types/sectionPage.type.ts'
 
 export default page(sectionPage, {
   name: 'Health',

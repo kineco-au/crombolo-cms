@@ -73,7 +73,7 @@ export const tag = blockType({
 })
 `
 const TAGS_TS = `import { dataType } from '@crombolo/crombolo/schema'
-import { tag } from '../../components/blocks/tag.type.ts'
+import { tag } from '../../components/content-types/tag.type.ts'
 
 export const tags = dataType({
   name: 'Tags',
@@ -117,9 +117,9 @@ async function site(
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': options.pageType ?? PAGE_TS,
-    'components/pages/contentPage.tsx': 'export default () => <main />\n',
-    'components/blocks/tag.type.ts': TAG_TS,
+    'components/content-types/contentPage.type.ts': options.pageType ?? PAGE_TS,
+    'components/content-types/contentPage.tsx': 'export default () => <main />\n',
+    'components/content-types/tag.type.ts': TAG_TS,
     'schema/data-types/tags.type.ts': TAGS_TS,
     ...options.files,
   })
@@ -1023,8 +1023,8 @@ describe(`a change moved between sites (${dialectUnderTest})`, () => {
 
   test('story 505: a type in TypeScript changed in a workspace travels with its change, as code', async () => {
     const files = {
-      'components/pages/post.type.ts': POST_TS,
-      'components/pages/post.tsx': 'export default () => <article />\n',
+      'components/content-types/post.type.ts': POST_TS,
+      'components/content-types/post.tsx': 'export default () => <article />\n',
     }
     const source = await site({ files })
     const workspace = await source.opened('Rename')
@@ -1040,19 +1040,21 @@ describe(`a change moved between sites (${dialectUnderTest})`, () => {
     await source.merge(workspace.key)
     const made = await newest(source)
     await source.close()
-    const file = carried(made.bundle).files?.find((f) => f.path === 'components/pages/post.type.ts')
+    const file = carried(made.bundle).files?.find(
+      (f) => f.path === 'components/content-types/post.type.ts',
+    )
     expect(file?.after).toBe(POST_TS.replace("name: 'Post'", "name: 'Article'"))
 
     const target = await site({ files })
     const refused = await target.put(made.bundle)
     expect(refused.status).toBe(403)
-    expect(await refused.text()).toContain('components/pages/post.type.ts')
+    expect(await refused.text()).toContain('components/content-types/post.type.ts')
     await giveAdminsInstallCode(target.h)
     const applied = await target.put(made.bundle)
     expect(applied.status, await applied.clone().text()).toBe(200)
-    expect(readFileSync(join(target.root, 'components/pages/post.type.ts'), 'utf8')).toContain(
-      "// Kept by every save.\nexport const post = pageType({\n  name: 'Article',",
-    )
+    expect(
+      readFileSync(join(target.root, 'components/content-types/post.type.ts'), 'utf8'),
+    ).toContain("// Kept by every save.\nexport const post = pageType({\n  name: 'Article',")
     expect((await new ContentTypeRepository(target.h.server.db).byAlias('post'))?.name).toBe(
       'Article',
     )
@@ -2202,7 +2204,7 @@ describe(`story 492: an applied bundle's change carries the files it wrote (${di
     const source = await site({ styles: RED })
     await source.page('Offers', { title: 'Offers' }, { key: OFFERS, parent: HOME })
     const config = source.h.server.config
-    writeFileSync(join(config.componentsDir, 'pages', 'contentPage.type.ts'), NO_CHILDREN)
+    writeFileSync(join(config.componentsDir, 'content-types', 'contentPage.type.ts'), NO_CHILDREN)
     const out = mkdtempSync(join(process.cwd(), 'output', 'change-transfer-'))
     const dir = mkdtempSync(join(process.cwd(), 'output', 'change-transfer-'))
     dirs.push(out, dir)
@@ -2223,8 +2225,9 @@ export const note = pageType({ key: '${NOTE}', name: 'Note', allowAtRoot: true }
     const source = await site({
       styles: RED,
       files: {
-        'components/pages/note.type.ts': NOTE_TS,
-        'components/pages/note.tsx': 'export default () => <article>A field note</article>\n',
+        'components/content-types/note.type.ts': NOTE_TS,
+        'components/content-types/note.tsx':
+          'export default () => <article>A field note</article>\n',
         // Too large for the site to list, so not a file a change carries.
         'css/big.css': `/* ${'x'.repeat(1024 * 1024)} */\n`,
       },

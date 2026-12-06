@@ -46,8 +46,8 @@ async function site(config: Partial<CromboloConfig> = {}, variant = false) {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': pageTypeTs(variant),
-    'components/pages/contentPage.tsx': VIEW,
+    'components/content-types/contentPage.type.ts': pageTypeTs(variant),
+    'components/content-types/contentPage.tsx': VIEW,
   })
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components'), ...config },

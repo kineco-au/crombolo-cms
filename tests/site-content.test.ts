@@ -74,14 +74,14 @@ async function site(
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/listing.type.ts': LISTING,
-    'components/pages/listing.tsx':
+    'components/content-types/listing.type.ts': LISTING,
+    'components/content-types/listing.tsx':
       'export default function Listing({ model }) { return <h1>{model.name}</h1> }\n',
   })
   if (options.workflow)
     writeFiles(root, {
       'schema/workflows/gated.ts': `import { admin, workflow } from '@crombolo/crombolo/schema'
-import { listing } from '../../components/pages/listing.type.ts'
+import { listing } from '../../components/content-types/listing.type.ts'
 
 export const gated = workflow({
   name: 'Gated',

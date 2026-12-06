@@ -22,7 +22,7 @@ export type Rename =
 
 /** One place outside the definitions that names what is renamed. */
 export interface SiteReference {
-  /** `page /home/news`, `view components/pages/article.tsx`. */
+  /** `page /home/news`, `view components/content-types/article.tsx`. */
   in: string
   how: string
   /** Rewritten as part of the rename; otherwise it cannot be, and why. */

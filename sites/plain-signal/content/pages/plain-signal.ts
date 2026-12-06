@@ -1,5 +1,5 @@
 import { page } from '@crombolo/crombolo/content'
-import { homePage } from '../../components/pages/homePage.type.ts'
+import { homePage } from '../../components/content-types/homePage.type.ts'
 
 export default page(homePage, {
   name: 'Plain Signal',

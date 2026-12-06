@@ -1,5 +1,5 @@
 import { page } from '@crombolo/crombolo/content'
-import { loginPage } from '../../../components/pages/loginPage.type.ts'
+import { loginPage } from '../../../components/content-types/loginPage.type.ts'
 
 export default page(loginPage, {
   key: 'f9dd345b-bce2-4511-afde-f7c4bc01dbfe',

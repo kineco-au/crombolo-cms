@@ -243,7 +243,7 @@ async function componentEntries(
   if (keys.length === 0) return []
   // Story 498: a template is its page type's, picked by the key made from the type's or by its name.
   const wanted = new Set(keys.map((key) => key.trim().toLowerCase()))
-  const placed = sources.componentsDir ? templatesIn(sources.componentsDir, 'page') : undefined
+  const placed = sources.componentsDir ? templatesIn(sources.componentsDir, 'type') : undefined
   const files: BundleFile[] = []
   for (const type of await new ContentTypeRepository(sources.db).all()) {
     if (type.isElement) continue

@@ -1,5 +1,5 @@
 import { page } from '@crombolo/crombolo/content'
-import { article } from '../../../../components/pages/article.type.ts'
+import { article } from '../../../../components/content-types/article.type.ts'
 
 export default page(article, {
   name: 'The implant that gave Casey Harrell his voice back',

@@ -21,6 +21,7 @@ import {
   type SchemaProblem,
   type TypeKind,
   typeFileKey,
+  typeKindOf,
 } from '@crombolo/schema'
 import { recordEdit } from './adapters/change-recording.ts'
 import type { TypeTemplateFiles } from './adapters/type-templates.ts'
@@ -143,19 +144,17 @@ async function typeOf(options: TypeFilesOptions, key: string) {
   return type && !type.formKey ? type : undefined
 }
 
-/** The kind a type is listed under: its folder's, else its use's. */
+/** The kind a type is listed under: its definition's call's, else its use's. */
 function kindOf(
   site: LoadedSchema,
-  componentsDir: string,
   alias: string,
   all: { alias: string; isElement: boolean; compositions: string[] }[],
   hasTemplate: boolean,
 ): TypeKind {
   const file = site.files.get(alias)
-  if (file && isDefinitionFile(file)) {
-    const [folder] = posix(relative(componentsDir, file)).split('/')
-    if (folder === 'pages' || folder === 'blocks' || folder === 'compositions') return folder
-  }
+  const defined = file && isDefinitionFile(file) ? site.definitions.get(file) : undefined
+  const listed = defined ? typeKindOf(defined.kind) : undefined
+  if (listed) return listed
   const type = all.find((candidate) => candidate.alias === alias)
   const composed = new Set(all.flatMap((candidate) => candidate.compositions))
   return kindByUse(type ?? { alias, isElement: false }, composed, () => hasTemplate)
@@ -240,7 +239,7 @@ export async function readTypeFiles(
   }))
   const written = await options.templates.read(type)
   const kind = site
-    ? kindOf(site, options.componentsDir, type.alias, all, written !== undefined)
+    ? kindOf(site, type.alias, all, written !== undefined)
     : type.isElement
       ? 'blocks'
       : 'pages'

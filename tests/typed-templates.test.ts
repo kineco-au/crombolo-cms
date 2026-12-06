@@ -48,7 +48,7 @@ export const byline = composition({
 `
 
 const BLOG_POST = `import { pageType, tags, textstring } from '@crombolo/crombolo/schema'
-import { byline } from '../compositions/byline.type.ts'
+import { byline } from './byline.type.ts'
 
 export const blogPost = pageType({
   name: 'Blog post',
@@ -97,9 +97,9 @@ function siteWith(files: Record<string, string>): LocalSite {
 const typed = (reads = '') =>
   siteWith({
     'tsconfig.json': TSCONFIG,
-    'components/compositions/byline.type.ts': BYLINE,
-    'components/pages/blogPost.type.ts': BLOG_POST,
-    'components/pages/blogPost.tsx': template(reads),
+    'components/content-types/byline.type.ts': BYLINE,
+    'components/content-types/blogPost.type.ts': BLOG_POST,
+    'components/content-types/blogPost.tsx': template(reads),
   })
 
 describe('types check', () => {
@@ -112,16 +112,16 @@ describe('types check', () => {
   test('fails one that reads a property its type has not got, naming the file and the line', () => {
     const run = cli(typed("<p>{model.value('subtitle')}</p>"), ['types', 'check', '--static'])
     expect(run.code, run.out + run.err).toBe(20)
-    expect(run.out).toMatch(/\[types\]\s+components\/pages\/blogPost\.tsx\(12,\d+\)/)
+    expect(run.out).toMatch(/\[types\]\s+components\/content-types\/blogPost\.tsx\(12,\d+\)/)
     expect(run.out).toContain('"subtitle"')
   })
 
   test('says so where the site has no tsconfig.json, and passes', () => {
     const site = siteWith({
-      'components/pages/blogPost.type.ts': BLOG_POST.replace(
+      'components/content-types/blogPost.type.ts': BLOG_POST.replace(
         'compositions: [byline],\n  ',
         '',
-      ).replace("import { byline } from '../compositions/byline.type.ts'\n", ''),
+      ).replace("import { byline } from './byline.type.ts'\n", ''),
     })
     const run = cli(site, ['types', 'check', '--static'])
     expect(run.code, run.out + run.err).toBe(0)
@@ -140,7 +140,7 @@ describe('a template and its type’s file', () => {
   test('the components check refuses a template that imports the definition itself', async () => {
     const site = typed()
     writeFileSync(
-      join(site.dir, 'components/pages/blogPost.tsx'),
+      join(site.dir, 'components/content-types/blogPost.tsx'),
       "import { blogPost } from './blogPost.type.ts'\nexport default () => <p>{String(blogPost)}</p>\n",
     )
     const report = await checkComponents({
@@ -168,7 +168,7 @@ describe('a template and its type’s file', () => {
     const site = typed()
     const run = cli(site, ['types', 'new', 'content-type', 'newsItem', '--name', 'News item'])
     expect(run.code, run.out + run.err).toBe(0)
-    const view = readFileSync(join(site.dir, 'components/pages/newsItem.tsx'), 'utf8')
+    const view = readFileSync(join(site.dir, 'components/content-types/newsItem.tsx'), 'utf8')
     expect(view).toContain("import type { newsItem } from './newsItem.type.ts'")
     expect(view).toContain('PageProps<typeof newsItem>')
     expect(cli(site, ['types', 'check', '--static']).code).toBe(0)

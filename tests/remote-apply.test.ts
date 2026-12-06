@@ -64,10 +64,10 @@ function siteDirectory(title = 'Hello', code?: Record<string, string>) {
   const root = temp('remote-apply-site')
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': PAGE,
-    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+    'components/content-types/contentPage.type.ts': PAGE,
+    'components/content-types/contentPage.tsx': 'export default () => <main />\n',
     'content/pages/home.ts': `import { page } from '@crombolo/crombolo/content'
-import { contentPage } from '../../components/pages/contentPage.type.ts'
+import { contentPage } from '../../components/content-types/contentPage.type.ts'
 
 export default page(contentPage, { name: 'Home', values: { title: '${title}' } })
 `,

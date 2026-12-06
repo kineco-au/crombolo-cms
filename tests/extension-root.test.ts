@@ -142,7 +142,7 @@ beforeAll(async () => {
   const root = temp('extension-root-source')
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/product.type.ts': SOURCE_PRODUCT,
+    'components/content-types/product.type.ts': SOURCE_PRODUCT,
   })
   const source = await signedInServer({
     config: {
@@ -270,7 +270,7 @@ async function site(
   writeFiles(root, {
     'package.json': JSON.stringify({ name: 'a-site', dependencies: {} }),
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': PAGE,
+    'components/content-types/contentPage.type.ts': PAGE,
   })
   const h = await signedInServer({
     config: {
@@ -579,7 +579,7 @@ describe(`an extension's page types (${dialectUnderTest}, story 509)`, () => {
     const outcome = await install({ ...SHOP, pages: false })
     expect(outcome.ok, outcome.message).toBe(true)
     expect(readFileSync(join(root, PRODUCT_TYPE_FILE), 'utf8')).toContain('blurb:')
-    expect(existsSync(join(root, 'components', 'pages', 'shopRoot.type.ts'))).toBe(true)
+    expect(existsSync(join(root, 'components', 'content-types', 'shopRoot.type.ts'))).toBe(true)
     const types = new ContentTypeRepository(db)
     expect((await types.byAlias('product'))?.properties.map((p) => p.alias)).toEqual(['blurb'])
     expect(await types.byAlias('shopRoot')).toBeDefined()
@@ -587,7 +587,10 @@ describe(`an extension's page types (${dialectUnderTest}, story 509)`, () => {
 
   test('is refused when it lists a file under components/ that is not a .type.ts', async () => {
     const { db, root, install } = await site({ pages: home })
-    const view = { path: 'components/pages/product.tsx', text: 'export default () => null\n' }
+    const view = {
+      path: 'components/content-types/product.tsx',
+      text: 'export default () => null\n',
+    }
     const fixture = { ...SHOP, writtenWith: [...SCHEMA, view] }
     expect(loadBundle(packageFor(fixture).dir).problems.map((p) => p.message)).toContain(
       "it is an extension, whose components live in its package and render in its own process, and it lists files under components/ that are not types' definitions",

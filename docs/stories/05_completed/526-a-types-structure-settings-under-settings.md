@@ -49,13 +49,30 @@ four settings in two boxes, and a block type can change one of them. Decided 202
 - **The browser tests** that open the Structure tab open Settings, and the docs that name
   it say Settings.
 
+## What was built (2026-12-06)
+
+- **In the fork** (`29f302e8`): the document type's Settings view takes the Structure and
+  Presentation boxes and shows what the table above gives each kind; the Structure view
+  and "Is an element type" are gone. A media type's Structure view is its Settings. The
+  workspace editor sends `view/structure` to `view/settings` where a workspace has
+  Settings and no Structure.
+- **The kind** comes from a new seam, `umbCromboloHooks.typeKind`, which the plugin answers
+  from the type's files (`settingsKind` in `type-tabs.js`); unset, a type is a block type
+  when it is an element type, else a page type.
+- **The words:** "Clean up old versions" is a new term, `historyCleanupCleanUp`, and the
+  two day settings read "Keep all versions for … days" and "Then keep one a day for …
+  days", in the fork's English. Not through the plugin's localizations, as planned: the
+  plugin has none, and "Enable cleanup" is shared with the rollback dialog.
+- **No browser test** opened the Structure tab, so none changed. The plugin's "Not in the
+  Library" hint says Settings.
+
 ## Acceptance criteria
 
-- [ ] A page type's Settings shows the four boxes, and each setting saves as it did.
-- [ ] A block type's Settings shows allow in the Library and language variation, and
+- [x] A page type's Settings shows the four boxes, and each setting saves as it did.
+- [x] A block type's Settings shows allow in the Library and language variation, and
       History cleanup only once it is allowed in the Library.
-- [ ] A composition's Settings shows language variation alone.
-- [ ] "Clean up old versions" on saves `preventCleanup` off, and off saves it on.
-- [ ] A media type has no Structure tab, and its settings are on Settings.
-- [ ] No type's editor offers "Is an element type".
-- [ ] The browser tests that used the Structure tab use Settings.
+- [x] A composition's Settings shows language variation alone.
+- [x] "Clean up old versions" on saves `preventCleanup` off, and off saves it on.
+- [x] A media type has no Structure tab, and its settings are on Settings.
+- [x] No type's editor offers "Is an element type".
+- [x] The browser tests that used the Structure tab use Settings.

@@ -340,9 +340,9 @@ describe('`crombolo components check` and a view that does not wait', () => {
   test('reports such a view as a problem, naming the file, the line and the change', async () => {
     const root = mkdtempSync(join(process.cwd(), 'output', 'unawaited-'))
     try {
-      mkdirSync(join(root, 'components', 'pages'), { recursive: true })
+      mkdirSync(join(root, 'components', 'content-types'), { recursive: true })
       writeFileSync(
-        join(root, 'components', 'pages', 'home.tsx'),
+        join(root, 'components', 'content-types', 'home.tsx'),
         `export default function Home({ model }) {
   const hero = model.media('hero')[0]
   return <img src={hero?.url} />
@@ -350,7 +350,7 @@ describe('`crombolo components check` and a view that does not wait', () => {
 `,
       )
       writeFileSync(
-        join(root, 'components', 'pages', 'fixed.tsx'),
+        join(root, 'components', 'content-types', 'fixed.tsx'),
         `export default async function Fixed({ model }) {
   const [hero] = await model.media('hero')
   return <img src={hero?.url} />
@@ -363,7 +363,7 @@ describe('`crombolo components check` and a view that does not wait', () => {
       })
       expect(report.problems).toEqual([
         {
-          file: join('components', 'pages', 'home.tsx:2'),
+          file: join('components', 'content-types', 'home.tsx:2'),
           message: expect.stringContaining("(await model.media('hero'))"),
         },
       ])

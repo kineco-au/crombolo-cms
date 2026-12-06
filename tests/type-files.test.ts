@@ -26,6 +26,7 @@ import {
   propertyRead,
   refusalMarker,
   SOURCE_WORKSPACES,
+  settingsKind,
   sourceLanguage,
   sourceManifests,
   TEMPLATE_VIEW,
@@ -56,7 +57,7 @@ export const byline = composition({
 
 const BLOG_POST = `// A post, with its byline.
 import { pageType, textstring } from '@crombolo/crombolo/schema'
-import { byline } from '../compositions/byline.type.ts'
+import { byline } from './byline.type.ts'
 
 export const blogPost = pageType({
   name: 'Blog Post',
@@ -104,10 +105,10 @@ const SITE = {
   'schema/schema.ts': SCHEMA_TS,
   'schema/media-types/photo.type.ts': PHOTO,
   'schema/data-types/stars.type.ts': STARS,
-  'components/compositions/byline.type.ts': BYLINE,
-  'components/pages/blogPost.type.ts': BLOG_POST,
-  'components/pages/blogPost.tsx': TEMPLATE('Post'),
-  'components/blocks/heroBlock.type.ts': HERO,
+  'components/content-types/byline.type.ts': BYLINE,
+  'components/content-types/blogPost.type.ts': BLOG_POST,
+  'components/content-types/blogPost.tsx': TEMPLATE('Post'),
+  'components/content-types/heroBlock.type.ts': HERO,
 }
 
 const roots: string[] = []
@@ -186,9 +187,9 @@ describe('a type’s files, read', () => {
       alias: 'blogPost',
       kind: 'pages',
       template: TEMPLATE('Post'),
-      templatePath: 'components/pages/blogPost.tsx',
+      templatePath: 'components/content-types/blogPost.tsx',
       source: {
-        path: 'components/pages/blogPost.type.ts',
+        path: 'components/content-types/blogPost.type.ts',
         language: 'typescript',
         content: BLOG_POST,
       },
@@ -200,7 +201,7 @@ describe('a type’s files, read', () => {
     expect(byline.editable.template).toBe(false)
     expect(await read('heroBlock')).toMatchObject({
       template: null,
-      templatePath: 'components/blocks/heroBlock.tsx',
+      templatePath: 'components/content-types/heroBlock.tsx',
     })
   })
 })
@@ -270,7 +271,7 @@ describe('a template', () => {
     const { send, at } = await site()
     const made = await send('POST', 'heroBlock', 'template/new')
     expect(made.status).toBe(200)
-    const written = readFileSync(at('components/blocks/heroBlock.tsx'), 'utf8')
+    const written = readFileSync(at('components/content-types/heroBlock.tsx'), 'utf8')
     expect(((await made.json()) as { content: string }).content).toBe(written)
     expect(written).toContain("import type { heroBlock } from './heroBlock.type.ts'")
     expect(written).toContain('BlockProps<typeof heroBlock>')
@@ -285,10 +286,10 @@ describe('a template', () => {
     const refusal = (await checked.json()) as { message: string; line: number }
     expect(refusal.line).toBeGreaterThan(0)
     expect((await send('PUT', 'blogPost', 'template', { content: broken })).status).toBe(400)
-    expect(readFileSync(at('components/pages/blogPost.tsx'), 'utf8')).toBe(TEMPLATE('Post'))
+    expect(readFileSync(at('components/content-types/blogPost.tsx'), 'utf8')).toBe(TEMPLATE('Post'))
     const fine = await send('POST', 'blogPost', 'template/check', { content: TEMPLATE('New') })
     expect(fine.status).toBe(200)
-    expect(readFileSync(at('components/pages/blogPost.tsx'), 'utf8')).toBe(TEMPLATE('Post'))
+    expect(readFileSync(at('components/content-types/blogPost.tsx'), 'utf8')).toBe(TEMPLATE('Post'))
   })
 
   test('one saved is drawn at once', async () => {
@@ -322,7 +323,7 @@ describe('the file a type is defined in', () => {
     )
     const saved = await send('PUT', 'blogPost', 'source', { content: next })
     expect(saved.status, await saved.clone().text()).toBe(200)
-    expect(readFileSync(at('components/pages/blogPost.type.ts'), 'utf8')).toBe(next)
+    expect(readFileSync(at('components/content-types/blogPost.type.ts'), 'utf8')).toBe(next)
     const type = await new ContentTypeRepository(h.server.db).byKey(await keyOf('blogPost'))
     expect(type?.properties.map((p) => p.alias)).toEqual(['title', 'subtitle'])
 
@@ -331,7 +332,7 @@ describe('the file a type is defined in', () => {
     expect(
       (await h.put(`${V1}/document-type/${type?.key}`, { ...model, name: 'Post' })).status,
     ).toBe(200)
-    const after = readFileSync(at('components/pages/blogPost.type.ts'), 'utf8')
+    const after = readFileSync(at('components/content-types/blogPost.type.ts'), 'utf8')
     expect(after).toContain('// the heading')
     expect(after).toContain("name: 'Post'")
   })
@@ -343,7 +344,7 @@ describe('the file a type is defined in', () => {
     expect(refused.status).toBe(400)
     const body = (await refused.json()) as { message: string; line: number }
     expect(body.line).toBe(7)
-    expect(readFileSync(at('components/pages/blogPost.type.ts'), 'utf8')).toBe(BLOG_POST)
+    expect(readFileSync(at('components/content-types/blogPost.type.ts'), 'utf8')).toBe(BLOG_POST)
   })
 
   test('an alias is not changed from here', async () => {
@@ -351,7 +352,7 @@ describe('the file a type is defined in', () => {
     const next = HERO.replace('export const heroBlock', 'export const older')
     const refused = await send('PUT', 'heroBlock', 'source', { content: next })
     expect(refused.status).toBe(400)
-    expect(readFileSync(at('components/blocks/heroBlock.type.ts'), 'utf8')).toBe(HERO)
+    expect(readFileSync(at('components/content-types/heroBlock.type.ts'), 'utf8')).toBe(HERO)
   })
 })
 
@@ -415,7 +416,7 @@ describe('who may change a type, and where', () => {
       source: false,
     })
     expect((await send('PUT', 'blogPost', 'source', { content: BLOG_POST })).status).toBe(403)
-    expect(readFileSync(at('components/pages/blogPost.tsx'), 'utf8')).toBe(TEMPLATE('Post'))
+    expect(readFileSync(at('components/content-types/blogPost.tsx'), 'utf8')).toBe(TEMPLATE('Post'))
   })
 
   test('in a workspace the template and the type are its own; a file’s source is not changed there', async () => {
@@ -436,10 +437,10 @@ describe('who may change a type, and where', () => {
       body: JSON.stringify({ ...model, name: 'Sale Post' }),
     })
     expect(renamed.status, await renamed.clone().text()).toBe(200)
-    expect(readFileSync(at('components/pages/blogPost.type.ts'), 'utf8')).toBe(BLOG_POST)
+    expect(readFileSync(at('components/content-types/blogPost.type.ts'), 'utf8')).toBe(BLOG_POST)
     const workspace = await new WorkspaceRepository(h.server.db).byKey(sale)
     const own = await new WorkspaceFileRepository(h.server.db).files(workspace?.id as number)
-    expect(own.get('components/pages/blogPost.type.ts')).toBe(
+    expect(own.get('components/content-types/blogPost.type.ts')).toBe(
       BLOG_POST.replace("name: 'Blog Post'", "name: 'Sale Post'"),
     )
     expect((await read('heroBlock', { workspace: sale })).editable.type).toBe(true)
@@ -453,7 +454,7 @@ describe('who may change a type, and where', () => {
       },
     )
     expect(saved.status).toBe(200)
-    expect(readFileSync(at('components/pages/blogPost.tsx'), 'utf8')).toBe(TEMPLATE('Post'))
+    expect(readFileSync(at('components/content-types/blogPost.tsx'), 'utf8')).toBe(TEMPLATE('Post'))
     expect((await read('blogPost', { workspace: sale })).template).toBe(TEMPLATE('Sale'))
     expect((await read('blogPost')).template).toBe(TEMPLATE('Post'))
     const source = await send('PUT', 'heroBlock', 'source', { content: HERO }, { workspace: sale })
@@ -486,8 +487,18 @@ describe('a type’s tabs, in the back office', () => {
     expect(sourceLanguage()).toBe('tsx')
   })
 
+  test('shows a type on Settings as the kind it is listed under (526)', () => {
+    expect(settingsKind({ kind: 'pages' })).toBe('page')
+    expect(settingsKind({ kind: 'blocks' })).toBe('block')
+    expect(settingsKind({ kind: 'compositions' })).toBe('composition')
+    expect(settingsKind({ kind: 'media' })).toBeUndefined()
+    expect(settingsKind(undefined)).toBeUndefined()
+  })
+
   test('names the file to the editor as a path under components', () => {
-    expect(editorPath('components/pages/blogPost.type.ts')).toBe('/pages/blogPost.type.ts')
+    expect(editorPath('components/content-types/blogPost.type.ts')).toBe(
+      '/content-types/blogPost.type.ts',
+    )
     expect(editorPath('schema/data-types/stars.type.ts')).toBeUndefined()
   })
 

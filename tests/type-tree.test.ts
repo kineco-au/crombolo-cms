@@ -25,7 +25,7 @@ export const byline = composition({
 
 const BLOG_POST = `// A post, with its byline.
 import { pageType, textstring } from '@crombolo/crombolo/schema'
-import { byline } from '../compositions/byline.type.ts'
+import { byline } from './byline.type.ts'
 
 export const blogPost = pageType({
   name: 'Blog Post',
@@ -70,11 +70,11 @@ const LAYOUT =
 
 const SITE = {
   'schema/schema.ts': SCHEMA_TS,
-  'components/compositions/byline.type.ts': BYLINE,
-  'components/pages/blogPost.type.ts': BLOG_POST,
-  'components/pages/blogPost.tsx': TEMPLATE,
-  'components/pages/homePage.type.ts': HOME,
-  'components/blocks/heroes/heroBlock.type.ts': HERO,
+  'components/content-types/byline.type.ts': BYLINE,
+  'components/content-types/blogPost.type.ts': BLOG_POST,
+  'components/content-types/blogPost.tsx': TEMPLATE,
+  'components/content-types/homePage.type.ts': HOME,
+  'components/content-types/heroes/heroBlock.type.ts': HERO,
   'components/shared/layout.tsx': LAYOUT,
 }
 
@@ -134,28 +134,31 @@ const names = (kind: ListedKind) =>
 
 describe('imports follow a moved file', () => {
   const moves = new Map([
-    ['/s/components/pages/blogPost.type.ts', '/s/components/pages/blog/blogPost.type.ts'],
-    ['/s/components/pages/blogPost.tsx', '/s/components/pages/blog/blogPost.tsx'],
+    [
+      '/s/components/content-types/blogPost.type.ts',
+      '/s/components/content-types/blog/blogPost.type.ts',
+    ],
+    ['/s/components/content-types/blogPost.tsx', '/s/components/content-types/blog/blogPost.tsx'],
   ])
 
   test('what the moved file names is written from where it now is, and its neighbour stays beside it', () => {
-    expect(followMoves(TEMPLATE, '/s/components/pages/blogPost.tsx', moves)).toBe(
+    expect(followMoves(TEMPLATE, '/s/components/content-types/blogPost.tsx', moves)).toBe(
       TEMPLATE.replace("'../shared/layout.tsx'", "'../../shared/layout.tsx'"),
     )
   })
 
   test('a file that names it follows, with or without the ending, and nothing else changes', () => {
-    expect(followMoves(HOME, '/s/components/pages/homePage.type.ts', moves)).toBe(
+    expect(followMoves(HOME, '/s/components/content-types/homePage.type.ts', moves)).toBe(
       HOME.replace("'./blogPost.type.ts'", "'./blog/blogPost.type.ts'"),
     )
     expect(
       followMoves(
-        "import Post from '../pages/blogPost'\nimport x from './other'\nconst y = await import(\"../pages/blogPost.tsx\")\n",
+        "import Post from '../content-types/blogPost'\nimport x from './other'\nconst y = await import(\"../content-types/blogPost.tsx\")\n",
         '/s/components/shared/list.tsx',
         moves,
       ),
     ).toBe(
-      "import Post from '../pages/blog/blogPost'\nimport x from './other'\nconst y = await import(\"../pages/blog/blogPost.tsx\")\n",
+      "import Post from '../content-types/blog/blogPost'\nimport x from './other'\nconst y = await import(\"../content-types/blog/blogPost.tsx\")\n",
     )
   })
 })
@@ -181,9 +184,10 @@ describe('the tree of types', () => {
     expect((await send(h, 'POST', '/tree-folders', { kind: 'pages', path: 'Blog' })).status).toBe(
       200,
     )
-    expect(existsSync(at('components/pages/Blog'))).toBe(true)
-    expect((await listed()).kinds.pages.folders).toEqual(['Blog'])
-    expect((await listed()).kinds.blocks.folders).toEqual(['heroes'])
+    expect(existsSync(at('components/content-types/Blog'))).toBe(true)
+    // A folder may hold any kind (story 520), so each heading lists them all until 522.
+    expect((await listed()).kinds.pages.folders).toEqual(['Blog', 'heroes'])
+    expect((await listed()).kinds.blocks.folders).toEqual(['Blog', 'heroes'])
 
     const renamed = await send(h, 'PUT', '/tree-folders', {
       kind: 'pages',
@@ -192,13 +196,13 @@ describe('the tree of types', () => {
     })
     expect(renamed.status).toBe(200)
     expect([
-      existsSync(at('components/pages/Blog')),
-      existsSync(at('components/pages/News')),
+      existsSync(at('components/content-types/Blog')),
+      existsSync(at('components/content-types/News')),
     ]).toEqual([false, true])
     expect((await send(h, 'DELETE', '/tree-folders', { kind: 'pages', path: 'News' })).status).toBe(
       200,
     )
-    expect(existsSync(at('components/pages/News'))).toBe(false)
+    expect(existsSync(at('components/content-types/News'))).toBe(false)
     expect((await send(h, 'POST', '/tree-folders', { kind: 'media', path: 'x' })).status).toBe(400)
     expect((await send(h, 'POST', '/tree-folders', { kind: 'pages', path: '../x' })).status).toBe(
       400,
@@ -222,19 +226,16 @@ describe('the tree of types', () => {
 
     const moved = await send(h, 'POST', '/tree-move', { alias: 'blogPost', folder: 'blog/posts' })
     expect(moved.status).toBe(200)
-    expect(existsSync(at('components/pages/blogPost.type.ts'))).toBe(false)
-    expect(existsSync(at('components/pages/blogPost.tsx'))).toBe(false)
+    expect(existsSync(at('components/content-types/blogPost.type.ts'))).toBe(false)
+    expect(existsSync(at('components/content-types/blogPost.tsx'))).toBe(false)
     // The definition's own lines are as they were written, but for what it imports.
-    expect(readFileSync(at('components/pages/blog/posts/blogPost.type.ts'), 'utf8')).toBe(
-      BLOG_POST.replace(
-        "'../compositions/byline.type.ts'",
-        "'../../../compositions/byline.type.ts'",
-      ),
+    expect(readFileSync(at('components/content-types/blog/posts/blogPost.type.ts'), 'utf8')).toBe(
+      BLOG_POST.replace("'./byline.type.ts'", "'../../byline.type.ts'"),
     )
-    expect(readFileSync(at('components/pages/blog/posts/blogPost.tsx'), 'utf8')).toBe(
+    expect(readFileSync(at('components/content-types/blog/posts/blogPost.tsx'), 'utf8')).toBe(
       TEMPLATE.replace("'../shared/layout.tsx'", "'../../../shared/layout.tsx'"),
     )
-    expect(readFileSync(at('components/pages/homePage.type.ts'), 'utf8')).toContain(
+    expect(readFileSync(at('components/content-types/homePage.type.ts'), 'utf8')).toContain(
       "from './blog/posts/blogPost.type.ts'",
     )
     expect(problems()).toEqual([])
@@ -250,14 +251,14 @@ describe('the tree of types', () => {
     expect(
       (await h.put(`${V1}/document-type/${type?.key}`, { ...saved, name: 'Post' })).status,
     ).toBe(200)
-    expect(readFileSync(at('components/pages/blog/posts/blogPost.type.ts'), 'utf8')).toContain(
-      "name: 'Post'",
-    )
-    expect(existsSync(at('components/pages/blogPost.type.ts'))).toBe(false)
+    expect(
+      readFileSync(at('components/content-types/blog/posts/blogPost.type.ts'), 'utf8'),
+    ).toContain("name: 'Post'")
+    expect(existsSync(at('components/content-types/blogPost.type.ts'))).toBe(false)
 
     const back = await send(h, 'POST', '/tree-move', { alias: 'blogPost', folder: '' })
     expect(back.status).toBe(200)
-    expect(readFileSync(at('components/pages/blogPost.tsx'), 'utf8')).toBe(TEMPLATE)
+    expect(readFileSync(at('components/content-types/blogPost.tsx'), 'utf8')).toBe(TEMPLATE)
   })
 
   test('a folder renamed takes its types, and what names them follows', async () => {
@@ -269,9 +270,9 @@ describe('the tree of types', () => {
       to: 'news',
     })
     expect(renamed.status).toBe(200)
-    expect(existsSync(at('components/pages/blog'))).toBe(false)
-    expect(existsSync(at('components/pages/news/blogPost.tsx'))).toBe(true)
-    expect(readFileSync(at('components/pages/homePage.type.ts'), 'utf8')).toContain(
+    expect(existsSync(at('components/content-types/blog'))).toBe(false)
+    expect(existsSync(at('components/content-types/news/blogPost.tsx'))).toBe(true)
+    expect(readFileSync(at('components/content-types/homePage.type.ts'), 'utf8')).toContain(
       "from './news/blogPost.type.ts'",
     )
     expect(problems()).toEqual([])
@@ -282,25 +283,28 @@ describe('the tree of types', () => {
     const { h, send, at } = await site()
     const kept = await send(h, 'DELETE', '/tree-folders', { kind: 'blocks', path: 'heroes' })
     expect(kept.status).toBe(409)
-    expect(existsSync(at('components/blocks/heroes/heroBlock.type.ts'))).toBe(true)
+    expect(existsSync(at('components/content-types/heroes/heroBlock.type.ts'))).toBe(true)
     expect((await send(h, 'POST', '/tree-move', { alias: 'nothing', folder: 'blog' })).status).toBe(
       404,
     )
-    mkdirSync(at('components/pages/blog'))
-    writeFileSync(at('components/pages/blog/blogPost.tsx'), 'export default () => null\n')
+    mkdirSync(at('components/content-types/blog'))
+    writeFileSync(at('components/content-types/blog/blogPost.tsx'), 'export default () => null\n')
     const clash = await send(h, 'POST', '/tree-move', { alias: 'blogPost', folder: 'blog' })
     expect(clash.status).toBe(409)
-    expect(existsSync(at('components/pages/blogPost.type.ts'))).toBe(true)
+    expect(existsSync(at('components/content-types/blogPost.type.ts'))).toBe(true)
   })
 
-  test('a block type goes to a folder of block types only: a folder is its kind’s', async () => {
-    const { h, send, at } = await site()
+  test('a block type goes to any folder, beside page types, and stays a block type (520)', async () => {
+    const { h, send, at, listed } = await site()
     await send(h, 'POST', '/tree-folders', { kind: 'pages', path: 'blog' })
     expect(
       (await send(h, 'POST', '/tree-move', { alias: 'heroBlock', folder: 'blog' })).status,
     ).toBe(200)
-    expect(existsSync(at('components/blocks/blog/heroBlock.type.ts'))).toBe(true)
-    expect(existsSync(at('components/pages/blog/heroBlock.type.ts'))).toBe(false)
+    expect(existsSync(at('components/content-types/blog/heroBlock.type.ts'))).toBe(true)
+    expect(existsSync(at('components/content-types/heroes/heroBlock.type.ts'))).toBe(false)
+    const kinds = (await listed()).kinds
+    expect(kinds.blocks.items.find((item) => item.alias === 'heroBlock')?.folder).toBe('blog')
+    expect(kinds.pages.items.some((item) => item.alias === 'heroBlock')).toBe(false)
   })
 })
 
@@ -313,7 +317,9 @@ describe('Code lists shared components', () => {
       `${V1}/tree/partial-view/children?parentPath=${encodeURIComponent('/shared')}&take=50`,
     )
     expect(inside.items.map((item) => item.name)).toEqual(['layout.tsx'])
-    const template = await h.call(`${V1}/partial-view/${encodeURIComponent('/pages/blogPost.tsx')}`)
+    const template = await h.call(
+      `${V1}/partial-view/${encodeURIComponent('/content-types/blogPost.tsx')}`,
+    )
     expect(template.status).toBe(200)
   })
 })
@@ -330,7 +336,7 @@ describe('where nothing may change, the tree lists and offers nothing', () => {
     expect(
       (await send(h, 'POST', '/tree-move', { alias: 'blogPost', folder: 'blog' })).status,
     ).toBe(403)
-    expect(existsSync(at('components/pages/blog'))).toBe(false)
+    expect(existsSync(at('components/content-types/blog'))).toBe(false)
   })
 
   test('types kept with the site’s files', async () => {
@@ -386,27 +392,29 @@ describe('where nothing may change, the tree lists and offers nothing', () => {
       workspace,
     )
     expect(moved.status, await moved.clone().text()).toBe(200)
-    expect(existsSync(at('components/pages/blogPost.type.ts'))).toBe(true)
+    expect(existsSync(at('components/content-types/blogPost.type.ts'))).toBe(true)
     expect(names((await listed(h, workspace)).kinds.pages)).toContain('blog/blogPost')
     expect(names((await listed()).kinds.pages)).toContain('blogPost')
     const id = (await new WorkspaceRepository(h.server.db).byKey(workspace))?.id as number
     const own = await new WorkspaceFileRepository(h.server.db).files(id)
-    expect(own.has('components/pages/blogPost.type.ts')).toBe(false)
-    expect(own.get('components/pages/blog/blogPost.type.ts')).toBe(
-      BLOG_POST.replace("'../compositions/byline.type.ts'", "'../../compositions/byline.type.ts'"),
+    expect(own.has('components/content-types/blogPost.type.ts')).toBe(false)
+    expect(own.get('components/content-types/blog/blogPost.type.ts')).toBe(
+      BLOG_POST.replace("'./byline.type.ts'", "'../byline.type.ts'"),
     )
-    expect(own.get('components/pages/homePage.type.ts')).toContain("from './blog/blogPost.type.ts'")
+    expect(own.get('components/content-types/homePage.type.ts')).toContain(
+      "from './blog/blogPost.type.ts'",
+    )
 
     const merged = await h.post(`${BACKOFFICE}/crombolo/api/workspaces/${workspace}/merge`, {})
     expect(merged.status, await merged.clone().text()).toBe(200)
-    expect(existsSync(at('components/pages/blogPost.type.ts'))).toBe(false)
-    expect(existsSync(at('components/pages/blog/blogPost.type.ts'))).toBe(true)
-    expect(existsSync(at('components/pages/blog/blogPost.tsx'))).toBe(true)
+    expect(existsSync(at('components/content-types/blogPost.type.ts'))).toBe(false)
+    expect(existsSync(at('components/content-types/blog/blogPost.type.ts'))).toBe(true)
+    expect(existsSync(at('components/content-types/blog/blogPost.tsx'))).toBe(true)
     expect(problems()).toEqual([])
 
     expect((await listed(h, 'mine')).editable).toBe(true)
     const mine = await send(h, 'POST', '/tree-folders', { kind: 'pages', path: 'news' }, 'mine')
     expect(mine.status).toBe(200)
-    expect(existsSync(at('components/pages/news'))).toBe(true)
+    expect(existsSync(at('components/content-types/news'))).toBe(true)
   }, 30_000)
 })

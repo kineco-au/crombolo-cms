@@ -53,12 +53,12 @@ function site() {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': typeTs('contentPage', 'news'),
-    'components/pages/news.type.ts': typeTs('news', 'contentPage'),
+    'components/content-types/contentPage.type.ts': typeTs('contentPage', 'news'),
+    'components/content-types/news.type.ts': typeTs('news', 'contentPage'),
   })
   for (const type of ['contentPage', 'news'])
     writeFileSync(
-      join(root, 'components', 'pages', `${type}.tsx`),
+      join(root, 'components', 'content-types', `${type}.tsx`),
       "export default ({ model }) => <main>{model.text('title')}</main>\n",
     )
   return root
@@ -213,7 +213,7 @@ describe('a page answered from what was published', () => {
     await page(h, 'contentPage', 'Home')
     const etag = (await visit(h, '/')).headers.get('etag') as string
     writeFileSync(
-      join(root, 'components', 'pages', 'contentPage.tsx'),
+      join(root, 'components', 'content-types', 'contentPage.tsx'),
       "export default ({ model }) => <article>{model.text('title')}</article>\n",
     )
     await h.server.snapshots.refresh()

@@ -36,7 +36,7 @@ export const ${alias} = pageType({
 
 // Story 229: the administrator is the stage's only approver, so may approve their own.
 const WORKFLOW = (onEdit: string) => `import { admin, workflow } from '@crombolo/crombolo/schema'
-import { policy } from '../../components/pages/policy.type.ts'
+import { policy } from '../../components/content-types/policy.type.ts'
 
 export const policySignOff = workflow({
   name: 'Policy sign-off',
@@ -91,8 +91,8 @@ async function site(onEdit = 'withdraw') {
     'schema/workflows/policySignOff.ts': WORKFLOW(onEdit),
   }
   for (const alias of ['policy', 'note']) {
-    files[`components/pages/${alias}.type.ts`] = TYPE(alias)
-    files[`components/pages/${alias}.tsx`] = 'export default () => <main />\n'
+    files[`components/content-types/${alias}.type.ts`] = TYPE(alias)
+    files[`components/content-types/${alias}.tsx`] = 'export default () => <main />\n'
   }
   writeFiles(root, files)
   const h = await signedInServer({

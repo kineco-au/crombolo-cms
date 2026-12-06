@@ -22,7 +22,7 @@ const SUMMARY = "    summary: { type: textstring, name: 'Summary' },\n"
 const PAGE = page(TITLE + SUMMARY)
 
 const describe_ = (before: string | null, after: string | null) =>
-  describeFileChange('components/pages/article.type.ts', before, after)
+  describeFileChange('components/content-types/article.type.ts', before, after)
 
 describe('the classes of a change', () => {
   test('every kind has one of the four, and every removal or rename is accepted by name', () => {

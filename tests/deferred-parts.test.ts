@@ -83,23 +83,23 @@ export default () => <Gap reason="The basket has not moved" />
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'deferred-parts-'))
   dirs.push(root)
-  for (const dir of ['schema', 'components/pages', 'components/shared'])
+  for (const dir of ['schema', 'components/content-types', 'components/shared'])
     mkdirSync(join(root, dir), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
   for (const alias of TYPES)
-    writeFileSync(join(root, 'components', 'pages', `${alias}.type.ts`), typeTs(alias))
+    writeFileSync(join(root, 'components', 'content-types', `${alias}.type.ts`), typeTs(alias))
   writeFileSync(join(root, 'components', 'shared', 'layout.tsx'), LAYOUT)
   writeFileSync(join(root, 'components', 'shared', 'greeting.tsx'), GREETING)
   writeFileSync(
-    join(root, 'components', 'pages', 'contentPage.tsx'),
+    join(root, 'components', 'content-types', 'contentPage.tsx'),
     `import { Layout } from '../shared/layout.tsx'
 export default (props) => <Layout title={props.model.name} {...props}><h1>{props.model.text('title')}</h1></Layout>
 `,
   )
-  writeFileSync(join(root, 'components', 'pages', 'greeted.tsx'), GREETED)
+  writeFileSync(join(root, 'components', 'content-types', 'greeted.tsx'), GREETED)
   writeFileSync(join(root, 'components', 'shared', 'missing.tsx'), MISSING)
   writeFileSync(
-    join(root, 'components', 'pages', 'gapped.tsx'),
+    join(root, 'components', 'content-types', 'gapped.tsx'),
     `import Missing from '../shared/missing.tsx'
 export default () => <html><body><Missing /></body></html>
 `,

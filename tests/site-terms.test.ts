@@ -72,7 +72,7 @@ describe('where a problem is', () => {
 
   test('a key a property does not take: its type, its property, its key and the command', () => {
     const dir = site('unknown-key', {
-      'components/pages/contentPage.type.ts': PAGE_TS.replace(
+      'components/content-types/contentPage.type.ts': PAGE_TS.replace(
         "body: { type: richtext, name: 'Body' }",
         "body: { type: richtext, name: 'Body', width: 3 }",
       ),
@@ -80,7 +80,7 @@ describe('where a problem is', () => {
     const [problem, ...rest] = locateProblems(problemsIn(dir), dir)
     expect(rest).toEqual([])
     expect(problem).toMatchObject({
-      file: 'components/pages/contentPage.type.ts',
+      file: 'components/content-types/contentPage.type.ts',
       definition: { kind: 'content type', alias: 'contentPage', name: 'Content page' },
       part: { kind: 'property', name: 'body' },
       key: 'width',
@@ -93,7 +93,7 @@ describe('where a problem is', () => {
 
   test('a whole-set problem names the part by its alias', () => {
     const dir = site('unknown-type', {
-      'components/pages/contentPage.type.ts': PAGE_TS.replace(
+      'components/content-types/contentPage.type.ts': PAGE_TS.replace(
         "body: { type: richtext, name: 'Body' }",
         "body: { type: richtext, name: 'Body', since: 'soon' }",
       ),
@@ -110,7 +110,7 @@ describe('where a problem is', () => {
 
   test('a file that does not read: its file and line, and what it breaks elsewhere dropped', () => {
     const dir = site('broken', {
-      'components/pages/contentPage.type.ts': PAGE_TS.replace(
+      'components/content-types/contentPage.type.ts': PAGE_TS.replace(
         "import { pageType, richtext, textstring } from '@crombolo/crombolo/schema'",
         "import { pageType, richtext, textstring } from '@crombolo/crombolo/schema'\nimport { shortText } from '../../schema/data-types/shortText.type.ts'",
       ).replace(
@@ -180,13 +180,13 @@ describe('the commands, in the site’s own terms', () => {
     expect(run.code, run.out).toBe(0)
     return run
   }
-  const pageFile = () => join(site, 'components/pages/contentPage.type.ts')
+  const pageFile = () => join(site, 'components/content-types/contentPage.type.ts')
 
   beforeAll(() => {
     site = mkdtempSync(join(process.cwd(), 'output', 'site-terms-cli-'))
     writeFiles(site, {
       'schema/schema.ts': SCHEMA_TS,
-      'components/pages/contentPage.type.ts': PAGE_TS,
+      'components/content-types/contentPage.type.ts': PAGE_TS,
     })
     ok('types', 'sync')
   }, 120_000)
@@ -217,7 +217,7 @@ describe('the commands, in the site’s own terms', () => {
       expect(text.out).toContain(said)
       const json = JSON.parse(cli('types', 'check', '-o', 'json').out)
       expect(json.problems[0]).toMatchObject({
-        file: 'components/pages/contentPage.type.ts',
+        file: 'components/content-types/contentPage.type.ts',
         line: 11,
       })
       // A refusal prints the same words, never an object
@@ -235,7 +235,9 @@ describe('the commands, in the site’s own terms', () => {
     writeFileSync(pageFile(), `${before}oops =\n`)
     try {
       const run = cli('types', 'check')
-      expect(run.out).toContain('components/pages/contentPage.type.ts, line 17: not a definition')
+      expect(run.out).toContain(
+        'components/content-types/contentPage.type.ts, line 17: not a definition',
+      )
     } finally {
       writeFileSync(pageFile(), before)
     }

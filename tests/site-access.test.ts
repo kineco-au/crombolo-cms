@@ -197,8 +197,8 @@ describe(`a site open only to its back-office users (${dialectUnderTest})`, () =
     root = mkdtempSync(join(process.cwd(), 'output', 'site-access-'))
     writeFiles(root, {
       'schema/schema.ts': SCHEMA_TS,
-      'components/pages/contentPage.type.ts': TYPE,
-      'components/pages/contentPage.tsx': VIEW,
+      'components/content-types/contentPage.type.ts': TYPE,
+      'components/content-types/contentPage.tsx': VIEW,
       'package.json': '{ "name": "site" }\n',
     })
     h = await signedInServer({ config: { ...siteConfig(), schemaWritable: true } })

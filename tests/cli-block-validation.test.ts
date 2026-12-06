@@ -74,7 +74,7 @@ beforeAll(async () => {
   site = mkdtempSync(join(process.cwd(), 'output', 'cli-block-validation-'))
   writeFiles(site, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/blocks/card.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
+    'components/content-types/card.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
 
 export const card = blockType({
   key: '${CARD}',
@@ -83,7 +83,7 @@ export const card = blockType({
 })
 `,
     'schema/data-types/cards.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
-import { card } from '../../components/blocks/card.type.ts'
+import { card } from '../../components/content-types/card.type.ts'
 
 export const cards = dataType({
   name: 'Cards',
@@ -93,7 +93,7 @@ export const cards = dataType({
   blocks: [{ element: card }],
 })
 `,
-    'components/pages/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+    'components/content-types/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
 import { cards } from '../../schema/data-types/cards.type.ts'
 
 export const contentPage = pageType({
@@ -102,7 +102,7 @@ export const contentPage = pageType({
   properties: { cards: { type: cards, name: 'Cards' } },
 })
 `,
-    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+    'components/content-types/contentPage.tsx': 'export default () => <main />\n',
   })
   const synced = cli(['types', 'sync'])
   expect(synced.code, synced.err).toBe(0)

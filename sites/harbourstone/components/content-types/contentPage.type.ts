@@ -46,7 +46,7 @@ export const contentPage = pageType({
         highlightsEyebrow: { type: textstring, name: 'Eyebrow' },
         highlightsHeading: { type: textstring, name: 'Heading' },
         // Blocks of the same element type as the home page's figures. Leave this empty
-        // and the whole dark band disappears — see `components/pages/contentPage.tsx`.
+        // and the whole dark band disappears — see `components/content-types/contentPage.tsx`.
         highlights: { type: highlightBlocks, name: 'Highlights' },
         highlightsImage: { type: imageMediaPicker, name: 'Image' },
       },

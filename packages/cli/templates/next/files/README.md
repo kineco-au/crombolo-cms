@@ -24,7 +24,7 @@ The back office is at <http://localhost:8080/crombolo>, and the start prints how
 
 ```text
 ├── components/         the types of page and block, and their views
-│   └── blocks/         one for each type of block
+│   └── content-types/  each type of page and block, beside its view
 ├── content/            the starting content, as files
 │   ├── library/        shared content
 │   ├── media/          pictures, each with a file describing it

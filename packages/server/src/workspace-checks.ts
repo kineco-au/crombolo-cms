@@ -15,6 +15,7 @@ import {
   WorkspaceFileRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
+import { CONTENT_TYPES_DIR } from '@crombolo/schema'
 import { logger } from './logging.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
 import type { WorkspaceSchema } from './workspace-schema.ts'
@@ -157,9 +158,9 @@ export async function pagesAffectedBy(
         .execute(),
       'type',
     )
-  // Story 498: a template under pages/ draws the pages of the type of its name.
+  // Stories 498, 520: a template under content-types/ draws the pages of the type of its name.
   for (const alias of templates) {
-    if (!alias.startsWith('pages/')) continue
+    if (!alias.startsWith(`${CONTENT_TYPES_DIR}/`)) continue
     add(
       await db.q
         .selectFrom('node as n')

@@ -37,13 +37,11 @@ export function followTypeRename(text: string, from: string, to: string): string
 /** The edits that move a type's template to its new name; none when it has no template. */
 export function templateRenameEdits(
   componentsDir: string,
-  type: { isElement: boolean },
   from: string,
   to: string,
 ): TemplateRenameEdit[] {
   if (from === to) return []
-  const kind = type.isElement ? 'block' : 'page'
-  const alias = templatesIn(componentsDir, kind).get(from)
+  const alias = templatesIn(componentsDir, 'type').get(from)
   if (!alias) return []
   const file = join(componentsDir, `${alias}.tsx`)
   const target = join(dirname(file), `${to}.tsx`)

@@ -139,11 +139,11 @@ export function noNodesPage(options: { siteName: string; backOfficePath: string 
       <p>A content type says what a kind of page holds: a title, a summary, a body. Add one in the back office under <strong>Settings → Structure</strong>, or from the command line:</p>
       <pre><code>bunx crombolo types new content-type article --at-root
 bunx crombolo types property add article summary --type textarea</code></pre>
-      <p>Either way it is saved as a file, <code>components/pages/article.type.ts</code>, so it travels with your code.</p>
+      <p>Either way it is saved as a file, <code>components/content-types/article.type.ts</code>, so it travels with your code.</p>
     </li>
     <li>
       <h2>Write its template</h2>
-      <p>A new content type comes with a template beside it, <code>components/pages/article.tsx</code>: a function from the page to JSX, rendered to HTML on the server.</p>
+      <p>A new content type comes with a template beside it, <code>components/content-types/article.tsx</code>: a function from the page to JSX, rendered to HTML on the server.</p>
       <pre><code>import type { PageProps } from '@crombolo/crombolo'
 import type { article } from './article.type.ts'
 

@@ -47,10 +47,10 @@ async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'content-editing-'))
   dirs.push(root)
   mkdirSync(join(root, 'schema'), { recursive: true })
-  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
+  mkdirSync(join(root, 'components', 'content-types'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
-  writeFileSync(join(root, 'components', 'pages', 'contentPage.type.ts'), TYPE)
-  writeFileSync(join(root, 'components', 'pages', 'contentPage.tsx'), VIEW)
+  writeFileSync(join(root, 'components', 'content-types', 'contentPage.type.ts'), TYPE)
+  writeFileSync(join(root, 'components', 'content-types', 'contentPage.tsx'), VIEW)
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })

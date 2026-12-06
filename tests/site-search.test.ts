@@ -87,7 +87,10 @@ function loadTypes(types: Record<string, string>) {
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
     ...Object.fromEntries(
-      Object.entries(types).map(([alias, text]) => [`components/pages/${alias}.type.ts`, text]),
+      Object.entries(types).map(([alias, text]) => [
+        `components/content-types/${alias}.type.ts`,
+        text,
+      ]),
     ),
   })
   return loadSchemaDirectory(join(root, 'schema'))
@@ -106,12 +109,15 @@ async function site(extraTypes: Record<string, string> = {}) {
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
     ...Object.fromEntries(
-      Object.entries(typeFiles).map(([alias, text]) => [`components/pages/${alias}.type.ts`, text]),
+      Object.entries(typeFiles).map(([alias, text]) => [
+        `components/content-types/${alias}.type.ts`,
+        text,
+      ]),
     ),
     // `settings` has no template, so no address.
     ...Object.fromEntries(
       ['contentPage', 'hidden', ...Object.keys(extraTypes)].map((alias) => [
-        `components/pages/${alias}.tsx`,
+        `components/content-types/${alias}.tsx`,
         view,
       ]),
     ),
@@ -212,8 +218,8 @@ describe('the site-search keys', () => {
       settings: SETTINGS,
     })
     expect(bad.problems.map((p) => [p.file, p.path])).toEqual([
-      ['components/pages/contentPage.type.ts', 'properties.title.siteSearch'],
-      ['components/pages/hidden.type.ts', 'siteSearch'],
+      ['components/content-types/contentPage.type.ts', 'properties.title.siteSearch'],
+      ['components/content-types/hidden.type.ts', 'siteSearch'],
     ])
   })
 })
@@ -485,8 +491,8 @@ async function protectedSite() {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': SIMPLE_PAGE,
-    'components/pages/contentPage.tsx': RESULTS_VIEW,
+    'components/content-types/contentPage.type.ts': SIMPLE_PAGE,
+    'components/content-types/contentPage.tsx': RESULTS_VIEW,
   })
   const h = await signedInServer({
     config: {

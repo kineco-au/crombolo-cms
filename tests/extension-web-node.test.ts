@@ -112,8 +112,8 @@ describe(`an extension on a node that serves the site alone (${dialectUnderTest}
     })
     writeFiles(dir, {
       'schema/schema.ts': SCHEMA_TS,
-      'components/pages/contentPage.type.ts': PAGE_TYPE,
-      'components/pages/contentPage.tsx': PAGE,
+      'components/content-types/contentPage.type.ts': PAGE_TYPE,
+      'components/content-types/contentPage.tsx': PAGE,
     })
     const config = {
       siteDir: dir,

@@ -1524,7 +1524,7 @@ and *1 day*; left empty, the type's or the site's applies. A type opts in as it
 does to Search & sharing:
 
 ```ts
-// components/pages/article.type.ts
+// components/content-types/article.type.ts
 compositions: [seoFields, cacheFields],
 
 // schema/media-types/document.type.ts

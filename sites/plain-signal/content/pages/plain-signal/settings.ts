@@ -1,5 +1,5 @@
 import { page } from '@crombolo/crombolo/content'
-import { siteSettings } from '../../../components/pages/siteSettings.type.ts'
+import { siteSettings } from '../../../components/content-types/siteSettings.type.ts'
 
 export default page(siteSettings, {
   name: 'Site Settings',

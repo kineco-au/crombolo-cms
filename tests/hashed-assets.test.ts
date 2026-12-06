@@ -53,8 +53,8 @@ async function site() {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': PAGE_TYPE,
-    'components/pages/contentPage.tsx': PAGE,
+    'components/content-types/contentPage.type.ts': PAGE_TYPE,
+    'components/content-types/contentPage.tsx': PAGE,
     'css/site.css': 'body { color: red }\n',
     'css/parts/nav.css': 'nav { color: blue }\n',
     'scripts/site.js': 'console.log(1)\n',

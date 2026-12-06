@@ -1,5 +1,5 @@
 import { page } from '@crombolo/crombolo/content'
-import { blogList } from '../../../components/pages/blogList.type.ts'
+import { blogList } from '../../../components/content-types/blogList.type.ts'
 
 export default page(blogList, {
   name: { 'en-US': 'Blog', 'es-ES': 'Blog' },

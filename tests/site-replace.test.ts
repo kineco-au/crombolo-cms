@@ -86,7 +86,7 @@ async function site(options: {
   version?: string
 }) {
   const root = temp('site')
-  for (const dir of ['components/pages', 'css', 'scripts', 'media'])
+  for (const dir of ['components/content-types', 'css', 'scripts', 'media'])
     mkdirSync(join(root, dir), { recursive: true })
   writeFiles(root, {
     'schema/schema.ts': schemaTs(options.version),
@@ -94,8 +94,8 @@ async function site(options: {
   })
   for (const alias of options.types)
     writeFiles(root, {
-      [`components/pages/${alias}.type.ts`]: type(alias, alias),
-      [`components/pages/${alias}.tsx`]: 'export default () => <main />\n',
+      [`components/content-types/${alias}.type.ts`]: type(alias, alias),
+      [`components/content-types/${alias}.tsx`]: 'export default () => <main />\n',
     })
   const h = await signedInServer({
     config: {
@@ -182,9 +182,9 @@ describe(`replacing a site (${dialectUnderTest})`, () => {
     const { summary } = await siteReplaceCheck(b.config, { bundle: file, replace: 'replace' })
     expect(summary.leaving).toEqual({ document: 1 })
     expect(summary.filesRemoved.map((path) => path.split('/').slice(-2).join('/')).sort()).toEqual([
+      'content-types/article.tsx',
+      'content-types/article.type.ts',
       'css/other.css',
-      'pages/article.tsx',
-      'pages/article.type.ts',
     ])
     expect(await live(b.config, b.h.server.db)).toEqual(['Old news'])
   }, 10_000)
@@ -231,8 +231,8 @@ describe(`replacing a site (${dialectUnderTest})`, () => {
 
     expect(existsSync(join(b.root, 'css', 'site.css'))).toBe(true)
     expect(existsSync(join(b.root, 'css', 'other.css'))).toBe(false)
-    expect(existsSync(join(b.root, 'components', 'pages', 'article.type.ts'))).toBe(false)
-    expect(existsSync(join(b.root, 'components', 'pages', 'contentPage.tsx'))).toBe(true)
+    expect(existsSync(join(b.root, 'components', 'content-types', 'article.type.ts'))).toBe(false)
+    expect(existsSync(join(b.root, 'components', 'content-types', 'contentPage.tsx'))).toBe(true)
     expect(await new ContentTypeRepository(db).byAlias('contentPage')).toBeDefined()
     const dictionary = (await new DictionaryRepository(db).all()).map((item) => item.name)
     expect(dictionary).toEqual(['Greeting'])
@@ -250,7 +250,7 @@ describe(`replacing a site (${dialectUnderTest})`, () => {
     expect(await live(b.config, db)).toEqual(['Old news'])
     expect(existsSync(join(b.root, 'css', 'other.css'))).toBe(true)
     expect(existsSync(join(b.root, 'css', 'site.css'))).toBe(false)
-    expect(existsSync(join(b.root, 'components', 'pages', 'article.type.ts'))).toBe(true)
+    expect(existsSync(join(b.root, 'components', 'content-types', 'article.type.ts'))).toBe(true)
     expect((await new DictionaryRepository(db).all()).map((item) => item.name)).toEqual([
       'Farewell',
     ])
@@ -410,7 +410,9 @@ describe(`replacing a site (${dialectUnderTest})`, () => {
     expect(result.runId).toBeUndefined()
     expect(existsSync(join(b.root, 'css', 'other.css'))).toBe(true)
     expect(existsSync(join(b.root, 'css', 'site.css'))).toBe(false)
-    expect(existsSync(join(b.root, 'components', 'pages', 'contentPage.type.ts'))).toBe(false)
+    expect(existsSync(join(b.root, 'components', 'content-types', 'contentPage.type.ts'))).toBe(
+      false,
+    )
     expect(await new ContentTypeRepository(b.h.server.db).byAlias('contentPage')).toBeUndefined()
     expect(await live(b.config, b.h.server.db)).toEqual([])
     expect((await store.list('')).sort()).toEqual(mediaBefore.sort())
@@ -510,7 +512,7 @@ describe(`a replace and the schema's version (${dialectUnderTest}, story 424)`, 
     expect((await currentSchemaState(db)).version).toBe('1.0.0')
     expect(await live(b.config, db)).toEqual(['Home'])
     expect(readFileSync(join(b.root, 'schema', 'schema.ts'), 'utf8')).toContain('1.0.0')
-    expect(existsSync(join(b.root, 'components', 'pages', 'article.type.ts'))).toBe(false)
+    expect(existsSync(join(b.root, 'components', 'content-types', 'article.type.ts'))).toBe(false)
   }, 30_000)
 
   test('a site with no schema files is exported and replaced from its own file, as before', async () => {
@@ -564,7 +566,7 @@ describe(`a replace and the schema's version (${dialectUnderTest}, story 424)`, 
     const a = await site({ types: ['contentPage'], css: 'site.css', pages: ['Home'] })
     const folder = join(a.root, 'schema')
     rmSync(folder, { recursive: true })
-    rmSync(join(a.root, 'components', 'pages', 'contentPage.type.ts'))
+    rmSync(join(a.root, 'components', 'content-types', 'contentPage.type.ts'))
     mkdirSync(folder)
     const db = a.h.server.db
     const before = await currentSchemaState(db)
@@ -604,7 +606,7 @@ describe(`a replace and the schema's version (${dialectUnderTest}, story 424)`, 
   test('a site with a schema store is given them there, unless the store holds files (427)', async () => {
     const a = await site({ types: ['contentPage'], css: 'site.css', pages: ['Home'] })
     // Its types only in the database, as the store is to be given them.
-    rmSync(join(a.root, 'components', 'pages', 'contentPage.type.ts'))
+    rmSync(join(a.root, 'components', 'content-types', 'contentPage.type.ts'))
     const db = a.h.server.db
     const remote = temp('store')
     const schemaStore = schemaStoreOver(fileSystemMediaStore(remote))
@@ -622,7 +624,9 @@ describe(`a replace and the schema's version (${dialectUnderTest}, story 424)`, 
     expect(given.schema).toEqual({ from: 'database', given: true })
     expect(await schemaStore.list()).toContain('schema.ts')
     // A page type's file is the site's components', which the store does not hold.
-    expect(existsSync(join(a.root, 'components', 'pages', 'contentPage.type.ts'))).toBe(true)
+    expect(existsSync(join(a.root, 'components', 'content-types', 'contentPage.type.ts'))).toBe(
+      true,
+    )
     // A node that starts from the store applies nothing.
     const node = config()
     await useSchemaStore(node)
@@ -634,7 +638,7 @@ describe(`a replace and the schema's version (${dialectUnderTest}, story 424)`, 
     )
     expect(started.action).toBe('skipped-same')
     // A node that did not read the store leaves it alone.
-    rmSync(join(a.root, 'components', 'pages', 'contentPage.type.ts'))
+    rmSync(join(a.root, 'components', 'content-types', 'contentPage.type.ts'))
     const unread = await exportSite(db, config(), { out: join(temp('file'), 'two.tgz') })
     expect(unread.schema).toMatchObject({ given: false, why: expect.stringContaining('store') })
   }, 30_000)
@@ -785,7 +789,7 @@ describe(`story 492: a replace's change (${dialectUnderTest})`, () => {
     const files = new Map(change.files.map((f) => [f.path, f]))
     expect(files.get('stylesheets/other.css')).toMatchObject({ after: null })
     expect(files.get('stylesheets/site.css')).toMatchObject({ before: null })
-    expect(files.get('components/pages/article.tsx')?.after).toBeNull()
-    expect(files.get('components/pages/contentPage.type.ts')?.before).toBeNull()
+    expect(files.get('components/content-types/article.tsx')?.after).toBeNull()
+    expect(files.get('components/content-types/contentPage.type.ts')?.before).toBeNull()
   }, 20_000)
 })

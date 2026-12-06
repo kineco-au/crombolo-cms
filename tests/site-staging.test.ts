@@ -54,8 +54,8 @@ export const contentPage = pageType({
 const writeSite = (root: string, pageType = PAGE_TYPE) =>
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': pageType,
-    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+    'components/content-types/contentPage.type.ts': pageType,
+    'components/content-types/contentPage.tsx': 'export default () => <main />\n',
   })
 
 const DICTIONARY = (greeting: string) =>
@@ -266,7 +266,9 @@ describe(`a site bundle staged as a change (${dialectUnderTest})`, () => {
     const staged = await s.stage(bundle, 'source=ci&into=CI&base=now')
     expect(staged.status, JSON.stringify(staged.body)).toBe(200)
     expect(staged.body.pages).toEqual([])
-    expect(staged.body.files.map((f) => f.path)).toEqual(['components/pages/contentPage.type.ts'])
+    expect(staged.body.files.map((f) => f.path)).toEqual([
+      'components/content-types/contentPage.type.ts',
+    ])
     expect(staged.body.workspace).toEqual(expect.any(String))
   }, 60_000)
 
@@ -385,7 +387,7 @@ describe(`a site bundle staged as a change (${dialectUnderTest})`, () => {
     await s.page('Home', 'Welcome')
     const bundle = await s.checkout()
     writeFileSync(
-      join(s.root, 'components', 'pages', 'contentPage.tsx'),
+      join(s.root, 'components', 'content-types', 'contentPage.tsx'),
       'export default () => <main>v2</main>\n',
     )
     const refused = await s.stage(bundle, 'source=ci&into=CI&base=now')
@@ -519,7 +521,9 @@ describe("a bundle's dictionary, fitted and measured (story 402)", () => {
 describe('a site bundle, read as a change', () => {
   test('its sections are kept where a workspace keeps its files; its code is not', () => {
     expect(siteFileKey('schema/schema.ts')).toBe('schema/schema.ts')
-    expect(siteFileKey('components/pages/contentPage.tsx')).toBe('components/pages/contentPage.tsx')
+    expect(siteFileKey('components/content-types/contentPage.tsx')).toBe(
+      'components/content-types/contentPage.tsx',
+    )
     expect(siteFileKey('styles/site.css')).toBe('stylesheets/site.css')
     expect(siteFileKey('scripts/site.js')).toBe('scripts/site.js')
     expect(siteFileKey('code/server.ts')).toBeUndefined()

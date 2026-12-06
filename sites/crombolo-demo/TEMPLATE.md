@@ -8,4 +8,4 @@ The people and the quotes are invented, and every image is a screenshot of Cromb
 
 ## Where to look first
 
-`components/blocks/` holds a view for each block, and `content/pages/home.ts` shows a page made of them. `schema/languages.ts` and `domains.ts` set up Spanish at `/es`, and `bunx crombolo types show blogPost` shows how a post is put together.
+`components/content-types/` holds a view for each block, and `content/pages/home.ts` shows a page made of them. `schema/languages.ts` and `domains.ts` set up Spanish at `/es`, and `bunx crombolo types show blogPost` shows how a post is put together.

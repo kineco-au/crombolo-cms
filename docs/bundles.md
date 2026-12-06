@@ -1317,8 +1317,8 @@ An item is typed by its type's file, read and never run:
 
 ```ts
 import { html, page } from '@crombolo/crombolo/content'
-import { card } from '../../components/blocks/card.type.ts'
-import { homePage } from '../../components/pages/homePage.type.ts'
+import { card } from '../../components/content-types/card.type.ts'
+import { homePage } from '../../components/content-types/homePage.type.ts'
 
 export default page(homePage, {
   name: { 'en-US': 'Home', 'fr-FR': 'Accueil' }, // default: from the file name

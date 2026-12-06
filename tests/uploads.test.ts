@@ -127,10 +127,10 @@ const VIEW = `export default function Download({ model }) {
 async function site() {
   const root = tempDir('uploads-site-')
   mkdirSync(join(root, 'schema'), { recursive: true })
-  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
+  mkdirSync(join(root, 'components', 'content-types'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
-  writeFileSync(join(root, 'components', 'pages', 'download.type.ts'), TYPE)
-  writeFileSync(join(root, 'components', 'pages', 'download.tsx'), VIEW)
+  writeFileSync(join(root, 'components', 'content-types', 'download.type.ts'), TYPE)
+  writeFileSync(join(root, 'components', 'content-types', 'download.tsx'), VIEW)
   const h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),

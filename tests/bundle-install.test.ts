@@ -615,7 +615,7 @@ describe('an environment’s export', () => {
     dirs.push(root)
     writeFiles(root, {
       'schema/schema.ts': SCHEMA_TS,
-      'components/pages/brochure.type.ts': PAGE_TYPE,
+      'components/content-types/brochure.type.ts': PAGE_TYPE,
     })
     const source = await signedInServer({
       config: {
@@ -657,7 +657,7 @@ describe('an environment’s export', () => {
 
     const destination = await site()
     // The destination has the type already, as a deploy would have given it.
-    writeFiles(destination.root, { 'components/pages/brochure.type.ts': PAGE_TYPE })
+    writeFiles(destination.root, { 'components/content-types/brochure.type.ts': PAGE_TYPE })
     await syncSchemaDirectory(destination.db, destination.config, {
       nodeId: destination.config.nodeId,
       revision: destination.config.schemaRevision,

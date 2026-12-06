@@ -853,13 +853,13 @@ method and path, and a running count.
 2. Content Types → create a folder "Pages"; inside it a type with a tab,
    three properties on three editors — one via *Select editor → create a new
    data type* — a composition, an allowed child, and *Create template* on.
-   Save → `components/pages/Pages/<alias>.type.ts` is written with the component
+   Save → `components/content-types/Pages/<alias>.type.ts` is written with the component
    beside it, and the data type's file is in `schema/data-types/`.
 3. Reload → the tree shows the folder and the type; the Compositions tab lists
    the other types with their folder paths; the Templates tab shows the new
    template as default.
 4. Rename the folder → the type's files follow; move the type to the root →
-   they move to `components/pages/`; delete the folder.
+   they move to `components/content-types/`; delete the folder.
 5. Languages → add Danish with English as fallback → `schema/languages.ts`
    lists both; delete English → refused (Danish falls back to it).
 

@@ -82,8 +82,8 @@ describe('content menu', () => {
   beforeAll(async () => {
     here = localSite('menu-cli')
     writeTreeSchema(here.dir)
-    mkdirSync(join(here.dir, 'components', 'pages'), { recursive: true })
-    writeFileSync(join(here.dir, 'components', 'pages', 'contentPage.tsx'), VIEW)
+    mkdirSync(join(here.dir, 'components', 'content-types'), { recursive: true })
+    writeFileSync(join(here.dir, 'components', 'content-types', 'contentPage.tsx'), VIEW)
     for (const args of [
       ['types', 'sync'],
       ['content', 'new', '/Home', '--type', 'contentPage'],

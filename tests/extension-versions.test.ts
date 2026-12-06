@@ -137,7 +137,7 @@ beforeAll(async () => {
   const root = temp('versions-source')
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/product.type.ts': PRODUCT_TYPE,
+    'components/content-types/product.type.ts': PRODUCT_TYPE,
   })
   const source = await signedInServer({
     config: {
@@ -239,7 +239,7 @@ async function site() {
   writeFiles(root, {
     'package.json': JSON.stringify({ name: 'a-site', dependencies: {} }),
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': PAGE_TYPE,
+    'components/content-types/contentPage.type.ts': PAGE_TYPE,
   })
   const h = await signedInServer({
     config: {

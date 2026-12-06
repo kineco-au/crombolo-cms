@@ -239,8 +239,8 @@ beforeAll(async () => {
   root = mkdtempSync(join(process.cwd(), 'output', 'middleware-'))
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': PAGE_TYPE,
-    'components/pages/contentPage.tsx': VIEW,
+    'components/content-types/contentPage.type.ts': PAGE_TYPE,
+    'components/content-types/contentPage.tsx': VIEW,
     'css/site.css': 'body {}',
   })
   h = await signedInServer({

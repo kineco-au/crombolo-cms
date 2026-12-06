@@ -87,8 +87,8 @@ async function site() {
   writeFiles(root, {
     ...siteMediaTypeFiles(),
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/article.type.ts': ARTICLE,
-    'components/pages/article.tsx': VIEW,
+    'components/content-types/article.type.ts': ARTICLE,
+    'components/content-types/article.tsx': VIEW,
     'schema/data-types/coverCropper.type.ts': COVER_CROPPER,
   })
   const h = await signedInServer({

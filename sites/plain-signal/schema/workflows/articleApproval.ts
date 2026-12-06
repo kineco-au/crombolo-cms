@@ -1,5 +1,5 @@
 import { workflow } from '@crombolo/crombolo/schema'
-import { article } from '../../components/pages/article.type.ts'
+import { article } from '../../components/content-types/article.type.ts'
 import { editors } from '../user-groups/editors.ts'
 import { subEditors } from '../user-groups/subEditors.ts'
 

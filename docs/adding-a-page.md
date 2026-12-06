@@ -9,8 +9,8 @@ This walks through all three for an events page: a title, an introduction, and a
 list of upcoming events fetched from another service while the page renders.
 
 ```
-components/pages/eventsPage.type.ts   the content type
-components/pages/eventsPage.tsx       the page component, beside it
+components/content-types/eventsPage.type.ts   the content type
+components/content-types/eventsPage.tsx       the page component, beside it
 components/shared/layout.tsx          the layout it renders inside
 ```
 
@@ -29,7 +29,7 @@ type by alias; the built-in ones include `textstring`, `textarea`, `richtext`,
 `numeric`, `trueFalse`, `datePicker`, `contentPicker` and `mediaPicker`, and a site
 can add its own under `schema/data-types/`.
 
-The result is `components/pages/eventsPage.type.ts`:
+The result is `components/content-types/eventsPage.type.ts`:
 
 ```ts
 import { pageType, richtext, textstring } from '@crombolo/crombolo/schema'
@@ -58,13 +58,13 @@ export const eventsPage = pageType({
 No keys are written: the sync derives them from the aliases.
 
 The type names no template: its page is drawn by the file of its name,
-`components/pages/eventsPage.tsx` (story 498).
+`components/content-types/eventsPage.tsx` (story 498).
 
 **Say where it may be created.** A type is only offered where something allows
 it. Add it to the parent's `allowChildren`, here the home page's:
 
 ```ts
-// components/pages/homePage.type.ts
+// components/content-types/homePage.type.ts
 import { eventsPage } from './eventsPage.type.ts'
 …
   get allowChildren() {
@@ -82,7 +82,7 @@ Types. In development, saving it there writes the same file.
 
 ## 2. The component
 
-`types new` wrote a starter `components/pages/eventsPage.tsx`. A component is a
+`types new` wrote a starter `components/content-types/eventsPage.tsx`. A component is a
 function from the page's props to markup. `model` is the page being rendered, and
 `model.text('alias')` reads a property as text. The component imports its type's
 file, so the compiler knows the page's properties.
@@ -91,7 +91,7 @@ Replace the starter with one that renders inside a shared layout and
 fetches the events:
 
 ```tsx
-// components/pages/eventsPage.tsx
+// components/content-types/eventsPage.tsx
 import type { PageProps } from '@crombolo/crombolo'
 import { Layout } from '../shared/layout.tsx'
 import type { eventsPage } from './eventsPage.type.ts'

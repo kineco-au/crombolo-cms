@@ -26,6 +26,7 @@ import {
   typeFileKey,
 } from './model.ts'
 import { followingSetup } from './setup-write.ts'
+import { CONTENT_TYPES_DIR } from './type-kind.ts'
 
 export interface DefinitionDirs {
   schemaDir: string
@@ -232,5 +233,5 @@ export function templateAliasFor(
         .split(sep)
         .join('/')
         .slice(0, -DEFINITION_EXTENSION.length)
-  return `${type.isElement ? 'blocks' : 'pages'}/${type.alias}`
+  return `${CONTENT_TYPES_DIR}/${type.alias}`
 }

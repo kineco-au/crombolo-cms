@@ -245,7 +245,7 @@ export function createSchemaFileWriter(
       const change = { kind, model: type, previousAlias }
       // Story 498: a renamed type's template is renamed with it.
       if (kind === 'document' && previousAlias && files.componentsDir)
-        write(templateRenameEdits(files.componentsDir, type, previousAlias, type.alias))
+        write(templateRenameEdits(files.componentsDir, previousAlias, type.alias))
       // A definition is changed where it differs; a new one is written in its kind's folder.
       write(
         definitionEdits(loaded, loaded.dirs, change) ??
@@ -440,10 +440,7 @@ export function createWorkspaceSchemaFileWriter(
           const edits = typedEdits(tree, { kind, model: type, previousAlias })
           // Story 498: a renamed type's template is renamed with it, in the workspace's copy.
           return kind === 'document' && previousAlias
-            ? [
-                ...templateRenameEdits(tree.dirs.componentsDir, type, previousAlias, type.alias),
-                ...edits,
-              ]
+            ? [...templateRenameEdits(tree.dirs.componentsDir, previousAlias, type.alias), ...edits]
             : edits
         },
         () => cls,

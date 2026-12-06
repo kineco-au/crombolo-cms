@@ -29,23 +29,23 @@ export const home = pageType({
 
 const FILES: Record<string, string> = {
   'schema/schema.ts': SCHEMA_TS,
-  'components/compositions/seo.type.ts': `import { composition, textstring } from '@crombolo/crombolo/schema'
+  'components/content-types/seo.type.ts': `import { composition, textstring } from '@crombolo/crombolo/schema'
 
 export const seo = composition({
   name: 'SEO',
   properties: { metaTitle: { type: textstring, name: 'Meta title' } },
 })
 `,
-  'components/blocks/quote.type.ts': `import { blockType, textarea } from '@crombolo/crombolo/schema'
+  'components/content-types/quote.type.ts': `import { blockType, textarea } from '@crombolo/crombolo/schema'
 
 export const quote = blockType({
   name: 'Quote',
   properties: { text: { type: textarea, name: 'Text', mandatory: true } },
 })
 `,
-  'components/pages/article.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
+  'components/content-types/article.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
 import { pageBlocks } from '../../schema/data-types/pageBlocks.type.ts'
-import { seo } from '../compositions/seo.type.ts'
+import { seo } from './seo.type.ts'
 
 export const article = pageType({
   name: 'Article',
@@ -62,9 +62,9 @@ export const article = pageType({
   ],
 })
 `,
-  'components/pages/home.type.ts': HOME,
+  'components/content-types/home.type.ts': HOME,
   'schema/data-types/pageBlocks.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
-import { quote } from '../../components/blocks/quote.type.ts'
+import { quote } from '../../components/content-types/quote.type.ts'
 
 export const pageBlocks = dataType({
   name: 'Page blocks',
@@ -80,8 +80,8 @@ export const articlePicker = dataType({
   config: { filter: 'article' },
 })
 `,
-  'components/pages/article.tsx': 'export default () => <main />\n',
-  'components/pages/home.tsx': 'export default () => <main />\n',
+  'components/content-types/article.tsx': 'export default () => <main />\n',
+  'components/content-types/home.tsx': 'export default () => <main />\n',
 }
 
 const env = () => ({
@@ -220,7 +220,7 @@ describe('types list and types show', () => {
     expect(article.usedBy).toHaveLength(2)
 
     writeFileSync(
-      join(site, 'components', 'pages', 'home.type.ts'),
+      join(site, 'components', 'content-types', 'home.type.ts'),
       HOME.replace('import { pageType }', 'import { pageType, textstring }').replace(
         '\n})',
         "\n  properties: { tagline: { type: textstring, name: 'Tagline' } },\n})",

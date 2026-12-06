@@ -107,7 +107,7 @@ function changed(before: string, after: string): string[] {
   return out
 }
 
-const CONTENT_PAGE = 'components/pages/contentPage.type.ts'
+const CONTENT_PAGE = 'components/content-types/contentPage.type.ts'
 
 const NOTED = `// A page with notes in it.
 import { pageType, textarea, textstring } from '@crombolo/crombolo/schema'
@@ -142,8 +142,8 @@ export const noted = pageType({
   ],
 })
 `
-const noted = () => site({ 'components/pages/noted.type.ts': NOTED })
-const NOTED_FILE = 'components/pages/noted.type.ts'
+const noted = () => site({ 'components/content-types/noted.type.ts': NOTED })
+const NOTED_FILE = 'components/content-types/noted.type.ts'
 const edit = (mutate: (type: SchemaContentType) => void) => {
   const s = noted()
   const model = typeOf(s, 'noted')
@@ -193,7 +193,7 @@ describe('a new definition is written canonically (497)', () => {
     expect(written.problems).toEqual([])
     expect(hashSchemaSet(written.set)).toBe(hashSchemaSet(source.set))
     expect(
-      s.read('components/pages/blog/posts/blogPost.type.ts'),
+      s.read('components/content-types/blog/posts/blogPost.type.ts'),
     ).toBe(`import { pageType, textstring } from '@crombolo/crombolo/schema'
 
 export const blogPost = pageType({
@@ -240,7 +240,9 @@ export const blogPost = pageType({
       },
     ]
     const made = newDefinitionEdit(s.load(), s.dirs, { kind: 'document', model })
-    expect(relative(s.root, made?.file ?? '')).toBe('components/pages/campaigns/landing.type.ts')
+    expect(relative(s.root, made?.file ?? '')).toBe(
+      'components/content-types/campaigns/landing.type.ts',
+    )
     expect(made?.next).toContain("properties: { heading: { type: textstring, name: 'Heading' } },")
   })
 })
@@ -411,7 +413,7 @@ describe('a save changes its own lines and no others (497)', () => {
     expect(changed(TS[CONTENT_PAGE] as string, s.read(CONTENT_PAGE)).sort()).toEqual(
       [
         '+ textarea,',
-        "- import { pageMeta } from '../compositions/pageMeta.type.ts'",
+        "- import { pageMeta } from './pageMeta.type.ts'",
         "- import { blogPost } from './blog/posts/blogPost.type.ts'",
         "+ import { siteSettings } from './siteSettings.type.ts'",
         '- compositions: [seoFields, pageMeta],',
@@ -486,11 +488,11 @@ describe('a rename and a move take the file and every import of it (497)', () =>
     model.key = typeKeyFor('document', 'blogPost')
     model.alias = 'article'
     expect(save(s, { kind: 'document', model, previousAlias: 'blogPost' })).toEqual([
-      'removed components/pages/blog/posts/blogPost.type.ts',
-      'wrote components/pages/blog/posts/article.type.ts',
-      'wrote components/pages/contentPage.type.ts',
+      'removed components/content-types/blog/posts/blogPost.type.ts',
+      'wrote components/content-types/blog/posts/article.type.ts',
+      'wrote components/content-types/contentPage.type.ts',
     ])
-    expect(s.read('components/pages/blog/posts/article.type.ts')).toContain(
+    expect(s.read('components/content-types/blog/posts/article.type.ts')).toContain(
       `export const article = pageType({\n  key: '${model.key}',\n  name: 'Blog Post',`,
     )
     expect(changed(TS[CONTENT_PAGE] as string, s.read(CONTENT_PAGE))).toEqual([
@@ -507,32 +509,32 @@ describe('a rename and a move take the file and every import of it (497)', () =>
     const model = typeOf(s, 'contentPage')
     model.folder = 'general/text'
     expect(save(s, { kind: 'document', model })).toEqual([
-      'removed components/pages/contentPage.type.ts',
-      'wrote components/pages/general/text/contentPage.type.ts',
+      'removed components/content-types/contentPage.type.ts',
+      'wrote components/content-types/general/text/contentPage.type.ts',
     ])
     expect(
       changed(
         TS[CONTENT_PAGE] as string,
-        s.read('components/pages/general/text/contentPage.type.ts'),
+        s.read('components/content-types/general/text/contentPage.type.ts'),
       ),
     ).toEqual([
       "- import { pageBlocks } from '../../schema/data-types/pageBlocks.type.ts'",
-      "- import { pageMeta } from '../compositions/pageMeta.type.ts'",
+      "- import { pageMeta } from './pageMeta.type.ts'",
       "- import { blogPost } from './blog/posts/blogPost.type.ts'",
       "+ import { pageBlocks } from '../../../../schema/data-types/pageBlocks.type.ts'",
-      "+ import { pageMeta } from '../../../compositions/pageMeta.type.ts'",
+      "+ import { pageMeta } from '../../pageMeta.type.ts'",
       "+ import { blogPost } from '../../blog/posts/blogPost.type.ts'",
     ])
 
     const block = typeOf(s, 'heroBlock')
     block.folder = 'banners'
     expect(save(s, { kind: 'document', model: block })).toEqual([
-      'removed components/blocks/heroBlock.type.ts',
-      'wrote components/blocks/banners/heroBlock.type.ts',
+      'removed components/content-types/heroBlock.type.ts',
+      'wrote components/content-types/banners/heroBlock.type.ts',
       'wrote schema/data-types/pageBlocks.type.ts',
     ])
     expect(s.read('schema/data-types/pageBlocks.type.ts')).toContain(
-      "import { heroBlock } from '../../components/blocks/banners/heroBlock.type.ts'",
+      "import { heroBlock } from '../../components/content-types/banners/heroBlock.type.ts'",
     )
   })
 })
@@ -558,9 +560,9 @@ describe('a write that cannot be read back is not made (497)', () => {
         model: taken,
         previousAlias: 'siteSettings',
       }),
-    ).toThrow('components/pages/contentPage.type.ts is already there')
-    expect(s.read('components/blocks/heroBlock.type.ts')).toBe(
-      TS['components/blocks/heroBlock.type.ts'] as string,
+    ).toThrow('components/content-types/contentPage.type.ts is already there')
+    expect(s.read('components/content-types/heroBlock.type.ts')).toBe(
+      TS['components/content-types/heroBlock.type.ts'] as string,
     )
   })
 

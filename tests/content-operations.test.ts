@@ -60,7 +60,7 @@ export const ${alias} = pageType({
 
 /** Policies need an administrator's sign-off before they go live. */
 const WORKFLOW = `import { admin, workflow } from '@crombolo/crombolo/schema'
-import { policy } from '../../components/pages/policy.type.ts'
+import { policy } from '../../components/content-types/policy.type.ts'
 
 export const signOff = workflow({
   name: 'Sign-off',
@@ -80,9 +80,9 @@ async function site() {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': type('contentPage', 'Page', 'policy'),
-    'components/pages/contentPage.tsx': 'export default () => <main />\n',
-    'components/pages/policy.type.ts': type('policy', 'Policy', 'contentPage'),
+    'components/content-types/contentPage.type.ts': type('contentPage', 'Page', 'policy'),
+    'components/content-types/contentPage.tsx': 'export default () => <main />\n',
+    'components/content-types/policy.type.ts': type('policy', 'Policy', 'contentPage'),
     'schema/workflows/signOff.ts': WORKFLOW,
   })
   const h = await signedInServer({

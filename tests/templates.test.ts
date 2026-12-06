@@ -191,7 +191,7 @@ describe('the demo’s form', () => {
     // instead of inside the site's own layout, which is the whole point of the
     // prop being on PageProps.
     const view = readFileSync(
-      join(template.dir, 'files', 'components', 'pages', 'contactPage.tsx'),
+      join(template.dir, 'files', 'components', 'content-types', 'contactPage.tsx'),
       'utf8',
     )
     expect(view).toContain('<Form')
@@ -483,8 +483,8 @@ describe('what init writes', () => {
     const files = scaffoldFiles({ siteName: 'Harbourstone', template })
     const paths = files.map((f) => f.path)
 
-    expect(paths).toContain('components/pages/homePage.tsx')
-    expect(paths).toContain('components/pages/homePage.type.ts')
+    expect(paths).toContain('components/content-types/homePage.tsx')
+    expect(paths).toContain('components/content-types/homePage.type.ts')
     expect(paths).toContain('css/tailwind.css')
     // The content arrives as the seed, files the new site edits (story 164).
     expect(paths).toContain('content/pages/harbourstone.ts')
@@ -657,7 +657,7 @@ describe('the Crombolo product site', () => {
     expect(sample).toContain("import { Layout } from '../shared/layout.tsx'")
     // Every tag it opens, it closes.
     expect(sample.match(/<Layout\b/g)?.length).toBe(sample.match(/<\/Layout>/g)?.length)
-    const view = readFileSync(join(components, 'pages', 'developerPage.tsx'), 'utf8')
+    const view = readFileSync(join(components, 'content-types', 'developerPage.tsx'), 'utf8')
     expect(view).toContain("<code>{model.text('codeSample')}</code>")
   })
 
@@ -697,7 +697,7 @@ describe('the starter', () => {
   })
 
   test('has two columns only when there is something for the second', () => {
-    const page = read('pages/contentPage.tsx')
+    const page = read('content-types/contentPage.tsx')
     expect(page).toContain("model.hasValue('sidebarText')")
     expect(page).toContain('<aside')
   })

@@ -101,8 +101,8 @@ describe(`Shared under the workspace routes (${dialectUnderTest})`, () => {
     root = mkdtempSync(join(process.cwd(), 'output', 'shared-workspace-'))
     writeFiles(root, {
       'schema/schema.ts': SCHEMA_TS,
-      'components/pages/contentPage.type.ts': PAGE_TYPE,
-      'components/pages/contentPage.tsx': 'export default () => <h1>Welcome</h1>\n',
+      'components/content-types/contentPage.type.ts': PAGE_TYPE,
+      'components/content-types/contentPage.tsx': 'export default () => <h1>Welcome</h1>\n',
     })
     writeFileSync(join(root, 'package.json'), '{ "name": "site" }\n')
     h = await signedInServer({ config: siteConfig() })

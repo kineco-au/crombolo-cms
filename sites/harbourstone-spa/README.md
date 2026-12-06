@@ -28,8 +28,7 @@ To host the app, `cd web && bun run build` writes it to `web/out`, for any stati
 
 ```text
 ├── components/         the types of page and block, and their views
-│   ├── blocks/         each type of block, beside its view
-│   └── pages/          each type of page, beside its view
+│   └── content-types/  each type of page and block, beside its view
 ├── content/            the starting content, as files
 │   ├── library/        shared content
 │   ├── media/          pictures, each with a file describing it

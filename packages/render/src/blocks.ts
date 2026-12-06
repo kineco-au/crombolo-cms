@@ -1,7 +1,7 @@
 /**
  * Blocks render their own components (story 184). `<Blocks items={…} />` renders
- * each block of a Block List, Block Grid or Single Block with `components/blocks/<element
- * alias>.tsx`, so a new kind of block is one new file, not an edit to every
+ * each block of a Block List, Block Grid or Single Block with its element type's template,
+ * the file of its alias under `components/content-types/` (story 520), so a new kind of block is one new file, not an edit to every
  * template that lists blocks. A grid renders Umbraco's block-grid markup, so its
  * default stylesheet and CSS written for it apply unchanged.
  */
@@ -44,7 +44,7 @@ export interface BlocksProps {
    * Single Block's, the one block or null (story 345).
    */
   items: readonly BlockItem[] | BlockItem | null | undefined
-  /** Components for some element types, in place of `components/blocks/`, here only. */
+  /** Components for some element types, in place of their templates, here only. */
   components?: Readonly<Record<string, BlockComponent>>
   /** A grid's columns, when its value does not carry them; 12 otherwise. */
   columns?: number
@@ -126,7 +126,7 @@ async function renderBlock(
     (alias ? await blockComponentLoader()?.(alias) : undefined)
   if (!component) {
     if (!isPreview()) return children?.value ?? ''
-    const file = `components/blocks/${alias || '<element type>'}.tsx`
+    const file = `components/content-types/${alias || '<element type>'}.tsx`
     return `<div class="crombolo-block-missing" style="padding: 12px; border: 1px dashed #b45309; color: #b45309; font: 14px sans-serif;">No component renders the “${escapeHtml(alias || 'unknown')}” block. Create <code>${escapeHtml(file)}</code>. Visitors see nothing here.</div>${children?.value ?? ''}`
   }
   const props: BlockProps = {

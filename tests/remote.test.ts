@@ -73,8 +73,8 @@ async function remoteSite(
   for (const dir of ['css', 'scripts', 'media']) mkdirSync(join(root, dir), { recursive: true })
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': PAGE,
-    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+    'components/content-types/contentPage.type.ts': PAGE,
+    'components/content-types/contentPage.tsx': 'export default () => <main />\n',
   })
   const h = await signedInServer({
     config: {
@@ -431,8 +431,8 @@ describe(`pushing (${dialectUnderTest})`, () => {
       nodes: [],
       files: [
         'schema/schema.ts',
-        'components/pages/contentPage.type.ts',
-        'components/pages/contentPage.tsx',
+        'components/content-types/contentPage.type.ts',
+        'components/content-types/contentPage.tsx',
       ],
     })
     expect(checked.status).toBe(200)

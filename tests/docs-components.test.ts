@@ -67,7 +67,7 @@ export const quote = blockType({
 `
 
 const SECTIONS = `import { dataType } from '@crombolo/crombolo/schema'
-import { quote } from '../../components/blocks/quote.type.ts'
+import { quote } from '../../components/content-types/quote.type.ts'
 
 export const landingSections = dataType({
   name: 'Landing sections',
@@ -93,9 +93,9 @@ function siteFromGuide(): string {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/showcasePage.type.ts': SHOWCASE,
-    'components/pages/landingPage.type.ts': LANDING,
-    'components/blocks/quote.type.ts': QUOTE,
+    'components/content-types/showcasePage.type.ts': SHOWCASE,
+    'components/content-types/landingPage.type.ts': LANDING,
+    'components/content-types/quote.type.ts': QUOTE,
     'schema/data-types/landingSections.type.ts': SECTIONS,
   })
   writeFileSync(
@@ -112,12 +112,12 @@ function siteFromGuide(): string {
 describe('docs/writing-components.md', () => {
   test('has the components the page it builds imports', () => {
     expect([...examples().keys()].sort()).toEqual([
-      'components/blocks/quote.tsx',
+      'components/content-types/landingPage.tsx',
+      'components/content-types/quote.tsx',
+      'components/content-types/searchPage.tsx',
+      'components/content-types/showcasePage.tsx',
       'components/emails/receipt.tsx',
       'components/emails/shell.tsx',
-      'components/pages/landingPage.tsx',
-      'components/pages/searchPage.tsx',
-      'components/pages/showcasePage.tsx',
       'components/shared/arrow-icon.tsx',
       'components/shared/badge.tsx',
       'components/shared/breadcrumbs.tsx',

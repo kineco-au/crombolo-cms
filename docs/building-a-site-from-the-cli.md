@@ -92,7 +92,7 @@ each page type, and `components new --block` writes one for a block:
 bunx crombolo components new --block highlight
 ```
 
-`components/pages/homePage.tsx` was then changed to render the body and blocks:
+`components/content-types/homePage.tsx` was then changed to render the body and blocks:
 
 ```tsx
 import { Blocks, type PageProps } from '@crombolo/crombolo'

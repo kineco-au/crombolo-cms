@@ -174,9 +174,9 @@ async function site(definition = STEPPED()) {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': TYPE,
+    'components/content-types/contentPage.type.ts': TYPE,
     'schema/forms/application.ts': definition,
-    'components/pages/contentPage.tsx': VIEW,
+    'components/content-types/contentPage.tsx': VIEW,
   })
   const mediaDir = join(root, 'media')
   const h = await signedInServer({

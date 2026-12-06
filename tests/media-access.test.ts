@@ -333,11 +333,11 @@ async function site(config: Partial<CromboloConfig> = {}) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'media-access-'))
   dirs.push(root)
   mkdirSync(join(root, 'schema'), { recursive: true })
-  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
+  mkdirSync(join(root, 'components', 'content-types'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
-  writeFileSync(join(root, 'components', 'pages', 'contentPage.type.ts'), PAGE)
+  writeFileSync(join(root, 'components', 'content-types', 'contentPage.type.ts'), PAGE)
   writeFileSync(
-    join(root, 'components', 'pages', 'contentPage.tsx'),
+    join(root, 'components', 'content-types', 'contentPage.tsx'),
     'export default () => <main />\n',
   )
   const mediaDir = join(root, 'media')

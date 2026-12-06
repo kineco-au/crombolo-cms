@@ -1,5 +1,5 @@
 import { element } from '@crombolo/crombolo/content'
-import { person } from '../../components/blocks/person.type.ts'
+import { person } from '../../components/content-types/person.type.ts'
 
 export default element(person, {
   name: { 'en-US': 'Asha Rao', 'es-ES': 'Asha Rao' },

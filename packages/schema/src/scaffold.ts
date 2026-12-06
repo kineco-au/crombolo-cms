@@ -231,7 +231,7 @@ export interface ViewScaffoldOptions {
 }
 
 /**
- * A block's component (story 184): `components/blocks/<alias>.tsx`, which
+ * A block's component (story 184): the file of its alias under `components/content-types/`, which
  * `<Blocks>` renders an element type's blocks with, typed by the interface
  * `crombolo generate` writes for it.
  */

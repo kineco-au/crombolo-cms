@@ -1,9 +1,9 @@
 import { html, page } from '@crombolo/crombolo/content'
-import { callToActionBlock } from '../../components/blocks/callToActionBlock.type.ts'
-import { featureRowBlock } from '../../components/blocks/featureRowBlock.type.ts'
-import { heroBlock } from '../../components/blocks/heroBlock.type.ts'
-import { quoteBlock } from '../../components/blocks/quoteBlock.type.ts'
-import { homePage } from '../../components/pages/homePage.type.ts'
+import { callToActionBlock } from '../../components/content-types/callToActionBlock.type.ts'
+import { featureRowBlock } from '../../components/content-types/featureRowBlock.type.ts'
+import { heroBlock } from '../../components/content-types/heroBlock.type.ts'
+import { homePage } from '../../components/content-types/homePage.type.ts'
+import { quoteBlock } from '../../components/content-types/quoteBlock.type.ts'
 
 export default page(homePage, {
   name: { 'en-US': 'Home', 'es-ES': 'Inicio' },

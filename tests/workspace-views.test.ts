@@ -40,8 +40,8 @@ async function site(options: { components?: number } = {}) {
     mkdirSync(join(root, dir), { recursive: true })
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': PAGE_TYPE,
-    'components/pages/contentPage.tsx':
+    'components/content-types/contentPage.type.ts': PAGE_TYPE,
+    'components/content-types/contentPage.tsx':
       "import Heading from '../parts/heading.tsx'\nexport default () => <main><Heading /></main>\n",
   })
   writeFileSync(
@@ -202,7 +202,7 @@ describe(`a workspace's views (${dialectUnderTest})`, () => {
     const { send, opened, saveView } = await site()
     const sale = await opened('Spring sale')
     await saveView(
-      '/pages/contentPage.tsx',
+      '/content-types/contentPage.tsx',
       "import Heading from '../parts/missing.tsx'\nexport default () => <main><Heading /></main>\n",
       sale.key,
     )
@@ -211,7 +211,7 @@ describe(`a workspace's views (${dialectUnderTest})`, () => {
     const blockers = ((await refused.json()) as { blockers: string[] }).blockers
     expect(
       blockers.some((b) =>
-        b.startsWith('A component would break: components/pages/contentPage.tsx'),
+        b.startsWith('A component would break: components/content-types/contentPage.tsx'),
       ),
     ).toBe(true)
   })

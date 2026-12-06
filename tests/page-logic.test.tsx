@@ -180,8 +180,10 @@ async function boot(config: Partial<CromboloConfig> = {}): Promise<Site> {
   for (const { h } of sites) await h.db.close().catch(() => {})
   const root = mkdtempSync(join(process.cwd(), 'output', 'page-logic-'))
   const files: Record<string, string> = { 'schema/schema.ts': SCHEMA_TS }
-  for (const alias of TYPES) files[`components/pages/${typeFile(alias)}.type.ts`] = typeTs(alias)
-  for (const [file, source] of Object.entries(VIEWS)) files[`components/pages/${file}`] = source
+  for (const alias of TYPES)
+    files[`components/content-types/${typeFile(alias)}.type.ts`] = typeTs(alias)
+  for (const [file, source] of Object.entries(VIEWS))
+    files[`components/content-types/${file}`] = source
   writeFiles(root, files)
   const h = await signedInServer({
     config: {
@@ -365,7 +367,7 @@ describe('without status pages', () => {
     const html = await response.text()
     expect(html).toContain('Something went wrong')
     expect(html).toContain('kaboom')
-    expect(html).toMatch(/components\/pages\/contentPage\.tsx:\d+/)
+    expect(html).toMatch(/components\/content-types\/contentPage\.tsx:\d+/)
     expect(html).toContain('Reference:')
   })
 })

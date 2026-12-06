@@ -1,7 +1,7 @@
 import { html, page } from '@crombolo/crombolo/content'
-import { expandableBlock } from '../../../components/blocks/expandableBlock.type.ts'
-import { textBlock } from '../../../components/blocks/textBlock.type.ts'
-import { contentPage } from '../../../components/pages/contentPage.type.ts'
+import { contentPage } from '../../../components/content-types/contentPage.type.ts'
+import { expandableBlock } from '../../../components/content-types/expandableBlock.type.ts'
+import { textBlock } from '../../../components/content-types/textBlock.type.ts'
 
 export default page(contentPage, {
   name: { 'en-US': 'Getting started', 'es-ES': 'Primeros pasos' },
@@ -41,7 +41,7 @@ export default page(contentPage, {
             title: "What's in a site",
             body: html`<p>Every new site has these folders. Crombolo looks for them by name.</p><pre><code>my-site/
 ├── components/         views, in any folders you like
-│   └── blocks/         one view for each type of block, by its name
+│   └── content-types/  each type of page and block, beside its view
 ├── content/            content kept as files, if you want any
 │   ├── pages/          pages, in folders as the site's tree is
 │   ├── library/        shared content
@@ -102,7 +102,7 @@ export default page(contentPage, {
             title: 'Qué hay en un sitio',
             body: html`<p>Todo sitio nuevo tiene estas carpetas. Crombolo las busca por su nombre.</p><pre><code>my-site/
 ├── components/         vistas, en las carpetas que quieras
-│   └── blocks/         una vista por cada tipo de bloque, con su nombre
+│   └── content-types/  cada tipo de página y de bloque, junto a su vista
 ├── content/            contenido en archivos, si lo quieres
 │   ├── pages/          páginas, en carpetas como el árbol del sitio
 │   ├── library/        contenido compartido

@@ -1,5 +1,5 @@
 import { html, page } from '@crombolo/crombolo/content'
-import { blogPost } from '../../../../components/pages/blogPost.type.ts'
+import { blogPost } from '../../../../components/content-types/blogPost.type.ts'
 
 export default page(blogPost, {
   name: { 'en-US': 'A page is not a template', 'es-ES': 'Una página no es una plantilla' },

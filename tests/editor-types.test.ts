@@ -59,7 +59,7 @@ function schemaFiles(): string {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/homePage.type.ts': HOME,
+    'components/content-types/homePage.type.ts': HOME,
   })
   return join(root, 'schema')
 }
@@ -141,7 +141,7 @@ describe('the declarations the view editor checks a view against', () => {
     )
 
     // The site's types, beside the views that import them.
-    expect(at('file:///components/pages/homePage.type.ts')?.content).toContain(
+    expect(at('file:///components/content-types/homePage.type.ts')?.content).toContain(
       'export const homePage',
     )
 

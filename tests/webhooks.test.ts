@@ -122,7 +122,7 @@ describe('a webhook as a file', () => {
     const parsed = readOne(
       'searchIndex.ts',
       `import { webhook } from '@crombolo/crombolo/schema'
-import { article } from '../../components/pages/article.type.ts'
+import { article } from '../../components/content-types/article.type.ts'
 
 export const searchIndex = webhook({
   url: 'https://search.example/hook',
@@ -131,7 +131,7 @@ export const searchIndex = webhook({
 })
 `,
       {
-        'components/pages/article.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+        'components/content-types/article.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
 
 export const article = pageType({ name: 'Article' })
 `,

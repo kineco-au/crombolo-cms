@@ -46,7 +46,7 @@ function site(files: Record<string, string> = {}) {
   mkdirSync(schemaDir)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': PAGE_TYPE,
+    'components/content-types/contentPage.type.ts': PAGE_TYPE,
   })
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(schemaDir, path)), { recursive: true })

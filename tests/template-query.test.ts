@@ -79,11 +79,11 @@ describe('the query builder', () => {
     dirs.push(root)
     writeFiles(root, {
       'schema/schema.ts': SCHEMA_TS,
-      'components/pages/homePage.type.ts': HOME_PAGE,
-      'components/pages/article.type.ts': ARTICLE,
-      'components/blocks/pullQuote.type.ts': ELEMENT,
-      'components/pages/homePage.tsx': VIEW,
-      'components/pages/article.tsx': VIEW,
+      'components/content-types/homePage.type.ts': HOME_PAGE,
+      'components/content-types/article.type.ts': ARTICLE,
+      'components/content-types/pullQuote.type.ts': ELEMENT,
+      'components/content-types/homePage.tsx': VIEW,
+      'components/content-types/article.tsx': VIEW,
     })
     const h = await signedInServer({
       config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },

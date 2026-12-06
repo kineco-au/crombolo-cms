@@ -38,6 +38,7 @@ import type {
   SchemaTab,
   SchemaTypeKind,
 } from './model.ts'
+import { CONTENT_TYPES_DIR } from './type-kind.ts'
 
 /** A write that cannot be made; nothing was written. */
 export class DefinitionWriteError extends Error {}
@@ -255,7 +256,7 @@ function unsayable(kind: TypeKind, t: SchemaContentType): string | undefined {
   const placed = page || kind === 'block' || kind === 'composition'
   if (placed && t.isElement !== (kind === 'block'))
     return t.isElement
-      ? 'an element type is a block type, kept under components/blocks/'
+      ? 'an element type is a block type, made with `blockType`'
       : 'a block type is an element type'
   const tree = page || kind === 'media'
   if (!tree && kind !== 'member' && t.allowAtRoot) return `a ${kind} is never at the root`
@@ -1081,7 +1082,7 @@ export function followDefinition(
   return edits.length > 0 ? applied(source, 0, source.length, edits) : undefined
 }
 
-/** Where a definition of a kind is kept: its kind's folder, its own folders, its alias. */
+/** Where a definition of a kind is kept: its kind's folder, its own folders, its alias. A content type's is `content-types/`. */
 export function definitionPath(
   places: Pick<DefinitionPlaces, 'schemaDir' | 'componentsDir'>,
   kind: DefinedKind,
@@ -1092,8 +1093,7 @@ export function definitionPath(
   if (kind === 'data') return join(places.schemaDir, 'data-types', file)
   if (kind === 'media') return join(places.schemaDir, 'media-types', file)
   if (kind === 'member') return join(places.schemaDir, 'member-types', file)
-  const dir = kind === 'page' ? 'pages' : kind === 'block' ? 'blocks' : 'compositions'
-  return join(places.componentsDir, dir, ...(folder ? folder.split('/') : []), file)
+  return join(places.componentsDir, CONTENT_TYPES_DIR, ...(folder ? folder.split('/') : []), file)
 }
 
 /** Refuses a text that the reader would not take back as the definition it is meant to be. */

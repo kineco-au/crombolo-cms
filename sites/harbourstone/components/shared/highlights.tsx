@@ -28,7 +28,7 @@ export function Figures({ items }: { items: BlockItem[] }) {
   )
 }
 
-/** Highlights as a divided list, each block through `components/blocks/highlight.tsx`. */
+/** Highlights as a divided list, each block through `components/content-types/highlight.tsx`. */
 export function HighlightRows({ items }: { items: BlockItem[] }) {
   if (items.length === 0) return null
   return (

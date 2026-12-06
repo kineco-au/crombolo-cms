@@ -1,5 +1,5 @@
 import { html, page } from '@crombolo/crombolo/content'
-import { feature } from '../../../../components/pages/feature.type.ts'
+import { feature } from '../../../../components/content-types/feature.type.ts'
 
 export default page(feature, {
   name: { 'en-US': 'The Library', 'es-ES': 'La Biblioteca' },

@@ -560,7 +560,7 @@ describe('who sees a workspace (story 451)', () => {
         { key: 'd', action: 'recycle' },
         { key: 'a', action: 'update' },
       ],
-      files: [{ path: 'components/pages/offer.tsx', kind: 'changed' }],
+      files: [{ path: 'components/content-types/offer.tsx', kind: 'changed' }],
     }
     const items = new Map([
       ['a', { name: 'Home', published: true, trashed: false }],
@@ -579,15 +579,15 @@ describe('who sees a workspace (story 451)', () => {
       ['draft', ['Offer']],
       ['approval', ['About']],
       ['deleted', ['Old promo']],
-      ['files', ['components/pages/offer.tsx']],
+      ['files', ['components/content-types/offer.tsx']],
     ])
     expect(sections[1]?.rows[0]?.made).toBe(true)
     expect(mergeSections({}, new Map())).toEqual([])
   })
 
   test("a changed file opens where it is edited: a component in Code's editor", () => {
-    expect(fileLink('components/pages/homePage.tsx')).toBe(
-      'section/content/code/workspace/partial-view/edit/%2Fpages%2FhomePage%25dot%25tsx',
+    expect(fileLink('components/content-types/homePage.tsx')).toBe(
+      'section/content/code/workspace/partial-view/edit/%2Fcontent-types%2FhomePage%25dot%25tsx',
     )
     expect(fileLink('schema/types/offer.json')).toBe('section/content/structure')
     expect(fileLink('css/site.css')).toBe('section/content/code')

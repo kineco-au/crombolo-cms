@@ -49,12 +49,12 @@ async function site(options: { components?: number } = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'changes-'))
   dirs.push(root)
-  for (const dir of ['schema', 'components/pages', 'components/parts', 'css', 'scripts'])
+  for (const dir of ['schema', 'components/content-types', 'components/parts', 'css', 'scripts'])
     mkdirSync(join(root, dir), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
-  writeFileSync(join(root, 'components', 'pages', 'contentPage.type.ts'), PAGE)
+  writeFileSync(join(root, 'components', 'content-types', 'contentPage.type.ts'), PAGE)
   writeFileSync(
-    join(root, 'components', 'pages', 'contentPage.tsx'),
+    join(root, 'components', 'content-types', 'contentPage.tsx'),
     "import Heading from '../parts/heading.tsx'\nexport default () => <main><Heading /></main>\n",
   )
   writeFileSync(
@@ -212,7 +212,7 @@ describe(`changes (${dialectUnderTest})`, () => {
       before: 'body { color: black; }\n',
       after: 'body { color: blue; }\n',
     })
-    const page = change.files.find((f) => f.path === 'components/pages/contentPage.type.ts')
+    const page = change.files.find((f) => f.path === 'components/content-types/contentPage.type.ts')
     expect(page?.after).toContain('icon-star')
     expect(page?.before).not.toContain('icon-star')
     // Page edits made meanwhile are counted on it, not listed.
@@ -348,8 +348,8 @@ describe(`story 493: the site's files are listed by hash (${dialectUnderTest})`,
     const listed = await files.list()
     expect([...listed.keys()].sort()).toEqual(
       expect.arrayContaining([
-        'components/pages/contentPage.tsx',
-        'components/pages/contentPage.type.ts',
+        'components/content-types/contentPage.tsx',
+        'components/content-types/contentPage.type.ts',
         'components/parts/heading.tsx',
         'stylesheets/site.css',
       ]),
@@ -471,13 +471,13 @@ describe(`story 493: the site's files are listed by hash (${dialectUnderTest})`,
     mkdirSync(join(process.cwd(), 'output'), { recursive: true })
     const root = mkdtempSync(join(process.cwd(), 'output', 'changes-'))
     dirs.push(root)
-    for (const dir of ['schema', 'components/pages', 'css'])
+    for (const dir of ['schema', 'components/content-types', 'css'])
       mkdirSync(join(root, dir), { recursive: true })
     const version = (v: string) => writeFileSync(join(root, 'schema', 'schema.ts'), schemaTs(v))
     version('1.1.0')
-    writeFileSync(join(root, 'components', 'pages', 'contentPage.type.ts'), PAGE)
+    writeFileSync(join(root, 'components', 'content-types', 'contentPage.type.ts'), PAGE)
     writeFileSync(
-      join(root, 'components', 'pages', 'contentPage.tsx'),
+      join(root, 'components', 'content-types', 'contentPage.tsx'),
       'export default () => <main />\n',
     )
     writeFileSync(join(root, 'css', 'site.css'), 'body { color: black; }\n')

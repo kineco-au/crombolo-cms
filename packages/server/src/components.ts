@@ -2,13 +2,14 @@ import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync 
 import { createRequire } from 'node:module'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { isClientModule } from '@crombolo/render'
+import { CONTENT_TYPES_DIR } from '@crombolo/schema'
 import { isServerOnly } from './islands.ts'
 
 /**
  * A `.tsx` under the site's `components/` directory.
  *
  * There is one root and one kind of file. A *template* is the one named for a
- * page type under `pages/` (story 498); everything else is reached by an import.
+ * page or block type under `content-types/` (stories 498, 520); everything else is reached by an import.
  *
  * (Umbraco splits these into Templates and Partial Views because Razor needed
  * the distinction for master-template inheritance. A TSX layout is an import,
@@ -31,8 +32,7 @@ const FLAT_FOLDERS = new Set(['blocks', 'emails'])
 /** Whether a file under `components/` is a page type's, a block type's or a composition's definition. */
 function isDefinitionFile(componentsDir: string, file: string): boolean {
   const [folder] = relative(componentsDir, file).split(sep)
-  if (!file.endsWith('.type.ts') || !['pages', 'blocks', 'compositions'].includes(folder ?? ''))
-    return false
+  if (!file.endsWith('.type.ts') || folder !== CONTENT_TYPES_DIR) return false
   try {
     return /=\s*(pageType|blockType|composition)\s*\(/.test(readFileSync(file, 'utf8'))
   } catch {
@@ -77,8 +77,8 @@ export function listComponents(root: string): ComponentFile[] {
 export function aliasOf(root: string, path: string): string {
   const alias = relative(root, path).split(sep).join('/').replace(SOURCE, '')
   const folder = alias.endsWith('/page') ? alias.slice(0, -'/page'.length) : undefined
-  // Under pages/ a file is its type's template by its own name (story 498).
-  if (!folder || FLAT_FOLDERS.has(folder) || alias.startsWith('pages/')) return alias
+  // Under content-types/ a file is its type's template by its own name (stories 498, 520).
+  if (!folder || FLAT_FOLDERS.has(folder) || alias.startsWith(`${CONTENT_TYPES_DIR}/`)) return alias
   return folder
 }
 
@@ -594,9 +594,9 @@ export function assetScaffold(kind: AssetKind, name: string): string {
     : `// ${name} — loaded by a view with <script src="/scripts/${name}"></script>\n`
 }
 
-/** The site's components a `layout` setting may name: all but blocks (story 312). */
+/** The site's components a `layout` setting may name: all but types' templates (stories 312, 520). */
 export const siteLayouts = (componentsDir: string): string[] =>
   listComponents(componentsDir)
     .map((component) => component.alias)
-    .filter((alias) => !alias.startsWith('blocks/'))
+    .filter((alias) => !alias.startsWith(`${CONTENT_TYPES_DIR}/`))
     .sort()

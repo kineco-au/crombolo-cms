@@ -106,8 +106,8 @@ async function site(store: MediaStore) {
   const root = tempDir('media-store-site-')
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/article.type.ts': ARTICLE,
-    'components/pages/article.tsx': VIEW,
+    'components/content-types/article.type.ts': ARTICLE,
+    'components/content-types/article.tsx': VIEW,
   })
   const h = await signedInServer({
     config: {

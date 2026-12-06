@@ -152,11 +152,11 @@ describe('a page rendered by the server', () => {
   test('lets a nested component and the layout read the page', async () => {
     const root = mkdtempSync(join(process.cwd(), 'output', 'context-'))
     dirs.push(root)
-    for (const dir of ['schema', 'components/pages', 'components/shared'])
+    for (const dir of ['schema', 'components/content-types', 'components/shared'])
       mkdirSync(join(root, dir), { recursive: true })
     writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
     writeFileSync(
-      join(root, 'components', 'pages', 'homePage.type.ts'),
+      join(root, 'components', 'content-types', 'homePage.type.ts'),
       `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
 export const homePage = pageType({
@@ -167,7 +167,7 @@ export const homePage = pageType({
 `,
     )
     writeFileSync(
-      join(root, 'components', 'pages', 'homePage.tsx'),
+      join(root, 'components', 'content-types', 'homePage.tsx'),
       `import { usePage } from '@crombolo/crombolo'
 export const layout = 'shared/layout'
 function Heading() {

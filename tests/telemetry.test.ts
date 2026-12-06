@@ -112,16 +112,17 @@ async function site(telemetry: Record<string, string> | undefined) {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+    'components/content-types/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
 
 export const contentPage = pageType({ name: 'Page', allowAtRoot: true })
 `,
-    'components/pages/broken.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+    'components/content-types/broken.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
 
 export const broken = pageType({ name: 'Broken', allowAtRoot: true })
 `,
-    'components/pages/contentPage.tsx': 'export default ({ model }) => <main>{model.name}</main>\n',
-    'components/pages/broken.tsx':
+    'components/content-types/contentPage.tsx':
+      'export default ({ model }) => <main>{model.name}</main>\n',
+    'components/content-types/broken.tsx':
       "export default () => { throw new Error('a@b.example is not here') }\n",
   })
   // JSON, so the stub can read what arrives; a site's default is protobuf.
@@ -223,7 +224,9 @@ describe(`telemetry (${dialectUnderTest})`, () => {
     expect(attributeOf(request, 'crombolo.content.type')).toEqual({ stringValue: 'contentPage' })
     const render = spans.find((s) => s.name === 'render' && s.traceId === request.traceId) as Span
     expect(render?.parentSpanId).toBe(request.spanId)
-    expect(attributeOf(render, 'crombolo.template')).toEqual({ stringValue: 'pages/contentPage' })
+    expect(attributeOf(render, 'crombolo.template')).toEqual({
+      stringValue: 'content-types/contentPage',
+    })
     const statements = spans.filter(
       (s) => s.traceId === request.traceId && attributeOf(s, 'db.system.name'),
     )

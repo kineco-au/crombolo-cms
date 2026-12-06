@@ -67,7 +67,7 @@ keeps its `key`, so renaming its alias is not a delete. A new form needs none:
 ```ts
 // schema/forms/contactUs.ts
 import { form } from '@crombolo/crombolo/schema'
-import { enquiry } from '../../components/pages/enquiry.type.ts'
+import { enquiry } from '../../components/content-types/enquiry.type.ts'
 import { tellCrm } from '../../handlers/crm.ts'
 
 export const contactUs = form({
@@ -711,7 +711,7 @@ as the form, with no cast.
 
 The demo template is the worked example:
 `sites/harbourstone/schema/forms/contactEnquiry.ts` is pointed at by the
-Contact page's `enquiryForm` property and rendered by `components/pages/contactPage.tsx`. It
+Contact page's `enquiryForm` property and rendered by `components/content-types/contactPage.tsx`. It
 is also where the conditional-field rule is exercised: `company` appears only for
 a trade enquiry, and the server discards its value when the condition does not
 hold.

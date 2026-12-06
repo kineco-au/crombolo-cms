@@ -1,7 +1,7 @@
 /** One site's types in TypeScript (stories 496, 497). */
 
 export const TS: Record<string, string> = {
-  'components/compositions/pageMeta.type.ts': `import { composition, textarea } from '@crombolo/crombolo/schema'
+  'components/content-types/pageMeta.type.ts': `import { composition, textarea } from '@crombolo/crombolo/schema'
 
 export const pageMeta = composition({
   name: 'Page meta',
@@ -9,7 +9,7 @@ export const pageMeta = composition({
   properties: { summary: { type: textarea, name: 'Summary' } },
 })
 `,
-  'components/pages/contentPage.type.ts': `// A page of text, and the type most pages are.
+  'components/content-types/contentPage.type.ts': `// A page of text, and the type most pages are.
 import {
   listViewContent,
   numeric,
@@ -19,7 +19,7 @@ import {
   trueFalse,
 } from '@crombolo/crombolo/schema'
 import { pageBlocks } from '../../schema/data-types/pageBlocks.type.ts'
-import { pageMeta } from '../compositions/pageMeta.type.ts'
+import { pageMeta } from './pageMeta.type.ts'
 import { blogPost } from './blog/posts/blogPost.type.ts'
 
 export const contentPage = pageType({
@@ -68,7 +68,7 @@ export const contentPage = pageType({
   ],
 })
 `,
-  'components/pages/blog/posts/blogPost.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
+  'components/content-types/blog/posts/blogPost.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
 export const blogPost = pageType({
   name: 'Blog Post',
@@ -76,11 +76,11 @@ export const blogPost = pageType({
   tabs: [{ name: 'Content', properties: { title: { type: textstring, name: 'Title' } } }],
 })
 `,
-  'components/pages/siteSettings.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+  'components/content-types/siteSettings.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
 
 export const siteSettings = pageType({ name: 'Site Settings', siteSettings: true })
 `,
-  'components/blocks/heroBlock.type.ts': `import { blockType, textstring } from "@crombolo/crombolo/schema";
+  'components/content-types/heroBlock.type.ts': `import { blockType, textstring } from "@crombolo/crombolo/schema";
 
 export const heroBlock = blockType({
   name: "Hero",
@@ -89,7 +89,7 @@ export const heroBlock = blockType({
 });
 `,
   'schema/data-types/pageBlocks.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
-import { heroBlock } from '../../components/blocks/heroBlock.type.ts'
+import { heroBlock } from '../../components/content-types/heroBlock.type.ts'
 
 export const pageBlocks = dataType({
   name: 'Page Blocks',

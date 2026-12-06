@@ -122,11 +122,12 @@ async function site(config: Partial<CromboloConfig> = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'served-'))
   dirs.push(root)
-  for (const dir of ['schema', 'components/pages']) mkdirSync(join(root, dir), { recursive: true })
+  for (const dir of ['schema', 'components/content-types'])
+    mkdirSync(join(root, dir), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
-  writeFileSync(join(root, 'components', 'pages', 'contentPage.type.ts'), PAGE)
+  writeFileSync(join(root, 'components', 'content-types', 'contentPage.type.ts'), PAGE)
   writeFileSync(
-    join(root, 'components', 'pages', 'contentPage.tsx'),
+    join(root, 'components', 'content-types', 'contentPage.tsx'),
     'export default () => <main />\n',
   )
   const h = await signedInServer({

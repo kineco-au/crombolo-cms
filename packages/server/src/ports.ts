@@ -687,7 +687,7 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
     // Story 498: a page type's template is the file of its name, written where the components are.
     const hasTemplate =
       options.hasTemplate ??
-      ((alias: string) => templatesIn(options.config.componentsDir, 'page').has(alias))
+      ((alias: string) => templatesIn(options.config.componentsDir, 'type').has(alias))
     const typeTemplates = createTypeTemplateFiles({
       schemaDir: options.config.schemaDir,
       componentsDir: options.config.componentsDir,
@@ -838,7 +838,7 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
       const pageTemplates = {
         hasTemplate:
           options.hasTemplate ??
-          ((alias: string) => templatesIn(options.config.componentsDir, 'page').has(alias)),
+          ((alias: string) => templatesIn(options.config.componentsDir, 'type').has(alias)),
       }
       deps.documents = inWorkspaces(
         {

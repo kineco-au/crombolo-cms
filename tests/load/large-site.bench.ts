@@ -214,13 +214,13 @@ async function generate(): Promise<void> {
 beforeAll(async () => {
   root = mkdtempSync(join(process.cwd(), 'output', 'large-site-'))
   mkdirSync(join(root, 'schema'), { recursive: true })
-  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
+  mkdirSync(join(root, 'components', 'content-types'), { recursive: true })
   writeFileSync(
     join(root, 'schema', 'schema.ts'),
     "import { siteSettings } from '@crombolo/crombolo/schema'\n\nexport const settings = siteSettings({ version: '1.0.0' })\n",
   )
-  writeFileSync(join(root, 'components', 'pages', 'textPage.type.ts'), PAGE_TYPE)
-  writeFileSync(join(root, 'components', 'pages', 'textPage.tsx'), VIEW)
+  writeFileSync(join(root, 'components', 'content-types', 'textPage.type.ts'), PAGE_TYPE)
+  writeFileSync(join(root, 'components', 'content-types', 'textPage.tsx'), VIEW)
   h = await signedInServer({
     config: {
       schemaDir: join(root, 'schema'),

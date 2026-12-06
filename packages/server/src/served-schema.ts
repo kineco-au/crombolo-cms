@@ -44,7 +44,7 @@ export interface ServedView {
 }
 
 /** A type's definition: under components/ since story 509, as `<alias>.type.ts`. */
-const TYPE_DEFINITION = /^components\/(pages|blocks|compositions)\/(?:.+\/)?([^/]+)\.type\.ts$/
+const TYPE_DEFINITION = /^components\/content-types\/(?:.+\/)?([^/]+)\.type\.ts$/
 const isTypeFile = (path: string) => TYPE_DEFINITION.test(path)
 
 const cache = new WeakMap<Db, { revision: string; view: ServedView | undefined }>()
@@ -109,15 +109,15 @@ function identityOf(
 ): { kind: NeededKind; key: string; alias: string } | undefined {
   const definition = TYPE_DEFINITION.exec(path)
   if (definition) {
-    const [, folder, alias = ''] = definition
+    const [, alias = ''] = definition
     const text = last.afterHash ? texts.get(last.afterHash) : undefined
     const key =
       (text && /^\s*key:\s*['"]([0-9a-f-]{36})['"]/im.exec(text)?.[1]) || typeKeys.get(alias)
     if (!key) return undefined
-    const element = folder === 'blocks' || Boolean(text?.includes('blockType('))
+    const element = Boolean(text?.includes('blockType('))
     return { kind: element ? 'elementType' : 'documentType', key: normaliseUuid(key), alias }
   }
-  if (!path.startsWith(`${COMPONENT_FILES}pages/`)) return undefined
+  if (!path.startsWith(`${COMPONENT_FILES}content-types/`)) return undefined
   const alias = path
     .slice(COMPONENT_FILES.length)
     .replace(/\.[a-z]+$/i, '')

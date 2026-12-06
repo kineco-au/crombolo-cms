@@ -76,8 +76,10 @@ async function scaffold(
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/homePage.type.ts': options.type ?? HOME_PAGE,
-    ...(options.view === null ? {} : { 'components/pages/homePage.tsx': options.view ?? VIEW }),
+    'components/content-types/homePage.type.ts': options.type ?? HOME_PAGE,
+    ...(options.view === null
+      ? {}
+      : { 'components/content-types/homePage.tsx': options.view ?? VIEW }),
     ...Object.fromEntries(
       Object.entries(options.files ?? {}).map(([file, content]) => [`components/${file}`, content]),
     ),
@@ -648,8 +650,8 @@ async function strictScaffold() {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/homePage.type.ts': STRICT,
-    'components/pages/homePage.tsx': VIEW,
+    'components/content-types/homePage.type.ts': STRICT,
+    'components/content-types/homePage.tsx': VIEW,
   })
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },

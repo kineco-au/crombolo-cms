@@ -29,8 +29,8 @@ export function cmsGuide(version = VERSION): string {
 This is a [crombolo](https://github.com/kineco-au/crombolo-cms) site, made with crombolo ${version}.
 
 - **The folders:**
-  - \`components/pages\` and \`components/blocks\` hold the page and block types, each
-    \`<alias>.type.ts\` beside its template \`<alias>.tsx\`; \`components/compositions\` the types they compose;
+  - \`components/content-types\` holds the page types, block types and compositions, in any
+    folders, each \`<alias>.type.ts\` beside its template \`<alias>.tsx\` (a composition has none);
   - \`schema/\` holds the data, media and member types, the languages, forms, workflows and user groups;
   - \`public/\` holds files served as they are;
   - \`crombolo.config.ts\` holds the site's settings.

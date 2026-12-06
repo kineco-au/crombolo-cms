@@ -302,7 +302,7 @@ export const contentPage = pageType({
 `
 
 const HOME = `import { page } from '@crombolo/crombolo/content'
-import { contentPage } from '../../components/pages/contentPage.type.ts'
+import { contentPage } from '../../components/content-types/contentPage.type.ts'
 
 export default page(contentPage, { name: 'Home', values: { title: 'Hello' } })
 `
@@ -311,8 +311,8 @@ function siteDirectory() {
   const root = temp('signatures-apply')
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': PAGE,
-    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+    'components/content-types/contentPage.type.ts': PAGE,
+    'components/content-types/contentPage.tsx': 'export default () => <main />\n',
     'content/pages/home.ts': HOME,
   })
   return root

@@ -137,12 +137,12 @@ async function site(
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': TYPE,
-    'components/pages/contentPage.tsx': VIEW,
+    'components/content-types/contentPage.type.ts': TYPE,
+    'components/content-types/contentPage.tsx': VIEW,
     'schema/forms/contactUs.ts': options.form ?? definition(EMAIL_HANDLER),
   })
   for (const [name, content] of Object.entries(options.extraTypes ?? {}))
-    writeFileSync(join(root, 'components', 'pages', name), content)
+    writeFileSync(join(root, 'components', 'content-types', name), content)
   for (const [alias, source] of Object.entries(options.components ?? {})) {
     mkdirSync(dirname(join(root, 'components', alias)), { recursive: true })
     writeFileSync(join(root, 'components', `${alias}.tsx`), source)
@@ -570,7 +570,8 @@ describe('saveAsContent', () => {
       },
     }`
 
-  const ENQUIRY_IMPORT = "import { enquiry } from '../../components/pages/enquiry.type.ts'\n"
+  const ENQUIRY_IMPORT =
+    "import { enquiry } from '../../components/content-types/enquiry.type.ts'\n"
 
   test('creates a document from the submission, named and published', async () => {
     const { post, h } = await site({
@@ -614,7 +615,7 @@ describe('saveAsContent', () => {
         form: definition(
           CONTENT_HANDLER.replace('contentType: enquiry', 'contentType: nothingLikeThis'),
           '',
-          "import { nothingLikeThis } from '../../components/pages/nothingLikeThis.type.ts'\n",
+          "import { nothingLikeThis } from '../../components/content-types/nothingLikeThis.type.ts'\n",
         ),
         extraTypes: { 'enquiry.type.ts': ENQUIRY_TYPE },
       })

@@ -68,8 +68,8 @@ function siteFolders(root: string) {
   for (const dir of ['css', 'scripts', 'media']) mkdirSync(join(root, dir), { recursive: true })
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': PAGE,
-    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+    'components/content-types/contentPage.type.ts': PAGE,
+    'components/content-types/contentPage.tsx': 'export default () => <main />\n',
   })
   writeFileSync(join(root, 'crombolo.config.ts'), 'export default {}\n')
   return {

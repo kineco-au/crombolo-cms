@@ -186,7 +186,7 @@ describe('what the converter reads and edits (story 507)', () => {
       movedImports(
         "import { Layout } from '../shared/layout.tsx'\nimport x from '@crombolo/crombolo'\n",
         '/s/components/pages/a.tsx',
-        '/s/components/pages/blog/a.tsx',
+        '/s/components/content-types/blog/a.tsx',
       ),
     ).toBe("import { Layout } from '../../shared/layout.tsx'\nimport x from '@crombolo/crombolo'\n")
   })
@@ -285,17 +285,17 @@ describe('a 0.92 site converted (story 507)', () => {
     expect(tomlIn(local.dir)).toEqual([])
     expect(existsSync(at('schema/content-types'))).toBe(false)
 
-    const home = readFileSync(at('components/pages/homePage.type.ts'), 'utf8')
+    const home = readFileSync(at('components/content-types/homePage.type.ts'), 'utf8')
     expect(home).toContain('// The page at the root of the site.\nexport const homePage')
     expect(home).toContain('// What the page is called, in its header.')
-    expect(readFileSync(at('components/pages/homePage.tsx'), 'utf8')).toContain(
+    expect(readFileSync(at('components/content-types/homePage.tsx'), 'utf8')).toContain(
       'PageProps<typeof homePage>',
     )
-    expect(existsSync(at('components/compositions/pageMeta.type.ts'))).toBe(true)
+    expect(existsSync(at('components/content-types/pageMeta.type.ts'))).toBe(true)
     expect(readFileSync(at('components/shared/homeAlt.tsx'), 'utf8')).toBe(
       OLD_SITE['components/pages/homeAlt.tsx'] as string,
     )
-    expect(readFileSync(at('components/pages/article.tsx'), 'utf8')).toContain(
+    expect(readFileSync(at('components/content-types/article.tsx'), 'utf8')).toContain(
       "export { default } from '../shared/listing.tsx'",
     )
     expect(existsSync(at('schema/workflows/signOff.ts'))).toBe(true)
@@ -326,7 +326,7 @@ describe('a site in TypeScript, in development (story 507)', () => {
       reports.push(report.action),
     )
     try {
-      const file = at('components/pages/faq.type.ts')
+      const file = at('components/content-types/faq.type.ts')
       writeFileSync(file, readFileSync(file, 'utf8').replace("name: 'faq'", "name: 'Questions'"))
       for (let tries = 0; reports.length === 0 && tries < 100; tries++) await Bun.sleep(20)
       expect(reports.length).toBeGreaterThan(0)

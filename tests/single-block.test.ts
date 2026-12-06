@@ -107,14 +107,14 @@ describe('a Single Block in the schema (story 345)', () => {
     dir = mkdtempSync(join(ROOT, 'output', 'single-block-schema-'))
     writeFiles(dir, {
       'schema/schema.ts': SCHEMA_TS,
-      'components/blocks/hero.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
+      'components/content-types/hero.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
 
 export const hero = blockType({
   name: 'Hero',
   properties: { heading: { type: textstring, name: 'Heading' } },
 })
 `,
-      'components/pages/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+      'components/content-types/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
 import { heroBlock } from '../../schema/data-types/heroBlock.type.ts'
 
 export const contentPage = pageType({
@@ -124,7 +124,7 @@ export const contentPage = pageType({
 })
 `,
       'schema/data-types/heroBlock.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
-import { hero } from '../../components/blocks/hero.type.ts'
+import { hero } from '../../components/content-types/hero.type.ts'
 
 export const heroBlock = dataType({
   name: 'Hero block',
@@ -199,14 +199,14 @@ describe('a Single Block from the command line and in content files (story 345)'
     site = mkdtempSync(join(ROOT, 'output', 'single-block-site-'))
     writeFiles(site, {
       'schema/schema.ts': SCHEMA_TS,
-      'components/blocks/hero.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
+      'components/content-types/hero.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
 
 export const hero = blockType({
   name: 'Hero',
   properties: { heading: { type: textstring, name: 'Heading' } },
 })
 `,
-      'components/pages/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+      'components/content-types/contentPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
 import { heroBlock } from '../../schema/data-types/heroBlock.type.ts'
 import { heroGrid } from '../../schema/data-types/heroGrid.type.ts'
 
@@ -220,7 +220,7 @@ export const contentPage = pageType({
 })
 `,
       'schema/data-types/heroGrid.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
-import { hero } from '../../components/blocks/hero.type.ts'
+import { hero } from '../../components/content-types/hero.type.ts'
 
 export const heroGrid = dataType({
   name: 'Hero grid',
@@ -229,7 +229,7 @@ export const heroGrid = dataType({
 })
 `,
       'schema/data-types/heroBlock.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
-import { hero } from '../../components/blocks/hero.type.ts'
+import { hero } from '../../components/content-types/hero.type.ts'
 
 export const heroBlock = dataType({
   name: 'Hero block',
@@ -274,8 +274,8 @@ export const heroBlock = dataType({
   test('a content file holding two blocks for it is refused', () => {
     writeFiles(site, {
       'content/pages/twice.ts': `import { page } from '@crombolo/crombolo/content'
-import { hero } from '../../components/blocks/hero.type.ts'
-import { contentPage } from '../../components/pages/contentPage.type.ts'
+import { hero } from '../../components/content-types/hero.type.ts'
+import { contentPage } from '../../components/content-types/contentPage.type.ts'
 
 export default page(contentPage, {
   values: {
@@ -296,8 +296,8 @@ export default page(contentPage, {
   test('a grid block’s areas are written and read back as blocks of their own', () => {
     writeFiles(site, {
       'content/pages/grid.ts': `import { page } from '@crombolo/crombolo/content'
-import { hero } from '../../components/blocks/hero.type.ts'
-import { contentPage } from '../../components/pages/contentPage.type.ts'
+import { hero } from '../../components/content-types/hero.type.ts'
+import { contentPage } from '../../components/content-types/contentPage.type.ts'
 
 export default page(contentPage, {
   values: {

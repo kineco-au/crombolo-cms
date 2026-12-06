@@ -169,7 +169,7 @@ describe('every data type preset, from the command line', () => {
   const site = (name: string) =>
     writeFiles(mkdtempSync(join(process.cwd(), 'output', `data-type-presets-${name}-`)), {
       'schema/schema.ts': SCHEMA_TS,
-      'components/pages/article.type.ts': ARTICLE,
+      'components/content-types/article.type.ts': ARTICLE,
     })
 
   /** The `--set` pairs that make from the full name what the flags made. */
@@ -305,8 +305,8 @@ ${NEW.map((preset) => `    ${aliasOf(preset)}: { type: ${aliasOf(preset)}, name:
         join(page, 'schema', 'data-types', fileName(aliasOf(preset))),
       )
     writeFiles(page, {
-      'components/pages/everyPreset.type.ts': type,
-      'components/pages/everyPreset.tsx': `export default async function EveryPreset({ model }) {
+      'components/content-types/everyPreset.type.ts': type,
+      'components/content-types/everyPreset.tsx': `export default async function EveryPreset({ model }) {
   const show = (v) => (v === null || v === undefined ? 'null' : typeof v === 'object' ? JSON.stringify(v) : String(v))
   const values = await Promise.all(model.properties.map((p) => model.value(p.alias)))
   return <dl>{model.properties.map((p, i) => <><dt>{p.alias}</dt><dd>{show(values[i])}</dd></>)}</dl>

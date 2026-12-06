@@ -1,4 +1,4 @@
-/** The page types the tests' shop extension ships, as its files under components/pages/. */
+/** The page types the tests' shop extension ships, as its files under components/content-types/. */
 import type { BundleFile } from '@crombolo/transfer'
 
 export const SHOP_ROOT_TYPE = `import { pageType } from '@crombolo/crombolo/schema'
@@ -29,10 +29,10 @@ ${fields}
 `
 }
 
-export const PRODUCT_TYPE_FILE = 'components/pages/product.type.ts'
+export const PRODUCT_TYPE_FILE = 'components/content-types/product.type.ts'
 
 /** The extension's types, with `product` as its product type. */
 export const shopTypes = (product = productType()): BundleFile[] => [
-  { path: 'components/pages/shopRoot.type.ts', text: SHOP_ROOT_TYPE },
+  { path: 'components/content-types/shopRoot.type.ts', text: SHOP_ROOT_TYPE },
   { path: PRODUCT_TYPE_FILE, text: product },
 ]

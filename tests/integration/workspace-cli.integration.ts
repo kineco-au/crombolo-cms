@@ -297,7 +297,7 @@ beforeAll(async () => {
   mkdirSync(local())
   await ok(local(), 'init', '--name', 'Harbour', '--empty')
   await ok(local(), 'types', 'new', 'content-type', 'textPage', '--name', 'Text page', '--at-root')
-  writeFileSync(join(local(), 'components', 'pages', 'textPage.tsx'), TEMPLATE)
+  writeFileSync(join(local(), 'components', 'content-types', 'textPage.tsx'), TEMPLATE)
   await ok(
     local(),
     'content',

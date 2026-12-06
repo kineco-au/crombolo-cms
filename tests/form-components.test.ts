@@ -308,7 +308,7 @@ describe('the components under forms/', () => {
     expect(loader('contactUs')?.({} as never)).toBe('contact')
     expect(loader('other')?.({} as never)).toBe('default')
 
-    const bare = files({ 'pages/home.tsx': "export default () => ''\n" })
+    const bare = files({ 'content-types/home.tsx': "export default () => ''\n" })
     expect(
       (await new Renderer({ cache: undefined as never, componentsDir: bare }).formComponents())(
         'x',

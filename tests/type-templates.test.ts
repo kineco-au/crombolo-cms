@@ -80,36 +80,36 @@ async function site(entries: Record<string, string>, config: Partial<CromboloCon
 }
 
 describe('a type’s template is the file of its name', () => {
-  test('is found under pages/ in any sub-folder, and under blocks/ for a block', () => {
+  test('is found under content-types/ in any sub-folder, a page’s and a block’s alike (story 520)', () => {
     const root = files({
-      'pages/home.tsx': '',
-      'pages/blog/blogPost.tsx': '',
-      'pages/blog/parts/byline.tsx': '',
-      'pages/folder/page.tsx': '',
-      'blocks/cards/hero.tsx': '',
+      'content-types/home.tsx': '',
+      'content-types/blog/blogPost.tsx': '',
+      'content-types/blog/parts/byline.tsx': '',
+      'content-types/folder/page.tsx': '',
+      'content-types/cards/hero.tsx': '',
       'shared/layout.tsx': '',
       'blogPost.tsx': '',
     })
-    expect(Object.fromEntries(templatesIn(root, 'page'))).toEqual({
-      home: 'pages/home',
-      blogPost: 'pages/blog/blogPost',
-      byline: 'pages/blog/parts/byline',
-      page: 'pages/folder/page',
+    expect(Object.fromEntries(templatesIn(root, 'type'))).toEqual({
+      home: 'content-types/home',
+      blogPost: 'content-types/blog/blogPost',
+      byline: 'content-types/blog/parts/byline',
+      page: 'content-types/folder/page',
+      hero: 'content-types/cards/hero',
     })
-    expect(Object.fromEntries(templatesIn(root, 'block'))).toEqual({ hero: 'blocks/cards/hero' })
   })
 
   test('two files of one name are named, and the first in path order draws', () => {
-    const root = files({ 'pages/a/post.tsx': '', 'pages/b/post.tsx': '' })
-    expect(templatesIn(root, 'page').get('post')).toBe('pages/a/post')
-    expect(duplicateTemplates(root, 'page')).toEqual([
-      { type: 'post', aliases: ['pages/a/post', 'pages/b/post'] },
+    const root = files({ 'content-types/a/post.tsx': '', 'content-types/b/post.tsx': '' })
+    expect(templatesIn(root, 'type').get('post')).toBe('content-types/a/post')
+    expect(duplicateTemplates(root, 'type')).toEqual([
+      { type: 'post', aliases: ['content-types/a/post', 'content-types/b/post'] },
     ])
   })
 
   test('an extension’s component of the type’s name draws it, and the site’s file wins', () => {
     const extensionComponents = {
-      pageAlias: (alias: string) => (alias === 'brochure' ? `brochures/${alias}` : undefined),
+      templateAlias: (alias: string) => (alias === 'brochure' ? `brochures/${alias}` : undefined),
     } as never
     const bare = files({ 'shared/layout.tsx': '' })
     const theirs = new Renderer({
@@ -120,13 +120,13 @@ describe('a type’s template is the file of its name', () => {
     expect(theirs.templateOf('brochure')).toBe('brochures/brochure')
     expect(theirs.templateOf('other')).toBeUndefined()
 
-    const own = files({ 'pages/brochure.tsx': '' })
+    const own = files({ 'content-types/brochure.tsx': '' })
     const ours = new Renderer({
       cache: undefined as never,
       componentsDir: own,
       extensionComponents,
     })
-    expect(ours.templateOf('brochure')).toBe('pages/brochure')
+    expect(ours.templateOf('brochure')).toBe('content-types/brochure')
   })
 })
 
@@ -136,7 +136,7 @@ describe('a type file that names a template', () => {
       const source = `import { pageType } from '@crombolo/crombolo/schema'\nexport const home = pageType({ name: 'Home', ${line} })\n`
       const root = files({
         'schema/schema.ts': SCHEMA_TS,
-        'components/pages/home.type.ts': source,
+        'components/content-types/home.type.ts': source,
       })
       const problems = loadSchemaDirectory(join(root, 'schema')).problems
       expect(problems.map((problem) => problem.message)).toEqual([
@@ -148,23 +148,23 @@ describe('a type file that names a template', () => {
 describe('a renamed type', () => {
   test('takes its template, whose import of the definition keeps its name', () => {
     const root = files({
-      'pages/blog/article.tsx':
+      'content-types/blog/article.tsx':
         "import { article, type Other } from './article.type.ts'\nexport default () => article.name\n",
     })
-    const edits = templateRenameEdits(root, { isElement: false }, 'article', 'blogPost')
+    const edits = templateRenameEdits(root, 'article', 'blogPost')
     expect(edits).toEqual([
-      { file: join(root, 'pages/blog/article.tsx'), next: null },
+      { file: join(root, 'content-types/blog/article.tsx'), next: null },
       {
-        file: join(root, 'pages/blog/blogPost.tsx'),
+        file: join(root, 'content-types/blog/blogPost.tsx'),
         next: "import { blogPost as article, type Other } from './blogPost.type.ts'\nexport default () => article.name\n",
       },
     ])
   })
 
   test('with no template changes no file, and a taken name is refused', () => {
-    const root = files({ 'pages/a.tsx': '', 'pages/b.tsx': '' })
-    expect(templateRenameEdits(root, { isElement: false }, 'none', 'other')).toEqual([])
-    expect(() => templateRenameEdits(root, { isElement: false }, 'a', 'b')).toThrow(
+    const root = files({ 'content-types/a.tsx': '', 'content-types/b.tsx': '' })
+    expect(templateRenameEdits(root, 'none', 'other')).toEqual([])
+    expect(() => templateRenameEdits(root, 'a', 'b')).toThrow(
       'there is already a template named "b"',
     )
     expect(followTypeRename("import { x } from './other.type.ts'\n", 'a', 'b')).toBe(
@@ -176,10 +176,10 @@ describe('a renamed type', () => {
 describe('a site', () => {
   test('draws a page with its type’s template, whatever template the save carried', async () => {
     const { h, page, visit, typeKey } = await site({
-      'components/pages/blog/post.type.ts': type('post'),
-      'components/pages/home.type.ts': type('home'),
-      'components/pages/blog/post.tsx': view('Post'),
-      'components/pages/home.tsx': view('Home'),
+      'components/content-types/blog/post.type.ts': type('post'),
+      'components/content-types/home.type.ts': type('home'),
+      'components/content-types/blog/post.tsx': view('Post'),
+      'components/content-types/home.tsx': view('Home'),
     })
     const other = typeTemplateKey(await typeKey('home'))
     const key = await page('post', 'First', other)
@@ -200,9 +200,9 @@ describe('a site', () => {
 
   test('a type answers its one template, and none where it has no file', async () => {
     const { h, typeKey } = await site({
-      'components/pages/home.type.ts': type('home'),
-      'components/pages/settings.type.ts': type('settings'),
-      'components/pages/home.tsx': view('Home'),
+      'components/content-types/home.type.ts': type('home'),
+      'components/content-types/settings.type.ts': type('settings'),
+      'components/content-types/home.tsx': view('Home'),
     })
     type Answer = { allowedTemplates: { id: string }[]; defaultTemplate: { id: string } | null }
     const home = await typeKey('home')
@@ -216,9 +216,9 @@ describe('a site', () => {
 
   test('a type with no template has no page: not found, and out of the sitemap', async () => {
     const { h, page, visit } = await site({
-      'components/pages/home.type.ts': type('home'),
-      'components/pages/settings.type.ts': type('settings'),
-      'components/pages/home.tsx': view('Home'),
+      'components/content-types/home.type.ts': type('home'),
+      'components/content-types/settings.type.ts': type('settings'),
+      'components/content-types/home.tsx': view('Home'),
     })
     await page('home', 'Home')
     const key = await page('settings', 'Settings')
@@ -234,9 +234,9 @@ describe('a site', () => {
 
   test('the template routes read and write the type’s file', async () => {
     const { h, root, typeKey, send } = await site({
-      'components/pages/home.type.ts': type('home'),
-      'components/pages/post.type.ts': type('post'),
-      'components/pages/home.tsx': view('Home'),
+      'components/content-types/home.type.ts': type('home'),
+      'components/content-types/post.type.ts': type('post'),
+      'components/content-types/home.tsx': view('Home'),
     })
     const home = typeTemplateKey(await typeKey('home'))
     const read = await h.json<{ alias: string; content: string }>(`${V1}/template/${home}`)
@@ -244,7 +244,9 @@ describe('a site', () => {
 
     const body = { name: 'Home', alias: read.alias, content: view('Changed') }
     expect((await send('PUT', `${V1}/template/${home}`, body)).status).toBe(200)
-    expect(readFileSync(join(root, 'components/pages/home.tsx'), 'utf8')).toContain('Changed:')
+    expect(readFileSync(join(root, 'components/content-types/home.tsx'), 'utf8')).toContain(
+      'Changed:',
+    )
 
     const made = await send('POST', `${V1}/template`, {
       name: 'Post',
@@ -253,7 +255,7 @@ describe('a site', () => {
     })
     expect(made.status).toBe(201)
     expect(made.headers.get('umb-generated-resource')).toBe(typeTemplateKey(await typeKey('post')))
-    expect(existsSync(join(root, 'components/pages/post.tsx'))).toBe(true)
+    expect(existsSync(join(root, 'components/content-types/post.tsx'))).toBe(true)
 
     const stray = await send('POST', `${V1}/template`, {
       name: 'Stray',
@@ -261,28 +263,28 @@ describe('a site', () => {
       content: view('Stray'),
     })
     expect(stray.status).toBe(400)
-    expect(existsSync(join(root, 'components/pages/stray.tsx'))).toBe(false)
+    expect(existsSync(join(root, 'components/content-types/stray.tsx'))).toBe(false)
 
     expect((await send('DELETE', `${V1}/template/${home}`)).status).toBe(200)
-    expect(existsSync(join(root, 'components/pages/home.tsx'))).toBe(false)
+    expect(existsSync(join(root, 'components/content-types/home.tsx'))).toBe(false)
     expect((await h.call(`${V1}/template/${home}`)).status).toBe(404)
   })
 
   test('in a workspace a template is the workspace’s until merged, and the change lists it', async () => {
     const { h, root, typeKey, send } = await site(
       {
-        'components/pages/home.type.ts': type('home'),
-        'components/pages/home.tsx': view('Home'),
+        'components/content-types/home.type.ts': type('home'),
+        'components/content-types/home.tsx': view('Home'),
       },
       { workspaces: true },
     )
-    const file = join(root, 'components/pages/home.tsx')
+    const file = join(root, 'components/content-types/home.tsx')
     const home = typeTemplateKey(await typeKey('home'))
     const opened = await send('POST', WORKSPACES, { name: 'Sale' })
     expect(opened.status).toBe(201)
     const sale = (await opened.json()) as { key: string }
 
-    const body = { name: 'Home', alias: 'pages/home', content: view('Sale') }
+    const body = { name: 'Home', alias: 'content-types/home', content: view('Sale') }
     expect((await send('PUT', `${V1}/template/${home}`, body, sale.key)).status).toBe(200)
     expect(readFileSync(file, 'utf8')).toContain('Home:')
     const theirs = await (
@@ -296,7 +298,7 @@ describe('a site', () => {
     const items = []
     for (const change of (await changes.list()).items)
       for (const item of await changes.itemsOf(change.id)) items.push(item)
-    const listed = items.filter((item) => item.path === 'components/pages/home.tsx')
+    const listed = items.filter((item) => item.path === 'components/content-types/home.tsx')
     expect(listed).toHaveLength(1)
     expect(listed[0]?.kind).not.toBe('outside')
   })
@@ -304,15 +306,15 @@ describe('a site', () => {
   test('on a locked site a template write with no workspace is refused, and nothing is written', async () => {
     const { root, typeKey, send } = await site(
       {
-        'components/pages/home.type.ts': type('home'),
-        'components/pages/home.tsx': view('Home'),
+        'components/content-types/home.type.ts': type('home'),
+        'components/content-types/home.tsx': view('Home'),
       },
       { contentEditing: 'locked' },
     )
     const home = typeTemplateKey(await typeKey('home'))
-    const body = { name: 'Home', alias: 'pages/home', content: view('Changed') }
+    const body = { name: 'Home', alias: 'content-types/home', content: view('Changed') }
     const refused = await send('PUT', `${V1}/template/${home}`, body)
     expect(refused.status).toBeGreaterThanOrEqual(400)
-    expect(readFileSync(join(root, 'components/pages/home.tsx'), 'utf8')).toContain('Home:')
+    expect(readFileSync(join(root, 'components/content-types/home.tsx'), 'utf8')).toContain('Home:')
   })
 })

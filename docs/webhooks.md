@@ -110,7 +110,7 @@ not a secret, so it is shown as written.
 ```ts
 // schema/webhooks/searchIndex.ts
 import { webhook } from '@crombolo/crombolo/schema'
-import { article } from '../../components/pages/article.type.ts'
+import { article } from '../../components/content-types/article.type.ts'
 
 export const searchIndex = webhook({
   name: 'Search index',

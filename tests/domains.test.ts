@@ -175,8 +175,8 @@ describe(`applying the domains file (${dialectUnderTest})`, () => {
       'schema/schema.ts': SCHEMA_TS,
       'schema/languages.ts': LANGUAGES,
       'french.ts': FRENCH,
-      'components/pages/contentPage.type.ts': TYPE,
-      'components/pages/contentPage.tsx': VIEW,
+      'components/content-types/contentPage.type.ts': TYPE,
+      'components/content-types/contentPage.tsx': VIEW,
       ...(domains === undefined ? {} : { [DOMAINS]: domains }),
     })
     const h = await signedInServer({

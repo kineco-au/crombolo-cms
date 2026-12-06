@@ -6,9 +6,12 @@
  */
 import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
-import type { TypeKind } from '@crombolo/schema'
+import { CONTENT_TYPES_DIR, TYPE_KINDS, type TypeKind } from '@crombolo/schema'
 
-/** A folder of `schema/`, or, for a kind of type (story 500), of `components/`. */
+/**
+ * A folder of `schema/`, or, for a kind of type (story 500), of `components/`: every
+ * kind of type shares `content-types/` (story 520).
+ */
 export type DefinitionKind = 'forms' | 'workflows' | TypeKind
 
 export interface FolderOptions {
@@ -38,7 +41,8 @@ export function folderPath(raw: unknown): string | undefined {
   return safe ? parts.join('/') : undefined
 }
 
-const rootOf = (schemaDir: string, kind: DefinitionKind) => join(schemaDir, kind)
+const rootOf = (schemaDir: string, kind: DefinitionKind) =>
+  join(schemaDir, (TYPE_KINDS as readonly string[]).includes(kind) ? CONTENT_TYPES_DIR : kind)
 
 /** Every folder under the kind's directory, parents first, empty ones included. */
 export function foldersIn(schemaDir: string, kind: DefinitionKind): string[] {

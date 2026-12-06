@@ -359,13 +359,16 @@ describe('the upgrade, end to end through the CLI', () => {
   function deploy(release: Release): void {
     const root = releaseDir(release)
     mkdirSync(join(root, 'schema'), { recursive: true })
-    mkdirSync(join(root, 'components', 'pages'), { recursive: true })
+    mkdirSync(join(root, 'components', 'content-types'), { recursive: true })
     writeFileSync(
       join(root, 'schema', 'schema.ts'),
       `import { siteSettings } from '@crombolo/crombolo/schema'\n\nexport const settings = siteSettings({\n  version: '${RELEASES[release].version}',\n})\n`,
     )
-    writeFileSync(join(root, 'components', 'pages', 'article.type.ts'), RELEASES[release].type)
-    writeFileSync(join(root, 'components', 'pages', 'article.tsx'), VIEW)
+    writeFileSync(
+      join(root, 'components', 'content-types', 'article.type.ts'),
+      RELEASES[release].type,
+    )
+    writeFileSync(join(root, 'components', 'content-types', 'article.tsx'), VIEW)
     // The same tsconfig `crombolo init` scaffolds: without `jsxImportSource` the
     // view transpiles against React and every page is a 500.
     writeFileSync(join(root, 'tsconfig.json'), TSCONFIG)

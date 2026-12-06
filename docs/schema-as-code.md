@@ -24,12 +24,12 @@ and where it sits here:
 
 | Metadata | Umbraco today | Here | Notes |
 | --- | --- | --- | --- |
-| Content types, incl. element types | DB: `cmsContentType`, `cmsPropertyType`, `cmsPropertyTypeGroup`, compositions, allowed children, allowed templates | **Files** `components/pages/`, `components/blocks/`, `components/compositions/` | first, in story `011`; beside their templates since story 500 |
+| Content types, incl. element types | DB: `cmsContentType`, `cmsPropertyType`, `cmsPropertyTypeGroup`, compositions, allowed children, allowed templates | **Files** `components/content-types/` | first, in story `011`; beside their templates since story 500 |
 | Media types | DB, same tables | **Files** `schema/media-types/` | with Media |
 | Member types | DB, same tables plus `cmsMemberType` per-property flags | **Files** `schema/member-types/` | with Members |
 | Data types | DB: `umbracoDataType` — editor, UI alias, storage type, config | **Files** `schema/data-types/`; the core set is built in | story `011` |
 | Version cleanup policy | DB: `umbracoContentVersionCleanupPolicy` per type | **Files**, as `cleanup.*` on the type | |
-| Templates | Both: `cmsTemplate` row and `~/Views/{alias}.cshtml`; the file wins | **Files** `components/pages/**/<alias>.tsx`, beside the type; the row is derived | done |
+| Templates | Both: `cmsTemplate` row and `~/Views/{alias}.cshtml`; the file wins | **Files** `components/content-types/**/<alias>.tsx`, beside the type; the row is derived | done |
 | Partial views, scripts, stylesheets, static files | Files under `~/Views` and `wwwroot` | Files | the backoffice editors write them |
 | Document blueprints | DB: content nodes of the blueprint object type | DB | they carry content values and are created from pages |
 | Form definitions | DB only, irreversibly since v9 | **Files** `schema/forms/` | the largest divergence from Umbraco Forms; entries stay in the database ([`forms.md`](forms.md)) |
@@ -167,24 +167,27 @@ editors, and `notes`, for the people maintaining the file, shown in the type edi
 ### Where a definition lives
 
 ```
-components/pages/blog/blogPost.type.ts     a page type, in the folder "blog"
-components/blocks/heroBlock.type.ts        a block type (an element type)
-components/compositions/pageMeta.type.ts   a composition
+components/content-types/blog/blogPost.type.ts   a page type, in the folder "blog"
+components/content-types/blog/blogPost.tsx       its template
+components/content-types/heroBlock.type.ts       a block type (an element type)
+components/content-types/pageMeta.type.ts        a composition
 schema/data-types/pageBlocks.type.ts       a data type
 schema/media-types/diagram.type.ts         a media type
 schema/member-types/subscriber.type.ts     a member type
 ```
 
-- **The folder says the kind:** a file under `components/blocks/` is an element type.
+- **The call says the kind** (story 520): `pageType`, `blockType` or `composition`. Page
+  types, block types and compositions share `components/content-types/`, and a folder there
+  may hold any of them. A file whose call makes none of them is refused, naming the file.
 - **The file is named for its alias,** and the exported name is the alias. There is no
   `alias` line.
-- **Sub-folders under the three `components/` folders are the type's folder.** There is no
+- **Sub-folders of `components/content-types/` are the type's folder.** There is no
   `folder` line for those; data, media and member types keep theirs.
-- **In those three folders a `.type.ts` file is a definition** and a `.tsx` file a
+- **In `components/content-types/` a `.type.ts` file is a definition** and a `.tsx` file a
   template: `blogPost.type.ts` beside `blogPost.tsx`. The file is named for its alias,
   with `.type` so that TypeScript keeps both in the site's project (story 499). A
   `.type.ts` there that is not a definition is refused.
-- **An alias is one type's,** across all three folders and `schema/`.
+- **An alias is one type's,** across `components/content-types/` and `schema/`.
 - **No type is called `page`, `element`, `media`, `folder`, `dictionary` or `html`,**
   the names of a content file's helpers, which a content file importing the type would
   clash with.
@@ -194,11 +197,13 @@ schema/member-types/subscriber.type.ts     a member type
 
 Structure lists page types, block types and compositions under three headings, in a
 tree of the plugin's own (`type-tree.js`, fed by `<backoffice>/crombolo/api/types`,
-`packages/server/src/type-tree.ts`). Umbraco's tree of document types is taken out.
+`packages/server/src/type-tree.ts`). Umbraco's tree of document types is taken out. A
+type is listed under the heading of the kind its call makes.
 
-- **A folder in the tree is one folder on disk,** under its kind's folder of
-  `components/`, named as it was typed. Making, renaming and deleting it does that to
-  the folder; one with anything in it is not deleted. A folder holds one kind.
+- **A folder in the tree is one folder on disk,** of `components/content-types/`, named
+  as it was typed. Making, renaming and deleting it does that to the folder; one with
+  anything in it is not deleted. A folder may hold any kind, so each heading lists every
+  folder until the three are one list (story 522).
 - **A type moved takes its definition and its template,** and every relative import
   that named either, or that either wrote, is written for where things now are
   (`file-moves.ts`). Only the text inside an import's quotes changes. The database's
@@ -208,14 +213,14 @@ tree of the plugin's own (`type-tree.js`, fed by `<backoffice>/crombolo/api/type
   workspace a move is the workspace's, until its merge (story 505), and a folder is
   made there by moving a type into it; in a person's own a folder or a move is made
   in Shared.
-- **Code lists "Shared components":** `components/` without `pages/`, `blocks/` and
-  `compositions/`, whose files are listed with their types.
+- **Code lists "Shared components":** `components/` without `content-types/`, whose files
+  are listed with their types.
 - Changing a type's kind is story 510.
 
 ### The form
 
 ```ts
-// components/pages/contentPage.type.ts
+// components/content-types/contentPage.type.ts
 import { pageType, seoFields, textstring } from '@crombolo/crombolo/schema'
 import { pageBlocks } from '../../schema/data-types/pageBlocks.type.ts'
 import { blogPost } from './blog/blogPost.type.ts'
@@ -275,7 +280,7 @@ A file outside the form is refused by `crombolo types check --static` and at boo
 its file, its line and what may stand there:
 
 ```
-components/pages/home.type.ts, line 5: not a definition: a call is not allowed: a value is a
+components/content-types/home.type.ts, line 5: not a definition: a call is not allowed: a value is a
 string, a number, true, false, null, a list, an object or an imported name
 ```
 
@@ -303,7 +308,8 @@ only where they differ:
   those that import it are worked out again.
 - **A setting left at its default** is not added; one written by hand stays written. A
   `key` is written only when it is not the one the alias gives.
-- **A new type** is a file in its kind's folder.
+- **A new type** is a file in `components/content-types/`, or its kind's folder of
+  `schema/`.
 
 Every result is read back before anything is written. A save that would leave a file
 outside the form is refused and no file changes.
@@ -406,14 +412,13 @@ A site already converted is left as it is. A type named `page`, `element`, `medi
 
 ```
 components/
-├── pages/
+├── content-types/
 │   ├── homePage.type.ts   a page type
 │   ├── homePage.tsx       its template
-│   └── blog/              a folder of page types
-├── blocks/
 │   ├── heroBlock.type.ts  a block type
-│   └── heroBlock.tsx
-├── compositions/
+│   ├── heroBlock.tsx
+│   ├── pageMeta.type.ts   a composition
+│   └── blog/              a folder of types, of any kind
 └── shared/                components the templates share
 schema/
 ├── schema.ts              the schema version the running site is at
@@ -472,7 +477,8 @@ crombolo workflows new articleSignOff --content-type article --approver editor
 crombolo webhooks new searchIndex --url https://search.example/hook --event Crombolo.ContentPublish --content-type article
 ```
 
-`types new` writes the type's file in its kind's folder and, for a page type, the
+`types new` writes the type's file in `components/content-types/` (a media or member
+type's in its folder of `schema/`) and, for a page type, the
 template `<alias>.tsx` beside it, with no keys: sync derives them (see "Four rules",
 below). `--element` writes a
 Library element type, which has no URL and so no template. Media and member
@@ -573,7 +579,7 @@ comments stay ("What a save keeps", above).
 ## A content type
 
 ```ts
-// components/pages/homePage.type.ts
+// components/content-types/homePage.type.ts
 import { pageType, richtext, seoFields, textarea, textstring } from '@crombolo/crombolo/schema'
 import { newsPage } from './newsPage.type.ts'
 import { textPage } from './textPage.type.ts'
@@ -735,7 +741,7 @@ Order in the file is the order in the editor; explicit `sort-order` is not neede
 
 ### An element type
 
-A block type, a file under `components/blocks/`, is what Umbraco calls an element type —
+A block type, a file that calls `blockType`, is what Umbraco calls an element type —
 Umbraco's own model, kept because the contract has no element-type entity at all: zero
 of its 513 operations mention one, and the only element-awareness anywhere is an
 `isElement` filter on `item/document-type/search`. So there is one table, one alias
@@ -746,7 +752,7 @@ Two settings, not one, and deliberately so:
 
 | | |
 | --- | --- |
-| the file is under `components/blocks/` | a property bag with no URL — what a block editor holds |
+| the file calls `blockType` | a property bag with no URL — what a block editor holds |
 | `allowInLibrary: true` | *also* offered in the Library's Create dialog |
 
 Most block types want the first and not the second: they exist for block editors and
@@ -810,9 +816,9 @@ its `blocks` rather than raw `config.blocks`:
 ```ts
 // schema/data-types/pageBlocks.type.ts
 import { dataType } from '@crombolo/crombolo/schema'
-import { feature } from '../../components/blocks/feature.type.ts'
-import { featureSettings } from '../../components/blocks/featureSettings.type.ts'
-import { quote } from '../../components/blocks/quote.type.ts'
+import { feature } from '../../components/content-types/feature.type.ts'
+import { featureSettings } from '../../components/content-types/featureSettings.type.ts'
+import { quote } from '../../components/content-types/quote.type.ts'
 
 export const pageBlocks = dataType({
   name: 'Page blocks',
@@ -857,8 +863,8 @@ export const daDK = language({ iso: 'da-DK', name: 'Danish', fallback: enUS })
 
 ## Templates
 
-A page type's template is the file of its name, `components/pages/**/<alias>.tsx`
-(story 498, [`rendering.md`](rendering.md), "A type's template is the file of its
+A page or block type's template is the file of its name,
+`components/content-types/**/<alias>.tsx` (stories 498 and 520, [`rendering.md`](rendering.md), "A type's template is the file of its
 name"). No type names one, and a page does not choose its own: 509 dropped the template
 a page stored. The layout chain comes from
 `export const layout = 'siteLayout'`. No database row is kept for it.
@@ -1224,9 +1230,8 @@ together, through the remote protocol's `schema-files` and `schema-edit`
 ## Schema as code
 
 Document, media and member types, data types, languages and the rest of a site's
-set-up are files: `schema/schema.ts` holds the version; `components/pages/`,
-`components/blocks/` and `components/compositions/` the page types, block types and
-compositions beside their templates; `schema/data-types/`, `schema/media-types/` and
+set-up are files: `schema/schema.ts` holds the version; `components/content-types/` the
+page types, block types and compositions beside their templates; `schema/data-types/`, `schema/media-types/` and
 `schema/member-types/` the other definitions; `schema/languages.ts` the cultures. Boot
 syncs them into the database under a distributed lock, version-gated:
 

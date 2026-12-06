@@ -664,8 +664,8 @@ async function realSite(extra: Record<string, unknown> = {}) {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': TYPE,
-    'components/pages/contentPage.tsx': VIEW,
+    'components/content-types/contentPage.type.ts': TYPE,
+    'components/content-types/contentPage.tsx': VIEW,
   })
   const config = {
     siteDir: root,

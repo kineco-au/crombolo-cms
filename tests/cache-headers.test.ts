@@ -86,9 +86,9 @@ async function site(cache: CacheOptions = {}, deliveryApi: DeliveryApiOptions = 
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': PAGE_TYPE,
-    'components/pages/contentPage.tsx': VIEW,
-    'components/pages/news.type.ts': NEWS_TYPE,
+    'components/content-types/contentPage.type.ts': PAGE_TYPE,
+    'components/content-types/contentPage.tsx': VIEW,
+    'components/content-types/news.type.ts': NEWS_TYPE,
     'schema/media-types/photo.type.ts': PHOTO_TYPE,
   })
   const h = await signedInServer({

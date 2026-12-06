@@ -1,6 +1,6 @@
 import { html, page } from '@crombolo/crombolo/content'
-import { expandableBlock } from '../../../../components/blocks/expandableBlock.type.ts'
-import { contentPage } from '../../../../components/pages/contentPage.type.ts'
+import { contentPage } from '../../../../components/content-types/contentPage.type.ts'
+import { expandableBlock } from '../../../../components/content-types/expandableBlock.type.ts'
 
 export default page(contentPage, {
   name: { 'en-US': 'Use A Template', 'es-ES': 'Usar una plantilla' },

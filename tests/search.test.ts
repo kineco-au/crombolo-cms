@@ -75,8 +75,8 @@ async function site() {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': PAGE,
-    'components/pages/contentPage.tsx':
+    'components/content-types/contentPage.type.ts': PAGE,
+    'components/content-types/contentPage.tsx':
       'export default function Page({ model }) { return <h1>{model.name}</h1> }\n',
     'schema/media-types/photo.type.ts': PHOTO,
     'schema/member-types/customer.type.ts': CUSTOMER,

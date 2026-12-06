@@ -274,7 +274,7 @@ function itemKindOf(path: string): ExtensionItemKind | undefined {
   if (!path.endsWith(DEFINITION_EXTENSION)) return undefined
   if (/^schema\/media-types\/[^/]+$/.test(path)) return 'media-type'
   if (/^schema\/data-types\/[^/]+$/.test(path)) return 'data-type'
-  if (/^components\/(pages|blocks|compositions)\//.test(path)) return 'content-type'
+  if (/^components\/content-types\//.test(path)) return 'content-type'
   return undefined
 }
 
@@ -295,7 +295,7 @@ function typeInFile(
   return { kind, key: normaliseUuid(key ?? derived), alias }
 }
 
-/** Story 462: the type a file at a path defines (`components/pages/x.type.ts`), if one. */
+/** Story 462: the type a file at a path defines (`components/content-types/x.type.ts`), if one. */
 export function typeOfSchemaFile(
   path: string,
   text: string | null,

@@ -29,7 +29,7 @@ kept as a file in `schema/workflows/`.
 ```ts
 // schema/workflows/policySignOff.ts
 import { workflow } from '@crombolo/crombolo/schema'
-import { policy } from '../../components/pages/policy.type.ts'
+import { policy } from '../../components/content-types/policy.type.ts'
 import { brand } from '../user-groups/brand.ts'
 import { compliance } from '../user-groups/compliance.ts'
 import { legal } from '../user-groups/legal.ts'

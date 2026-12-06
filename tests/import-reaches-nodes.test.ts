@@ -73,7 +73,7 @@ export default () => (
 
 const STRUCTURE = {
   'schema/schema.ts': SCHEMA_TS,
-  'components/pages/contentPage.type.ts': PAGE_TYPE,
+  'components/content-types/contentPage.type.ts': PAGE_TYPE,
 }
 
 /** Two nodes on one database and folder, neither watching it. */
@@ -81,7 +81,7 @@ async function cluster() {
   const root = temp('site')
   write(root, {
     ...STRUCTURE,
-    'components/pages/contentPage.tsx': view('The old view'),
+    'components/content-types/contentPage.tsx': view('The old view'),
     'css/site.css': 'body { color: red }\n',
     'scripts/site.js': 'console.log("old")\n',
     'public/kept.txt': 'kept\n',
@@ -147,7 +147,7 @@ function bundleOf(files: Record<string, string>) {
   const source = temp('source')
   write(source, {
     ...STRUCTURE,
-    'components/pages/contentPage.tsx': view('The old view'),
+    'components/content-types/contentPage.tsx': view('The old view'),
     ...files,
   })
   const out = join(temp('bundle'), 'bundle')
@@ -176,7 +176,7 @@ describe(`an import in its own process (${dialectUnderTest})`, () => {
     const before = await latestCacheInstructionId(h.server.db)
 
     const bundle = bundleOf({
-      'components/pages/contentPage.tsx': view('The new view'),
+      'components/content-types/contentPage.tsx': view('The new view'),
       'css/site.css': sheet,
       'scripts/site.js': 'console.log("new")\n',
       'public/kept.txt': 'kept\n',
@@ -213,8 +213,8 @@ describe(`an import in its own process (${dialectUnderTest})`, () => {
   test('that changes nothing tells nobody', async () => {
     const { h, root } = await cluster()
     const same = {
-      'components/pages/contentPage.tsx': readFileSync(
-        join(root, 'components', 'pages', 'contentPage.tsx'),
+      'components/content-types/contentPage.tsx': readFileSync(
+        join(root, 'components', 'content-types', 'contentPage.tsx'),
         'utf8',
       ),
       'css/site.css': 'body { color: red }\n',
@@ -263,7 +263,7 @@ describe(`a revert, and an import inside a node (${dialectUnderTest})`, () => {
   test('an import run by a node reaches that node, with no watcher', async () => {
     const { h, visit, nodes } = await cluster()
     const bundle = bundleOf({
-      'components/pages/contentPage.tsx': view('The new view'),
+      'components/content-types/contentPage.tsx': view('The new view'),
       'public/new.txt': 'new\n',
     })
     const result = await installBundleContent(h.server.db, h.server.config, {
@@ -291,11 +291,11 @@ describe(`the schema an import moves (${dialectUnderTest})`, () => {
         backupTaken: true,
         replaceFiles: true,
       })
-    const viewOnly = await install({ 'components/pages/contentPage.tsx': view('A view') })
+    const viewOnly = await install({ 'components/content-types/contentPage.tsx': view('A view') })
     expect(viewOnly.schema?.before).toBeNumber()
     expect(viewOnly.schema?.after).toBe(viewOnly.schema?.before as number)
     const typed = await install({
-      'components/pages/moved.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+      'components/content-types/moved.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
 
 export const moved = pageType({ name: 'Moved', icon: 'icon-document', allowAtRoot: true })
 `,

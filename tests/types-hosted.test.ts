@@ -101,7 +101,7 @@ describe('a hosted site and the files, together (story 374)', () => {
   beforeAll(async () => {
     const schema = {
       'schema/schema.ts': SCHEMA_TS,
-      'components/pages/contentPage.type.ts':
+      'components/content-types/contentPage.type.ts':
         "import { pageType } from '@crombolo/crombolo/schema'\n\nexport const contentPage = pageType({ name: 'Page', allowAtRoot: true })\n",
     }
     local = mkdtempSync(join(process.cwd(), 'output', 'types-hosted-here-'))
@@ -168,7 +168,7 @@ describe('a hosted site and the files, together (story 374)', () => {
     const refused = await cli('types', 'new', 'content-type', 'story', '--at-root', '--to', 'prod')
     expect(refused.code, refused.out).toBe(ERROR_KINDS.refused.exitCode)
     expect(refused.out).toContain('only with a deploy')
-    expect(existsSync(join(local, 'components/pages/story.type.ts'))).toBe(false)
+    expect(existsSync(join(local, 'components/content-types/story.type.ts'))).toBe(false)
   })
 
   test('a new type goes into the files, then onto the site, whose version the files take', async () => {

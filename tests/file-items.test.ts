@@ -80,8 +80,8 @@ async function site(
     writeFileSync(join(root, path), body)
   }
   write('schema/schema.ts', SCHEMA_TS)
-  write('components/pages/contentPage.type.ts', PAGE)
-  write('components/pages/contentPage.tsx', 'export default () => <h1>The page</h1>\n')
+  write('components/content-types/contentPage.type.ts', PAGE)
+  write('components/content-types/contentPage.tsx', 'export default () => <h1>The page</h1>\n')
   write('public/humans.txt', 'from public\n')
   const h = await signedInServer({
     config: {

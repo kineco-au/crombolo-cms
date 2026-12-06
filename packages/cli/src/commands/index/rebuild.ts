@@ -46,7 +46,7 @@ export default class IndexRebuild extends BaseCommand {
     const config = await siteConfig()
     const { db } = await bootstrapDatabase(config)
     try {
-      const templates = templatesIn(config.componentsDir, 'page')
+      const templates = templatesIn(config.componentsDir, 'type')
       const search = new SearchIndex(db, { hasTemplate: (type) => templates.has(type) })
       for (const index of chosen) await search.rebuild(index)
       const names = chosen.map((index) => index.name)

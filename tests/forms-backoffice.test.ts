@@ -83,9 +83,9 @@ async function site(
   const root = mkdtempSync(join(process.cwd(), 'output', 'forms-bo-'))
   dirs.push(root)
   mkdirSync(join(root, 'schema', 'forms'), { recursive: true })
-  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
+  mkdirSync(join(root, 'components', 'content-types'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
-  writeFileSync(join(root, 'components', 'pages', 'home.type.ts'), HOME)
+  writeFileSync(join(root, 'components', 'content-types', 'home.type.ts'), HOME)
   writeFileSync(join(root, 'schema', 'forms', name), definition)
   const h = await signedInServer({
     config: {

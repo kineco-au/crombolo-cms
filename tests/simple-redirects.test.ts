@@ -70,10 +70,10 @@ async function site(config: Partial<CromboloConfig> = {}) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'simple-redirects-'))
   dirs.push(root)
   mkdirSync(join(root, 'schema'), { recursive: true })
-  mkdirSync(join(root, 'components', 'pages'), { recursive: true })
+  mkdirSync(join(root, 'components', 'content-types'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
-  writeFileSync(join(root, 'components', 'pages', 'contentPage.type.ts'), TYPE)
-  writeFileSync(join(root, 'components', 'pages', 'contentPage.tsx'), VIEW)
+  writeFileSync(join(root, 'components', 'content-types', 'contentPage.type.ts'), TYPE)
+  writeFileSync(join(root, 'components', 'content-types', 'contentPage.tsx'), VIEW)
   // The site depends on the package, and its config grants it, so it runs in a
   // process of its own (story 311); the workspace's copy resolves from the
   // repository root.

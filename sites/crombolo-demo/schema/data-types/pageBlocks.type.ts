@@ -1,11 +1,11 @@
 import { dataType } from '@crombolo/crombolo/schema'
-import { callToActionBlock } from '../../components/blocks/callToActionBlock.type.ts'
-import { featureRowBlock } from '../../components/blocks/featureRowBlock.type.ts'
-import { heroBlock } from '../../components/blocks/heroBlock.type.ts'
-import { quoteBlock } from '../../components/blocks/quoteBlock.type.ts'
+import { callToActionBlock } from '../../components/content-types/callToActionBlock.type.ts'
+import { featureRowBlock } from '../../components/content-types/featureRowBlock.type.ts'
+import { heroBlock } from '../../components/content-types/heroBlock.type.ts'
+import { quoteBlock } from '../../components/content-types/quoteBlock.type.ts'
 
 // The blocks a page is built from. Each renders with its own file in
-// components/blocks/, through <Blocks>, so a new kind of block is one new file.
+// components/content-types/, through <Blocks>, so a new kind of block is one new file.
 export const pageBlocks = dataType({
   name: 'Page Blocks',
   editor: 'Umbraco.BlockList',

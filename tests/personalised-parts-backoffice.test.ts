@@ -79,22 +79,22 @@ async function site() {
   mkdirSync(join(root, 'components', 'shared'), { recursive: true })
   writeFiles(root, { 'schema/schema.ts': SCHEMA_TS })
   for (const alias of TYPES)
-    writeFiles(root, { [`components/pages/${alias}.type.ts`]: typeTs(alias) })
+    writeFiles(root, { [`components/content-types/${alias}.type.ts`]: typeTs(alias) })
   writeFileSync(join(root, 'components', 'shared', 'layout.tsx'), LAYOUT)
   writeFileSync(
-    join(root, 'components', 'pages', 'contentPage.tsx'),
+    join(root, 'components', 'content-types', 'contentPage.tsx'),
     `import { Layout } from '../shared/layout.tsx'
 export default ({ model }) => <Layout><h1>{model.name}</h1></Layout>
 `,
   )
   writeFileSync(
-    join(root, 'components', 'pages', 'greeted.tsx'),
+    join(root, 'components', 'content-types', 'greeted.tsx'),
     `import { usePage } from '@crombolo/crombolo'
 export default () => <p>{usePage().member ? 'Welcome back' : 'Welcome'}</p>
 `,
   )
   writeFileSync(
-    join(root, 'components', 'pages', 'visitor.tsx'),
+    join(root, 'components', 'content-types', 'visitor.tsx'),
     `import { site } from '@crombolo/crombolo/server'
 export default async function Visitor({ member }) {
   const found = member ? await site().members.get(member.key) : undefined
@@ -156,7 +156,7 @@ describe('a page’s Info panel', () => {
     const greeted = await make('Greeted', 'greeted', home)
     expect(await sharing(h, greeted)).toMatchObject({
       status: 'shared',
-      memberFiles: ['/pages/greeted.tsx'],
+      memberFiles: ['/content-types/greeted.tsx'],
     })
   })
 

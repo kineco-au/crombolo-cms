@@ -179,8 +179,8 @@ async function memberSite(
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': PAGE,
-    'components/pages/contentPage.tsx': VIEW,
+    'components/content-types/contentPage.type.ts': PAGE,
+    'components/content-types/contentPage.tsx': VIEW,
   })
   const provider: IdentityProvider = oidc({
     id: 'fake',

@@ -72,7 +72,7 @@ describe('writeZip', () => {
     const archive = writeZip([
       { path: 'bundle.json', bytes: text('{"formatVersion":1}') },
       {
-        path: 'components/pages/home.type.ts',
+        path: 'components/content-types/home.type.ts',
         bytes: text("export const home = pageType({ name: 'Home' })\n"),
       },
       { path: 'files/components/Home.tsx', bytes: text('export default () => <h1>Home</h1>\n') },
@@ -81,7 +81,7 @@ describe('writeZip', () => {
     const entries = readZip(archive)
     expect(entries.map((e) => e.path)).toEqual([
       'bundle.json',
-      'components/pages/home.type.ts',
+      'components/content-types/home.type.ts',
       'files/components/Home.tsx',
     ])
     expect(decode(entries[1]?.bytes as Uint8Array)).toBe(

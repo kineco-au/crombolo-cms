@@ -57,7 +57,7 @@ const writeSeed = (path: string, values: string) => {
   mkdirSync(join(file, '..'), { recursive: true })
   writeFileSync(
     file,
-    `import { page } from '@crombolo/crombolo/content'\nimport { contentPage } from '${'../'.repeat(depth)}components/pages/contentPage.type.ts'\n\nexport default page(contentPage, {\n  values: {\n${values}  },\n})\n`,
+    `import { page } from '@crombolo/crombolo/content'\nimport { contentPage } from '${'../'.repeat(depth)}components/content-types/contentPage.type.ts'\n\nexport default page(contentPage, {\n  values: {\n${values}  },\n})\n`,
   )
 }
 
@@ -65,7 +65,7 @@ beforeAll(() => {
   site = mkdtempSync(join(process.cwd(), 'output', 'cli-seed-'))
   writeFiles(site, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
+    'components/content-types/contentPage.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
 export const contentPage = pageType({
   name: 'Page',
@@ -76,7 +76,7 @@ export const contentPage = pageType({
   properties: { title: { type: textstring, name: 'Title' } },
 })
 `,
-    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+    'components/content-types/contentPage.tsx': 'export default () => <main />\n',
   })
   expect(cli(['types', 'sync']).code).toBe(0)
 }, 60_000)
@@ -115,7 +115,7 @@ describe('bundle build and apply', () => {
     const run = cli(['site', 'build', '--out', out])
     expect(run.code, run.err).toBe(0)
     expect(existsSync(join(out, 'package.json'))).toBe(true)
-    expect(existsSync(join(out, 'components', 'pages', 'contentPage.type.ts'))).toBe(true)
+    expect(existsSync(join(out, 'components', 'content-types', 'contentPage.type.ts'))).toBe(true)
     expect(JSON.parse(readFileSync(join(out, 'bundle.json'), 'utf8')).counts).toEqual({
       document: 2,
     })

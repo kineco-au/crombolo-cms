@@ -45,7 +45,7 @@ export const contentPage = pageType({
 `
 
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
-const PAGE_FILE = 'components/pages/contentPage.type.ts'
+const PAGE_FILE = 'components/content-types/contentPage.type.ts'
 
 type TypeModel = { properties: Array<Record<string, unknown>> } & Record<string, unknown>
 
@@ -56,8 +56,8 @@ async function site(options: { writable?: boolean; remote?: boolean } = {}) {
   const schemaDir = join(root, 'schema')
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': PAGE_TYPE,
-    'components/pages/contentPage.tsx': 'export default () => <main />\n',
+    'components/content-types/contentPage.type.ts': PAGE_TYPE,
+    'components/content-types/contentPage.tsx': 'export default () => <main />\n',
   })
   const h = await signedInServer({
     config: {
@@ -283,7 +283,7 @@ describe(`a workspace's types over HTTP (${dialectUnderTest})`, () => {
 
     expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
     expect(await readType(articleKey)).toBeDefined()
-    expect(existsSync(join(root, 'components', 'pages', 'article.type.ts'))).toBe(true)
+    expect(existsSync(join(root, 'components', 'content-types', 'article.type.ts'))).toBe(true)
     const read = await send('GET', `${V1}/document/${newsKey}`)
     expect(read.status).toBe(200)
     expect(((await read.json()) as { documentType: { id: string } }).documentType.id).toBe(
@@ -690,10 +690,12 @@ describe(`a merge Shared's definitions refuse (${dialectUnderTest})`, () => {
     expect(outcome, await merged.clone().text()).toMatchObject({
       rehearsed: 409,
       merged: 409,
-      says: expect.stringContaining('page'),
+      says: expect.stringContaining(
+        '`contentPage` comes from ./contentPage.type.ts, which is not a definition',
+      ),
     })
     expect(await readType(article)).toBeUndefined()
-    expect(existsSync(join(root, 'components', 'pages', 'article.type.ts'))).toBe(false)
+    expect(existsSync(join(root, 'components', 'content-types', 'article.type.ts'))).toBe(false)
   })
 })
 
@@ -801,7 +803,7 @@ describe(`the same type made in two workspaces (${dialectUnderTest})`, () => {
     const refused = await send('POST', `${WORKSPACES}/${rebrand.key}/merge`, {})
     expect(refused.status, await refused.clone().text()).toBe(409)
     expect(await blockers(refused)).toEqual([
-      'The definition components/pages/article.type.ts is a type Shared also made, under the same alias. Update the workspace from Shared to join them, then merge.',
+      'The definition components/content-types/article.type.ts is a type Shared also made, under the same alias. Update the workspace from Shared to join them, then merge.',
     ])
 
     const updated = await send('POST', `${WORKSPACES}/${rebrand.key}/update`, {})

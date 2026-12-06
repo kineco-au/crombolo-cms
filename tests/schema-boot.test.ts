@@ -49,7 +49,7 @@ ${withSummary ? "    summary: { type: textarea, name: 'Summary' },\n" : ''}  },
 })
 `
 
-const ARTICLE_FILE = 'components/pages/article.type.ts'
+const ARTICLE_FILE = 'components/content-types/article.type.ts'
 interface Site {
   root: string
   schemaDir: string
@@ -62,7 +62,7 @@ function site(version: string, files: Record<string, string> = {}): Site {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': schemaTs(version),
-    'components/pages/article.tsx': VIEW,
+    'components/content-types/article.tsx': VIEW,
     ...files,
   })
   return {
@@ -212,7 +212,7 @@ describe(`schema at boot (${dialectUnderTest})`, () => {
     expect(created.status).toBe(201)
     const key = created.headers.get('umb-generated-resource') as string
 
-    const file = join(s.componentsDir, 'pages', 'landingPage.type.ts')
+    const file = join(s.componentsDir, 'content-types', 'landingPage.type.ts')
     expect(existsSync(file)).toBe(true)
     const loaded = loadSchemaDirectory(s.schemaDir, { componentsDir: s.componentsDir })
     const parsed = {
@@ -288,14 +288,14 @@ describe(`schema at boot (${dialectUnderTest})`, () => {
       failure = error
     }
     expect(failure).toBeInstanceOf(SchemaBootError)
-    expect((failure as Error).message).toContain('components/pages/article.type.ts, line 7')
+    expect((failure as Error).message).toContain('components/content-types/article.type.ts, line 7')
     expect((failure as Error).message).toContain('nope')
   })
 
   test('a site whose types are TypeScript boots, and its files are left as they were written (496)', async () => {
     const s = site('1.0.0')
-    mkdirSync(join(s.componentsDir, 'pages', 'news'), { recursive: true })
-    const file = join(s.componentsDir, 'pages', 'news', 'article.type.ts')
+    mkdirSync(join(s.componentsDir, 'content-types', 'news'), { recursive: true })
+    const file = join(s.componentsDir, 'content-types', 'news', 'article.type.ts')
     const text = `// An article, read and never run.
 import { pageType, textstring } from '@crombolo/crombolo/schema'
 
@@ -337,9 +337,9 @@ export const article = pageType({
 
   test('a definition outside the form refuses to boot, with its file and its line (496)', async () => {
     const s = site('1.0.0')
-    mkdirSync(join(s.componentsDir, 'pages'), { recursive: true })
+    mkdirSync(join(s.componentsDir, 'content-types'), { recursive: true })
     writeFileSync(
-      join(s.componentsDir, 'pages', 'article.type.ts'),
+      join(s.componentsDir, 'content-types', 'article.type.ts'),
       "import { pageType } from '@crombolo/crombolo/schema'\n\nexport const article = pageType({\n  name: 'Article',\n  icon: pickIcon(),\n})\n",
     )
     let failure: unknown
@@ -357,7 +357,7 @@ export const article = pageType({
     }
     expect(failure).toBeInstanceOf(SchemaBootError)
     expect((failure as Error).message).toContain(
-      'components/pages/article.type.ts, line 5: not a definition',
+      'components/content-types/article.type.ts, line 5: not a definition',
     )
     expect((failure as Error).message).toContain('a call is not allowed')
   })

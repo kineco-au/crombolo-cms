@@ -192,10 +192,11 @@ export function NewsletterForm({ topics }: { topics: string[] }) {
 ## Blocks
 
 A Block List or Block Grid property is rendered with `<Blocks>`, and each block
-with its own component, `components/blocks/<element alias>.tsx`:
+with its own component, the file of its element type's alias under
+`components/content-types/`:
 
 ```tsx
-// components/pages/landingPage.tsx
+// components/content-types/landingPage.tsx
 import { Blocks, type PageProps } from '@crombolo/crombolo'
 import type { landingPage } from './landingPage.type.ts'
 
@@ -209,7 +210,7 @@ export default function LandingPage({ model }: PageProps<typeof landingPage>) {
 ```
 
 ```tsx
-// components/blocks/quote.tsx
+// components/content-types/quote.tsx
 // `crombolo components new --block quote` writes this.
 import type { BlockProps } from '@crombolo/crombolo'
 import type { quote } from './quote.type.ts'
@@ -328,7 +329,7 @@ export async function UpcomingEvents({ feedUrl }: { feedUrl: string }) {
 It's what a search results page is written with:
 
 ```tsx
-// components/pages/searchPage.tsx
+// components/content-types/searchPage.tsx
 import { type PageProps, search } from '@crombolo/crombolo'
 
 export default async function SearchPage({ request }: PageProps) {
@@ -359,7 +360,7 @@ export default async function SearchPage({ request }: PageProps) {
 
 What is searchable, and how much each property counts, is set in the schema
 (`site-search`, [`schema-as-code.md`](schema-as-code.md)). The starter template's
-`pages/searchPage.tsx` is a complete results page, with paging.
+`content-types/searchPage.tsx` is a complete results page, with paging.
 
 ## Context: values without props
 
@@ -452,7 +453,7 @@ around the finished page, so it cannot provide a context to it.
 ## The page
 
 ```tsx
-// components/pages/showcasePage.tsx
+// components/content-types/showcasePage.tsx
 import type { PageProps } from '@crombolo/crombolo'
 import { ArrowIcon } from '../shared/arrow-icon.tsx'
 import { CardList } from '../shared/card-list.tsx'
@@ -499,7 +500,7 @@ component crosses.
 
 - **As a page's template:** a page type the extension brings is drawn by the
   component it offers under the type's name (story 498); the site's own
-  `components/pages/<alias>.tsx` wins over it. The page renders inside the site layout chosen
+  `components/content-types/<alias>.tsx` wins over it. The page renders inside the site layout chosen
   for it when it was installed: its `layout` setting, changed in Bundles →
   Installed or locked in `crombolo.config.ts`. With none, the page renders on its
   own.
@@ -521,8 +522,9 @@ export default function Page() {
 }
 ```
 
-- **As a block:** an extension's component named `blocks/<element alias>` renders
-  that element type's blocks where the site has no component of its own.
+- **As a block:** the template an extension offers under an element type's name, from
+  its own `components/content-types/`, renders that type's blocks where the site has none
+  of its own (story 520).
 - **The site's own wins:** a component in the site's `components/` with the same
   path is used instead.
 - **It reads the page live,** over the channel: `model`, `nav`, `media()`,
@@ -562,7 +564,7 @@ export default async function Photos({ member, searchParams }: PageProps) {
 
 | Next.js | Crombolo |
 |---|---|
-| `app/…/page.tsx` | a page type's template, the file of its name: `components/pages/<alias>.tsx` |
+| `app/…/page.tsx` | a page type's template, the file of its name: `components/content-types/<alias>.tsx` |
 | `params` | none: the address comes from the content tree, the content is `model` |
 | `searchParams` (a promise) | the same prop, the same shape |
 | `cookies()`, `headers()` from `next/headers` | the same, from `@crombolo/crombolo/headers` |

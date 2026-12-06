@@ -145,7 +145,7 @@ describe('the commands', () => {
     site = mkdtempSync(join(process.cwd(), 'output', 'compositions-'))
     writeFiles(site, {
       'schema/schema.ts': SCHEMA_TS,
-      'components/pages/contentPage.type.ts': CONTENT_PAGE,
+      'components/content-types/contentPage.type.ts': CONTENT_PAGE,
     })
     ok('types', 'property', 'add', 'contentPage', 'body', '--type', 'richtext', '--name', 'Body')
   }, 120_000)
@@ -173,7 +173,7 @@ describe('the commands', () => {
     expect(composed.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(composed.out).toContain('"contentPage" has a property "title" already')
 
-    const file = join(site, 'components/pages/homePage.type.ts')
+    const file = join(site, 'components/content-types/homePage.type.ts')
     const before = readFileSync(file, 'utf8')
     writeFileSync(
       file,

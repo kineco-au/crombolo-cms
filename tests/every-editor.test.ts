@@ -48,8 +48,8 @@ describe('every built-in editor', () => {
     dirs.push(root)
     writeFiles(root, {
       'schema/schema.ts': SCHEMA_TS,
-      'components/pages/everyEditor.type.ts': TYPE,
-      'components/pages/everyEditor.tsx': VIEW,
+      'components/content-types/everyEditor.type.ts': TYPE,
+      'components/content-types/everyEditor.tsx': VIEW,
     })
     const h = await signedInServer({
       config: {

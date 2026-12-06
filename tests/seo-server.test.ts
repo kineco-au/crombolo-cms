@@ -59,10 +59,10 @@ async function site(config: Partial<CromboloConfig> = {}, pageType = PAGE) {
   const schemaDir = join(root, 'schema')
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': pageType,
-    'components/pages/contentPage.tsx': VIEW,
-    'components/pages/plain.type.ts': PLAIN,
-    'components/pages/plain.tsx': VIEW,
+    'components/content-types/contentPage.type.ts': pageType,
+    'components/content-types/contentPage.tsx': VIEW,
+    'components/content-types/plain.type.ts': PLAIN,
+    'components/content-types/plain.tsx': VIEW,
   })
   const h = await signedInServer({
     config: { schemaDir, componentsDir: join(root, 'components'), ...config },
@@ -152,7 +152,7 @@ describe('the Search & sharing type', () => {
     })
     expect(extended.status).toBe(200)
     // The extension is written down as the site's own file, which still validates.
-    const file = join(root, 'components', 'pages', 'seoFields.type.ts')
+    const file = join(root, 'components', 'content-types', 'seoFields.type.ts')
     expect(existsSync(file)).toBe(true)
     expect(readFileSync(file, 'utf8')).toContain('seoKeywords')
     expect(validateSchemaSet(loadSchemaDirectory(schemaDir).set)).toEqual([])
@@ -161,7 +161,7 @@ describe('the Search & sharing type', () => {
   test('a file that drops a shipped field is refused, naming it', async () => {
     const { root, schemaDir } = await site()
     writeFiles(root, {
-      'components/compositions/seoFields.type.ts': `import { composition, textarea } from '@crombolo/crombolo/schema'
+      'components/content-types/seoFields.type.ts': `import { composition, textarea } from '@crombolo/crombolo/schema'
 
 export const seoFields = composition({
   key: '${SEO_KEY}',
@@ -181,9 +181,9 @@ export const seoFields = composition({
 
   test('a type that does not vary cannot compose fields that do', async () => {
     const { root, schemaDir } = await site()
-    const file = join(root, 'components', 'pages', 'contentPage.type.ts')
+    const file = join(root, 'components', 'content-types', 'contentPage.type.ts')
     writeFiles(root, {
-      'components/compositions/shared.type.ts': `import { composition, textstring } from '@crombolo/crombolo/schema'
+      'components/content-types/shared.type.ts': `import { composition, textstring } from '@crombolo/crombolo/schema'
 
 export const shared = composition({
   name: 'Shared',
@@ -196,10 +196,7 @@ export const shared = composition({
       file,
       readFileSync(file, 'utf8')
         .replace('compositions: [seoFields]', 'compositions: [seoFields, shared]')
-        .replace(
-          'import { plain }',
-          "import { shared } from '../compositions/shared.type.ts'\nimport { plain }",
-        ),
+        .replace('import { plain }', "import { shared } from './shared.type.ts'\nimport { plain }"),
     )
     const messages = validateSchemaSet(loadSchemaDirectory(schemaDir).set).map((p) => p.message)
     expect(messages).toContainEqual(
@@ -377,7 +374,7 @@ describe("a type's values (story 317)", () => {
     expect(saved.status).toBe(200)
     expect(await saved.json()).toEqual({ seo: { title: '{heading} | Acme' }, pages: 1 })
     expect(
-      readFileSync(join(root, 'components', 'pages', 'contentPage.type.ts'), 'utf8'),
+      readFileSync(join(root, 'components', 'content-types', 'contentPage.type.ts'), 'utf8'),
     ).toContain("seo: { title: '{heading} | Acme' }")
     expect(await (await visit('http://acme.test/')).text()).toContain(
       '<title>Welcome home | Acme</title>',

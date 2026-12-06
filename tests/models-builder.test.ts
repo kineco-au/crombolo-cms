@@ -39,7 +39,10 @@ export const article = pageType({
 function schemaDir(article = ARTICLE): string {
   const root = mkdtempSync(join(process.cwd(), 'output', 'models-'))
   dirs.push(root)
-  writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, 'components/pages/article.type.ts': article })
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    'components/content-types/article.type.ts': article,
+  })
   return join(root, 'schema')
 }
 
@@ -75,7 +78,7 @@ describe('the generated models', () => {
     await port.build()
     expect((await port.info()).lastError).toBeTruthy()
 
-    writeFiles(join(dir, '..'), { 'components/pages/article.type.ts': ARTICLE })
+    writeFiles(join(dir, '..'), { 'components/content-types/article.type.ts': ARTICLE })
     expect(await port.build()).toEqual({ ok: true })
     expect((await port.info()).lastError).toBeNull()
   })

@@ -60,13 +60,13 @@ describe('a site written through the public package (story 508)', () => {
       .map((f) => f.path)
       .sort()
     expect(paths).toEqual([
-      'components/blocks/heroBlock.tsx',
-      'components/blocks/heroBlock.type.ts',
-      'components/compositions/pageMeta.type.ts',
-      'components/pages/homePage.tsx',
-      'components/pages/homePage.type.ts',
-      'components/pages/news/article.tsx',
-      'components/pages/news/article.type.ts',
+      'components/content-types/heroBlock.tsx',
+      'components/content-types/heroBlock.type.ts',
+      'components/content-types/homePage.tsx',
+      'components/content-types/homePage.type.ts',
+      'components/content-types/news/article.tsx',
+      'components/content-types/news/article.type.ts',
+      'components/content-types/pageMeta.type.ts',
       'domains.ts',
       'schema/data-types/articlePicker.type.ts',
       'schema/data-types/heroBlocks.type.ts',
@@ -78,13 +78,13 @@ describe('a site written through the public package (story 508)', () => {
       'schema/workflows/articleApproval.ts',
     ])
     const text = (path: string) => convertedFiles().find((f) => f.path === path)?.text ?? ''
-    expect(text('components/pages/news/article.type.ts')).toContain(
-      "import { pageMeta } from '../../compositions/pageMeta.type.ts'",
+    expect(text('components/content-types/news/article.type.ts')).toContain(
+      "import { pageMeta } from '../pageMeta.type.ts'",
     )
-    expect(text('components/pages/homePage.type.ts')).toContain(
+    expect(text('components/content-types/homePage.type.ts')).toContain(
       "import { article } from './news/article.type.ts'",
     )
-    expect(text('components/pages/news/article.tsx')).toContain(
+    expect(text('components/content-types/news/article.tsx')).toContain(
       "import type { article } from './article.type.ts'",
     )
   })
@@ -146,6 +146,6 @@ describe('a site written through the public package (story 508)', () => {
   test('a template the caller gives is written as given', () => {
     const own = 'export default () => <main />\n'
     const files = siteFiles(convertedSet(), { templates: { homePage: own } })
-    expect(files.find((f) => f.path === 'components/pages/homePage.tsx')?.text).toBe(own)
+    expect(files.find((f) => f.path === 'components/content-types/homePage.tsx')?.text).toBe(own)
   })
 })

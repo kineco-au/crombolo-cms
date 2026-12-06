@@ -1,6 +1,6 @@
 /**
  * Story 184: blocks render their own components. `<Blocks>` renders each block
- * of a Block List or Block Grid with `components/blocks/<element alias>.tsx`, or
+ * of a Block List or Block Grid with `components/content-types/<element alias>.tsx`, or
  * a template's own mapping; a missing component shows only in preview; a grid
  * is Umbraco's block-grid markup.
  */
@@ -55,7 +55,7 @@ const list = convertValue(
 const Text = ({ content }: BlockProps<{ body: string }>) => <p>{content.text('body')}</p>
 
 /**
- * Renders as a page would: with a loader for `components/blocks/`, in preview or
+ * Renders as a page would: with a loader for `components/content-types/`, in preview or
  * not. A thunk, because this runtime renders a component as the expression is
  * evaluated, and that has to happen inside the page's scope.
  */
@@ -94,7 +94,7 @@ describe('a block list', () => {
     const html = await render(() => <Blocks items={list} />, { preview: true })
     expect(html).toContain('<p>Hello</p>')
     expect(html).toContain('No component renders the “quote” block')
-    expect(html).toContain('components/blocks/quote.tsx')
+    expect(html).toContain('components/content-types/quote.tsx')
   })
 
   test('nothing renders for no blocks', async () => {
@@ -151,16 +151,44 @@ describe('a block grid', () => {
 })
 
 describe('finding a block’s component', () => {
-  test('only under components/blocks/, by a plain alias', async () => {
+  test('only under components/content-types/, in any sub-folder, by a plain alias', async () => {
     const root = mkdtempSync(join(process.cwd(), 'output', 'blocks-'))
     dirs.push(root)
-    mkdirSync(join(root, 'blocks'), { recursive: true })
-    writeFileSync(join(root, 'blocks', 'text.tsx'), 'export default () => <p>block</p>\n')
+    mkdirSync(join(root, 'content-types', 'cards'), { recursive: true })
+    writeFileSync(
+      join(root, 'content-types', 'cards', 'text.tsx'),
+      'export default () => <p>block</p>\n',
+    )
     writeFileSync(join(root, 'evil.tsx'), 'export default () => <p>outside</p>\n')
     const renderer = new Renderer({ cache: undefined as never, componentsDir: root })
     expect(typeof (await renderer.blockComponent('text'))).toBe('function')
     expect(await renderer.blockComponent('missing')).toBeUndefined()
-    for (const alias of ['../evil', 'blocks/../../evil', '/etc/passwd', 'a/b', ''])
+    for (const alias of ['../evil', 'content-types/../../evil', '/etc/passwd', 'a/b', ''])
       expect(await renderer.blockComponent(alias), alias).toBeUndefined()
+  })
+
+  test('an extension’s template of the element type’s name draws it where the site has none (520)', async () => {
+    const root = mkdtempSync(join(process.cwd(), 'output', 'blocks-'))
+    dirs.push(root)
+    mkdirSync(join(root, 'content-types'), { recursive: true })
+    writeFileSync(join(root, 'content-types', 'text.tsx'), 'export default () => <p>ours</p>\n')
+    const theirs = () => 'theirs'
+    const asked: string[] = []
+    const extensionComponents = {
+      templateAlias: (alias: string) => `cards/${alias}`,
+      module: (alias: string) => {
+        asked.push(alias)
+        return { default: theirs }
+      },
+    } as never
+    const renderer = new Renderer({
+      cache: undefined as never,
+      componentsDir: root,
+      extensionComponents,
+    })
+    expect(await renderer.blockComponent('quote')).toBe(theirs)
+    expect(asked).toEqual(['cards/quote'])
+    expect(await renderer.blockComponent('text')).not.toBe(theirs)
+    expect(asked).toEqual(['cards/quote'])
   })
 })

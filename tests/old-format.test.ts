@@ -29,13 +29,13 @@ describe('a file in the old format', () => {
     const root = site({
       'schema/schema.ts': SCHEMA_TS,
       [`schema/content-types/article${OLD_FORMAT_EXTENSION}`]: OLD,
-      [`components/pages/news${OLD_FORMAT_EXTENSION}`]: OLD,
+      [`components/content-types/news${OLD_FORMAT_EXTENSION}`]: OLD,
     })
     const loaded = loadSchemaDirectory(join(root, 'schema'), {
       componentsDir: join(root, 'components'),
     })
     expect(loaded.problems.map((p) => [p.file, p.message]).sort()).toEqual([
-      [`components/pages/news${OLD_FORMAT_EXTENSION}`, OLD_FORMAT_MESSAGE],
+      [`components/content-types/news${OLD_FORMAT_EXTENSION}`, OLD_FORMAT_MESSAGE],
       [`schema/content-types/article${OLD_FORMAT_EXTENSION}`, OLD_FORMAT_MESSAGE],
     ])
     expect(OLD_FORMAT_MESSAGE).toContain('`crombolo upgrade definitions`')

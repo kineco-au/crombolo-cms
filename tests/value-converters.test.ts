@@ -36,7 +36,7 @@ const FEATURE = '5b1c9c1e-0d4b-4c35-9d0c-6f2a1e2b3c4d'
 
 const files: Record<string, string> = {
   'schema/schema.ts': SCHEMA_TS,
-  'components/blocks/feature.type.ts': `import { blockType, contentPicker, textstring } from '@crombolo/crombolo/schema'
+  'components/content-types/feature.type.ts': `import { blockType, contentPicker, textstring } from '@crombolo/crombolo/schema'
 
 export const feature = blockType({
   key: '${FEATURE}',
@@ -48,7 +48,7 @@ export const feature = blockType({
 })
 `,
   'schema/data-types/featureBlocks.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
-import { feature } from '../../components/blocks/feature.type.ts'
+import { feature } from '../../components/content-types/feature.type.ts'
 
 export const featureBlocks = dataType({
   name: 'Feature blocks',
@@ -58,7 +58,7 @@ export const featureBlocks = dataType({
 })
 `,
   'schema/data-types/featureGrid.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
-import { feature } from '../../components/blocks/feature.type.ts'
+import { feature } from '../../components/content-types/feature.type.ts'
 
 export const featureGrid = dataType({
   name: 'Feature grid',
@@ -83,7 +83,7 @@ export const relatedPages = dataType({
   editorUi: 'Umb.PropertyEditorUi.ContentPicker',
 })
 `,
-  'components/pages/contentPage.type.ts': `import { contentPicker, pageType } from '@crombolo/crombolo/schema'
+  'components/content-types/contentPage.type.ts': `import { contentPicker, pageType } from '@crombolo/crombolo/schema'
 import { featureBlocks } from '../../schema/data-types/featureBlocks.type.ts'
 import { featureGrid } from '../../schema/data-types/featureGrid.type.ts'
 import { linkList } from '../../schema/data-types/linkList.type.ts'
@@ -104,7 +104,7 @@ export const contentPage = pageType({
   },
 })
 `,
-  'components/pages/contentPage.tsx': `export default async function Page({ model }) {
+  'components/content-types/contentPage.tsx': `export default async function Page({ model }) {
   const pick = model.value('pick')
   // Pickers that can name media are read asynchronously (story 197).
   const related = await model.value('related')
@@ -398,7 +398,7 @@ describe('value converters', () => {
       )
     }
     const aliases = Object.keys(presets)
-    written['components/pages/contentPage.type.ts'] =
+    written['components/content-types/contentPage.type.ts'] =
       `import { pageType } from '@crombolo/crombolo/schema'
 ${aliases.map((alias) => `import { ${alias} } from '../../schema/data-types/${alias}.type.ts'`).join('\n')}
 

@@ -287,7 +287,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `506` | A type imported with several templates keeps one | should | S | abandoned | superseded by 498, 508 |
-| `510` | A type's kind changed from the back office | could | M | backlog | 500, 520 |
+| `510` | A type's kind changed from the back office | could | M | ready | 500, 520 |
 | `512` | A big site's content checked by the compiler | could | M | backlog | 504, 373 |
 
 ### Epic U — The Components tab
@@ -307,11 +307,9 @@ and kept in one tree of folders on disk; every definition the tab shows is kept 
 
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
-| `520` | Content types in one folder tree | must | L | in progress | — |
-| `527` | Definitions kept in `components/`, as code | must | L | backlog | 520 |
+| `527` | Definitions kept in `components/`, as code | must | L | ready | 520 |
 | `521` | A site converted to the new layout | must | M | backlog | 520, 527 |
-| `522` | Components: one tree, with content types in one list | must | L | backlog | 520 |
+| `522` | Components: one tree, with content types in one list | must | L | ready | 520 |
 | `523` | A new content type asks for its kind | must | S | backlog | 522 |
 | `524` | Shared code, forms and workflows in the tree; the Code tab goes | must | M | backlog | 522 |
 | `525` | Media, member and data types as rows of the tree | should | M | backlog | 522, 527 |
-| `526` | A type's Structure settings are under Settings | should | M | ready | — |

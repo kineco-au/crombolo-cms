@@ -99,7 +99,7 @@ beforeAll(() => {
   root = mkdtempSync(join(process.cwd(), 'output', 'workspace-cli-'))
   writeFiles(siteA(), {
     'schema/schema.ts': SCHEMA_TS,
-    'components/pages/contentPage.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
+    'components/content-types/contentPage.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
 export const contentPage = pageType({
   name: 'Page',
@@ -107,7 +107,7 @@ export const contentPage = pageType({
   properties: { title: { type: textstring, name: 'Title' } },
 })
 `,
-    'components/pages/contentPage.tsx':
+    'components/content-types/contentPage.tsx':
       "export default ({ model }) => <main><h1>{model.text('title')}</h1></main>\n",
   })
   writeFileSync(join(siteA(), 'crombolo.config.ts'), 'export default {}\n')
