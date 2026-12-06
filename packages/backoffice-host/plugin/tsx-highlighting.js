@@ -77,8 +77,10 @@ export function withJsx(language) {
       ],
       // Between an opening tag and its closing one: text, nested tags, `{…}`.
       jsxChildren: [
+        // A fragment's `</>` apart: monaco fails on a group that matched nothing.
+        [/(<\/)(>)/, ['delimiter.html', { token: 'delimiter.html', next: '@pop' }]],
         [
-          /(<\/)([A-Za-z_$][\w$.:-]*)?(>)/,
+          /(<\/)([A-Za-z_$][\w$.:-]*)(>)/,
           ['delimiter.html', tagToken({}), { token: 'delimiter.html', next: '@pop' }],
         ],
         [/(<)([A-Za-z_$][\w$.:-]*)/, ['delimiter.html', tagToken({ next: '@jsxTag' })]],

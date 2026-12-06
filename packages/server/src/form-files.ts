@@ -40,6 +40,11 @@ export interface FormFileOptions {
   formTypes?: FormTypes
   /** The components on disk, so a Send email `template` is held to one that exists. */
   componentAliases?: () => ReadonlySet<string>
+  /**
+   * The fields the form's component places (story 096), so a field it leaves out is not
+   * made required; undefined where the form has no component.
+   */
+  componentPlaces?: (form: SchemaForm) => Promise<readonly string[] | undefined>
 }
 
 export type FormWriteResult =
@@ -299,11 +304,34 @@ export async function saveForm(
     componentAliases: options.componentAliases?.(),
   })
   if (problems.length > 0) return { ok: false, status: 'invalid', problems }
+  const unplaced = await requiredUnplaced(form, shown, options.componentPlaces)
+  if (unplaced.length > 0) return { ok: false, status: 'invalid', problems: unplaced }
 
   mkdirSync(dirname(file), { recursive: true })
   writeFileSync(file, text, 'utf8')
   await options.onChanged?.()
   return { ok: true, file }
+}
+
+/** A required field the form's component does not place: nobody could send the form. */
+async function requiredUnplaced(
+  form: SchemaForm,
+  file: string,
+  places: FormFileOptions['componentPlaces'],
+): Promise<SchemaProblem[]> {
+  const placed = await places?.(form)
+  if (!placed) return []
+  const problems: SchemaProblem[] = []
+  for (const [p, page] of form.pages.entries())
+    for (const [g, group] of page.groups.entries())
+      for (const [f, field] of group.fields.entries())
+        if (field.mandatory && !placed.includes(field.alias))
+          problems.push({
+            file,
+            path: `pages[${p}].groups[${g}].fields[${f}].mandatory`,
+            message: `The form's layout doesn't include ${field.caption || field.alias}, so it can't be required.`,
+          })
+  return problems
 }
 
 export async function deleteForm(

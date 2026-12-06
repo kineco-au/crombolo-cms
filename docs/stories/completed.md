@@ -248,6 +248,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `095` | Field and workflow types from a bundle | could | L | done | — |
 | `202` | A page's form picker shows its fields | must | S | done | — |
 | `239` | Forms in the Library | should | L | done | 027, 202 |
+| `096` | A form's markup is a component typed from the form | should | L | done | 094, 499, 501, 503 |
 
 ### Epic K — Moving content
 

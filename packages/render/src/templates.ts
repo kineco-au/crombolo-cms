@@ -1,13 +1,13 @@
 /**
  * A type's template is the file of its name (story 498): a page type's under
  * `pages/`, a block type's under `blocks/`, in whatever sub-folder its
- * definition sits in.
+ * definition sits in; a form's component likewise under `forms/` (story 096).
  */
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
-/** The folder each kind of template is kept under. */
-export const TEMPLATE_DIRS = { page: 'pages', block: 'blocks' } as const
+/** The folder each kind of template is kept under: a form's component under `forms/` (story 096). */
+export const TEMPLATE_DIRS = { page: 'pages', block: 'blocks', form: 'forms' } as const
 
 export type TemplateKind = keyof typeof TEMPLATE_DIRS
 

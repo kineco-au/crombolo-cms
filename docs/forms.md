@@ -716,25 +716,75 @@ is also where the conditional-field rule is exercised: `company` appears only fo
 a trade enquiry, and the server discards its value when the condition does not
 hold.
 
-### Theming is composition, not directories
+### A form's component (story 096)
 
-This is a **deliberate change from the plan above**, which described Umbraco's
-theme folders — `components/Forms/<theme>/<fieldType>.tsx` with a fallback chain.
-Two things made that the wrong shape here:
+A form's markup is a component, as a page's is its template.
+`components/forms/<alias>.tsx` draws the form of that alias, and
+`components/forms/default.tsx` draws every form without its own. A form with
+neither is drawn as `<Form>` draws it by itself. `<Form>` keeps the rest: the
+`<form>` element, its token and spam guards, the error summary and the thanks.
 
-- A component renders synchronously, and a view cannot await. Loading theme
-  modules would mean the renderer preloading every theme directory for the
-  current generation and handing them down through a context — machinery whose
-  only purpose is to do what a prop already does.
-- Umbraco needs theme folders because Razor has no other way to substitute a
-  partial. TSX does: pass a different function.
+A component is typed from its form's file, so a field it names that the form
+does not have is a type error:
 
-So `components` overrides the renderer for a field type, and a site that wants
-different markup altogether writes it from the definition — `allFormFields(form)`
-and whatever JSX it likes. `form.theme` becomes a class on the `<form>` element
-(`crombolo-form crombolo-form--compact`), which is what a stylesheet actually
-needs. Directory-based themes can be added later if composition turns out not to
-be enough; nothing here forecloses it.
+```tsx
+import type { FormLayoutProps } from '@crombolo/crombolo'
+import type { contactUs } from '../../schema/forms/contactUs.ts'
+
+export default function ContactUs({ fields, submit }: FormLayoutProps<typeof contactUs>) {
+  return (
+    <div class="grid gap-4 md:grid-cols-2">
+      {fields.name}
+      {fields.email}
+      <div class="md:col-span-2">{fields.message}</div>
+      {submit}
+    </div>
+  )
+}
+```
+
+Its props:
+
+- **`fields`**, by alias. Each draws whole as `{fields.email}`, or in parts:
+  `label`, `help`, `input` and `error`, with `id`, `name`, `answer` (the current
+  value), `values`, `choices`, `message` (its error), `shown` and the `field`'s
+  definition, for a component that writes its own `<input>`.
+- **`pages`**, each with its `groups`, for a component that keeps the form's own
+  structure: `<FormPage page={page}>` and `<FormGroup group={group}>` draw their
+  frames, and `{group.fields}` the group's fields.
+- **`submit`**: the buttons.
+- **`library`**: a Library form's heading and introduction, which a component
+  places itself; without one, `<Form>` draws them.
+- **`form`**: the whole definition.
+
+`crombolo components new forms/<alias>` (or `forms/default`) writes the scaffold,
+which draws the form exactly as `<Form>` does, every page and group in place, as
+a start to change from. The form's **Template** tab in the back office edits the
+same file, with the form's fields in its Properties panel.
+
+What you might not expect:
+
+- **A required field the component leaves out is drawn after its markup**, and
+  so is an unplaced hidden field and, if unplaced, `submit`: a visitor can always
+  send the form. `crombolo site build --check` and `crombolo types check` report
+  the component that leaves one out, at its file and line, and the designer
+  refuses to make required a field the form's component does not place.
+- **Stepping needs `<FormPage>`.** A form with `stepPages` steps only through the
+  pages its component draws with `<FormPage>`; a component that draws a page
+  without it shows every page at once, and the check says so.
+- **A component must be synchronous**, as `<Form>` draws inside a page's render.
+- **A form used directly** in a template, rather than through a form picker, gets
+  its layout with `<Form form={contactUs} layout={ContactUs} layoutProps={{ tone: 'quiet' }} />`.
+  `layoutProps` reach the component beside its own props, so one component can
+  serve a form on several pages.
+
+`<Form>`'s `components` (a renderer per field type) and `className` are
+deprecated: each warns once, and goes in a later release. A component does both
+jobs. `form.theme` stays a class on the `<form>` element.
+
+The demo site's contact form, `sites/crombolo-demo/components/forms/contact.tsx`,
+is the worked example: its classes sit on its own elements, where its page used to
+reach into the CMS's markup with descendant selectors.
 
 ### What the markup is
 

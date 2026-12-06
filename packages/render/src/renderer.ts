@@ -12,7 +12,13 @@ import { pathToFileURL } from 'node:url'
 import { type FormSubmissionState, isOutcome, type Outcome } from '@crombolo/core'
 import { withPageStylesheet } from './assets.ts'
 import { componentStackOf, trackComponent } from './component-stack.ts'
-import { emailScope, markPersonal, type PageActions, renderScope } from './context.ts'
+import {
+  emailScope,
+  type FormComponentLoader,
+  markPersonal,
+  type PageActions,
+  renderScope,
+} from './context.ts'
 import {
   DEFERRED_TAGS,
   type DeferredRequest,
@@ -542,6 +548,7 @@ export class Renderer {
     const used = new Set<string>()
     const page = await this.#load(alias, used)
     if (!page) return undefined
+    const formComponent = await this.formComponents(used)
     const dynamic = page.dynamic ?? 'auto'
     const shared = dynamic === 'force-static'
     if (typeof page.revalidate === 'number' || page.revalidate === false)
@@ -600,6 +607,7 @@ export class Renderer {
           preview: request.preview,
           antiforgery: request.antiforgery,
           blockComponent: (blockAlias) => this.blockComponent(blockAlias, used),
+          formComponent,
           extensionComponent: (use) =>
             this.#extensionComponents?.module(use)?.default as
               | ((props: object) => Child | Promise<Child>)
@@ -708,6 +716,24 @@ export class Renderer {
     if (!/^[A-Za-z0-9_-]+$/.test(alias)) return undefined
     const module = await this.#load(this.#templates('block').get(alias) ?? `blocks/${alias}`, used)
     return module?.default as ((props: never) => Child | Promise<Child>) | undefined
+  }
+
+  /**
+   * Every form's component under `components/forms/` (story 096), loaded before a page
+   * renders so `<Form>` draws at once: a form's by its alias, else `default.tsx`. One
+   * that fails to load is left out, so the page still draws the form as `<Form>` does.
+   */
+  async formComponents(used?: Set<string>): Promise<FormComponentLoader> {
+    const loaded = new Map<string, (props: never) => Child>()
+    for (const [name, alias] of this.#templates('form')) {
+      try {
+        const module = await this.#load(alias, used)
+        if (module) loaded.set(name, module.default as (props: never) => Child)
+      } catch (error) {
+        console.warn(`The form component '${alias}' did not load: ${(error as Error).message}`)
+      }
+    }
+    return (alias) => loaded.get(alias) ?? loaded.get('default')
   }
 
   async #load(alias: string, used?: Set<string>): Promise<ComponentModule | undefined> {

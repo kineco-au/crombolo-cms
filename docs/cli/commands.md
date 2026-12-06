@@ -2325,6 +2325,7 @@ crombolo components new [<alias>] [--block <block>] [--folder]
 - `template` (boolean)
 - `email` (boolean)
 - `block` (boolean)
+- `form` (boolean)
 
 **Fails with:** `usage`, `internal`, `conflict`.
 

@@ -93,6 +93,7 @@ import {
   ObjectTypes,
   PREVIEW_HUB_PATH,
   RemotePermissions,
+  type SchemaForm,
   SERVER_EVENT_HUB_PATH,
 } from '@crombolo/core'
 import {
@@ -259,6 +260,13 @@ import {
   pathOf,
   unansweredFiles,
 } from './file-items.ts'
+import {
+  type FormComponentFilesOptions,
+  newFormComponent,
+  readFormComponent,
+  saveFormComponent,
+} from './form-component-files.ts'
+import { formComponentPlacements } from './form-components.ts'
 import { deleteFormEntries, formEntriesCsv } from './form-entries-api.ts'
 import { coerceForm, deleteForm, saveForm } from './form-files.ts'
 import { isSecretHeader, refusedSendAddresses } from './form-handlers.ts'
@@ -5006,6 +5014,10 @@ export async function createServer(
           writable: place.writable,
           formTypes: formTypes.types,
           componentAliases: () => componentAliasesIn(config.componentsDir, config.siteDir),
+          componentPlaces: async (form: SchemaForm) =>
+            (
+              await formComponentPlacements({ componentsDir: config.componentsDir, forms: [form] })
+            ).get(form.alias),
           onChanged:
             !place.inWorkspace && config.schemaStore
               ? async () => {
@@ -5014,6 +5026,48 @@ export async function createServer(
               : undefined,
         }
         const loadForms = () => loadSchemaDirectory(place.schemaDir, { formTypes: formTypes.types })
+        // The form's Template tab: its component (story 096), as a type's template is.
+        const templateOf = /^([^/]+)\/(template|template\/new|template\/check)$/.exec(action)
+        if (templateOf) {
+          if (!may(FormPermissions.Manage)) return new Response('Forbidden', { status: 403 })
+          const form = byKey.get(decodeURIComponent(templateOf[1] as string))
+          if (!form) return new Response('Not Found', { status: 404 })
+          const scope = await workspaceScope(request, principal, {
+            operationId: 'CromboloFormTemplate',
+          })
+          if (scope instanceof Response) return scope
+          const files: FormComponentFilesOptions = {
+            schemaDir: place.schemaDir,
+            componentsDir: config.componentsDir,
+            components: managementDeps.components as FileSystemPort,
+            may: hasSection(principal, 'components') && !contentFilesLocked(config),
+            onChange: onViewsChange,
+            by: principal.id,
+          }
+          const part = templateOf[2]
+          const content = async () =>
+            ((await request.json().catch(() => ({}))) as { content?: unknown }).content
+          const answer = async (): Promise<Response> => {
+            const result =
+              part === 'template' && request.method === 'GET'
+                ? await readFormComponent(files, form)
+                : part === 'template' && request.method === 'PUT'
+                  ? await saveFormComponent(files, form, await content())
+                  : part === 'template/new' && request.method === 'POST'
+                    ? await newFormComponent(files, form)
+                    : part === 'template/check' && request.method === 'POST'
+                      ? await saveFormComponent(files, form, await content(), true)
+                      : undefined
+            if (!result) return new Response('Method Not Allowed', { status: 405 })
+            if (!result.ok)
+              return Response.json(
+                { message: result.message, ...(result.line ? { line: result.line } : {}) },
+                { status: result.status },
+              )
+            return Response.json(result, { headers: { 'cache-control': 'no-store' } })
+          }
+          return scope ? scope.run(answer) : answer()
+        }
         // The form's Source tab saves its file (story 503).
         const sourceOf = /^([^/]+)\/source$/.exec(action)
         if (sourceOf && request.method === 'PUT') {

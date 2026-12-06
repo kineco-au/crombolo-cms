@@ -29,6 +29,7 @@ The back office is at <http://localhost:8080/crombolo>, and the start prints how
 ├── actions/             code the pages call on the server
 ├── components/          the types of page and block, and their views
 │   ├── blocks/          each type of block, beside its view
+│   ├── forms/           each form's markup
 │   ├── pages/           each type of page, beside its view
 │   └── shared/          the parts pages share
 ├── content/             the starting content, as files

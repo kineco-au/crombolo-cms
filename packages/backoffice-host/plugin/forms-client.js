@@ -106,3 +106,17 @@ export const entriesCsvUrl = (key) => `${base()}/${encodeURIComponent(key)}/entr
 
 /** Downloads a form's entries as CSV. */
 export const downloadEntriesCsv = (key) => downloadFile(entriesCsvUrl(key), 'entries.csv')
+
+/** The form's Template tab (story 096): its component, the path it is kept at, and its fields. */
+export const readFormTemplate = (key) => call(`/${encodeURIComponent(key)}/template`)
+
+/** Makes the form's component from the scaffold. */
+export const newFormTemplate = (key) =>
+  call(`/${encodeURIComponent(key)}/template/new`, { method: 'POST' })
+
+/** Saves the form's component; one that does not compile is refused with its line. */
+export const saveFormTemplate = (key, content) =>
+  call(`/${encodeURIComponent(key)}/template`, {
+    method: 'PUT',
+    body: JSON.stringify({ content }),
+  })

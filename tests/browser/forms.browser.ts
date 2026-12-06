@@ -247,3 +247,74 @@ test('typing # offers dictionary items, chosen as a chip, and a field keeps its 
     await expect(box.locator('crombolo-dictionary-chip')).toBeVisible()
   }
 })
+
+test("a form's Template tab makes its component, writes a field at the cursor, and saves", async ({
+  page,
+}) => {
+  const alias = `layout${Math.random().toString(36).slice(2, 7)}`
+  const key = crypto.randomUUID()
+  await signIn(page)
+  const created = await page.request.put(FORMS_API, {
+    data: {
+      key,
+      alias,
+      name: `Layout ${alias}`,
+      storeEntries: true,
+      pages: [
+        {
+          groups: [
+            {
+              columns: 1,
+              fields: [{ alias: 'email', type: 'email', caption: 'Email', values: [], accept: [] }],
+            },
+          ],
+        },
+      ],
+      handlers: [],
+    },
+  })
+  expect(created.status()).toBe(200)
+
+  await page.goto('/crombolo/section/content/forms')
+  await page
+    .locator('uui-table-row', { hasText: alias })
+    .getByRole('button', { name: 'Edit' })
+    .click()
+  await page.getByRole('tab', { name: 'Template' }).click()
+  await expect(page.getByText('No template created')).toBeVisible()
+  await page.getByRole('button', { name: 'New template' }).click()
+  const editor = page.locator('umb-code-editor')
+  await expect(editor.locator('.monaco-editor')).toBeVisible()
+  const text = () =>
+    editor.evaluate((host) => {
+      const element = host as unknown as {
+        editor?: { monacoEditor?: { getModel(): { getValue(): string } | null } }
+      }
+      return element.editor?.monacoEditor?.getModel()?.getValue() ?? ''
+    })
+  await expect.poll(text).toContain(`FormLayoutProps<typeof ${alias}>`)
+
+  await editor.evaluate((host) => {
+    const element = host as unknown as {
+      editor?: { monacoEditor?: { getModel(): { setValue(v: string): void } | null } }
+    }
+    element.editor?.monacoEditor?.getModel()?.setValue('')
+  })
+  await page.getByRole('button', { name: 'Properties' }).click()
+  const panel = page.getByRole('complementary', { name: 'Properties' })
+  await panel.getByRole('button', { name: /^Email/ }).click()
+  await expect.poll(text).toBe('{fields.email}')
+
+  const layout = `export default ({ fields, submit }) => [fields.email, submit]\n`
+  await editor.evaluate((host, value) => {
+    const element = host as unknown as {
+      editor?: { monacoEditor?: { getModel(): { setValue(v: string): void } | null } }
+    }
+    element.editor?.monacoEditor?.getModel()?.setValue(value)
+  }, layout)
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('Template saved').first()).toBeVisible()
+  const saved = await (await page.request.get(`${FORMS_API}/${key}/template`)).json()
+  expect(saved.content).toBe(layout)
+  await page.request.delete(`${FORMS_API}/${key}`)
+})

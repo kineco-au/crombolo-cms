@@ -30,6 +30,8 @@ interface RenderScope {
   blockComponent?: BlockComponentLoader
   /** An extension's component, `<id>/<name>`, for `<Extension use>` (story 312). */
   extensionComponent?: ExtensionComponentLoader
+  /** A form's component by its alias, else the site's default one (story 096). */
+  formComponent?: FormComponentLoader
   /** A draft is being previewed in the back office. */
   preview?: boolean
   /** The signed-in member's anti-forgery token, for `<AntiforgeryMeta />`. */
@@ -72,10 +74,17 @@ export type ExtensionComponentLoader = (
   alias: string,
 ) => ((props: object) => Child | Promise<Child>) | undefined
 
+/**
+ * `components/forms/<alias>.tsx`'s default export, else `components/forms/default.tsx`'s,
+ * loaded before the page renders so `<Form>` can draw at once.
+ */
+export type FormComponentLoader = (alias: string) => ((props: never) => Child) | undefined
+
 export interface RenderScopeOptions {
   search?: SiteSearchPort
   blockComponent?: BlockComponentLoader
   extensionComponent?: ExtensionComponentLoader
+  formComponent?: FormComponentLoader
   preview?: boolean
   antiforgery?: string
   request?: RequestValues
@@ -286,6 +295,11 @@ export function useContext<T>(context: Context<T>): T {
 /** The page's block-component loader (story 184), for `Blocks`; undefined outside a page render. */
 export function blockComponentLoader(): BlockComponentLoader | undefined {
   return store.getStore()?.blockComponent
+}
+
+/** The page's form-component loader (story 096), for `<Form>`; undefined outside a page render. */
+export function formComponentLoader(): FormComponentLoader | undefined {
+  return store.getStore()?.formComponent
 }
 
 /** Whether the page rendering is a back-office preview, which shows what visitors do not. */

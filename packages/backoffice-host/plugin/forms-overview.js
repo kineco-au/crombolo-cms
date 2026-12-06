@@ -35,6 +35,7 @@ import {
   setSecretHeader,
 } from './forms-client.js'
 import { sourceLanguage } from './type-tabs.js'
+import './form-template-view.js'
 import './type-file-editor.js'
 import {
   addHandler,
@@ -113,6 +114,7 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
     _secrets: { state: true },
     _because: { state: true },
     _tab: { state: true },
+    _templateEditable: { state: true },
     _source: { state: true },
     _code: { state: true },
     _sourceProblem: { state: true },
@@ -969,6 +971,18 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
     }
   }
 
+  async #saveTemplate() {
+    const view = this.renderRoot.querySelector('crombolo-form-template-view')
+    if (!view) return
+    this._busy = true
+    try {
+      if (await view.save())
+        this.#notifications?.peek('positive', { data: { message: 'Template saved' } })
+    } finally {
+      this._busy = false
+    }
+  }
+
   async #remove(form) {
     const sure = await ask(this, {
       headline: `Delete the form "${form.name}"?`,
@@ -1175,6 +1189,7 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
         saved
           ? html`<uui-tab-group slot="navigation">
               ${tab('design', 'Design', 'icon-edit')}
+              ${tab('template', 'Template', 'icon-layout')}
               ${tab('entries', 'Entries', 'icon-inbox')}
               ${this._source ? tab('source', 'Source', 'icon-code') : nothing}
             </uui-tab-group>`
@@ -1184,8 +1199,14 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
       ${
         this._tab === 'entries'
           ? html`<crombolo-forms-entries .form=${form.key}></crombolo-forms-entries>`
-          : this._tab === 'source'
-            ? html`<crombolo-type-file-editor
+          : this._tab === 'template'
+            ? html`<crombolo-form-template-view
+                .form=${form.key}
+                @crombolo-template-state=${(event) => {
+                  this._templateEditable = event.detail.editable
+                }}></crombolo-form-template-view>`
+            : this._tab === 'source'
+              ? html`<crombolo-type-file-editor
                 label="Source"
                 .language=${sourceLanguage(this._source.source)}
                 .code=${this._code}
@@ -1194,7 +1215,7 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
                 @crombolo-edit=${(event) => {
                   this._code = event.detail
                 }}></crombolo-type-file-editor>`
-            : this.#design(form, text)
+              : this.#design(form, text)
       }
       ${
         this._problems.length > 0
@@ -1205,11 +1226,17 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
         { kind: 'secondary', label: 'Back to the list', onClick: leave },
         !this._because &&
           this._tab !== 'entries' &&
-          (this._tab !== 'source' || this._source?.editable) && {
+          (this._tab !== 'source' || this._source?.editable) &&
+          (this._tab !== 'template' || this._templateEditable) && {
             kind: 'primary',
             label: 'Save',
             disabled: this._busy,
-            onClick: () => (this._tab === 'source' ? this.#saveSource() : this.#save()),
+            onClick: () =>
+              this._tab === 'source'
+                ? this.#saveSource()
+                : this._tab === 'template'
+                  ? this.#saveTemplate()
+                  : this.#save(),
           },
       )}
     </umb-body-layout>`

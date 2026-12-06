@@ -121,22 +121,58 @@ Planned 2026-12-06; each decision is below, with what was turned down.
   component; `writing-components.md` and `docs/api.md` (the deprecation); the demo site's
   contact form as the worked example; `## Unreleased` in the release notes.
 
+## Implementation
+
+Built 2026-12-06. Where the build differs from the plan above, the build is what holds.
+
+- **Render** (`packages/render/src/forms.ts`): `FormLayoutProps<F>`, `FormFieldPart` (a
+  field's whole markup, with its parts; the current value is `answer`, since `value` is
+  the markup's), `FormPage` and `FormGroup`. `<Form>` finds the component through the
+  render scope (`formComponentLoader`, from `Renderer.formComponents`), its own by alias,
+  else `default`; one that fails to load is left out with a warning.
+- **Direct use** is `<Form form={contactUs} layout={ContactUs} layoutProps={{…}} />`, not
+  the component rendered bare: its props are parts only `<Form>` can make.
+- **Placement is tracked as it is read:** reading `fields.x`, `group.fields` or `submit`
+  places it, `<FormPage>` marks a page drawn. What is not placed and is required, or
+  hidden, is drawn after the component's markup, and `submit` too where it was not.
+- **Stepping needs `<FormPage>`:** a stepped form whose component draws a page without it
+  is drawn unstepped, and the check reports the page.
+- **The check** (`packages/server/src/form-components.ts`) renders each component with no
+  answers, in `site build --check` and `types check`, at the `export default` line: a
+  required field left out, a stepped page not drawn with `<FormPage>`, a component for no
+  form, one that fails to load or draw, and, in a form's own component (not
+  `default.tsx`), an alias the form does not have.
+- **The designer's refusal** computes the component's placements when the form is saved
+  (`componentPlaces` on `saveForm`), rather than from a record kept at build.
+- **Scaffold:** `formComponentScaffold` (`@crombolo/schema`), written by `crombolo
+  components new forms/<alias>` (typed from the form's file) or `forms/default`, and by
+  New template.
+- **Back office:** the form's Template tab (`form-template-view.js`), served by
+  `GET|PUT /forms/<key>/template`, `POST …/template/new` and `…/template/check`
+  (`form-component-files.ts`), through the components the request sees, a workspace's
+  included; changes need Code, and the code not locked. The editor gets `schema/forms/**`
+  so a component's `import type` of its form resolves.
+- **Demo:** `sites/crombolo-demo/components/forms/contact.tsx`.
+- **Tests:** `tests/form-components.test.ts`, `tests/form-components.types.tsx`,
+  `tests/form-definitions.test.ts` (the Template tab's routes), `tests/cli.test.ts`,
+  `tests/editor-types.test.ts`.
+
 ## Acceptance criteria
 
-- [ ] A form drawn through its component is laid out as the component says, and still
+- [x] A form drawn through its component is laid out as the component says, and still
       submits, validates, shows errors and steps pages with JavaScript off and on.
-- [ ] A form picked on a page, and each of its Library forms, is drawn with its
+- [x] A form picked on a page, and each of its Library forms, is drawn with its
       component, with the Library form's heading and introduction.
-- [ ] `default.tsx` draws every form without a component of its own; with neither, a form
+- [x] `default.tsx` draws every form without a component of its own; with neither, a form
       is drawn exactly as before.
-- [ ] A component naming a field the form does not have, or leaving out a required one,
+- [x] A component naming a field the form does not have, or leaving out a required one,
       fails `site build --check`, with its file and line; an optional field left out is
       not shown.
-- [ ] The designer refuses to make a field required that the component does not place;
+- [x] The designer refuses to make a field required that the component does not place;
       the site draws such a field after the component's markup.
-- [ ] A component replaces a built-in field's input, and a bundle field's, and the server
+- [x] A component replaces a built-in field's input, and a bundle field's, and the server
       still validates both.
-- [ ] Passing `components` or `className` to `<Form>` warns that they are deprecated.
-- [ ] The form's Template tab edits, makes and saves the component, with its fields
+- [x] Passing `components` or `className` to `<Form>` warns that they are deprecated.
+- [x] The form's Template tab edits, makes and saves the component, with its fields
       listed beside it; nothing is changed without Code or where the code is locked.
-- [ ] The scaffold's component compiles and draws the form as `<Form>` does today.
+- [x] The scaffold's component compiles and draws the form as `<Form>` does today.

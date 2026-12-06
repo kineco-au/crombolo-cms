@@ -6,6 +6,19 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### New
+
+- **A form's markup is a component (096).** `components/forms/<alias>.tsx` draws the form
+  of that alias, typed from the form's file, and `components/forms/default.tsx` every form
+  without its own. A form has a Template tab to edit it, and `crombolo components new
+  forms/<alias>` writes one. A required field a component leaves out is still drawn, the
+  checks name the component, and the designer won't make such a field required.
+
+### Deprecations
+
+- **`<Form>`'s `components` and `className` (096).** Each warns once; a form's component
+  replaces both.
+
 ### Fixes
 
 - **A type's Template tab fills the tab and follows Design.** The template editor has no
@@ -17,6 +30,7 @@ point at `docs/stories/`.
 - **A type's Design tab is now Content, with Design and Source on it.** Page, block, media
   and member types have no Source tab: a Design | Source switch on the Content tab shows
   the type's file in place of the designer. Data types keep their Source tab.
+- **A fragment's closing `</>` no longer breaks the code editor's colouring.**
 
 ## v0.93.0 — 2026-12-06
 

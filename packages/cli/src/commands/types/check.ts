@@ -1,5 +1,11 @@
 import { loadValueMigrations, validateSchemaSet } from '@crombolo/schema'
-import { checkTypes, componentAliasesIn, formTypesFor, schemaFilesIn } from '@crombolo/server'
+import {
+  checkTypes,
+  componentAliasesIn,
+  formComponentFindings,
+  formTypesFor,
+  schemaFilesIn,
+} from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { findingsOf, type ProblemOut, problemsOf } from '../../support/describe.ts'
@@ -113,6 +119,13 @@ export default class TypesCheck extends BaseCommand {
     }
     // The templates against the definitions they import (story 499).
     const typed = await checkTypes(config.siteDir)
+    // Each form's component against its form (story 096): what it must place.
+    const forms = await formComponentFindings({
+      componentsDir: config.componentsDir,
+      siteDir: config.siteDir,
+      forms: loaded.set.forms ?? [],
+    })
+    typed.problems.push(...forms.map((f) => `${f.file}:${f.line}  ${f.message}`))
     result.types = typed.problems
     if (typed.note) this.say(`  types    ${typed.note}`)
     for (const problem of typed.problems) this.say(`  [types]  ${problem}`)

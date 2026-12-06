@@ -101,6 +101,16 @@ or `findTemplate` from `@crombolo/cli` takes them from
 `@crombolo/server` takes them from `@crombolo/crombolo/bundle`, and drops the
 dependency in favour of its peer on `@crombolo/crombolo`.
 
+## `<Form>`'s `components` and `className` (story 096)
+
+Deprecated: each still works and warns once. A form's markup is its component,
+`components/forms/<alias>.tsx`, or `components/forms/default.tsx` for every form
+([`forms.md`](forms.md), "A form's component"), which does what a field-type
+renderer or a class on the form did. The new names are `FormLayoutProps`,
+`FormLayoutComponent`, `FormFieldAlias`, `FormFieldPart`, `FormPagePart`,
+`FormGroupPart`, `FormPage` and `FormGroup`, and `<Form>`'s `layout` and
+`layoutProps`.
+
 ## Media read asynchronously (0.35.0)
 
 **An exception to the promise above.** The accessors that can resolve media

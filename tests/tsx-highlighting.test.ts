@@ -43,6 +43,19 @@ describe('the grammar with JSX', () => {
   })
 })
 
+describe('closing markup', () => {
+  test('closes a fragment with no empty group, which monaco cannot tokenise', () => {
+    const children = withJsx(TS).tokenizer.jsxChildren as Array<[RegExp, unknown[]]>
+    const closing = children.filter(([rule]) => rule.source.startsWith('(<\\/)'))
+    expect(closing.map(([rule]) => rule.exec('</>')?.length ?? 0)).toEqual([3, 0])
+    for (const [rule, action] of closing) {
+      const match = rule.exec(rule.source.includes('A-Za') ? '</FormPage>' : '</>')
+      expect(match?.slice(1).every((group) => group !== undefined)).toBe(true)
+      expect(match?.length).toBe(action.length + 1)
+    }
+  })
+})
+
 describe('what the grammar tells apart (story 455)', () => {
   const TS_WITH_TEMPLATE = {
     tokenizer: {

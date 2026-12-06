@@ -259,6 +259,68 @@ describe('the designer', () => {
   })
 })
 
+describe('the Template tab (story 096)', () => {
+  const api = `${BACKOFFICE}/crombolo/api/forms`
+  const open: Harness[] = []
+  afterEach(async () => {
+    while (open.length > 0)
+      await open
+        .pop()
+        ?.db.close()
+        .catch(() => {})
+  })
+
+  test('makes, reads and saves the form’s component, refusing one that does not compile', async () => {
+    const schemaDir = site(
+      {
+        'schema/schema.ts': `import { siteSettings } from '@crombolo/crombolo/schema'\n\nexport const settings = siteSettings({ version: '1.0.0' })\n`,
+        'components/pages/enquiry.tsx':
+          'export default function Enquiry({ model }) { return <main>{model.name}</main> }\n',
+        ...BASE,
+        'schema/forms/contactUs.ts': FORM_TS,
+      },
+      join(process.cwd(), 'output'),
+    )
+    const root = dirname(schemaDir)
+    const h = await signedInServer({
+      config: {
+        siteDir: root,
+        schemaDir,
+        componentsDir: join(root, 'components'),
+        schemaWritable: true,
+      },
+    })
+    open.push(h)
+    const key = (await h.json<{ items: { key: string; alias: string }[] }>(api)).items.find(
+      (f) => f.alias === 'contactUs',
+    )?.key as string
+
+    const before = await h.json<{
+      content: string | null
+      path: string
+      fields: { alias: string }[]
+    }>(`${api}/${key}/template`)
+    expect(before.content).toBeNull()
+    expect(before.path).toBe('components/forms/contactUs.tsx')
+    expect(before.fields.map((f) => f.alias)).toEqual(['email', 'topic', 'order'])
+
+    const made = await h.post(`${api}/${key}/template/new`, {})
+    expect(made.status, await made.clone().text()).toBe(200)
+    const file = join(root, 'components', 'forms', 'contactUs.tsx')
+    expect(readFileSync(file, 'utf8')).toContain(
+      "import type { contactUs } from '../../schema/forms/contactUs.ts'",
+    )
+    expect((await h.post(`${api}/${key}/template/new`, {})).status).toBe(409)
+
+    const broken = await h.put(`${api}/${key}/template`, { content: 'export default (' })
+    expect(broken.status).toBe(400)
+    const next = 'export default ({ fields, submit }) => [fields.email, submit]\n'
+    const saved = await h.put(`${api}/${key}/template`, { content: next })
+    expect(saved.status, await saved.clone().text()).toBe(200)
+    expect(readFileSync(file, 'utf8')).toBe(next)
+  })
+})
+
 describe('the command line', () => {
   test('starts a form in TypeScript where the types are, and changes it in place', () => {
     const local = localSite('form-definitions')

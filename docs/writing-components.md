@@ -184,7 +184,10 @@ export function NewsletterForm({ topics }: { topics: string[] }) {
   inside an `<optgroup>`: one returned by another component has been written
   already, so put `selected` on it instead.
 - A form built in the backoffice's Forms section is rendered with
-  [`<Form>`](forms.md) rather than by hand.
+  [`<Form>`](forms.md) rather than by hand. Its markup is its own component,
+  `components/forms/<alias>.tsx`, typed from the form's file: `{fields.email}`
+  places a field, and its `label`, `input` and `error` place it in parts
+  ([`forms.md`](forms.md), "A form's component").
 
 ## Blocks
 

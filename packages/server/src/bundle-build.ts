@@ -8,6 +8,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { loadSchemaDirectory } from '@crombolo/schema'
 import {
   type BundleFile,
   bundleIdFor,
@@ -23,6 +24,7 @@ import { createTemplateFileStore } from './adapters/template-files.ts'
 import { loadConfig, VERSION } from './config.ts'
 import { bootstrapDatabase } from './database.ts'
 import { applyDictionaryEntries } from './dictionary-transfer.ts'
+import { formComponentFindings } from './form-components.ts'
 import { syncSchemaDirectory } from './schema.ts'
 import { compileSeed, type SeedBuild } from './seed/compile.ts'
 import { publicSources } from './site-public.ts'
@@ -127,6 +129,14 @@ export async function buildBundleFromDirectory(
           name,
         }
       const seed = await compileSeed(db, config)
+      // A form's component against its form (story 096), reported as a content file is.
+      seed.findings.push(
+        ...(await formComponentFindings({
+          componentsDir: config.componentsDir,
+          siteDir: dir,
+          forms: loadSchemaDirectory(config.schemaDir).set.forms ?? [],
+        })),
+      )
       if (seed.findings.length > 0 || !seed.set)
         return {
           problems: seed.findings.map((f) => `${f.file}:${f.line}  ${f.message}`),

@@ -1,7 +1,13 @@
 import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import { blockScaffold, definedBeside, templateAliasFor, viewScaffold } from '@crombolo/schema'
+import { dirname, join, relative, sep } from 'node:path'
+import {
+  blockScaffold,
+  definedBeside,
+  formComponentScaffold,
+  templateAliasFor,
+  viewScaffold,
+} from '@crombolo/schema'
 import {
   componentFileFor,
   componentScaffold,
@@ -22,6 +28,7 @@ export default class ComponentsNew extends BaseCommand {
   static override examples = [
     '<%= config.bin %> components new pages/article',
     '<%= config.bin %> components new --block quote',
+    '<%= config.bin %> components new forms/contactUs',
     '<%= config.bin %> components new --folder pages/my-records',
   ]
   static override args = {
@@ -45,6 +52,7 @@ export default class ComponentsNew extends BaseCommand {
       { name: 'template', type: 'boolean' },
       { name: 'email', type: 'boolean' },
       { name: 'block', type: 'boolean' },
+      { name: 'form', type: 'boolean' },
     ],
     errors: ['usage', 'conflict'],
   } as const
@@ -59,6 +67,7 @@ export default class ComponentsNew extends BaseCommand {
       this.fail('usage', `"${args.alias}" is not a path inside ${here(config.componentsDir)}.`)
     const existing = componentFileFor(config.componentsDir, args.alias)
     if (existsSync(existing)) this.fail('conflict', `${here(existing)} already exists.`)
+    if (alias.startsWith('forms/')) return this.#form(alias, config)
     // A page type's own name makes its template, in its place (story 498); so does
     // its path. It gets the page scaffold, which takes PageProps; a file in emails/,
     // or one a form's Send email names, the e-mail one; anything else the plain one.
@@ -96,7 +105,7 @@ export default class ComponentsNew extends BaseCommand {
           : componentScaffold(args.alias),
     )
     this.say(`  created  ${here(file)}`)
-    return { created: here(file), template: Boolean(type), email, block: false }
+    return { created: here(file), template: Boolean(type), email, block: false, form: false }
   }
 
   /** `components/blocks/<alias>.tsx`, for an element type that exists (story 184). */
@@ -118,6 +127,31 @@ export default class ComponentsNew extends BaseCommand {
     await mkdir(join(file, '..'), { recursive: true })
     await writeFile(file, blockScaffold(type, { beside: definedBeside(loaded, type) }))
     this.say(`  created  ${here(file)}`)
-    return { created: here(file), template: false, email: false, block: true }
+    return { created: here(file), template: false, email: false, block: true, form: false }
+  }
+
+  /**
+   * A form's component (story 096): `components/forms/<alias>.tsx`, typed from the form's
+   * file, or `forms/default.tsx` for every form without its own.
+   */
+  async #form(alias: string, config: Awaited<ReturnType<typeof siteConfig>>) {
+    const name = alias.split('/').at(-1) as string
+    const present = templatesIn(config.componentsDir, 'form').get(name)
+    if (present)
+      this.fail('conflict', `${here(join(config.componentsDir, `${present}.tsx`))} already exists.`)
+    const file = componentFileFor(config.componentsDir, alias)
+    let from: string | undefined
+    if (name !== 'default') {
+      const loaded = loadTypes(config)
+      const formFile = loaded.files.get(`form:${name}`)
+      if (!formFile)
+        this.fail('usage', `There is no form "${name}": a form's component is named for its alias.`)
+      const path = relative(dirname(file), formFile).split(sep).join('/')
+      from = path.startsWith('.') ? path : `./${path}`
+    }
+    await mkdir(dirname(file), { recursive: true })
+    await writeFile(file, formComponentScaffold(name === 'default' ? undefined : name, from))
+    this.say(`  created  ${here(file)}`)
+    return { created: here(file), template: false, email: false, block: false, form: true }
   }
 }

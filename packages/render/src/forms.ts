@@ -17,6 +17,7 @@
  * `docs/forms.md` says why this diverges from Umbraco's theme folders.
  */
 import {
+  allFormFields,
   BUILT_IN_FORM_TYPES,
   type BuiltInFormFieldType,
   choiceOptions,
@@ -38,6 +39,7 @@ import {
   type SchemaFormPage,
   type SubmittedValues,
 } from '@crombolo/core'
+import { formComponentLoader } from './context.ts'
 import { RawHtml } from './html.ts'
 import { type Child, element, Fragment } from './jsx-runtime.ts'
 
@@ -118,6 +120,7 @@ export interface FormProps {
   /** Values to redisplay, after a submission the server refused. */
   values?: SubmittedValues
   errors?: readonly FormFieldError[]
+  /** @deprecated Draw a field's input in the form's component (story 096). */
   components?: FormFieldComponents
   /** Shown in place of the form, after a submission it accepted. */
   message?: string
@@ -127,7 +130,15 @@ export interface FormProps {
    * other's errors. `values`, `errors` and `message` override it when given.
    */
   submission?: FormSubmissionState
+  /** @deprecated Change the form's markup in its component (story 096). */
   className?: string
+  /**
+   * The component that lays the form out, in place of the one found by its alias
+   * (`components/forms/<alias>.tsx`) or `components/forms/default.tsx`.
+   */
+  layout?: FormLayoutComponent
+  /** Props of the template's own, handed to the form's component beside its parts. */
+  layoutProps?: Record<string, unknown>
 }
 
 const attrs = (record: Record<string, unknown>): Record<string, unknown> => {
@@ -364,70 +375,130 @@ export function rendererFor(
   )
 }
 
-function renderField(
-  field: SchemaFormField,
-  options: {
-    values: SubmittedValues
-    errors: readonly FormFieldError[]
-    components: FormFieldComponents | undefined
-    idPrefix: string
-  },
-): Child {
-  const info = formFieldType(field.type, registered.types)
+interface DrawOptions {
+  values: SubmittedValues
+  errors: readonly FormFieldError[]
+  components: FormFieldComponents | undefined
+  idPrefix: string
+  /** For the check: a type no wired bundle draws is drawn as a plain input, so it can be placed. */
+  anyType?: boolean
+}
+
+const asHtml = (child: Child): RawHtml =>
+  child instanceof RawHtml ? child : element(Fragment, { children: child })
+
+/**
+ * One field of a form, as a form's component is handed it (story 096): the whole field
+ * as markup, so `{fields.email}` draws it, and each of its parts, so a component can lay
+ * it out in part or draw its own input.
+ */
+export class FormFieldPart extends RawHtml {
+  /** The field as the form defines it. */
+  readonly field: SchemaFormField
+  /** The input's `id`, unique within the form. */
+  readonly id: string
+  /** The name its value is posted under: the field's alias. */
+  readonly name: string
+  /** What the field holds now, after a failed submission or from its default. */
+  readonly values: readonly string[]
+  /** `values`' first, for a field that holds one. */
+  readonly answer: string
+  /** A choice field's options. */
+  readonly choices: readonly { value: string; label: string }[]
+  /** A bundle field type's settings. */
+  readonly settings: Readonly<Record<string, unknown>>
+  /** Whether the current answers show it; a hidden field must not be marked `required`. */
+  readonly shown: boolean
+  /** The last submission's message for it. */
+  readonly message: string | undefined
+  readonly label: RawHtml | null
+  readonly help: RawHtml | null
+  /** The input itself: the built-in one, or a bundle field type's. */
+  readonly input: RawHtml
+  readonly error: RawHtml | null
+
+  constructor(whole: RawHtml, parts: Omit<FormFieldPart, 'answer' | keyof RawHtml>) {
+    super(whole.value)
+    this.field = parts.field
+    this.id = parts.id
+    this.name = parts.name
+    this.values = parts.values
+    this.answer = first(parts.values)
+    this.choices = parts.choices
+    this.settings = parts.settings
+    this.shown = parts.shown
+    this.message = parts.message
+    this.label = parts.label
+    this.help = parts.help
+    this.input = parts.input
+    this.error = parts.error
+  }
+}
+
+function fieldPart(field: SchemaFormField, options: DrawOptions): FormFieldPart | null {
+  const info =
+    formFieldType(field.type, registered.types) ??
+    (options.anyType ? { presentational: false } : undefined)
   if (!info) return null
-  const renderer = rendererFor(field.type, options.components)
+  const renderer =
+    rendererFor(field.type, options.components) ?? (options.anyType ? textInput : undefined)
   if (!renderer) return null
 
   const id = `${options.idPrefix}-${field.alias}`
-  const error = options.errors.find((candidate) => candidate.field === field.alias)?.message
+  const message = options.errors.find((candidate) => candidate.field === field.alias)?.message
   const values = options.values[field.alias] ?? (field.defaultValue ? [field.defaultValue] : [])
   // A conditional field is always in the markup: a script needs something to
   // reveal, and a visitor without one gets the server's answer on submit.
   const shown = isShown(field.condition, options.values)
-  const control = renderer({ field, values, error, id, name: field.alias, shown })
+  const input = asHtml(renderer({ field, values, error: message, id, name: field.alias, shown }))
+  const parts = {
+    field,
+    id,
+    name: field.alias,
+    values,
+    choices: choiceOptions(field),
+    settings: field.settings ?? {},
+    shown,
+    message,
+    label: null as RawHtml | null,
+    help: null as RawHtml | null,
+    input,
+    error: null as RawHtml | null,
+  }
 
-  if (field.type === 'hidden') return control
+  if (field.type === 'hidden' || info.presentational) return new FormFieldPart(input, parts)
 
   const classes = ['crombolo-form__field', `crombolo-form__field--${field.type}`]
   if (field.cssClass) classes.push(field.cssClass)
-  if (error) classes.push('crombolo-form__field--invalid')
+  if (message) classes.push('crombolo-form__field--invalid')
 
-  const labelled = info.presentational
-    ? [control]
-    : [
-        element('label', {
-          class: 'crombolo-form__label',
-          for: id,
-          children: [
-            field.caption,
-            field.mandatory
-              ? element('span', {
-                  class: 'crombolo-form__required',
-                  'aria-hidden': 'true',
-                  children: '*',
-                })
-              : null,
-          ],
-        }),
-        field.helpText
-          ? element('p', {
-              class: 'crombolo-form__help',
-              id: `${id}-help`,
-              children: field.helpText,
-            })
-          : null,
-        control,
-        error
-          ? element('p', {
-              class: 'crombolo-form__error',
-              id: `${id}-error`,
-              role: 'alert',
-              children: error,
-            })
-          : null,
-      ]
+  parts.label = element('label', {
+    class: 'crombolo-form__label',
+    for: id,
+    children: [
+      field.caption,
+      field.mandatory
+        ? element('span', {
+            class: 'crombolo-form__required',
+            'aria-hidden': 'true',
+            children: '*',
+          })
+        : null,
+    ],
+  })
+  parts.help = field.helpText
+    ? element('p', { class: 'crombolo-form__help', id: `${id}-help`, children: field.helpText })
+    : null
+  parts.error = message
+    ? element('p', {
+        class: 'crombolo-form__error',
+        id: `${id}-error`,
+        role: 'alert',
+        children: message,
+      })
+    : null
 
-  return element(
+  const whole = element(
     'div',
     attrs({
       class: classes.join(' '),
@@ -437,50 +508,310 @@ function renderField(
       // So the script can put `required` back when it reveals the field; the
       // markup could not carry it without breaking a no-JavaScript submit.
       'data-required': field.mandatory && !shown ? 'true' : undefined,
-      children: labelled,
+      children: [parts.label, parts.help, input, parts.error],
     }),
   )
+  return new FormFieldPart(whole, parts)
 }
 
-function renderGroup(group: SchemaFormGroup, options: Parameters<typeof renderField>[1]): Child {
+function groupFrame(group: SchemaFormGroup, shown: boolean, children: Child): RawHtml {
   const classes = ['crombolo-form__group']
   if (group.columns > 1) classes.push(`crombolo-form__group--columns-${group.columns}`)
   return element(
     'div',
     attrs({
       class: classes.join(' '),
-      hidden: isShown(group.condition, options.values) ? undefined : true,
+      hidden: shown ? undefined : true,
       'data-condition': group.condition ? JSON.stringify(group.condition) : undefined,
       style: group.columns > 1 ? `--crombolo-form-columns:${group.columns}` : undefined,
       children: [
         group.caption
           ? element('legend', { class: 'crombolo-form__group-caption', children: group.caption })
           : null,
-        ...group.fields.map((field) => renderField(field, options)),
+        children,
       ],
     }),
   )
 }
 
-function renderPage(
-  page: SchemaFormPage,
-  index: number,
-  options: Parameters<typeof renderField>[1],
-): Child {
+function pageFrame(page: SchemaFormPage, index: number, shown: boolean, children: Child): RawHtml {
   return element(
     'fieldset',
     attrs({
       class: 'crombolo-form__page',
       'data-page': index,
-      hidden: isShown(page.condition, options.values) ? undefined : true,
+      hidden: shown ? undefined : true,
       'data-condition': page.condition ? JSON.stringify(page.condition) : undefined,
       children: [
         page.caption
           ? element('legend', { class: 'crombolo-form__page-caption', children: page.caption })
           : null,
-        ...page.groups.map((group) => renderGroup(group, options)),
+        children,
       ],
     }),
+  )
+}
+
+function renderPage(page: SchemaFormPage, index: number, options: DrawOptions): Child {
+  return pageFrame(
+    page,
+    index,
+    isShown(page.condition, options.values),
+    page.groups.map((group) =>
+      groupFrame(
+        group,
+        isShown(group.condition, options.values),
+        group.fields.map((field) => fieldPart(field, options)),
+      ),
+    ),
+  )
+}
+
+/** A group of a form, as a form's component is handed it: draw it with `<FormGroup>`. */
+export interface FormGroupPart {
+  readonly group: SchemaFormGroup
+  readonly caption: string | undefined
+  readonly columns: number
+  readonly shown: boolean
+  /** Every field of the group, in order: reading it places them all. */
+  readonly fields: RawHtml
+}
+
+/** A page of a form, as a form's component is handed it: draw it with `<FormPage>`. */
+export interface FormPagePart {
+  readonly page: SchemaFormPage
+  readonly index: number
+  readonly caption: string | undefined
+  readonly shown: boolean
+  readonly groups: readonly FormGroupPart[]
+}
+
+type AliasOfField<X> = X extends { alias: infer A extends string } ? A : never
+type AliasOfGroup<G> = G extends { fields: readonly (infer X)[] } ? AliasOfField<X> : never
+type AliasOfPage<P> = P extends { groups: readonly (infer G)[] } ? AliasOfGroup<G> : never
+
+/** Every field alias of a form, from its file's `typeof` (story 096). */
+export type FormFieldAlias<F> = F extends { pages: readonly (infer P)[] } ? AliasOfPage<P> : never
+
+/**
+ * What a form's component is given (story 096), typed from the form's file:
+ * `FormLayoutProps<typeof contactUs>`. A field the form does not have is a compile error.
+ */
+export interface FormLayoutProps<F = SchemaForm> {
+  /** The form, its words as a Library form sets them where it is one. */
+  form: SchemaForm
+  /** Each field by its alias: the whole field, and its parts. */
+  fields: { readonly [A in FormFieldAlias<F>]: FormFieldPart }
+  pages: readonly FormPagePart[]
+  /** The form's buttons: Submit, and Back and Next where it steps through its pages. */
+  submit: RawHtml
+  /** A Library form's heading and introduction. */
+  library: { heading?: string; introduction?: RawHtml } | undefined
+}
+
+/** A form's component: `components/forms/<alias>.tsx`, or `forms/default.tsx` for any form. */
+export type FormLayoutComponent = (props: FormLayoutProps & Record<string, unknown>) => Child
+
+const DRAWING = Symbol('crombolo.form-drawing')
+
+/** What a form's component drew: which fields, pages and whether its buttons. */
+interface Drawing {
+  fields: Set<string>
+  pages: Set<number>
+  submit: boolean
+  /** Aliases read from `fields` that the form does not have, when checking. */
+  unknown: Set<string>
+}
+
+function drawingOf(part: FormPagePart | FormGroupPart): Drawing | undefined {
+  return (part as unknown as Record<symbol, Drawing | undefined>)[DRAWING]
+}
+
+/** A form's page, drawn by its component: the page the steps show one at a time. */
+export function FormPage(props: { page: FormPagePart; children?: Child }): RawHtml {
+  drawingOf(props.page)?.pages.add(props.page.index)
+  return pageFrame(props.page.page, props.page.index, props.page.shown, props.children)
+}
+
+/** A form's group, drawn by its component: its caption, columns and condition. */
+export function FormGroup(props: { group: FormGroupPart; children?: Child }): RawHtml {
+  return groupFrame(props.group.group, props.group.shown, props.children)
+}
+
+function layoutParts(
+  form: SchemaForm,
+  options: DrawOptions,
+  submit: RawHtml,
+  drawing: Drawing,
+): FormLayoutProps {
+  const all = new Map<string, FormFieldPart>()
+  for (const field of allFormFields(form)) {
+    const part = fieldPart(field, options)
+    if (part) all.set(field.alias, part)
+  }
+  const fields: Record<string, FormFieldPart> = {}
+  for (const [alias, part] of all)
+    Object.defineProperty(fields, alias, {
+      enumerable: true,
+      get: () => {
+        drawing.fields.add(alias)
+        return part
+      },
+    })
+  const pages = form.pages.map((page, index): FormPagePart => {
+    const groups = page.groups.map((group): FormGroupPart => {
+      const part = {
+        group,
+        caption: group.caption,
+        columns: group.columns,
+        shown: isShown(group.condition, options.values),
+      } as FormGroupPart
+      Object.defineProperty(part, 'fields', {
+        enumerable: true,
+        get: () => {
+          for (const field of group.fields) drawing.fields.add(field.alias)
+          return element(Fragment, { children: group.fields.map((field) => all.get(field.alias)) })
+        },
+      })
+      return part
+    })
+    const part = {
+      page,
+      index,
+      caption: page.caption,
+      shown: isShown(page.condition, options.values),
+      groups,
+    }
+    Object.defineProperty(part, DRAWING, { value: drawing })
+    return part
+  })
+  const watched = options.anyType
+    ? new Proxy(fields, {
+        get(target, key, receiver) {
+          if (typeof key === 'string' && !(key in target) && !NOT_ALIASES.has(key))
+            drawing.unknown.add(key)
+          return Reflect.get(target, key, receiver)
+        },
+      })
+    : fields
+  const parts = {
+    form,
+    fields: watched,
+    pages,
+    library: libraryWords(form),
+  } as unknown as FormLayoutProps
+  Object.defineProperty(parts, 'submit', {
+    enumerable: true,
+    get: () => {
+      drawing.submit = true
+      return submit
+    },
+  })
+  return parts
+}
+
+function libraryWords(form: SchemaForm): FormLayoutProps['library'] {
+  const library = form.library
+  if (!library) return undefined
+  return {
+    heading: library.heading,
+    introduction: library.introduction ? new RawHtml(library.introduction) : undefined,
+  }
+}
+
+/** What a form's component draws, and the fields, pages and buttons it leaves out. */
+function drawWith(
+  component: FormLayoutComponent,
+  form: SchemaForm,
+  options: DrawOptions,
+  submit: RawHtml,
+  extra: Record<string, unknown> = {},
+): { html: RawHtml; drawing: Drawing } {
+  const drawing: Drawing = {
+    fields: new Set(),
+    pages: new Set(),
+    submit: false,
+    unknown: new Set(),
+  }
+  const parts = layoutParts(form, options, submit, drawing)
+  // Copied as they are, getters and all: spreading would read every part and mark it placed.
+  const props = Object.defineProperties({ ...extra }, Object.getOwnPropertyDescriptors(parts))
+  const drawn = component(props as FormLayoutProps & Record<string, unknown>)
+  if (drawn instanceof Promise)
+    throw new Error(
+      `The component of the form '${form.alias}' is async. A form's component draws at once: read what it needs before the page renders.`,
+    )
+  return { html: asHtml(drawn), drawing }
+}
+
+/** What a probe of an object reads that is no field's alias. */
+const NOT_ALIASES = new Set(['then', 'toJSON', 'constructor', '$$typeof', 'valueOf', 'toString'])
+
+const CHECKING = (form: SchemaForm): DrawOptions => ({
+  values: {},
+  errors: [],
+  components: undefined,
+  idPrefix: `form-${form.alias}`,
+  anyType: true,
+})
+
+/** A field a component must place, since a form cannot be sent without it: a required one. */
+const mustPlace = (field: SchemaFormField): boolean => field.mandatory
+
+/**
+ * Whether a form's component draws what it must (story 096): every required field, and
+ * every page with `<FormPage>` where the form steps through its pages. Rendered with no
+ * answers, as a visitor first sees it. Messages, none when it does.
+ */
+export function formComponentProblems(
+  form: SchemaForm,
+  component: FormLayoutComponent,
+  options: { own?: boolean } = {},
+): string[] {
+  let drawing: Drawing
+  try {
+    drawing = drawWith(component, form, CHECKING(form), new RawHtml('')).drawing
+  } catch (error) {
+    return [`It fails to draw the form '${form.alias}': ${(error as Error).message}`]
+  }
+  const problems = allFormFields(form)
+    .filter((field) => mustPlace(field) && !drawing.fields.has(field.alias))
+    .map(
+      (field) =>
+        `It does not place '${field.alias}', which the form '${form.alias}' requires, so the form could not be sent.`,
+    )
+  // default.tsx may test for a field some forms have; a form's own component may not.
+  if (options.own)
+    for (const alias of drawing.unknown)
+      problems.push(`It names the field '${alias}', which the form '${form.alias}' does not have.`)
+  if (form.stepPages === true && form.pages.length > 1)
+    for (const [index] of form.pages.entries())
+      if (!drawing.pages.has(index))
+        problems.push(
+          `The form '${form.alias}' steps through its pages, and it does not draw page ${index + 1} with <FormPage>.`,
+        )
+  return problems
+}
+
+/** The fields of a form a component places, by alias: what the designer checks a required field against. */
+export function formComponentPlaces(
+  form: SchemaForm,
+  component: FormLayoutComponent,
+): string[] | undefined {
+  try {
+    return [...drawWith(component, form, CHECKING(form), new RawHtml('')).drawing.fields]
+  } catch {
+    return undefined
+  }
+}
+
+const warned = new Set<string>()
+
+function deprecated(prop: string): void {
+  if (warned.has(prop)) return
+  warned.add(prop)
+  console.warn(
+    `<Form ${prop}> is deprecated and will be removed: change a form's markup in its component, components/forms/<alias>.tsx, or in components/forms/default.tsx for every form (docs/forms.md, "Rendering").`,
   )
 }
 
@@ -513,7 +844,9 @@ export function Form(props: FormProps): RawHtml {
   const values = props.values ?? mine?.values ?? {}
   const errors = props.errors ?? mine?.errors ?? []
   const idPrefix = `form-${form.alias}`
-  const options = { values, errors, components: props.components, idPrefix }
+  if (props.components) deprecated('components')
+  if (props.className) deprecated('className')
+  const options: DrawOptions = { values, errors, components: props.components, idPrefix }
   const hasUpload = form.pages.some((page) =>
     page.groups.some((group) => group.fields.some((field) => field.type === 'fileUpload')),
   )
@@ -523,10 +856,61 @@ export function Form(props: FormProps): RawHtml {
   if (props.className) classes.push(props.className)
 
   const key = form.key ?? form.alias
-  const stepped = form.stepPages === true && form.pages.length > 1
+  let stepped = form.stepPages === true && form.pages.length > 1
   const renderedAt = props.renderedAt ?? Date.now()
   const library = form.library
   const token = props.token ?? signer?.(formTokenSubject(key, library?.key), renderedAt)
+
+  const buttons = element('div', {
+    class: 'crombolo-form__actions',
+    children: [
+      // Hidden until the script takes over: without it every page shows
+      // and the form submits in one go, so these would do nothing.
+      stepped
+        ? element('button', {
+            type: 'button',
+            class: 'crombolo-form__back',
+            'data-step': 'back',
+            hidden: true,
+            children: form.previousLabel ?? 'Back',
+          })
+        : null,
+      stepped
+        ? element('button', {
+            type: 'button',
+            class: 'crombolo-form__next',
+            'data-step': 'next',
+            hidden: true,
+            children: form.nextLabel ?? 'Next',
+          })
+        : null,
+      element('button', {
+        type: 'submit',
+        class: 'crombolo-form__submit',
+        children: form.submitLabel ?? 'Submit',
+      }),
+    ],
+  })
+
+  const component =
+    props.layout ?? (formComponentLoader()?.(form.alias) as FormLayoutComponent | undefined)
+  let body: Child
+  let after: Child = null
+  if (component) {
+    const { html, drawing } = drawWith(component, form, options, buttons, props.layoutProps)
+    body = html
+    // The safety net: a required field the component leaves out, as an editor may add one
+    // in production, and a hidden one, which carries a value nobody sees.
+    const missing = allFormFields(form)
+      .filter(
+        (field) =>
+          (mustPlace(field) || field.type === 'hidden') && !drawing.fields.has(field.alias),
+      )
+      .map((field) => fieldPart(field, options))
+    // Steps need every page drawn with <FormPage>; without them the form shows at once.
+    if (stepped && form.pages.some((_, index) => !drawing.pages.has(index))) stepped = false
+    after = [missing, drawing.submit ? null : buttons]
+  }
 
   return element(
     'form',
@@ -541,10 +925,10 @@ export function Form(props: FormProps): RawHtml {
       'data-step-pages': stepped ? 'true' : undefined,
       novalidate: undefined,
       children: [
-        library?.heading
+        !component && library?.heading
           ? element('h2', { class: 'crombolo-form__heading', children: library.heading })
           : null,
-        library?.introduction
+        !component && library?.introduction
           ? element('div', {
               class: 'crombolo-form__introduction',
               children: new RawHtml(library.introduction),
@@ -559,7 +943,9 @@ export function Form(props: FormProps): RawHtml {
               }),
             })
           : null,
-        ...form.pages.map((page, index) => renderPage(page, index, options)),
+        component
+          ? [body, after]
+          : form.pages.map((page, index) => renderPage(page, index, options)),
         token ? element('input', { type: 'hidden', name: FORM_TOKEN_FIELD, value: token }) : null,
         library
           ? element('input', { type: 'hidden', name: FORM_LIBRARY_FIELD, value: library.key })
@@ -586,36 +972,7 @@ export function Form(props: FormProps): RawHtml {
               }),
             })
           : null,
-        element('div', {
-          class: 'crombolo-form__actions',
-          children: [
-            // Hidden until the script takes over: without it every page shows
-            // and the form submits in one go, so these would do nothing.
-            stepped
-              ? element('button', {
-                  type: 'button',
-                  class: 'crombolo-form__back',
-                  'data-step': 'back',
-                  hidden: true,
-                  children: form.previousLabel ?? 'Back',
-                })
-              : null,
-            stepped
-              ? element('button', {
-                  type: 'button',
-                  class: 'crombolo-form__next',
-                  'data-step': 'next',
-                  hidden: true,
-                  children: form.nextLabel ?? 'Next',
-                })
-              : null,
-            element('button', {
-              type: 'submit',
-              class: 'crombolo-form__submit',
-              children: form.submitLabel ?? 'Submit',
-            }),
-          ],
-        }),
+        component ? null : buttons,
       ],
     }),
   )

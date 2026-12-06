@@ -312,6 +312,22 @@ describe('a view’s relative imports', () => {
     ])
   })
 
+  test('carry the site’s forms, so a form’s component can import its form for its types', async () => {
+    const schemaDir = schemaFiles()
+    mkdirSync(join(schemaDir, 'forms', 'support'), { recursive: true })
+    writeFileSync(
+      join(schemaDir, 'forms', 'support', 'contactUs.ts'),
+      'export const contactUs = 1\n',
+    )
+    const libs = await editorTypeLibs({ schemaDir })
+    expect(libs.filter((lib) => lib.path.startsWith('file:///schema/forms/'))).toEqual([
+      {
+        path: 'file:///schema/forms/support/contactUs.ts',
+        content: 'export const contactUs = 1\n',
+      },
+    ])
+  })
+
   test('resolve because a view opens in its own folder', () => {
     expect(folderOf('/pages/homePage.tsx')).toBe('/pages')
     expect(folderOf('pages/homePage.tsx')).toBe('/pages')

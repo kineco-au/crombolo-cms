@@ -370,6 +370,36 @@ export const contactUs = form({
     const unnamed = run(['components', 'new', 'emails/welcome', '-o', 'json'])
     expect(JSON.parse(unnamed.out)).toMatchObject({ template: false, email: true })
   }, 10_000)
+
+  test("writes a form's component, typed from the form's file, and default.tsx for any form", () => {
+    writeFiles(dir, {
+      'schema/schema.ts': SCHEMA_TS,
+      'schema/forms/support/contactUs.ts': `import { form } from '@crombolo/crombolo/schema'
+
+export const contactUs = form({
+  name: 'Contact us',
+  pages: [{ groups: [{ fields: [{ alias: 'email', type: 'email', caption: 'Email' }] }] }],
+})
+`,
+    })
+    const made = run(['components', 'new', 'forms/contactUs', '-o', 'json'])
+    expect(made.code, made.err).toBe(0)
+    const result = JSON.parse(made.out) as { created: string }
+    expect(result).toMatchObject({ form: true })
+    expect(result.created).toEndWith('forms/contactUs.tsx')
+    const written = readFileSync(resolve(dir, result.created), 'utf8')
+    expect(written).toMatch(
+      /import type \{ contactUs \} from '[./]+.*schema\/forms\/support\/contactUs\.ts'/,
+    )
+    expect(written).toContain('FormLayoutProps<typeof contactUs>')
+
+    const any = run(['components', 'new', 'forms/default', '-o', 'json'])
+    expect(JSON.parse(any.out)).toMatchObject({ form: true })
+
+    const none = run(['components', 'new', 'forms/nothing', '-o', 'json'])
+    expect(none.code).not.toBe(0)
+    expect(JSON.parse(none.err || none.out).error.message).toContain('There is no form "nothing"')
+  }, 10_000)
 })
 
 describe('writing schema from the command line (story 161)', () => {
