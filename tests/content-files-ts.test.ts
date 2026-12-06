@@ -442,20 +442,21 @@ export default page(localised, {
 })
 
 describe('types check', () => {
+  const tsconfig = JSON.stringify({
+    compilerOptions: {
+      target: 'ESNext',
+      module: 'ESNext',
+      moduleResolution: 'bundler',
+      jsx: 'react-jsx',
+      jsxImportSource: '@crombolo/crombolo',
+      strict: true,
+      allowImportingTsExtensions: true,
+      noEmit: true,
+      types: ['bun'],
+    },
+  })
+
   test('leaves content files to the CMS, and compiles the rest', async () => {
-    const tsconfig = JSON.stringify({
-      compilerOptions: {
-        target: 'ESNext',
-        module: 'ESNext',
-        moduleResolution: 'bundler',
-        jsx: 'react-jsx',
-        jsxImportSource: '@crombolo/crombolo',
-        strict: true,
-        allowImportingTsExtensions: true,
-        noEmit: true,
-        types: ['bun'],
-      },
-    })
     const wrong = `import { page } from '@crombolo/crombolo/content'
 import { contentPage } from '../../components/content-types/contentPage.type.ts'
 
@@ -469,5 +470,15 @@ export default page(contentPage, { values: { subtitle: 'x' } })
       folder({ 'tsconfig.json': tsconfig, 'drafts/pages/home.ts': wrong }),
     )
     expect(elsewhere.problems.join('\n')).toContain("'subtitle' does not exist")
+  }, 120_000)
+
+  test('leaves a folder with its own tsconfig, such as the app in web/, to that config', async () => {
+    const wrong = 'const count: number = "three"\nexport default count\n'
+    const app = await checkTypes(
+      folder({ 'tsconfig.json': tsconfig, 'web/tsconfig.json': tsconfig, 'web/app.ts': wrong }),
+    )
+    expect(app).toEqual({ checked: true, problems: [] })
+    const plain = await checkTypes(folder({ 'tsconfig.json': tsconfig, 'web/app.ts': wrong }))
+    expect(plain.problems.join('\n')).toContain("not assignable to type 'number'")
   }, 120_000)
 })

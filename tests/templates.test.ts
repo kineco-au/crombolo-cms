@@ -461,6 +461,17 @@ describe('what init writes', () => {
       expect(manifest.devDependencies).toHaveProperty([`@types/${types}`])
   })
 
+  test('leaves an app in web/ to its own tsconfig', () => {
+    const excluded = (options: Parameters<typeof scaffoldFiles>[0]) =>
+      (
+        JSON.parse(
+          scaffoldFiles(options).find((f) => f.path === 'tsconfig.json')?.text ?? '{}',
+        ) as { exclude?: string[] }
+      ).exclude
+    expect(excluded({ next: true })).toEqual(['node_modules', 'web'])
+    expect(excluded({})).toBeUndefined()
+  })
+
   test('a server that boots with the site’s own config, as every site here does', () => {
     const server = scaffoldFiles().find((f) => f.path === 'server.ts')?.text ?? ''
     expect(server).toContain("import config from './crombolo.config.ts'")

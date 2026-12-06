@@ -221,9 +221,11 @@ export function packageNameFor(siteName: string): string {
   return slug || 'my-site'
 }
 
-function tsconfig(): string {
+/** The site's TypeScript config; an app in `web/` is compiled by its own. */
+function tsconfig(app: boolean): string {
   return `${JSON.stringify(
     {
+      ...(app ? { exclude: ['node_modules', 'web'] } : {}),
       compilerOptions: {
         target: 'ESNext',
         module: 'ESNext',
@@ -457,7 +459,7 @@ import config from './crombolo.config.ts'
 export default await crombolo(config)
 `,
     },
-    { path: 'tsconfig.json', text: tsconfig() },
+    { path: 'tsconfig.json', text: tsconfig(Boolean(next || spa)) },
     {
       path: 'schema/schema.ts',
       // As the printer writes it, so a template's own copy is the same file.

@@ -387,10 +387,18 @@ function compilerFor(siteDir: string): string | undefined {
   }
 }
 
+/** The site's folders that are projects of their own, such as the app in `web/`: each has its own tsconfig. */
+function ownProjects(siteDir: string): string[] {
+  return readdirSync(siteDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && entry.name !== 'node_modules')
+    .filter((entry) => existsSync(join(siteDir, entry.name, 'tsconfig.json')))
+    .map((entry) => entry.name)
+}
+
 /**
  * A config beside the site's that compiles all it does but its content files, which the
- * CMS's own reader checks at any size (story 504). Anything the site's config already
- * leaves out stays out.
+ * CMS's own reader checks at any size (story 504), and the projects beside it, which
+ * their own configs compile. Anything the site's config already leaves out stays out.
  */
 function withoutContent(siteDir: string): string {
   const own = readFileSync(join(siteDir, 'tsconfig.json'), 'utf8')
@@ -399,7 +407,10 @@ function withoutContent(siteDir: string): string {
   const file = join(siteDir, `.tsconfig.check-${crypto.randomUUID().slice(0, 8)}.json`)
   writeFileSync(
     file,
-    JSON.stringify({ extends: './tsconfig.json', exclude: [...excluded, 'content'] }),
+    JSON.stringify({
+      extends: './tsconfig.json',
+      exclude: [...excluded, 'content', ...ownProjects(siteDir)],
+    }),
   )
   return file
 }

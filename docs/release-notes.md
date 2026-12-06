@@ -6,6 +6,14 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### Fixes
+
+- **The type check leaves the app in `web/` to its own config.** The server's check, and
+  `crombolo types check`, compiled a Next.js or single-page app's files against the site's
+  config and reported dozens of problems that were not there. A folder with its own
+  `tsconfig.json` is now left out, and a new site with an app in `web/` leaves it out of its
+  `tsconfig.json` too.
+
 ## v0.94.0 — 2026-12-06
 
 ### Breaking changes

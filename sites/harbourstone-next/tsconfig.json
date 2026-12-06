@@ -1,4 +1,5 @@
 {
+  "exclude": ["node_modules", "web"],
   "compilerOptions": {
     "target": "ESNext",
     "module": "ESNext",

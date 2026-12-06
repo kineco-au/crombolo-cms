@@ -624,6 +624,10 @@ the CMS on `:8080` and the app on `:3000`. Story 208;
 `packages/next-integration`, `packages/cli/next-app`. Everything the package
 offers, by entry point, is listed in [`next-integration.md`](next-integration.md).
 
+`web/` is a TypeScript project of its own: the site's `tsconfig.json` leaves it out, and
+the type check that `crombolo types check` and the server run leaves out any folder with
+its own `tsconfig.json`, so the app is compiled only by its config.
+
 ```
 my-site/
   crombolo.config.ts  server.ts  schema/  components/  content/ the CMS
