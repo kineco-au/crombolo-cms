@@ -7619,7 +7619,7 @@ crombolo upgrade check [--fix] [--set <set>] [--backup-taken]
 
 ### `crombolo upgrade definitions`
 
-Convert this site's definitions, content and templates to TypeScript. Safe to run again: a second run changes nothing more.
+Convert this site's definitions, content and templates to TypeScript, in this release's layout. Safe to run again: a second run changes nothing more.
 
 ```
 crombolo upgrade definitions [--dry-run]

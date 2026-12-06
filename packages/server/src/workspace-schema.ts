@@ -22,7 +22,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
-import { costlier } from '@crombolo/core'
+import { costlier, oldLayoutFolder } from '@crombolo/core'
 import {
   appendCacheInstruction,
   type ChangeItemInput,
@@ -144,6 +144,10 @@ export function fileAreasOf(config: CromboloConfig): FileArea[] {
 export const SITE_FILES =
   /^(package\.json|bun\.lockb?|crombolo\.config\.ts|(routes|jobs|middleware|handlers)\/.+\.(ts|tsx|js))$/
 
+/** A change made before 0.94 names a folder nothing reads now (story 521). */
+export const OLD_LAYOUT_PLACE =
+  'is where releases before 0.94 kept definitions, which this release no longer reads'
+
 /**
  * Why a change may not carry a file under this key, or undefined (story 481): written as
  * one place, in an area a workspace holds, and a file that area takes. A change read from
@@ -151,6 +155,7 @@ export const SITE_FILES =
  */
 export function changeFileProblem(key: string): string | undefined {
   if (!isPlainFilePath(key)) return 'is not written as one place inside the site'
+  if (oldLayoutFolder(key)) return OLD_LAYOUT_PLACE
   if (key === WORKSPACE_DICTIONARY) return undefined
   if (key.startsWith(WORKSPACE_SCHEMA_PREFIX)) {
     const rest = key.slice(WORKSPACE_SCHEMA_PREFIX.length)

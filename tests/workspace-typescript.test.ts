@@ -17,7 +17,7 @@ import {
   unreadable,
 } from '../packages/server/src/definition-tree.ts'
 import { schemaPathOf } from '../packages/server/src/schema-transfer.ts'
-import { changeFileProblem } from '../packages/server/src/workspace-schema.ts'
+import { changeFileProblem, OLD_LAYOUT_PLACE } from '../packages/server/src/workspace-schema.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 
 const BYLINE = `import { composition, textstring } from '@crombolo/crombolo/schema'
@@ -91,7 +91,10 @@ describe('what a change carries (story 505)', () => {
     expect(changeFileProblem('components/content-types/blogPost.type.ts')).toBeUndefined()
     expect(changeFileProblem('components/forms/contact/enquiry.form.ts')).toBeUndefined()
     expect(changeFileProblem('components/workflows/signOff.ts')).toBeUndefined()
-    expect(changeFileProblem('schema/data-types/stars.type.ts')).toBe(
+    // Story 521: a change made before 0.94 names folders nothing reads now.
+    expect(changeFileProblem('schema/data-types/stars.type.ts')).toBe(OLD_LAYOUT_PLACE)
+    expect(changeFileProblem('components/pages/blogPost.type.ts')).toBe(OLD_LAYOUT_PLACE)
+    expect(changeFileProblem('schema/content-types/stars.type.ts')).toBe(
       'has no place among the definitions',
     )
     expect(changeFileProblem('site/handlers/notify.ts')).toBeUndefined()

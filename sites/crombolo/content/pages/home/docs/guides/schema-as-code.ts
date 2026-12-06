@@ -176,12 +176,12 @@ export const article = pageType({
 <p>Another type, a data type or a language is imported from its file, so your editor points out one that doesn&#39;t exist. A file is read, never run: it holds values only, and a problem in it is named by its file and line. Your comments are kept when a command or the back office changes the file. The back office writes the same files in development; in production they are read-only.</p>
 <p>No type may be called <code>page</code>, <code>element</code>, <code>media</code>, <code>folder</code>, <code>dictionary</code> or <code>html</code>: those names are taken by content files.</p>
 <p>For a site whose types were made in the back office before you began committing them, <code>types export</code> writes them out as files.</p>
-<h3 id="a-site-from-before-0-93">A site from before 0.93</h3>
-<p>Before 0.93 these files were in another format, which 0.93 doesn&#39;t read. Update the packages, then convert the site with one command before you start it:</p>
+<h3 id="a-site-from-an-earlier-release">A site from an earlier release</h3>
+<p>Before 0.93 these files were in another format, and before 0.94 they were kept in other folders. Neither is read now. Update the packages, then convert the site with one command before you start it:</p>
 <pre><code class="language-sh">bunx crombolo upgrade definitions --dry-run   # what it would change
 bunx crombolo upgrade definitions
 </code></pre>
-<p>It converts the types, set-up, forms, workflows and content files, and moves each type beside its view. It changes nothing unless the result is the same content model.</p>
+<p>It converts the files and moves each one into <code>components/</code>, its view beside it, along with any workspace still open. It changes nothing unless the result is the same content model.</p>
 <h2 id="where-next">Where next</h2>
 <ul>
 <li><a href="/docs/reference/command-line/types/">The <code>types</code> commands</a>, with every flag.</li>

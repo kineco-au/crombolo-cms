@@ -8,7 +8,12 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
-import type { FormTypes, SchemaWorkflow } from '@crombolo/core'
+import {
+  type FormTypes,
+  OLD_LAYOUT_FOLDERS,
+  OLD_LAYOUT_MESSAGE,
+  type SchemaWorkflow,
+} from '@crombolo/core'
 import { SYSTEM_CONTENT_TYPES, SYSTEM_MEDIA_TYPES } from '@crombolo/data'
 import { BUILTIN_DATA_TYPES } from './builtin.ts'
 import {
@@ -98,6 +103,18 @@ export const OLD_FORMAT_EXTENSION = '.toml'
 export function oldFormatFiles(schemaDir: string, componentsDir: string): string[] {
   const old = (name: string) => name.endsWith(OLD_FORMAT_EXTENSION)
   return [...filesDeep(schemaDir, old), ...filesDeep(componentsDir, old)]
+}
+
+/**
+ * The folders of the layout before 0.94 that still hold a file (story 521), as
+ * `components/pages` or `schema/forms`: nothing reads them now.
+ */
+export function oldLayoutFolders(schemaDir: string, componentsDir: string): string[] {
+  const roots: Record<string, string> = { components: componentsDir, schema: schemaDir }
+  return Object.keys(OLD_LAYOUT_FOLDERS).filter((folder) => {
+    const [top, name] = folder.split('/') as [string, string]
+    return filesDeep(join(roots[top] as string, name), () => true).length > 0
+  })
 }
 
 /** What a site holding files in the old format is told. */
@@ -219,6 +236,8 @@ export function loadSchemaDirectory(
       build,
     )
   }
+  for (const folder of oldLayoutFolders(schemaDir, componentsDir))
+    problems.push({ file: `${folder}/`, path: '', message: OLD_LAYOUT_MESSAGE })
   for (const file of oldFormatFiles(schemaDir, componentsDir))
     problems.push({
       file: file.startsWith(componentsDir)

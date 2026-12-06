@@ -4,7 +4,7 @@
  * route outside its root, are found in the source by name, as `extension check` and an
  * install find an old event name (story 440); starting it checks what it describes.
  */
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import {
   extensionShapeProblems,
@@ -12,6 +12,7 @@ import {
   SERVER_DIR,
   underRoot,
 } from '@crombolo/backoffice-host/registry'
+import { OLD_LAYOUT_BUNDLE_MESSAGE, OLD_LAYOUT_FOLDERS } from '@crombolo/core'
 
 const CODE = /\.(m?[jt]sx?|cjs)$/
 
@@ -70,5 +71,17 @@ export function extensionPackageProblems(
   return [
     ...extensionShapeProblems(field, directory),
     ...extensionSourceProblems(directory, typeof root === 'string' ? root : undefined),
+    ...oldLayoutProblems(directory),
   ]
+}
+
+/** Story 521: a package made before 0.94 keeps definitions in folders nothing reads now. */
+function oldLayoutProblems(directory: string): string[] {
+  const held = Object.keys(OLD_LAYOUT_FOLDERS).filter((folder) => {
+    const at = join(directory, ...folder.split('/'))
+    return existsSync(at) && readdirSync(at).length > 0
+  })
+  return held.length > 0
+    ? [`${OLD_LAYOUT_BUNDLE_MESSAGE}: ${held.map((f) => `${f}/`).join(', ')}`]
+    : []
 }

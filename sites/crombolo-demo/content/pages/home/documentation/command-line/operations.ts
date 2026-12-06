@@ -63,7 +63,7 @@ export default page(contentPage, {
 <pre><code>crombolo upgrade check [--fix] [--set &lt;set&gt;] [--backup-taken]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--fix</code></td><td>Back up, then apply the additive part and every conversion early.</td></tr><tr><td><code>--set</code></td><td>A value for a new mandatory property: &lt;type&gt;.&lt;property&gt;=&lt;value&gt;.</td></tr><tr><td><code>--backup-taken</code></td><td>A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP.</td></tr></tbody></table>
 <h2 id="upgrade-definitions"><code>crombolo upgrade definitions</code></h2>
-<p>Convert this site's definitions, content and templates to TypeScript. Safe to run again: a second run changes nothing more.</p>
+<p>Convert this site's definitions, content and templates to TypeScript, in this release's layout. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo upgrade definitions [--dry-run]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--dry-run</code></td><td>Say what would change, and write nothing.</td></tr></tbody></table>
 <h2 id="upgrade-ledger"><code>crombolo upgrade ledger</code></h2>
@@ -131,7 +131,7 @@ export default page(contentPage, {
 <pre><code>crombolo upgrade check [--fix] [--set &lt;set&gt;] [--backup-taken]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--fix</code></td><td>Back up, then apply the additive part and every conversion early.</td></tr><tr><td><code>--set</code></td><td>A value for a new mandatory property: &lt;type&gt;.&lt;property&gt;=&lt;value&gt;.</td></tr><tr><td><code>--backup-taken</code></td><td>A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP.</td></tr></tbody></table>
 <h2 id="upgrade-definitions"><code>crombolo upgrade definitions</code></h2>
-<p>Convert this site's definitions, content and templates to TypeScript. Safe to run again: a second run changes nothing more.</p>
+<p>Convert this site's definitions, content and templates to TypeScript, in this release's layout. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo upgrade definitions [--dry-run]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--dry-run</code></td><td>Say what would change, and write nothing.</td></tr></tbody></table>
 <h2 id="upgrade-ledger"><code>crombolo upgrade ledger</code></h2>

@@ -1,4 +1,4 @@
-import { checkTypes } from '@crombolo/server'
+import { type CromboloConfig, checkTypes } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
@@ -10,11 +10,20 @@ import {
   pagesOnTemplates,
   planConversion,
 } from '../../support/upgrade-definitions.ts'
+import {
+  applyLayout,
+  type LayoutPlan,
+  moveWorkspaceFiles,
+  planLayout,
+  withLayoutDb,
+} from '../../support/upgrade-layout.ts'
 
 export default class UpgradeDefinitions extends BaseCommand {
-  static override summary = "convert this site's definitions, content and templates to TypeScript"
+  static override summary =
+    "convert this site's definitions, content and templates to TypeScript, in this release's layout"
   static override description = [
     'Run it before upgrading past 0.92: the release after reads only TypeScript.',
+    'Run it before starting 0.94 on a site from before it: it moves every definition into components/, and the imports that name them, in the site and in its open workspaces.',
     'It reports before it writes, and writes nothing when the converted site would not load as the same schema.',
   ].join('\n\n')
   static override examples = [
@@ -56,12 +65,9 @@ export default class UpgradeDefinitions extends BaseCommand {
       if (error instanceof ConversionError) throw new CliError('refused', error.message)
       throw error
     }
+    if (plan.writes.size === 0 && plan.removes.length === 0)
+      return this.moveLayout(config, flags['dry-run'] === true, plan.report)
     this.tell(plan.report)
-    if (plan.writes.size === 0 && plan.removes.length === 0) {
-      this.changedNothing = true
-      this.say('Nothing to convert: the site is already in TypeScript.')
-      return { written: false, report: plan.report, types: [] }
-    }
     if (flags['dry-run']) {
       this.changedNothing = true
       this.say('Nothing was written (--dry-run).')
@@ -77,6 +83,59 @@ export default class UpgradeDefinitions extends BaseCommand {
       this.outcome = 'problems_found'
     }
     return { written: true, report: plan.report, types: typed.problems }
+  }
+
+  /** Story 521: a site in TypeScript, in the layout before 0.94, moved into this one. */
+  private async moveLayout(config: CromboloConfig, dryRun: boolean, report: ConversionReport) {
+    const dirs = {
+      siteDir: config.siteDir,
+      schemaDir: config.schemaDir,
+      componentsDir: config.componentsDir,
+    }
+    let layout: LayoutPlan
+    try {
+      layout = planLayout(dirs)
+    } catch (error) {
+      if (error instanceof ConversionError) throw new CliError('refused', error.message)
+      throw error
+    }
+    if (layout.moves.size === 0) {
+      this.changedNothing = true
+      this.say('Nothing to convert: the site is already in TypeScript, in this layout.')
+      return { written: false, report, types: [] }
+    }
+    for (const { from, to } of layout.report.moved) this.say(`  move     ${from} -> ${to}`)
+    for (const file of layout.report.edited) this.say(`  edit     ${file}`)
+    if (dryRun) {
+      this.changedNothing = true
+      this.say('Nothing was written (--dry-run).')
+      return { written: false, report, types: [] }
+    }
+    let workspaces: string[]
+    try {
+      // The files move inside the transaction, so a workspace left unmoved moves nothing.
+      workspaces = await withLayoutDb(config, async (db) => {
+        if (!db) {
+          applyLayout(layout)
+          return []
+        }
+        return db.transaction(async (tx) => {
+          const moved = await moveWorkspaceFiles(tx, dirs, layout.moves)
+          applyLayout(layout)
+          return moved
+        })
+      })
+    } catch (error) {
+      if (error instanceof ConversionError) throw new CliError('refused', error.message)
+      throw error
+    }
+    this.say(`  moved    ${layout.moves.size} file(s), edited ${layout.report.edited.length}`)
+    for (const name of workspaces) this.say(`  workspace ${name}: its files moved with the site`)
+    const typed = await checkTypes(config.siteDir)
+    if (typed.note) this.say(`  types    ${typed.note}`)
+    for (const problem of typed.problems) this.say(`  [types]  ${problem}`)
+    if (typed.problems.length > 0) this.outcome = 'problems_found'
+    return { written: true, report, types: typed.problems }
   }
 
   private tell(report: ConversionReport) {

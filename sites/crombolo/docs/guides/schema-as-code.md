@@ -219,16 +219,16 @@ No type may be called `page`, `element`, `media`, `folder`, `dictionary` or `htm
 
 For a site whose types were made in the back office before you began committing them, `types export` writes them out as files.
 
-### A site from before 0.93
+### A site from an earlier release
 
-Before 0.93 these files were in another format, which 0.93 doesn't read. Update the packages, then convert the site with one command before you start it:
+Before 0.93 these files were in another format, and before 0.94 they were kept in other folders. Neither is read now. Update the packages, then convert the site with one command before you start it:
 
 ```sh
 bunx crombolo upgrade definitions --dry-run   # what it would change
 bunx crombolo upgrade definitions
 ```
 
-It converts the types, set-up, forms, workflows and content files, and moves each type beside its view. It changes nothing unless the result is the same content model.
+It converts the files and moves each one into `components/`, its view beside it, along with any workspace still open. It changes nothing unless the result is the same content model.
 
 ## Where next
 

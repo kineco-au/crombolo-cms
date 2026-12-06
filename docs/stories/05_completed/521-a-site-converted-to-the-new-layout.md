@@ -54,12 +54,33 @@ format.
 
 ## Acceptance criteria
 
-- [ ] A site with types of all three kinds, data, media and member types, forms and
+- [x] A site with types of all three kinds, data, media and member types, forms and
       workflows, in folders, converts, starts, and passes `types check`.
-- [ ] Imports between templates, definitions, content files and shared code are right
+- [x] Imports between templates, definitions, content files and shared code are right
       afterwards.
-- [ ] Running it twice changes nothing the second time.
-- [ ] A clash of paths is refused with both files named, and nothing is moved.
-- [ ] A workspace open across the conversion merges afterwards with only its own changes.
-- [ ] A site not converted is refused at start with the command to run.
-- [ ] A bundle and an extension in the old layout are refused, naming the files.
+- [x] Running it twice changes nothing the second time.
+- [x] A clash of paths is refused with both files named, and nothing is moved.
+- [x] A workspace open across the conversion merges afterwards with only its own changes.
+- [x] A site not converted is refused at start with the command to run.
+- [x] A bundle and an extension in the old layout are refused, naming the files.
+
+## Implementation
+
+- **The rule** is `OLD_LAYOUT_FOLDERS` in `@crombolo/core` (`old-layout.ts`): each old folder
+  and the one it moves to, with `oldLayoutFolder(path)` and the two messages, so the loader,
+  the bundle reader, a change and an extension package read it alike.
+- **At start** `loadSchemaDirectory` adds one problem per old folder still holding a file
+  (`oldLayoutFolders`), naming the command, so the boot is refused as for TOML.
+- **The command** is `crombolo upgrade definitions`: a site with nothing left in TOML is
+  given `planLayout` (`packages/cli/src/support/upgrade-layout.ts`). `movedKey` says where a
+  file goes (a form `.form.ts`, a type's `folder:` line its folder); every source file's
+  relative imports follow through the back office's `followMoves`, now exported. A clash of
+  two files, or with one already there, refuses before anything moves.
+- **Workspaces:** `moveWorkspaceFiles` rewrites every `workspace_file` row's path and the
+  imports in its base and current text, files only a workspace has included, then
+  collects unused texts. The files move inside that transaction; a database that is there
+  and will not open refuses (`withLayoutDb`). The site's own list (`site_file`) is left to
+  the start-up reconcile, which records the move as a change made outside the back office.
+- **Arrivals:** the bundle reader (`transfer/load.ts`), `changeFileProblem` and
+  `extensionPackageProblems` refuse the old layout, naming the paths.
+- **Tests:** `tests/upgrade-layout.test.ts`, on SQLite and Postgres.

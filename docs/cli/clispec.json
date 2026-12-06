@@ -15748,7 +15748,7 @@
     },
     {
       "name": "upgrade definitions",
-      "description": "convert this site's definitions, content and templates to TypeScript",
+      "description": "convert this site's definitions, content and templates to TypeScript, in this release's layout",
       "effects": "idempotent",
       "cardinality": "single",
       "output_fields": [

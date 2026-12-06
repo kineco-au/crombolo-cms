@@ -28,20 +28,18 @@ point at `docs/stories/`.
 
 ### Upgrading
 
-- **Move a site's types before starting it (520).** Move everything under
-  `components/pages/`, `components/blocks/` and `components/compositions/` into
-  `components/content-types/`, keeping sub-folders, and fix the relative imports that
-  named them: content files, the definitions in `schema/`, and a type that imported one
-  of another kind (`'../compositions/seo.type.ts'` becomes `'./seo.type.ts'`). A
-  command that does this, and a refusal at start for a site not moved, are story 521,
-  which ships in the same release.
-- **Move the other definitions into `components/` (527).** Move `schema/data-types/`,
-  `media-types/`, `member-types/`, `forms/` and `workflows/` to the same folders under
-  `components/`, rename each form `<alias>.form.ts`, drop any `folder:` line from a data,
-  media or member type and put its file in that folder instead, and fix the relative
-  imports (a workflow's groups become `'../../schema/user-groups/…'`). A site whose forms
-  or workflows were edited in production through a schema store takes them into its code
-  first. Story 521's command does this too.
+- **Run `crombolo upgrade definitions` before starting this release (520, 527, 521).** It
+  moves every page type, block type and composition with its template into
+  `components/content-types/`, and every data, media and member type, form and workflow
+  from `schema/` into `components/` (a form renamed `<alias>.form.ts`, a type's `folder:`
+  line made the folder its file is in), and rewrites every relative import that names
+  them, in the site and in its open workspaces' copies. `--dry-run` says what it would do.
+  A site not moved is refused at start, naming its old folders and the command. Stop the
+  site first: the command changes the database's workspaces.
+- **A site whose forms or workflows were edited in production through a schema store**
+  takes them into its code before upgrading: the store carries `schema/` only now.
+- **Extensions and bundles made before this release are refused (521),** naming the old
+  paths. An extension needs a version made with this release.
 
 ### New
 

@@ -9,6 +9,7 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
+import { OLD_LAYOUT_BUNDLE_MESSAGE, oldLayoutFolder } from '@crombolo/core'
 import { mediaOwnershipProblems } from './blob-keys.ts'
 import {
   BUNDLE_FORMAT_VERSION,
@@ -604,6 +605,15 @@ export function loadBundle(dir: string): LoadedBundle {
       file: MANIFEST_FILE,
       message:
         "it is an extension, which never carries the site's code, and it lists files under code/",
+    })
+  // Story 521: one made before 0.94 keeps its definitions where nothing reads them now.
+  const oldLayout = Object.values(manifest.carries ?? {})
+    .flat()
+    .filter((path) => oldLayoutFolder(path) !== undefined)
+  if (oldLayout.length > 0)
+    problems.push({
+      file: MANIFEST_FILE,
+      message: `${OLD_LAYOUT_BUNDLE_MESSAGE}: ${oldLayout.join(', ')}`,
     })
   // An extension's types, forms and workflows are files under components/ (stories 509, 527);
   // its views are its package's.

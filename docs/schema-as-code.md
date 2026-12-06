@@ -415,6 +415,31 @@ What it does:
 A site already converted is left as it is. A type named `page`, `element`, `media`,
 `folder`, `dictionary` or `html` stops the conversion: rename it first.
 
+### Into this layout (story 521)
+
+0.94 reads every definition from `components/` (stories 520, 527). A site in TypeScript
+from before it is refused when it starts, one problem for each old folder still holding a
+file (`OLD_LAYOUT_FOLDERS`, `@crombolo/core`), naming the command. The same command moves
+it (`packages/cli/src/support/upgrade-layout.ts`):
+
+- **Each file moves** from `components/pages/`, `blocks/` and `compositions/` to
+  `components/content-types/`, and from `schema/data-types/`, `media-types/`,
+  `member-types/`, `forms/` and `workflows/` to the same folders under `components/`,
+  sub-folders kept: two of one name become one. A form becomes `<alias>.form.ts`; a data,
+  media or member type's `folder:` line becomes the folder its file is put in.
+- **Every relative import follows,** as a move in the back office does (`followMoves`,
+  `file-moves.ts`): in the site's templates, shared code, definitions and content files.
+- **Each workspace's copies move with the site,** their paths and the imports in both
+  the text they had at open and have now, so a merge afterwards finds only the
+  workspace's own changes. The files move inside that transaction: a database that is
+  there and cannot be opened moves nothing.
+- **Two files that would land on one path,** or on a file already there, stop it, naming
+  both, before anything moves. Run again, it finds nothing to move.
+- **A bundle, a change or an extension in the old layout is refused,** naming the paths:
+  the bundle reader (`transfer/load.ts`), a change's files (`changeFileProblem`) and an
+  extension's package (`extensionPackageProblems`), at `extension check` and every
+  install. Nothing converts one as it arrives; it is made again with 0.94.
+
 ## Layout
 
 ```
