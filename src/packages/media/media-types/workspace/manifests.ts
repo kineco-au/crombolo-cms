@@ -33,14 +33,14 @@ export const manifests: Array<UmbExtensionManifest> = [
 	},
 	{
 		type: 'workspaceView',
-		alias: 'Umb.WorkspaceView.MediaType.Structure',
-		name: 'Media Type Workspace Structure View',
-		element: () => import('./views/structure/media-type-workspace-view-structure.element.js'),
-		weight: 800,
+		alias: 'Umb.WorkspaceView.MediaType.Settings',
+		name: 'Media Type Workspace Settings View',
+		element: () => import('./views/settings/media-type-workspace-view-settings.element.js'),
+		weight: 600,
 		meta: {
-			label: '#contentTypeEditor_structure',
-			pathname: 'structure',
-			icon: 'icon-mindmap',
+			label: '#general_settings',
+			pathname: 'settings',
+			icon: 'icon-settings',
 		},
 		conditions: [
 			{
