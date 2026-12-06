@@ -170,6 +170,9 @@ export class UmbCodeEditorElement extends UmbLitElement implements UmbCodeEditor
 		this.#view = umbCromboloHooks.viewEditor?.(this.language);
 		await this.#view?.prepare?.();
 
+		// Crombolo: removed from the page while it loaded, so there is nothing to build into.
+		if (!this.#containerRef.value) return;
+
 		// Options
 		this.#editor = new UmbCodeEditorController(this, this.#constructorOptions());
 		if (this.#editor.monacoEditor) this.#view?.created?.(this.#editor.monacoEditor);
