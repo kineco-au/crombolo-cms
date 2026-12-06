@@ -13,7 +13,9 @@ export class UmbMediaTypeWorkspaceEditorElement extends UmbLitElement {
 
 	static override styles = [
 		css`
+			/* Crombolo: a type's header is taller than other workspaces', to fit its name and description. */
 			:host {
+				--umb-header-layout-height: 72px;
 				display: block;
 				width: 100%;
 				height: 100%;

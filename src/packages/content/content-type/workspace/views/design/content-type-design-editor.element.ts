@@ -520,6 +520,8 @@ export class UmbContentTypeDesignEditorElement extends UmbLitElement implements 
 	}
 
 	#renderActions() {
+		// Crombolo: a view showing this editor puts its own controls in the "actions" slot.
+		if (this._isReadOnly) return html`<div id="actions"><slot name="actions"></slot></div>`;
 		const sortButtonText = this._sortModeActive
 			? this.localize.term('general_reorderDone')
 			: this.localize.term('general_reorder');
@@ -550,6 +552,7 @@ export class UmbContentTypeDesignEditorElement extends UmbLitElement implements 
 					<uui-icon name="icon-height"></uui-icon>
 					${sortButtonText}
 				</uui-button>
+				<slot name="actions"></slot>
 			</div>
 		`;
 	}
@@ -746,7 +749,9 @@ export class UmbContentTypeDesignEditorElement extends UmbLitElement implements 
 
 			#actions {
 				display: flex;
+				align-items: center;
 				gap: var(--uui-size-space-2);
+				padding-right: var(--uui-size-space-4);
 			}
 
 			uui-tab-group {
