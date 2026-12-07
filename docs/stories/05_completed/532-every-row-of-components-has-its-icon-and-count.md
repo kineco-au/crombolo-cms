@@ -29,11 +29,11 @@ in the vendored client, whose root row takes the folder icon.
 
 ## Acceptance criteria
 
-- [ ] Forms, Workflows and Document Blueprints each show an icon of their own at the root,
+- [x] Forms, Workflows and Document Blueprints each show an icon of their own at the root,
       none of them a folder and none another row's.
-- [ ] Every row at the top of Components shows a count of every item below it, folders left
+- [x] Every row at the top of Components shows a count of every item below it, folders left
       out: Forms, Workflows, Shared code and Document Blueprints as the others already do.
-- [ ] The tree roots' count is covered by tests on the server, and the rows' counts by the
+- [x] The tree roots' count is covered by tests on the server, and the rows' counts by the
       plugin's unit tests.
 EOF
 python3 - <<'E'
@@ -50,3 +50,20 @@ Its other stories are done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `532` | Every row of Components has its own icon and a count | should | S | in progress | 524, 525 |''')
 open(p,'w').write(s)
+
+## Implementation
+
+- **Forms and Workflows** (`definition-tree.js`): the root row takes the tree's own icon,
+  Forms now `icon-notepad` (Data types keeps `icon-autofill`), Workflows `icon-mindmap`, and
+  a count of the tree it loaded (`countIn`).
+- **The server** answers the root of the blueprint, partial-view, stylesheet and script trees
+  with `count`, walking the tree it serves (`document-blueprint.ts`, `file-systems.ts`), so it
+  counts what the tree shows: a workspace's own, and in Shared components without the
+  definitions listed in their own rows.
+- **Shared code** (`shared-code.js`, `shared-code-count.js`) adds up its three roots' counts,
+  in the open workspace, again when definitions change.
+- **The fork** (`2dd8fb06`, `c016e664`): a tree root given a `count` draws it beside its name,
+  the tree request manager keeps it, and Document Blueprints' root has `icon-blueprint`.
+- **Tests:** `tests/content-editing.test.ts` and `tests/file-systems.test.ts` (the roots'
+  counts), `tests/shared-code-count.test.ts`; `tests/settings.test.ts` lets an empty root
+  answer with a count of 0.
