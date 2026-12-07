@@ -289,6 +289,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `197` | Media cached apart from pages | should | L | done | 171, 174, 196 |
 | `246` | The Media section at a million items | should | L | done | 197 |
 | `223` | A worker role that runs only the jobs | could | L | done | 187 |
+| `528` | A changed view copies only what changed | could | S | done | — |
 
 ### Epic N — The assistant (closed with 179)
 
@@ -518,3 +519,4 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `523` | A new content type asks for its kind | must | M | done | 522 |
 | `524` | Shared code, forms and workflows in the tree; the Code tab goes | must | M | done | 522 |
 | `525` | Media, member and data types as rows of the tree | should | M | done | 522, 523, 527 |
+| `531` | The 0.94 notes say exactly which bundles and extensions are refused | could | S | done | 521 |

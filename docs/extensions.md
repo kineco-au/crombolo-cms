@@ -76,6 +76,14 @@ answer too. The reasons:
 - started while the site runs, a site route another already answers, which the
   reason names with its owner.
 
+## Made before 0.94 (stories 521, 531)
+
+An extension is refused at `extension check` and at every install where it carries one of
+the folders definitions were kept in before 0.94: `components/pages/`, `components/blocks/`, `components/compositions/`, `schema/data-types/`, `schema/media-types/`, `schema/member-types/`, `schema/forms/` and `schema/workflows/`. The message names each
+folder it holds and says to make it again with 0.94. An empty one is not counted, and one
+made with 0.93 that carries none of them, server code only for instance, is taken as it
+is. The rule is the same for a bundle ([`bundles.md`](bundles.md)).
+
 ## A root of its own, and every node (story 459)
 
 An extension runs once per site, beside it, and owns at most one place in it.

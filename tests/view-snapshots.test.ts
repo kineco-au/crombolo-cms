@@ -10,9 +10,18 @@
  * moves rather than a sleep it waits out.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
-import { type SnapshotLimits, ViewSnapshots } from '@crombolo/render'
+import { ISLANDS_DIR, type SnapshotLimits, ViewSnapshots } from '@crombolo/render'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -51,6 +60,7 @@ async function snapshots(
     // Off by default: a test that cares about coalescing sets it.
     limits: { minSwapIntervalMs: 0, ...limits },
     now: time.now,
+    link: true,
   })
   await taken.prepare()
   return { taken, time }
@@ -376,5 +386,161 @@ describe('a snapshot directory', () => {
           cacheDir: join(where.sourceDir, '.cache'),
         }),
     ).toThrow(/must sit outside/)
+  })
+})
+
+describe('a new generation (story 528)', () => {
+  const inode = (...path: string[]) => statSync(join(...path)).ino
+
+  test('links the files that did not change from the current one, and writes the one that did', async () => {
+    const where = site({ 'homePage.tsx': view('first'), 'components/layout.tsx': view('l') })
+    const { taken, time } = await snapshots(where)
+    const first = taken.directory() as string
+
+    writeFileSync(join(where.sourceDir, 'homePage.tsx'), view('second'))
+    const second = (await look(taken, time)) as string
+
+    expect(second).not.toBe(first)
+    expect(inode(second, 'components', 'layout.tsx')).toBe(inode(first, 'components', 'layout.tsx'))
+    expect(inode(second, 'homePage.tsx')).not.toBe(inode(first, 'homePage.tsx'))
+    expect(readFileSync(join(second, 'homePage.tsx'), 'utf8')).toContain('second')
+    // Never from the views themselves: an edit in place there must not reach a generation.
+    expect(inode(first, 'components', 'layout.tsx')).not.toBe(
+      inode(where.sourceDir, 'components', 'layout.tsx'),
+    )
+  })
+
+  test('is named the same whichever files were read, so a revert returns to its hash', async () => {
+    const where = site({ 'homePage.tsx': view('first'), 'other.tsx': view('o') })
+    const { taken, time } = await snapshots(where)
+    const first = taken.status().hash
+
+    writeFileSync(join(where.sourceDir, 'homePage.tsx'), view('second'))
+    await look(taken, time)
+    writeFileSync(join(where.sourceDir, 'homePage.tsx'), view('first'))
+    await look(taken, time)
+    expect(taken.status().hash).toBe(first as string)
+
+    // A node reading every file names the same tree the same.
+    const fresh = await snapshots({ ...where, cacheDir: join(where.root, 'other-cache') })
+    expect(fresh.taken.status().hash).toBe(first as string)
+  })
+
+  test('links what a transform wrote with its file, and still hands it to the islands build', async () => {
+    const where = site({
+      'homePage.tsx': view('first'),
+      'client/map.tsx': "'use client'\nexport default () => 'map'\n",
+      'deferred/feed.tsx': "'use deferred'\nexport default () => 'feed'\n",
+    })
+    const builds: string[][] = []
+    const time = clock()
+    const taken = new ViewSnapshots({
+      sourceDir: where.sourceDir,
+      cacheDir: where.cacheDir,
+      limits: { minSwapIntervalMs: 0 },
+      now: time.now,
+      link: true,
+      transform: (key, bytes) => {
+        const text = new TextDecoder().decode(bytes)
+        if (text.startsWith("'use client'")) return new TextEncoder().encode('// stub\n')
+        if (text.startsWith("'use deferred'"))
+          return {
+            bytes: new TextEncoder().encode('// placeholder\n'),
+            beside: `${key}.source.tsx`,
+          }
+        return undefined
+      },
+      beforeSwap: async ({ dir, transformed }) => {
+        builds.push(transformed)
+        mkdirSync(join(dir, ISLANDS_DIR, 'out'), { recursive: true })
+        writeFileSync(join(dir, ISLANDS_DIR, 'react-mount.ts'), 'export {}\n')
+        writeFileSync(join(dir, ISLANDS_DIR, 'out', 'manifest.json'), '{}')
+      },
+    })
+    await taken.prepare()
+    const first = taken.directory() as string
+
+    writeFileSync(join(where.sourceDir, 'homePage.tsx'), view('second'))
+    const second = (await look(taken, time)) as string
+
+    expect(builds).toEqual([['client/map.tsx'], ['client/map.tsx']])
+    for (const path of [
+      ['client', 'map.tsx'],
+      [ISLANDS_DIR, 'src', 'client', 'map.tsx'],
+      ['deferred', 'feed.tsx'],
+      ['deferred', 'feed.tsx.source.tsx'],
+    ])
+      expect(inode(second, ...path)).toBe(inode(first, ...path))
+    expect(readFileSync(join(second, 'client', 'map.tsx'), 'utf8')).toBe('// stub\n')
+    // Building the new generation's islands changed nothing the older one serves.
+    expect(readFileSync(join(first, 'client', 'map.tsx'), 'utf8')).toBe('// stub\n')
+    expect(readFileSync(join(first, ISLANDS_DIR, 'out', 'manifest.json'), 'utf8')).toBe('{}')
+    // What a generation builds for itself is its own, never shared with the one before.
+    expect(inode(second, ISLANDS_DIR, 'react-mount.ts')).not.toBe(
+      inode(first, ISLANDS_DIR, 'react-mount.ts'),
+    )
+    expect(inode(second, ISLANDS_DIR, 'out', 'manifest.json')).not.toBe(
+      inode(first, ISLANDS_DIR, 'out', 'manifest.json'),
+    )
+  })
+
+  test('stays whole when the generation it linked from is evicted', async () => {
+    const where = site({ 'homePage.tsx': view('first'), 'layout.tsx': view('kept') })
+    const { taken, time } = await snapshots(where, { keep: 0 })
+    const first = taken.directory() as string
+
+    writeFileSync(join(where.sourceDir, 'homePage.tsx'), view('second'))
+    const second = (await look(taken, time)) as string
+
+    expect(existsSync(first)).toBe(false)
+    expect(readFileSync(join(second, 'layout.tsx'), 'utf8')).toContain('kept')
+  })
+
+  test('reads every file in the first generation a node takes', async () => {
+    const where = site({ 'homePage.tsx': view('first'), 'layout.tsx': view('l') })
+    await snapshots(where)
+    const { taken } = await snapshots(where)
+    expect(statSync(join(taken.directory() as string, 'layout.tsx')).nlink).toBe(1)
+  })
+
+  test('copies the files that did not change where it does not link, as on macOS', async () => {
+    const where = site({ 'homePage.tsx': view('first'), 'layout.tsx': view('kept') })
+    const time = clock()
+    const taken = new ViewSnapshots({
+      sourceDir: where.sourceDir,
+      cacheDir: where.cacheDir,
+      limits: { minSwapIntervalMs: 0 },
+      now: time.now,
+      link: false,
+    })
+    await taken.prepare()
+    const first = taken.directory() as string
+    writeFileSync(join(where.sourceDir, 'homePage.tsx'), view('second'))
+    const second = (await look(taken, time)) as string
+
+    expect(second).not.toBe(first)
+    expect(inode(second, 'layout.tsx')).not.toBe(inode(first, 'layout.tsx'))
+    expect(readFileSync(join(second, 'layout.tsx'), 'utf8')).toContain('kept')
+  })
+
+  test('reads a file afresh when its copy in the current generation is gone', async () => {
+    const where = site({ 'homePage.tsx': view('first'), 'layout.tsx': view('l') })
+    const problems: string[] = []
+    const time = clock()
+    const taken = new ViewSnapshots({
+      sourceDir: where.sourceDir,
+      cacheDir: where.cacheDir,
+      limits: { minSwapIntervalMs: 0 },
+      now: time.now,
+      link: true,
+      onProblem: (message) => problems.push(message),
+    })
+    await taken.prepare()
+    rmSync(join(taken.directory() as string, 'layout.tsx'))
+
+    writeFileSync(join(where.sourceDir, 'homePage.tsx'), view('second'))
+    const second = (await look(taken, time)) as string
+    expect(readFileSync(join(second, 'layout.tsx'), 'utf8')).toContain("'l'")
+    expect(problems).toEqual([])
   })
 })

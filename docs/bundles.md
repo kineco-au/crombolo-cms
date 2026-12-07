@@ -71,6 +71,13 @@ bundle files are refused, with a message to build them again: format 10 is the
 oldest read. Formats 8 and 9 carried each page's template, which 0.92 was the last to
 read, and say so (story 505).
 
+**A package carrying the layout before 0.94** is refused by its paths, not its version
+(story 521): a bundle, change or extension holding any of `components/pages/`, `components/blocks/`, `components/compositions/`, `schema/data-types/`, `schema/media-types/`, `schema/member-types/`, `schema/forms/` and `schema/workflows/` is refused, each
+folder named, with a message to make it again with 0.94. Those folders' definitions are in
+`components/content-types/`, `components/data-types/`, `components/media-types/`,
+`components/member-types/`, `components/forms/` and `components/workflows/` now. One
+made with 0.93 that carries none of them is taken as it is (story 531).
+
 ## One artifact: a bundle is an npm package
 
 Every bundle is an npm package, with no exceptions: the Created view's

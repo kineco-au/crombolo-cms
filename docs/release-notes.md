@@ -6,6 +6,30 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### Upgrade notes
+
+- **Correction to the 0.94.0 notes on refused extensions and bundles (531).** 0.94.0 said
+  extensions and bundles made before it are refused. A bundle, change or extension is
+  refused only where it carries one of the folders definitions were kept in before 0.94:
+  `components/pages/`, `components/blocks/`, `components/compositions/`,
+  `schema/data-types/`, `schema/media-types/`, `schema/member-types/`, `schema/forms/` and
+  `schema/workflows/`, each named in the message. One made with 0.93 that carries none of
+  them, such as an extension of server code only or a bundle of content and `schema/` only, is
+  taken as it is and needs no new build. Separately, a bundle of format 9 or older, made
+  by 0.92 or earlier, is refused by its format whatever it carries (505).
+- **A view generation is named differently (528).** Its name is now a hash of each file's own
+  hash, so every node's first generation after the upgrade has a new name. Nothing needs
+  doing. In a rolling upgrade, old and new nodes name the same views differently, and a node
+  told of a save by one of the other version checks quickly for up to 20 seconds before it
+  settles; it renders the right views throughout.
+
+### Changes
+
+- **Saving a template writes only what changed (528).** A new generation of the views places
+  each unchanged file from the one before, hard-linked on Linux and copied elsewhere, and
+  reads, hashes and transforms only the files that changed. Saving one template in a tree of
+  2,000 files takes about 35 ms on Linux, from about 255 ms.
+
 ### Fixes
 
 - **The type check leaves the app in `web/` to its own config.** The server's check, and

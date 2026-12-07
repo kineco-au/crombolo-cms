@@ -19,7 +19,9 @@
  */
 import { createHash } from 'node:crypto'
 import {
+  copyFileSync,
   existsSync,
+  linkSync,
   mkdirSync,
   readdirSync,
   renameSync,
@@ -27,7 +29,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs'
-import { join, relative, sep } from 'node:path'
+import { dirname, join, relative, sep } from 'node:path'
 
 export interface SnapshotLimits {
   /** How long a stat gate's answer is trusted before another render re-checks. */
@@ -111,6 +113,11 @@ export interface SnapshotOptions {
    */
   beforeSwap?: (generation: { dir: string; hash: string; transformed: string[] }) => Promise<void>
   now?: () => number
+  /**
+   * Whether an unchanged file is hard-linked from the current generation, or copied
+   * from it. Linking is the faster on Linux and the slower on macOS (story 528).
+   */
+  link?: boolean
 }
 
 /**
@@ -131,7 +138,25 @@ interface FileEntry {
   mtimeMs: number
 }
 
+/**
+ * A file of the current generation, as it was read (story 528): what a later one
+ * links in place of reading it again, while its size and mtime are unchanged.
+ */
+interface Taken {
+  size: number
+  mtimeMs: number
+  /** The hash of its bytes. */
+  hash: string
+  /** Where it and what its transform wrote sit in a generation, `/`-separated. */
+  outputs: string[]
+  /** Its transform made it an island's stub, so the islands build takes it. */
+  client: boolean
+}
+
 const PARTIAL = '.partial-'
+
+/** What a filesystem that will not hard-link answers: the views are copied instead. */
+const NO_LINKS = new Set(['EXDEV', 'EPERM', 'ENOTSUP', 'EOPNOTSUPP'])
 
 /** `/`-separated, whatever the host platform writes. */
 const toKey = (path: string) => path.split(sep).join('/')
@@ -164,6 +189,10 @@ export class ViewSnapshots {
   #now: () => number
 
   #current: { hash: string; dir: string } | undefined
+  /** The current generation's files, kept in memory only: a start reads every file. */
+  #taken: Map<string, Taken> | undefined
+  /** Unchanged files are copied rather than linked: chosen, or the filesystem will not link. */
+  #copy: boolean
   /** Every hash this process has imported from: returning to one costs nothing. */
   #loaded = new Set<string>()
   #gateHash: string | undefined
@@ -186,6 +215,7 @@ export class ViewSnapshots {
     this.#transform = options.transform
     this.#beforeSwap = options.beforeSwap
     this.#now = options.now ?? Date.now
+    this.#copy = !(options.link ?? process.platform === 'linux')
     if (!relative(this.#sourceDir, this.#cacheDir).startsWith('..')) {
       throw new Error(
         `The views cache directory must sit outside the views directory; ${this.#cacheDir} is inside ${this.#sourceDir}.`,
@@ -340,50 +370,94 @@ export class ViewSnapshots {
   }
 
   /**
-   * Copies the tree once, hashing the bytes it writes.
+   * Copies the tree once, hashing what it holds.
    *
    * One pass, so the name always describes the content: hashing first and
    * copying second could name a directory after bytes it does not hold. The
    * copy lands in a partial directory and is renamed into place, so no render
    * can import a half-written tree.
+   *
+   * A file whose size and mtime are as the current generation took them is not
+   * read again: it and what its transform wrote are hard-linked from that
+   * generation, which never changes once in place (story 528). The name is a hash
+   * of each file's key and the hash of its bytes, so it is the same whichever
+   * files were read.
    */
   async #materialise(files: FileEntry[]): Promise<void> {
     const partial = join(this.#cacheDir, `${PARTIAL}${crypto.randomUUID().slice(0, 8)}`)
     const hasher = createHash('sha256')
     const transformed: string[] = []
+    const taken = new Map<string, Taken>()
+    const from =
+      this.#current && this.#taken ? { dir: this.#current.dir, taken: this.#taken } : undefined
+    const made = new Set<string>()
+    const at = (key: string) => {
+      const target = join(partial, ...key.split('/'))
+      const folder = dirname(target)
+      if (!made.has(folder)) {
+        mkdirSync(folder, { recursive: true })
+        made.add(folder)
+      }
+      return target
+    }
     try {
       mkdirSync(partial, { recursive: true })
       for (const file of files) {
+        const known = from?.taken.get(file.key)
+        if (
+          from &&
+          known &&
+          known.size === file.size &&
+          known.mtimeMs === file.mtimeMs &&
+          this.#placeFrom(from.dir, known.outputs, at)
+        ) {
+          hasher.update(`${file.key}\0${known.hash}\n`)
+          if (known.client) transformed.push(file.key)
+          taken.set(file.key, known)
+          continue
+        }
         const bytes = await Bun.file(file.absolute).bytes()
-        hasher.update(`${file.key}\0`)
-        hasher.update(bytes)
-        hasher.update('\n')
-        const target = join(partial, ...file.key.split('/'))
-        mkdirSync(join(target, '..'), { recursive: true })
+        const hash = createHash('sha256').update(bytes).digest('hex')
+        hasher.update(`${file.key}\0${hash}\n`)
+        const target = at(file.key)
         const written = this.#transform?.(file.key, bytes)
+        const entry: Taken = {
+          size: file.size,
+          mtimeMs: file.mtimeMs,
+          hash,
+          outputs: [file.key],
+          client: false,
+        }
+        taken.set(file.key, entry)
         if (written && !(written instanceof Uint8Array)) {
-          writeFileSync(join(partial, ...written.beside.split('/')), bytes)
+          writeFileSync(at(written.beside), bytes)
           writeFileSync(target, written.bytes)
+          entry.outputs.push(written.beside)
           continue
         }
         if (written) {
           transformed.push(file.key)
-          const kept = join(partial, ISLANDS_DIR, 'src', ...file.key.split('/'))
-          mkdirSync(join(kept, '..'), { recursive: true })
-          writeFileSync(kept, bytes)
+          const kept = `${ISLANDS_DIR}/src/${file.key}`
+          writeFileSync(at(kept), bytes)
+          entry.outputs.push(kept)
+          entry.client = true
         }
         writeFileSync(target, written ?? bytes)
       }
       const hash = hasher.digest('hex').slice(0, 16)
-
-      // Already rendering this exact tree: the copy was wasted but harmless.
-      if (hash === this.#current?.hash) return
 
       // A deploy writing twenty files is not atomic, so a snapshot can catch a
       // half-synced tree. If anything moved while copying, leave it for the next
       // check rather than publish a generation nobody asked for.
       const after = walk(this.#sourceDir)
       if (!sameTree(files, after)) return
+
+      // Already rendering this exact tree: the copy was wasted but harmless, and
+      // what was read stands for the files touched without a change.
+      if (hash === this.#current?.hash) {
+        this.#taken = taken
+        return
+      }
 
       if (!this.#loaded.has(hash) && this.#loaded.size >= this.#limits.maxGenerations) {
         this.#frozen = true
@@ -403,6 +477,7 @@ export class ViewSnapshots {
 
       const previous = this.#current?.hash
       this.#current = { hash, dir }
+      this.#taken = taken
       this.#loaded.add(hash)
       this.#swappedAt = this.#now()
       this.#refused = undefined
@@ -411,6 +486,48 @@ export class ViewSnapshots {
       this.#evict(hash)
     } finally {
       rmSync(partial, { recursive: true, force: true })
+    }
+  }
+
+  /**
+   * A file's outputs linked from a generation into the partial one, or copied where
+   * a link cannot be made. False where neither can, so the file is read afresh.
+   */
+  #placeFrom(dir: string, outputs: string[], at: (key: string) => string): boolean {
+    const placed: string[] = []
+    for (const output of outputs) {
+      const source = join(dir, ...output.split('/'))
+      const target = at(output)
+      if (this.#place(source, target)) {
+        placed.push(target)
+        continue
+      }
+      // A link left behind would be written through when the file is read afresh,
+      // changing the generation it came from.
+      for (const done of placed) rmSync(done, { force: true })
+      return false
+    }
+    return true
+  }
+
+  #place(source: string, target: string): boolean {
+    try {
+      if (this.#copy) copyFileSync(source, target)
+      else linkSync(source, target)
+      return true
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      if (this.#copy || !code || !NO_LINKS.has(code)) return false
+      this.#copy = true
+      this.#onProblem(
+        `The views cache cannot hard-link files (${code}), so each new generation copies them.`,
+      )
+    }
+    try {
+      copyFileSync(source, target)
+      return true
+    } catch {
+      return false
     }
   }
 

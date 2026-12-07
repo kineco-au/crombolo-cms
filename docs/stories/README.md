@@ -152,7 +152,8 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `121` | Reads from a Postgres replica | could | M | ready | 174 |
 | `185` | Several API nodes behind one load balancer | should | L | ready | 187 |
-| `528` | A changed view copies only what changed | could | S | ready | — |
+| `529` | A site converted from TOML takes its open workspaces with it | must | M | ready | 521 |
+| `530` | Upgrade definitions on a copy leaves the database alone | should | S | backlog | 521, 529 |
 
 ### Epic N — The assistant (closed with 179)
 

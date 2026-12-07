@@ -195,6 +195,24 @@ views it has, refusing newer ones, and saying so in its log and on `/health`,
 which stays `ok` so a stale template cannot drain the whole set. See the README's
 "How a changed view reaches a running node" for the settings.
 
+**A new generation copies only what changed (story 528).** The node keeps, in
+memory, each file of its current generation as it read it: size, mtime, the hash
+of its bytes, and where it and what its transform wrote (an island's source, a
+deferred part's) sit. A file whose size and mtime are unchanged is not read,
+hashed or transformed again. It is placed from the current generation, which
+never changes once renamed into place: hard-linked on Linux, copied elsewhere,
+where a link is the slower (about 470 ms for 2,000 files on macOS, against 30 ms on
+Linux). A filesystem that refuses links is copied from, said once in the log.
+Nothing links from `componentsDir`, so an edit in place there cannot reach a
+generation serving, and what a generation builds for itself (`.islands/out/`,
+`react-mount.ts`) is always its own. The name is a hash of each file's path and
+the hash of its bytes, so it is the same whichever files were read; the first
+generation after a start reads every file. Saving one template in a tree of
+2,000 files took 255 ms on Linux before this and 35 ms after. What it does not
+change is the registry: every module of a new generation is still imported under
+its new path, so the memory each generation costs, and the generation limit, are
+as they were.
+
 
 **The template editor writes TSX.** Umbraco's client hard-codes a Razor
 scaffold for a new template and writes a Razor `Layout = "x.cshtml"` block when

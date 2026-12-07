@@ -296,7 +296,8 @@ describe('a database from before workspaces', () => {
 })
 
 describe('what arrives in the old layout', () => {
-  test('a bundle is refused, naming its files', () => {
+  /** A format 10 bundle carrying these files, written to a folder, as 0.93 wrote one. */
+  const bundleCarrying = (files: Array<{ path: string; text: string }>) => {
     const dir = mkdtempSync(join(process.cwd(), 'output', 'old-layout-bundle-'))
     made.push(dir)
     const empty: ContentSet = {
@@ -325,18 +326,31 @@ describe('what arrives in the old layout', () => {
       },
       nodes: [],
     }
-    const written = writeBundle(
-      empty,
-      undefined,
-      [{ path: 'components/pages/post.type.ts', text: POST }],
-      { bundleType: 'site' },
-    )
+    const written = writeBundle(empty, undefined, files, { bundleType: 'site' })
     for (const file of written) {
       mkdirSync(dirname(join(dir, file.path)), { recursive: true })
       writeFileSync(join(dir, file.path), file.bytes ?? (file.text as string))
     }
-    const messages = loadBundle(dir).problems.map((p) => p.message)
-    expect(messages).toContain(`${OLD_LAYOUT_BUNDLE_MESSAGE}: components/pages/post.type.ts`)
+    return loadBundle(dir).problems.map((p) => p.message)
+  }
+  const oldLayout = (messages: string[]) =>
+    messages.filter((m) => m.startsWith(OLD_LAYOUT_BUNDLE_MESSAGE))
+
+  test('a bundle is refused, naming its files', () => {
+    expect(bundleCarrying([{ path: 'components/pages/post.type.ts', text: POST }])).toContain(
+      `${OLD_LAYOUT_BUNDLE_MESSAGE}: components/pages/post.type.ts`,
+    )
+  })
+
+  test('a bundle made by 0.93 carrying none of the old folders is taken as it is', () => {
+    expect(
+      oldLayout(
+        bundleCarrying([
+          { path: 'schema/schema.ts', text: "export const version = '1.0.0'\n" },
+          { path: 'components/content-types/post.tsx', text: 'export default () => null\n' },
+        ]),
+      ),
+    ).toEqual([])
   })
 
   test('an extension is refused, naming its folders', () => {
@@ -347,5 +361,18 @@ describe('what arrives in the old layout', () => {
     expect(extensionPackageProblems(dir, { bundleType: 'extension' })).toContain(
       `${OLD_LAYOUT_BUNDLE_MESSAGE}: components/blocks/`,
     )
+  })
+
+  test('an extension of server code only, or with an old folder left empty, is taken', () => {
+    const dir = mkdtempSync(join(process.cwd(), 'output', 'old-layout-extension-'))
+    made.push(dir)
+    writeFileSync(join(dir, 'index.ts'), 'export default {}\n')
+    const problems = () =>
+      extensionPackageProblems(dir, { bundleType: 'extension' }).filter((p) =>
+        p.startsWith(OLD_LAYOUT_BUNDLE_MESSAGE),
+      )
+    expect(problems()).toEqual([])
+    mkdirSync(join(dir, 'components', 'pages'), { recursive: true })
+    expect(problems()).toEqual([])
   })
 })
