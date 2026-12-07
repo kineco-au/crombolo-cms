@@ -241,6 +241,7 @@ export abstract class UmbTreeItemElementBase<
 				href=${ifDefined(this._isSelectableContext || this._noAccess ? undefined : this._href)}
 				.renderExpandSymbol=${this._renderExpandSymbol}>
 				${this.#renderLoadPrevButton()} ${this.renderIconContainer()} ${this.renderLabel()} ${this.#renderMarks()}
+				${this.#renderCount()}
 				${this.#renderActions()}
 				${this.#renderChildItems()}
 				<slot></slot>
@@ -317,6 +318,12 @@ export abstract class UmbTreeItemElementBase<
 		return this.#marks;
 	}
 
+	// Crombolo: a root that says how many items its tree holds shows it, as Components' rows do.
+	#renderCount() {
+		const count = (this._item as { count?: unknown } | undefined)?.count;
+		return typeof count === 'number' ? html`<span slot="badge" class="count">${count}</span>` : nothing;
+	}
+
 	#renderActions() {
 		if (this.hideActions) return nothing;
 		if (!this.#api || !this._item) return nothing;
@@ -361,6 +368,11 @@ export abstract class UmbTreeItemElementBase<
 			#icon-container {
 				position: relative;
 				font-size: 15px;
+			}
+
+			.count {
+				color: var(--uui-color-text-alt);
+				font-size: var(--uui-type-small-size);
 			}
 
 			uui-menu-item {

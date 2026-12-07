@@ -19,6 +19,8 @@ export class UmbDocumentBlueprintTreeRepository
 	async requestTreeRoot() {
 		const { data: treeRootData } = await this._treeSource.getRootItems({ paging: { skip: 0, take: 0 } });
 		const hasChildren = treeRootData ? treeRootData.total > 0 : false;
+		// Crombolo: its own icon, and the number of blueprints in every folder when the server gives it.
+		const count = (treeRootData as { count?: unknown } | undefined)?.count;
 
 		const data: UmbDocumentBlueprintTreeRootModel = {
 			unique: null,
@@ -26,6 +28,8 @@ export class UmbDocumentBlueprintTreeRepository
 			name: this.#localize.term('treeHeaders_contentBlueprints'),
 			hasChildren,
 			isFolder: true,
+			icon: 'icon-blueprint',
+			...(typeof count === 'number' ? { count } : {}),
 		};
 
 		return { data };
