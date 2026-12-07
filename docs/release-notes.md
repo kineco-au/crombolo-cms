@@ -6,6 +6,8 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.95.0 — 2026-12-07
+
 ### Upgrade notes
 
 - **Correction to the 0.94.0 notes on refused extensions and bundles (531).** 0.94.0 said
@@ -48,6 +50,10 @@ point at `docs/stories/`.
   each unchanged file from the one before, hard-linked on Linux and copied elsewhere, and
   reads, hashes and transforms only the files that changed. Saving one template in a tree of
   2,000 files takes about 35 ms on Linux, from about 255 ms.
+
+### Migrations
+
+- None.
 
 ### Fixes
 
