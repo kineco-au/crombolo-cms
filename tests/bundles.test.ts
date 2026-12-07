@@ -625,8 +625,11 @@ export const homePage = pageType({ name: 'Home Page', allowAtRoot: true })
     expect(text(entries, 'styles/site.css')).toBe('body { margin: 0 }')
     expect(text(entries, 'scripts/site.js')).toBe('console.log(1)')
     // A component picked either way is the extension's code (story 312).
-    expect(text(entries, 'src/server/components/nav.tsx')).toBe('export default () => <nav />')
-    expect(entries.has('components/nav.tsx')).toBe(false)
+    // Made at the tree's root, so in components/shared/ (story 538).
+    expect(text(entries, 'src/server/components/shared/nav.tsx')).toBe(
+      'export default () => <nav />',
+    )
+    expect(entries.has('components/shared/nav.tsx')).toBe(false)
   })
 
   test('keeps a file inside a folder at its folder path', async () => {
