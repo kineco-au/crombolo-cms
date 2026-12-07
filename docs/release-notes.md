@@ -6,6 +6,8 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.95.2 — 2026-12-08
+
 ### Changes
 
 - **A site from a template, with the command line alone.** The README's getting started
