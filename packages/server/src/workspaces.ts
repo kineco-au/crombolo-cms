@@ -140,10 +140,21 @@ export interface WorkspaceScopeOptions {
  * `mine` names the caller's own workspace, opened at their first change; where a
  * workspace is required, a page changed with none named is refused.
  */
+/**
+ * Story 529: a workspace still holding files from before 0.94, which merging would write
+ * back into the site. It is neither opened nor merged until converted; discarding it is.
+ */
+export const LEFT_BEHIND = {
+  title: 'This workspace was made before 0.94',
+  detail:
+    'It holds definitions this release no longer reads. Run `crombolo upgrade definitions` on the site to bring it up to date, or discard it.',
+} as const
+
 export function createWorkspaceScope(db: Db, settings: WorkspaceScopeOptions | (() => boolean)) {
   const options: WorkspaceScopeOptions =
     typeof settings === 'function' ? { enabled: settings } : settings
   const workspaces = new WorkspaceRepository(db)
+  const files = new WorkspaceFileRepository(db)
   return async (
     request: Request,
     principal: Principal | undefined,
@@ -190,6 +201,8 @@ export function createWorkspaceScope(db: Db, settings: WorkspaceScopeOptions | (
       return problem(404, 'There is no such workspace.')
     if (found.state === 'merged')
       return problem(409, 'This workspace was merged', 'Open another to go on working.')
+    if ((await files.leftBehind(found.id)).length > 0)
+      return problem(409, LEFT_BEHIND.title, LEFT_BEHIND.detail)
     if (refusal) return problem(409, 'Not in a workspace', refusal)
     // Story 383: a staged change is looked at and applied, never edited where it is staged.
     if (found.stagedReadOnly && request.method !== 'GET')
@@ -964,6 +977,16 @@ export function createWorkspacesApi(
     const refusals: string[] = []
     const schema = options.schema?.()
     for (const one of chosen) {
+      if ((await new WorkspaceFileRepository(db).leftBehind(one.id)).length > 0)
+        return json(
+          {
+            message: LEFT_BEHIND.title,
+            refusals: [
+              chosen.length > 1 ? `In "${one.name}": ${LEFT_BEHIND.detail}` : LEFT_BEHIND.detail,
+            ],
+          },
+          409,
+        )
       const own = await mergeRefusals(db, principal, await merging.preview(one))
       // Its files need what saving them directly would (stories 376, 377).
       if (schema) own.push(...fileRefusals(principal, (await schema.plan(one.id)).writes))
@@ -1665,6 +1688,8 @@ export function createWorkspacesApi(
         const merging = options.merge?.()
         if (!merging) return refused('Merging is not available here.', 404)
         if (found.state === 'merged') return refused('This workspace was merged already.', 409)
+        if ((await new WorkspaceFileRepository(db).leftBehind(found.id)).length > 0)
+          return refused(LEFT_BEHIND.detail, 409)
         if (sub === 'merge' && !member && request.method === 'GET') {
           const plan = await merging.preview(found)
           const files = schema ? await schema.plan(found.id) : undefined

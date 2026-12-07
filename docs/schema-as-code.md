@@ -466,6 +466,23 @@ What it does:
 A site already converted is left as it is. A type named `page`, `element`, `media`,
 `folder`, `dictionary` or `html` stops the conversion: rename it first.
 
+**Open workspaces go with it (story 529).** A workspace holds a copy of every shared
+definition and template, as it opened them and as it has them. For each one open, the
+command rebuilds those two sites in a folder of their own, converts each as it converts the
+site, and writes the workspace's copies from the two, in the same transaction as the site's
+own files. A merge afterwards compares the converted site as the workspace opened it with
+the site now, and finds only the workspace's own changes, however far Shared has moved on.
+`--dry-run` names each workspace and how many of its own files it keeps, and opens the
+database for reading only.
+
+- **A workspace that cannot be converted stops the command** before anything is written,
+  named with what stops it. Merge or discard it first, or name it with
+  `--discard-workspace "<name>"` (as often as needed) to discard it in the same run.
+- **A workspace left behind is converted by running the command again,** on a site
+  converted by 0.94.0, or by a conversion made on a copy. Until then the server neither
+  opens nor merges it, naming the command, and the Workspaces health check lists it;
+  discarding it is still allowed.
+
 ### Into this layout (story 521)
 
 0.94 reads every definition from `components/` (stories 520, 527). A site in TypeScript

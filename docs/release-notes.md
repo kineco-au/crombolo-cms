@@ -22,9 +22,21 @@ point at `docs/stories/`.
   doing. In a rolling upgrade, old and new nodes name the same views differently, and a node
   told of a save by one of the other version checks quickly for up to 20 seconds before it
   settles; it renders the right views throughout.
+- **A site converted by 0.94.0 whose open workspaces were left behind (529):** run
+  `crombolo upgrade definitions` again, on the site itself, to convert them. 0.94.0 converted
+  a TOML site's files but not its workspaces' copies. Until it is run they cannot be opened
+  or merged; the Workspaces health check names them.
 
 ### Changes
 
+- **A TOML site's open workspaces are converted with it (529).** `crombolo upgrade
+  definitions` rebuilds each open workspace as it opened and as it is, converts both as it
+  converts the site, and writes its copies from them in the same transaction, so it merges
+  afterwards with only its own changes. One that cannot be converted stops the command,
+  named; `--discard-workspace <name>` discards it instead. `--dry-run` lists each workspace
+  and reads the database only.
+- **A workspace made before 0.94 is neither opened nor merged (529)** until the command
+  converts it, and the Workspaces health check lists it; it can still be discarded.
 - **Saving a template writes only what changed (528).** A new generation of the views places
   each unchanged file from the one before, hard-linked on Linux and copied elsewhere, and
   reads, hashes and transforms only the files that changed. Saving one template in a tree of

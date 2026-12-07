@@ -87,34 +87,35 @@ working.
 
 ## Acceptance criteria
 
-- [ ] Upgrading a site with TOML definitions rewrites every open workspace's
+- [x] Upgrading a site with TOML definitions rewrites every open workspace's
       `workspace_file` rows, base and current, to the 0.94 layout, in the same run and
       transaction as the site's own files.
-- [ ] A TOML definition a workspace changed is converted to its TypeScript file at the
+- [x] A TOML definition a workspace changed is converted to its TypeScript file at the
       place the site's own converted file lands, and its imports are written as the
       site's are.
-- [ ] A template a workspace changed at `components/<alias>.tsx` moves to where the site's
+- [x] A template a workspace changed at `components/<alias>.tsx` moves to where the site's
       own template for that type lands.
-- [ ] A workspace open across the conversion merges afterwards with only its own changes,
+- [x] A workspace open across the conversion merges afterwards with only its own changes,
       proven by a test that opens a workspace on a TOML site, changes a type and a template
       in it, converts, and merges.
-- [ ] A workspace whose copy cannot be converted (a definition the site no longer has, a
+- [x] A workspace whose copy cannot be converted (a definition the site no longer has, a
       file that would land where another does) stops the command before anything is
       written, naming the workspace and the file. `--dry-run` reports the same.
-- [ ] `--discard-workspace <name>`, repeatable, discards that workspace in the same
+- [x] `--discard-workspace <name>`, repeatable, discards that workspace in the same
       transaction as the conversion; a name that is no open workspace is refused.
-- [ ] A site whose files are already converted and whose workspaces were left, by 0.94.0
+- [x] A site whose files are already converted and whose workspaces were left, by 0.94.0
       or by a conversion made on a copy, has them converted by running the command again.
       Where the site's files no longer hold what a workspace needs, the command names the
       workspace and says to discard it.
-- [ ] `--dry-run` lists each open workspace and what would change in it, and opens the
+- [x] `--dry-run` lists each open workspace and what would change in it, and opens the
       database for reading only.
-- [ ] The server refuses to open or merge a workspace whose rows name a `.toml`
+- [x] The server refuses to open or merge a workspace whose rows name a `.toml`
       definition or an old folder, with a message naming `crombolo upgrade definitions`,
       and a status check lists such workspaces. Discarding one is still allowed.
-- [ ] Tests on SQLite and Postgres, the repair run among them.
-- [ ] The 0.94.0 upgrade notes in `docs/release-notes.md` say which release converts a
-      TOML site's workspaces, and `docs/schema-as-code.md`, "Converting a site", and
+- [x] Tests on SQLite and Postgres, the repair run among them.
+- [x] The next release's upgrade notes in `docs/release-notes.md` (the 0.94.0 section is
+      left as published, as story 531 decided) say which release converts a TOML site's
+      workspaces, and `docs/schema-as-code.md`, "Converting a site", and
       `docs/packaging-and-upgrades.md` say what happens to them.
 
 ## Plan
@@ -148,6 +149,32 @@ working.
    and allowing its discard.
 7. **Docs:** the 0.94.0 upgrade notes, `docs/schema-as-code.md` ("Converting a site") and
    `docs/packaging-and-upgrades.md`, as in the criteria.
+
+## Implementation
+
+- `packages/cli/src/support/upgrade-workspaces.ts`: `planWorkspaces` rebuilds each open
+  workspace's two sites from its rows alone, under `schema/` and `components/`, in a scratch
+  folder under the site's `.crombolo/`, converts each (`planConversion`, then `planLayout`),
+  and returns its rows: the text at open from the first, its own from the second, a changed
+  row keeping the most its old rows asked of a merge. `which: 'left behind'` picks only
+  workspaces holding a `.toml` definition or an old folder (the repair run).
+  `applyWorkspaces` replaces those rows and discards the workspaces named, in the caller's
+  transaction. Rebuilding from the rows alone, not over the site's files, is what lets the
+  repair run work on a site already converted.
+- `upgrade/definitions.ts`: both the TOML path and the repair run plan every workspace
+  before writing; one that cannot be converted stops the command unless named by
+  `--discard-workspace`; the site's files are written in the same transaction as the rows.
+  `--dry-run` opens the database read-only (`withLayoutDb`'s `readOnly`). On the 0.93-layout
+  path, `--discard-workspace` discards before the existing moves.
+- `isOldLayoutKey` (`@crombolo/core`) and `WorkspaceFileRepository.leftBehind`: the one test
+  of a workspace left behind. The server refuses it in `createWorkspaceScope` (open) and the
+  merge routes (`LEFT_BEHIND`, naming the command); discarding goes through neither. The
+  Workspaces health check lists them (`adapters/health.ts`, `docs/diagnostics.md`).
+- `tests/upgrade-workspaces.test.ts`, on SQLite and Postgres: a workspace converted with a
+  TOML site keeps only its own changes; a site that moved on after it opened; one that
+  cannot be converted, discarded; a workspace left behind by 0.94.0 refused, converted by
+  the repair run, then merged through the API with only its change; the command stopping,
+  refusing an unknown name, its read-only dry run, `--discard-workspace` and a second run.
 
 ## Notes
 

@@ -15766,6 +15766,20 @@
           "items": {
             "type": "string"
           }
+        },
+        {
+          "name": "workspaces",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "discarded",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       ],
       "args": [
@@ -15773,6 +15787,11 @@
           "name": "--dry-run",
           "type": "boolean",
           "description": "say what would change, and write nothing"
+        },
+        {
+          "name": "--discard-workspace",
+          "type": "string[]",
+          "description": "discard this open workspace, by its name, rather than convert it"
         }
       ],
       "errors": ["usage", "internal", "refused"],

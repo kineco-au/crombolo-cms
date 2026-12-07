@@ -482,7 +482,10 @@ check run over a site's own diff, with the same `--fix`, and refuses a change
 that would orphan content. And when a framework release changes the file form, as
 0.93 did, `crombolo upgrade definitions` converts every file — a reviewable commit
 (story 507) — and when it moves where they are kept, as 0.94 did, the same command moves
-them, the site's open workspaces with them (story 521).
+them, the site's open workspaces with them (story 521). A TOML site's open workspaces are
+converted with it too, each rebuilt as it opened and as it is and converted as the site is,
+and one left behind by an earlier run is converted by running the command again; until
+then the server will not open or merge it (story 529).
 
 ## Part 3 — Decisions taken when stories `012`–`015` were planned against story `011`'s code
 

@@ -28,6 +28,7 @@ import {
   storedProblemLines,
   UserGroupRepository,
   UserRepository,
+  WorkspaceFileRepository,
 } from '@crombolo/data'
 import { nobodyWords, stagesNobodyCanApprove } from '../approvals.ts'
 import { type CromboloConfig, describeDatabase, VERSION } from '../config.ts'
@@ -57,6 +58,7 @@ const CHECKS = {
   search: { id: '6f1d4a8e-0047-4c1a-9e7d-00000000000a', name: 'Search providers' },
   approvers: { id: '6f1d4a8e-0047-4c1a-9e7d-00000000000b', name: 'Approval workflows' },
   blocks: { id: '6f1d4a8e-0047-4c1a-9e7d-00000000000c', name: 'Blocks' },
+  workspaces: { id: '6f1d4a8e-0047-4c1a-9e7d-00000000000d', name: 'Workspaces' },
 } as const
 
 /** Waiting longer than this means nothing is sending: no server is running its jobs, or one is stuck. */
@@ -116,6 +118,11 @@ const GROUPS: HealthCheckGroup[] = [
         ...CHECKS.blocks,
         description:
           'Pages and Library items whose blocks would be refused on their next save, and where.',
+      },
+      {
+        ...CHECKS.workspaces,
+        description:
+          'Open workspaces made before 0.94, which cannot be opened or merged until the site converts them.',
       },
     ],
   },
@@ -441,6 +448,18 @@ export function createDiagnosticsPort(options: HealthCheckOptions): DiagnosticsP
         ),
         ...problems.flatMap((p) => storedProblemLines(p).map((line) => result('Warning', line))),
       ]
+    },
+    // Story 529: a workspace whose files this release no longer reads, until converted.
+    [CHECKS.workspaces.id]: async () => {
+      const left = await new WorkspaceFileRepository(options.db).leftBehind()
+      if (left.length === 0)
+        return [result('Success', 'Every open workspace can be opened and merged.')]
+      return left.map((w) =>
+        result(
+          'Warning',
+          `"${w.name}" was made before 0.94 and cannot be opened or merged. Run \`crombolo upgrade definitions\` on the site to bring it up to date, or discard it.`,
+        ),
+      )
     },
     // Story 229: a stage nobody could approve, and the pages waiting at it.
     [CHECKS.approvers.id]: async () => {

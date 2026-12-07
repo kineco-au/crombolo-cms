@@ -5,6 +5,7 @@
  * is each file's merge base, and the workspace changes only its own list.
  */
 import { createHash } from 'node:crypto'
+import { OLD_LAYOUT_FOLDERS } from '@crombolo/core'
 import type { Db } from '../database.ts'
 
 /** The hash a file is kept by: the SHA-256 of its text, in hex. */
@@ -183,6 +184,28 @@ export class WorkspaceFileRepository {
     if (except !== undefined) query = query.where('w.id', '!=', except)
     const rows = await query.execute()
     return rows.some((row) => (row.base_hash ?? null) !== (row.hash ?? null))
+  }
+
+  /**
+   * Story 529: the open workspaces holding a file this release no longer reads, which
+   * `crombolo upgrade definitions` converts. `workspaceId` asks of that one alone.
+   */
+  async leftBehind(workspaceId?: number): Promise<Array<{ id: number; name: string }>> {
+    let query = this.#db.q
+      .selectFrom('workspace_file as f')
+      .innerJoin('workspace as w', 'w.id', 'f.workspace_id')
+      .select(['w.id', 'w.name'])
+      .distinct()
+      .where('w.state', '=', 'open')
+      .where((eb) =>
+        eb.or([
+          eb('f.path', 'like', 'schema/%.toml'),
+          ...Object.keys(OLD_LAYOUT_FOLDERS).map((folder) => eb('f.path', 'like', `${folder}/%`)),
+        ]),
+      )
+    if (workspaceId !== undefined) query = query.where('w.id', '=', workspaceId)
+    const rows = await query.orderBy('w.name').execute()
+    return rows.map((row) => ({ id: Number(row.id), name: String(row.name) }))
   }
 
   /** Removes the workspace's list, then every text no list or change still keeps. */

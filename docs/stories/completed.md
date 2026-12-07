@@ -290,6 +290,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `246` | The Media section at a million items | should | L | done | 197 |
 | `223` | A worker role that runs only the jobs | could | L | done | 187 |
 | `528` | A changed view copies only what changed | could | S | done | — |
+| `529` | A site converted from TOML takes its open workspaces with it | must | M | done | 521 |
 
 ### Epic N — The assistant (closed with 179)
 

@@ -297,11 +297,16 @@ export async function moveWorkspaceFiles(
 export async function withLayoutDb<T>(
   config: Pick<CromboloConfig, 'dialect' | 'sqliteFile'>,
   work: (db: Db | undefined) => Promise<T>,
+  options: { readOnly?: boolean } = {},
 ): Promise<T> {
   if (config.dialect === 'sqlite' && !existsSync(config.sqliteFile)) return work(undefined)
   let db: Db
   try {
-    db = await connect({ dialect: config.dialect, file: config.sqliteFile })
+    db = await connect({
+      dialect: config.dialect,
+      file: config.sqliteFile,
+      ...(options.readOnly ? { readOnly: true } : {}),
+    })
   } catch (error) {
     throw new ConversionError(
       `The site's database could not be opened, so its workspaces could not be moved with it, and nothing was moved: ${(error as Error).message}`,

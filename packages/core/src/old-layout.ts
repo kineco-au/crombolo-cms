@@ -18,6 +18,16 @@ export function oldLayoutFolder(path: string): string | undefined {
   return Object.keys(OLD_LAYOUT_FOLDERS).find((folder) => path.startsWith(`${folder}/`))
 }
 
+/**
+ * A path a workspace copied before 0.94 that this release no longer reads: a TOML
+ * definition, or a file in a folder of the old layout (story 529).
+ */
+export function isOldLayoutKey(path: string): boolean {
+  return (
+    (path.startsWith('schema/') && path.endsWith('.toml')) || oldLayoutFolder(path) !== undefined
+  )
+}
+
 /** What a site with a folder of the old layout is told. */
 export const OLD_LAYOUT_MESSAGE =
   'is where releases before 0.94 kept definitions, and is no longer read: run `crombolo upgrade definitions` to move the site'
