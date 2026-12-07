@@ -18,13 +18,17 @@ export function oldLayoutFolder(path: string): string | undefined {
   return Object.keys(OLD_LAYOUT_FOLDERS).find((folder) => path.startsWith(`${folder}/`))
 }
 
+/** What a definition was written in before 0.93: a file ending so under `schema/`. */
+export const OLD_DEFINITION_EXTENSION = '.toml'
+
 /**
- * A path a workspace copied before 0.94 that this release no longer reads: a TOML
- * definition, or a file in a folder of the old layout (story 529).
+ * A path a workspace copied before 0.94 that this release no longer reads: a definition
+ * in the format before 0.93, or a file in a folder of the old layout (story 529).
  */
 export function isOldLayoutKey(path: string): boolean {
   return (
-    (path.startsWith('schema/') && path.endsWith('.toml')) || oldLayoutFolder(path) !== undefined
+    (path.startsWith('schema/') && path.endsWith(OLD_DEFINITION_EXTENSION)) ||
+    oldLayoutFolder(path) !== undefined
   )
 }
 

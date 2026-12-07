@@ -24,10 +24,10 @@ describe('what the menu offers', () => {
     const items = stripItems({ allowedSections: [...EVERY, SETTINGS], isAdmin: true })
     expect(items.map((i) => [i.label, i.path])).toEqual([
       ['Content', 'section/content'],
+      ['Components', 'section/content/structure'],
       ['Media', 'section/content/media'],
       ['Library', 'section/content/library'],
       ['Translation', 'section/content/translation'],
-      ['Components', 'section/content/structure'],
     ])
   })
 
@@ -37,8 +37,8 @@ describe('what the menu offers', () => {
       'Media',
     ])
     expect(labels({ allowedSections: [CONTENT, MEDIA, CODE], isAdmin: false })).toEqual([
-      'Media',
       'Components',
+      'Media',
     ])
     expect(labels({ allowedSections: [CONTENT, PAGES, SETTINGS], isAdmin: false })).toEqual([])
   })

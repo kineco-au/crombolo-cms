@@ -548,7 +548,7 @@ the plugin's own requests: a 401 renews the session or opens the sign-in dialog,
 request waits and is sent again. The client's calls have their own queue and are left alone.
 
 **The menu under Content (story 289)** is `content-strip.js`: the workspace switch, then Pages,
-Media, Library, Translation and Components (once Structure, story 522; with Code in it since 524), each at its address under Content
+Components (once Structure, story 522; with Code in it since 524), Media, Library and Translation, each at its address under Content
 (story 385), for whoever holds each, and nothing for someone with one. In a workspace it takes the
 workspace's colour (`stripTint`, from `colourOf`), so it shows what the workspace holds. It is a row of its own under the header, which the fork draws and a
 `backofficeEntryPoint` defines, shown wherever one of them is open;

@@ -291,6 +291,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `223` | A worker role that runs only the jobs | could | L | done | 187 |
 | `528` | A changed view copies only what changed | could | S | done | — |
 | `529` | A site converted from TOML takes its open workspaces with it | must | M | done | 521 |
+| `530` | Upgrade definitions on a copy leaves the database alone | should | S | done | 521, 529 |
 
 ### Epic N — The assistant (closed with 179)
 

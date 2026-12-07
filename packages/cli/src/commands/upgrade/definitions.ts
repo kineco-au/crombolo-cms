@@ -1,4 +1,4 @@
-import { type CromboloConfig, checkTypes } from '@crombolo/server'
+import { type CromboloConfig, checkTypes, describeDatabase } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { CliError } from '../../errors.ts'
@@ -31,6 +31,12 @@ interface WorkspacesDone {
   any: boolean
   converted: string[]
   discarded: string[]
+  /** Story 530: the database found, as `describeDatabase` names it, never a password. */
+  database: string
+  /** How many workspaces are open in it; null where that could not be read. */
+  open: number | null
+  /** `--no-workspaces`: the database was never opened for writing. */
+  left: boolean
 }
 
 export default class UpgradeDefinitions extends BaseCommand {
@@ -40,6 +46,7 @@ export default class UpgradeDefinitions extends BaseCommand {
     'Run it before upgrading past 0.92: the release after reads only TypeScript.',
     'Run it before starting 0.94 on a site from before it: it moves every definition into components/, and the imports that name them, in the site and in its open workspaces.',
     'Each open workspace is converted with the site, so it merges afterwards with only its own changes. One that cannot be converted stops the command before anything is written; --discard-workspace discards it instead. Run again on a site whose workspaces were left behind, it converts them.',
+    'It names the database whose workspaces it reads and writes. On a copy of a site, pass --no-workspaces: the files are converted and the database is never opened for writing; run the command on the site itself once the files are back.',
     'It reports before it writes, and writes nothing when the converted site would not load as the same schema.',
   ].join('\n\n')
   static override examples = [
@@ -51,6 +58,9 @@ export default class UpgradeDefinitions extends BaseCommand {
     'discard-workspace': Flags.string({
       summary: 'discard this open workspace, by its name, rather than convert it',
       multiple: true,
+    }),
+    'no-workspaces': Flags.boolean({
+      summary: "convert the files only, leaving the database's workspaces as they are",
     }),
   }
   static override access = 'site' as const
@@ -64,6 +74,9 @@ export default class UpgradeDefinitions extends BaseCommand {
       { name: 'types', type: 'array', items: { type: 'string' } },
       { name: 'workspaces', type: 'array', items: { type: 'string' } },
       { name: 'discarded', type: 'array', items: { type: 'string' } },
+      { name: 'database', type: 'string' },
+      { name: 'workspacesOpen', type: 'number' },
+      { name: 'workspacesLeft', type: 'boolean' },
     ],
     errors: ['refused'],
     outcomes: ['problems_found'],
@@ -74,6 +87,12 @@ export default class UpgradeDefinitions extends BaseCommand {
     const config = await siteConfig()
     const dryRun = flags['dry-run'] === true
     const discarding = flags['discard-workspace'] ?? []
+    const leave = flags['no-workspaces'] === true
+    if (leave && discarding.length > 0)
+      throw new CliError(
+        'refused',
+        '--discard-workspace and --no-workspaces cannot be used together: one changes the workspaces, the other leaves them.',
+      )
     const pages = await pagesOnTemplates(config)
     let plan: ReturnType<typeof planConversion>
     try {
@@ -90,12 +109,13 @@ export default class UpgradeDefinitions extends BaseCommand {
       throw error
     }
     if (plan.writes.size === 0 && plan.removes.length === 0)
-      return this.moveLayout(config, { dryRun, discarding, pages }, plan.report)
+      return this.moveLayout(config, { dryRun, discarding, leave, pages }, plan.report)
     this.tell(plan.report)
     // Story 529: every open workspace planned before anything is written, then all at once.
     const done = await this.withWorkspaces(config, {
       dryRun,
       discarding,
+      leave,
       pages,
       which: 'all',
       apply: () => applyConversion(plan),
@@ -112,7 +132,47 @@ export default class UpgradeDefinitions extends BaseCommand {
   }
 
   private named(done: WorkspacesDone) {
-    return { workspaces: done.converted, discarded: done.discarded }
+    return {
+      workspaces: done.converted,
+      discarded: done.discarded,
+      database: done.database,
+      workspacesOpen: done.open,
+      workspacesLeft: done.left,
+    }
+  }
+
+  /**
+   * Story 530: how many workspaces are open in the site's database, read only; null where
+   * there is none yet or it cannot be read. Nothing is ever written through this.
+   */
+  private async openCount(config: CromboloConfig): Promise<number | null> {
+    try {
+      return await withLayoutDb(
+        config,
+        async (db) => (db ? (await openWorkspaces(db)).length : null),
+        { readOnly: true },
+      )
+    } catch {
+      return null
+    }
+  }
+
+  /** Story 530: the files converted alone, and the workspaces said to be left. */
+  private async leaveWorkspaces(
+    config: CromboloConfig,
+    options: { dryRun: boolean; apply: () => void },
+  ): Promise<WorkspacesDone> {
+    const database = describeDatabase(config)
+    const open = await this.openCount(config)
+    this.say(
+      `  database ${database}: not opened for writing (--no-workspaces)${open === null ? '' : `, ${open} workspace(s) open`}`,
+    )
+    if (open !== 0)
+      this.say(
+        '  workspaces left as they are: once these files are on the site, run `crombolo upgrade definitions` there to convert them',
+      )
+    if (!options.dryRun) options.apply()
+    return { any: false, converted: [], discarded: [], database, open, left: true }
   }
 
   private async typed(config: CromboloConfig): Promise<string[]> {
@@ -134,11 +194,14 @@ export default class UpgradeDefinitions extends BaseCommand {
     options: {
       dryRun: boolean
       discarding: readonly string[]
+      leave: boolean
       pages: Pages
       which: 'all' | 'left behind'
       apply: () => void
     },
   ): Promise<WorkspacesDone> {
+    if (options.leave) return this.leaveWorkspaces(config, options)
+    const database = describeDatabase(config)
     try {
       return await withLayoutDb(
         config,
@@ -148,14 +211,18 @@ export default class UpgradeDefinitions extends BaseCommand {
               throw new ConversionError(
                 'The site has no database yet, so it has no workspaces to discard; nothing was written.',
               )
+            this.say(`  database ${database}: none yet, so no workspaces`)
             if (!options.dryRun) options.apply()
-            return { any: false, converted: [], discarded: [] }
+            return { any: false, converted: [], discarded: [], database, open: null, left: false }
           }
           const planned = await planWorkspaces(db, {
             siteDir: config.siteDir,
             pages: options.pages,
             which: options.which,
           })
+          this.say(
+            `  database ${database}: ${planned.open.length} workspace(s) open${options.which === 'left behind' ? '' : ', converted with the site'}`,
+          )
           const named = new Set(options.discarding)
           const unknown = [...named].filter((name) => !planned.open.some((w) => w.name === name))
           if (unknown.length > 0)
@@ -180,12 +247,19 @@ export default class UpgradeDefinitions extends BaseCommand {
             any: converted.length + discard.length > 0,
             converted: converted.map((w) => w.name),
             discarded: discard.map((w) => w.name),
+            database,
+            open: planned.open.length,
+            left: false,
           }
           if (options.dryRun) return done
           await db.transaction(async (tx) => {
             await applyWorkspaces(tx, { ...planned, conversions: converted }, discard)
             options.apply()
           })
+          if (done.any)
+            this.say(
+              `  database ${database}: ${converted.length} workspace(s) rewritten, ${converted.reduce((n, w) => n + w.rows.length, 0)} file(s), ${discard.length} discarded`,
+            )
           return done
         },
         { readOnly: options.dryRun },
@@ -199,7 +273,7 @@ export default class UpgradeDefinitions extends BaseCommand {
   /** Story 521: a site in TypeScript, in the layout before 0.94, moved into this one. */
   private async moveLayout(
     config: CromboloConfig,
-    options: { dryRun: boolean; discarding: readonly string[]; pages: Pages },
+    options: { dryRun: boolean; discarding: readonly string[]; leave: boolean; pages: Pages },
     report: ConversionReport,
   ) {
     const dirs = {
@@ -234,10 +308,31 @@ export default class UpgradeDefinitions extends BaseCommand {
     }
     for (const { from, to } of layout.report.moved) this.say(`  move     ${from} -> ${to}`)
     for (const file of layout.report.edited) this.say(`  edit     ${file}`)
+    const database = describeDatabase(config)
+    if (options.leave) {
+      const done = await this.leaveWorkspaces(config, {
+        dryRun: options.dryRun,
+        apply: () => applyLayout(layout),
+      })
+      if (options.dryRun) {
+        this.changedNothing = true
+        this.say('Nothing was written (--dry-run).')
+      } else
+        this.say(`  moved    ${layout.moves.size} file(s), edited ${layout.report.edited.length}`)
+      const typed = options.dryRun ? [] : await this.typed(config)
+      return { written: !options.dryRun, report, types: typed, ...this.named(done) }
+    }
+    const open = await this.openCount(config)
+    this.say(
+      open === null
+        ? `  database ${database}: no workspaces read`
+        : `  database ${database}: ${open} workspace(s) open, moved with the site`,
+    )
+    const info = { database, workspacesOpen: open, workspacesLeft: false }
     if (options.dryRun) {
       this.changedNothing = true
       this.say('Nothing was written (--dry-run).')
-      return { written: false, report, types: [], workspaces: [], discarded: [] }
+      return { written: false, report, types: [], workspaces: [], discarded: [], ...info }
     }
     let workspaces: string[]
     let discarded: string[] = []
@@ -272,7 +367,7 @@ export default class UpgradeDefinitions extends BaseCommand {
     for (const name of workspaces) this.say(`  workspace ${name}: its files moved with the site`)
     for (const name of discarded) this.say(`  workspace ${name}: discarded`)
     const typed = await this.typed(config)
-    return { written: true, report, types: typed, workspaces, discarded }
+    return { written: true, report, types: typed, workspaces, discarded, ...info }
   }
 
   private tell(report: ConversionReport) {

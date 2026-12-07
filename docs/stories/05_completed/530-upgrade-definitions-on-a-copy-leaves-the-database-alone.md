@@ -43,21 +43,21 @@ every place it runs the command.
 
 ## Acceptance criteria
 
-- [ ] `--no-workspaces` converts the files only and never opens the database. The output
+- [x] `--no-workspaces` converts the files only and never opens the database. The output
       says the workspaces were left, and how many are open where that can be read.
-- [ ] Without the flag, the output names the database whose workspaces it rewrote, and how
+- [x] Without the flag, the output names the database whose workspaces it rewrote, and how
       many workspaces and files it changed.
-- [ ] Before it writes, and under `--dry-run`, the command says which database it found:
+- [x] Before it writes, and under `--dry-run`, the command says which database it found:
       the SQLite file, or the Postgres host and database name, never a password, with how
       many workspaces are open in it. `-o json` carries the same.
-- [ ] After `--no-workspaces`, the output says the workspaces still need converting and
+- [x] After `--no-workspaces`, the output says the workspaces still need converting and
       names the command that does it on the site itself (story 529's repair run).
-- [ ] `--dry-run` never opens the database for writing, on either path, and a test holds
+- [x] `--dry-run` never opens the database for writing, on either path, and a test holds
       it.
-- [ ] `docs/schema-as-code.md`, "Converting a site", says how to convert a copy safely:
+- [x] `docs/schema-as-code.md`, "Converting a site", says how to convert a copy safely:
       `--no-workspaces` on the copy, then the command on the site once the files are
       written back.
-- [ ] `docs/cli/commands.md` and `clispec.json` regenerated; tests on SQLite and Postgres.
+- [x] `docs/cli/commands.md` and `clispec.json` regenerated; tests on SQLite and Postgres.
 
 ## Decision (2026-12-07)
 
@@ -92,6 +92,25 @@ every place it runs the command.
    (`--no-workspaces` on the copy, then the command on the site once the files are written
    back); `bun run cli:spec` for `docs/cli/commands.md` and `docs/cli/clispec.json`;
    a release-notes bullet.
+
+## Implementation
+
+- `upgrade/definitions.ts`: `--no-workspaces` on every path (TOML, the 0.93 layout, and the
+  repair run): the files are applied alone, the database is opened read-only only to count
+  the open workspaces, and the output says they were left and names the command to run on
+  the site. Refused with `--discard-workspace`. Without it, a `database …` line names
+  `describeDatabase(config)` and the open workspaces before writing and under `--dry-run`,
+  and after writing the workspaces and files rewritten. `-o json` gains `database`,
+  `workspacesOpen` and `workspacesLeft`.
+- `--dry-run` reads the database through `withLayoutDb`'s `readOnly` on both paths (story
+  529), and `openCount` only ever opens it read-only.
+- `tests/upgrade-workspaces.test.ts`: `--no-workspaces` with `--discard-workspace` refused;
+  its JSON; the copy converted with its workspaces untouched and the database named; the
+  site then converting them; a Postgres URL with a password named without it. The command
+  runs on the local site's own SQLite file, so the CLI tests are the same under either
+  dialect run; `describeDatabase` covers Postgres.
+- Docs: `docs/schema-as-code.md`, "Converting a copy"; `docs/cli/` regenerated; a
+  release-notes bullet.
 
 ## Notes
 

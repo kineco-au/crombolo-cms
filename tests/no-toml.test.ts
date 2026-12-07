@@ -17,6 +17,8 @@ const ALLOWED: ReadonlyArray<{ path: string; why: string }> = [
   { path: 'packages/cli/src/support/legacy-definitions.ts', why: 'the converter’s reader' },
   { path: 'packages/cli/src/commands/upgrade/definitions.ts', why: 'the converter’s command' },
   { path: 'tests/upgrade-definitions', why: 'the converter’s tests and their fixtures' },
+  { path: 'packages/cli/src/support/upgrade-workspaces.ts', why: 'the converter, for workspaces' },
+  { path: 'tests/upgrade-workspaces.test.ts', why: 'its tests and their fixtures' },
   { path: 'tests/dictionary-files.test.ts', why: 'a .toml dictionary file is refused' },
   { path: 'tests/schema-transfer.test.ts', why: 'a .toml file is not a schema file' },
   { path: 'tests/no-toml.test.ts', why: 'this check' },
@@ -27,7 +29,10 @@ const ALLOWED: ReadonlyArray<{ path: string; why: string }> = [
 ]
 
 /** Lines that name the old format to refuse it. */
-const ALLOWED_LINES = [/export const OLD_FORMAT_EXTENSION = '\.toml'/]
+const ALLOWED_LINES = [
+  /export const OLD_FORMAT_EXTENSION = '\.toml'/,
+  /export const OLD_DEFINITION_EXTENSION = '\.toml'/,
+]
 
 /** What is not the repository's own: installed, built or ignored (see .gitignore). */
 const SKIPPED_DIRS = new Set([

@@ -15,6 +15,7 @@ import {
   WorkspaceFileRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
+import { describeDatabase } from '@crombolo/server'
 import { applyConversion, planConversion } from '../packages/cli/src/support/upgrade-definitions.ts'
 import { applyWorkspaces, planWorkspaces } from '../packages/cli/src/support/upgrade-workspaces.ts'
 import { dialectUnderTest, migratedDb } from './support/db.ts'
@@ -315,4 +316,67 @@ describe('the command, on a site with open workspaces', () => {
     const again = cli(local, ['upgrade', 'definitions'])
     expect(again.out, again.err).toContain('Nothing to convert')
   }, 180_000)
+
+  test('converts a copy without its workspaces, names the database, then the site converts them (story 530)', async () => {
+    const { local, at } = await withWorkspaces()
+    const database = local.config.sqliteFile
+
+    const both = cli(local, [
+      'upgrade',
+      'definitions',
+      '--no-workspaces',
+      '--discard-workspace',
+      'Broken',
+    ])
+    expect(both.code).not.toBe(0)
+    expect(both.out + both.err).toContain('cannot be used together')
+
+    const asked = cli(local, [
+      'upgrade',
+      'definitions',
+      '--dry-run',
+      '--no-workspaces',
+      '-o',
+      'json',
+    ])
+    expect(asked.code, asked.err).toBe(0)
+    expect(JSON.parse(asked.out)).toMatchObject({
+      written: false,
+      database,
+      workspacesOpen: 2,
+      workspacesLeft: true,
+    })
+
+    const copy = cli(local, ['upgrade', 'definitions', '--no-workspaces'])
+    expect(copy.code, copy.out + copy.err).toBe(0)
+    expect(copy.out).toContain(
+      `database ${database}: not opened for writing (--no-workspaces), 2 workspace(s) open`,
+    )
+    expect(copy.out).toContain('run `crombolo upgrade definitions` there')
+    expect(existsSync(at(CONVERTED_TYPE))).toBe(true)
+    // The files are converted; the workspaces are as they were.
+    expect(
+      (await new WorkspaceFileRepository(await reopened(database)).leftBehind()).map((w) => w.name),
+    ).toEqual(['Broken', 'Spring sale'])
+
+    const dry = cli(local, ['upgrade', 'definitions', '--dry-run', '--discard-workspace', 'Broken'])
+    expect(dry.code, dry.out + dry.err).toBe(0)
+    expect(dry.out).toContain(`database ${database}: 2 workspace(s) open`)
+
+    const site = cli(local, ['upgrade', 'definitions', '--discard-workspace', 'Broken'])
+    expect(site.code, site.out + site.err).toBe(0)
+    expect(site.out).toContain(`database ${database}: 1 workspace(s) rewritten`)
+    expect(await new WorkspaceFileRepository(await reopened(database)).leftBehind()).toEqual([])
+  }, 180_000)
+})
+
+describe('the database the command names (story 530)', () => {
+  test('is a Postgres host and database, never its password', () => {
+    const named = describeDatabase(
+      { dialect: 'postgres', sqliteFile: '' },
+      'postgres://site:s3cret-word@db.internal:5432/crombolo',
+    )
+    expect(named).toBe('postgres db.internal:5432/crombolo')
+    expect(named).not.toContain('s3cret')
+  })
 })

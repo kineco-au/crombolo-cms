@@ -35,8 +35,15 @@ point at `docs/stories/`.
   afterwards with only its own changes. One that cannot be converted stops the command,
   named; `--discard-workspace <name>` discards it instead. `--dry-run` lists each workspace
   and reads the database only.
+- **`crombolo upgrade definitions` names the database it changes (530).** Before it writes,
+  and under `--dry-run`, it says which database it found and how many workspaces are open
+  in it, never a password, and after, what it rewrote; `-o json` carries the same.
+  `--no-workspaces` converts the files only, for a copy of a site, and never opens the
+  database for writing.
 - **A workspace made before 0.94 is neither opened nor merged (529)** until the command
   converts it, and the Workspaces health check lists it; it can still be discarded.
+- **Components is second in the menu under Site,** straight after Content, ahead of Media,
+  Library and Translation.
 - **Saving a template writes only what changed (528).** A new generation of the views places
   each unchanged file from the one before, hard-linked on Linux and copied elsewhere, and
   reads, hashes and transforms only the files that changed. Saving one template in a tree of

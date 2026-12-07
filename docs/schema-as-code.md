@@ -483,6 +483,20 @@ database for reading only.
   opens nor merges it, naming the command, and the Workspaces health check lists it;
   discarding it is still allowed.
 
+**Converting a copy (story 530).** The command names the database it found before it
+writes, and under `--dry-run`: the SQLite file, or the Postgres host and database, never
+a password, with how many workspaces are open in it; after writing, how many workspaces
+and files it rewrote. Nothing tells a copy of a site's files from the site, so converting
+a copy to check or stage it is said, not guessed: pass `--no-workspaces` there. The files
+are converted and the database is never opened for writing, and the output says the
+workspaces still need converting. Once the converted files are back on the site, run the
+command on the site itself: it finds them left behind and converts them.
+
+```bash
+crombolo upgrade definitions --no-workspaces   # on the copy
+crombolo upgrade definitions                   # on the site, once the files are there
+```
+
 ### Into this layout (story 521)
 
 0.94 reads every definition from `components/` (stories 520, 527). A site in TypeScript

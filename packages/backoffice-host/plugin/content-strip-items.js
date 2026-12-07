@@ -1,8 +1,8 @@
 /**
  * What the menu under Site offers (story 289), and which item a page belongs
  * to. Pure, so each is tested on its own. Each place is a grant of its own and
- * lives at an address under Site (story 385): Content (pages and files), Media, Library, Translation
- * and Components (once Structure, story 522), which is what a workspace holds (story 419).
+ * lives at an address under Site (story 385): Content (pages and files), Components (once
+ * Structure, story 522), Media, Library and Translation, which is what a workspace holds (story 419).
  * Forms, Workflows and Shared code are rows of Components (story 524); someone with Forms
  * or Code and not Components has it open on that alone. Approvals is a section of its own.
  */
@@ -26,15 +26,15 @@ const STRUCTURE_ELSE = [
 const ITEMS = [
   // The site's tree: its pages, and the files it serves (story 450).
   { label: 'Content', path: 'section/content', section: PAGES },
-  { label: 'Media', path: 'section/content/media', section: MEDIA },
-  { label: 'Library', path: 'section/content/library', section: LIBRARY },
-  { label: 'Translation', path: 'section/content/translation', section: TRANSLATION },
   {
     label: 'Components',
     path: 'section/content/structure',
     section: STRUCTURE,
     or: STRUCTURE_ELSE,
   },
+  { label: 'Media', path: 'section/content/media', section: MEDIA },
+  { label: 'Library', path: 'section/content/library', section: LIBRARY },
+  { label: 'Translation', path: 'section/content/translation', section: TRANSLATION },
 ]
 
 /** Every workspace, and what each is, at the end of the strip where workspaces are on. */

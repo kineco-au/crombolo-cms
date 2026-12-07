@@ -7622,13 +7622,14 @@ crombolo upgrade check [--fix] [--set <set>] [--backup-taken]
 Convert this site's definitions, content and templates to TypeScript, in this release's layout. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo upgrade definitions [--dry-run] [--discard-workspace <discard-workspace>]
+crombolo upgrade definitions [--dry-run] [--discard-workspace <discard-workspace>] [--no-workspaces]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `--dry-run` | boolean | Say what would change, and write nothing. |
 | `--discard-workspace` | string[] | Discard this open workspace, by its name, rather than convert it. |
+| `--no-workspaces` | boolean | Convert the files only, leaving the database's workspaces as they are. |
 
 **Output** (single, with `-o json`):
 
@@ -7637,6 +7638,9 @@ crombolo upgrade definitions [--dry-run] [--discard-workspace <discard-workspace
 - `types` (array of string)
 - `workspaces` (array of string)
 - `discarded` (array of string)
+- `database` (string)
+- `workspacesOpen` (number)
+- `workspacesLeft` (boolean)
 
 **Fails with:** `usage`, `internal`, `refused`.
 

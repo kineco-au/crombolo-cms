@@ -15780,6 +15780,18 @@
           "items": {
             "type": "string"
           }
+        },
+        {
+          "name": "database",
+          "type": "string"
+        },
+        {
+          "name": "workspacesOpen",
+          "type": "number"
+        },
+        {
+          "name": "workspacesLeft",
+          "type": "boolean"
         }
       ],
       "args": [
@@ -15792,6 +15804,11 @@
           "name": "--discard-workspace",
           "type": "string[]",
           "description": "discard this open workspace, by its name, rather than convert it"
+        },
+        {
+          "name": "--no-workspaces",
+          "type": "boolean",
+          "description": "convert the files only, leaving the database's workspaces as they are"
         }
       ],
       "errors": ["usage", "internal", "refused"],
