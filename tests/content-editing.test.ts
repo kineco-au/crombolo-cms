@@ -974,3 +974,42 @@ describe('story 024 item ancestors and public access', () => {
     expect((await h.call(`${V1}/document/${crypto.randomUUID()}/public-access`)).status).toBe(404)
   })
 })
+
+describe('story 532 the blueprint tree counts', () => {
+  test('its root says how many blueprints are in every folder, folders left out', async () => {
+    const { h, create } = await site()
+    const home = await create('Home', null, 'Welcome')
+    const root = async () =>
+      await h.json<{ total: number; count: number }>(
+        `${V1}/tree/document-blueprint/root?skip=0&take=0`,
+      )
+    expect((await root()).count).toBe(0)
+
+    const folder = async (name: string, parent: string | null) =>
+      (
+        await h.post(`${V1}/document-blueprint/folder`, {
+          name,
+          parent: parent ? { id: parent } : null,
+        })
+      ).headers.get('umb-generated-resource') as string
+    const outer = await folder('Landing pages', null)
+    const inner = await folder('Campaigns', outer)
+    await folder('Empty', null)
+    for (const [name, parent] of [
+      ['At the top', null],
+      ['In a folder', outer],
+      ['Deeper down', inner],
+    ] as const)
+      expect(
+        (
+          await h.post(`${V1}/document-blueprint/from-document`, {
+            document: { id: home },
+            name,
+            parent: parent ? { id: parent } : null,
+          })
+        ).status,
+      ).toBe(201)
+
+    expect(await root()).toEqual(expect.objectContaining({ total: 3, count: 3 }))
+  })
+})

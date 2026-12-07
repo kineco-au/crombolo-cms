@@ -714,7 +714,11 @@ describe('story 021 templates and languages', () => {
       const url = `${V1}/${path}${path.endsWith('&') ? '' : '?'}skip=0&take=10`
       const response = await h.call(url)
       expect([path, response.status]).toEqual([path, 200])
-      expect(await response.json()).toEqual({ total: 0, items: [] })
+      // A root may also say how many it holds in all (story 532): none, here.
+      const { count, ...page } = (await response.json()) as { count?: number }
+      expect(page).toEqual({ total: 0, items: [] })
+      expect([path, count]).toEqual([path, path.endsWith('/root') ? count : undefined])
+      if (count !== undefined) expect(count).toBe(0)
     }
     // Umbraco's nine relation types are built in, so that list is never empty (story 046).
     const relationTypes = await h.json<{ total: number }>(`${V1}/relation-type?skip=0&take=10`)

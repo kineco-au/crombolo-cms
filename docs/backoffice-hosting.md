@@ -91,6 +91,9 @@ bun run vendor:backoffice
   - **Every tree's rows carry the workspace's marks:** the shared tree row puts
     `crombolo-item-marks` after an item's name, given the item's `unique`. The plugin
     defines it (`item-marks.js`, `docs/workspaces.md`); where it defines none, nothing shows.
+  - **A tree root may say how many it holds** (story 532): a root model's `count` is drawn
+    beside its name, and Document Blueprints' root takes its own icon and the `count` the
+    server's root answer carries.
   - **A section's layout from a manifest:** `sectionLayout`, which Settings'
     landing page uses (see "Settings" below).
   - **What the theme reaches** (story 237): the header's hairline, its
@@ -532,7 +535,18 @@ story 525, in place of Umbraco's trees (`schema-as-code.md`). Shared code (`shar
 row of ours that draws Umbraco's own menu `Umb.Menu.Templating` beneath it: Shared
 components, Stylesheets and Scripts, each opened, made, renamed and deleted as before. It
 is shown with Code (`Crombolo.Section.Components`), which stays the permission that changes
-code. The Code section stays registered: someone with Code and not Components opens it as
+code.
+
+**Every row has its own icon and a count (story 532):** every item in every folder below it,
+folders left out. The type rows and Forms and Workflows (`definition-tree.js`) count the tree
+they loaded. Shared code adds up the `count` its three trees' roots answer with
+(`shared-code-count.js`), and Document Blueprints, Umbraco's own row, takes its icon and the
+`count` of its root's answer in the fork (`document-blueprint-tree.repository.ts`), where a
+tree root given a `count` draws it beside its name. The server walks the tree to give it
+(`file-systems.ts`, `document-blueprint.ts`), so it counts what the tree shows, a workspace's
+included, and in Shared components leaves out the definitions listed in their own rows.
+
+The Code section stays registered: someone with Code and not Components opens it as
 their Components, and for everyone else its addresses, `section/content/code/...`, open the
 same file under `section/content/structure/...` (`#leaveCode` in `settings-section.js`). None of the places has a header tab (`CROMBOLO_NO_TAB` in the fork's
 header sections). Translation's sidebar has the dictionary, then Languages

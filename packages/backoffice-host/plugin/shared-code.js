@@ -6,6 +6,8 @@
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { UMB_MENU_CONTEXT } from '@umbraco-cms/backoffice/menu'
+import { sharedCodeCount } from './shared-code-count.js'
+import { workspaceHeaders } from './workspace-client.js'
 
 /** The menu whose items are the three trees. */
 export const CODE_TREES = { type: 'menu', alias: 'Umb.Menu.Templating', name: 'Shared code' }
@@ -14,8 +16,15 @@ export const CODE_TREES = { type: 'menu', alias: 'Umb.Menu.Templating', name: 'S
 export const opensSharedCode = (pathname) =>
   /\/workspace\/(partial-view|stylesheet|script)(-root|-folder)?\//.test(pathname)
 
+const API = () =>
+  `${(document.querySelector('base')?.getAttribute('href') ?? '/crombolo/').replace(/\/$/, '')}/management/api/v1`
+
 export class CromboloSharedCodeElement extends UmbLitElement {
-  static properties = { _open: { state: true }, _expansion: { state: true } }
+  static properties = {
+    _open: { state: true },
+    _expansion: { state: true },
+    _count: { state: true },
+  }
 
   constructor() {
     super()
@@ -27,6 +36,24 @@ export class CromboloSharedCodeElement extends UmbLitElement {
         this._expansion = items ?? []
       })
     })
+  }
+
+  #count = async () => {
+    this._count = await sharedCodeCount(
+      (url) => fetch(url, { credentials: 'include', headers: workspaceHeaders() }),
+      API(),
+    )
+  }
+
+  connectedCallback() {
+    super.connectedCallback()
+    this.#count()
+    window.addEventListener('crombolo:definitions-changed', this.#count)
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback()
+    window.removeEventListener('crombolo:definitions-changed', this.#count)
   }
 
   render() {
@@ -44,8 +71,11 @@ export class CromboloSharedCodeElement extends UmbLitElement {
         @click-label=${() => {
           this._open = !this._open
         }}
-        ><umb-icon slot="icon" name="icon-code"></umb-icon
-        >${
+        ><umb-icon slot="icon" name="icon-code"></umb-icon>${
+          this._count === undefined
+            ? nothing
+            : html`<span slot="badge" class="count">${this._count}</span>`
+        }${
           this._open
             ? html`<umb-menu
               .manifest=${CODE_TREES}
@@ -60,6 +90,10 @@ export class CromboloSharedCodeElement extends UmbLitElement {
   static styles = css`
     :host {
       display: block;
+    }
+    .count {
+      color: var(--uui-color-text-alt);
+      font-size: var(--uui-type-small-size);
     }
   `
 }

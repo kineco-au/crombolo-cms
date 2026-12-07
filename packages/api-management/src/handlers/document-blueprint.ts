@@ -149,11 +149,23 @@ export function registerDocumentBlueprintHandlers(
   })
 
   const foldersOnly = (ctx: RequestContext) => ctx.url.searchParams.get('foldersOnly') === 'true'
+  /** Every blueprint in a folder and the folders below it, as the tree lists them (story 532). */
+  const countBelow = async (parentKey: string | null): Promise<number> => {
+    const all = { skip: 0, take: 10_000 }
+    const { items } = parentKey ? await port.treeChildren(parentKey, all) : await port.treeRoot(all)
+    let count = 0
+    for (const item of items) count += item.isFolder ? await countBelow(item.key) : 1
+    return count
+  }
   router.handle('GetTreeDocumentBlueprintRoot', async (ctx) => {
     const page = paging(ctx)
     if (!page) return problemResponse(invalidSkipTake())
     const result = await port.treeRoot({ ...page, foldersOnly: foldersOnly(ctx) })
-    return Response.json({ total: result.total, items: result.items.map(toBlueprintTreeItem) })
+    return Response.json({
+      total: result.total,
+      items: result.items.map(toBlueprintTreeItem),
+      count: await countBelow(null),
+    })
   })
   router.handle('GetTreeDocumentBlueprintChildren', async (ctx) => {
     const page = paging(ctx)

@@ -10,6 +10,7 @@ import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { definitionTree, readOnlyWords } from './definition-tree-model.js'
 import { actionButtons } from './dialog-actions.js'
 import { formsTree, moveForm, sendFormFolder } from './forms-client.js'
+import { countIn } from './type-tree-model.js'
 import { listWorkflows, moveWorkflow, sendWorkflowFolder } from './workflow-client.js'
 
 const here = () => {
@@ -38,7 +39,7 @@ const KINDS = {
     },
     rootLabel: 'Forms',
     itemNoun: 'form',
-    icon: 'icon-autofill',
+    icon: 'icon-notepad',
     open: (item) => `${formsAt('forms')}?form=${encodeURIComponent(item.key)}`,
     create: (folder) => `${formsAt('forms')}?new=${encodeURIComponent(folder)}`,
     load: formsTree,
@@ -284,7 +285,8 @@ export default class CromboloDefinitionTreeElement extends UmbLitElement {
     return `${kind}-${key.replace(/[^a-z0-9]/gi, '-')}`
   }
 
-  #folder(node, label, href) {
+  /** A folder, or with `root`, the tree's own row: its icon and how many it holds (story 532). */
+  #folder(node, label, href, root = false) {
     const children = node.folders.length + node.items.length > 0
     return html`<uui-menu-item
       label=${label}
@@ -296,7 +298,8 @@ export default class CromboloDefinitionTreeElement extends UmbLitElement {
       @hide-children=${() => this.#toggle(node.path, false)}
       @click-label=${href ? nothing : () => this.#toggle(node.path, this.#closed.has(node.path))}
     >
-      <umb-icon slot="icon" name="icon-folder"></umb-icon>
+      <umb-icon slot="icon" name=${root ? this.#config.icon : 'icon-folder'}></umb-icon>
+      ${root ? html`<span slot="badge" class="count">${countIn(node)}</span>` : nothing}
       ${this.#menu(this.#idFor('folder', node.path || 'root'), label, this.#folderChoices(node.path))}
       ${repeat(
         node.folders,
@@ -330,7 +333,7 @@ export default class CromboloDefinitionTreeElement extends UmbLitElement {
     if (!this._tree) return html`<uui-loader></uui-loader>`
     const words = readOnlyWords(this.#config.label, this._because)
     this.#popovers = []
-    const tree = this.#folder(this._tree, this.#config.rootLabel, url(this.#config.root))
+    const tree = this.#folder(this._tree, this.#config.rootLabel, url(this.#config.root), true)
     return html`${this.#asking()}
       ${this._problem ? html`<p class="problem" role="alert">${this._problem}</p>` : nothing}
       ${words ? html`<p class="note" role="status">${words}</p>` : nothing}
@@ -341,6 +344,10 @@ export default class CromboloDefinitionTreeElement extends UmbLitElement {
   static styles = css`
     :host {
       display: block;
+    }
+    .count {
+      color: var(--uui-color-text-alt);
+      font-size: var(--uui-type-small-size);
     }
     .ask {
       display: flex;

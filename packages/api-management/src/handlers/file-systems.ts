@@ -112,12 +112,16 @@ export function registerFileSystemHandlers(
     if (!outcome.ok) return failure(area, outcome.status, folder, outcome.detail)
     return create ? created(ctx, outcome.path, folder) : new Response(null, { status: 200 })
   }
-  const page = (ctx: RequestContext, entries: readonly FileEntry[] | undefined) => {
+  const page = (
+    ctx: RequestContext,
+    entries: readonly FileEntry[] | undefined,
+    extra: { count?: number } = {},
+  ) => {
     const parsed = parseSkipTake(ctx.url.searchParams)
     if (!parsed.ok) return problemResponse(invalidSkipTake())
     const all = (entries ?? []).map(treeItem)
     const { skip, take } = parsed.value
-    return Response.json(paged(all.slice(skip, skip + take), all.length))
+    return Response.json({ ...paged(all.slice(skip, skip + take), all.length), ...extra })
   }
 
   // A folder is left out at the top only; a file ending at any depth.
@@ -127,9 +131,17 @@ export function registerFileSystemHandlers(
         ? !(top && leftOut.includes(entry.name))
         : !leftOut.some((end) => end.startsWith('.') && entry.name.endsWith(end)),
     )
-  router.handle(`GetTree${area}Root`, async (ctx) =>
-    page(ctx, shown(await port.children(null), true)),
-  )
+  /** Every file in a folder and the folders below it, as the tree shows them (story 532). */
+  const countBelow = async (entries: readonly FileEntry[] | undefined): Promise<number> => {
+    let count = 0
+    for (const entry of entries ?? [])
+      count += entry.isFolder ? await countBelow(shown(await port.children(entry.path), false)) : 1
+    return count
+  }
+  router.handle(`GetTree${area}Root`, async (ctx) => {
+    const entries = shown(await port.children(null), true)
+    return page(ctx, entries, { count: await countBelow(entries) })
+  })
   router.handle(`GetTree${area}Children`, async (ctx) => {
     const parent = ctx.url.searchParams.get('parentPath') || null
     return page(ctx, shown(await port.children(parent), parent === null))

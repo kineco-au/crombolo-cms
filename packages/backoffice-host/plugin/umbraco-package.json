@@ -1047,7 +1047,7 @@
       "meta": {
         "menus": ["Umb.Menu.StructureSettings"],
         "label": "Forms",
-        "icon": "icon-autofill",
+        "icon": "icon-notepad",
         "kind": "Forms"
       },
       "conditions": [

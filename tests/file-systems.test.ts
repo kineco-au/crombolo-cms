@@ -111,6 +111,10 @@ describe.each(AREAS)('$route files', (area) => {
       ['shared', true, true],
       [`a-${area.stored}`, false, false],
     ])
+    // Story 532: the root counts every file in every folder, folders left out
+    expect(
+      (await h.json<{ count: number }>(`${V1}/tree/${area.route}/root?skip=0&take=0`)).count,
+    ).toBe(2)
     const children = await h.json<{ items: Array<{ path: string; parent: { path: string } }> }>(
       `${V1}/tree/${area.route}/children?parentPath=${enc('/shared')}&skip=0&take=10`,
     )
@@ -251,5 +255,25 @@ describe('files on the front end and the snippets', () => {
       })
       expect([id, result.success, result.logs.map(String)]).toEqual([id, true, []])
     }
+  })
+})
+
+describe('story 532 Shared code counts', () => {
+  test('the components tree counts its own files, not definitions listed elsewhere', async () => {
+    const { h, root } = await site()
+    const put = (path: string) => {
+      mkdirSync(join(root, 'components', path, '..'), { recursive: true })
+      writeFileSync(join(root, 'components', path), 'export default () => null\n')
+    }
+    put('view.tsx')
+    put('layout/header.tsx')
+    put('layout/parts/footer.tsx')
+    put('layout/contact.form.ts')
+    put('content-types/page.tsx')
+    put('workflows/approve.ts')
+    const tree = await h.json<{ total: number; count: number }>(
+      `${V1}/tree/partial-view/root?skip=0&take=0`,
+    )
+    expect(tree).toEqual(expect.objectContaining({ total: 2, count: 3 }))
   })
 })
