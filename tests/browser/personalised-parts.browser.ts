@@ -135,7 +135,9 @@ test("a view's Insert menu makes a personalised part, with its tag and import", 
   await expect(editor).toContainText(`import ${component} from './greeting-${run}.tsx'`)
 
   const made = (await (
-    await page.request.get(`${API}/partial-view/${encodeURIComponent(`/shared/greeting-${run}.tsx`)}`)
+    await page.request.get(
+      `${API}/partial-view/${encodeURIComponent(`/shared/greeting-${run}.tsx`)}`,
+    )
   ).json()) as { content: string }
   expect(made.content.startsWith("'use deferred'")).toBe(true)
   expect(made.content).toContain(`function ${component}`)
