@@ -35,7 +35,7 @@ components/shared/layout.tsx                     a component: imported, never ro
   template. Parts a template shares with nothing else sit beside it under another name,
   or in a folder of their own.
 - **Types that look alike** each have a short template that renders one shared
-  component: `export { default } from '../appPage.tsx'`.
+  component: `export { default } from '../shared/appPage.tsx'`.
 - **Two files of one name** under `content-types/` are ambiguous; the first in path order draws
   the type.
 - **A renamed type's template is renamed with it,** from the back office and from

@@ -254,7 +254,7 @@ describe('the single-page Harbourstone (story 347)', () => {
 
   test('draws only the login page itself: every other page is sent to the app', () => {
     const aliases = listComponents(join(dir, 'components')).map((c) => c.alias)
-    expect(aliases).toContain('appPage')
+    expect(aliases).toContain('shared/appPage')
     expect(aliases).toContain('content-types/loginPage')
     // A type's template is the file of its name, so each other type's hands on to the app's.
     for (const alias of aliases.filter(
@@ -262,7 +262,7 @@ describe('the single-page Harbourstone (story 347)', () => {
     ))
       expect([alias, readFileSync(join(dir, 'components', `${alias}.tsx`), 'utf8')]).toEqual([
         alias,
-        expect.stringContaining("export { default } from '../appPage.tsx'"),
+        expect.stringContaining("export { default } from '../shared/appPage.tsx'"),
       ])
   })
 

@@ -58,6 +58,7 @@ const AREAS = [
   {
     route: 'partial-view',
     dir: 'components',
+    top: 'shared',
     sent: 'nav.cshtml',
     stored: 'nav.tsx',
     content: 'export default function Nav() { return <nav /> }',
@@ -69,34 +70,38 @@ describe.each(AREAS)('$route files', (area) => {
     const { h, root } = await site()
     const base = `${V1}/${area.route}`
     const enc = encodeURIComponent
+    // Story 538: the components tree starts in shared/, so what is made at its root is there.
+    const at = area.top ? `/${area.top}` : ''
 
     const folder = await h.post(`${base}/folder`, { name: 'shared', parent: null })
     expect(folder.status).toBe(201)
     expect(decodeURIComponent(folder.headers.get('umb-generated-resource') as string)).toBe(
-      '/shared',
+      `${at}/shared`,
     )
     expect((await h.post(`${base}/folder`, { name: 'shared', parent: null })).status).toBe(400)
 
     const created = await h.post(base, {
       name: area.sent,
-      parent: { path: '/shared' },
+      parent: { path: `${at}/shared` },
       content: area.content,
     })
     expect(created.status).toBe(201)
     const path = decodeURIComponent(created.headers.get('umb-generated-resource') as string)
-    expect(path).toBe(`/shared/${area.stored}`)
-    expect(readFileSync(join(root, area.dir, 'shared', area.stored), 'utf8')).toBe(area.content)
+    expect(path).toBe(`${at}/shared/${area.stored}`)
+    expect(readFileSync(join(root, area.dir, area.top ?? '', 'shared', area.stored), 'utf8')).toBe(
+      area.content,
+    )
     expect(await h.json<unknown>(`${base}/${enc(path)}`)).toEqual<unknown>({
       name: area.stored,
       path,
-      parent: { path: '/shared' },
+      parent: { path: `${at}/shared` },
       content: area.content,
     })
 
     // The rules: unique names, the area's extension, a parent that exists, no escaping the root
     const refused = async (name: string, parent: string | null = null) =>
       (await h.post(base, { name, parent: parent ? { path: parent } : null, content: '' })).status
-    expect(await refused(area.sent, '/shared')).toBe(400)
+    expect(await refused(area.sent, `${at}/shared`)).toBe(400)
     expect(await refused('notes.txt')).toBe(400)
     expect(await refused(area.sent, '/missing')).toBe(404)
     expect(await refused(`../${area.sent}`)).toBe(400)
@@ -116,46 +121,50 @@ describe.each(AREAS)('$route files', (area) => {
       (await h.json<{ count: number }>(`${V1}/tree/${area.route}/root?skip=0&take=0`)).count,
     ).toBe(2)
     const children = await h.json<{ items: Array<{ path: string; parent: { path: string } }> }>(
-      `${V1}/tree/${area.route}/children?parentPath=${enc('/shared')}&skip=0&take=10`,
+      `${V1}/tree/${area.route}/children?parentPath=${enc(`${at}/shared`)}&skip=0&take=10`,
     )
-    expect(children.items.map((i) => [i.path, i.parent.path])).toEqual([[path, '/shared']])
+    expect(children.items.map((i) => [i.path, i.parent.path])).toEqual([[path, `${at}/shared`]])
     const ancestors = await h.json<Array<{ path: string }>>(
       `${V1}/tree/${area.route}/ancestors?descendantPath=${enc(path)}`,
     )
-    expect(ancestors.map((a) => a.path)).toEqual(['/shared', path])
+    expect(ancestors.map((a) => a.path)).toEqual([`${at}/shared`, path])
     const siblings = await h.json<{
       items: Array<{ name: string }>
       totalBefore: number
       totalAfter: number
-    }>(`${V1}/tree/${area.route}/siblings?path=${enc('/shared')}&before=0&after=5`)
+    }>(`${V1}/tree/${area.route}/siblings?path=${enc(`${at}/shared`)}&before=0&after=5`)
     expect(siblings.items.map((i) => i.name)).toEqual(['shared', `a-${area.stored}`])
     expect(
-      await h.json<unknown>(`${V1}/item/${area.route}?path=${enc(path)}&path=${enc('/shared')}`),
+      await h.json<unknown>(
+        `${V1}/item/${area.route}?path=${enc(path)}&path=${enc(`${at}/shared`)}`,
+      ),
     ).toEqual<unknown>([
-      { isFolder: false, name: area.stored, parent: { path: '/shared' }, path },
-      { isFolder: true, name: 'shared', parent: null, path: '/shared' },
+      { isFolder: false, name: area.stored, parent: { path: `${at}/shared` }, path },
+      { isFolder: true, name: 'shared', parent: null, path: `${at}/shared` },
     ])
 
     // Update and rename
     expect((await h.put(`${base}/${enc(path)}`, { content: 'changed' })).status).toBe(200)
-    expect(readFileSync(join(root, area.dir, 'shared', area.stored), 'utf8')).toBe('changed')
+    expect(readFileSync(join(root, area.dir, area.top ?? '', 'shared', area.stored), 'utf8')).toBe(
+      'changed',
+    )
     const renamed = await h.put(`${base}/${enc(path)}/rename`, { name: `main-${area.sent}` })
     expect(renamed.status).toBe(201)
     const newPath = decodeURIComponent(renamed.headers.get('umb-generated-resource') as string)
-    expect(newPath).toBe(`/shared/main-${area.stored}`)
+    expect(newPath).toBe(`${at}/shared/main-${area.stored}`)
     expect((await h.call(`${base}/${enc(path)}`)).status).toBe(404)
 
     // A folder with something in it stays; empty, it goes
-    expect((await h.del(`${base}/folder/${enc('/shared')}`)).status).toBe(400)
+    expect((await h.del(`${base}/folder/${enc(`${at}/shared`)}`)).status).toBe(400)
     expect((await h.del(`${base}/${enc(newPath)}`)).status).toBe(200)
     expect((await h.del(`${base}/${enc(newPath)}`)).status).toBe(404)
-    expect(await h.json<unknown>(`${base}/folder/${enc('/shared')}`)).toEqual<unknown>({
+    expect(await h.json<unknown>(`${base}/folder/${enc(`${at}/shared`)}`)).toEqual<unknown>({
       name: 'shared',
-      path: '/shared',
+      path: `${at}/shared`,
       parent: null,
     })
-    expect((await h.del(`${base}/folder/${enc('/shared')}`)).status).toBe(200)
-    expect(existsSync(join(root, area.dir, 'shared'))).toBe(false)
+    expect((await h.del(`${base}/folder/${enc(`${at}/shared`)}`)).status).toBe(200)
+    expect(existsSync(join(root, area.dir, area.top ?? '', 'shared'))).toBe(false)
   })
 })
 
@@ -165,33 +174,38 @@ describe('a module beside the components', () => {
 
   test('is listed, created, read, renamed and deleted as a .ts file', async () => {
     const { h, root } = await site()
-    writeFileSync(join(root, 'components', 'view.tsx'), 'export default () => null\n')
+    mkdirSync(join(root, 'components', 'shared'), { recursive: true })
+    writeFileSync(join(root, 'components', 'shared', 'view.tsx'), 'export default () => null\n')
     const made = await h.post(base, {
       name: 'dates.ts',
       parent: null,
       content: 'export const a = 1\n',
     })
     expect(made.status).toBe(201)
-    expect(readFileSync(join(root, 'components', 'dates.ts'), 'utf8')).toBe('export const a = 1\n')
+    expect(readFileSync(join(root, 'components', 'shared', 'dates.ts'), 'utf8')).toBe(
+      'export const a = 1\n',
+    )
 
     const tree = await h.json<{ items: Array<{ name: string }> }>(
       `${V1}/tree/partial-view/root?skip=0&take=100`,
     )
     expect(tree.items.map((item) => item.name)).toEqual(['dates.ts', 'view.tsx'])
-    const read = await h.json<{ name: string }>(`${base}/${enc('/dates.ts')}`)
+    const read = await h.json<{ name: string }>(`${base}/${enc('/shared/dates.ts')}`)
     expect(read.name).toBe('dates.ts')
 
-    const renamed = await h.put(`${base}/${enc('/dates.ts')}/rename`, { name: 'days.ts' })
+    const renamed = await h.put(`${base}/${enc('/shared/dates.ts')}/rename`, { name: 'days.ts' })
     expect(renamed.status).toBe(201)
-    expect(existsSync(join(root, 'components', 'days.ts'))).toBe(true)
-    expect((await h.call(`${base}/${enc('/days.ts')}`, { method: 'DELETE' })).status).toBe(200)
-    expect(existsSync(join(root, 'components', 'days.ts'))).toBe(false)
+    expect(existsSync(join(root, 'components', 'shared', 'days.ts'))).toBe(true)
+    expect((await h.call(`${base}/${enc('/shared/days.ts')}`, { method: 'DELETE' })).status).toBe(
+      200,
+    )
+    expect(existsSync(join(root, 'components', 'shared', 'days.ts'))).toBe(false)
   })
 
   test('leaves a component’s name as it was, and refuses anything else', async () => {
     const { h, root } = await site()
     await h.post(base, { name: 'nav.cshtml', parent: null, content: 'export default () => null\n' })
-    expect(existsSync(join(root, 'components', 'nav.tsx'))).toBe(true)
+    expect(existsSync(join(root, 'components', 'shared', 'nav.tsx'))).toBe(true)
     expect((await h.post(base, { name: 'notes.md', parent: null, content: '' })).status).toBe(400)
   })
 })
@@ -235,7 +249,7 @@ describe('files on the front end and the snippets', () => {
     const list = await h.json<{ items: Array<{ id: string }> }>(
       `${V1}/partial-view/snippet?skip=0&take=100`,
     )
-    const out = join(root, 'components')
+    const out = join(root, 'components', 'shared')
     for (const { id } of list.items) {
       const { content } = await h.json<{ content: string }>(`${V1}/partial-view/snippet/${id}`)
       const created = await h.post(`${V1}/partial-view`, {
@@ -265,15 +279,66 @@ describe('story 532 Shared code counts', () => {
       mkdirSync(join(root, 'components', path, '..'), { recursive: true })
       writeFileSync(join(root, 'components', path), 'export default () => null\n')
     }
-    put('view.tsx')
-    put('layout/header.tsx')
-    put('layout/parts/footer.tsx')
-    put('layout/contact.form.ts')
+    put('shared/view.tsx')
+    put('shared/layout/header.tsx')
+    put('shared/layout/parts/footer.tsx')
+    put('shared/layout/contact.form.ts')
     put('content-types/page.tsx')
     put('workflows/approve.ts')
     const tree = await h.json<{ total: number; count: number }>(
       `${V1}/tree/partial-view/root?skip=0&take=0`,
     )
     expect(tree).toEqual(expect.objectContaining({ total: 2, count: 3 }))
+  })
+})
+
+describe('story 538 the Shared tree starts in components/shared', () => {
+  type Item = { name: string; path: string; parent: { path: string } | null; isFolder: boolean }
+  const write = (root: string, path: string) => {
+    mkdirSync(join(root, 'components', path, '..'), { recursive: true })
+    writeFileSync(join(root, 'components', path), 'export default () => null\n')
+  }
+
+  test('lists what is in shared/ at its root, and no other folder', async () => {
+    const { h, root } = await site()
+    write(root, 'shared/layout.tsx')
+    write(root, 'shared/parts/footer.tsx')
+    write(root, 'forms/contact.tsx')
+    write(root, 'forms/contact.form.ts')
+    write(root, 'view.tsx')
+    const tree = await h.json<{ items: Item[] }>(`${V1}/tree/partial-view/root?skip=0&take=100`)
+    expect(tree.items.map((item) => [item.path, item.parent])).toEqual([
+      ['/shared/parts', null],
+      ['/shared/layout.tsx', null],
+    ])
+    const children = await h.json<{ items: Item[] }>(
+      `${V1}/tree/partial-view/children?parentPath=${encodeURIComponent('/shared/parts')}&skip=0&take=100`,
+    )
+    expect(children.items.map((item) => item.path)).toEqual(['/shared/parts/footer.tsx'])
+    const ancestors = await h.json<Item[]>(
+      `${V1}/tree/partial-view/ancestors?descendantPath=${encodeURIComponent('/shared/parts/footer.tsx')}`,
+    )
+    expect(ancestors.map((item) => [item.path, item.parent])).toEqual([
+      ['/shared/parts', null],
+      ['/shared/parts/footer.tsx', { path: '/shared/parts' }],
+    ])
+  })
+
+  test('what is made at the root is made in shared/, made if need be', async () => {
+    const { h, root } = await site()
+    const made = await h.post(`${V1}/partial-view`, {
+      name: 'nav.cshtml',
+      parent: null,
+      content: 'export default function Nav() { return <nav /> }',
+    })
+    expect(made.status).toBe(201)
+    expect(existsSync(join(root, 'components', 'shared', 'nav.tsx'))).toBe(true)
+    const folder = await h.post(`${V1}/partial-view/folder`, { name: 'parts', parent: null })
+    expect(folder.status).toBe(201)
+    expect(existsSync(join(root, 'components', 'shared', 'parts'))).toBe(true)
+    const item = await h.json<{ parent: unknown }>(
+      `${V1}/partial-view/${encodeURIComponent('/shared/nav.tsx')}`,
+    )
+    expect(item.parent).toBeNull()
   })
 })

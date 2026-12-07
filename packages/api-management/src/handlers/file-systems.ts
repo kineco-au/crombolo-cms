@@ -98,7 +98,24 @@ export function registerFileSystemHandlers(
    * an ending that starts with a dot, such as `.form.ts`.
    */
   leftOut: readonly string[] = [],
+  /**
+   * The folder the tree starts in, when it is not the area's own (story 538): its entries are
+   * the tree's root, and what is made at the root is made in it. Paths stay the area's.
+   */
+  top?: string,
 ): void {
+  const root = top ?? null
+  const isTop = (path: string | null) =>
+    top !== undefined && path !== null && path.replace(/^\/+/, '') === top
+  /** An entry as the tree places it: one in `top` sits at the root. */
+  const placed = <T extends { parentPath: string | null }>(entry: T): T =>
+    isTop(entry.parentPath) ? { ...entry, parentPath: null } : entry
+  /** Where something made under `parent` goes: `top`, made if need be, for the root. */
+  const madeIn = async (parent: string | null): Promise<string | null> => {
+    if (parent !== null || top === undefined) return parent
+    if (!(await port.entry(top))) await port.createFolder(null, top)
+    return top
+  }
   const base = `/umbraco/management/api/v1/${ROUTE[area]}`
   const created = (ctx: RequestContext, path: string, folder = false) =>
     new Response(null, {
@@ -119,16 +136,16 @@ export function registerFileSystemHandlers(
   ) => {
     const parsed = parseSkipTake(ctx.url.searchParams)
     if (!parsed.ok) return problemResponse(invalidSkipTake())
-    const all = (entries ?? []).map(treeItem)
+    const all = (entries ?? []).map((entry) => treeItem(placed(entry)))
     const { skip, take } = parsed.value
     return Response.json({ ...paged(all.slice(skip, skip + take), all.length), ...extra })
   }
 
   // A folder is left out at the top only; a file ending at any depth.
-  const shown = (entries: readonly FileEntry[] | undefined, top: boolean) =>
+  const shown = (entries: readonly FileEntry[] | undefined, atTop: boolean) =>
     entries?.filter((entry) =>
       entry.isFolder
-        ? !(top && leftOut.includes(entry.name))
+        ? !(atTop && leftOut.includes(entry.name))
         : !leftOut.some((end) => end.startsWith('.') && entry.name.endsWith(end)),
     )
   /** Every file in a folder and the folders below it, as the tree shows them (story 532). */
@@ -139,19 +156,19 @@ export function registerFileSystemHandlers(
     return count
   }
   router.handle(`GetTree${area}Root`, async (ctx) => {
-    const entries = shown(await port.children(null), true)
+    const entries = shown(await port.children(root), root === null)
     return page(ctx, entries, { count: await countBelow(entries) })
   })
   router.handle(`GetTree${area}Children`, async (ctx) => {
-    const parent = ctx.url.searchParams.get('parentPath') || null
+    const parent = ctx.url.searchParams.get('parentPath') || root
     return page(ctx, shown(await port.children(parent), parent === null))
   })
   router.handle(`GetTree${area}Ancestors`, async (ctx) => {
     const path = ctx.url.searchParams.get('descendantPath')
     const chain: FileEntry[] = []
     let current = path ? await port.entry(path) : undefined
-    while (current) {
-      chain.unshift(current)
+    while (current && !isTop(current.path)) {
+      chain.unshift(placed(current))
       current = current.parentPath ? await port.entry(current.parentPath) : undefined
     }
     return Response.json(chain.map(treeItem))
@@ -170,7 +187,7 @@ export function registerFileSystemHandlers(
     return Response.json({
       totalBefore: from,
       totalAfter: Math.max(0, siblings.length - (index + after + 1)),
-      items: siblings.slice(from, index + after + 1).map(treeItem),
+      items: siblings.slice(from, index + after + 1).map((entry) => treeItem(placed(entry))),
     })
   })
 
@@ -182,7 +199,7 @@ export function registerFileSystemHandlers(
         items.push({
           isFolder: entry.isFolder,
           name: entry.name,
-          parent: parentRef(entry.parentPath),
+          parent: parentRef(placed(entry).parentPath),
           path: entry.path,
         })
     }
@@ -195,14 +212,14 @@ export function registerFileSystemHandlers(
     return Response.json({
       name: file.name,
       path: file.path,
-      parent: parentRef(file.parentPath),
+      parent: parentRef(placed(file).parentPath),
       content: file.content,
     })
   })
   router.handle(`Post${area}`, async (ctx) => {
     const b = await body(ctx)
     const outcome = await port.create(
-      parentPathOf(b.parent),
+      await madeIn(parentPathOf(b.parent)),
       String(b.name ?? ''),
       typeof b.content === 'string' ? b.content : '',
       ctx.principal?.id,
@@ -234,7 +251,7 @@ export function registerFileSystemHandlers(
     const b = await body(ctx)
     return result(
       ctx,
-      await port.createFolder(parentPathOf(b.parent), String(b.name ?? '')),
+      await port.createFolder(await madeIn(parentPathOf(b.parent)), String(b.name ?? '')),
       true,
       true,
     )
@@ -245,7 +262,7 @@ export function registerFileSystemHandlers(
     return Response.json({
       name: entry.name,
       path: entry.path,
-      parent: parentRef(entry.parentPath),
+      parent: parentRef(placed(entry).parentPath),
     })
   })
   router.handle(`Delete${area}FolderByPath`, async (ctx) =>

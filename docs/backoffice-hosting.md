@@ -546,6 +546,14 @@ tree root given a `count` draws it beside its name. The server walks the tree to
 (`file-systems.ts`, `document-blueprint.ts`), so it counts what the tree shows, a workspace's
 included, and in Shared components leaves out the definitions listed in their own rows.
 
+**Shared components start in `components/shared/` (story 538).** The tree's root is that
+folder: its files at the top, and what is made at the root is written there, the folder made
+if need be. Nothing else under `components/` is listed, so the type folders, and `forms/`
+with each form's template, are edited from their own rows; a form's template from its
+Template tab. The file API's paths stay relative to `components/` (`/shared/layout.tsx`),
+so links, pickers and editors are unchanged; the tree only places what is in `shared/` at
+its root (the `top` argument of `registerFileSystemHandlers`).
+
 The Code section stays registered: someone with Code and not Components opens it as
 their Components, and for everyone else its addresses, `section/content/code/...`, open the
 same file under `section/content/structure/...` (`#leaveCode` in `settings-section.js`). None of the places has a header tab (`CROMBOLO_NO_TAB` in the fork's

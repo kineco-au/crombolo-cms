@@ -1,2 +1,2 @@
-/** Drawn by the app in web/: see ../appPage.tsx. */
-export { default } from '../appPage.tsx'
+/** Drawn by the app in web/: see ../shared/appPage.tsx. */
+export { default } from '../shared/appPage.tsx'

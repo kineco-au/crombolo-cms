@@ -761,7 +761,7 @@ the site's APIs. Story 347; `sites/harbourstone-spa`.
 my-site/
   crombolo.config.ts  schema/  content/          the CMS
   components/content-types/loginPage.tsx                 the one page the CMS still draws
-  components/content-types/appPage.tsx                   every other page: sent on to the app
+  components/shared/appPage.tsx                          every other page: sent on to the app
   dev.ts  serve.ts  members.ts                   run both, serve the build, make Members members-only
   web/
     next.config.ts         output: 'export', CROMBOLO_URL written in at build

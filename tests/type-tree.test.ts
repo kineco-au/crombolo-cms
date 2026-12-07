@@ -309,14 +309,10 @@ describe('the tree of types', () => {
 })
 
 describe('Code lists shared components', () => {
-  test('and no type’s files: the three folders are left out at the top, and still read by path', async () => {
+  test('from shared/ at its root, and no type’s files, which still read by path (story 538)', async () => {
     const { h } = await site()
     const root = await h.json<{ items: { name: string }[] }>(`${V1}/tree/partial-view/root?take=50`)
-    expect(root.items.map((item) => item.name)).toEqual(['shared'])
-    const inside = await h.json<{ items: { name: string }[] }>(
-      `${V1}/tree/partial-view/children?parentPath=${encodeURIComponent('/shared')}&take=50`,
-    )
-    expect(inside.items.map((item) => item.name)).toEqual(['layout.tsx'])
+    expect(root.items.map((item) => item.name)).toEqual(['layout.tsx'])
     const template = await h.call(
       `${V1}/partial-view/${encodeURIComponent('/content-types/blogPost.tsx')}`,
     )

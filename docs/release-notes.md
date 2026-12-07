@@ -26,12 +26,22 @@ point at `docs/stories/`.
 - **A new site starts with its content** (story 537). A plain `crombolo start` of a site
   just made from a template applies and publishes its content files on its first start, as
   `--bundle . --publish` does; later starts leave them to `--bundle .`.
+- **Shared components without folders** (story 538). Components → Shared lists the
+  components in `components/shared/` at its top level, and one made there goes into
+  `components/shared/`. Folders such as `forms/` are no longer shown, so a form's
+  template is edited from its form alone. Nothing moves on disk.
+- **Harbourstone as a single-page app keeps its shared component in `components/shared/`**
+  (story 538): `appPage.tsx` moved there, and the page templates import it from its new place.
 - **Every demo template is walked through from packed packages** (story 536): an
   integration test packs every package as a release does, installs the CLI globally from
   them, and makes, installs and starts each demo template.
 
 ### Upgrade notes
 
+- Components → Shared now shows only `components/shared/`. A component a site keeps
+  directly in `components/`, or in a folder of its own there, still renders but is no
+  longer in the tree: move it into `components/shared/`, and change the imports of it, to
+  edit it in the back office.
 - A Harbourstone site made by `init` before this release has
   `@crombolo/simple-redirects` as a dependency in `package.json`, where it is not
   started. To turn its redirects on, remove it from `package.json`, then run

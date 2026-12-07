@@ -411,6 +411,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `535` | A template brings its extensions in roots of their own | must | S | done | 534 |
 | `536` | Every demo template walked through from packed packages | must | M | done | 533, 534, 535 |
 | `537` | A new site starts with its content | must | S | done | — |
+| `538` | Shared components without folders | should | S | done | — |
 
 ### Epic R — Architecture and reliability
 
