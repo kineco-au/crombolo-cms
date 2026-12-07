@@ -96,7 +96,7 @@ bun run vendor:backoffice     # builds the back office into packages/backoffice-
 bun run editors:table         # after a new client: the editors table the CLI's data type presets read
 bun run generate:types        # contract types into packages/contracts/generated/
 bun run check                 # format, lint, typecheck and the SQL rule
-bun run hooks:install         # a pre-push hook running the same gate
+bun run hooks:install         # pre-commit: format and lint; pre-push: the same gate
 ```
 
 On Linux the steps are the same, with Bun, Node and Docker from your distribution's
@@ -182,6 +182,8 @@ bun run docker:test:sqlite    # the suite in a container, sharded
 bun run docker:test:all       # both databases: the real gate
 ```
 
+The pre-commit hook runs Biome's format and lint over the staged files, so a commit
+CI's format job would refuse is refused first, even when the push skips its hook.
 The pre-push hook runs the host gate (contract types, `check`, then the SQLite
 suite), so a push that would fail CI's first jobs fails locally instead.
 [`docs/testing.md`](testing.md) has the layers, the containers, the
@@ -309,7 +311,7 @@ crombolo/
 │                                  #    private workspaces run from a copy, shipped as templates only on opt-in
 ├── scripts/                       # vendoring, module-graph check, coverage, versioning and publishing
 ├── .github/workflows/             # ci.yml on every push to main; release.yml on a v* tag
-├── .githooks/                     # pre-push: the host gate, wired by `bun run hooks:install`
+├── .githooks/                     # pre-commit: format and lint; pre-push: the host gate; wired by `bun run hooks:install`
 ├── docker/                        # Dockerfile.cms and .browser, the entrypoint, the Postgres init script; image/, the published image (story 087)
 ├── compose.yaml                   # Postgres, one CMS node, and three test services behind a profile
 ├── LICENSE, NOTICE                # Apache 2.0, and the attribution for everything redistributed with it

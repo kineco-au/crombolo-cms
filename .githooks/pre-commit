@@ -1,0 +1,12 @@
+#!/bin/sh
+# Format and lint the staged files, so a commit never carries what CI's
+# "format, lint and types" job refuses. Fast enough for every commit: types and
+# the suite stay in pre-push. Commit with `--no-verify` to skip it.
+
+set -e
+cd "$(git rev-parse --show-toplevel)"
+
+if ! bunx biome check --staged --no-errors-on-unmatched --files-ignore-unknown=true; then
+    echo "pre-commit: run 'bun run format' (or 'bunx biome check --write <file>'), stage it and commit again." >&2
+    exit 1
+fi
