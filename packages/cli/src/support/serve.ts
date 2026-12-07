@@ -437,8 +437,9 @@ async function importStartupBundles(
   config: CromboloConfig,
   options: StartOptions,
 ): Promise<{ lines: string[]; reboot: boolean }> {
+  // A new site has no pages and nothing imported, so nothing a backup would keep.
   if (!options.seed && options.seedIfNew && (await isNewSite(server, config)))
-    options = { ...options, seed: true, publish: true }
+    options = { ...options, seed: true, publish: true, backupTaken: true }
   if (options.bundles.length === 0 && !options.seed) return { lines: [], reboot: false }
   let reboot = false
 
