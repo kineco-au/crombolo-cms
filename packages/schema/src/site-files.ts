@@ -160,6 +160,7 @@ export function siteFiles(set: SchemaSet, options: SiteFilesOptions = {}): SiteF
       version: set.version,
       ...(set.urls ? { urls: set.urls } : {}),
       ...(set.environments ? { environments: set.environments } : {}),
+      ...(set.upgradedFrom ? { upgradedFrom: set.upgradedFrom } : {}),
     },
   })
   if (set.languages.length > 0)

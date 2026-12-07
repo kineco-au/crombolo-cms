@@ -496,19 +496,31 @@ export function readSetupDefinition(
   const root: Table = {}
   switch (kind) {
     case 'site':
-      root.schema = shaper.table(object(first), ['version', 'urls', 'environments'], 'schema', '', {
-        urls: (value, where) => {
-          const urls = shaper.object(value, where)
-          if (urls) root.urls = shaper.table(urls, ['hideTopLevel'], 'urls', where)
-          return undefined
+      root.schema = shaper.table(
+        object(first),
+        ['version', 'urls', 'environments', 'upgradedFrom'],
+        'schema',
+        '',
+        {
+          urls: (value, where) => {
+            const urls = shaper.object(value, where)
+            if (urls) root.urls = shaper.table(urls, ['hideTopLevel'], 'urls', where)
+            return undefined
+          },
+          environments: (value, where) => {
+            shaper.place('environments', value, where)
+            shaper.place('environments.names', value, where)
+            root.environments = { names: shaper.plain(value, where) }
+            return undefined
+          },
+          upgradedFrom: (value, where) => {
+            const from = shaper.object(value, where)
+            if (from)
+              root['upgraded-from'] = shaper.table(from, ['hash', 'to'], 'upgradedFrom', where)
+            return undefined
+          },
         },
-        environments: (value, where) => {
-          shaper.place('environments', value, where)
-          shaper.place('environments.names', value, where)
-          root.environments = { names: shaper.plain(value, where) }
-          return undefined
-        },
-      })
+      )
       break
     case 'languages':
       root.language = module.definitions.map((statement, i) =>

@@ -147,7 +147,7 @@ function convertedSite(
   }
   mkdirSync(dirs.schemaDir, { recursive: true })
   mkdirSync(dirs.componentsDir, { recursive: true })
-  applyConversion(planConversion(dirs, pages))
+  applyConversion(planConversion(dirs, pages, false))
   applyLayout(planLayout(dirs))
   return new Map([...filesIn(dir)].filter(([key]) => converted(key)))
 }

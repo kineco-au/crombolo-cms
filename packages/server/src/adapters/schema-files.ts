@@ -323,11 +323,19 @@ export function createSchemaFileWriter(
     async writeUrlOptions(urls) {
       if (!managed() || !files.writable) return
       const loaded = loadSite(files)
-      const { version, environments } = loaded.set
+      const { version, environments, upgradedFrom } = loaded.set
       writeSetup(
         setupPaths('site', { schemaDir: files.schemaDir, siteDir: dirname(files.schemaDir) }),
         setupPlacesOf(loaded),
-        { kind: 'site', settings: { version, urls, ...(environments ? { environments } : {}) } },
+        {
+          kind: 'site',
+          settings: {
+            version,
+            urls,
+            ...(environments ? { environments } : {}),
+            ...(upgradedFrom ? { upgradedFrom } : {}),
+          },
+        },
       )
       await settle()
     },

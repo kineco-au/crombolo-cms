@@ -85,10 +85,17 @@ function writeProperty(
   line(out, 'since', p.since)
 }
 
-/** A content type's canonical text. */
+/** A 0.92 type's template lines: its hash took them in, and the model no longer holds them. */
+export interface Templates092 {
+  components: readonly string[]
+  defaultComponent?: string
+}
+
+/** A content type's canonical text; with `templates`, the text 0.92 hashed (story 539). */
 export function canonicalContentType(
   t: SchemaContentType,
   kind: SchemaTypeKind = 'document',
+  templates?: Templates092,
 ): string {
   const out: string[] = [`[${TYPE_KIND_FILES[kind].header}]`]
   const expected = typeKeyFor(kind, t.alias)
@@ -109,6 +116,10 @@ export function canonicalContentType(
   line(out, 'varies-by-segment', true, t.variesBySegment)
   line(out, 'compositions', t.compositions, t.compositions.length > 0)
   line(out, 'allow-children', t.allowChildren, t.allowChildren.length > 0)
+  if (templates) {
+    line(out, 'components', templates.components, templates.components.length > 0)
+    line(out, 'default-component', templates.defaultComponent)
+  }
   line(out, 'collection', t.collection)
   line(out, 'folder', t.folder)
   line(out, 'since', t.since)

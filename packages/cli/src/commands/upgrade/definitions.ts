@@ -389,6 +389,10 @@ export default class UpgradeDefinitions extends BaseCommand {
     for (const file of report.commentsLeft)
       this.say(`  ${file}: some comments had no place, and were left out`)
     for (const file of report.kept) this.say(`  ${file}: already there, left as it is`)
+    if (report.upgradedFrom)
+      this.say(
+        '  schema/schema.ts: upgradedFrom says these are the definitions the database holds, so a production upgrade takes them without a new version',
+      )
     for (const file of report.writes) this.say(`  write    ${file}`)
     for (const file of report.removes) this.say(`  remove   ${file}`)
   }

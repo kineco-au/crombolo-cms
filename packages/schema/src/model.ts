@@ -168,10 +168,22 @@ export interface SchemaSet {
   urls?: SchemaUrls
   /** `environments` in `schema.ts`: the copies of the site a value may vary for (story 387). */
   environments?: string[]
+  /** `upgradedFrom` in `schema.ts`: the hash 0.92 stored for these definitions, and theirs now (story 539). */
+  upgradedFrom?: SchemaUpgradedFrom
   /** `components/workflows/` — approval workflows; see `docs/workflows.md`. */
   workflows?: SchemaWorkflow[]
   /** `schema/user-groups/*.ts` — the user groups the site declares (story 228). */
   userGroups?: SchemaUserGroup[]
+}
+
+/**
+ * Written by `crombolo upgrade definitions`: `hash` is what 0.92 hashed the old files to,
+ * `to` what the converted definitions hash to. A production sync takes a database at
+ * `hash` as holding these definitions while the files still hash to `to`.
+ */
+export interface SchemaUpgradedFrom {
+  hash: string
+  to: string
 }
 
 /** How URLs are built, as Umbraco's `Umbraco:CMS:Global` settings set it. */

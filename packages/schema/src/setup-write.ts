@@ -34,7 +34,7 @@ import {
   definitionWriting as W,
 } from './definition-write.ts'
 import { builtInDefinitions, type LoadedSchema } from './load.ts'
-import type { SchemaLanguage, SchemaUrls } from './model.ts'
+import type { SchemaLanguage, SchemaUpgradedFrom, SchemaUrls } from './model.ts'
 import {
   BUILT_IN_GROUPS,
   isSetupFile,
@@ -72,7 +72,12 @@ export interface SetupDomain {
 export type SetupValue =
   | {
       kind: 'site'
-      settings: { version: string; urls?: SchemaUrls; environments?: readonly string[] }
+      settings: {
+        version: string
+        urls?: SchemaUrls
+        environments?: readonly string[]
+        upgradedFrom?: SchemaUpgradedFrom
+      }
     }
   | { kind: 'languages'; languages: readonly SchemaLanguage[] }
   | { kind: 'userGroup'; group: SchemaUserGroup }
@@ -483,6 +488,15 @@ function desiredSite(settings: Extract<SetupValue, { kind: 'site' }>['settings']
       ...(hidden ? { implied: true } : {}),
     })
     .some('environments', values(settings.environments ?? []) as Desired & { kind: 'list' })
+    .add(
+      'upgradedFrom',
+      settings.upgradedFrom
+        ? new Entries()
+            .set('hash', settings.upgradedFrom.hash)
+            .set('to', settings.upgradedFrom.to)
+            .object()
+        : undefined,
+    )
     .object()
 }
 

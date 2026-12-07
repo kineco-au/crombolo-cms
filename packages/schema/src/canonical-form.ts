@@ -103,8 +103,11 @@ function writePage(out: string[], page: SchemaFormPage): void {
   for (const group of page.groups) writeGroup(out, 'page.group', group)
 }
 
-function writeHandler(out: string[], handler: SchemaFormHandler): void {
-  out.push('', '[[handler]]')
+/** 0.92 wrote a form's handlers as `[[workflow]]`, which its hash took in (story 539). */
+type HandlerBlock = 'handler' | 'workflow'
+
+function writeHandler(out: string[], handler: SchemaFormHandler, block: HandlerBlock): void {
+  out.push('', `[[${block}]]`)
   line(out, 'key', handler.key)
   line(out, 'run', handler.run)
   line(out, 'type', handler.type, handler.run === undefined)
@@ -112,12 +115,12 @@ function writeHandler(out: string[], handler: SchemaFormHandler): void {
   line(out, 'on', handler.on, handler.on !== 'submit')
   const keys = Object.keys(handler.settings).sort()
   if (keys.length > 0) {
-    out.push('', '[handler.settings]')
+    out.push('', `[${block}.settings]`)
     for (const key of keys) line(out, key, handler.settings[key])
   }
 }
 
-export function canonicalForm(form: SchemaForm): string {
+export function canonicalForm(form: SchemaForm, block: HandlerBlock = 'handler'): string {
   const out: string[] = ['[form]']
   line(out, 'key', form.key)
   line(out, 'alias', form.alias)
@@ -138,6 +141,6 @@ export function canonicalForm(form: SchemaForm): string {
   line(out, 'since', form.since)
   line(out, 'validator', form.validator)
   for (const page of form.pages) writePage(out, page)
-  for (const handler of form.handlers) writeHandler(out, handler)
+  for (const handler of form.handlers) writeHandler(out, handler, block)
   return `${out.join('\n')}\n`
 }

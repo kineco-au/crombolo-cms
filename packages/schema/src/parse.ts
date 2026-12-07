@@ -19,6 +19,7 @@ import {
   type SchemaProperty,
   type SchemaTab,
   type SchemaTypeKind,
+  type SchemaUpgradedFrom,
   type SchemaUrls,
   TYPE_KIND_FILES,
 } from './model.ts'
@@ -396,14 +397,20 @@ export function languagesFromTable(r: Reader, root: Table): ParseResult<SchemaLa
 
 /** An environment's name: `production`, `staging`, `local`. */
 export const ENVIRONMENT_NAME = /^[a-z][a-z0-9-]{0,63}$/
+const SCHEMA_HASH = /^[0-9a-f]{64}$/
 
 /** The site's settings from `schema.ts`'s tables. */
 export function schemaSettingsFromTable(
   r: Reader,
   root: Table,
-): ParseResult<{ version: string; urls?: SchemaUrls; environments?: string[] }> {
+): ParseResult<{
+  version: string
+  urls?: SchemaUrls
+  environments?: string[]
+  upgradedFrom?: SchemaUpgradedFrom
+}> {
   const file = r.file
-  r.unknown(root, ['schema', 'urls', 'environments'], '')
+  r.unknown(root, ['schema', 'urls', 'environments', 'upgraded-from'], '')
   const t = r.table(root.schema, 'schema')
   const version = t ? r.str(t, 'version', 'schema', true) : undefined
   if (t) r.unknown(t, ['version'], 'schema')
@@ -430,6 +437,26 @@ export function schemaSettingsFromTable(
           })
     }
   }
+  let upgradedFrom: SchemaUpgradedFrom | undefined
+  if (root['upgraded-from'] !== undefined) {
+    const u = r.table(root['upgraded-from'], 'upgraded-from')
+    if (u) {
+      r.unknown(u, ['hash', 'to'], 'upgraded-from')
+      const hash = r.str(u, 'hash', 'upgraded-from', true)
+      const to = r.str(u, 'to', 'upgraded-from', true)
+      for (const [key, value] of [
+        ['hash', hash],
+        ['to', to],
+      ] as const)
+        if (value !== undefined && !SCHEMA_HASH.test(value))
+          r.problems.push({
+            file,
+            path: `upgraded-from.${key}`,
+            message: `"${value}" is not a schema hash: 64 lower-case hex digits, as \`crombolo upgrade definitions\` wrote it.`,
+          })
+      if (hash !== undefined && to !== undefined) upgradedFrom = { hash, to }
+    }
+  }
   return {
     value:
       r.problems.length === 0 && version !== undefined
@@ -437,6 +464,7 @@ export function schemaSettingsFromTable(
             version,
             ...(urls ? { urls } : {}),
             ...(environments && environments.length > 0 ? { environments } : {}),
+            ...(upgradedFrom ? { upgradedFrom } : {}),
           }
         : undefined,
     problems: r.problems,

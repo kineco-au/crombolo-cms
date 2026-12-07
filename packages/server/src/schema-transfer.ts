@@ -32,6 +32,7 @@ import {
   loadSchemaDirectory,
   nextSchemaVersion,
   parseSettingsFile,
+  type SchemaUpgradedFrom,
   type SchemaUrls,
   type SyncReport,
   setupText,
@@ -229,6 +230,7 @@ export function createSchemaTransfer(
         version: '1.0.0',
         urls: undefined as SchemaUrls | undefined,
         environments: undefined as string[] | undefined,
+        upgradedFrom: undefined as SchemaUpgradedFrom | undefined,
       }
     const { set } = loadSchemaDirectory(config.schemaDir, {
       formTypes: formTypesFor(config),
@@ -240,6 +242,7 @@ export function createSchemaTransfer(
       version: set.version,
       urls: set.urls,
       environments: set.environments,
+      upgradedFrom: set.upgradedFrom,
     }
   }
 
@@ -259,6 +262,10 @@ export function createSchemaTransfer(
           version,
           ...(urls ? { urls } : {}),
           ...(environments ? { environments } : {}),
+          // A new version leaves it behind: only the version it was written at needs it.
+          ...(current.upgradedFrom && version === current.version
+            ? { upgradedFrom: current.upgradedFrom }
+            : {}),
         },
       },
       { schemaDir: config.schemaDir },

@@ -567,6 +567,17 @@ An optional `urls` sets how page addresses are built:
 ([`rendering.md`](rendering.md), "URLs"). It is written only when it differs
 from Umbraco's default.
 
+An `upgradedFrom: { hash, to }` is written by `crombolo upgrade definitions` when it
+converts a 0.92 site whose types had templates or whose forms had workflows (story 539).
+0.92's schema hash took those in, and 0.93 dropped the one and renamed the other, so the
+hash a 0.92 database holds is not the hash of the same definitions now. `hash` is the one
+0.92 took, `to` the converted files'. A production sync takes a database at `hash` as
+holding these definitions while the files still hash to `to`, and records `to` in its
+place. Any other change is still refused without a new version. A save at the same
+version keeps it; a new version leaves it behind, as it no longer has anything to do.
+Once every copy of the site has been upgraded it can be taken out. It is not part of the
+hash.
+
 The version declares the version the running site is at, and every element's `since` is
 compared against it (below). It lives here, not in `package.json`, because the
 schema files are the deploy unit and not every site bumps its package version.

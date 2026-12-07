@@ -37,6 +37,13 @@ point at `docs/stories/`.
 - **Every demo template is walked through from packed packages** (story 536): an
   integration test packs every package as a release does, installs the CLI globally from
   them, and makes, installs and starts each demo template.
+- **A 0.92 site upgrades in production without a new version** (story 539). 0.92's schema
+  hash took in a type's templates and a form's `[[workflow]]`, which 0.93 dropped and
+  renamed, so `crombolo upgrade` refused every such site as "changed without a new
+  version". `crombolo upgrade definitions` now records the hash 0.92 took and the
+  converted one as `upgradedFrom` in `schema/schema.ts`, and a production upgrade takes the
+  definitions as unchanged while they still hash to the converted one. A change made
+  after the conversion is still refused.
 
 ### Upgrade notes
 
@@ -48,6 +55,10 @@ point at `docs/stories/`.
   `@crombolo/simple-redirects` as a dependency in `package.json`, where it is not
   started. To turn its redirects on, remove it from `package.json`, then run
   `crombolo extension install @crombolo/simple-redirects`.
+- A 0.92 site converted by `crombolo upgrade definitions` before this release, and not
+  yet upgraded in production, converts again from its TOML (from git), so that
+  `schema/schema.ts` carries `upgradedFrom`. Once every copy of the site has been
+  upgraded, `upgradedFrom` can be taken out.
 
 ## v0.95.1 — 2026-12-07
 

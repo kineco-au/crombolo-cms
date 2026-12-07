@@ -587,6 +587,12 @@ export interface SiteSettingsDefinition {
   version: string
   urls?: { hideTopLevel?: boolean }
   environments?: readonly string[]
+  /**
+   * Written by `crombolo upgrade definitions`: the hash 0.92 stored for these
+   * definitions, and theirs now. Once every copy of the site has been upgraded it
+   * does nothing, and may be taken out.
+   */
+  upgradedFrom?: { hash: string; to: string }
 }
 
 export interface LanguageDefinition {

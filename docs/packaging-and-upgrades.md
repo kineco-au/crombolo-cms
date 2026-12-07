@@ -485,7 +485,12 @@ that would orphan content. And when a framework release changes the file form, a
 them, the site's open workspaces with them (story 521). A site's open workspaces are
 converted with it too, from the format before 0.93 as from the layout before 0.94, each rebuilt as it opened and as it is and converted as the site is,
 and one left behind by an earlier run is converted by running the command again; until
-then the server will not open or merge it (story 529).
+then the server will not open or merge it (story 529). A 0.92 database holds the hash
+0.92 took of its definitions, which took in the template lines and a form's `[[workflow]]`
+that 0.93 dropped and renamed. So the conversion records that hash and the converted
+one as `upgradedFrom` in `schema.ts`, and a production upgrade takes the definitions as
+unchanged rather than refusing them for want of a new version (story 539,
+[`schema-as-code.md`](schema-as-code.md)).
 
 ## Part 3 — Decisions taken when stories `012`–`015` were planned against story `011`'s code
 

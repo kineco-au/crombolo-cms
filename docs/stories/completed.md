@@ -129,6 +129,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `335` | A key vouches for an extension only when the site trusts it | must | M | done | 316, 324 |
 | `340` | E-mail is set up in Settings, and takes effect at once | should | M | done | 045 |
 | `469` | Structured log lines on the console | should | S | done | — |
+| `539` | An upgrade is not refused for a hash it changed itself | must | S | done | — |
 
 ### Epic F — Headless
 

@@ -46,7 +46,7 @@ import { compileBlocks } from './blocks.ts'
 import { BUILTIN_DATA_TYPES, storageTypeFor } from './builtin.ts'
 import { type ReferenceKind, resolveConfig } from './config-references.ts'
 import { dataTypeKeyFor, propertyKeyFor, shippedPropertyKeys, typeKeyFor } from './keys.ts'
-import { hashSchemaSet, type LoadedSchema } from './load.ts'
+import { hashSchemaSet, type LoadedSchema, storedBy092 } from './load.ts'
 import {
   allProperties,
   type SchemaContentType,
@@ -125,6 +125,8 @@ export interface SyncReport {
   workflows?: WorkflowSyncReport
   /** The declared user groups this sync created or changed (story 228). */
   userGroups?: { created: string[]; updated: string[] }
+  /** The state holds 0.92's hash of these definitions, which the sync replaces with theirs (story 539). */
+  rehashed?: true
 }
 
 export const emptySyncReport = (
@@ -211,6 +213,15 @@ export async function syncSchema(
           })
         if (cmp === 0 && !neverSynced && !cutOver) {
           if (hash === current.hash) return emptySyncReport('skipped-same')
+          // The hash 0.92 stored for these very definitions (story 539): the state
+          // takes this release's, as nothing in it changed.
+          if (storedBy092(current.hash, set, hash)) {
+            if (!options.dryRun) await updateSchemaStateHash(tx, current.id, hash)
+            return emptySyncReport('skipped-same', {
+              reason: 'the definitions are those 0.92 stored, converted by `upgrade definitions`',
+              rehashed: true,
+            })
+          }
           if (options.mode === 'production' && !options.takeFiles)
             return emptySyncReport('refused', {
               reason: `the definitions changed without a new version (still ${set.version}); \`crombolo site build\` or \`crombolo push\` from the site gives them one, or deploy with a newer revision`,

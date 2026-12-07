@@ -267,6 +267,7 @@ export async function runUpgrade(
     const nothingToDo =
       framework.applied.length === 0 &&
       !cutOverPending &&
+      !check.sync.rehashed &&
       (check.sync.action === 'skipped-same' || check.sync.action === 'skipped-older')
     if (nothingToDo) {
       const runId = await writeReport(db, check.findings, { source: 'upgrade' })

@@ -24,9 +24,11 @@ import {
   type ContentPlaces,
   type DefinedKind,
   hashSchemaSet,
+  hashSchemaSet092,
   loadSchemaDirectory,
   printContentFile,
   type SchemaContentType,
+  type SchemaUpgradedFrom,
   type SetupWebhook,
   SiteFilesError,
   siteFiles,
@@ -73,6 +75,8 @@ export interface ConversionReport {
   commentsLeft: string[]
   /** Files already there, left as they are. */
   kept: string[]
+  /** The hash 0.92 stored for the definitions and theirs now, when the two differ (story 539). */
+  upgradedFrom?: SchemaUpgradedFrom
   writes: string[]
   removes: string[]
 }
@@ -378,6 +382,8 @@ export function planConversion(
     read: false,
     templates: [],
   },
+  /** Whether schema.ts records the hash 0.92 took: the site's own database holds it, a workspace's copy does not. */
+  record092 = true,
 ): ConversionPlan {
   const report: ConversionReport = {
     severalTemplates: [],
@@ -405,6 +411,14 @@ export function planConversion(
         .join('; ')}`,
     )
   const set = loaded.set
+  // 0.92 hashed the template lines and a form's [[workflow]], which the database
+  // keeps until its next sync: schema.ts says both, so production takes them as one.
+  const was = hashSchemaSet092(set, lines)
+  const now = hashSchemaSet(set)
+  if (record092 && was !== now) {
+    set.upgradedFrom = { hash: was, to: now }
+    report.upgradedFrom = set.upgradedFrom
+  }
   const clashing = [...set.contentTypes, ...(set.mediaTypes ?? [])].filter((t) =>
     CONTENT_HELPERS.has(t.alias),
   )
@@ -538,7 +552,9 @@ export function planConversion(
       file.path === 'domains.ts' && domains.length > 0
         ? join(dirs.siteDir, 'domains.toml')
         : sourceOf(file.path)
-    if (!toml && !file.path.endsWith('.tsx') && !isSettingsOrLanguages(file.path, dirs)) continue
+    const pair = file.path === 'schema/schema.ts' && set.upgradedFrom !== undefined
+    if (!toml && !file.path.endsWith('.tsx') && !isSettingsOrLanguages(file.path, dirs) && !pair)
+      continue
     let text = file.text
     if (toml) {
       const carried = carryComments(sources.get(toml) ?? readFileSync(toml, 'utf8'), text)

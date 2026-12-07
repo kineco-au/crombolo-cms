@@ -22,6 +22,7 @@ import {
   canonicalLanguages,
   canonicalMediaType,
   canonicalMemberType,
+  type Templates092,
 } from './canonical.ts'
 import { canonicalForm } from './canonical-form.ts'
 import {
@@ -39,6 +40,7 @@ import type {
   SchemaLanguage,
   SchemaProblem,
   SchemaSet,
+  SchemaUpgradedFrom,
   SchemaUrls,
 } from './model.ts'
 import { typeFileKey } from './model.ts'
@@ -206,6 +208,7 @@ export function loadSchemaDirectory(
   let version = '0'
   let urls: SchemaUrls | undefined
   let environments: string[] | undefined
+  let upgradedFrom: SchemaUpgradedFrom | undefined
 
   const componentsDir = resolve(options.componentsDir ?? join(schemaDir, '..', 'components'))
   const shownAs = new Map<string, string>()
@@ -254,6 +257,7 @@ export function loadSchemaDirectory(
       version = parsed.value.version
       urls = parsed.value.urls
       environments = parsed.value.environments
+      upgradedFrom = parsed.value.upgradedFrom
     }
   }
   const mediaTypes: SchemaContentType[] = []
@@ -362,6 +366,7 @@ export function loadSchemaDirectory(
       ...(userGroups.length > 0 ? { userGroups } : {}),
       ...(urls ? { urls } : {}),
       ...(environments ? { environments } : {}),
+      ...(upgradedFrom ? { upgradedFrom } : {}),
     },
     problems,
     files,
@@ -372,16 +377,54 @@ export function loadSchemaDirectory(
 
 /** Order-independent content hash of a schema set. */
 export function hashSchemaSet(set: SchemaSet): string {
+  return hashOf(
+    set,
+    (t) => canonicalContentType(t),
+    (f) => canonicalForm(f),
+  )
+}
+
+/**
+ * The hash 0.92 took of the same set: each type's template lines, by alias, and a
+ * form's handlers as `[[workflow]]`. Only `upgrade definitions` takes it, from the
+ * old files it converts (story 539).
+ */
+export function hashSchemaSet092(
+  set: SchemaSet,
+  templates: ReadonlyMap<string, Templates092>,
+): string {
+  return hashOf(
+    set,
+    (t) => canonicalContentType(t, 'document', templates.get(t.alias)),
+    (f) => canonicalForm(f, 'workflow'),
+  )
+}
+
+/** Whether `stored` is the hash 0.92 took of these definitions, as `upgradedFrom` records it. */
+export function storedBy092(
+  stored: string | null | undefined,
+  set: SchemaSet,
+  hash = hashSchemaSet(set),
+): boolean {
+  const from = set.upgradedFrom
+  return from !== undefined && stored === from.hash && hash === from.to
+}
+
+function hashOf(
+  set: SchemaSet,
+  contentType: (t: SchemaContentType) => string,
+  form: (f: SchemaForm) => string,
+): string {
   const parts = [
     `version:${set.version}`,
     // Only when not the default, so every site hashed before this kept its hash.
     ...(set.urls?.hideTopLevel === false ? ['urls:top-level-shown'] : []),
-    ...set.contentTypes.map((t) => canonicalContentType(t)).sort(),
+    ...set.contentTypes.map(contentType).sort(),
     ...(set.mediaTypes ?? []).map((t) => canonicalMediaType(t)).sort(),
     ...(set.memberTypes ?? []).map((t) => canonicalMemberType(t)).sort(),
     ...set.dataTypes.map((d) => canonicalDataType(d)).sort(),
     canonicalLanguages([...set.languages].sort((a, b) => a.iso.localeCompare(b.iso))),
-    ...(set.forms ?? []).map((f) => canonicalForm(f)).sort(),
+    ...(set.forms ?? []).map(form).sort(),
     // Absent from a set with none, so every hash taken before workflows stands.
     ...(set.workflows ?? []).map((w) => canonicalWorkflow(w)).sort(),
     // Likewise for user groups (story 228).

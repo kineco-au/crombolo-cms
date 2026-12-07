@@ -117,6 +117,7 @@ function schemaEntries(
       settings: {
         version: set.version,
         ...(set.environments ? { environments: set.environments } : {}),
+        ...(set.upgradedFrom ? { upgradedFrom: set.upgradedFrom } : {}),
       },
     }),
   )
