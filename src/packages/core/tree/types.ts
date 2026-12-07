@@ -25,6 +25,8 @@ export interface UmbTreeItemModel extends UmbTreeItemModelBase {
 
 export interface UmbTreeRootModel extends UmbTreeItemModelBase {
 	unique: null;
+	// Crombolo: how many items the tree holds in all, drawn beside the root's name.
+	count?: number;
 }
 
 export type UmbTreeSelectionConfiguration = {
