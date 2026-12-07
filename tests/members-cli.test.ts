@@ -53,7 +53,7 @@ export const customer = memberType({
 `
 
 const writeCustomer = (root: string) =>
-  writeFiles(root, { 'components/member-types/customer.type.ts': CUSTOMER })
+  writeFiles(root, { 'schema/member-types/customer.type.ts': CUSTOMER })
 
 const cleanup: Array<() => Promise<void> | void> = []
 afterEach(async () => {

@@ -72,7 +72,7 @@ async function site(members?: Record<string, unknown>) {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/member-types/recorder.type.ts': TYPE,
+    'schema/member-types/recorder.type.ts': TYPE,
     'components/content-types/contentPage.type.ts': PAGE_TYPE,
     'components/content-types/contentPage.tsx': VIEW,
   })

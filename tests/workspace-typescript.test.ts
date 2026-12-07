@@ -69,13 +69,16 @@ describe('what a change carries (story 505)', () => {
       'languages.ts',
       'user-groups/editors.ts',
       'webhooks/nextRevalidate.ts',
+      // Story 540: the site's settings, at any depth.
+      'member-types/customer.type.ts',
+      'member-types/staff/editor.type.ts',
     ])
       expect(schemaPathOf(path)).toBe(path)
     // Story 527: these are code, in components/.
     for (const path of [
       'data-types/stars.type.ts',
       'media-types/photo.type.ts',
-      'member-types/customer.type.ts',
+      'member-types/customer.ts',
       'forms/contact/enquiry.form.ts',
       'workflows/signOff.ts',
       'data-types/stars.ts',
@@ -104,7 +107,8 @@ describe('what a change carries (story 505)', () => {
     expect(isDefinitionKey('components/forms/contact.form.ts')).toBe(true)
     expect(isDefinitionKey('components/forms/contact.tsx')).toBe(false)
     expect(isDefinitionKey('components/workflows/desk/signOff.ts')).toBe(true)
-    expect(isDefinitionKey('components/member-types/customer.type.ts')).toBe(true)
+    expect(isDefinitionKey('components/member-types/customer.type.ts')).toBe(false)
+    expect(isDefinitionKey('schema/member-types/customer.type.ts')).toBe(true)
     expect(isDefinitionKey('components/content-types/blog/blogPost.type.ts')).toBe(true)
     expect(isDefinitionKey('components/content-types/blogPost.tsx')).toBe(false)
     expect(isDefinitionKey('components/shared/card.type.ts')).toBe(false)

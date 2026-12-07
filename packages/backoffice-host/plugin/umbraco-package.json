@@ -250,6 +250,24 @@
     },
     {
       "type": "dashboard",
+      "alias": "Crombolo.Dashboard.MemberTypes",
+      "name": "Crombolo Member Types",
+      "element": "/crombolo-plugin/definition-type-tree.js",
+      "meta": {
+        "label": "Member types",
+        "pathname": "member-types",
+        "of": "member",
+        "open": true
+      },
+      "conditions": [
+        {
+          "alias": "Umb.Condition.SectionAlias",
+          "match": "Umb.Section.Settings"
+        }
+      ]
+    },
+    {
+      "type": "dashboard",
       "alias": "Crombolo.Dashboard.ServiceAccounts",
       "name": "Crombolo Service Accounts",
       "element": "/crombolo-plugin/service-accounts.js",
@@ -976,24 +994,6 @@
         "menus": ["Umb.Menu.StructureSettings"],
         "label": "Media types",
         "of": "media"
-      },
-      "conditions": [
-        {
-          "alias": "Umb.Condition.SectionUserPermission",
-          "match": "Crombolo.Section.Structure"
-        }
-      ]
-    },
-    {
-      "type": "menuItem",
-      "alias": "Crombolo.MenuItem.MemberTypes",
-      "name": "Crombolo Member types In Components",
-      "weight": 700,
-      "element": "/crombolo-plugin/definition-type-tree.js",
-      "meta": {
-        "menus": ["Umb.Menu.StructureSettings"],
-        "label": "Member types",
-        "of": "member"
       },
       "conditions": [
         {

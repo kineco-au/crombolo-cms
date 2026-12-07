@@ -193,7 +193,7 @@ export function sectionRequirements(operation: OperationInfo): Array<Sections | 
       return [STRUCTURE]
     case 'data-type':
       if (second === 'folder') return [STRUCTURE]
-      // Story 527: a data, media or member type is kept in `components/`, so a write needs Code too.
+      // Story 527: a data or media type is kept in `components/`, so a write needs Code too.
       if (write) return [['content', 'library', 'media', 'members', 'structure'], STRUCTURE, CODE]
       return typeAdmin
         ? [['content', 'library', 'media', 'members', 'structure'], STRUCTURE]
@@ -206,8 +206,11 @@ export function sectionRequirements(operation: OperationInfo): Array<Sections | 
       return typeAdmin ? [['media', 'structure'], STRUCTURE] : [['media', 'structure']]
     case 'member-type':
       if (second === 'folder') return [STRUCTURE]
-      if (write) return [['structure', 'members'], STRUCTURE, CODE]
-      return typeAdmin ? [['structure', 'members'], STRUCTURE] : [['structure', 'members']]
+      // Story 540: the site's settings, in `schema/`, opened from Settings: Structure, not Code.
+      if (write) return [['settings', 'structure', 'members'], STRUCTURE]
+      return typeAdmin
+        ? [['settings', 'structure', 'members'], STRUCTURE]
+        : [['settings', 'structure', 'members']]
     case 'member':
     case 'member-group':
       return [MEMBERS]

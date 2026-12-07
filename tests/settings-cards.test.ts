@@ -188,7 +188,6 @@ describe('which tree an editor sits beside', () => {
       'document-blueprint-root',
       'document-blueprint-folder',
       'media-type',
-      'member-type-root',
       'data-type',
       'language',
     ])

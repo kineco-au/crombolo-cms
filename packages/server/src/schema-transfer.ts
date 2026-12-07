@@ -64,9 +64,11 @@ export const UPLOAD_LIMITS = {
 
 /**
  * Folders of set-up files (stories 502, 503), each file directly inside. Types, forms
- * and workflows are code, kept in `components/` (stories 520, 527), so they are not here.
+ * and workflows are code, kept in `components/` (stories 520, 527), so they are not here,
+ * but for member types: the site's settings, at any depth (story 540).
  */
 const SET_UP = new Set(['user-groups', 'webhooks'])
+const MEMBER_TYPES = 'member-types'
 const TOP = ['schema.ts', 'languages.ts']
 
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
@@ -79,6 +81,7 @@ export function schemaPathOf(path: string): string | undefined {
   const name = parts.at(-1) as string
   if (parts.length === 1) return TOP.includes(name) ? name : undefined
   const [folder = ''] = parts
+  if (folder === MEMBER_TYPES) return name.endsWith('.type.ts') ? parts.join('/') : undefined
   return SET_UP.has(folder) && parts.length === 2 && isSetupFile(name) ? parts.join('/') : undefined
 }
 

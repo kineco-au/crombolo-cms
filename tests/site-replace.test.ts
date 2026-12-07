@@ -640,7 +640,7 @@ describe(`a replace and the schema's version (${dialectUnderTest}, story 424)`, 
     // A node that did not read the store leaves it alone. The definitions the first export gave
     // the site's components are taken away again, so this one has none either (story 527).
     rmSync(join(a.root, 'components', 'content-types', 'contentPage.type.ts'))
-    for (const dir of ['data-types', 'media-types', 'member-types', 'forms', 'workflows'])
+    for (const dir of ['data-types', 'media-types', 'forms', 'workflows'])
       rmSync(join(a.root, 'components', dir), { recursive: true, force: true })
     const unread = await exportSite(db, config(), { out: join(temp('file'), 'two.tgz') })
     expect(unread.schema).toMatchObject({ given: false, why: expect.stringContaining('store') })

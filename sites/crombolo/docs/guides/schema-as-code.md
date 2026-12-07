@@ -180,7 +180,6 @@ components/
 │   └── pageMeta.type.ts     a composition
 ├── data-types/
 ├── media-types/
-├── member-types/
 ├── forms/
 │   ├── contact.form.ts      a form
 │   └── contact.tsx          its view
@@ -188,6 +187,7 @@ components/
 schema/
 ├── schema.ts                the definitions' version, and how page addresses are built
 ├── languages.ts
+├── member-types/            the kinds of member
 ├── user-groups/
 └── webhooks/
 domains.ts                   hostnames, when the site keeps them in a file

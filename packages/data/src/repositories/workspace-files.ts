@@ -5,7 +5,7 @@
  * is each file's merge base, and the workspace changes only its own list.
  */
 import { createHash } from 'node:crypto'
-import { OLD_DEFINITION_EXTENSION, OLD_LAYOUT_FOLDERS } from '@crombolo/core'
+import { MEMBER_TYPES_BEFORE, OLD_DEFINITION_EXTENSION, OLD_LAYOUT_FOLDERS } from '@crombolo/core'
 import type { Db } from '../database.ts'
 
 /** The hash a file is kept by: the SHA-256 of its text, in hex. */
@@ -200,7 +200,9 @@ export class WorkspaceFileRepository {
       .where((eb) =>
         eb.or([
           eb('f.path', 'like', `schema/%${OLD_DEFINITION_EXTENSION}`),
-          ...Object.keys(OLD_LAYOUT_FOLDERS).map((folder) => eb('f.path', 'like', `${folder}/%`)),
+          ...[...Object.keys(OLD_LAYOUT_FOLDERS), MEMBER_TYPES_BEFORE].map((folder) =>
+            eb('f.path', 'like', `${folder}/%`),
+          ),
         ]),
       )
     if (workspaceId !== undefined) query = query.where('w.id', '=', workspaceId)

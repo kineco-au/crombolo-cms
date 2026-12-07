@@ -276,13 +276,22 @@ async function madeFromForms(db: Db, item: TreeItem): Promise<boolean> {
   return rows.length > 0 && rows.every((row) => row.form_key)
 }
 
+/** Story 540: a member type saved or deleted with a workspace's header. */
+const MEMBER_TYPE_IN_WORKSPACE: PortFailure = {
+  ok: false,
+  status: 409,
+  reason: "Member types are the site's settings, so they're changed in Shared, not in a workspace.",
+}
+
 export function createContentTypePort(
   db: Db,
   schemaFiles?: SchemaFiles,
   options: ContentTypePortOptions = {},
 ): ContentTypePort {
   const kind = options.kind ?? 'document'
-  const workspace = options.workspace
+  // Story 540: member types are the site's settings: a workspace reads Shared's, and saves none.
+  const sharedOnly = kind === 'member' && options.workspace !== undefined
+  const workspace = kind === 'member' ? undefined : options.workspace
   const scope = workspace ? { workspace } : {}
   const repo = new ContentTypeRepository(db, { nodeState: options.nodeState, kind, ...scope })
   /** The same repository over a transaction's handle, for a checked save. */
@@ -297,6 +306,9 @@ export function createContentTypePort(
       ? createWorkspaceSchemaFileWriter(db, schemaFiles, kind, workspace)
       : createSchemaFileWriter(db, schemaFiles, kind)
     : undefined
+  /** Why a save or delete is refused here, before anything is written. */
+  const refusal = (aggregate: { alias: string }): PortFailure | undefined =>
+    sharedOnly ? MEMBER_TYPE_IN_WORKSPACE : files?.refuse(aggregate)
   /** A save kept only if it leaves the definitions no worse: the site's, or the workspace's. */
   const checked = <T>(work: (tx: Db) => Promise<T>) =>
     savedIfValid(
@@ -331,7 +343,7 @@ export function createContentTypePort(
         if (await repo.aliasExists(aggregate.alias)) {
           return { ok: false as const, reason: `The alias '${aggregate.alias}' is already in use.` }
         }
-        const refused = files?.refuse(aggregate)
+        const refused = refusal(aggregate)
         if (refused) return refused
         await options.beforeWrite?.()
         const saved = await checked((tx) => repoOn(tx).save(aggregate))
@@ -357,7 +369,7 @@ export function createContentTypePort(
         if (await repo.aliasExists(aggregate.alias, key)) {
           return { ok: false as const, reason: `The alias '${aggregate.alias}' is already in use.` }
         }
-        const refused = files?.refuse(aggregate)
+        const refused = refusal(aggregate)
         if (refused) return refused
         await options.beforeWrite?.()
         const before = await repo.byKey(key)
@@ -391,7 +403,11 @@ export function createContentTypePort(
       async remove(key, how = {}) {
         await options.beforeWrite?.()
         const before = await repo.byKey(key)
-        const refused = before ? files?.refuse({ alias: before.alias }) : undefined
+        const refused = sharedOnly
+          ? MEMBER_TYPE_IN_WORKSPACE
+          : before
+            ? files?.refuse({ alias: before.alias })
+            : undefined
         if (refused) return refused
         const fileBefore = workspace || !before ? undefined : files?.fileOf(kind, before.alias)
         if (
@@ -451,7 +467,7 @@ export function createContentTypePort(
           }
           return failure
         }
-        const refused = files?.refuse(aggregate)
+        const refused = refusal(aggregate)
         if (refused) return refused
         if (aggregate.isElement || !options.templates) {
           const failure: PortFailure = {

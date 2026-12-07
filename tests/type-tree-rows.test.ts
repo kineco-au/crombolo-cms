@@ -141,11 +141,11 @@ describe('folders and moves', () => {
     expect(read('components/media-types/Photos/photo.type.ts')).toBe(PHOTO)
     expect(existsSync(at('components/media-types/gallery'))).toBe(false)
     await send('tree-folders', 'POST', { kind: 'member', path: 'Staff' })
-    expect(existsSync(at('components/member-types/Staff'))).toBe(true)
+    expect(existsSync(at('schema/member-types/Staff'))).toBe(true)
     expect((await send('tree-folders', 'DELETE', { kind: 'member', path: 'Staff' })).status).toBe(
       200,
     )
-    expect(existsSync(at('components/member-types/Staff'))).toBe(false)
+    expect(existsSync(at('schema/member-types/Staff'))).toBe(false)
   })
 
   test('what ships does not move', async () => {

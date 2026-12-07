@@ -41,6 +41,8 @@ describe('what each place opens on the server', () => {
     ['settings', 'post', 'webhook'],
     ['pages', 'get', 'document/{id}'],
     ['pages', 'put', 'document/{id}'],
+    // Story 540: a member type is the site's setting, changed with Structure alone.
+    ['structure', 'put', 'member-type/{id}'],
   ])('%s may %s %s', (held, method, path) => {
     expect(allows(held, method, path)).toBe(true)
   })
@@ -54,10 +56,9 @@ describe('what each place opens on the server', () => {
     ['components', 'post', 'document-type'],
     // Story 501: a page or block type is changed with its template, so it needs Code as well.
     ['structure', 'post', 'document-type'],
-    // Story 527: a data, media or member type is kept with the code, so it needs Code as well.
+    // Story 527: a data or media type is kept with the code, so it needs Code as well.
     ['structure', 'put', 'data-type/{id}'],
     ['structure', 'post', 'media-type'],
-    ['structure', 'put', 'member-type/{id}'],
     ['content', 'post', 'document-type'],
     ['content', 'get', 'document/{id}'],
     ['structure', 'post', 'webhook'],

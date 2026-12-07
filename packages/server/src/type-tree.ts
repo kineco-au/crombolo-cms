@@ -44,7 +44,12 @@ import {
   folderPath,
   foldersIn,
 } from './definition-folders.ts'
-import { COMPONENTS_PREFIX, openDefinitionTree, SCHEMA_PREFIX } from './definition-tree.ts'
+import {
+  COMPONENTS_PREFIX,
+  openDefinitionTree,
+  SCHEMA_PREFIX,
+  withSharedMemberTypes,
+} from './definition-tree.ts'
 import { type MovedFile, moveFiles, movesUnder } from './file-moves.ts'
 
 export interface TypeTreeItem {
@@ -145,6 +150,13 @@ export const ROW_DIRS = {
   data: DATA_TYPES_DIR,
 } as const satisfies Record<RowKind, string>
 
+/** The folder a row's folder is in: `schema/` for member types, the site's settings (story 540). */
+const rowBase = (files: SchemaFiles, kind: RowKind) =>
+  kind === 'member' ? files.schemaDir : componentsDirOf(files)
+
+/** Story 540: a workspace holds no member type, nor a folder of them. */
+const MEMBER_TYPES_SHARED = "Member types are the site's settings, so they're arranged in Shared."
+
 export interface DefinitionRow {
   /** The site's own, each in the folder its file is in. */
   items: TypeTreeItem[]
@@ -161,16 +173,17 @@ export async function definitionRows(
   files: SchemaFiles,
   workspace?: WorkspaceScope,
 ): Promise<Record<RowKind, DefinitionRow>> {
-  const componentsDir = componentsDirOf(files)
   const loaded = existsSync(files.schemaDir) ? load(files) : undefined
   const scope = workspace ? { workspace } : {}
   const typesOf = async (kind: 'media' | 'member') =>
-    (await new ContentTypeRepository(db, { kind, ...scope }).all()).map((type) => ({
-      alias: type.alias,
-      name: type.name,
-      key: type.key,
-      icon: type.icon ?? (kind === 'media' ? 'icon-picture' : 'icon-user'),
-    }))
+    (await new ContentTypeRepository(db, { kind, ...(kind === 'member' ? {} : scope) }).all()).map(
+      (type) => ({
+        alias: type.alias,
+        name: type.name,
+        key: type.key,
+        icon: type.icon ?? (kind === 'media' ? 'icon-picture' : 'icon-user'),
+      }),
+    )
   const listed: Record<RowKind, { alias: string; name: string; key: string; icon: string }[]> = {
     media: await typesOf('media'),
     member: await typesOf('member'),
@@ -183,10 +196,10 @@ export async function definitionRows(
   }
   const rows = {} as Record<RowKind, DefinitionRow>
   for (const kind of ROW_KINDS) {
-    const root = join(componentsDir, ROW_DIRS[kind])
+    const root = join(rowBase(files, kind), ROW_DIRS[kind])
     const row: DefinitionRow = {
       items: [],
-      folders: foldersIn(componentsDir, ROW_DIRS[kind]),
+      folders: foldersIn(rowBase(files, kind), ROW_DIRS[kind]),
       builtIns: [],
     }
     for (const entry of listed[kind].sort((a, b) => a.name.localeCompare(b.name))) {
@@ -242,7 +255,7 @@ async function settle(change: TypeTreeChange, moved: readonly MovedFile[]): Prom
   }
   // Story 525: media types, member types and data types follow their files as well.
   for (const kind of ROW_KINDS) {
-    const root = join(componentsDir, ROW_DIRS[kind])
+    const root = join(rowBase(files, kind), ROW_DIRS[kind])
     const aliases =
       kind === 'data'
         ? loaded.set.dataTypes.map((d) => d.alias)
@@ -296,7 +309,7 @@ export function moveRowType(
   rawFolder: unknown,
 ) {
   return change.db.locks.withLock(Locks.Schema, async (): Promise<FolderResult> => {
-    const root = join(componentsDirOf(change.files), ROW_DIRS[kind])
+    const root = join(rowBase(change.files, kind), ROW_DIRS[kind])
     const file = load(change.files).files.get(definitionFileKey(kind, String(alias)))
     if (!file || relative(root, file).startsWith('..'))
       return refused('notFound', 'There is nothing to move.')
@@ -349,7 +362,10 @@ export function renameTypeFolder(
     const from = folderPath(rawFrom)
     const to = folderPath(rawTo)
     if (!from || !to) return refused('invalid', 'That is not a name for a folder.')
-    const root = join(componentsDirOf(change.files), dir)
+    const root = join(
+      isRowKind(kind) ? rowBase(change.files, kind) : componentsDirOf(change.files),
+      dir,
+    )
     if (!existsSync(join(root, from))) return refused('notFound', `There is no folder ${from}.`)
     if (to === from || to.startsWith(`${from}/`))
       return refused('invalid', 'A folder cannot go inside itself.')
@@ -379,6 +395,12 @@ export async function typeTreeAction(
   change: TypeTreeChange,
 ): Promise<FolderResult | undefined> {
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+  if (
+    change.inWorkspace &&
+    (action === 'tree-move' || action === 'tree-folders') &&
+    (body.of === 'member' || body.kind === 'member')
+  )
+    return refused('invalid', MEMBER_TYPES_SHARED)
   if (action === 'tree-move' && request.method === 'POST')
     return isRowKind(body.of)
       ? moveRowType(change, body.of, body.alias, body.folder)
@@ -388,7 +410,9 @@ export async function typeTreeAction(
     return refused('invalid', 'That is not a kind of type.')
   const dir = isRowKind(body.kind) ? ROW_DIRS[body.kind] : body.kind
   const place = {
-    componentsDir: componentsDirOf(change.files),
+    componentsDir: isRowKind(body.kind)
+      ? rowBase(change.files, body.kind)
+      : componentsDirOf(change.files),
     writable: true,
     onChanged: change.files.onChanged?.bind(change.files),
   }
@@ -415,10 +439,13 @@ export async function inWorkspaceTypes<T>(
   changed: () => Promise<void>,
 ): Promise<T> {
   const store = new WorkspaceFileRepository(db)
-  const own = new Map(
-    [...(await store.files(workspace.id))].filter(
-      ([key]) => key.startsWith(SCHEMA_PREFIX) || key.startsWith(COMPONENTS_PREFIX),
+  const own = withSharedMemberTypes(
+    new Map(
+      [...(await store.files(workspace.id))].filter(
+        ([key]) => key.startsWith(SCHEMA_PREFIX) || key.startsWith(COMPONENTS_PREFIX),
+      ),
     ),
+    files.schemaDir,
   )
   const tree = openDefinitionTree(
     own,

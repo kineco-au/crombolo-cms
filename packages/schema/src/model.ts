@@ -158,7 +158,7 @@ export interface SchemaSet {
   contentTypes: SchemaContentType[]
   /** `components/media-types/`, any depth: the same vocabulary, without templates or cleanup. */
   mediaTypes?: SchemaContentType[]
-  /** `components/member-types/`, any depth: no templates, cleanup or allowed children. */
+  /** `schema/member-types/`, any depth: no templates, cleanup or allowed children (story 540). */
   memberTypes?: SchemaContentType[]
   dataTypes: SchemaDataType[]
   languages: SchemaLanguage[]

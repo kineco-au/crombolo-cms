@@ -26,7 +26,7 @@ and where it sits here:
 | --- | --- | --- | --- |
 | Content types, incl. element types | DB: `cmsContentType`, `cmsPropertyType`, `cmsPropertyTypeGroup`, compositions, allowed children, allowed templates | **Files** `components/content-types/` | first, in story `011`; beside their templates since story 500 |
 | Media types | DB, same tables | **Files** `components/media-types/` | with Media; code since story 527 |
-| Member types | DB, same tables plus `cmsMemberType` per-property flags | **Files** `components/member-types/` | with Members; code since story 527 |
+| Member types | DB, same tables plus `cmsMemberType` per-property flags | **Files** `schema/member-types/` | the site's settings, opened from Settings, never in a workspace (story 540) |
 | Data types | DB: `umbracoDataType` — editor, UI alias, storage type, config | **Files** `components/data-types/`; the core set is built in | story `011`; code since story 527 |
 | Version cleanup policy | DB: `umbracoContentVersionCleanupPolicy` per type | **Files**, as `cleanup.*` on the type | |
 | Templates | Both: `cmsTemplate` row and `~/Views/{alias}.cshtml`; the file wins | **Files** `components/content-types/**/<alias>.tsx`, beside the type; the row is derived | done |
@@ -173,7 +173,7 @@ components/content-types/heroBlock.type.ts       a block type (an element type)
 components/content-types/pageMeta.type.ts        a composition
 components/data-types/pageBlocks.type.ts       a data type
 components/media-types/diagram.type.ts         a media type
-components/member-types/subscriber.type.ts     a member type
+schema/member-types/subscriber.type.ts         a member type, the site's setting
 components/forms/contact/enquiry.form.ts       a form, in the folder "contact"
 components/workflows/signOff.ts                a workflow
 schema/user-groups/editors.ts                  a user group
@@ -238,11 +238,12 @@ content tree and its header, where the kind is written beside its name
   workspace a move is the workspace's, until its merge (story 505), and a folder is
   made there by moving a type into it; in a person's own a folder or a move is made
   in Shared.
-- **Media types, Member types and Data types are rows of Components** (story 525),
-  after Shared code, each closed until opened, with a count (`definition-type-tree.js`,
-  one element registered three times at Umbraco's weights, its manifest's `of` saying
-  which). Each lists the site's own by name, the folders of its own directory of
-  `components/` after them (`media-types/`, `member-types/`, `data-types/`), then a last
+- **Media types and Data types are rows of Components** (story 525), and Member types
+  a card under Access in Settings (story 540), each closed until opened, with a count
+  (`definition-type-tree.js`, one element registered for each, its manifest's `of` saying
+  which, and `open` for the Settings page, which starts open). Each lists the site's own by
+  name, the folders of its own directory after them (`components/media-types/`,
+  `components/data-types/`, `schema/member-types/`), then a last
   folder, Built in: what ships and has no file on the site (the built-in data types, and
   Folder, Image and File). The types list answers them as `rows` (`definitionRows` in
   `type-tree.ts`): a type is the site's when its file is under its kind's directory.
@@ -517,6 +518,12 @@ it (`packages/cli/src/support/upgrade-layout.ts`):
   there and cannot be opened moves nothing.
 - **Two files that would land on one path,** or on a file already there, stop it, naming
   both, before anything moves. Run again, it finds nothing to move.
+- **Member types go back to `schema/member-types/`** (story 540), from
+  `components/member-types/` where 0.94 to 0.95.2 kept them, and one 0.93 left in
+  `schema/member-types/` with a `folder:` line into that folder. A workspace's unchanged
+  copies of them are dropped; one that changed a member type stops the command, named,
+  until it is merged or discarded with `--discard-workspace`. A site still holding
+  `components/member-types/` is told to run the command when it starts.
 - **A bundle, a change or an extension in the old layout is refused,** naming the paths:
   the bundle reader (`transfer/load.ts`), a change's files (`changeFileProblem`) and an
   extension's package (`extensionPackageProblems`), at `extension check` and every
@@ -540,7 +547,7 @@ schema/
 ├── data-types/
 │   └── pageBlocks.type.ts
 ├── media-types/
-├── member-types/
+├── member-types/          the site's member types, at any depth (story 540)
 ├── user-groups/
 ├── webhooks/
 ├── forms/
@@ -837,7 +844,7 @@ A `folder` line is refused.
 A group outside any tab is an entry of a top-level `groups` list, with its own
 `properties`; Umbraco's built-in media types each carry one.
 
-`components/member-types/<alias>.type.ts` defines a member type with `memberType({ … })`:
+`schema/member-types/<alias>.type.ts`, at any depth, defines a member type with `memberType({ … })`:
 no `cleanup` or `allowChildren`, and three property keys no other kind accepts —
 `memberCanView`, `memberCanEdit` and `sensitive`.
 
@@ -1361,7 +1368,8 @@ together, through the remote protocol's `schema-files` and `schema-edit`
 Document, media and member types, data types, languages and the rest of a site's
 set-up are files: `schema/schema.ts` holds the version; `components/content-types/` the
 page types, block types and compositions beside their templates; `components/data-types/`,
-`components/media-types/` and `components/member-types/` the other types; `schema/languages.ts`
+`components/media-types/` the media types; `schema/member-types/` the member types, which
+are the site's settings (story 540); `schema/languages.ts`
 the cultures. Boot
 syncs them into the database under a distributed lock, version-gated:
 

@@ -74,8 +74,8 @@ import { groupLackingAt, groupsNotLookedUp } from './members-remote.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
 import { readUdt, type UdtItem } from './udt.ts'
 
-/** A content, media or member type's file, by its alias, at any depth in its folder (stories 509, 527). */
-const TYPE_FILE = /^components\/(?:content|media|member)-types\/(?:.+\/)?([^/]+)\.type\.ts$/
+/** A content or media type's file, by its alias, at any depth in its folder (stories 509, 527). */
+const TYPE_FILE = /^components\/(?:content|media)-types\/(?:.+\/)?([^/]+)\.type\.ts$/
 
 type PageKind = ChangeBundlePage['kind']
 const PAGE_KINDS: readonly PageKind[] = ['document', 'media', 'element', 'blueprint']

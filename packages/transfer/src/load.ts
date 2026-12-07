@@ -9,7 +9,12 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
-import { OLD_LAYOUT_BUNDLE_MESSAGE, oldLayoutFolder } from '@crombolo/core'
+import {
+  isMemberTypeBefore,
+  MEMBER_TYPES_NOW,
+  OLD_LAYOUT_BUNDLE_MESSAGE,
+  oldLayoutFolder,
+} from '@crombolo/core'
 import { mediaOwnershipProblems } from './blob-keys.ts'
 import {
   BUNDLE_FORMAT_VERSION,
@@ -625,6 +630,17 @@ export function loadBundle(dir: string): LoadedBundle {
       file: MANIFEST_FILE,
       message:
         'it is an extension, whose components live in its package and render in its own process, and it lists files under components/ that are not definitions',
+    })
+  // Story 540: member types are a site's settings, never an extension's.
+  if (
+    manifest.bundleType === 'extension' &&
+    [...(manifest.carries?.components ?? []), ...(manifest.carries?.schema ?? [])].some(
+      (path) => isMemberTypeBefore(path) || path.startsWith(`${MEMBER_TYPES_NOW}/`),
+    )
+  )
+    problems.push({
+      file: MANIFEST_FILE,
+      message: "it is an extension, and it carries member types, which are a site's own settings",
     })
   if (
     manifest.bundleType === 'extension' &&

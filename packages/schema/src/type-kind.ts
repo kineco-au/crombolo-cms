@@ -15,6 +15,7 @@ export const CONTENT_TYPES_DIR = 'content-types'
 /** The folders of `components/` that hold the other definitions (story 527), each at any depth. */
 export const DATA_TYPES_DIR = 'data-types'
 export const MEDIA_TYPES_DIR = 'media-types'
+/** Story 540: member types are the site's settings, in this folder of `schema/`, not `components/`. */
 export const MEMBER_TYPES_DIR = 'member-types'
 export const FORMS_DIR = 'forms'
 export const WORKFLOWS_DIR = 'workflows'
@@ -27,7 +28,6 @@ export const DEFINITION_DIRS = [
   CONTENT_TYPES_DIR,
   DATA_TYPES_DIR,
   MEDIA_TYPES_DIR,
-  MEMBER_TYPES_DIR,
   FORMS_DIR,
   WORKFLOWS_DIR,
 ] as const

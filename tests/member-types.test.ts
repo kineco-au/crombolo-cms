@@ -1,6 +1,6 @@
 /**
  * Member types: the same table, rules and files as document and media types —
- * `components/member-types/*.type.ts` as `memberType(...)` — with no templates,
+ * `schema/member-types/*.type.ts` as `memberType(...)` — with no templates,
  * cleanup or allowed children, and per-property visibility and sensitivity.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -144,7 +144,7 @@ describe('member types', () => {
       ['notes', { memberCanView: false, memberCanEdit: false }, false],
     ])
 
-    const file = join(schemaDir, '..', 'components', 'member-types', 'customer.type.ts')
+    const file = join(schemaDir, 'member-types', 'customer.type.ts')
     expect(readFileSync(file, 'utf8')).toContain('export const customer = memberType(')
     expect(loadSchemaDirectory(schemaDir).problems).toEqual([])
     expect(
@@ -234,7 +234,7 @@ describe('member types', () => {
 
   test('a member type defined in a file syncs at boot; visibility keys belong to member types only', async () => {
     const { h, schemaDir } = await site({
-      'components/member-types/partner.type.ts': `import { memberType, textstring } from '@crombolo/crombolo/schema'
+      'schema/member-types/partner.type.ts': `import { memberType, textstring } from '@crombolo/crombolo/schema'
 
 export const partner = memberType({
   key: '0b1c8e3a-8888-4a5b-9c1d-000000000001',
@@ -260,7 +260,7 @@ export const partner = memberType({
     ])
 
     writeFiles(join(schemaDir, '..'), {
-      'components/member-types/other.type.ts': `import { memberType } from '@crombolo/crombolo/schema'
+      'schema/member-types/other.type.ts': `import { memberType } from '@crombolo/crombolo/schema'
 
 export const other = memberType({ name: 'Other', allowChildren: [] })
 `,
@@ -274,7 +274,7 @@ export const contentPage = pageType({
     })
     const loaded = loadSchemaDirectory(schemaDir)
     expect(loaded.problems.map((p) => [p.file, p.message])).toEqual([
-      ['components/member-types/other.type.ts', expect.stringContaining('unknown key')],
+      ['schema/member-types/other.type.ts', expect.stringContaining('unknown key')],
     ])
     expect(validateSchemaSet(loaded.set).map((p) => p.message)).toEqual([
       'member-can-view, member-can-edit and sensitive belong to member types',

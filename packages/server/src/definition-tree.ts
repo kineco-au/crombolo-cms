@@ -34,6 +34,7 @@ import {
   isSetupFile,
   type LoadedSchema,
   loadSchemaDirectory,
+  MEMBER_TYPES_DIR,
   parseDefinition,
   parseDefinitionModule,
   patchDefinition,
@@ -220,9 +221,39 @@ export function shownProblems(tree: DefinitionTree, lines: readonly string[]): s
   return lines.map((line) => line.replaceAll(`${tree.root}${sep}`, '').replaceAll(tree.root, ''))
 }
 
+/** Story 540: a member type's file, in `schema/member-types/`. */
+export const isMemberTypeKey = (key: string): boolean =>
+  key.startsWith(`${SCHEMA_PREFIX}${MEMBER_TYPES_DIR}/`) && key.endsWith(DEFINITION_EXTENSION)
+
+/**
+ * Story 540: a workspace's definitions with Shared's member types, read from the site's
+ * `schema/` now, in place of any copy of its own: member types are the site's settings,
+ * which no workspace holds or changes.
+ */
+export function withSharedMemberTypes(
+  files: ReadonlyMap<string, string>,
+  schemaDir: string,
+): Map<string, string> {
+  const out = new Map([...files].filter(([key]) => !isMemberTypeKey(key)))
+  const dir = join(schemaDir, MEMBER_TYPES_DIR)
+  const walk = (at: string) => {
+    if (!existsSync(at)) return
+    for (const entry of readdirSync(at, { withFileTypes: true })) {
+      if (entry.name.startsWith('.')) continue
+      const path = join(at, entry.name)
+      if (entry.isDirectory()) walk(path)
+      else if (entry.name.endsWith(DEFINITION_EXTENSION))
+        out.set(`${SCHEMA_PREFIX}${posix(relative(schemaDir, path))}`, readFileSync(path, 'utf8'))
+    }
+  }
+  walk(dir)
+  return out
+}
+
 /** The kind a key's `.type.ts` file holds, or may; undefined for any other file. */
 export function definedKindOfKey(key: string): DefinedKind | readonly DefinedKind[] | undefined {
   if (!key.endsWith(DEFINITION_EXTENSION)) return undefined
+  if (isMemberTypeKey(key)) return 'member'
   const kinds = componentDefinitionKind(key)
   return kinds?.length === 1 ? kinds[0] : kinds
 }

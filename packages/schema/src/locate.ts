@@ -55,7 +55,7 @@ const isTypeFile = (file: string): boolean => file.endsWith('.type.ts')
 const DIRS: ReadonlyArray<{ dir: string; kind: DefinitionKind; takes: (file: string) => boolean }> =
   [
     { dir: `components/${MEDIA_TYPES_DIR}`, kind: 'media type', takes: isTypeFile },
-    { dir: `components/${MEMBER_TYPES_DIR}`, kind: 'member type', takes: isTypeFile },
+    { dir: `schema/${MEMBER_TYPES_DIR}`, kind: 'member type', takes: isTypeFile },
     { dir: `components/${DATA_TYPES_DIR}`, kind: 'data type', takes: isTypeFile },
     { dir: `components/${FORMS_DIR}`, kind: 'form', takes: (f) => f.endsWith(FORM_EXTENSION) },
     { dir: `components/${WORKFLOWS_DIR}`, kind: 'workflow', takes: (f) => !isTypeFile(f) },

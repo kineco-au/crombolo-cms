@@ -22,7 +22,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
-import { costlier, oldLayoutFolder } from '@crombolo/core'
+import { costlier, isMemberTypeBefore, oldLayoutFolder } from '@crombolo/core'
 import {
   appendCacheInstruction,
   type ChangeItemInput,
@@ -65,11 +65,13 @@ import {
   type DefinitionTree,
   definedKindOfKey,
   isDefinitionKey,
+  isMemberTypeKey,
   mergeTypeDefinition,
   openDefinitionTree,
   saidOf,
   shownProblems,
   unreadable,
+  withSharedMemberTypes,
 } from './definition-tree.ts'
 import { formTypesFor } from './form-types.ts'
 import { componentAliasesIn, syncOptionsFor } from './schema.ts'
@@ -148,6 +150,10 @@ export const SITE_FILES =
 export const OLD_LAYOUT_PLACE =
   'is where releases before 0.94 kept definitions, which this release no longer reads'
 
+/** Story 540: member types are the site's settings, which a change never carries. */
+export const MEMBER_TYPE_PLACE =
+  "is a member type, which is the site's own setting and changed only in Shared, so a change does not carry it"
+
 /**
  * Why a change may not carry a file under this key, or undefined (story 481): written as
  * one place, in an area a workspace holds, and a file that area takes. A change read from
@@ -156,6 +162,7 @@ export const OLD_LAYOUT_PLACE =
 export function changeFileProblem(key: string): string | undefined {
   if (!isPlainFilePath(key)) return 'is not written as one place inside the site'
   if (oldLayoutFolder(key)) return OLD_LAYOUT_PLACE
+  if (isMemberTypeBefore(key) || isMemberTypeKey(key)) return MEMBER_TYPE_PLACE
   if (key === WORKSPACE_DICTIONARY) return undefined
   if (key.startsWith(WORKSPACE_SCHEMA_PREFIX)) {
     const rest = key.slice(WORKSPACE_SCHEMA_PREFIX.length)
@@ -352,11 +359,13 @@ export function createWorkspaceSchema(
     return false
   }
 
-  /** Every file a workspace copies, as Shared has it now, by its key. */
+  /** Every file a workspace copies, as Shared has it now, by its key: no member type (story 540). */
   async function sharedCopied(handle: Db = db): Promise<Map<string, string>> {
     const out = new Map<string, string>()
-    for (const [path, text] of await sharedFiles(handle))
-      out.set(`${WORKSPACE_SCHEMA_PREFIX}${path}`, text)
+    for (const [path, text] of await sharedFiles(handle)) {
+      const key = `${WORKSPACE_SCHEMA_PREFIX}${path}`
+      if (!isMemberTypeKey(key)) out.set(key, text)
+    }
     for (const area of areas.filter((a) => a.copied))
       for (const [path, text] of filesOfArea(area)) out.set(`${area.prefix}${path}`, text)
     return out
@@ -450,7 +459,11 @@ export function createWorkspaceSchema(
   /** Writes the workspace's rows from its files, as a sync of its own. */
   async function build(workspace: WorkspaceScope, handle: Db = db): Promise<void> {
     const all = await new WorkspaceFileRepository(handle).files(workspace.id)
-    const report = await inTree(new Map([...all].filter(([key]) => isDefinitionKey(key))), (tree) =>
+    const definitions = withSharedMemberTypes(
+      new Map([...all].filter(([key]) => isDefinitionKey(key))),
+      config.schemaDir,
+    )
+    const report = await inTree(definitions, (tree) =>
       syncSchema(
         handle,
         tree.loaded,

@@ -128,7 +128,7 @@ export const diagram = mediaType({
   properties: { caption: { type: textstring, name: 'Caption' } },
 })
 `,
-  'components/member-types/subscriber.type.ts': `import { memberType, textstring } from '@crombolo/crombolo/schema'
+  'schema/member-types/subscriber.type.ts': `import { memberType, textstring } from '@crombolo/crombolo/schema'
 
 export const subscriber = memberType({
   name: 'Subscriber',

@@ -405,7 +405,6 @@ export const SITE_FOLDERS: readonly string[] = [
   'components/data-types',
   'components/forms',
   'components/media-types',
-  'components/member-types',
   'components/workflows',
   'scripts',
 ]

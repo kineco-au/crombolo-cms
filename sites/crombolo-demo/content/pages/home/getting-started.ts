@@ -45,7 +45,6 @@ export default page(contentPage, {
 │   ├── data-types/     the editors fields use
 │   ├── forms/          forms and their fields, beside their views
 │   ├── media-types/    types of media
-│   ├── member-types/   types of member
 │   └── workflows/      approvals
 ├── content/            content kept as files, if you want any
 │   ├── pages/          pages, in folders as the site's tree is
@@ -106,7 +105,6 @@ export default page(contentPage, {
 │   ├── data-types/     los editores que usan los campos
 │   ├── forms/          formularios y sus campos, junto a sus vistas
 │   ├── media-types/    tipos de medios
-│   ├── member-types/   tipos de miembro
 │   └── workflows/      aprobaciones
 ├── content/            contenido en archivos, si lo quieres
 │   ├── pages/          páginas, en carpetas como el árbol del sitio

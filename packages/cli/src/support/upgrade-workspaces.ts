@@ -16,7 +16,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
-import { isOldLayoutKey } from '@crombolo/core'
+import { isOldLayoutKey, MEMBER_TYPES_NOW } from '@crombolo/core'
 import { type Db, fileHash, WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
 import {
   applyConversion,
@@ -199,6 +199,14 @@ function convertWorkspace(
   for (const path of [...new Set([...atOpen.keys(), ...own.keys()])].sort()) {
     const base = atOpen.get(path) ?? null
     const now = own.get(path) ?? null
+    // Story 540: member types are the site's settings, which no workspace keeps.
+    if (path.startsWith(`${MEMBER_TYPES_NOW}/`)) {
+      if (base !== now)
+        return {
+          problem: `it changed ${path}, and member types are the site's settings now, kept in no workspace`,
+        }
+      continue
+    }
     if (base !== now) changed++
     out.push({ path, base, now, class: base === now ? null : worst })
   }

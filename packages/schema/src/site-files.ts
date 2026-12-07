@@ -110,7 +110,12 @@ export function siteFiles(set: SchemaSet, options: SiteFilesOptions = {}): SiteF
     written.push({
       kind,
       model,
-      file: definitionPath({ componentsDir: COMPONENTS }, kind, model.alias, folder),
+      file: definitionPath(
+        { componentsDir: COMPONENTS, schemaDir: SCHEMA },
+        kind,
+        model.alias,
+        folder,
+      ),
     })
   for (const type of set.contentTypes) {
     const kind = kindOf(type)

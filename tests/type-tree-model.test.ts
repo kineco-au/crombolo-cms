@@ -221,7 +221,7 @@ describe('media types, member types and data types (525)', () => {
       'section/content/structure/workspace/media-type/create/parent/media-type-root/null?folder=Gallery%2FOld',
     )
     expect(newRowItemHref('member')).toBe(
-      'section/content/structure/workspace/member-type/create/parent/member-type-root/null',
+      'section/settings/workspace/member-type/create/parent/member-type-root/null',
     )
   })
 

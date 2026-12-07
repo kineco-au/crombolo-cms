@@ -10,6 +10,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 import {
   type FormTypes,
+  MEMBER_TYPES_BEFORE,
+  MEMBER_TYPES_MESSAGE,
   OLD_LAYOUT_FOLDERS,
   OLD_LAYOUT_MESSAGE,
   type SchemaWorkflow,
@@ -135,7 +137,6 @@ export const COMPONENT_DEFINITION_DIRS: Record<string, readonly DefinedKind[]> =
   [CONTENT_TYPES_DIR]: CONTENT_KINDS,
   [DATA_TYPES_DIR]: ['data'],
   [MEDIA_TYPES_DIR]: ['media'],
-  [MEMBER_TYPES_DIR]: ['member'],
 }
 
 /** A form's file: `<alias>.form.ts`. */
@@ -182,8 +183,16 @@ function definitionFiles(dir: string, deep: boolean): { file: string; folder?: s
 }
 
 /** Every definition file of a site, with the kind its folder holds. */
-function findDefinitions(componentsDir: string): FoundDefinition[] {
+function findDefinitions(schemaDir: string, componentsDir: string): FoundDefinition[] {
   const found: FoundDefinition[] = []
+  for (const { file, folder } of definitionFiles(join(schemaDir, MEMBER_TYPES_DIR), true))
+    found.push({
+      file,
+      shown: `schema/${relative(schemaDir, file).split(sep).join('/')}`,
+      kind: ['member'],
+      ...(folder ? { folder } : {}),
+      hint: `In schema/${MEMBER_TYPES_DIR}/ a .type.ts file is a member type's definition`,
+    })
   for (const [dir, kind] of Object.entries(COMPONENT_DEFINITION_DIRS))
     for (const { file, folder } of definitionFiles(join(componentsDir, dir), true))
       found.push({
@@ -241,6 +250,8 @@ export function loadSchemaDirectory(
   }
   for (const folder of oldLayoutFolders(schemaDir, componentsDir))
     problems.push({ file: `${folder}/`, path: '', message: OLD_LAYOUT_MESSAGE })
+  if (filesDeep(join(componentsDir, MEMBER_TYPES_DIR), () => true).length > 0)
+    problems.push({ file: `${MEMBER_TYPES_BEFORE}/`, path: '', message: MEMBER_TYPES_MESSAGE })
   for (const file of oldFormatFiles(schemaDir, componentsDir))
     problems.push({
       file: file.startsWith(componentsDir)
@@ -264,7 +275,7 @@ export function loadSchemaDirectory(
   const memberTypes: SchemaContentType[] = []
   const definitions: DefinitionFile[] = []
   const unread = new Set<string>()
-  for (const found of findDefinitions(componentsDir)) {
+  for (const found of findDefinitions(schemaDir, componentsDir)) {
     shownAs.set(found.file, found.shown)
     const read = readDefinition(
       found.file,

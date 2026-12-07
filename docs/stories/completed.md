@@ -107,6 +107,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `446` | A site open only to its back-office users | should | M | done | 031, 305 |
 | `448` | The command line manages members held by another site | must | M | done | 444 |
 | `461` | Members held by another site say when that site can't be reached | should | S | done | 444 |
+| `540` | Member types are the site's settings, not a workspace's | should | L | done | — |
 
 ### Epic E — Cross-cutting
 

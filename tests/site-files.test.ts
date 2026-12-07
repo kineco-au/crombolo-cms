@@ -70,10 +70,10 @@ describe('a site written through the public package (story 508)', () => {
       'components/data-types/articlePicker.type.ts',
       'components/data-types/heroBlocks.type.ts',
       'components/forms/contact.form.ts',
-      'components/member-types/customer.type.ts',
       'components/workflows/articleApproval.ts',
       'domains.ts',
       'schema/languages.ts',
+      'schema/member-types/customer.type.ts',
       'schema/schema.ts',
       'schema/user-groups/editors.ts',
     ])

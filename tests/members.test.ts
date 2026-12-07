@@ -51,11 +51,11 @@ const CUSTOMER_KEY = '7b0f1c3d-0001-4a2b-8c4d-000000000001'
 async function site() {
   const root = mkdtempSync(join(process.cwd(), 'output', 'members-'))
   dirs.push(root)
-  mkdirSync(join(root, 'components', 'member-types'), { recursive: true })
+  mkdirSync(join(root, 'schema', 'member-types'), { recursive: true })
   mkdirSync(join(root, 'schema'), { recursive: true })
   mkdirSync(join(root, 'components'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
-  writeFileSync(join(root, 'components', 'member-types', 'customer.type.ts'), CUSTOMER)
+  writeFileSync(join(root, 'schema', 'member-types', 'customer.type.ts'), CUSTOMER)
   const h = await signedInServer({
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })

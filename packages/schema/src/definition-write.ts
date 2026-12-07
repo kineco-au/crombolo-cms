@@ -1085,9 +1085,12 @@ export function followDefinition(
   return edits.length > 0 ? applied(source, 0, source.length, edits) : undefined
 }
 
-/** Where a definition of a kind is kept under `components/`: its kind's folder, its own folders, its alias (stories 520, 527). */
+/**
+ * Where a definition of a kind is kept: under `components/`, its kind's folder, its own
+ * folders, its alias (stories 520, 527); a member type in `schema/member-types/` (story 540).
+ */
 export function definitionPath(
-  places: Pick<DefinitionPlaces, 'componentsDir'>,
+  places: Pick<DefinitionPlaces, 'componentsDir' | 'schemaDir'>,
   kind: DefinedKind,
   alias: string,
   folder?: string,
@@ -1101,7 +1104,7 @@ export function definitionPath(
           ? MEMBER_TYPES_DIR
           : CONTENT_TYPES_DIR
   return join(
-    places.componentsDir,
+    kind === 'member' ? places.schemaDir : places.componentsDir,
     dir,
     ...(folder ? folder.split('/') : []),
     `${alias}${DEFINITION_EXTENSION}`,

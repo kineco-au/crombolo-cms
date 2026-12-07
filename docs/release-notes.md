@@ -6,6 +6,23 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### Changes
+
+- **Member types are the site's settings** (story 540). They are kept in
+  `schema/member-types/`, at any depth, and found in Settings under Access as "Member
+  types", no longer in Components. Changing one needs Structure, not Code, and the code
+  lock no longer stops it. A workspace holds none: it reads Shared's, and a member type
+  saved there is refused, saying it is changed in Shared. A change no longer carries one,
+  nor does an extension; a bundle carries them with the site's settings, and one made
+  before reads them from where it kept them.
+
+### Upgrade notes
+
+- Run `crombolo upgrade definitions` on a site with files in `components/member-types/`:
+  it moves them to `schema/member-types/`, and the site refuses to start until it does.
+  An open workspace that changed a member type stops the command, named: merge it first,
+  or pass `--discard-workspace <name>`. Its unchanged copies of member types are dropped.
+
 ## v0.95.2 — 2026-12-08
 
 ### Changes

@@ -77,7 +77,7 @@ const DEFINED_FOLDERS: Record<string, DefinedKind | readonly DefinedKind[]> = {
   [`components/${CONTENT_TYPES_DIR}`]: CONTENT_KINDS,
   [`components/${DATA_TYPES_DIR}`]: 'data',
   [`components/${MEDIA_TYPES_DIR}`]: 'media',
-  [`components/${MEMBER_TYPES_DIR}`]: 'member',
+  [`schema/${MEMBER_TYPES_DIR}`]: 'member',
 }
 
 const definedKindOf = (path: string): DefinedKind | readonly DefinedKind[] | undefined =>

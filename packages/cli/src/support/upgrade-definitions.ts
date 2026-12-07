@@ -646,7 +646,10 @@ function sourcesByPath(
   for (const t of set.mediaTypes ?? [])
     put(typePath('media-types', t.alias, t.folder), loaded.files.get(`media-type:${t.alias}`))
   for (const t of set.memberTypes ?? [])
-    put(typePath('member-types', t.alias, t.folder), loaded.files.get(`member-type:${t.alias}`))
+    put(
+      `schema/member-types/${t.folder ? `${t.folder}/` : ''}${t.alias}.type.ts`,
+      loaded.files.get(`member-type:${t.alias}`),
+    )
   for (const g of set.userGroups ?? [])
     put(`schema/user-groups/${g.alias}.ts`, loaded.files.get(`user-group:${g.alias}`))
   for (const [alias, file] of webhookFiles) put(`schema/webhooks/${alias}.ts`, file)

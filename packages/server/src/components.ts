@@ -8,7 +8,6 @@ import {
   FORM_EXTENSION,
   FORMS_DIR,
   MEDIA_TYPES_DIR,
-  MEMBER_TYPES_DIR,
   WORKFLOWS_DIR,
 } from '@crombolo/schema'
 import { isServerOnly } from './islands.ts'
@@ -43,8 +42,7 @@ function isDefinitionFile(componentsDir: string, file: string): boolean {
   if (folder === FORMS_DIR) return file.endsWith(FORM_EXTENSION)
   if (folder === WORKFLOWS_DIR) return file.endsWith('.ts') && !file.endsWith('.d.ts')
   if (!file.endsWith('.type.ts')) return false
-  if (folder === DATA_TYPES_DIR || folder === MEDIA_TYPES_DIR || folder === MEMBER_TYPES_DIR)
-    return true
+  if (folder === DATA_TYPES_DIR || folder === MEDIA_TYPES_DIR) return true
   if (folder !== CONTENT_TYPES_DIR) return false
   try {
     return /=\s*(pageType|blockType|composition)\s*\(/.test(readFileSync(file, 'utf8'))

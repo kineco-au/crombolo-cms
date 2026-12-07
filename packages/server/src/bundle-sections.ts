@@ -29,6 +29,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve, sep } from 'node:path'
+import { isMemberTypeBefore, MEMBER_TYPES_BEFORE, MEMBER_TYPES_NOW } from '@crombolo/core'
 import { appendCacheInstruction, type Db, isListedSiteFile } from '@crombolo/data'
 import { loadSchemaDirectory } from '@crombolo/schema'
 import type { BundleSection, CheckOptions, LoadedBundle } from '@crombolo/transfer'
@@ -223,9 +224,29 @@ export interface CarriedSections {
   files: Map<string, string>
 }
 
-/** What a loaded bundle carries, or nothing when it is content-only. */
+/**
+ * What a loaded bundle carries, or nothing when it is content-only. Story 540: member types
+ * one made by 0.94 to 0.95.2 carries under `components/` are read as the settings they are now.
+ */
 export function carriedSections(loaded: LoadedBundle): CarriedSections {
-  return { carries: loaded.set?.manifest.carries ?? {}, files: loaded.files }
+  const carries = loaded.set?.manifest.carries ?? {}
+  const before = (carries.components ?? []).filter(isMemberTypeBefore)
+  if (before.length === 0) return { carries, files: loaded.files }
+  const now = (path: string) => `${MEMBER_TYPES_NOW}${path.slice(MEMBER_TYPES_BEFORE.length)}`
+  const files = new Map(loaded.files)
+  for (const path of before) {
+    const file = files.get(path)
+    files.delete(path)
+    if (file) files.set(now(path), file)
+  }
+  return {
+    carries: {
+      ...carries,
+      components: (carries.components ?? []).filter((path) => !isMemberTypeBefore(path)),
+      schema: [...(carries.schema ?? []), ...before.map(now)],
+    },
+    files,
+  }
 }
 
 /** The file on disk holding a carried path. */

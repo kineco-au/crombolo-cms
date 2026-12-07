@@ -68,7 +68,7 @@ async function site(
   mkdirSync(join(root, 'components'), { recursive: true })
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    ...(options.club !== false ? { 'components/member-types/club.type.ts': CLUB } : {}),
+    ...(options.club !== false ? { 'schema/member-types/club.type.ts': CLUB } : {}),
   })
   const h = await signedInServer({
     config: {

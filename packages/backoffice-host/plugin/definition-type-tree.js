@@ -84,6 +84,8 @@ export default class CromboloDefinitionTypeTreeElement extends UmbLitElement {
   async #load() {
     const { rows, editable, creatable } = await listTypes()
     this._row = definitionRowTree(rows?.[this.#of])
+    // A row shown as a page of its own, such as Member types in Settings (story 540), starts open.
+    if (this.manifest?.meta?.open) this.#open.add(ROOT)
     this._editable = editable
     this._creatable = creatable
     this.#openToAddress()

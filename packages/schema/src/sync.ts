@@ -294,10 +294,8 @@ export async function syncSchema(
           {
             name: 'member' as const,
             types: set.memberTypes ?? [],
-            repo: new ContentTypeRepository(tx, {
-              kind: 'member',
-              ...(workspace ? { workspace } : {}),
-            }),
+            // Story 540: the site's settings, never a workspace's: its keys are Shared's.
+            repo: new ContentTypeRepository(tx, { kind: 'member' }),
             folders: new FolderRepository(
               tx,
               ObjectTypes.MemberTypeContainer,
@@ -439,6 +437,8 @@ export async function syncSchema(
           ),
         ])
         for (const kind of kinds) {
+          // A workspace holds no member type (story 540): it reads Shared's.
+          if (workspace && kind.name === 'member') continue
           // ---- types: resolve keys, then save in composition order, twice
           // (allowed children may reference types created later in the order)
           const typeKeyByAlias = new Map<string, string>(

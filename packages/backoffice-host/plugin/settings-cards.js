@@ -53,6 +53,12 @@ export const CARDS = {
     title: 'Users and groups',
     description: "Manage the site's users and user groups",
   },
+  // Story 540: the site's settings, never a workspace's.
+  'Crombolo.Dashboard.MemberTypes': {
+    group: 'Access',
+    title: 'Member types',
+    description: 'The kinds of member and what is kept for each',
+  },
   'Crombolo.Dashboard.ServiceAccounts': {
     group: 'Access',
     title: 'Service accounts',
@@ -194,7 +200,6 @@ const STRUCTURE_TYPES = [
   'document-type',
   'document-blueprint',
   'media-type',
-  'member-type',
   'data-type',
   'language',
 ]

@@ -15,7 +15,12 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
-import { OLD_LAYOUT_FOLDERS, oldLayoutFolder } from '@crombolo/core'
+import {
+  isMemberTypeBefore,
+  MEMBER_TYPES_BEFORE,
+  MEMBER_TYPES_NOW,
+  OLD_LAYOUT_FOLDERS,
+} from '@crombolo/core'
 import { connect, type Db, fileHash, WorkspaceFileRepository } from '@crombolo/data'
 import { type CromboloConfig, followMoves } from '@crombolo/server'
 import { ConversionError } from './upgrade-definitions.ts'
@@ -36,7 +41,25 @@ export interface LayoutPlan {
   report: { moved: Array<{ from: string; to: string }>; edited: string[] }
 }
 
-const TYPE_FOLDERS = new Set(['schema/data-types', 'schema/media-types', 'schema/member-types'])
+/**
+ * Each folder whose files move, and where to. Story 540: member types go back to `schema/`,
+ * from `components/` where 0.94 put them; those 0.93 left in `schema/` with a `folder` line
+ * move into that folder, and the rest stay.
+ */
+const LAYOUT_FOLDERS: Readonly<Record<string, string>> = {
+  ...OLD_LAYOUT_FOLDERS,
+  [MEMBER_TYPES_NOW]: MEMBER_TYPES_NOW,
+  [MEMBER_TYPES_BEFORE]: MEMBER_TYPES_NOW,
+}
+const layoutFolder = (path: string) =>
+  Object.keys(LAYOUT_FOLDERS).find((folder) => path.startsWith(`${folder}/`))
+
+const TYPE_FOLDERS = new Set([
+  'schema/data-types',
+  'schema/media-types',
+  MEMBER_TYPES_NOW,
+  MEMBER_TYPES_BEFORE,
+])
 const FOLDER_LINE = /^[ \t]*folder:[ \t]*(['"])([^'"\n]*)\1,?[ \t]*\r?\n/m
 const SOURCE = /\.tsx?$/
 
@@ -76,7 +99,7 @@ function folderSaid(text: string | null): string | undefined {
 
 /** A file's text in the new layout: a data, media or member type without its `folder` line. */
 export function movedText(key: string, text: string): string {
-  const folder = oldLayoutFolder(key)
+  const folder = layoutFolder(key)
   return folder && TYPE_FOLDERS.has(folder) && key.endsWith('.type.ts')
     ? text.replace(FOLDER_LINE, '')
     : text
@@ -84,7 +107,7 @@ export function movedText(key: string, text: string): string {
 
 /** Where a file of the old layout goes, by its site path; undefined for one not in it. */
 export function movedKey(key: string, text: string | null): string | undefined {
-  const folder = oldLayoutFolder(key)
+  const folder = layoutFolder(key)
   if (!folder) return undefined
   let rest = key.slice(folder.length + 1)
   if (TYPE_FOLDERS.has(folder) && rest.endsWith('.type.ts')) {
@@ -94,7 +117,8 @@ export function movedKey(key: string, text: string | null): string | undefined {
   }
   if (folder === 'schema/forms' && rest.endsWith('.ts') && !/\.(form|d)\.ts$/.test(rest))
     rest = rest.replace(/\.ts$/, '.form.ts')
-  return `${OLD_LAYOUT_FOLDERS[folder]}/${rest}`
+  const to = `${LAYOUT_FOLDERS[folder]}/${rest}`
+  return to === key && !(TYPE_FOLDERS.has(folder) && FOLDER_LINE.test(text ?? '')) ? undefined : to
 }
 
 function filesUnder(dir: string): string[] {
@@ -114,14 +138,15 @@ export function planLayout(dirs: LayoutDirs): LayoutPlan {
   const folders: string[] = []
   const report: LayoutPlan['report'] = { moved: [], edited: [] }
   const arriving = new Map<string, string>()
-  for (const folder of Object.keys(OLD_LAYOUT_FOLDERS)) {
+  for (const folder of Object.keys(LAYOUT_FOLDERS)) {
     const dir = fileOf(dirs, folder)
     const files = filesUnder(dir)
     if (files.length === 0) continue
-    folders.push(dir)
+    if (LAYOUT_FOLDERS[folder] !== folder) folders.push(dir)
     for (const file of files) {
       const from = keyOf(dirs, file)
-      const to = movedKey(from, readText(file)) as string
+      const to = movedKey(from, readText(file))
+      if (to === undefined) continue
       const there = arriving.get(to)
       if (there !== undefined)
         throw new ConversionError(`${there} and ${from} would both be ${to}, so nothing was moved.`)
@@ -227,6 +252,46 @@ export async function moveWorkspaceFiles(
   }
 
   const changed: number[] = []
+  // Story 540: a workspace holds no member type; one that changed any stops the move.
+  const isMemberType = (path: string) =>
+    isMemberTypeBefore(path) || path.startsWith(`${MEMBER_TYPES_NOW}/`)
+  const memberTypesChanged = [
+    ...new Set(
+      rows
+        .filter((r) => isMemberType(r.path) && r.hash !== r.base_hash)
+        .map((r) => Number(r.workspace_id)),
+    ),
+  ]
+  if (memberTypesChanged.length > 0) {
+    const names = (
+      await db.q
+        .selectFrom('workspace')
+        .select('name')
+        .where('id', 'in', memberTypesChanged)
+        .where('state', '=', 'open')
+        .execute()
+    ).map((w) => `"${String(w.name)}"`)
+    if (names.length > 0)
+      throw new ConversionError(
+        `${names.sort().join(', ')} changed member types, which are the site's settings now and kept in no workspace, so nothing was moved. Merge ${names.length === 1 ? 'it' : 'them'} first, or discard ${names.length === 1 ? 'it' : 'them'} with --discard-workspace.`,
+      )
+  }
+  for (const [workspaceId, rowsOf] of byWorkspace) {
+    const kept = rowsOf.filter((row) => !isMemberType(row.path))
+    if (kept.length < rowsOf.length) {
+      await db.q
+        .deleteFrom('workspace_file')
+        .where('workspace_id', '=', workspaceId)
+        .where(
+          'path',
+          'in',
+          rowsOf.filter((row) => isMemberType(row.path)).map((r) => r.path),
+        )
+        .execute()
+      changed.push(workspaceId)
+    }
+    byWorkspace.set(workspaceId, kept)
+  }
   for (const [workspaceId, own] of byWorkspace) {
     // The site's moves, and those of files only this workspace has.
     const moves = new Map(siteMoves)
@@ -277,7 +342,7 @@ export async function moveWorkspaceFiles(
         })
         .execute()
     }
-    if (any) changed.push(workspaceId)
+    if (any && !changed.includes(workspaceId)) changed.push(workspaceId)
   }
   await new WorkspaceFileRepository(db).collect()
   if (changed.length === 0) return []

@@ -38,7 +38,13 @@ import {
 } from '@crombolo/schema'
 import { type CromboloConfig, contentFilesLocked } from '../config.ts'
 import { folderPath } from '../definition-folders.ts'
-import { COMPONENTS_PREFIX, type DefinitionTree, withDefinitionTree } from '../definition-tree.ts'
+import {
+  COMPONENTS_PREFIX,
+  type DefinitionTree,
+  isMemberTypeKey,
+  withDefinitionTree,
+  withSharedMemberTypes,
+} from '../definition-tree.ts'
 import { formTypesFor } from '../form-types.ts'
 import { logger } from '../logging.ts'
 import { componentAliasesIn } from '../schema.ts'
@@ -214,7 +220,8 @@ export function createSchemaFileWriter(
 
     refuse(aggregate) {
       if (!managed()) return undefined
-      if (files.writable) return codeLockedRefusal(files)
+      // Story 540: a member type is the site's setting in `schema/`, not code the lock keeps.
+      if (files.writable) return kind === 'member' ? undefined : codeLockedRefusal(files)
       const file = definitionFileOf(load(), kind, aggregate.alias)
       const shown = file ? relative(process.cwd(), file) : 'its file'
       return {
@@ -420,10 +427,13 @@ export function createWorkspaceSchemaFileWriter(
   ): Promise<boolean> => {
     const own = await store.files(workspace.id)
     const edits = withDefinitionTree(
-      new Map(
-        [...own].filter(
-          ([key]) => key.startsWith(WORKSPACE_SCHEMA_PREFIX) || key.startsWith(COMPONENTS_PREFIX),
+      withSharedMemberTypes(
+        new Map(
+          [...own].filter(
+            ([key]) => key.startsWith(WORKSPACE_SCHEMA_PREFIX) || key.startsWith(COMPONENTS_PREFIX),
+          ),
         ),
+        files.schemaDir,
       ),
       layout,
       { formTypes: files.formTypes },
@@ -434,7 +444,8 @@ export function createWorkspaceSchemaFileWriter(
         }),
     )
     if (!edits) return false
-    for (const edit of edits)
+    // A member type is Shared's alone (story 540): nothing a workspace saves changes one.
+    for (const edit of edits.filter((e) => !isMemberTypeKey(e.key)))
       await store.write(workspace.id, edit.key, edit.next, changeClassOf(edit.next))
     return true
   }

@@ -28,7 +28,7 @@ which.
 - **Moves, reorders and deletes of Shared pages** are recorded as pending and done at
   merge. The workspace's tree does not show them yet. A page made in the workspace moves
   and goes for real.
-- **Types and data types,** content, media and member types alike (`376`): a frozen copy
+- **Types and data types,** content and media types alike (`376`): a frozen copy
   of the site's schema files, and the workspace's own rows built from it (below).
 - **Components, stylesheets and scripts** (`377`): a frozen copy of the site's, its
   changes rendered with its own views (below). Files the site reads only as it starts
@@ -46,6 +46,12 @@ which.
   version, the recycle bin, publishing a whole branch, hostnames and
   notifications. Each is refused in a workspace with a reason, and done in Shared.
 - **Never:** users, groups, members and settings. They are the site's.
+- **Never member types** (story 540): they are the site's settings, kept in
+  `schema/member-types/`. A workspace copies none at open or on update, reads Shared's
+  wherever it opens its definitions (`withSharedMemberTypes`), and builds no rows of its
+  own for them; a member type saved or deleted with the workspace's header, or moved or
+  foldered in its tree, is refused, and a change carrying one is refused
+  (`changeFileProblem`).
 
 ## How it is stored
 
@@ -185,7 +191,7 @@ wrote it.
 
 A workspace holds the site's definitions as the site keeps them: `schema/`, and under
 `components/` each page type, block type and composition as its `.type.ts` beside its
-template, each data, media and member type, each form as its `.form.ts` and each workflow
+template, each data and media type, each form as its `.form.ts` and each workflow
 (story 527). Those are code, so the workspace changes them only for someone with Code, and
 not at all where the code is locked.
 

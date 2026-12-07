@@ -103,7 +103,6 @@ describe('the schema layout an import accepts (story 342)', () => {
     for (const path of [
       'data-types/x.type.ts',
       'media-types/x.type.ts',
-      'member-types/x.type.ts',
       'content-types/x.type.ts',
       'forms/x.form.ts',
       'workflows/x.ts',

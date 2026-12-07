@@ -8,10 +8,24 @@ export const OLD_LAYOUT_FOLDERS: Readonly<Record<string, string>> = {
   'components/compositions': 'components/content-types',
   'schema/data-types': 'components/data-types',
   'schema/media-types': 'components/media-types',
-  'schema/member-types': 'components/member-types',
   'schema/forms': 'components/forms',
   'schema/workflows': 'components/workflows',
 }
+
+/**
+ * Story 540: member types are the site's settings, kept in `schema/member-types/`; 0.94 to
+ * 0.95.2 kept them in `components/member-types/`, which is no longer read.
+ */
+export const MEMBER_TYPES_BEFORE = 'components/member-types'
+export const MEMBER_TYPES_NOW = 'schema/member-types'
+
+/** What a site still holding member types in `components/` is told. */
+export const MEMBER_TYPES_MESSAGE =
+  "is where member types were kept before they were the site's settings, and is no longer read: run `crombolo upgrade definitions` to move them to schema/member-types/"
+
+/** Whether a path is a member type's file where 0.94 to 0.95.2 kept it. */
+export const isMemberTypeBefore = (path: string): boolean =>
+  path.startsWith(`${MEMBER_TYPES_BEFORE}/`)
 
 /** The old folder a path is under, or undefined. */
 export function oldLayoutFolder(path: string): string | undefined {
@@ -28,7 +42,8 @@ export const OLD_DEFINITION_EXTENSION = '.toml'
 export function isOldLayoutKey(path: string): boolean {
   return (
     (path.startsWith('schema/') && path.endsWith(OLD_DEFINITION_EXTENSION)) ||
-    oldLayoutFolder(path) !== undefined
+    oldLayoutFolder(path) !== undefined ||
+    isMemberTypeBefore(path)
   )
 }
 

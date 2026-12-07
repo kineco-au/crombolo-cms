@@ -10,7 +10,13 @@ import { join, relative, sep } from 'node:path'
 import { type Db, WorkspaceFileRepository } from '@crombolo/data'
 import { recordEdit } from './adapters/change-recording.ts'
 import { WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
-import { componentDefinitionFiles, isDefinitionKey, openDefinitionTree } from './definition-tree.ts'
+import {
+  componentDefinitionFiles,
+  isDefinitionKey,
+  isMemberTypeKey,
+  openDefinitionTree,
+  withSharedMemberTypes,
+} from './definition-tree.ts'
 import { currentWorkspace } from './workspaces.ts'
 
 /** Where a route reads and writes definitions, and whether that is a workspace's. */
@@ -73,8 +79,9 @@ export async function inSchemaPlace(
   }
   // Story 505: beside the workspace's types, so a definition in TypeScript finds what it imports.
   const store = new WorkspaceFileRepository(db)
-  const own = new Map(
-    [...(await store.files(workspace.id))].filter(([key]) => isDefinitionKey(key)),
+  const own = withSharedMemberTypes(
+    new Map([...(await store.files(workspace.id))].filter(([key]) => isDefinitionKey(key))),
+    shared.schemaDir,
   )
   const tree = openDefinitionTree(own, {
     siteDir: shared.siteDir,
@@ -87,10 +94,13 @@ export async function inSchemaPlace(
     const response = await run({ ...dirs, writable: true, inWorkspace: true })
     if (request.method === 'GET' || !response.ok) return response
     const after = definitionsAt(dirs)
+    // Member types are Shared's alone (story 540), laid in only to be read.
     for (const [key, text] of after)
-      if (before.get(key) !== text) await store.write(workspace.id, key, text, 'additive')
+      if (before.get(key) !== text && !isMemberTypeKey(key))
+        await store.write(workspace.id, key, text, 'additive')
     for (const key of before.keys())
-      if (!after.has(key)) await store.write(workspace.id, key, null, 'breaking')
+      if (!after.has(key) && !isMemberTypeKey(key))
+        await store.write(workspace.id, key, null, 'breaking')
     return response
   } finally {
     tree.close()

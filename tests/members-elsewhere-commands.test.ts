@@ -117,10 +117,10 @@ async function holdingSite(email: EmailPort | null = capturing()) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const schema = mkdtempSync(join(process.cwd(), 'output', 'members-holding-'))
   dirs.push(schema)
-  mkdirSync(join(schema, '..', 'components', 'member-types'), { recursive: true })
+  mkdirSync(join(schema, 'member-types'), { recursive: true })
   mkdirSync(schema, { recursive: true })
   writeFileSync(join(schema, 'schema.ts'), SCHEMA_TS)
-  writeFileSync(join(schema, '..', 'components', 'member-types', 'customer.type.ts'), CUSTOMER)
+  writeFileSync(join(schema, 'member-types', 'customer.type.ts'), CUSTOMER)
   const holding = await signedInServer({
     config: {
       schemaDir: schema,
