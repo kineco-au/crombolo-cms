@@ -118,24 +118,24 @@ export default class Init extends BaseCommand {
     this.say("Its definitions are kept in schema/: commit it with the rest of the site's code.")
     if (next)
       this.say(
-        '\nNext:\n  bun install\n  bun run dev     # the CMS on :8080, the Next.js app in web/ on :3000',
+        '\nNext:\n  crombolo install\n  bun run dev     # the CMS on :8080, the Next.js app in web/ on :3000',
       )
-    else if (template) this.say('\nNext:\n  bun install\n  bun start')
+    else if (template) this.say('\nNext:\n  crombolo install\n  crombolo start')
     else
       this.say(
         [
           '\nNext:',
-          '  bun install',
+          '  crombolo install',
           '  crombolo types new content-type contentPage --name Page --at-root   # a type of page, and its view',
           '  crombolo content new /Home --type contentPage --set title=Home --publish',
-          '  bun start',
+          '  crombolo start',
           '\n`crombolo types --help` and `crombolo content --help` list what else there is.',
         ].join('\n'),
       )
     if (template?.seed)
       this.say(
-        '\n`bun start` applies content/ on the first boot, and again after you change it:\n' +
-          'the starting content is files to edit. `crombolo site build --check` checks them.',
+        '\n`crombolo start` applies content/ on the first start: the starting content is files\n' +
+          'to edit. `crombolo start --bundle .` applies them again after you change them.',
       )
     return { created, templates: [] }
   }

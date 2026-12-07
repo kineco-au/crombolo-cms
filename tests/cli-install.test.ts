@@ -42,3 +42,10 @@ test('a site without crombolo, or on another version, is refused naming the imag
   expect(other.err).toContain(`and this is ${VERSION}`)
   expect(other.err).toContain('ghcr.io/kineco-au/crombolo:0.1.0')
 })
+
+test('a site init made, naming crombolo as a peer, is held to its range too (story 534)', () => {
+  const other = install(site({ name: 'x', peerDependencies: { '@crombolo/crombolo': '0.1.0' } }))
+  expect(other.code).toBe(ERROR_KINDS.refused.exitCode)
+  expect(other.err).toContain(`and this is ${VERSION}`)
+  expect(other.err).not.toContain('does not depend on @crombolo/crombolo')
+})

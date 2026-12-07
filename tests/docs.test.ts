@@ -1,5 +1,6 @@
 /**
- * The README is a summary plus getting started; everything else lives in `docs/`.
+ * The README is an introduction plus getting started; `docs/development.md` is the way into
+ * everything else, which lives in `docs/`.
  * That arrangement only works while the index is true, and an index is exactly the
  * thing nobody notices has gone stale — so it is checked rather than maintained by
  * good intentions.
@@ -7,11 +8,11 @@
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { findTemplate, scaffoldFiles } from '../packages/cli/src/templates.ts'
 import { listSites } from '../scripts/sites.ts'
 
 const ROOT = join(import.meta.dir, '..')
 const readme = readFileSync(join(ROOT, 'README.md'), 'utf8')
+const development = readFileSync(join(ROOT, 'docs', 'development.md'), 'utf8')
 
 /** Generated rather than written, so it is reference material and not part of the index. */
 const GENERATED = new Set(['api-coverage.md'])
@@ -28,50 +29,52 @@ const slug = (heading: string) =>
     .replace(/[^\w\- ]+/g, '')
     .replace(/ /g, '-')
 
-describe('the README', () => {
-  test('links every design document, so none is orphaned', () => {
-    const missing = docs
-      .filter((file) => !GENERATED.has(file))
-      .filter((file) => !readme.includes(`docs/${file}`))
-    expect(missing).toEqual([])
-  })
+/** The headings of a document, as GitHub's anchors for them. */
+const anchorsOf = (text: string) => new Set((text.match(/^#{1,6} .*$/gm) ?? []).map(slug))
 
-  test('links nothing that is not there', () => {
-    const linked = [...readme.matchAll(/\]\((docs\/[\w.-]+\.md)[^)]*\)/g)].map(
-      (m) => m[1] as string,
-    )
-    expect(linked.length).toBeGreaterThan(10)
-    const dangling = [...new Set(linked)].filter((path) => !existsSync(join(ROOT, path)))
-    expect(dangling).toEqual([])
+describe('the README', () => {
+  test('stays short: an introduction, getting started and a way in', () => {
+    // It was 1,538 lines once, then 489, before the detail moved out (story 536).
+    expect(readme.split('\n').length).toBeLessThan(120)
+    expect(readme).toContain('](docs/development.md)')
   })
 
   test('has no dead internal anchor', () => {
-    // The split moved most sections out; a `(#...)` left pointing at one of them
-    // reads as a working link and goes nowhere.
     const anchors = [...readme.matchAll(/\]\(#([\w-]+)\)/g)].map((m) => m[1] as string)
-    const headings = new Set((readme.match(/^#{1,6} .*$/gm) ?? []).map((heading) => slug(heading)))
+    const headings = anchorsOf(readme)
     expect([...new Set(anchors)].filter((anchor) => !headings.has(anchor))).toEqual([])
   })
+})
 
-  test('stays a summary rather than becoming the manual again', () => {
-    // It was 1,538 lines before the detail moved into `docs/`. The number is a
-    // smell test, not a budget: well past this and the split has quietly undone
-    // itself.
-    expect(readme.split('\n').length).toBeLessThan(600)
+describe('the development guide', () => {
+  test('links every design document, so none is orphaned', () => {
+    const missing = docs
+      .filter((file) => !GENERATED.has(file) && file !== 'development.md')
+      .filter((file) => !development.includes(`](${file}`))
+    expect(missing).toEqual([])
+  })
+
+  test('has no dead anchor, in itself or into the README', () => {
+    const own = [...development.matchAll(/\]\(#([\w-]+)\)/g)].map((m) => m[1] as string)
+    const readmes = [...development.matchAll(/\]\(\.\.\/README\.md#([\w-]+)\)/g)].map(
+      (m) => m[1] as string,
+    )
+    expect(own.filter((anchor) => !anchorsOf(development).has(anchor))).toEqual([])
+    expect(readmes.filter((anchor) => !anchorsOf(readme).has(anchor))).toEqual([])
   })
 
   test('still tells a newcomer how to run it, both ways', () => {
     for (const command of ['bun run start:local', 'bun run docker:up', 'bun run db:up'])
-      expect(readme).toContain(command)
+      expect(development).toContain(command)
   })
 })
 
-/** The README from one `## ` heading to the next. */
-function section(heading: string): string {
-  const start = readme.indexOf(`\n${heading}\n`)
-  if (start === -1) throw new Error(`the README has no "${heading}"`)
-  const end = readme.indexOf('\n## ', start + heading.length + 1)
-  return readme.slice(start, end === -1 ? undefined : end)
+/** A document from one `## ` heading to the next. */
+function section(heading: string, text = readme): string {
+  const start = text.indexOf(`\n${heading}\n`)
+  if (start === -1) throw new Error(`there is no "${heading}"`)
+  const end = text.indexOf('\n## ', start + heading.length + 1)
+  return text.slice(start, end === -1 ? undefined : end)
 }
 
 /** Each step in a section's shell blocks: one per line and per `&&`, comments dropped. */
@@ -88,15 +91,9 @@ const scriptsOf = (json: string): string[] =>
 describe('the README’s commands', () => {
   // A step that fails where the README says to run it is the first thing a
   // newcomer meets. `bun run site …`, a script of this repository's, once sat
-  // among the steps for a new site, which has no such script.
+  // among the steps for a new site, which has no such script. That the steps work end to
+  // end, from the packages a release publishes, is from-packages.integration.ts (story 536).
   test('every step for a new site is one a new site can run', () => {
-    const packageJson = (options: Parameters<typeof scaffoldFiles>[0]) =>
-      scaffoldFiles(options).find((file) => file.path === 'package.json')?.text ?? '{}'
-    const basic = findTemplate('basic')
-    const scripts = new Set([
-      ...scriptsOf(packageJson({})),
-      ...(basic ? scriptsOf(packageJson({ template: basic })) : []),
-    ])
     const commands = new Set(
       readdirSync(join(ROOT, 'packages/cli/src/commands')).map((name) => name.replace(/\.ts$/, '')),
     )
@@ -105,13 +102,8 @@ describe('the README’s commands', () => {
     const steps = stepsIn(section('## Getting started'))
     expect(steps.length).toBeGreaterThan(5)
     for (const step of steps) {
-      if (/^(mkdir|cd|curl) /.test(step) || step === 'bun install') continue
-      const script = /^bun (?:run )?(\S+)$/.exec(step)?.[1]
-      if (script) {
-        if (!scripts.has(script)) unrunnable.push(`${step}: a new site has no "${script}" script`)
-        continue
-      }
-      const cli = /^bunx @crombolo\/cli(?:@latest)? (\S+)(.*)$/.exec(step)
+      if (/^(mkdir|cd|curl) /.test(step) || step === 'bun add -g @crombolo/cli') continue
+      const cli = /^crombolo (\S+)(.*)$/.exec(step)
       if (cli) {
         if (!commands.has(cli[1] as string)) unrunnable.push(`${step}: no such command`)
         const template = /--template (\S+)/.exec(cli[2] as string)?.[1]
@@ -125,7 +117,7 @@ describe('the README’s commands', () => {
 
   test('every command for crombolo development is a script of this repository', () => {
     const scripts = new Set(scriptsOf(readFileSync(join(ROOT, 'package.json'), 'utf8')))
-    const missing = stepsIn(section('## Crombolo development'))
+    const missing = stepsIn(section('## Crombolo development', development))
       .map((step) => /^bun run (\S+)/.exec(step)?.[1])
       .filter((script): script is string => script !== undefined && !scripts.has(script))
     expect(missing).toEqual([])

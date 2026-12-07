@@ -10,7 +10,7 @@ export default class Start extends BaseCommand {
   static override summary = 'boot the site in the current directory'
   static override description = [
     "In development it resets and prints the administrator's password on every start; --keep-admin leaves it alone.",
-    "--bundle applies a bundle's content first, once per bundle, taking `site apply`'s flags. `--bundle .` applies this site's own content files, once for each change to them.",
+    "--bundle applies a bundle's content first, once per bundle, taking `site apply`'s flags. `--bundle .` applies this site's own content files, once for each change to them. Without --bundle, a new site's content files (no pages yet, nothing imported) are applied and published on its first start.",
     "--from, in an empty folder: scaffold a site, install it, import a whole-site file (`crombolo site export`) and serve it; the new administrator's password is printed once.",
     'It serves until stopped, and supervises the server: `crombolo restart`, or SIGHUP, starts a new one that takes over once it is up. With -o json it prints one object saying where it answers.',
   ].join('\n\n')
@@ -80,6 +80,7 @@ export default class Start extends BaseCommand {
       keepAdmin,
       bundles: flags.bundle.filter((target) => !own(target)),
       seed: flags.bundle.some(own),
+      seedIfNew: flags.bundle.length === 0,
       backupTaken: flags['backup-taken'],
     })
     // A stream: one record when it is up, then it serves until it is stopped.

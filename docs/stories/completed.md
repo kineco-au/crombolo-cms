@@ -406,6 +406,11 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `374` | A hosted site's schema changes land in its code | should | M | done | — |
 | `240` | Approvals from the command line | should | L | done | 350, 352 |
 | `243` | Form entries from the command line | could | M | done | — |
+| `533` | A global `crombolo` runs the site's own | must | S | done | — |
+| `534` | `crombolo install` takes a new site, and its extensions | must | S | done | — |
+| `535` | A template brings its extensions in roots of their own | must | S | done | 534 |
+| `536` | Every demo template walked through from packed packages | must | M | done | 533, 534, 535 |
+| `537` | A new site starts with its content | must | S | done | — |
 
 ### Epic R — Architecture and reliability
 

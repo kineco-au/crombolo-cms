@@ -1,11 +1,15 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  declaredRoots,
   extensionDialogProblems,
+  packageInRoot,
   readPackageJson,
+  readRecord,
+  rootOf,
   validateBundlePackage,
 } from '@crombolo/backoffice-host/registry'
-import { buildAhead, extensionEventNameProblems, VERSION } from '@crombolo/server'
+import { buildAhead, extensionEventNameProblems, installExtension, VERSION } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../base.ts'
 import { cwd, siteConfigAt } from '../support/site.ts'
@@ -20,7 +24,7 @@ export const IMAGE = 'ghcr.io/kineco-au/crombolo'
 export default class Install extends BaseCommand {
   static override summary = "install the site's packages, and check it will start"
   static override description = [
-    "Installs what the site's package.json names, with Bun's installer, then checks it as a start would: that its @crombolo/crombolo is this CLI's own version, that every extension among its packages is one this site runs, and that its views and back-office screens build.",
+    "Installs what the site's package.json names, with Bun's installer, and each extension in a root of its own under extensions/: from its lockfile when the site has recorded it, else as `extension install` does, recording it. Then checks it as a start would: that its @crombolo/crombolo is this CLI's own version, that every extension it has is one this site runs, and that its views and back-office screens build.",
     'In an image built on the crombolo image, a site that would not start fails the build instead of its first start.',
   ].join('\n\n')
   static override examples = ['<%= config.bin %> install', '<%= config.bin %> install --production']
@@ -46,9 +50,12 @@ export default class Install extends BaseCommand {
       this.fail('not_found', 'There is no package.json here, so this is not a site.')
     const json = JSON.parse(readFileSync(manifest, 'utf8')) as {
       dependencies?: Record<string, string>
+      peerDependencies?: Record<string, string>
       devDependencies?: Record<string, string>
     }
-    const range = json.dependencies?.['@crombolo/crombolo']
+    // A site `init` makes names it as a peer, which a host provides (stories 192, 534).
+    const range =
+      json.dependencies?.['@crombolo/crombolo'] ?? json.peerDependencies?.['@crombolo/crombolo']
     if (!range)
       this.fail('refused', 'The site does not depend on @crombolo/crombolo, so it cannot run.')
     if (!Bun.semver.satisfies(VERSION, range))
@@ -73,8 +80,14 @@ export default class Install extends BaseCommand {
 
     const extensions: string[] = []
     const problems: string[] = []
-    for (const name of Object.keys(json.dependencies ?? {})) {
-      const at = join(dir, 'node_modules', name)
+    const found = [
+      ...Object.keys(json.dependencies ?? {}).map((name) => ({
+        name,
+        at: join(dir, 'node_modules', name),
+      })),
+      ...(await this.#roots(dir)),
+    ]
+    for (const { name, at } of found) {
       const pkg = readPackageJson(join(at, 'package.json'))
       const field = pkg?.crombolo as { bundleType?: unknown } | undefined
       if (!pkg || field?.bundleType !== 'extension') continue
@@ -101,5 +114,41 @@ export default class Install extends BaseCommand {
       `  installed  the site, on crombolo ${VERSION}${extensions.length > 0 ? `, with ${extensions.join(', ')}` : ''}; it builds.`,
     )
     return { version: VERSION, extensions }
+  }
+
+  /**
+   * Each extension's root (stories 326, 534): a recorded one from its own lockfile, one only
+   * declared, as a template's is, installed and recorded as `extension install` would.
+   */
+  async #roots(dir: string): Promise<Array<{ name: string; at: string }>> {
+    const out: Array<{ name: string; at: string }> = []
+    for (const [id, line] of Object.entries(readRecord(dir))) {
+      const root = rootOf(dir, id)
+      if (!existsSync(join(root, 'package.json'))) continue
+      const locked = existsSync(join(root, 'bun.lock'))
+      const run = Bun.spawnSync(['bun', 'install', ...(locked ? ['--frozen-lockfile'] : [])], {
+        cwd: root,
+        stdout: 'inherit',
+        stderr: 'inherit',
+      })
+      if (run.exitCode !== 0)
+        this.fail('refused', `The extension ${line.name} could not be installed from its lockfile.`)
+      out.push({ name: line.name, at: packageInRoot(dir, id, line.name) })
+    }
+    for (const declared of declaredRoots(dir)) {
+      const result = await installExtension(dir, {
+        name: declared.name,
+        version: declared.version,
+      })
+      if (!result.ok)
+        this.fail(
+          'refused',
+          `The extension ${declared.name} could not be installed.`,
+          undefined,
+          result.problems,
+        )
+      out.push({ name: declared.name, at: packageInRoot(dir, declared.id, declared.name) })
+    }
+    return out
   }
 }

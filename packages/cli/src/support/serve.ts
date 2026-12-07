@@ -8,7 +8,13 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { AuthStore, resetAdminPassword } from '@crombolo/auth'
-import { readSetupState, recordInLedger, TransferRunRepository, writeReport } from '@crombolo/data'
+import {
+  DocumentRepository,
+  readSetupState,
+  recordInLedger,
+  TransferRunRepository,
+  writeReport,
+} from '@crombolo/data'
 import {
   assertPortAvailable,
   type BootFailure,
@@ -30,6 +36,7 @@ import {
   placeBlobs,
   provenanceProblem,
   type RestartOutcome,
+  readSeed,
   type ServerHandle,
   setting,
   siteBundleTrust,
@@ -148,6 +155,8 @@ export interface StartOptions extends TransferFlagValues {
   bundles: string[]
   /** Apply this site's content files first, once per change to them (stories 163, 167). */
   seed?: boolean
+  /** Apply them, published, when the site is new: no pages and nothing imported (story 537). */
+  seedIfNew?: boolean
   label?: string
   backupTaken: boolean
 }
@@ -402,6 +411,17 @@ async function bootWithRetries(io: Io, config: CromboloConfig, options: StartOpt
 }
 
 /**
+ * A site with content files of its own, no pages and nothing imported: one just made from a
+ * template, whose first start applies them as `--bundle . --publish` would (story 537). Any
+ * page or import run means the site has content of its own, which only `--bundle .` changes.
+ */
+async function isNewSite(server: ServerHandle, config: CromboloConfig): Promise<boolean> {
+  if (readSeed(config.siteDir).items.length === 0) return false
+  if ((await new TransferRunRepository(server.db).count()) > 0) return false
+  return (await new DocumentRepository(server.db).children(null, 0, 1)).total === 0
+}
+
+/**
  * `start --bundle <dir>`, repeatable: apply a bundle before the site serves
  * anything, taking the flags `site apply` takes.
  *
@@ -417,6 +437,8 @@ async function importStartupBundles(
   config: CromboloConfig,
   options: StartOptions,
 ): Promise<{ lines: string[]; reboot: boolean }> {
+  if (!options.seed && options.seedIfNew && (await isNewSite(server, config)))
+    options = { ...options, seed: true, publish: true }
   if (options.bundles.length === 0 && !options.seed) return { lines: [], reboot: false }
   let reboot = false
 

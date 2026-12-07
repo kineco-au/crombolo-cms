@@ -42,6 +42,7 @@ const NOT_SETTINGS: Record<string, string> = {
   USER: 'who ran a CLI command, for the audit log: the operating system sets it',
   CROMBOLO_SUPERVISED_CHILD: '`crombolo start` marks the server it supervises (story 241)',
   CROMBOLO_SUPERVISED_RESTART: '`crombolo start` marks the server a restart starts (story 241)',
+  CROMBOLO_HANDED_OFF: 'a global `crombolo` marks the site CLI it hands a command to (story 533)',
 }
 
 function sourceFiles(dir: string): string[] {

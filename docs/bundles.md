@@ -1431,6 +1431,7 @@ A file under `content/media/` becomes a media item:
 | `crombolo site apply [--publish] [--resolve …] [--dry-run]` | with no argument, or `.`, builds this site's content files and imports them; `--dry-run` is the import's check |
 | `crombolo content export --root <page>… \| --source --all` | writes content files from a site: the pages named, or with `--all` every page, Library element and media item with its file, in shorthand where `site apply` reads it back (stories 164, 504) |
 | `crombolo start --bundle .` | applies this site's content files before the site serves, once for each change to them |
+| `crombolo start` | on a new site (content files, no pages, nothing imported), applies and publishes them on its first start, as `--bundle . --publish` would; after that only `--bundle .` applies them (story 537) |
 
 - **What `site build --check` finds:** an unknown type or property, a value
   its editor cannot take, a path that names nothing, a language the site has

@@ -10,6 +10,7 @@
 import { join } from 'node:path'
 import type { BundlePackage } from '@crombolo/backoffice-host'
 import {
+  declaredRoots,
   type ExtensionSetting,
   extensionShapeProblems,
   INSTALLED_AS_DEPENDENCY,
@@ -91,16 +92,21 @@ export function settingsOf(
   return { ...out, ...opened, ...(entry?.settings ?? {}) }
 }
 
-/** Why the config's `extensions` cannot be used: an entry for an extension the site has not got. */
+/**
+ * Why the config's `extensions` cannot be used: an entry for an extension the site has not
+ * got. One the site declares a root for and has not installed yet is not started, and says
+ * so at boot (story 535), rather than stopping it.
+ */
 export function extensionEntryProblems(
   entries: Readonly<Record<string, ExtensionEntry>> | undefined,
   packages: readonly BundlePackage[],
+  declared: readonly string[] = [],
 ): string[] {
   const problems = Object.keys(entries ?? {})
-    .filter((id) => !packages.some((pkg) => pkg.id === id))
+    .filter((id) => !packages.some((pkg) => pkg.id === id) && !declared.includes(id))
     .map(
       (id) =>
-        `The config's extensions names "${id}", which no extension the site depends on is: add it to package.json, or take it out.`,
+        `The config's extensions names "${id}", which is not an extension the site has: install it with \`crombolo extension install\`, or take it out.`,
     )
   // Acting for the person needs a person to have granted it, which a config has not (story 325).
   for (const [id, entry] of Object.entries(entries ?? {}))
@@ -200,6 +206,9 @@ export async function startExtension(
   }
 }
 
+/** Why an extension the site declares a root for does not run (story 535). */
+export const NOT_INSTALLED_YET = 'it is not installed yet: run `crombolo install`'
+
 /**
  * The installed server halves to start, each in its own process with its
  * settings: those the config grants and those a recorded grant covers. Ones the
@@ -220,6 +229,14 @@ export async function startExtensions(
   const bundles: ServerBundle[] = []
   const processes: ExtensionProcess[] = []
   const failed: FailedExtension[] = []
+  // Story 535: a template's extension, declared by `init` until `crombolo install` installs it.
+  for (const declared of declaredRoots(config.siteDir)) {
+    log(declared.id).error('{package} is not started: {reason}', {
+      package: declared.name,
+      reason: NOT_INSTALLED_YET,
+    })
+    failed.push({ id: declared.id, reason: NOT_INSTALLED_YET })
+  }
   for (const pkg of packages) {
     if (!pkg.carries.server || wired.has(pkg.id)) continue
     const started = await startExtension(

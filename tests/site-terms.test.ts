@@ -311,8 +311,9 @@ describe('crombolo init', () => {
     expect(out).toContain(
       'A site called "Riverside Bakery", on SQLite, with a Content Page type and a welcome page.',
     )
-    expect(out).toContain('bun start')
-    expect(out).toContain('applies content/ on the first boot')
+    expect(out).toContain('crombolo install')
+    expect(out).toContain('crombolo start')
+    expect(out).toContain('applies content/ on the first start')
     expect(existsSync(join(root, 'plain', 'content', 'pages', 'home.ts'))).toBe(true)
     expect(existsSync(join(root, 'plain', 'content', 'media', 'crombolo-logo.png'))).toBe(true)
   })

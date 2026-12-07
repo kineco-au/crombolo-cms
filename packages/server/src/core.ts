@@ -11,6 +11,7 @@ import {
   type BundlePackage,
   createBackOfficePaths,
   createExtensionRegistry,
+  declaredRoots,
   USER_DELEGATE,
 } from '@crombolo/backoffice-host/registry'
 import { mediaJobHandlers } from '@crombolo/content'
@@ -245,7 +246,11 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       'The extension {id} is imported in crombolo.config.ts, so it runs inside the site, unconfined: list it under extensions instead, and it runs apart.',
       { id },
     )
-  const entryProblems = extensionEntryProblems(config.extensions, bundlePackages)
+  const entryProblems = extensionEntryProblems(
+    config.extensions,
+    bundlePackages,
+    declaredRoots(config.siteDir).map((root) => root.id),
+  )
   if (entryProblems.length > 0)
     throw new Error(`The installed extensions cannot be started:\n- ${entryProblems.join('\n- ')}`)
   // Story 327: what each extension does, kept for the Activity view.

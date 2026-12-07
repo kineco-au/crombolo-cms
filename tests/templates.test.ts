@@ -370,16 +370,22 @@ describe('a template with islands (story 209)', () => {
 })
 
 describe('a template that wires a server bundle', () => {
-  test('adds the dependency and the import that turns it on', () => {
+  test('gives it a root of its own and grants it, with nothing in package.json (story 535)', () => {
     const files = scaffoldFiles({ template: byId('demo/harbourstone'), siteName: 'Harbourstone' })
     const manifest = JSON.parse(
       files.find((file) => file.path === 'package.json')?.text as string,
     ) as { dependencies?: Record<string, string>; peerDependencies: Record<string, string> }
-    // A peer, as every @crombolo package is: a host that runs the site provides it.
-    expect(Object.keys(manifest.peerDependencies)).toContain('@crombolo/simple-redirects')
+    // Only the CMS is a peer: an extension in the site's packages is not started (story 326).
+    expect(manifest.peerDependencies).toEqual({ '@crombolo/crombolo': `^${VERSION}` })
     expect(
       Object.keys(manifest.dependencies ?? {}).filter((n) => n.startsWith('@crombolo/')),
     ).toEqual([])
+    const root = files.find((file) => file.path === 'extensions/redirects/package.json')
+    expect(JSON.parse(root?.text as string)).toEqual({
+      name: 'redirects-root',
+      private: true,
+      dependencies: { '@crombolo/simple-redirects': VERSION },
+    })
 
     const config = files.find((file) => file.path === 'crombolo.config.ts')?.text as string
     // Granted by the site's code, with nothing imported (story 310).

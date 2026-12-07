@@ -39,6 +39,7 @@ To host the app, `cd web && bun run build` writes it to `web/out`, for any stati
 │   ├── media/          pictures, each with a file describing it
 │   └── pages/          pages, in folders as the site's tree is
 ├── css/                stylesheets
+├── extensions/         the extensions it runs, each in a folder of its own
 ├── public/             files served as they are
 ├── schema/             the site's own settings
 │   └── schema.ts       the version of these definitions

@@ -6,6 +6,37 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### Changes
+
+- **A site from a template, with the command line alone.** The README's getting started
+  is now a walkthrough from an empty folder to Harbourstone running, with
+  `bun add -g @crombolo/cli`, `crombolo init`, `crombolo install` and `crombolo start`;
+  everything for working on Crombolo itself is in `docs/development.md`. `init` ends
+  with the same commands.
+- **A global `crombolo` runs the site's own** (story 533). Inside a site, the CLI
+  installed with `bun add -g` hands the command to the site's own copy, so the site is
+  served by the packages it was built with. Before, every page of a site started that way
+  answered "Something went wrong".
+- **`crombolo install` takes a site `init` made** (story 534). It held `@crombolo/crombolo`
+  as a peer dependency to the CLI's version and refused every new site.
+- **A template's extensions in folders of their own** (story 535). `init` declares them
+  under `extensions/`, and `crombolo install` installs and records them, so they run as
+  extensions installed any other way. Harbourstone's redirects are one. A site started
+  before `crombolo install` says which extension is not installed yet.
+- **A new site starts with its content** (story 537). A plain `crombolo start` of a site
+  just made from a template applies and publishes its content files on its first start, as
+  `--bundle . --publish` does; later starts leave them to `--bundle .`.
+- **Every demo template is walked through from packed packages** (story 536): an
+  integration test packs every package as a release does, installs the CLI globally from
+  them, and makes, installs and starts each demo template.
+
+### Upgrade notes
+
+- A Harbourstone site made by `init` before this release has
+  `@crombolo/simple-redirects` as a dependency in `package.json`, where it is not
+  started. To turn its redirects on, remove it from `package.json`, then run
+  `crombolo extension install @crombolo/simple-redirects`.
+
 ## v0.95.1 — 2026-12-07
 
 ### Changes

@@ -192,8 +192,8 @@ re-import, and a reverted change returns to a generation already loaded. What
 bounds it is the generation limit: every generation stays in the runtime's
 registry until the process exits, so at the limit a node freezes — keeping the
 views it has, refusing newer ones, and saying so in its log and on `/health`,
-which stays `ok` so a stale template cannot drain the whole set. See the README's
-"How a changed view reaches a running node" for the settings.
+which stays `ok` so a stale template cannot drain the whole set. See
+[How a changed view reaches a running site](#how-a-changed-view-reaches-a-running-site) for the settings.
 
 **A new generation copies only what changed (story 528).** The node keeps, in
 memory, each file of its current generation as it read it: size, mtime, the hash
@@ -1843,7 +1843,7 @@ saved, at `<8 hex>/<safe name>` in the site's **media store**, and served at
 
 Where those bytes live is one interface, `MediaStore`: the file system by default
 (`CROMBOLO_MEDIA_DIR`, default `media`), or an S3 bucket or Azure container — see
-the README's *Media storage*. Nothing here depends on which: the database holds
+[media storage](operations.md#media-storage). Nothing here depends on which: the database holds
 the path a value names, and serving either streams the bytes or, for a store that
 returns a `publicUrl`, redirects the browser to a CDN or a presigned URL.
 

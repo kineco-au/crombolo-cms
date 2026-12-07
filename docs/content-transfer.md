@@ -801,7 +801,8 @@ container can bring its own content with it, and how a bare site becomes a whole
 site from `crombolo site build` (story 164): a bundle that carries schema and
 views is installed as `site apply` installs it, and the server boots again
 to load them. A starter template's content is its content files, applied by
-`start --bundle .` ([`bundles.md`](bundles.md#content-files)). It imports **once per bundle** —
+`start --bundle .` ([`bundles.md`](bundles.md#content-files)), and by a plain `start` on a new
+site's first boot (story 537). It imports **once per bundle** —
 an import run still standing here means this site has that content already, so a
 restart is a query and a line in the banner — and a refusal stops the boot rather
 than serving a site missing the content the command line asked for. The import

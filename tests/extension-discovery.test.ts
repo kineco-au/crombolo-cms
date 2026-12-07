@@ -54,6 +54,12 @@ describe('what the config grants', () => {
       expect.stringContaining('names "ghost"'),
     ])
   })
+
+  test('an entry for an extension declared and not installed yet is not one (story 535)', () => {
+    expect(extensionEntryProblems({ redirects: { grant: [] } }, [crm({})], ['redirects'])).toEqual(
+      [],
+    )
+  })
 })
 
 describe('settings', () => {

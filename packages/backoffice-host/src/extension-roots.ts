@@ -85,12 +85,40 @@ export function prepareRoot(siteDir: string, id: string): string {
   const root = rootOf(siteDir, id)
   mkdirSync(root, { recursive: true })
   const manifest = join(root, 'package.json')
-  if (!existsSync(manifest))
-    writeFileSync(
-      manifest,
-      `${JSON.stringify({ name: `${id}-root`, private: true, dependencies: {} }, null, 2)}\n`,
-    )
+  if (!existsSync(manifest)) writeFileSync(manifest, rootManifest(id, {}))
   return root
+}
+
+/** A root's `package.json`: the extension it holds, and nothing else. */
+export const rootManifest = (id: string, dependencies: Record<string, string>): string =>
+  `${JSON.stringify({ name: `${id}-root`, private: true, dependencies }, null, 2)}\n`
+
+/**
+ * The extensions a site declares a root for and has not recorded (story 535): a template's,
+ * written by `init` for `crombolo install` to install. One package each, by id.
+ */
+export function declaredRoots(
+  siteDir: string,
+  record = readRecord(siteDir),
+): Array<{ id: string; name: string; version: string }> {
+  const parent = join(siteDir, ROOTS_DIR)
+  if (!existsSync(parent)) return []
+  return readdirSync(parent, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && !record[entry.name])
+    .flatMap((entry) => {
+      try {
+        const manifest = JSON.parse(
+          readFileSync(join(parent, entry.name, 'package.json'), 'utf8'),
+        ) as { dependencies?: Record<string, unknown> }
+        const [declared] = Object.entries(manifest.dependencies ?? {})
+        return declared && typeof declared[1] === 'string'
+          ? [{ id: entry.name, name: declared[0], version: declared[1] }]
+          : []
+      } catch {
+        return []
+      }
+    })
+    .sort((a, b) => a.id.localeCompare(b.id))
 }
 
 /** Why the record and the roots disagree: a root with no line, or a line with no root. Pure but for reading the folder. */

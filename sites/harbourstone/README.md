@@ -39,6 +39,7 @@ The back office is at <http://localhost:8080/crombolo>, and the start prints how
 │   ├── media/          pictures, each with a file describing it
 │   └── pages/          pages, in folders as the site's tree is
 ├── css/                stylesheets
+├── extensions/         the extensions it runs, each in a folder of its own
 ├── public/             files served as they are
 ├── schema/             the site's own settings
 │   └── schema.ts       the version of these definitions

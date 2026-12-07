@@ -15,6 +15,7 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { ROOTS_DIR, rootManifest } from '@crombolo/backoffice-host/registry'
 import { siteMediaTypeFiles } from '@crombolo/schema'
 import { setting, VERSION } from '@crombolo/server'
 
@@ -39,7 +40,7 @@ export const NEXT_APP_DIR = join(import.meta.dir, '..', 'next-app')
  * (`docs/bundles.md`).
  */
 export interface TemplateServerBundle {
-  /** The npm package, added to the site's dependencies. */
+  /** The npm package, in a root of its own under `extensions/` (stories 326, 535). */
   package: string
   /** Its bundle id, under which the config's `extensions` grants it (story 310). */
   id: string
@@ -352,19 +353,11 @@ ${extensions}${listed}${SEO_EXAMPLE}})
 function packageJson(options: {
   name: string
   start: string
-  bundles: readonly TemplateServerBundle[]
   next?: boolean
   spa?: boolean
   dependencies?: Record<string, string>
 }): string {
-  const ranges = options.bundles.map(
-    (bundle) => [bundle.package, bundle.version ?? `^${VERSION}`] as const,
-  )
-  const provided = ranges.filter(([name]) => name.startsWith('@crombolo/'))
-  const own = [
-    ...ranges.filter(([name]) => !name.startsWith('@crombolo/')),
-    ...Object.entries(options.dependencies ?? {}),
-  ]
+  const own = Object.entries(options.dependencies ?? {})
   return `${JSON.stringify(
     {
       name: options.name,
@@ -388,7 +381,7 @@ function packageJson(options: {
       ...(own.length > 0 ? { dependencies: Object.fromEntries(own) } : {}),
       // Peers, because a host that runs the site provides the CMS; `bun install`
       // still installs them here (story 192).
-      peerDependencies: { '@crombolo/crombolo': `^${VERSION}`, ...Object.fromEntries(provided) },
+      peerDependencies: { '@crombolo/crombolo': `^${VERSION}` },
       // So the tsconfig written beside this has something to run it, and
       // `crombolo components check` checks types as well as compiling. The
       // versions are the ones crombolo itself is checked with; the tsconfig
@@ -439,7 +432,6 @@ export function scaffoldFiles(options: ScaffoldOptions = {}): ScaffoldFile[] {
         // The import is a boot step rather than a config setting so that it is
         // visible here, and so that dropping it is editing one line.
         start,
-        bundles: serverBundles,
         next,
         spa,
         dependencies: options.template?.dependencies,
@@ -449,6 +441,12 @@ export function scaffoldFiles(options: ScaffoldOptions = {}): ScaffoldFile[] {
       path: 'crombolo.config.ts',
       text: config(siteName, serverBundles, next, options.template?.actions ?? [], spa),
     },
+    // Each extension in a root of its own, which `crombolo install` installs and records
+    // (stories 326, 535); one shipped with the CMS at this release exactly.
+    ...serverBundles.map((bundle) => ({
+      path: `${ROOTS_DIR}/${bundle.id}/package.json`,
+      text: rootManifest(bundle.id, { [bundle.package]: bundle.version ?? VERSION }),
+    })),
     {
       path: 'server.ts',
       // `crombolo start` reads the config itself; `server.ts` is what `dev` and
