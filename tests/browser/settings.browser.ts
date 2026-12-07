@@ -201,7 +201,7 @@ test('a new partial view starts from a TSX skeleton; a stylesheet and a script s
   await expect(editor).toContainText('export default function Partial')
   await save(`nav${id}`)
   const partial = await api<{ name: string; content: string }>(
-    `/partial-view/${encodeURIComponent(`/nav${id}.tsx`)}`,
+    `/partial-view/${encodeURIComponent(`/shared/nav${id}.tsx`)}`,
   )
   expect(partial.name).toBe(`nav${id}.tsx`)
   expect(partial.content).toContain('export default function Partial')
@@ -280,7 +280,7 @@ test('a component and a folder can both be created from the Components tree', as
     data: {
       name: `card${id}.tsx`,
       content: 'export function Card() {\n  return <p />\n}\n',
-      parent: { path: `/grp${id}` },
+      parent: { path: `/shared/grp${id}` },
     },
   })
   expect(component.status()).toBe(201)
