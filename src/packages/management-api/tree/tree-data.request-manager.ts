@@ -157,12 +157,15 @@ export class UmbManagementApiTreeDataRequestManager<
 			() => tryExecute(this, this.#getRootItems(requestArgs)),
 		);
 
+		// Crombolo: a root's count of every item below it, where the server gives one, is kept.
+		const count = (data as { count?: unknown } | undefined)?.count;
 		const mappedData = data
 			? {
 					items: data.items,
 					total: data.total,
 					totalBefore: skip,
 					totalAfter: Math.max(data.total - skip - data.items.length, 0),
+					...(typeof count === 'number' ? { count } : {}),
 				}
 			: undefined;
 
