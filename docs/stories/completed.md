@@ -522,3 +522,4 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `524` | Shared code, forms and workflows in the tree; the Code tab goes | must | M | done | 522 |
 | `525` | Media, member and data types as rows of the tree | should | M | done | 522, 523, 527 |
 | `531` | The 0.94 notes say exactly which bundles and extensions are refused | could | S | done | 521 |
+| `532` | Every row of Components has its own icon and a count | should | S | done | 524, 525 |
