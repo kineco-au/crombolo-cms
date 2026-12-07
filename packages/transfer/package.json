@@ -1,6 +1,6 @@
 {
   "name": "@crombolo/transfer",
-  "version": "0.95.0",
+  "version": "0.95.1",
   "description": "Internal to crombolo, with no compatibility promise: use @crombolo/crombolo. Content transfer for crombolo: bundles of content moved between environments.",
   "license": "Apache-2.0",
   "author": "Crombolo",

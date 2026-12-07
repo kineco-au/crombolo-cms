@@ -6,12 +6,18 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.95.1 — 2026-12-07
+
 ### Changes
 
 - **Every row of Components has its own icon and a count (532).** Forms, Workflows and
   Document Blueprints no longer show a folder at the top, and every row says how many
   items it holds, in every folder: Forms, Workflows, Shared code and Document Blueprints
   as the type rows already did.
+
+### Migrations
+
+- None.
 
 ## v0.95.0 — 2026-12-07
 
