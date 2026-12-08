@@ -264,7 +264,6 @@ it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
-| `551` | Types converted from an older layout are still served | must | M | in progress | 395, 520, 527, 529 |
 
 ### Epic T — Types and templates
 

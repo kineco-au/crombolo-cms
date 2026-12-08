@@ -60,15 +60,35 @@ made the files itself, from definitions that were already served.
   (a type made after the last report and before the conversion would be served wrongly).
 
 
-- [ ] A type's file written by `upgrade definitions` continues the definition it was
+- [x] A type's file written by `upgrade definitions` continues the definition it was
       converted from: where that definition was served before the conversion, the type
       and its template are served after it, with nothing reported.
-- [ ] A type made after the last reported change and before the conversion is still held
+- [x] A type made after the last reported change and before the conversion is still held
       back after it, by the change that made it.
-- [ ] The same holds for a workspace's copies converted by story 529.
-- [ ] `needs` on a page's event does not name the conversion's change.
-- [ ] `docs/` says what a host reports for files that reach a site outside the back
+- [x] The same holds for a workspace's copies converted by story 529.
+- [x] `needs` on a page's event does not name the conversion's change.
+- [x] `docs/` says what a host reports for files that reach a site outside the back
       office: the `outside` or `bundle` change's key, once the live site holds the same
       files.
-- [ ] Unit tests cover a served type through a conversion, an unserved one through it, and
+- [x] Unit tests cover a served type through a conversion, an unserved one through it, and
       the event's `needs`. Check and tests are clean.
+
+## Built
+
+- **The conversion is read more widely than planned.** Since 541 the upgrade drops the TOML
+  paths from the site's file list without recording a change, so a site converted on 0.95.3
+  or later has no TOML removal in its history. A conversion is the first change that writes
+  a type's current `.type.ts` where the type was already in an older place: an older file
+  with its key earlier in the history or in the same change, or in any file list the site
+  kept since 0.92 (`ServedChangeRepository.listed`). Still read-side and by key.
+- `served-schema.ts`: one history per type key across `components/` and
+  `schema/content-types/` (and 0.93's folders); a conversion counts as served and never makes
+  the type; a type moved between folders is changed, not made; older files recorded after the
+  conversion (0.94 to 0.95.2 recorded the TOML removals again as workspaces opened) are
+  ignored. A template goes with its type when the conversion removed its old file, matched
+  by the type's alias. `FileVersion` gains `beforeHash`.
+- 529's converted workspace copies need nothing more: a merge from one changes a type's file
+  or makes one the workspace added, both judged as before. Not tested on its own.
+- Tests: `tests/served-changes.test.ts` (a served type and template through a 0.94-style
+  conversion, a later type still held back by its change, `needs` empty; a 0.95.3-style
+  conversion found from the kept lists; a folder move).

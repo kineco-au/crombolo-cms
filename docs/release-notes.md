@@ -57,6 +57,13 @@ point at `docs/stories/`.
   wrong", and nothing of it is left in the workspace. A definition importing a file the
   site lacks says so: "imports ../content-types/article.type.ts, which this site does not
   have". `crombolo changes stage` prints the problems and fails as refused.
+- **Types converted from an older layout are still served** (551). Where a host reports
+  what the live site holds, a site upgraded from before 0.94 offered only File and Folder
+  for a new page, and a page's event named the conversion among what it needs. The
+  conversion now counts as served, and a type keeps its history across it, so only a type
+  made since the last report is held back. A site already converted is mended as it is.
+  A host reports a deploy's or a site bundle's change by its key once the live site holds
+  the same files; a conversion needs nothing reported.
 
 ### Migrations
 

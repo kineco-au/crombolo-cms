@@ -11,12 +11,15 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { typeTemplateKey } from '@crombolo/core'
 import {
   ChangeRepository,
   ContentTypeRepository,
+  DbDate,
   DocumentRepository,
   ExternalLoginRepository,
   externalLoginProvider,
+  SiteFileRepository,
   UserGroupRepository,
 } from '@crombolo/data'
 import {
@@ -29,7 +32,12 @@ import {
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { unpackChange } from '../packages/server/src/remote-changes.ts'
 import { noticeLink } from '../packages/server/src/served-api.ts'
-import { type ServedView, withoutUnserved } from '../packages/server/src/served-schema.ts'
+import {
+  neededBy,
+  type ServedView,
+  servedView,
+  withoutUnserved,
+} from '../packages/server/src/served-schema.ts'
 import { webhookPayload } from '../packages/server/src/webhooks.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
@@ -118,7 +126,7 @@ const newType = (alias: string) => ({
   parent: null,
 })
 
-async function site(config: Partial<CromboloConfig> = {}) {
+async function site(config: Partial<CromboloConfig> = {}, files: Record<string, string> = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'served-'))
   dirs.push(root)
@@ -130,6 +138,7 @@ async function site(config: Partial<CromboloConfig> = {}) {
     join(root, 'components', 'content-types', 'contentPage.tsx'),
     'export default () => <main />\n',
   )
+  for (const [path, text] of Object.entries(files)) writeFileSync(join(root, path), text)
   const h = await signedInServer({
     config: {
       siteDir: root,
@@ -547,6 +556,126 @@ describe(`what is live, where a site is made (${dialectUnderTest})`, () => {
       }),
     ])
     expect(await mine()).toEqual([])
+  }, 30_000)
+})
+
+const EVENT = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const event = pageType({ name: 'Event', allowAtRoot: true, properties: {} })
+`
+const TEMPLATE = 'export default () => <main />\n'
+const toml = (key: string, alias: string) =>
+  `[content-type]\nkey = "${key}"\nalias = "${alias}"\nallow-at-root = true\n\n[[property]]\nkey = "${randomUUID()}"\nalias = "title"\n`
+
+/** A site with a page type and an event type, and a history written for it change by change. */
+async function convertedSite() {
+  const s = await site({}, { 'components/content-types/event.type.ts': EVENT })
+  const eventKey = (await new ContentTypeRepository(s.db).byAlias('event'))?.key as string
+  const changes = new ChangeRepository(s.db)
+  /** A change made outside the back office, at a time of its own. */
+  const recorded = async (at: number, items: Array<[string, string | null, string | null]>) => {
+    const id = await changes.begin({ kind: 'outside', name: 'Changed outside', madeBy: null })
+    for (const [path, before, after] of items)
+      await changes.item(id, { path, kind: 'file', class: 'none', before, after })
+    await s.db.q
+      .updateTable('content_transfer_run')
+      .set({ started_at: DbDate.toDb(new Date(at)) })
+      .where('id', '=', id)
+      .execute()
+    return id
+  }
+  /** What `upgrade definitions` writes for both types, `removed` the TOML it leaves listed. */
+  const conversion = (at: number, removed: boolean) =>
+    recorded(at, [
+      ...(removed
+        ? ([
+            ['schema/content-types/contentPage.toml', toml(s.typeKey, 'contentPage'), null],
+            ['schema/content-types/event.toml', toml(eventKey, 'event'), null],
+          ] as Array<[string, string | null, string | null]>)
+        : []),
+      ['components/content-types/contentPage.type.ts', null, PAGE],
+      ['components/content-types/event.type.ts', null, EVENT],
+      ['components/contentPage.tsx', TEMPLATE, null],
+      ['components/event.tsx', TEMPLATE, null],
+      ['components/content-types/contentPage.tsx', null, TEMPLATE],
+      ['components/content-types/event.tsx', null, TEMPLATE],
+    ])
+  return { ...s, eventKey, recorded, conversion }
+}
+
+describe(`a type converted from TOML is still served (story 551, ${dialectUnderTest})`, () => {
+  test('a served type and its template go through the conversion; one made since stays held back by the change that made it', async () => {
+    const s = await convertedSite()
+    const start = Date.now() - 3_600_000
+    const page = await s.recorded(start, [
+      ['schema/content-types/contentPage.toml', null, toml(s.typeKey, 'contentPage')],
+      ['components/contentPage.tsx', null, TEMPLATE],
+    ])
+    expect((await s.report(page)).status).toBe(200)
+    const event = await s.recorded(start + 1000, [
+      ['schema/content-types/event.toml', null, toml(s.eventKey, 'event')],
+      ['components/event.tsx', null, TEMPLATE],
+    ])
+    const converted = await s.conversion(start + 2000, true)
+
+    const view = (await servedView(s.db)) as ServedView
+    expect([...view.hiddenTypes]).toEqual([s.eventKey])
+    expect([...view.hiddenTemplates]).toEqual([typeTemplateKey(s.eventKey)])
+    expect(view.pending.has(s.typeKey)).toBe(false)
+    expect(view.pending.has(typeTemplateKey(s.typeKey))).toBe(false)
+    expect(neededBy(view, { contentTypeKey: s.eventKey, values: [] })).toEqual([
+      {
+        key: event,
+        name: 'Changed outside',
+        items: [
+          { kind: 'documentType', alias: 'event' },
+          { kind: 'template', alias: 'event' },
+        ],
+      },
+    ])
+    expect(JSON.stringify(neededBy(view, { contentTypeKey: s.typeKey, values: [] }))).not.toContain(
+      converted,
+    )
+
+    const offered = await s.offeredAtRoot({ 'crombolo-purpose': 'content' })
+    expect(offered).toContain(s.typeKey)
+    expect(offered).not.toContain(s.eventKey)
+    expect(await s.announcedBy(() => s.publish())).toMatchObject({ needs: [] })
+
+    expect((await s.report(event)).status).toBe(200)
+    expect(await s.offeredAtRoot()).toContain(s.eventKey)
+  }, 30_000)
+
+  test('a conversion that left the TOML unrecorded is read from the lists the site kept', async () => {
+    const s = await convertedSite()
+    const files = new SiteFileRepository(s.db)
+    await files.set([['schema/content-types/contentPage.toml', toml(s.typeKey, 'contentPage')]])
+    await files.set([['schema/content-types/contentPage.toml', null]])
+    expect((await s.report((await s.newest())?.key as string)).status).toBe(200)
+    const now = Date.now()
+    const event = await s.recorded(now + 1000, [
+      ['schema/content-types/event.toml', null, toml(s.eventKey, 'event')],
+    ])
+    await s.conversion(now + 2000, false)
+
+    const view = (await servedView(s.db)) as ServedView
+    expect([...view.hiddenTypes]).toEqual([s.eventKey])
+    expect(view.pending.has(s.typeKey)).toBe(false)
+    expect(view.pending.get(s.eventKey)?.changes.map((c) => c.key)).toEqual([event])
+    expect(await s.offeredAtRoot()).toContain(s.typeKey)
+    expect(await s.announcedBy(() => s.publish())).toMatchObject({ needs: [] })
+  }, 30_000)
+
+  test('a type moved within its folders is changed, not made', async () => {
+    const s = await convertedSite()
+    expect((await s.report((await s.newest())?.key as string)).status).toBe(200)
+    const moved = await s.recorded(Date.now() + 1000, [
+      ['components/content-types/event.type.ts', EVENT, null],
+      ['components/content-types/events/event.type.ts', null, EVENT],
+    ])
+    const view = (await servedView(s.db)) as ServedView
+    expect(view.hiddenTypes.size).toBe(0)
+    expect(view.pending.get(s.eventKey)?.changes.map((c) => c.key)).toEqual([moved])
   }, 30_000)
 })
 

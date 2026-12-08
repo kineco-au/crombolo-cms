@@ -17,6 +17,7 @@ export interface FileVersion {
   /** Whether the change made the file, rather than changed or removed it. */
   made: boolean
   removed: boolean
+  beforeHash: string | null
   afterHash: string | null
 }
 
@@ -117,8 +118,22 @@ export class ServedChangeRepository {
       startedAt: DbDate.fromDb(r.started_at) ?? new Date(0),
       made: r.before_hash === null,
       removed: r.after_hash === null,
+      beforeHash: (r.before_hash as string | null) ?? null,
       afterHash: (r.after_hash as string | null) ?? null,
     }))
+  }
+
+  /** Every text a file under these prefixes had in any list of its files the site kept. */
+  async listed(prefixes: readonly string[]): Promise<Array<{ path: string; text: string }>> {
+    if (prefixes.length === 0) return []
+    const rows = await this.#db.q
+      .selectFrom('file_tree_entry as e')
+      .innerJoin('file_blob as b', 'b.hash', 'e.hash')
+      .select(['e.path', 'b.text'])
+      .distinct()
+      .where((eb) => eb.or(prefixes.map((p) => eb('e.path', 'like', `${p}%`))))
+      .execute()
+    return rows.map((r) => ({ path: String(r.path), text: String(r.text) }))
   }
 
   /** The texts of files by their hashes. */

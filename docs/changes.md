@@ -621,6 +621,16 @@ which ones it applied (story `395`), so editors there are offered only what is l
   token in `Authorization`, as `PUT changes` does. Reports are a set, not a single
   mark, since a page goes out at once and a release later: schema is served when the
   change that last touched it is reported, or came before the oldest one reported.
+- **Files that reach a site outside the back office** (a deploy, a site bundle's
+  import) are recorded as an `outside` or `bundle` change. Report that change's key once
+  the live site holds the same files; until then, a type it made is not offered.
+- **A conversion needs nothing reported** (story `551`). `crombolo upgrade definitions`
+  writes each type's `.type.ts` from its TOML (or from 0.93's folders), and the live site
+  runs its own. A type is followed by its key across the conversion, its template with
+  it: a change that first writes a type's `.type.ts` where the site had it in an older
+  place counts as served and makes nothing. A type made after the last report and before
+  the conversion is still held back, by the change that made it, and a page's `Needs`
+  never names the conversion.
 - **From the first report, schema is built in a named workspace.** A change to a type,
   data type, template, component, stylesheet or script with no workspace, or in a
   person's own, is refused (409, "Build this in a workspace"). The command line and
