@@ -15,6 +15,11 @@ point at `docs/stories/`.
   saved there is refused, saying it is changed in Shared. A change no longer carries one,
   nor does an extension; a bundle carries them with the site's settings, and one made
   before reads them from where it kept them.
+- **A workspace opened on a site upgraded from 0.92 can be changed and merged** (story
+  541). The site's list of its files still named 0.92's TOML definitions, so every
+  workspace opened after the upgrade copied them and was refused as made before 0.94, and
+  each one opened recorded their removal again as a change made outside the back office.
+  The list now drops what it no longer keeps as the site starts and as a workspace opens.
 
 ### Upgrade notes
 
@@ -22,6 +27,9 @@ point at `docs/stories/`.
   it moves them to `schema/member-types/`, and the site refuses to start until it does.
   An open workspace that changed a member type stops the command, named: merge it first,
   or pass `--discard-workspace <name>`. Its unchanged copies of member types are dropped.
+- A site upgraded from 0.92 with a workspace opened since, refused as "made before 0.94":
+  run `crombolo upgrade definitions` on the site. It drops the workspace's copies of the
+  TOML files and keeps its own changes.
 
 ## v0.95.2 — 2026-12-08
 

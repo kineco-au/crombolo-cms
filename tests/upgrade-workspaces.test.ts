@@ -8,10 +8,12 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
+  ContentTypeRepository,
   connect,
   cromboloPlan,
   type Db,
   migrate,
+  SiteFileRepository,
   WorkspaceFileRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
@@ -19,7 +21,7 @@ import { describeDatabase } from '@crombolo/server'
 import { applyConversion, planConversion } from '../packages/cli/src/support/upgrade-definitions.ts'
 import { applyWorkspaces, planWorkspaces } from '../packages/cli/src/support/upgrade-workspaces.ts'
 import { dialectUnderTest, migratedDb } from './support/db.ts'
-import { BACKOFFICE, type Harness, signedInServer } from './support/harness.ts'
+import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { cli, localSite } from './support/local-site.ts'
 
 const made: string[] = []
@@ -239,6 +241,120 @@ describe(`a workspace left behind by 0.94.0 (${dialectUnderTest})`, () => {
     expect(readFileSync(at(CONVERTED_ARTICLE), 'utf8')).toBe(article)
     expect(existsSync(at(CONTENT_PAGE))).toBe(false)
   }, 120_000)
+})
+
+describe(`a site whose list 0.92 took, converted on a copy (story 541, ${dialectUnderTest})`, () => {
+  test('lists only its files now, and a workspace opened on it changes a type and merges', async () => {
+    const { root, dirs, at } = tomlSite()
+    // Converted on a copy (530) and put in place, then started.
+    applyConversion(planConversion(dirs, PAGES))
+    write(root, { 'package.json': '{ "name": "site" }\n' })
+    const h = await signedInServer({
+      config: {
+        siteDir: root,
+        schemaDir: dirs.schemaDir,
+        componentsDir: dirs.componentsDir,
+        componentsCacheDir: join(root, '.cache', 'components'),
+        schemaWritable: true,
+        workspaces: true,
+      },
+    })
+    open.push(h)
+    const db = h.server.db
+    // The list as 0.92 took it, TOML and all.
+    await new SiteFileRepository(db).take(new Map(Object.entries(TOML_SITE)))
+    const toml = (paths: Iterable<string>) => [...paths].filter((p) => p.endsWith('.toml'))
+    const recordedToml = async () =>
+      toml(
+        (await db.q.selectFrom('change_item').select('path').execute()).map((r) => String(r.path)),
+      )
+
+    const workspaces = `${BACKOFFICE}/crombolo/api/workspaces`
+    const opened = await h.post(workspaces, { name: 'Spring sale' })
+    expect(opened.status).toBe(201)
+    const { key } = (await opened.json()) as { key: string }
+    const workspace = (await new WorkspaceRepository(db).byKey(key)) as { id: number }
+    const files = new WorkspaceFileRepository(db)
+    expect(toml((await files.files(workspace.id)).keys())).toEqual([])
+    expect([...(await files.files(workspace.id)).keys()]).toContain(CONVERTED_TYPE)
+    expect(toml((await new SiteFileRepository(db).list()).keys())).toEqual([])
+    expect(await recordedToml()).toEqual([])
+    // Opening another records nothing more.
+    const changes = async () =>
+      (await db.q.selectFrom('content_transfer_run').select('id').execute()).length
+    const before = await changes()
+    expect((await h.post(workspaces, { name: 'Another' })).status).toBe(201)
+    expect(await changes()).toBe(before)
+
+    // A person's own, opened at their first change.
+    const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
+    const page = await h.call(`${V1}/document`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'crombolo-workspace': 'mine' },
+      body: JSON.stringify({
+        documentType: { id: typeKey },
+        parent: null,
+        values: [{ alias: 'title', culture: null, segment: null, value: 'Hello' }],
+        variants: [{ culture: null, segment: null, name: 'Hello' }],
+      }),
+    })
+    expect(page.status, await page.clone().text()).toBe(201)
+    const own = await db.q
+      .selectFrom('workspace')
+      .select('id')
+      .where('name', 'like', 'Changes by %')
+      .executeTakeFirstOrThrow()
+    expect(toml((await files.files(Number(own.id))).keys())).toEqual([])
+
+    // A type saved there merges into its file.
+    const url = `${V1}/document-type/${typeKey}`
+    const model = await h.json<Record<string, unknown>>(url)
+    const saved = await h.call(url, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', 'crombolo-workspace': key },
+      body: JSON.stringify({ ...model, name: 'Content page renamed' }),
+    })
+    expect(saved.status, await saved.clone().text()).toBe(200)
+    const merged = await h.post(`${workspaces}/${key}/merge`, {})
+    expect(merged.status, await merged.clone().text()).toBe(200)
+    expect(readFileSync(at(CONVERTED_TYPE), 'utf8')).toContain('Content page renamed')
+  }, 120_000)
+
+  test('a workspace 0.95.2 opened with the TOML copies is put right by the command, keeping its change', async () => {
+    const { root, dirs, at } = tomlSite()
+    applyConversion(planConversion(dirs, PAGES))
+    const db = await migratedDb()
+    dbs.push(db)
+    // As 0.95.2 opened it: the converted files and the TOML the list still named, its own change made.
+    const workspace = await new WorkspaceRepository(db).open({
+      name: 'Changes by Proof Owner',
+      ownerKey: crypto.randomUUID(),
+      quiet: true,
+    })
+    const files = new WorkspaceFileRepository(db)
+    const tomlFiles = Object.entries(TOML_SITE).filter(([p]) => p.endsWith('.toml'))
+    const converted = [...new Bun.Glob('{schema,components}/**/*').scanSync({ cwd: root })]
+    await files.snapshot(
+      workspace.id,
+      new Map([...tomlFiles, ...converted.map((p) => [p, readFileSync(at(p), 'utf8')] as const)]),
+    )
+    await files.write(
+      workspace.id,
+      CONVERTED_TEMPLATE,
+      PAGE("<h2>{model.text('title')}</h2>"),
+      'additive',
+    )
+    expect(await files.leftBehind()).toEqual([{ id: workspace.id, name: 'Changes by Proof Owner' }])
+
+    const planned = await planWorkspaces(db, { siteDir: root, pages: PAGES, which: 'left behind' })
+    expect(planned.refused).toEqual([])
+    await applyWorkspaces(db, planned, [])
+    expect(await files.leftBehind()).toEqual([])
+    const held = [...(await files.files(workspace.id)).keys()]
+    expect(held.filter((p) => p.endsWith('.toml'))).toEqual([])
+    expect(held).toContain(CONVERTED_TYPE)
+    expect((await files.changes(workspace.id)).map((c) => c.path)).toEqual([CONVERTED_TEMPLATE])
+  }, 60_000)
 })
 
 describe('the command, on a site with open workspaces', () => {

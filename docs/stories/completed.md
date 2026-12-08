@@ -131,6 +131,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `340` | E-mail is set up in Settings, and takes effect at once | should | M | done | 045 |
 | `469` | Structured log lines on the console | should | S | done | — |
 | `539` | An upgrade is not refused for a hash it changed itself | must | S | done | — |
+| `541` | A workspace opened after a conversion holds only the files there now | must | S | done | 529, 530, 539 |
 
 ### Epic F — Headless
 

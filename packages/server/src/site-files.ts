@@ -63,7 +63,7 @@ async function differencesFrom(
 ): Promise<SiteFileDifference[] | undefined> {
   const files = new SiteFileRepository(db)
   if ((await files.currentTree()) === undefined) return undefined
-  const listed = await files.list()
+  const listed = new Map([...(await files.list())].filter(([path]) => isListedSiteFile(path, null)))
   const texts = await files.texts([...listed.values()])
   const differences: SiteFileDifference[] = []
   for (const path of new Set([...now.keys(), ...listed.keys()])) {
@@ -93,6 +93,11 @@ export async function reconcileSiteFiles(
   const now = await siteFilesNow(source)
   return db.transaction(async (tx) => {
     const files = new SiteFileRepository(tx)
+    // Story 541: a path an earlier release listed and this one does not (0.92's definitions) leaves the list unrecorded.
+    const unlisted = [...(await files.list()).keys()].filter(
+      (path) => !isListedSiteFile(path, null),
+    )
+    await files.set(unlisted.map((path) => [path, null] as const))
     const differences = await differencesFrom(tx, now)
     if (differences === undefined) {
       await files.take(now)
