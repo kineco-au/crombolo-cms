@@ -2,7 +2,8 @@
  * A page or media item on the live side (story 546), as published there: its name and type,
  * how it differs from this side, when and in which change it went live, its values as text
  * by culture, a media item's file, and its history there. Open on this side by its key. It
- * offers nothing that saves, publishes, moves, deletes or uploads.
+ * offers nothing that saves, publishes, moves, deletes or uploads there; a media item made on
+ * the live site may be added to this site's media (story 548), which writes this site only.
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
@@ -21,6 +22,9 @@ import {
   variantFor,
 } from './live-items.js'
 import { LiveProblem, liveAddress, readLive, tellProblem } from './live-reads.js'
+import './library-folder-picker.js'
+import { addToLibrary } from './received-files-client.js'
+import { addedLine } from './received-files-model.js'
 
 const href = (path) => new URL(path, document.baseURI).pathname
 
@@ -35,6 +39,10 @@ export class CromboloLiveItemViewElement extends UmbLitElement {
     _problem: { state: true },
     _culture: { state: true },
     _downloadFailed: { state: true },
+    _picking: { state: true },
+    _adding: { state: true },
+    _added: { state: true },
+    _addFailed: { state: true },
   }
 
   #reading = 0
@@ -53,6 +61,9 @@ export class CromboloLiveItemViewElement extends UmbLitElement {
     this._item = undefined
     this._problem = undefined
     this._downloadFailed = false
+    this._picking = false
+    this._added = undefined
+    this._addFailed = undefined
     if (!this.key) return
     try {
       const item = await readLive(`${this.kind}/${encodeURIComponent(this.key)}`)
@@ -62,6 +73,7 @@ export class CromboloLiveItemViewElement extends UmbLitElement {
       this.dispatchEvent(
         new CustomEvent(LIVE_ITEM_EVENT, { detail: item, bubbles: true, composed: true }),
       )
+      if (this.kind === 'media' && item.madeThere) this.#readAdded(item, reading)
     } catch (problem) {
       if (reading !== this.#reading) return
       this._problem = problem instanceof LiveProblem ? problem : new LiveProblem('failed')
@@ -80,6 +92,41 @@ export class CromboloLiveItemViewElement extends UmbLitElement {
     } catch {
       this._downloadFailed = true
     }
+  }
+
+  /** The copies already made here, as received files say them; none shown where it can't be read. */
+  async #readAdded(item, reading = this.#reading) {
+    const read = await readLive(`received/m-${encodeURIComponent(item.key)}`).catch(() => undefined)
+    if (reading === this.#reading)
+      this._added = (read?.added ?? []).map((added) => addedLine(added))
+  }
+
+  async #add(item, folder) {
+    this._adding = true
+    this._addFailed = undefined
+    try {
+      await addToLibrary(`m-${item.key}`, folder.key)
+      this._picking = false
+      await this.#readAdded(item)
+    } catch (error) {
+      this._addFailed = error.message
+    } finally {
+      this._adding = false
+    }
+  }
+
+  #library(item) {
+    const added = (this._added ?? []).map(
+      (line) => html`<p class="added"><a href=${href(line.link)}>${line.text}</a></p>`,
+    )
+    if (!this._picking) return added
+    return html`${added}<crombolo-library-folder-picker
+      ?busy=${this._adding}
+      @crombolo-folder-picked=${(event) => this.#add(item, event.detail)}
+      @crombolo-folder-cancel=${() => {
+        this._picking = false
+      }}
+    ></crombolo-library-folder-picker>`
   }
 
   #problem() {
@@ -170,6 +217,18 @@ export class CromboloLiveItemViewElement extends UmbLitElement {
         ${media ? this.#file(item) : nothing}
         <div class="actions">
           ${
+            media && item.file && item.madeThere
+              ? html`<uui-button
+                  look="secondary"
+                  label="Add to Media"
+                  ?disabled=${this._picking}
+                  @click=${() => {
+                    this._picking = true
+                  }}
+                ></uui-button>`
+              : nothing
+          }
+          ${
             media && item.file
               ? html`<uui-button
                     look="secondary"
@@ -187,6 +246,8 @@ export class CromboloLiveItemViewElement extends UmbLitElement {
           <a href=${href(herePath(this.kind, item.key))}>Open on this side</a>
         </div>
         ${this._downloadFailed ? html`<p role="alert">This couldn't be downloaded</p>` : nothing}
+        ${media ? this.#library(item) : nothing}
+        ${this._addFailed ? html`<p role="alert">${this._addFailed}</p>` : nothing}
       </uui-box>
       ${
         tabs.length > 0
@@ -291,6 +352,9 @@ export class CromboloLiveItemViewElement extends UmbLitElement {
     .at {
       min-width: 7em;
       color: var(--uui-color-text-alt);
+    }
+    crombolo-library-folder-picker {
+      margin-top: var(--uui-size-space-5);
     }
     .problem uui-button {
       margin-top: var(--uui-size-space-4);

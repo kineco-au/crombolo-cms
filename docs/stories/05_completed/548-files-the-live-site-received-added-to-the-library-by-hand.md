@@ -1,4 +1,4 @@
-# 548 — Files the live site received, added to the Library by hand
+# 548 — Files the live site received, added to Media by hand
 
 **Epic:** J — Forms · **Priority:** should · **Size:** M
 **Depends on:** 545, 546, 547
@@ -62,11 +62,30 @@ never asked for.
    folder picker shows that place's folders.
 
 
-- [ ] The live side's inbox lists files sent with entries and media made on the live
+- [x] The live side's inbox lists files sent with entries and media made on the live
       site, each with where it came from.
-- [ ] Add to Library makes a media item on this site, in the person's workspace, and
+- [x] Add to Library makes a media item on this site, in the person's workspace, and
       leaves the original untouched.
-- [ ] Nothing is copied without that action.
-- [ ] A file of a sensitive field is hidden from someone without the sensitive right.
-- [ ] Both sites' audits name the person who added a file.
-- [ ] Check and tests are clean, with a test against two real sites.
+- [x] Nothing is copied without that action.
+- [x] A file of a sensitive field is hidden from someone without the sensitive right.
+- [x] Both sites' audits name the person who added a file.
+- [x] Check and tests are clean, with a test against two real sites.
+
+## Built
+
+- **Called "Add to Media", not "Add to Library":** in Crombolo the Library is where elements,
+  forms and menus are kept, and the copy is a media item.
+- **The live site** (`remote-received.ts`, capability `received-files`):
+  `received/files?from&form&skip&take&sensitive`, entry files from the forms' file fields and
+  media members made there, newest first, paged together, by the account's Form entries,
+  sensitive and Media rights, never CI. Ids `e-<entry>-<n>` and `m-<media key>`.
+  `received/files/{id}/file?for=library` streams the file and records the audit naming the
+  person and the site.
+- **This side** (`live-received.ts`): `live/received…` reads filtered by this site's rights,
+  each item with its earlier copies from this site's audit; `POST live/received/{id}/library`
+  `{ folder }` runs where an upload would (`PostMedia`'s workspace scope), fetches the file
+  streamed under the upload limit, makes the media item and audits it here.
+- **The back office:** Received → Files in the live side's Approvals (`received-files-view.js`,
+  `received-files-model.js`, `received-files-client.js`), a folder picker reading this side's
+  media (`library-folder-picker.js`), and Add to Media on Live Media's items made there.
+- Tests: `received-files` (both sites, two real sites), `received-files-model`.

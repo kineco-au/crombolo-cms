@@ -3,7 +3,7 @@
  * to review and Changes to approve (every request still waiting for a decision or its time,
  * those waiting on the reader first and marked so, each opening its page's Workflow tab), then
  * each form with its count. The live side: the live site's Entries to review and each form's
- * entries. Each part only for who may open it (story 542).
+ * entries, then the files it received (story 548). Each part only for who may open it (story 542).
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
@@ -13,6 +13,7 @@ import { entriesHref, entriesOverview } from './form-entries-client.js'
 import { entriesTree } from './form-entries-words.js'
 import { tellProblem } from './live-reads.js'
 import { liveSiteState } from './live-site.js'
+import { receivedHref } from './received-files-model.js'
 import { currentSide } from './sides.js'
 import { inFlight, waitingForMe } from './workflow-client.js'
 import { pageLink } from './workflow-requests.js'
@@ -112,6 +113,7 @@ export default class CromboloApprovalsTreeElement extends UmbLitElement {
       items,
       forYouHref: approvalsHref(),
       entriesHref: (query) => entriesHref(query, this.#side),
+      receivedHref: receivedHref(),
     })
     return html`${header}<uui-menu-item-list>
       ${tree.top.map((link) => this.#link(link))}

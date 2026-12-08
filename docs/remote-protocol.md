@@ -688,6 +688,37 @@ updatedAt, change, chain, madeThere? }`:
   or one outside the account's start nodes answers 404 `not-found`.
 - **Finding a page** uses `content/query` (above), then `published/content/items`.
 
+## What the live site received (`received-files`, optional)
+
+Story 548. The files this site received, for the working copy that names it its live site to
+list and, by hand, copy into its own media: files sent with form entries (kept in the media
+store with no media item, linked from the entry) and media a member made here. GET only, for
+a person, never CI (403 `needs-person`): Form entries Read lists entry files, without the
+sensitive toggle a sensitive field's are left out, and the Media section lists media within
+the account's start nodes. Without either, 403 `forbidden`.
+
+| | |
+| --- | --- |
+| `GET <api>/environments/{id}/received/files[?from=forms\|media&form&skip&take&sensitive=false]` | `{ total, items }`, newest first, both kinds paged together; `form` (a form's key) lists that form's alone; `sensitive=false` leaves out a sensitive field's files |
+| `GET <api>/environments/{id}/received/files/{fileId}` | one file, as listed; 404 for one the account may not see |
+| `GET <api>/environments/{id}/received/files/{fileId}/file[?for=library&site]` | its bytes, as an attachment, never cached |
+
+An item is `{ id, name, bytes, mime, at, from, sensitive, mediaKey?, chain? }`:
+
+- **`id`** is `e-<entry id>-<n>` for an entry's nth file (in its form's field order), or
+  `m-<media key>`.
+- **`from`** is `{ kind: 'form', form: { key, name }, entry: { id } }`, `{ kind: 'member',
+  name }`, or `{ kind: 'extension', name, member? }` where the media item's Create entry in the
+  audit says which extension's media capability made it.
+- **`mediaKey`** and **`chain`** (its ancestors' keys, the top first) are a media item's, so
+  the asking site keeps what its person may browse, as with `published-items`.
+- **`for=library`** says the file is read to make a copy on the asking site: the read records
+  an audit entry, "Received file added to Media", on the entry or media item, detailed
+  "<person> on <site> added <file> to their Media", the person from `Crombolo-Acting-For`
+  where the account is trusted to name them (`forms.actorsFrom`, `members.actorsFrom`) and
+  `site` the asking site's name. Nothing else is written: a site whose content is locked
+  answers it as any read.
+
 ## Undoing a change (`content-history`, `recycle-bin`, optional)
 
 Story 353. A page's history and the recycle bin, as the back office's Info view

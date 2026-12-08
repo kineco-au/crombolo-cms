@@ -258,6 +258,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `096` | A form's markup is a component typed from the form | should | L | done | 094, 499, 501, 503 |
 | `542` | Form entries reviewed in Approvals, from the site that holds them | should | XL | done | 028, 243, 444, 461, 524 |
 | `547` | The inbox on each side | should | M | done | 542, 545 |
+| `548` | Files the live site received, added to Media by hand | should | M | done | 545, 546, 547 |
 
 ### Epic K — Moving content
 

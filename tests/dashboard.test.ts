@@ -210,6 +210,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'sectionView:Crombolo.SectionView.Workflow.Requests',
       // Form entries are reviewed in Approvals (story 542); workflows are set up in Components.
       'sectionView:Crombolo.SectionView.Workflow.Entries',
+      'sectionView:Crombolo.SectionView.Workflow.Received',
       // A page's history, a View button whose panel lists and compares its versions.
       'workspaceInfoApp:Crombolo.WorkspaceInfoApp.Member.SignIns',
       'workspaceInfoApp:Crombolo.WorkspaceInfoApp.Document.History',
@@ -531,6 +532,7 @@ describe('the plugin views', () => {
     expect(views.map((v) => v.alias)).toEqual([
       'Crombolo.SectionView.Workflow.Requests',
       'Crombolo.SectionView.Workflow.Entries',
+      'Crombolo.SectionView.Workflow.Received',
     ])
     // Workflows are designed under Components, so the Forms section's view of them is gone.
     expect(

@@ -108,6 +108,7 @@ import { createMembersFileRoutes } from './remote-members-file.ts'
 import { createMembersHeldRoutes } from './remote-members-held.ts'
 import type { PeopleExchange } from './remote-people.ts'
 import { createPublishedRoutes } from './remote-published.ts'
+import { createReceivedRoutes } from './remote-received.ts'
 import { createSchemaRoutes, type SchemaRouteOptions } from './remote-schema.ts'
 import { createUndoRoutes } from './remote-undo.ts'
 import { createUserRoutes } from './remote-users.ts'
@@ -335,6 +336,7 @@ export function createRemote(options: RemoteOptions): Remote {
       ...(activityRoutes?.capabilities ?? []),
       ...(mediaLibraryRoutes?.capabilities ?? []),
       ...publishedRoutes.capabilities,
+      ...receivedRoutes.capabilities,
       ...(schemaRoutes?.capabilities() ?? []),
       ...(workspaceRoutes?.capabilities() ?? []),
       ...(changeRoutes?.capabilities() ?? []),
@@ -519,6 +521,14 @@ export function createRemote(options: RemoteOptions): Remote {
 
   // Story 546: what this site has published, for a working copy that names it its live site.
   const publishedRoutes = createPublishedRoutes({ db, store, problem })
+
+  // Story 548: the files this site received, for that working copy to add to its Library.
+  const receivedRoutes = createReceivedRoutes({
+    db,
+    ...(entriesHeldRoutes && options.formEntries ? { forms: options.formEntries.forms } : {}),
+    files: async () => new MediaFileStore(await store()),
+    problem,
+  })
 
   const userRoutes = createUserRoutes({
     db,
@@ -1865,6 +1875,7 @@ export function createRemote(options: RemoteOptions): Remote {
     ...(undo ? [mount('', undo.routes)] : []),
     ...(mediaLibraryRoutes ? [mount('', mediaLibraryRoutes.routes)] : []),
     mount('', publishedRoutes.routes),
+    mount('', receivedRoutes.routes),
     ...(changeRoutes ? [mount('', changeRoutes.routes)] : []),
     ...(workspaceRoutes ? [mount('', workspaceRoutes.routes)] : []),
     ...(schemaRoutes ? [mount('', schemaRoutes.routes)] : []),

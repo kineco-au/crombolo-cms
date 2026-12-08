@@ -300,6 +300,10 @@ not at all where the code is locked.
 - **Discarding** removes the workspace's items, then, once committed, each file its values
   named that nothing else in the site names.
 - **With `CROMBOLO_WORKSPACES_REQUIRED`,** a direct media or Library edit is refused too.
+- **A file the live site received, added by hand** (story 548, the live side's Received
+  files): its copy is made as a media item where an upload by the person goes, in the tab's
+  workspace (their own where the site requires one, opened at that first change) or Shared,
+  in the folder they pick there ([forms](forms.md#files-sent-with-entries-added-to-the-library-story-548)).
 
 ## Languages, the dictionary, blueprints, forms and workflows (story 392)
 

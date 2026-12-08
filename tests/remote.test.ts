@@ -246,6 +246,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'content-show',
         // Story 546: what this site has published, for a working copy that names it its live site.
         'published-items',
+        // Story 548: what the live site received, listed for its working copy.
+        'received-files',
         // Story 374: the schema files, read and changed by the definition.
         'schema-files',
         'schema-edit',

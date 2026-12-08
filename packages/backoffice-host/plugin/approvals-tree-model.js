@@ -27,8 +27,8 @@ const count = (n) => (n > 0 ? String(n) : '')
  * Approvals' tree on a side (story 547), from that side's overview of form entries and, on
  * this side, the requests. This side: For you to review (the requests waiting on the reader
  * and the entries to review), Entries to review, Changes to approve, then each form. The live
- * side: Entries to review, then each form, all held on the live site. Each group is a heading
- * and its links, so the live side's received files (548) come after the forms. Pure.
+ * side: Entries to review, then each form, all held on the live site, then the files it
+ * received (story 548). Each group is a heading and its links. Pure.
  *
  * @param {'here' | 'live'} side
  * @param {{
@@ -37,11 +37,12 @@ const count = (n) => (n > 0 ? String(n) : '')
  *   items?: Array<{ mine: boolean, state: string }>,
  *   forYouHref: string,
  *   entriesHref: (query: Record<string, string>) => string,
+ *   receivedHref?: string,
  * }} at
  */
 export function approvalsTree(
   side,
-  { entries, pages = false, items = [], forYouHref, entriesHref },
+  { entries, pages = false, items = [], forYouHref, entriesHref, receivedHref },
 ) {
   const toReview = entries
     ? {
@@ -64,7 +65,17 @@ export function approvalsTree(
         },
       ]
     : []
-  if (side === 'live') return { top: toReview ? [toReview] : [], pending: false, groups: forms }
+  if (side === 'live') {
+    const received = receivedHref
+      ? [
+          {
+            heading: 'Received',
+            links: [{ label: 'Files', href: receivedHref, icon: 'icon-documents', badge: '' }],
+          },
+        ]
+      : []
+    return { top: toReview ? [toReview] : [], pending: false, groups: [...forms, ...received] }
+  }
   const mine = items.filter((request) => request.mine && request.state === 'waiting').length
   const forYou = {
     label: FOR_YOU,

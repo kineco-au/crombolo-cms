@@ -483,7 +483,12 @@ describe(`the live site's published items, read from its working copy (${dialect
       route.path.startsWith('api/live/'),
     )
     expect(here.length).toBeGreaterThan(0)
-    expect(here.every((route) => route.method === 'GET' || route.method === '*')).toBe(true)
+    // Story 548's Add to Library is the one write, and it writes this site, not the live one.
+    expect(
+      here
+        .filter((route) => route.method !== 'GET' && route.method !== '*')
+        .map((route) => `${route.method} ${route.path}`),
+    ).toEqual(['POST api/live/received/:id/library'])
     for (const method of ['POST', 'PUT', 'PATCH', 'DELETE'])
       for (const path of ['content', `content/${HOME}`, 'media', `media/${HOME}/file`])
         expect(

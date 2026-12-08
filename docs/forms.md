@@ -424,8 +424,8 @@ then on both sides of the back office, each holding what that side received:
   entries sent to this site's forms, for testing a form and its handlers. Its counts are its
   own, and nothing here calls the live site.
 - **The live side** (`live/section/approvals`): the live site's Entries to review and each
-  form's entries, approved, rejected, deleted and exported there at once. The live side's
-  received files (story 548) go here too. It shows to whoever holds Form entries; Page
+  form's entries, approved, rejected, deleted and exported there at once, and the files it
+  received (story 548, below). It shows to whoever holds Form entries; Page
   approvals alone don't open it. A live site that stops answering, or runs a release without
   `form-entries-held`, is said for the whole section, as on the live side's other sections.
 - **The address says the site:** `…/entries?form=K` is this site's, and
@@ -451,6 +451,23 @@ this side's, passed to the live site:
 - **While that site doesn't answer**, the live side's page says so with Try again (story
   545); this side's Approvals is as it was. A failed call answers as the live side's other
   reads do: 503 `not-answering`, 409 `needs-newer-release`, or the refusal.
+
+### Files sent with entries, added to the Library (story 548)
+
+A file sent with an entry stays in the live site's media store, linked from its entry, and is
+never copied to the working copy by itself. The live side's Approvals lists those files under
+Received, Files, with the media members made there, newest first: which form and entry each
+came from, when, its size and type, and a preview for a picture. A sensitive field's file is
+listed only to someone with See sensitive answers here.
+
+**Add to Media** makes a copy as a media item on this site, in the folder the person picks,
+in their workspace where they work in one: from then on it is media like any other and reaches
+the live site in a change. The received file is left where it was, still linked from its entry,
+and the copy keeps no tie to it. Both sites audit the copy, naming the person; a file added
+before says when, by whom and to which folder, and may be added again. Nothing is copied
+without that action, and no setting copies them. Download is offered beside it. The routes are
+in [backoffice-hosting](backoffice-hosting.md#the-two-sides) and the
+[remote protocol](remote-protocol.md).
 
 ### From the command line (story 243)
 

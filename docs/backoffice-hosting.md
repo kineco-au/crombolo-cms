@@ -852,6 +852,32 @@ nothing below shows.
 - **The switcher's mark** (story 547): the live entry shows how many entries wait on the live
   site for this site's account (`toReview` in `GET/POST …/live-site`), from the last status
   check or live inbox read, while it answers and only above 0.
+- **Received files** (story 548): the live side's Approvals lists the files the live site
+  received under Received, Files (`received-files-view.js` at
+  `live/section/approvals/view/received`, `Crombolo.Condition.Side` `live`): files sent with
+  its form entries and media made there, newest first, filtered by where they came from
+  (everything, sent with forms, a form, made on the live site). Each row gives the name, where
+  it came from, when, its size and type, a picture's preview, and each earlier copy here
+  ("Added <date> by <person>, to <folder>", linking to it). **Download** streams it through
+  this site; **Add to Media** opens a folder picker in the row (`library-folder-picker.js`,
+  this side's media folders as the tab's workspace holds them, read from the Management API
+  with this side's `Crombolo-Workspace`) and makes a copy. A media item made on the live site
+  offers the same Add on Live Media's item view, with its earlier copies.
+  - **This side's routes** (`live-received.ts`) are `GET <backoffice>/crombolo/api/live/received`
+    (`from`, `form`, `skip`, `take`), `…/received/{id}` and `…/received/{id}/file`, passed to the
+    live site's `received-files` ([remote protocol](remote-protocol.md)) as the person. Seeing
+    them needs Form entries for a form's files (and See sensitive answers for a sensitive
+    field's, which are not even asked for without it) or Media, browsed by `chain` as Live Media
+    is. Each file gains `added`, its copies from this site's audit.
+  - **`POST …/live/received/{id}/library` `{ folder }`** is the one write on the live side, and
+    it writes this site only (lock class `content`). It needs Media and the right to make media
+    in the folder, and goes where an upload by the person goes: in the workspace the request
+    names (`mine` where the site requires one, opened at their first change), else Shared. It
+    reads the file `for=library`, so the live site audits who copied it, makes the media item
+    (its type by the file's extension, as an upload's), audits "Added to Library from the live
+    site" here naming the person, the live site, the source and the folder, and answers `{ key,
+    name, folder, link, workspace? }`. The copy keeps no tie to the original; a file may be
+    added again. Nothing is copied any other way.
 
 ## Boot sequence the server must satisfy
 

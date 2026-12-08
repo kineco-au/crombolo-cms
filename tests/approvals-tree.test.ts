@@ -10,6 +10,7 @@ import {
 } from '../packages/backoffice-host/plugin/approvals-tree-model.js'
 import { entriesHref } from '../packages/backoffice-host/plugin/form-entries-client.js'
 import { entriesTree } from '../packages/backoffice-host/plugin/form-entries-words.js'
+import { receivedHref } from '../packages/backoffice-host/plugin/received-files-model.js'
 
 test('pending requests, those waiting on me first and marked, nothing decided', () => {
   const pending = [
@@ -86,6 +87,18 @@ describe('the tree on each side (547)', () => {
         ],
       ],
     })
+  })
+
+  test('the live side lists the files it received after the forms (548)', () => {
+    const tree = approvalsTree('live', {
+      ...at('live'),
+      receivedHref: receivedHref('/crombolo'),
+    })
+    expect(shown(tree).groups.at(-1)).toEqual([
+      'Received',
+      [['Files', '/crombolo/live/section/approvals/view/received', '']],
+    ])
+    expect(approvalsTree('here', { ...at('here'), receivedHref: '/x' }).groups).toHaveLength(1)
   })
 
   test('without form entries, this side is page approvals alone, and the live side is empty', () => {

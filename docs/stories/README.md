@@ -134,7 +134,6 @@ requests, only server-side and build-time front ends can call it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `092` | Form entries are deleted on a schedule | should | S | ready | — |
-| `548` | Files the live site received, added to the Library by hand | should | M | in progress | 545, 546, 547 |
 
 ### Epic K — Moving content
 
@@ -174,7 +173,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `265` | Deferred parts put together by the CDN | could | S | on hold | 263 |
 | `371` | Pages served as Markdown | could | M | abandoned | superseded by 450 |
 | `449` | A site's public files edited in the back office | could | M | abandoned | superseded by 450 |
-| `549` | A site's own tables seen on each side | should | XL | ready | 062, 189, 545 |
+| `549` | A site's own tables seen on each side | should | XL | in progress | 062, 189, 545 |
 
 ### Epic P — The command line
 

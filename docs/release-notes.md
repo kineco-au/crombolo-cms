@@ -8,6 +8,15 @@ point at `docs/stories/`.
 
 ### Changes
 
+- **Files the live site received, added to the Library by hand** (story 548). With
+  `liveSite`, the live side's Approvals lists the files sent with the live site's form entries
+  and the media members made there, newest first, filtered by where they came from, with
+  Download and *Add to Media*: a copy made as a media item on this site, in a folder you
+  pick, in your workspace where you work in one. Nothing is copied otherwise. Both sites audit
+  the copy, naming the person, and a file added before says when, by whom and where. A media
+  item made on the live site offers the same from Live Media. A sensitive field's file shows
+  only to people with *See sensitive answers*. The live site needs this release (the remote
+  protocol gains `received-files`); on an earlier one the list says it needs a newer release.
 - **The inbox on each side** (story 547). With `liveSite`, Approvals is on both sides of the
   back office. This side holds the requests and the entries sent to this site's own forms,
   under its forms; *Sent here* is gone. The live side holds the live site's *Entries to

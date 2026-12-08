@@ -282,6 +282,7 @@ import { HOST_TOKEN_SECONDS, issueHostToken } from './host-token.ts'
 import { canEncodeAvif, ImageProcessor, parseImagingQuery } from './imaging.ts'
 import type { BackgroundJobs } from './jobs.ts'
 import { createLivePublished } from './live-published.ts'
+import { createLiveReceived } from './live-received.ts'
 import { createLiveReload, createTypeWatch, watchDirectory } from './live-reload.ts'
 import { firstAnswers, liveSiteAnswersOf, liveSiteStatus, mayOpenLiveSide } from './live-site.ts'
 import { configureLogging, logger } from './logging.ts'
@@ -4598,6 +4599,28 @@ export async function createServer(
     const rest = pathname.slice(`${pluginApiPrefix}live/`.length)
     return livePublished.handle(request, url, principal, rest)
   }
+  // Story 548: the files the live site received, and a copy of one added to this site's media.
+  const liveReceived = core.liveSite
+    ? createLiveReceived({
+        db,
+        reach: core.liveSite,
+        siteName: config.siteName,
+        scope: (request, principal) =>
+          workspaceScope(request, principal, { operationId: 'PostMedia' }),
+        media: { shared: core.operations.media, in: (w) => core.operations.mediaIn(w) },
+        files: () => mediaFiles,
+      })
+    : undefined
+  const apiLiveReceived: PluginApiHandler = async ({ request, url, pathname }) => {
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    if (!liveReceived) return new Response('Not Found', { status: 404 })
+    const rest = pathname.slice(`${pluginApiPrefix}live/`.length)
+    return (
+      (await liveReceived.handle(request, url, principal, rest)) ??
+      Response.json({ code: 'not-found', title: 'There is nothing here' }, { status: 404 })
+    )
+  }
   const apiMemberGroupRules: PluginApiHandler = async ({ request, pathname }) => {
     const rules = memberGroupRules.exec(pathname)
     if (rules && request.method === 'GET') {
@@ -5808,6 +5831,10 @@ export async function createServer(
     write('POST', 'live-site/check', 'allowed', apiLiveSite),
     // classified inside form-entries-routes, on the live site
     any('live/form-entries/*rest', 'allowed', apiLiveFormEntries),
+    read('live/received', apiLiveReceived),
+    read('live/received/*rest', apiLiveReceived),
+    // Writes this site only: a copy of a received file made as a media item here.
+    write('POST', 'live/received/:id/library', 'content', apiLiveReceived),
     read('live/*rest', apiLive),
     // Reads only: any other method is 405.
     any('live/*rest', 'allowed', apiLive),

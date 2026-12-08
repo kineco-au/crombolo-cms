@@ -1295,6 +1295,30 @@
       ]
     },
     {
+      "type": "sectionView",
+      "alias": "Crombolo.SectionView.Workflow.Received",
+      "name": "Crombolo Received Files",
+      "element": "/crombolo-plugin/received-files-view.js",
+      "elementName": "crombolo-received-files",
+      "weight": 200,
+      "meta": {
+        "label": "Received files",
+        "pathname": "received",
+        "noTab": true,
+        "icon": "icon-documents"
+      },
+      "conditions": [
+        {
+          "alias": "Umb.Condition.SectionAlias",
+          "match": "Crombolo.Section.Workflow"
+        },
+        {
+          "alias": "Crombolo.Condition.Side",
+          "match": "live"
+        }
+      ]
+    },
+    {
       "type": "workspaceInfoApp",
       "alias": "Crombolo.WorkspaceInfoApp.Member.SignIns",
       "name": "Crombolo Member Sign-ins",
