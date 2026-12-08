@@ -7,6 +7,8 @@ export class UmbBackofficeHeaderElement extends UmbLitElement {
 		return html`
 			<div id="appHeader">
 				<umb-backoffice-header-logo></umb-backoffice-header-logo>
+				<!-- Crombolo: this site and the live site, where a site names its live site (story 545). -->
+				<crombolo-side-switcher></crombolo-side-switcher>
 				<umb-backoffice-header-sections></umb-backoffice-header-sections>
 				<umb-backoffice-header-apps></umb-backoffice-header-apps>
 			</div>
