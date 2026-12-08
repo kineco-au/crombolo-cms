@@ -6,6 +6,12 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.96.1 — 2026-12-09
+
+v0.96.0's packages are on npm, but its Docker image was not built: the image job started
+before npm served the back office's package. The release now waits for every package's
+download as well as its listing. Nothing else changed; upgrade to v0.96.1 for the image.
+
 ## v0.96.0 — 2026-12-09
 
 ### Changes

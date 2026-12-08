@@ -174,14 +174,17 @@ jobs:
                   bun-version: ${{ env.BUN_VERSION }}
             - name: Wait for npm to serve it
               run: |
-                  # Every package the image installs, each of which the index may serve late.
+                  # Every package the image installs, each of which the index may serve late,
+                  # and its tarball, which can lag the index by minutes (v0.96.0's did).
                   version="${{ steps.version.outputs.version }}"
-                  for _ in $(seq 1 30); do
+                  for _ in $(seq 1 45); do
                     missing=0
                     for pkg in $(ls packages); do
                       name=$(bun -e "const p=require('./packages/$pkg/package.json');process.stdout.write(p.private?'':p.name)")
                       [ -n "$name" ] || continue
-                      [ "$(npm view "$name@$version" version 2>/dev/null)" = "$version" ] || missing=1
+                      [ "$(npm view "$name@$version" version 2>/dev/null)" = "$version" ] || { missing=1; continue; }
+                      tarball=$(npm view "$name@$version" dist.tarball 2>/dev/null)
+                      curl -sfI -o /dev/null "$tarball" || missing=1
                     done
                     [ "$missing" = 0 ] && exit 0
                     sleep 20
