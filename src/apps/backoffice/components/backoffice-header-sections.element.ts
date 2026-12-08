@@ -8,7 +8,8 @@ import type { UmbCromboloSide } from '@umbraco-cms/backoffice/extension-registry
 
 /**
  * Crombolo: the places under Content (stories 385, 419), reached from the row under it,
- * with no tab of their own: what a workspace holds. Approvals has its own tab.
+ * with no tab of their own: what a workspace holds. Approvals has its own tab. On the live
+ * side, Live Media is under Live Content in the same way (story 546).
  */
 const CROMBOLO_NO_TAB = [
 	'Umb.Section.Media',
@@ -19,6 +20,7 @@ const CROMBOLO_NO_TAB = [
 	'Crombolo.Section.Components',
 	'Crombolo.Section.Workspaces',
 	'Umb.Section.Users',
+	'Crombolo.Section.LiveMedia',
 ];
 
 @customElement('umb-backoffice-header-sections')
