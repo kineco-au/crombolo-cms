@@ -211,8 +211,8 @@ describe('the status the back office reads', () => {
     expect(anonymous.status).toBe(401)
     const plain = await signedInServer({})
     open.push(plain)
-    expect((await plain.call(`${PLUGIN}/live-site`)).status).toBe(404)
-    expect((await plain.post(`${PLUGIN}/live-site/check`, {})).status).toBe(404)
+    expect((await plain.call(`${PLUGIN}/live-site`)).status).toBe(204)
+    expect((await plain.post(`${PLUGIN}/live-site/check`, {})).status).toBe(204)
   }, 30_000)
 
   test('a check is for someone who may open the live side; reading is for anyone signed in', async () => {

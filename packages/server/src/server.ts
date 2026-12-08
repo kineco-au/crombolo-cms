@@ -4574,7 +4574,8 @@ export async function createServer(
     const principal = await authenticate(request)
     if (!principal) return new Response('Unauthorized', { status: 401 })
     const reach = core.liveSite
-    if (!reach) return new Response('Not Found', { status: 404 })
+    // No content rather than 404: the back office asks on every load, and a 404 is logged as an error.
+    if (!reach) return new Response(null, { status: 204 })
     const checking = request.method === 'POST'
     if (
       checking &&
