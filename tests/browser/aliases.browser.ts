@@ -57,7 +57,7 @@ test('a saved form keeps its alias, and unlocking it says what that changes', as
   await expect(formAlias.getByRole('status')).toContainText('stops finding this')
 
   // Every box in the editor is named, so none warns that it needs a label.
-  for (const tab of ['Entries', 'Design']) await editor.getByRole('tab', { name: tab }).click()
+  for (const tab of ['Template', 'Design']) await editor.getByRole('tab', { name: tab }).click()
   expect(unlabelled).toEqual([])
 })
 

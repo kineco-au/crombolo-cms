@@ -424,6 +424,15 @@ const server = await createServer(
       // Story 445: members this client creates are kept by it; members-managed.browser.ts makes it.
       // Story 444: the second site below says who acted; members-elsewhere.browser.ts makes its account.
       members: { managedBy: [MEMBER_DIRECTORY.id], actorsFrom: [MEMBERS_CONTENT_SITE.id] },
+      // Story 542: the content site below reads these members through this site's remote.
+      remote: {
+        enabled: true,
+        environment: 'production',
+        protected: false,
+        approvals: false,
+        maxUploadBytes: 16 * 1024 ** 2,
+        access: 'content',
+      },
       // Seals the site's own signing key, which Trusted signers lists (story 316).
       secretKey: 'browser-suite-secret-key-that-is-long-enough-0123',
       backoffice: {

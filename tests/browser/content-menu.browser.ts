@@ -368,7 +368,7 @@ test('forms sit in folders in the tree, and the root lists every entry', async (
   await tree.locator('uui-menu-item[label="Forms"] #menu-item').first().hover()
   await expect(tree.getByRole('button', { name: 'New form' }).first()).toBeVisible()
   await tree.getByRole('button', { name: 'Actions for Forms' }).click()
-  await tree.locator('uui-menu-item[label="New folder…"]').click()
+  await tree.locator('uui-menu-item[label="New folder…"]').filter({ visible: true }).click()
   await tree.getByLabel('Folder name').fill(folder)
   await tree.getByRole('button', { name: 'Add' }).click()
   const row = tree.locator(`uui-menu-item[label="${folder}"]`)

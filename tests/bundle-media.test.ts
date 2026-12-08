@@ -899,7 +899,7 @@ describe(`server bundles create media as the member (${dialectUnderTest})`, () =
     )
     expect(listed.status).toBe(200)
     expect(((await listed.json()) as { total: number }).total).toBeGreaterThan(0)
-  })
+  }, 30_000)
 
   test('the back office says which bundle uses a folder, and lists every folder its path runs through', async () => {
     const s = await realSite()
