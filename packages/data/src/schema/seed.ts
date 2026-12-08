@@ -32,10 +32,8 @@ const ELEMENT_EDIT = [
  * as the user's fallback permissions; without them it hides every
  * permission-gated action, Create included.
  */
-/** Everything about forms, which only an administrator gets by default. */
+/** Everything about form entries, which only an administrator gets by default. */
 const FORM_FULL = [
-  'Crombolo.Form.Read',
-  'Crombolo.Form.Manage',
   'Crombolo.FormEntry.Read',
   'Crombolo.FormEntry.Manage',
   'Crombolo.FormEntry.Sensitive',
@@ -88,9 +86,8 @@ export const BUILT_IN_GROUP_PERMISSIONS: Record<string, readonly string[]> = {
     '5',
     'T',
     'Umb.Document.PropertyValue.Write',
-    // An editor reads entries and acts on them, but does not design forms and
-    // does not see what a definition marks sensitive.
-    'Crombolo.Form.Read',
+    // An editor reads entries and reviews them, but does not see what a definition
+    // marks sensitive.
     'Crombolo.FormEntry.Read',
     'Crombolo.FormEntry.Manage',
     ...ELEMENT_EDIT,
@@ -155,7 +152,6 @@ export const BUILT_IN_GROUPS = [
       'members',
       'settings',
       'users',
-      'forms',
       'translation',
       'library',
       'workflow',
@@ -177,7 +173,7 @@ export const BUILT_IN_GROUPS = [
     name: 'Editors',
     icon: 'icon-tools',
     hasAccessToAllLanguages: true,
-    sections: ['content', 'pages', 'media', 'forms', 'library', 'workflow'],
+    sections: ['content', 'pages', 'media', 'library', 'workflow'],
   },
   {
     id: 4,

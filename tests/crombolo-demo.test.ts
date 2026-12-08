@@ -511,7 +511,7 @@ describe('its one contact form', () => {
   })
 
   test('exports its columns as words', async () => {
-    const response = await h.call(`/crombolo/crombolo/api/forms/${KEY}/entries.csv`)
+    const response = await h.call(`/crombolo/crombolo/api/form-entries/forms/${KEY}/csv`)
     const header = (await response.text()).split('\r\n')[0]
     expect(header).toContain('Name')
     expect(header).not.toContain('#contact')
@@ -519,7 +519,7 @@ describe('its one contact form', () => {
 
   test('says which languages its entries came in', async () => {
     const list = await h.json<{ languages: string[]; items: Array<{ culture: string }> }>(
-      `/crombolo/crombolo/api/forms/${KEY}/entries?language=es-ES`,
+      `/crombolo/crombolo/api/form-entries/forms/${KEY}?language=es-ES`,
     )
     expect(list.languages).toEqual(['es-ES'])
     expect(list.items.map((entry) => entry.culture)).toEqual(['es-ES'])

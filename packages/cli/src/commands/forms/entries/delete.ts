@@ -33,7 +33,6 @@ export default class FormsEntriesDelete extends BaseCommand {
     yes: Flags.boolean({ summary: "don't ask first" }),
   }
   static override access = 'site' as const
-  static override section = 'forms' as const
   static override spec = {
     effects: 'non_idempotent',
     cardinality: 'bounded',

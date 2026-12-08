@@ -44,8 +44,6 @@ const area = (
     says: says[key] ?? key,
   }))
 
-const { EntriesView, EntriesManage, EntriesSensitive, ...formDesign } = FormPermissions
-
 export const PERMISSION_NAMES: readonly PermissionName[] = [
   ...area('content', DocumentPermissions, {
     Read: 'See pages',
@@ -76,13 +74,12 @@ export const PERMISSION_NAMES: readonly PermissionName[] = [
     Rollback: "Put back a Library item's earlier version",
   }),
   ...area('media', MediaPermissions, { Read: 'See media', Update: 'Change media' }),
-  ...area('forms', formDesign, { View: 'See forms', Manage: 'Design forms' }),
   ...area(
     'form-entries',
-    { EntriesView, EntriesManage, EntriesSensitive },
+    FormPermissions,
     {
       EntriesView: 'Read form entries',
-      EntriesManage: 'Change and delete form entries',
+      EntriesManage: 'Approve, reject and delete form entries',
       EntriesSensitive: 'See the answers a form marks sensitive',
     },
     'Entries',
@@ -134,16 +131,15 @@ export const permissionName = (verb: string): string =>
 export const SECTION_NAMES: ReadonlyArray<{ name: keyof typeof SECTION_ALIASES; says: string }> = [
   {
     name: 'content',
-    says: 'The places under Content, what a workspace holds: each of the next seven is one',
+    says: 'The places under Content, what a workspace holds: each of the next six is one',
   },
   { name: 'pages', says: 'The pages of the site' },
   { name: 'media', says: 'Images, documents and other files' },
   { name: 'library', says: 'Items kept once and used on many pages' },
   { name: 'translation', says: 'Dictionary items and languages: the words the site shows in each' },
-  { name: 'structure', says: 'Content, media and member types, and data types' },
+  { name: 'structure', says: 'Content, media and member types, data types, forms and workflows' },
   { name: 'components', says: 'Templates, components, stylesheets and scripts' },
-  { name: 'forms', says: 'Forms and their entries' },
-  { name: 'workflow', says: 'Approvals: pages waiting for someone to approve them' },
+  { name: 'workflow', says: 'Page approvals: pages waiting for someone to approve them' },
   { name: 'members', says: 'The people who sign in to the site' },
   { name: 'users', says: 'The people who work in the back office, and their groups' },
   {

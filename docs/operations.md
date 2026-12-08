@@ -1206,15 +1206,14 @@ back office's.
   found there by key, or by e-mail address or login matched exactly through its member
   filter; `members groups list` counts each group's members there; `members show` lists
   the providers they sign in with as that site knows them
-  (`<backoffice>/crombolo/api/members/{key}/sign-ins`). `members reset-password` asks
-  that site to send the link, by its mail to its reset page
-  (`POST <backoffice>/crombolo/api/members/{key}/reset-link`, for a principal with Members
-  there), and prints the link it hands back where it can't send. `content access` keeps
+  (its remote's `members-held/members/{key}/sign-ins`, story 542). `members reset-password`
+  asks that site to send the link, by its mail to its reset page
+  (`members-held/members/{key}/reset-link`, for a principal with Members there), and prints the link it hands back where it can't send. `content access` keeps
   its rules here, naming that site's groups and members. While that site isn't answering,
   each command says "Members are kept at <site>, which isn't answering." and changes
   nothing; a refusal there is said in its words. `members link` runs there, against its
   members and the member identity providers it declares
-  (`POST <backoffice>/crombolo/api/members/link`, for a principal with Members there), and
+  (`members-held/members/link`, for a principal with Members there), and
   prints the report it answers; each link is in that site's audit as the person.
 - **Member groups** change the database until story 162 decides where they live.
   A page's rule names a group by its name, so removing a group drops it from every

@@ -16,12 +16,12 @@ import { camelAlias } from './alias-model.js'
 import { ask } from './ask.js'
 import '@umbraco-cms/backoffice/document'
 import './form-word-input.js'
-import './forms-entries.js'
 import { css, html, nothing, repeat } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { UMB_NOTIFICATION_CONTEXT } from '@umbraco-cms/backoffice/notification'
 import { readOnlyWords } from './definition-tree-model.js'
 import { actionButtons } from './dialog-actions.js'
+import { entriesHref } from './form-entries-client.js'
 import {
   deleteForm,
   formsTree,
@@ -1190,23 +1190,23 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
           ? html`<uui-tab-group slot="navigation">
               ${tab('design', 'Design', 'icon-edit')}
               ${tab('template', 'Template', 'icon-layout')}
-              ${tab('entries', 'Entries', 'icon-inbox')}
+              <uui-tab label="Entries" href=${entriesHref({ form: form.key })}
+                ><umb-icon slot="icon" name="icon-inbox"></umb-icon>Entries</uui-tab
+              >
               ${this._source ? tab('source', 'Source', 'icon-code') : nothing}
             </uui-tab-group>`
           : nothing
       }
       ${this.#readOnly()}
       ${
-        this._tab === 'entries'
-          ? html`<crombolo-forms-entries .form=${form.key}></crombolo-forms-entries>`
-          : this._tab === 'template'
-            ? html`<crombolo-form-template-view
+        this._tab === 'template'
+          ? html`<crombolo-form-template-view
                 .form=${form.key}
                 @crombolo-template-state=${(event) => {
                   this._templateEditable = event.detail.editable
                 }}></crombolo-form-template-view>`
-            : this._tab === 'source'
-              ? html`<crombolo-type-file-editor
+          : this._tab === 'source'
+            ? html`<crombolo-type-file-editor
                 label="Source"
                 .language=${sourceLanguage(this._source.source)}
                 .code=${this._code}
@@ -1215,7 +1215,7 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
                 @crombolo-edit=${(event) => {
                   this._code = event.detail
                 }}></crombolo-type-file-editor>`
-              : this.#design(form, text)
+            : this.#design(form, text)
       }
       ${
         this._problems.length > 0
@@ -1225,7 +1225,6 @@ export default class CromboloFormsOverviewElement extends UmbLitElement {
       ${actionButtons(
         { kind: 'secondary', label: 'Back to the list', onClick: leave },
         !this._because &&
-          this._tab !== 'entries' &&
           (this._tab !== 'source' || this._source?.editable) &&
           (this._tab !== 'template' || this._templateEditable) && {
             kind: 'primary',

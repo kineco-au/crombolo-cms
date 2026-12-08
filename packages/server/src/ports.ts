@@ -31,9 +31,11 @@ import type { EventSink } from '@crombolo/content'
 import {
   CORE_SECTION_ALIASES,
   DEFAULT_UPLOAD_SETTINGS,
+  FormPermissions,
   hasAccessToSensitiveData,
   isUploadAllowed,
   permissionsForPath,
+  SECTION_ALIASES,
 } from '@crombolo/core'
 import {
   ContentEventRepository,
@@ -313,7 +315,7 @@ function createCurrentUserPort(
         hasAccessToSensitiveData: hasAccessToSensitiveData(principal.groups),
         fallbackPermissions: principal.permissions,
         permissions,
-        allowedSections: [...principal.allowedSections],
+        allowedSections: shownSections(principal),
         userGroupIds: principal.groupKeys.map((id) => ({ id })),
       }
     },
@@ -975,4 +977,17 @@ function declaredGroups(
       )
     },
   }
+}
+
+/**
+ * The sections the back office shows: those held, and Approvals for whoever may read form
+ * entries (story 542), which holds them. Shown only: page approvals stay the section's grant.
+ */
+export function shownSections(principal: Principal): string[] {
+  const sections = [...principal.allowedSections]
+  const approvals = SECTION_ALIASES.workflow
+  const reads = principal.isAdmin || principal.permissions.includes(FormPermissions.EntriesView)
+  if (reads && !sections.includes(approvals) && !sections.includes('workflow'))
+    sections.push(approvals)
+  return sections
 }

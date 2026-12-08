@@ -62,6 +62,9 @@ import { SCHEMA_TS } from './support/schema-files.ts'
 
 const CLIENT = { id: 'crombolo-back-office-content-site', secret: 'a-content-site-secret-1' }
 const PLUGIN = `${BACKOFFICE}/crombolo/api`
+/** Story 542: where the holding site keeps its members for another, on its remote protocol. */
+const HELD = '/crombolo/remote/v1/environments/live/members-held'
+const CONTENT_HELD = '/crombolo/remote/v1/environments/production/members-held'
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const MEMBER = SYSTEM_MEMBER_TYPE.alias
 /** The holding site's own address, which its reset links name. */
@@ -130,6 +133,14 @@ async function holdingSite(email: EmailPort | null = capturing()) {
       applicationUrl: HOLDING_URL,
       email,
       members: { actorsFrom: [CLIENT.id], resetPasswordPage: '/account/reset-password' },
+      remote: {
+        enabled: true,
+        environment: 'live',
+        protected: false,
+        approvals: false,
+        maxUploadBytes: 1024 ** 2,
+        access: 'content',
+      },
     },
   })
   open.push(holding)
@@ -425,15 +436,17 @@ describe(`member-admin on members another site holds (${dialectUnderTest})`, () 
     expect((await sendMemberResetLink(p, me, 'ext')).outcome).toEqual({ refused: 'provider' })
   }, 60_000)
 
-  test('the holding site’s reset-link route needs Members, and is off where members are kept elsewhere', async () => {
+  test('the holding site’s reset-link route needs Members, and is not offered where members are kept elsewhere', async () => {
     const { holding, content } = await sites()
     const someone = crypto.randomUUID()
-    expect((await holding.post(`${PLUGIN}/members/${someone}/reset-link`, {})).status).toBe(404)
-    const kept = await content.post(`${PLUGIN}/members/${someone}/reset-link`, {})
-    expect(kept.status).toBe(404)
-    expect(((await kept.json()) as { message: string }).message).toContain('Members are kept at')
+    expect((await holding.post(`${HELD}/members/${someone}/reset-link`, {})).status).toBe(404)
+    const writer = await signInAsGroup(holding, 'writer')
+    expect((await writer.post(`${HELD}/members/${someone}/reset-link`, {})).status).toBe(403)
+    expect((await content.post(`${CONTENT_HELD}/members/${someone}/reset-link`, {})).status).toBe(
+      404,
+    )
     const anonymous = await holding.server.fetch(
-      new Request(`${ORIGIN}${PLUGIN}/members/${someone}/reset-link`, { method: 'POST' }),
+      new Request(`${ORIGIN}${HELD}/members/${someone}/reset-link`, { method: 'POST' }),
     )
     expect(anonymous.status).toBe(401)
   }, 60_000)
@@ -510,11 +523,11 @@ describe(`members link on members another site holds (${dialectUnderTest})`, () 
     expect(again).toMatchObject({ linked: 0, already: 1 })
   }, 60_000)
 
-  test('the route needs Members, is off where members are kept elsewhere, and says so while that site is down', async () => {
+  test('the route needs Members, is not offered where members are kept elsewhere, and says so while that site is down', async () => {
     const { holding, content, server, source } = await sites()
     const body = { provider: 'b2c', property: 'oid' }
     const anonymous = await holding.server.fetch(
-      new Request(`${ORIGIN}${PLUGIN}/members/link`, {
+      new Request(`${ORIGIN}${HELD}/members/link`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
@@ -522,11 +535,9 @@ describe(`members link on members another site holds (${dialectUnderTest})`, () 
     )
     expect(anonymous.status).toBe(401)
     const writer = await signInAsGroup(holding, 'writer')
-    expect((await writer.post(`${PLUGIN}/members/link`, body)).status).toBe(403)
-    expect((await holding.post(`${PLUGIN}/members/link`, {})).status).toBe(400)
-    const kept = await content.post(`${PLUGIN}/members/link`, body)
-    expect(kept.status).toBe(404)
-    expect(((await kept.json()) as { message: string }).message).toContain('Members are kept at')
+    expect((await writer.post(`${HELD}/members/link`, body)).status).toBe(403)
+    expect((await holding.post(`${HELD}/members/link`, {})).status).toBe(400)
+    expect((await content.post(`${CONTENT_HELD}/members/link`, body)).status).toBe(404)
     const me = await administrator(content)
     server.stop(true)
     const refused = await refusal(
@@ -721,7 +732,7 @@ describe(`crombolo members … in a site folder whose members another site holds
 })
 
 describe(`without members.source (${dialectUnderTest})`, () => {
-  test('the sign-ins route and the reset-link route answer from this site', async () => {
+  test('the sign-ins route and a reset link answer from this site', async () => {
     const h = await signedInServer({
       config: { email: capturing(), members: { resetPasswordPage: '/account/reset-password' } },
     })
@@ -750,9 +761,7 @@ describe(`without members.source (${dialectUnderTest})`, () => {
       type: MEMBER,
       password: 'correct-horse-battery',
     })
-    const reset = await h.post(`${PLUGIN}/members/${grace.key}/reset-link`, {})
-    expect(reset.status, await reset.clone().text()).toBe(200)
-    expect(await reset.json()).toEqual({ sent: true })
+    expect((await sendMemberResetLink(p, me, grace.key)).outcome).toEqual({ sent: true })
     expect((await sendMemberResetLink(p, me, 'ada')).outcome).toEqual({ refused: 'provider' })
   }, 60_000)
 })

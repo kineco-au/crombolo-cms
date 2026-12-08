@@ -59,6 +59,7 @@ import { formPermissionsMigration } from './form-permissions.ts'
 import { formWorkflowSecretsMigration } from './form-workflow-secrets.ts'
 import { formWorkflowsMigration } from './form-workflows.ts'
 import { formsMigration } from './forms.ts'
+import { formsPlaceRetiredMigration } from './forms-place-retired.ts'
 import { groupPermissionsMigration } from './group-permissions.ts'
 import { groupStartKeysMigration } from './group-start-keys.ts'
 import { identityMigration } from './identity.ts'
@@ -251,4 +252,5 @@ export const cromboloPlan = new MigrationPlan([
   siteFilesMigration,
   formHandlerNamesMigration,
   pageTemplatesDroppedMigration,
+  formsPlaceRetiredMigration,
 ])

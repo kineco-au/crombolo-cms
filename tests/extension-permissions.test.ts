@@ -93,8 +93,14 @@ describe('what each permission reaches', () => {
     expect(permissionsFor('GET', 'management/api/v1/document-type/abc')).toEqual([
       'contentTypes.read',
     ])
-    expect(permissionsFor('GET', 'crombolo/api/forms/entries/abc')).toEqual(['formEntries.read'])
+    expect(permissionsFor('GET', 'crombolo/api/form-entries/entries/abc')).toEqual([
+      'formEntries.read',
+    ])
+    expect(permissionsFor('POST', 'crombolo/api/form-entries/entries/abc/state')).toEqual([
+      'formEntries.write',
+    ])
     expect(permissionsFor('GET', 'crombolo/api/forms')).toEqual(['forms.read'])
+    expect(permissionsFor('PUT', 'crombolo/api/forms')).toEqual(['forms.write'])
   })
 
   test('users are read only, and the current user is nobody’s', () => {
@@ -113,6 +119,22 @@ describe('an extension acting as itself', () => {
     expect(principal.permissions).toContain('Umb.Document.Read')
     expect(principal.permissions).not.toContain('Umb.Document.Update')
     expect(principal.name).toBe('Extension CRM')
+  })
+
+  test('designs forms as Components, and reads entries by their verbs alone (story 542)', () => {
+    const designer = extensionPrincipal({ id: 'crm', name: 'CRM' }, ['forms.read', 'forms.write'])
+    expect(designer.allowedSections.sort()).toEqual(
+      ['Crombolo.Section.Components', 'Crombolo.Section.Structure'].sort(),
+    )
+    expect(designer.permissions.filter((verb) => verb.startsWith('Crombolo.Form'))).toEqual([])
+    const reviewer = extensionPrincipal({ id: 'crm', name: 'CRM' }, [
+      'formEntries.read',
+      'formEntries.write',
+    ])
+    expect(reviewer.allowedSections).toEqual([])
+    expect(reviewer.permissions.sort()).toEqual(
+      ['Crombolo.FormEntry.Manage', 'Crombolo.FormEntry.Read'].sort(),
+    )
   })
 })
 

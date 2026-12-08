@@ -25,6 +25,8 @@ import {
   AREAS,
   exceptionSentence,
   exceptionSummary,
+  KIND_AREA,
+  KIND_LABEL,
   LEVELS,
   levelOf,
   libraryFollowsPages,
@@ -133,11 +135,15 @@ describe('the places under Site (story 385)', () => {
       'Translation',
       'Components',
       'Code',
-      'Forms',
     ])
     expect(area('Settings').under).toBeUndefined()
-    // Story 419: Approvals, which a workspace does not hold, is an area of its own.
-    expect(area('Approvals').under).toBeUndefined()
+    // Story 419: Approvals, which a workspace does not hold, is an area of its own; story 542
+    // heads it Approvals, its row Page approvals beside Form entries.
+    expect(area('Page approvals')).toMatchObject({
+      section: 'Crombolo.Section.Workflow',
+      heading: 'Approvals',
+    })
+    expect(area('Page approvals').under).toBeUndefined()
   })
 
   test('a place held without Content is flagged; with Content, or not held, it is not', () => {
@@ -152,6 +158,38 @@ describe('the places under Site (story 385)', () => {
     expect(needsContent(area('Users'), ['Umb.Section.Users'])).toBe(
       'Users is in Settings, so the group needs Settings too.',
     )
+  })
+})
+
+describe('form entries (story 542)', () => {
+  test('are read or reviewed, and designing a form is no level of theirs', () => {
+    expect(
+      LEVELS.forms.map((level: { id: string; label: string }) => [level.id, level.label]),
+    ).toEqual([
+      ['none', 'None'],
+      ['see', 'Read'],
+      ['manage', 'Review'],
+    ])
+    expect(levelVerbs('forms', 'see')).toEqual(['Crombolo.FormEntry.Read'])
+    expect(levelVerbs('forms', 'manage').sort()).toEqual([
+      'Crombolo.FormEntry.Manage',
+      'Crombolo.FormEntry.Read',
+    ])
+    expect(KIND_LABEL.forms).toBe('Form entries')
+    expect('forms' in KIND_AREA).toBe(false)
+    expect(AREAS.some((a) => a.section === 'Crombolo.Section.Forms')).toBe(false)
+  })
+
+  test('the verbs for seeing and designing forms are dropped wherever they are stored', () => {
+    expect(PRUNED_PERMISSIONS['Crombolo.Form.Read']).toBeNull()
+    expect(PRUNED_PERMISSIONS['Crombolo.Form.Manage']).toBeNull()
+    expect(
+      withoutPrunedPermissions([
+        'Crombolo.Form.Read',
+        'Crombolo.Form.Manage',
+        'Crombolo.FormEntry.Read',
+      ]),
+    ).toEqual(['Crombolo.FormEntry.Read'])
   })
 })
 

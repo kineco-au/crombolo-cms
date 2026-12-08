@@ -142,6 +142,14 @@ async function sites(options: Options = {}) {
         ...(options.trusted === false ? {} : { actorsFrom: [CLIENT.id] }),
         ...(options.managedBy ? { managedBy: options.managedBy } : {}),
       },
+      remote: {
+        enabled: true,
+        environment: 'live',
+        protected: false,
+        approvals: false,
+        maxUploadBytes: 1024 ** 2,
+        access: 'content',
+      },
     },
   })
   open.push(holding)
@@ -678,7 +686,11 @@ describe(`members held by another site (${dialectUnderTest})`, () => {
   test('a refused account is said in words', async () => {
     const { source } = await sites()
     const client = createMembersClient({ source, client: { id: CLIENT.id, secret: 'wrong' } })
-    await expect(client.call('GetMemberGroup', { query: { skip: 0, take: 1 } })).rejects.toThrow(
+    await expect(
+      client.remote('members-held', 'GET', 'members-held/member-groups', {
+        query: { skip: 0, take: 1 },
+      }),
+    ).rejects.toThrow(
       `${source} refused this site's service account, ${CLIENT.id}: check members.client.`,
     )
   }, 30_000)
@@ -697,10 +709,22 @@ describe(`members held by another site (${dialectUnderTest})`, () => {
       }) as typeof fetch,
     })
     for (let i = 0; i < 3; i++)
-      expect((await client.call('GetMemberGroup', { query: { skip: 0, take: 1 } })).ok).toBe(true)
+      expect(
+        (
+          await client.remote('members-held', 'GET', 'members-held/member-groups', {
+            query: { skip: 0, take: 1 },
+          })
+        ).ok,
+      ).toBe(true)
     expect(asked).toBe(1)
     now += 60 * 60 * 1000
-    expect((await client.call('GetMemberGroup', { query: { skip: 0, take: 1 } })).ok).toBe(true)
+    expect(
+      (
+        await client.remote('members-held', 'GET', 'members-held/member-groups', {
+          query: { skip: 0, take: 1 },
+        })
+      ).ok,
+    ).toBe(true)
     expect(asked).toBe(2)
   }, 30_000)
 })
@@ -1037,7 +1061,9 @@ describe('the members entry (461)', () => {
         throw new TypeError('connection refused')
       }) as unknown as typeof fetch,
     })
-    const failed = await client.call('GetMemberGroup').catch((error: unknown) => error)
+    const failed = await client
+      .remote('members-held', 'GET', 'members-held/member-groups')
+      .catch((error: unknown) => error)
     expect(failed).toBeInstanceOf(MembersSourceDown)
     expect((failed as MembersSourceDown).address).toBe('http://members.example.test')
     expect((failed as MembersSourceDown).message).toBe(notAnswering('http://members.example.test'))

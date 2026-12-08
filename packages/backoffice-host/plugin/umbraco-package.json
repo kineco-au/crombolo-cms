@@ -911,16 +911,6 @@
       "js": "/crombolo-plugin/branding/help-menu.js"
     },
     {
-      "type": "section",
-      "alias": "Crombolo.Section.Forms",
-      "name": "Crombolo Forms Section",
-      "weight": 50,
-      "meta": {
-        "label": "Forms",
-        "pathname": "content/forms"
-      }
-    },
-    {
       "type": "entityAction",
       "kind": "default",
       "alias": "Crombolo.EntityAction.Document.EditContentType",
@@ -1053,7 +1043,7 @@
       "conditions": [
         {
           "alias": "Umb.Condition.SectionUserPermission",
-          "match": "Crombolo.Section.Forms"
+          "match": "Crombolo.Section.Structure"
         }
       ]
     },
@@ -1073,57 +1063,6 @@
         {
           "alias": "Umb.Condition.SectionUserPermission",
           "match": "Crombolo.Section.Structure"
-        }
-      ]
-    },
-    {
-      "type": "sectionSidebarApp",
-      "alias": "Crombolo.SectionSidebarApp.DefinitionTree",
-      "name": "Crombolo Forms And Workflows Tree",
-      "element": "/crombolo-plugin/definition-tree.js",
-      "weight": 100,
-      "conditions": [
-        {
-          "alias": "Umb.Condition.SectionAlias",
-          "match": "Crombolo.Section.Forms"
-        }
-      ]
-    },
-    {
-      "type": "sectionView",
-      "alias": "Crombolo.SectionView.Forms.Overview",
-      "name": "Crombolo Forms Overview",
-      "element": "/crombolo-plugin/forms-overview.js",
-      "weight": 200,
-      "meta": {
-        "label": "Forms",
-        "pathname": "forms",
-        "noTab": true,
-        "icon": "icon-notepad"
-      },
-      "conditions": [
-        {
-          "alias": "Umb.Condition.SectionAlias",
-          "match": "Crombolo.Section.Forms"
-        }
-      ]
-    },
-    {
-      "type": "sectionView",
-      "alias": "Crombolo.SectionView.Forms.Entries",
-      "name": "Crombolo Forms Entries",
-      "element": "/crombolo-plugin/forms-entries.js",
-      "weight": 100,
-      "meta": {
-        "label": "Entries",
-        "pathname": "entries",
-        "noTab": true,
-        "icon": "icon-inbox"
-      },
-      "conditions": [
-        {
-          "alias": "Umb.Condition.SectionAlias",
-          "match": "Crombolo.Section.Forms"
         }
       ]
     },
@@ -1185,7 +1124,9 @@
       "name": "Crombolo Extension Insights",
       "overwrites": ["Umb.Workspace.ExtensionRoot"],
       "element": "/crombolo-plugin/extension-insights.js",
-      "meta": { "entityType": "extension-root" }
+      "meta": {
+        "entityType": "extension-root"
+      }
     },
     {
       "type": "workspaceView",
@@ -1194,9 +1135,16 @@
       "overwrites": ["Umb.WorkspaceView.Member.Info"],
       "element": "/crombolo-plugin/member-group-info.js",
       "weight": 300,
-      "meta": { "label": "#general_info", "pathname": "info", "icon": "icon-document" },
+      "meta": {
+        "label": "#general_info",
+        "pathname": "info",
+        "icon": "icon-document"
+      },
       "conditions": [
-        { "alias": "Umb.Condition.WorkspaceAlias", "match": "Umb.Workspace.MemberGroup" }
+        {
+          "alias": "Umb.Condition.WorkspaceAlias",
+          "match": "Umb.Workspace.MemberGroup"
+        }
       ]
     },
     {
@@ -1311,24 +1259,21 @@
     },
     {
       "type": "sectionView",
-      "alias": "Crombolo.SectionView.Workflows",
-      "name": "Crombolo Workflow Designer",
-      "element": "/crombolo-plugin/workflow-designer.js",
-      "weight": 50,
+      "alias": "Crombolo.SectionView.Workflow.Entries",
+      "name": "Crombolo Form Entries",
+      "element": "/crombolo-plugin/form-entries-view.js",
+      "elementName": "crombolo-form-entries",
+      "weight": 300,
       "meta": {
-        "label": "Workflows",
-        "pathname": "workflows",
+        "label": "Form entries",
+        "pathname": "entries",
         "noTab": true,
-        "icon": "icon-mindmap"
+        "icon": "icon-notepad"
       },
       "conditions": [
         {
           "alias": "Umb.Condition.SectionAlias",
-          "match": "Crombolo.Section.Forms"
-        },
-        {
-          "alias": "Umb.Condition.SectionUserPermission",
-          "match": "Crombolo.Section.Structure"
+          "match": "Crombolo.Section.Workflow"
         }
       ]
     },
@@ -1339,8 +1284,14 @@
       "element": "/crombolo-plugin/member-sign-ins.js",
       "weight": 30,
       "conditions": [
-        { "alias": "Umb.Condition.WorkspaceAlias", "match": "Umb.Workspace.Member" },
-        { "alias": "Umb.Condition.WorkspaceEntityIsNew", "match": false }
+        {
+          "alias": "Umb.Condition.WorkspaceAlias",
+          "match": "Umb.Workspace.Member"
+        },
+        {
+          "alias": "Umb.Condition.WorkspaceEntityIsNew",
+          "match": false
+        }
       ]
     },
     {

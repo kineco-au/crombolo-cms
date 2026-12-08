@@ -1,6 +1,7 @@
 /**
- * Forms, phases 5 and 6 (`docs/forms.md`): the Forms section, the designer's
- * save path, CSV export, and the four permission verbs.
+ * Forms, phases 5 and 6 (`docs/forms.md`): the designer's save path, CSV export, and who
+ * may design forms (Structure and Code) and read their entries (the Form entries verbs,
+ * story 542).
  *
  * The exit: an editor can read entries and act on them but cannot design a form
  * or see a sensitive answer, and a CSV with a sensitive column refuses rather
@@ -12,6 +13,7 @@ import { join } from 'node:path'
 import {
   allFormFields,
   FormPermissions,
+  RETIRED_SECTIONS,
   type SchemaForm,
   type SchemaFormField,
   SECTION_ALIASES,
@@ -41,6 +43,7 @@ afterEach(async () => {
 })
 
 const FORMS = `${BACKOFFICE}/crombolo/api/forms`
+const ENTRIES = `${BACKOFFICE}/crombolo/api/form-entries`
 const FORM_KEY = '9c4a7d1e-0001-4b2a-9f31-6d8e2c5a7b40'
 
 const contact = (more = '') => `import { form } from '@crombolo/crombolo/schema'
@@ -100,14 +103,8 @@ async function site(
   return { h, root, entries: new FormEntryRepository(h.server.db) }
 }
 
-/** A client in a group with exactly the verbs named. */
-async function asGroup(
-  h: Harness,
-  alias: string,
-  permissions: string[],
-  // A place under Content needs Content too (story 385).
-  sections = ['Umb.Section.Content', 'Crombolo.Section.Forms'],
-) {
+/** A client in a group with exactly the verbs and sections named. */
+async function asGroup(h: Harness, alias: string, permissions: string[], sections: string[] = []) {
   const created = await h.post(`${V1}/user-group`, {
     name: alias,
     alias,
@@ -127,39 +124,54 @@ async function asGroup(
   return signInAsGroup(h, alias)
 }
 
-describe('the Forms section', () => {
-  test('the alias resolves, which it could not while Forms was an add-on', () => {
-    expect(SECTION_ALIASES.forms).toBe('Crombolo.Section.Forms')
-    // Umbraco seeds the stored `forms` alias and has no section for it; here it
-    // reaches the client, which is what makes the section openable.
-    expect(toSectionAliases(['forms'])).toEqual(['Crombolo.Section.Forms'])
+// A place under Content needs Content too (story 385); a form is code, so designing one
+// needs Code beside Structure (story 527).
+const DESIGNERS = [SECTION_ALIASES.content, SECTION_ALIASES.structure, SECTION_ALIASES.components]
+
+describe('no Forms section (story 542)', () => {
+  test('the alias is gone, and a stored `forms` is read and dropped', () => {
+    expect('forms' in SECTION_ALIASES).toBe(false)
+    expect(RETIRED_SECTIONS.has('forms')).toBe(true)
+    expect(toSectionAliases(['content', 'forms'])).toEqual([SECTION_ALIASES.content])
   })
 
-  test('the section and its two views are in the manifests', async () => {
+  test('the manifests hold no Forms section, and the entries view is in Approvals', async () => {
     const { h } = await site()
     const manifests = await h.json<
-      Array<{ name: string; extensions: Array<{ type: string; alias: string; weight?: number }> }>
+      Array<{
+        name: string
+        extensions: Array<{
+          type: string
+          alias: string
+          meta?: { pathname?: string }
+          conditions?: Array<{ alias: string; match?: string }>
+        }>
+      }>
     >(`${V1}/manifest/manifest`)
     const ours = manifests.find((manifest) => manifest.name === 'Crombolo')
     const aliases = ours?.extensions.map((e) => `${e.type}:${e.alias}`) ?? []
-    const weightOf = (alias: string) => ours?.extensions.find((e) => e.alias === alias)?.weight ?? 0
-    // The heaviest view opens first, and the section opens on its list of forms.
-    expect(weightOf('Crombolo.SectionView.Forms.Overview')).toBeGreaterThan(
-      weightOf('Crombolo.SectionView.Forms.Entries'),
+    expect(aliases).not.toContain('section:Crombolo.Section.Forms')
+    expect(aliases.filter((alias) => alias.includes('SectionView.Forms'))).toEqual([])
+    const entries = ours?.extensions.find(
+      (e) => e.alias === 'Crombolo.SectionView.Workflow.Entries',
     )
-    expect(aliases).toContain('section:Crombolo.Section.Forms')
-    expect(aliases).toContain('sectionView:Crombolo.SectionView.Forms.Overview')
-    expect(aliases).toContain('sectionView:Crombolo.SectionView.Forms.Entries')
+    expect(entries?.type).toBe('sectionView')
+    expect(entries?.meta?.pathname).toBe('entries')
+    expect(entries?.conditions).toContainEqual({
+      alias: 'Umb.Condition.SectionAlias',
+      match: SECTION_ALIASES.workflow,
+    })
   })
 
-  test('the admin may open it, because the group has always carried the alias', async () => {
+  test('the admin sees Approvals, and no Forms section', async () => {
     const { h } = await site()
     const user = await h.json<{ allowedSections: string[] }>(`${V1}/user/current`)
-    expect(user.allowedSections).toContain('Crombolo.Section.Forms')
+    expect(user.allowedSections).toContain(SECTION_ALIASES.workflow)
+    expect(user.allowedSections).not.toContain('Crombolo.Section.Forms')
   })
 })
 
-describe('the permission verbs', () => {
+describe('who may design forms and who may read entries', () => {
   test('an entry reader may act on entries but not design a form', async () => {
     const { h, entries } = await site()
     await entries.create({
@@ -172,22 +184,22 @@ describe('the permission verbs', () => {
       values: [{ fieldAlias: 'email', values: ['a@example.com'] }],
     })
     const reader = await asGroup(h, 'entryReader', [
-      FormPermissions.View,
       FormPermissions.EntriesView,
       FormPermissions.EntriesManage,
     ])
 
-    expect((await reader.call(`${FORMS}/${FORM_KEY}/entries`)).status).toBe(200)
-    const listed = await reader.json<{ items: { id: string }[] }>(`${FORMS}/${FORM_KEY}/entries`)
+    expect((await reader.call(`${ENTRIES}/forms/${FORM_KEY}`)).status).toBe(200)
+    const listed = await reader.json<{ items: { id: string }[] }>(`${ENTRIES}/forms/${FORM_KEY}`)
     const id = listed.items[0]?.id as string
-    expect((await reader.post(`${FORMS}/entries/${id}/state`, { state: 'approved' })).status).toBe(
-      200,
-    )
-    // Designing is a different job, so it is a different verb.
-    expect((await reader.call(`${FORMS}`, { method: 'PUT', body: '{}' })).status).toBe(403)
+    expect(
+      (await reader.post(`${ENTRIES}/entries/${id}/state`, { state: 'approved' })).status,
+    ).toBe(200)
+    // Designing is Components', which this group does not hold.
+    const detail = await h.json<{ definition: Record<string, unknown> }>(`${FORMS}/${FORM_KEY}`)
+    expect((await reader.put(FORMS, detail.definition)).status).toBe(403)
   })
 
-  test('a form designer may save but not read what people submitted', async () => {
+  test('a group with Structure and Code may save a form but not read what people submitted', async () => {
     const { h, entries } = await site()
     await entries.create({
       formKey: FORM_KEY,
@@ -198,12 +210,14 @@ describe('the permission verbs', () => {
       userAgent: null,
       values: [],
     })
-    const designer = await asGroup(h, 'formDesigner', [
-      FormPermissions.View,
-      FormPermissions.Manage,
-    ])
-    expect((await designer.call(`${FORMS}/${FORM_KEY}/entries`)).status).toBe(403)
-    expect((await designer.call(`${FORMS}/${FORM_KEY}`)).status).toBe(200)
+    const designer = await asGroup(h, 'formDesigner', [], DESIGNERS)
+    expect((await designer.call(ENTRIES)).status).toBe(403)
+    expect((await designer.call(`${ENTRIES}/forms/${FORM_KEY}`)).status).toBe(403)
+    const detail = await designer.json<{ definition: Record<string, unknown> }>(
+      `${FORMS}/${FORM_KEY}`,
+    )
+    ;(detail.definition as { name: string }).name = 'Talk to us'
+    expect((await designer.put(FORMS, detail.definition)).status).toBe(200)
   })
 
   test('without the sensitive verb the value is withheld, not blanked', async () => {
@@ -220,30 +234,26 @@ describe('the permission verbs', () => {
         { fieldAlias: 'orderNumber', values: ['A-1234'] },
       ],
     })
-    const reader = await asGroup(h, 'plainReader', [
-      FormPermissions.View,
-      FormPermissions.EntriesView,
-    ])
-    const body = await reader.call(`${FORMS}/entries/${created.id}`).then((r) => r.text())
+    const reader = await asGroup(h, 'plainReader', [FormPermissions.EntriesView])
+    const body = await reader.call(`${ENTRIES}/entries/${created.id}`).then((r) => r.text())
     expect(body).not.toContain('A-1234')
     expect(body).toContain('"redacted":true')
 
     // With the verb, it is there.
     const trusted = await asGroup(h, 'trustedReader', [
-      FormPermissions.View,
       FormPermissions.EntriesView,
       FormPermissions.EntriesSensitive,
     ])
     const seen = await trusted.json<{ values: { fieldAlias: string; values: string[] }[] }>(
-      `${FORMS}/entries/${created.id}`,
+      `${ENTRIES}/entries/${created.id}`,
     )
     expect(seen.values.find((v) => v.fieldAlias === 'orderNumber')?.values).toEqual(['A-1234'])
   })
 
   test('a group with no form verbs cannot read entries at all', async () => {
     const { h } = await site()
-    const nobody = await asGroup(h, 'formNobody', [])
-    expect((await nobody.call(`${FORMS}/${FORM_KEY}/entries`)).status).toBe(403)
+    const nobody = await asGroup(h, 'formNobody', [], [SECTION_ALIASES.content])
+    expect((await nobody.call(`${ENTRIES}/forms/${FORM_KEY}`)).status).toBe(403)
     // A definition is structure, so reading it is allowed — the picker in the
     // Content section needs it.
     expect((await nobody.call(FORMS)).status).toBe(200)
@@ -498,7 +508,7 @@ describe('exporting entries', () => {
         { fieldAlias: 'note', values: ['Hello'] },
       ]),
     )
-    const response = await h.call(`${FORMS}/${FORM_KEY}/entries.csv`)
+    const response = await h.call(`${ENTRIES}/forms/${FORM_KEY}/csv`)
     expect(response.status).toBe(200)
     expect(response.headers.get('content-type')).toContain('text/csv')
     expect(response.headers.get('content-disposition')).toContain('contactUs-entries.csv')
@@ -512,7 +522,7 @@ describe('exporting entries', () => {
   test('a value that would be a formula is defused', async () => {
     const { h, entries } = await site()
     await entries.create(entry([{ fieldAlias: 'note', values: ['=1+1'] }]))
-    const csv = await (await h.call(`${FORMS}/${FORM_KEY}/entries.csv`)).text()
+    const csv = await (await h.call(`${ENTRIES}/forms/${FORM_KEY}/csv`)).text()
     // A leading = makes a spreadsheet run the cell; the quote stops that.
     expect(csv).toContain("'=1+1")
   })
@@ -520,24 +530,21 @@ describe('exporting entries', () => {
   test('a comma, a quote and a newline survive the round trip', async () => {
     const { h, entries } = await site()
     await entries.create(entry([{ fieldAlias: 'note', values: ['a,b "c"\nd'] }]))
-    const csv = await (await h.call(`${FORMS}/${FORM_KEY}/entries.csv`)).text()
+    const csv = await (await h.call(`${ENTRIES}/forms/${FORM_KEY}/csv`)).text()
     expect(csv).toContain('"a,b ""c""\nd"')
   })
 
   test('a form with a sensitive field refuses the export without the permission', async () => {
     const { h, entries } = await site(SENSITIVE)
     await entries.create(entry([{ fieldAlias: 'orderNumber', values: ['A-1234'] }]))
-    const reader = await asGroup(h, 'csvReader', [
-      FormPermissions.View,
-      FormPermissions.EntriesView,
-    ])
-    const refused = await reader.call(`${FORMS}/${FORM_KEY}/entries.csv`)
+    const reader = await asGroup(h, 'csvReader', [FormPermissions.EntriesView])
+    const refused = await reader.call(`${ENTRIES}/forms/${FORM_KEY}/csv`)
     // A file that looks complete and quietly is not is worse than an error.
     expect(refused.status).toBe(403)
     expect(await refused.text()).toContain('sensitive-data access')
 
     // The admin has the verb, so the export includes the column.
-    const allowed = await h.call(`${FORMS}/${FORM_KEY}/entries.csv`)
+    const allowed = await h.call(`${ENTRIES}/forms/${FORM_KEY}/csv`)
     expect(allowed.status).toBe(200)
     expect(await allowed.text()).toContain('A-1234')
   })

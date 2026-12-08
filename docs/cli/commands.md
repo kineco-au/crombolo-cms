@@ -1216,6 +1216,28 @@ crombolo forms entries <form> [--profile <profile>] [--env <env>] [--library <li
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `io`, `unavailable`.
 
+### `crombolo forms entries approve`
+
+Approve form entries, by id. Safe to run again: a second run changes nothing more.
+
+```
+crombolo forms entries approve [--profile <profile>] [--env <env>] [--id <id>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+| `--id` | string[] | An entry's id; repeatable. |
+
+**Output** (bounded, with `-o json`):
+
+- `where` (string)
+- `decided` (array of object)
+- `missing` (array of string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
+
 ### `crombolo forms entries delete`
 
 Delete form entries: by id, or by what a field holds. Each run acts again.
@@ -1242,6 +1264,28 @@ crombolo forms entries delete [<form>] [--profile <profile>] [--env <env>] [--id
 - `deleted` (array of object)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `confirmation_required`, `unavailable`.
+
+### `crombolo forms entries reject`
+
+Reject form entries, by id. Safe to run again: a second run changes nothing more.
+
+```
+crombolo forms entries reject [--profile <profile>] [--env <env>] [--id <id>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+| `--id` | string[] | An entry's id; repeatable. |
+
+**Output** (bounded, with `-o json`):
+
+- `where` (string)
+- `decided` (array of object)
+- `missing` (array of string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
 
 ### `crombolo forms field add`
 

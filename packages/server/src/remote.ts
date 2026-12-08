@@ -77,6 +77,12 @@ import {
 } from './config.ts'
 import { answerContentQuery, contentQueryScope } from './content-query.ts'
 import type { EmailPort } from './email.ts'
+import { entryAccess } from './form-entries-api.ts'
+import { FORM_ENTRIES_HELD } from './form-entries-remote.ts'
+import {
+  createFormEntryRoutes as createEntryRoutes,
+  type FormEntryRoutesOptions,
+} from './form-entries-routes.ts'
 import { GROUPS_NEED_ADMINISTRATOR, mayChangeGroups } from './group-files.ts'
 import { MediaFileStore, mediaStoreFor } from './media-files.ts'
 import { type MediaStore, streamOf } from './media-store.ts'
@@ -97,6 +103,7 @@ import { createFormEntryRoutes, type FormEntryRouteOptions } from './remote-form
 import { createMediaLibraryRoutes } from './remote-media-library.ts'
 import { createMemberRoutes } from './remote-members.ts'
 import { createMembersFileRoutes } from './remote-members-file.ts'
+import { createMembersHeldRoutes } from './remote-members-held.ts'
 import type { PeopleExchange } from './remote-people.ts'
 import { createSchemaRoutes, type SchemaRouteOptions } from './remote-schema.ts'
 import { createUndoRoutes } from './remote-undo.ts'
@@ -145,7 +152,8 @@ export interface RemoteOptions {
    */
   operations?: { documents: DocumentOperations; media: MediaOperations; approvals?: Approvals }
   /** Story 243: the site's forms, for form entries; absent, those routes are not offered. */
-  formEntries?: Pick<FormEntryRouteOptions, 'forms' | 'resolve' | 'types'>
+  formEntries?: Pick<FormEntryRouteOptions, 'forms' | 'resolve' | 'types'> &
+    Pick<FormEntryRoutesOptions, 'libraryRecipients' | 'mediaFile'>
   /** The server's own schema state, so a node behind the database writes no members. */
   nodeState?: MemberPortOptions['nodeState']
   /** Story 282: the site's e-mail, for a member's reset link. */
@@ -302,7 +310,9 @@ export function createRemote(options: RemoteOptions): Remote {
       ...(options.operations ? ['content-history', 'recycle-bin'] : []),
       ...(approvalRoutes?.capabilities ?? []),
       ...(formEntryRoutes?.capabilities ?? []),
+      ...(entriesHeldRoutes ? [FORM_ENTRIES_HELD] : []),
       ...memberRoutes.capabilities,
+      ...(membersHeldRoutes?.capabilities ?? []),
       ...membersFileRoutes.capabilities,
       ...userRoutes.capabilities,
       ...backgroundJobRoutes.capabilities,
@@ -372,11 +382,19 @@ export function createRemote(options: RemoteOptions): Remote {
     ? createFormEntryRoutes({
         db,
         ...options.formEntries,
+        decide: createEntryRoutes({ db, ...options.formEntries }).decide,
         problem,
         levelRefusal: () =>
           atLeast('content') ? undefined : notAtLevel('content', 'changes to content'),
       })
     : undefined
+
+  // Story 542: this site's entries, for a site that shows them in its Approvals; not where
+  // this site's own entries are kept by another.
+  const entriesHeldRoutes =
+    options.formEntries && !config.forms?.entriesSource
+      ? createEntryRoutes({ db, ...options.formEntries })
+      : undefined
 
   const schemaRoutes = options.schema
     ? createSchemaRoutes({
@@ -439,6 +457,22 @@ export function createRemote(options: RemoteOptions): Remote {
     levelRefusal: () =>
       atLeast('content') ? undefined : notAtLevel('content', 'changes to members or pages'),
   })
+
+  // Story 542: this site's members, for a site that keeps its members here (story 444).
+  const membersHeldRoutes = options.membersSource
+    ? undefined
+    : createMembersHeldRoutes({
+        db,
+        ports: () =>
+          siteMemberPorts(db, config, {
+            nodeState: options.nodeState,
+            email: () => options.email?.(),
+          }),
+        declaredProviders: () => config.memberIdentityProviders.map((p) => p.oidc.id),
+        problem,
+        levelRefusal: () =>
+          atLeast('content') ? undefined : notAtLevel('content', 'changes to members'),
+      })
 
   const backgroundJobRoutes = createBackgroundJobRoutes({
     db,
@@ -1784,6 +1818,10 @@ export function createRemote(options: RemoteOptions): Remote {
       const answered = await membersFileRoutes.handle(request, url, principal, what)
       if (answered) return answered
     }
+    if (what.startsWith('members-held/')) {
+      const answered = await membersHeldRoutes?.handle(request, url, principal, what)
+      return answered ?? problem(404, { code: 'not-found', title: 'There is nothing here' })
+    }
     if (what.startsWith('member') || what.startsWith('content/')) {
       const answered = await memberRoutes.handle(request, url, principal, what)
       if (answered) return answered
@@ -1795,6 +1833,27 @@ export function createRemote(options: RemoteOptions): Remote {
     if (what.startsWith('user') || what.startsWith('sign-ins')) {
       const answered = await userRoutes.handle(request, url, principal, what)
       if (answered) return answered
+    }
+    if (what === FORM_ENTRIES_HELD || what.startsWith(`${FORM_ENTRIES_HELD}/`)) {
+      if (!entriesHeldRoutes)
+        return problem(404, { code: 'not-found', title: 'There is nothing here' })
+      if (principal.ci)
+        return problem(403, { code: 'needs-person', title: 'Form entries need a person' })
+      if (request.method !== 'GET') {
+        const level = atLeast('content') ? undefined : notAtLevel('content', 'changes to entries')
+        if (level) return level
+      }
+      const access = entryAccess(principal)
+      // The asking site may see less than its account may here, never more.
+      if (url.searchParams.get('sensitive') === 'false') access.sensitive = false
+      const answered = await entriesHeldRoutes.handle(
+        request,
+        url,
+        principal,
+        access,
+        what.slice(FORM_ENTRIES_HELD.length + 1),
+      )
+      return answered ?? problem(404, { code: 'not-found', title: 'There is nothing here' })
     }
     if (formEntryRoutes && (what === 'form-entries' || what.startsWith('form-entries/'))) {
       const answered = await formEntryRoutes.handle(request, url, principal, what)

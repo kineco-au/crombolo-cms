@@ -27,7 +27,7 @@ changes a thing?
 
 A form is code (story 527): it sits beside its component in `components/forms/`, and its
 fields type that component. So it changes as the rest of the code does. Saving one in the
-designer needs the Code permission as well as Forms, and a site whose code is locked
+designer needs Code as well as Components (story 542), and a site whose code is locked
 (`contentFilesLocked`, story 494) or a workspace (story 377) changes it only where code
 changes. A schema store carries `schema/` alone, so on a site with one a form arrives with a
 deploy, like a template.
@@ -37,9 +37,8 @@ Without Code, or where the code cannot change, the designer opens read-only and 
 
 ## Folders
 
-Forms are a node in Components' tree, below the types. Someone with
-Forms but not Settings finds the same tree in the Forms section. Handlers list in a tree of
-their own.
+Forms are a node in Components' tree, below the types; whoever holds Components may design
+them (story 542). Handlers list in a tree of their own.
 
 Forms and handlers list in a tree beside the editor (story 289), and can sit in folders. A
 folder is a real subfolder, `components/forms/contact/enquiry.form.ts`, so it travels with the code
@@ -53,7 +52,8 @@ and shows in a diff, and it goes in bundles, `push` and `pull` like any other fi
 - **On a site that cannot change its files,** the tree and the editors say so, and offer no way
   to add, move, save or delete.
 
-The Forms root of the tree lists every form's entries, and each form has an Entries tab.
+A form's entries are in Approvals, not beside its design: the designer's Entries tab opens
+that form's entries there (story 542, "Entries in Approvals" below).
 
 ## The file format
 
@@ -379,9 +379,52 @@ template" below).
 `ip_hash` is a salted hash, not an address: enough to rate-limit and spot abuse,
 not enough to be a personal-data liability by accident.
 
-**Deleting is audited** (story `243`): every deletion, from Forms → Entries, the command
+**Deleting is audited** (story `243`): every deletion, from Approvals, the command
 line or a hosted site, is one audit entry (`content`, `Deleted form entries`, entity type
 `FormEntry`) naming who, the forms, how many and their ids, never what they held.
+
+### Entries in Approvals (story 542)
+
+Entries are reviewed in the Approvals section, beside the pages waiting for approval, not in
+Components with the forms. Its tree:
+
+- **For you to review**, the section's first view: the pages waiting on you and the entries
+  waiting for review, in one list;
+- **Entries to review**: every `submitted` entry of a form with `requiresApproval`, newest
+  first, from every form at once;
+- **Changes to approve**: the page requests, as before (story 028);
+- **Form entries**: each form with its number of entries, opening that form's entries with
+  their filters and CSV export, and **Sent here** when another site holds the entries (below).
+
+An entry shows its answers, its state, its language and Library form, and the files sent with
+it as links. A file is read through `entries/<id>/file?src=`, which serves only a file that
+entry was sent with, never any other address the media store holds. Approving runs the form's
+approve handlers, as before. Approving, rejecting and reopening are audited (`content`,
+`Approved form entry`, `Rejected form entry`, `Reopened form entry`, entity type
+`FormEntry`), as deleting is.
+
+The routes are `<backoffice>/crombolo/api/form-entries/…`
+(`server/src/form-entries-routes.ts`): the overview (`''`: the forms with their counts, what
+the person may do, and where the entries are), `review`, `forms/<key>`, `forms/<key>/csv`,
+`entries/<id>` (read, delete), `entries/<id>/state` and `entries/<id>/file`. Old addresses of
+the Forms place and of Components' Entries go to Approvals.
+
+### Entries another site holds (story 542)
+
+A working copy's visitors don't send forms, the live site's do, so the entries a working copy
+should show are the live site's. `forms.entriesSource` names that site
+([configuration](configuration.md#form-entries-held-by-another-site)):
+
+- **Read live, never copied.** Each list, entry, CSV and file is read from the other site's
+  `form-entries-held` routes ([remote protocol](remote-protocol.md)) as it is asked for. A
+  file is read through that site and never stored here.
+- **As the person.** Changes carry `Crombolo-Acting-For`, so the other site audits them as
+  the person who made them, when it trusts this site's account in `forms.actorsFrom` (or
+  `members.actorsFrom`). What a person sees there is no more than this site lets them:
+  without sensitive answers here, none are asked for.
+- **Approving runs the other site's approve handlers**, where the entry and its form are.
+- **While that site doesn't answer**, Approvals says so with Try again, and **Sent here**,
+  the entries this site took itself, still works.
 
 ### From the command line (story 243)
 
@@ -399,9 +442,12 @@ line or a hosted site, is one audit entry (`content`, `Deleted form entries`, en
   - `--all-forms` looks in every form with those fields, for a request to delete someone's
     data;
   - it lists what it takes first, and without a terminal it needs `--yes`.
+- `crombolo forms entries approve --id <id>…` and `reject --id <id>…` (story 542) decide
+  entries as Approvals does: approving runs the approve handlers, and each is audited as
+  the person.
 
-They act as the person signed in, with the form permissions: reading entries, managing
-them, and seeing sensitive values. A site's command line never reads entries with
+They act as the person signed in, with the Form entries permissions: reading entries,
+reviewing them, and seeing sensitive values. A site's command line never reads entries with
 nobody signed in, and CI is refused. With `--profile` they act on a hosted site, through
 the same routes (`form-entries`, [remote protocol](remote-protocol.md)).
 
@@ -885,23 +931,19 @@ That is freedom rather than a problem. Everywhere else the vendored contract is
 the constraint — operation ids, response shapes, `overwrites` on core extensions.
 Here there is no contract to match, so the API is designed for this CMS.
 
-- A **Forms section**, registered from `backoffice-host/plugin/umbraco-package.json`
-  as a `section` with a tree of forms, beside the sections the vendored client
-  provides
+- **Forms in Components** (story 542): a node in Components' tree, with the designer
 - Operations under `${paths.pluginPath}/api/forms/*`, following the marketplace
   precedent from the packages work — outside the contract-first router, because an
   operation not in `OpenApi.json` has no place in it
-- A **Forms section** (`Crombolo.Section.Forms`) with views for forms, entries and handlers,
-  opened from the menu under Content and the tree, with no tab in the header for anyone with
-  Content (story 289).
-  The alias resolves now: Umbraco seeds the stored `forms` alias and then has no
-  section for it, so `toSectionAliases` used to drop it
+- The Forms section (`Crombolo.Section.Forms`, story 289) is retired (story 542): designing
+  a form is Components', its entries are Approvals', and the stored `forms` alias is dropped
+  (migration 119)
 - A page's **Form picker** shows its saved form and offers **View form fields**
   (story `202`). This expands the selected form's pages, groups, field names,
   required markers, help and fixed choices in place. It reads the same definition
   as the designer, without changing the form or the page. Changing or clearing
   the dropdown changes only the page's form reference; editing the form itself
-  stays in the Forms section. An unavailable saved form stays visible until
+  stays in Components. An unavailable saved form stays visible until
   deliberately cleared, and a failed field load can be retried.
 - The **designer** is a table, not a canvas. A form is a file, and what somebody
   edits here is written straight back to its file, so the shape that matters is the
@@ -937,8 +979,8 @@ Here there is no contract to match, so the API is designed for this CMS.
   the file has it. What it saves goes through the form save, so the same
   validation answers, and a refusal names the handler and the field in words
   ("Tell the team: E-mail design") rather than a path.
-- An **entries view** per form with state filtering, search, a spam toggle,
-  approve/reject/delete, and CSV export
+- An **entries view** in Approvals (story 542) per form, with state filtering, search, a spam
+  toggle, approve/reject/delete, and CSV export
 
 A read-only schema directory **refuses the save** rather than appearing to take
 it — the same rule the type editors follow, since the write would not survive a
@@ -959,16 +1001,22 @@ details worth stating:
 
 ## Permissions
 
-**Built.** Five verbs, joining the existing group-permission machinery rather
-than inventing a parallel one:
+**Built.** Designing a form is Components' (Structure, and Code to save it, story 542). Its
+entries have three verbs, joining the existing group-permission machinery rather than
+inventing a parallel one:
 
 | Verb | Allows |
 | --- | --- |
-| `Crombolo.Form.Read` | reading a definition |
-| `Crombolo.Form.Manage` | creating, editing and deleting one |
 | `Crombolo.FormEntry.Read` | reading submissions |
 | `Crombolo.FormEntry.Manage` | approving, rejecting, deleting them |
 | `Crombolo.FormEntry.Sensitive` | seeing what a definition marks sensitive |
+
+The group editor shows them under **Approvals**, beside Page approvals (the
+`Crombolo.Section.Workflow` grant): **Form entries** is None, Read or Review, with **See
+sensitive answers** beside it. Approvals shows to whoever holds either, each part only to who
+may open it. `Crombolo.Form.Read` and `Crombolo.Form.Manage` (stories 025–026) are retired:
+migration 119 takes them and the `forms` section from every group, and a group file naming
+them still loads, without them.
 
 `Crombolo.`-prefixed, not `Umb.`: Umbraco has no forms in core, so these name
 nothing upstream and the prefix says who defined them. Migration 026 rewrites
@@ -976,7 +1024,7 @@ the `Umb.`-spelled rows that migration 025 wrote.
 
 They are separate because the jobs are. **Designing a form is a developer's
 job and reading what people sent it is not**, so an editor gets the entry verbs
-and not `Manage`; an administrator gets all five. The `sensitiveData` group now
+and not Components; an administrator gets all three. The `sensitiveData` group now
 carries the sensitive verb, and its group alias still counts too, because that is
 how Umbraco carries it and how members already work.
 

@@ -4905,6 +4905,50 @@
       "errors": ["usage", "internal", "auth", "not_found", "refused", "io", "unavailable"]
     },
     {
+      "name": "forms entries approve",
+      "description": "approve form entries, by id",
+      "effects": "idempotent",
+      "cardinality": "bounded",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "decided",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "missing",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
+          "name": "--id",
+          "type": "string[]",
+          "description": "an entry's id; repeatable"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+    },
+    {
       "name": "forms entries delete",
       "description": "delete form entries: by id, or by what a field holds",
       "effects": "non_idempotent",
@@ -4978,6 +5022,50 @@
         "confirmation_required",
         "unavailable"
       ]
+    },
+    {
+      "name": "forms entries reject",
+      "description": "reject form entries, by id",
+      "effects": "idempotent",
+      "cardinality": "bounded",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "decided",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "missing",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
+          "name": "--id",
+          "type": "string[]",
+          "description": "an entry's id; repeatable"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
     },
     {
       "name": "forms field add",

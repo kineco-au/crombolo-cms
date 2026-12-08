@@ -60,7 +60,7 @@ const MEDIA = [
 ]
 const MEMBERS = management('member', 'member-group')
 const USERS = management('user', 'user-group')
-const FORM_ENTRIES = [`${PLUGIN}forms/entries`]
+const FORM_ENTRIES = [`${PLUGIN}form-entries`]
 const FORMS = [`${PLUGIN}forms`]
 const DICTIONARY = [...management('dictionary'), `${PLUGIN}dictionary`]
 const CONTENT_TYPES = [
@@ -128,8 +128,9 @@ const SECTIONS: Readonly<Record<string, readonly string[]>> = {
   media: [SECTION_ALIASES.media],
   members: [SECTION_ALIASES.members],
   users: [SECTION_ALIASES.users],
-  forms: [SECTION_ALIASES.forms],
-  formEntries: [SECTION_ALIASES.forms],
+  // Story 542: designing forms is Components' (Structure and Code); entries need no section.
+  forms: [SECTION_ALIASES.structure, SECTION_ALIASES.components],
+  formEntries: [],
   dictionary: [SECTION_ALIASES.translation],
   contentTypes: [SECTION_ALIASES.structure],
   webhooks: [SECTION_ALIASES.settings],
@@ -156,8 +157,6 @@ function verbsOf(granted: ReadonlySet<string>): string[] {
   if (granted.has('media.read')) verbs.add(MediaPermissions.Read)
   if (granted.has('media.write'))
     for (const verb of Object.values(MediaPermissions)) verbs.add(verb)
-  if (granted.has('forms.read')) verbs.add(FormPermissions.View)
-  if (granted.has('forms.write')) verbs.add(FormPermissions.Manage)
   if (granted.has('formEntries.read')) verbs.add(FormPermissions.EntriesView)
   if (granted.has('formEntries.write')) verbs.add(FormPermissions.EntriesManage)
   return [...verbs]

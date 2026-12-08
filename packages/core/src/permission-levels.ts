@@ -40,9 +40,9 @@ const LIBRARY = cumulative([
 
 const MEDIA = cumulative([[], [M.Read], [M.Update]])
 
-const FORMS = cumulative([[], [F.View, F.EntriesView], [F.Manage, F.EntriesManage]])
+const FORMS = cumulative([[], [F.EntriesView], [F.EntriesManage]])
 
-/** Sensitive answers are a toggle beside a Forms level, not a level of their own. */
+/** Sensitive answers are a toggle beside the Form entries level, not a level of their own. */
 export const SENSITIVE_ANSWERS = F.EntriesSensitive
 
 const TABLE: Record<PermissionKind, { levels: readonly PermissionLevel[]; verbs: string[][] }> = {

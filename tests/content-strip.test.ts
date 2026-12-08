@@ -4,7 +4,11 @@
  * knows which place a page belongs to. In a workspace it takes the workspace's colour.
  */
 import { describe, expect, test } from 'bun:test'
-import { activeItem, stripItems } from '../packages/backoffice-host/plugin/content-strip-items.js'
+import {
+  activeItem,
+  movedFormsPath,
+  stripItems,
+} from '../packages/backoffice-host/plugin/content-strip-items.js'
 
 const CONTENT = 'Umb.Section.Content'
 const PAGES = 'Crombolo.Section.Pages'
@@ -13,10 +17,9 @@ const SETTINGS = 'Umb.Section.Settings'
 const APPROVALS = 'Crombolo.Section.Workflow'
 const STRUCTURE = 'Crombolo.Section.Structure'
 const CODE = 'Crombolo.Section.Components'
-const FORMS = 'Crombolo.Section.Forms'
 const LIBRARY = 'Umb.Section.Library'
 const TRANSLATION = 'Umb.Section.Translation'
-const EVERY = [CONTENT, PAGES, MEDIA, LIBRARY, TRANSLATION, APPROVALS, STRUCTURE, CODE, FORMS]
+const EVERY = [CONTENT, PAGES, MEDIA, LIBRARY, TRANSLATION, APPROVALS, STRUCTURE, CODE]
 const labels = (user: Parameters<typeof stripItems>[0]) => stripItems(user).map((i) => i.label)
 
 describe('what the menu offers', () => {
@@ -43,16 +46,13 @@ describe('what the menu offers', () => {
     expect(labels({ allowedSections: [CONTENT, PAGES, SETTINGS], isAdmin: false })).toEqual([])
   })
 
-  test('Structure opens on Forms alone for someone with Forms and not Structure', () => {
+  test('no place opens on Forms: designing them is Components’ (story 542)', () => {
     const user = {
-      allowedSections: [CONTENT, PAGES, FORMS],
-      fallbackPermissions: ['Crombolo.Form.Read'],
+      allowedSections: [CONTENT, PAGES, 'Crombolo.Section.Forms'],
+      fallbackPermissions: ['Crombolo.FormEntry.Read'],
       isAdmin: false,
     }
-    expect(labels(user)).toEqual(['Content', 'Components'])
-    expect(stripItems(user).find((item) => item.label === 'Components')?.path).toBe(
-      'section/content/forms',
-    )
+    expect(labels(user)).toEqual([])
   })
 
   test('Components opens on shared code for someone with Code and not Components (524)', () => {
@@ -95,7 +95,6 @@ describe('where a page belongs', () => {
     ['section/content/structure/workspace/document-type/edit/1', 'Components'],
     ['section/content/structure/forms/entries', 'Components'],
     ['section/content/structure/workflows', 'Components'],
-    ['section/content/forms/view/forms', 'Components'],
     ['section/content/code', 'Components'],
     ['section/content/code/workspace/stylesheet/edit/1', 'Components'],
     ['section/content/workspaces', 'Workspaces'],
@@ -110,4 +109,27 @@ describe('where a page belongs', () => {
       expect(activeItem(path)).toBeUndefined()
     },
   )
+})
+
+describe('the retired Forms place’s addresses (story 542)', () => {
+  test.each([
+    ['section/content/forms/view/entries', 'section/approvals/view/entries'],
+    ['section/content/structure/forms/entries', 'section/approvals/view/entries'],
+    ['section/content/forms/view/workflows', 'section/content/structure/workflows'],
+    ['section/content/forms', 'section/content/structure/forms'],
+    ['section/content/forms/view/forms', 'section/content/structure/forms'],
+    ['section/content/forms/workspace/form/edit/1', 'section/content/structure/forms'],
+  ])('%s goes to %s', (path, moved) => {
+    expect(movedFormsPath(path)).toBe(moved)
+  })
+
+  test.each([
+    'section/content',
+    'section/content/structure/forms',
+    'section/content/structure/forms/edit/1',
+    'section/content/formsets',
+    'section/approvals',
+  ])('%s stays where it is', (path) => {
+    expect(movedFormsPath(path)).toBeUndefined()
+  })
 })

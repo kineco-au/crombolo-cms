@@ -252,6 +252,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `202` | A page's form picker shows its fields | must | S | done | — |
 | `239` | Forms in the Library | should | L | done | 027, 202 |
 | `096` | A form's markup is a component typed from the form | should | L | done | 094, 499, 501, 503 |
+| `542` | Form entries reviewed in Approvals, from the site that holds them | should | XL | done | 028, 243, 444, 461, 524 |
 
 ### Epic K — Moving content
 

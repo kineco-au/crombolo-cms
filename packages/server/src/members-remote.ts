@@ -1,9 +1,10 @@
 /**
  * Story 444: a site's members held by another site. The client signs in to that site
  * as a service account by client credentials, keeps the token until it expires, and
- * calls its Management API by the vendored contract. The remote ports implement the
- * member and member group ports over it, so every caller of the ports reaches the other
- * site. docs/configuration.md, "Members held by another site".
+ * calls its remote protocol (story 542), by the environment and capabilities its
+ * discovery document names. The remote ports implement the member and member group
+ * ports over it, so every caller of the ports reaches the other site.
+ * docs/configuration.md, "Members held by another site".
  */
 import {
   hasSection,
@@ -20,19 +21,13 @@ import {
   type SaveMember,
 } from '@crombolo/api-management/domain'
 import { type DocumentOperations, systemActor } from '@crombolo/content'
-import { listOperations, loadSpec, type OperationId, type OperationInfo } from '@crombolo/contracts'
-import {
-  DEFAULT_BACKOFFICE_PATH,
-  normaliseUuid,
-  type Page,
-  problemDetails,
-  problemResponse,
-} from '@crombolo/core'
+import { normaliseUuid, type Page, problemDetails, problemResponse } from '@crombolo/core'
 import { type AuditActor, type Db, PublicAccessRepository } from '@crombolo/data'
 import type { CromboloConfig } from './config.ts'
 import type { DeliveryMemberSecurity } from './delivery-members.ts'
 import type { MemberAuth } from './member-auth.ts'
 import type { MemberLinkOutcome } from './member-links.ts'
+import { REMOTE_DISCOVERY_PATH } from './site-public.ts'
 
 /** The header a write carries, naming who it is for: `<id>|<name>`, each part URI-encoded. */
 export const ACTING_FOR_HEADER = 'Crombolo-Acting-For'
@@ -89,8 +84,11 @@ export class MembersSourceError extends Error {
  * group operation answers 503 naming its address.
  */
 export class MembersSourceDown extends MembersSourceError {
-  constructor(readonly address: string) {
-    super('unreachable', notAnswering(address))
+  constructor(
+    readonly address: string,
+    message = notAnswering(address),
+  ) {
+    super('unreachable', message)
   }
 }
 
@@ -125,7 +123,6 @@ export function membersSourceResponse(error: unknown): Response | undefined {
 type Query = Record<string, string | number | boolean | readonly string[] | null | undefined>
 
 export interface CallOptions {
-  params?: Record<string, string>
   query?: Query
   body?: unknown
   actingFor?: ActingFor
@@ -144,13 +141,28 @@ export interface MembersClient {
   readonly source: string
   /** Story 461: what the calls made so far say of the other site. */
   reachability(): Reachability
-  /** One Management API operation; throws `MembersSourceError` when the site doesn't answer. */
-  call(operationId: OperationId, options?: CallOptions): Promise<Response>
   /**
-   * Story 448: one of the other site's own routes under `{pluginPath}/api`, for what the
-   * Management API has no operation for; throws as `call` does.
+   * Story 542: one of the other site's remote protocol routes, under its environment, for a
+   * capability it must offer; throws `MembersSourceError` when it doesn't answer, doesn't
+   * take requests from other sites, or runs a release without the capability.
    */
-  route(method: string, path: string, options?: Omit<CallOptions, 'params'>): Promise<Response>
+  remote(capability: string, method: string, path: string, options?: CallOptions): Promise<Response>
+}
+
+/** What a client is for, in the sentences it says: members, or form entries (story 542). */
+export interface ClientWords {
+  /** "members", "form entries". */
+  what: string
+  /** The setting naming the account: "members.client". */
+  setting: string
+  /** What the site says while the other isn't answering. */
+  notAnswering(source: string): string
+}
+
+export const MEMBERS_WORDS: ClientWords = {
+  what: 'members',
+  setting: 'members.client',
+  notAnswering,
 }
 
 export interface MembersClientOptions {
@@ -159,23 +171,18 @@ export interface MembersClientOptions {
   fetch?: typeof fetch
   now?: () => number
   timeoutMs?: number
+  words?: ClientWords
 }
 
-const MANAGEMENT = '/umbraco/management/api/v1'
-/** The other site's own routes, at the default back-office path. */
-const PLUGIN_API = `${DEFAULT_BACKOFFICE_PATH}/crombolo/api`
+const TOKEN_PATH = '/umbraco/management/api/v1/security/back-office/token'
+/** The remote protocol's routes, as `remote.ts` serves them. */
+const REMOTE_API = '/crombolo/remote/v1'
 /** Story 461: how long a call to the other site may take, unless `members.timeoutMs` says. */
 export const MEMBERS_TIMEOUT_MS = 5000
 /** A token is given up this long before it expires, so a request never carries a dead one. */
 const MARGIN_MS = 30_000
-
-let operations: Map<string, OperationInfo> | undefined
-const operationOf = (id: OperationId): OperationInfo => {
-  operations ??= new Map(listOperations(loadSpec()).map((op) => [op.operationId, op]))
-  const found = operations.get(id)
-  if (!found) throw new Error(`The contract has no operation ${id}.`)
-  return found
-}
+/** How long the other site's discovery document is kept. */
+const DISCOVERY_MS = 10 * 60_000
 
 /** A problem's own sentence: its detail, else its title. */
 async function sentenceOf(response: Response, fallback: string): Promise<string> {
@@ -197,19 +204,36 @@ async function operationStatusOf(response: Response): Promise<string | undefined
   return typeof body?.operationStatus === 'string' ? body.operationStatus : undefined
 }
 
+/** The sentence for a site that takes no requests from other sites. Pure. */
+export const remoteOff = (source: string, what: string) =>
+  `${source} doesn't take requests from other sites, so its ${what} can't be reached from here: turn on its remote (CROMBOLO_REMOTE_ENABLED).`
+
+/** The sentence for a site on a release that can't do this yet. Pure. */
+export const needsNewerRelease = (source: string, what: string) =>
+  `${source} runs an earlier release of crombolo, which can't keep ${what} for another site: upgrade it.`
+
 export function createMembersClient(options: MembersClientOptions): MembersClient {
   const source = options.source.replace(/\/+$/, '')
   const send = options.fetch ?? fetch
   const now = options.now ?? Date.now
   const timeoutMs = options.timeoutMs ?? MEMBERS_TIMEOUT_MS
+  const words = options.words ?? MEMBERS_WORDS
   let held: { token: string; until: number } | undefined
   let asking: Promise<string> | undefined
+  let found: { environment: string; capabilities: Set<string>; until: number } | undefined
   const heard: Reachability = {}
+
+  const refusedAccount = () =>
+    new MembersSourceError(
+      'refused',
+      `${source} refused this site's service account, ${options.client.id}: check ${words.setting}.`,
+      502,
+    )
 
   const down = (): never => {
     heard.lastHeard = now()
     heard.downSince ??= heard.lastHeard
-    throw new MembersSourceDown(source)
+    throw new MembersSourceDown(source, words.notAnswering(source))
   }
 
   const reach = async (url: string, init: RequestInit): Promise<Response> => {
@@ -227,7 +251,7 @@ export function createMembersClient(options: MembersClientOptions): MembersClien
   }
 
   const signIn = async (): Promise<string> => {
-    const response = await reach(`${source}${MANAGEMENT}/security/back-office/token`, {
+    const response = await reach(`${source}${TOKEN_PATH}`, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
@@ -239,12 +263,7 @@ export function createMembersClient(options: MembersClientOptions): MembersClien
     const body = (await response.json().catch(() => undefined)) as
       | { access_token?: unknown; expires_in?: unknown }
       | undefined
-    if (!response.ok || typeof body?.access_token !== 'string')
-      throw new MembersSourceError(
-        'refused',
-        `${source} refused this site's service account, ${options.client.id}: check members.client.`,
-        502,
-      )
+    if (!response.ok || typeof body?.access_token !== 'string') throw refusedAccount()
     const seconds = typeof body.expires_in === 'number' ? body.expires_in : 300
     held = { token: body.access_token, until: now() + seconds * 1000 - MARGIN_MS }
     return body.access_token
@@ -258,6 +277,30 @@ export function createMembersClient(options: MembersClientOptions): MembersClien
     return asking
   }
 
+  /** The other site's environment and capabilities, from its discovery document. */
+  const discovered = async () => {
+    if (found && found.until > now()) return found
+    const response = await reach(`${source}${REMOTE_DISCOVERY_PATH}`, {
+      headers: { accept: 'application/json' },
+    })
+    const body = (await response.json().catch(() => undefined)) as
+      | { environments?: Array<{ id?: unknown }>; capabilities?: unknown }
+      | undefined
+    const environment = body?.environments?.[0]?.id
+    if (!response.ok || typeof environment !== 'string')
+      throw new MembersSourceError('refused', remoteOff(source, words.what), 502)
+    found = {
+      environment,
+      capabilities: new Set(
+        Array.isArray(body?.capabilities)
+          ? body.capabilities.filter((c): c is string => typeof c === 'string')
+          : [],
+      ),
+      until: now() + DISCOVERY_MS,
+    }
+    return found
+  }
+
   const searchOf = (query: Query | undefined): string => {
     const search = new URLSearchParams()
     for (const [name, value] of Object.entries(query ?? {})) {
@@ -267,13 +310,6 @@ export function createMembersClient(options: MembersClientOptions): MembersClien
     }
     const text = search.toString()
     return text ? `?${text}` : ''
-  }
-
-  const urlOf = (operation: OperationInfo, call: CallOptions): string => {
-    const path = operation.path.replace(/\{(\w+)\}/g, (_whole, name: string) =>
-      encodeURIComponent(call.params?.[name] ?? ''),
-    )
-    return `${source}${path}${searchOf(call.query)}`
   }
 
   /** A request with this site's token, signed in again once on a 401. */
@@ -294,28 +330,35 @@ export function createMembersClient(options: MembersClientOptions): MembersClien
       held = undefined
       response = await attempt()
     }
-    if (response.status === 401)
-      throw new MembersSourceError(
-        'refused',
-        `${source} refused this site's service account, ${options.client.id}: check members.client.`,
-        502,
-      )
+    if (response.status === 401) throw refusedAccount()
     return response
   }
 
   return {
     source,
     reachability: () => ({ ...heard }),
-    call(operationId, call = {}) {
-      const operation = operationOf(operationId)
-      return authorised(urlOf(operation, call), operation.method.toUpperCase(), call)
-    },
-    route(method, path, call = {}) {
-      return authorised(
-        `${source}${PLUGIN_API}/${path.replace(/^\/+/, '')}${searchOf(call.query)}`,
-        method.toUpperCase(),
-        call,
-      )
+    async remote(capability, method, path, call = {}) {
+      let site = await discovered()
+      if (!site.capabilities.has(capability)) {
+        found = undefined
+        site = await discovered()
+        if (!site.capabilities.has(capability))
+          throw new MembersSourceError('refused', needsNewerRelease(source, words.what), 502)
+      }
+      const url = `${source}${REMOTE_API}/environments/${encodeURIComponent(site.environment)}/${path.replace(/^\/+/, '')}${searchOf(call.query)}`
+      const response = await authorised(url, method.toUpperCase(), call)
+      // A site whose remote was turned off, or whose environment was renamed, since it was found.
+      if (response.status === 404) {
+        const code = (await response
+          .clone()
+          .json()
+          .catch(() => undefined)) as { code?: unknown } | undefined
+        if (code?.code === 'not-enabled' || code?.code === 'no-such-environment') {
+          found = undefined
+          throw new MembersSourceError('refused', remoteOff(source, words.what), 502)
+        }
+      }
+      return response
     },
   }
 }
@@ -393,11 +436,19 @@ export interface MemberSignIn {
 /** What a reset link came to: sent, handed back, or refused as they have no password. */
 export type RemoteResetLink = { sent: boolean; link?: string } | { refused: 'provider' }
 
+/** Story 542: a call to the routes the other site keeps its members for this one under. */
+export const MEMBERS_HELD = 'members-held'
+const membersHeld =
+  (client: MembersClient) =>
+  (method: string, path: string, options?: CallOptions): Promise<Response> =>
+    client.remote(MEMBERS_HELD, method, `${MEMBERS_HELD}/${path}`, options)
+
 /** The other site's members, each call naming who it is for. */
 export function remoteMembers(client: MembersClient) {
+  const held = membersHeld(client)
   return {
     async byKey(key: string): Promise<MemberResponse | undefined> {
-      const response = await client.call('GetMemberById', { params: { id: key } })
+      const response = await held('GET', `members/${encodeURIComponent(key)}`)
       if (response.status === 404) return undefined
       return json<MemberResponse>(response)
     },
@@ -405,7 +456,7 @@ export function remoteMembers(client: MembersClient) {
       input: SaveMember,
       actingFor: ActingFor | undefined,
     ): Promise<{ ok: true; key: string } | PortFailure> {
-      const response = await client.call('PostMember', {
+      const response = await held('POST', 'members', {
         body: memberBody(input, true),
         actingFor,
       })
@@ -417,8 +468,7 @@ export function remoteMembers(client: MembersClient) {
       input: SaveMember,
       actingFor: ActingFor | undefined,
     ): Promise<{ ok: true } | PortFailure> {
-      const response = await client.call('PutMemberById', {
-        params: { id: key },
+      const response = await held('PUT', `members/${encodeURIComponent(key)}`, {
         body: memberBody(input, false),
         actingFor,
       })
@@ -426,24 +476,24 @@ export function remoteMembers(client: MembersClient) {
       return failureOf(response, 'The member could not be saved.')
     },
     async remove(key: string, actingFor: ActingFor | undefined): Promise<boolean | PortFailure> {
-      const response = await client.call('DeleteMemberById', { params: { id: key }, actingFor })
+      const response = await held('DELETE', `members/${encodeURIComponent(key)}`, { actingFor })
       if (response.ok) return true
       if (response.status === 404) return false
       return failureOf(response, 'The member could not be deleted.')
     },
     async filter(query: Query): Promise<Page<MemberResponse>> {
       const page = await json<{ items: MemberResponse[]; total: number }>(
-        await client.call('GetFilterMember', { query }),
+        await held('GET', 'members', { query }),
       )
       return { items: page.items, total: page.total }
     },
     async items(keys: readonly string[]): Promise<MemberItem[]> {
       if (keys.length === 0) return []
-      return json<MemberItem[]>(await client.call('GetItemMember', { query: { id: keys } }))
+      return json<MemberItem[]>(await held('GET', 'members/items', { query: { id: keys } }))
     },
     async search(query: Query): Promise<Page<MemberItem>> {
       const page = await json<{ items: MemberItem[]; total: number }>(
-        await client.call('GetItemMemberSearch', { query }),
+        await held('GET', 'members/search', { query }),
       )
       return { items: page.items, total: page.total }
     },
@@ -458,7 +508,7 @@ export function remoteMembers(client: MembersClient) {
     },
     /** Story 448: the identity providers a member signs in with, as the other site knows them. */
     async signIns(key: string): Promise<MemberSignIn[]> {
-      const response = await client.route('GET', `members/${encodeURIComponent(key)}/sign-ins`)
+      const response = await held('GET', `members/${encodeURIComponent(key)}/sign-ins`)
       if (response.status === 404) return []
       return (await json<{ items: MemberSignIn[] }>(response)).items
     },
@@ -467,7 +517,7 @@ export function remoteMembers(client: MembersClient) {
      * back where it can't send; one who signs in through a provider is refused.
      */
     async resetLink(key: string, actingFor: ActingFor | undefined): Promise<RemoteResetLink> {
-      const response = await client.route('POST', `members/${encodeURIComponent(key)}/reset-link`, {
+      const response = await held('POST', `members/${encodeURIComponent(key)}/reset-link`, {
         body: {},
         actingFor,
       })
@@ -494,7 +544,7 @@ export function remoteMembers(client: MembersClient) {
       actingFor: ActingFor | undefined,
     ): Promise<MemberLinkOutcome> {
       return json<MemberLinkOutcome>(
-        await client.route('POST', 'members/link', {
+        await held('POST', 'members/link', {
           body: {
             provider: options.provider,
             property: options.property,
@@ -563,19 +613,20 @@ export function createRemoteMemberGroupPort(
   client: MembersClient,
   options: { renames?: GroupRenames; onChange?: () => void } = {},
 ): MemberGroupPort {
+  const held = membersHeld(client)
   const forWhom = (principal: Principal | undefined) =>
     principal ? actingForPrincipal(principal) : undefined
   const duplicate = async (response: Response) =>
     response.status === 400 && (await operationStatusOf(response)) === 'DuplicateName'
   const byKey = async (key: string): Promise<MemberGroupResponse | undefined> => {
-    const response = await client.call('GetMemberGroupById', { params: { id: key } })
+    const response = await held('GET', `member-groups/${encodeURIComponent(key)}`)
     if (response.status === 404) return undefined
     return json<MemberGroupResponse>(response)
   }
   return {
     async list(paging) {
       const page = await json<{ items: MemberGroupResponse[]; total: number }>(
-        await client.call('GetMemberGroup', { query: { skip: paging.skip, take: paging.take } }),
+        await held('GET', 'member-groups', { query: { skip: paging.skip, take: paging.take } }),
       )
       return { items: page.items, total: page.total }
     },
@@ -583,19 +634,19 @@ export function createRemoteMemberGroupPort(
     async items(keys) {
       if (keys.length === 0) return []
       return json<MemberGroupItem[]>(
-        await client.call('GetItemMemberGroup', { query: { id: keys } }),
+        await held('GET', 'member-groups/items', { query: { id: keys } }),
       )
     },
     async tree(paging) {
       const page = await json<{ items: MemberGroupTreeItem[]; total: number }>(
-        await client.call('GetTreeMemberGroupRoot', {
+        await held('GET', 'member-groups/tree', {
           query: { skip: paging.skip, take: paging.take },
         }),
       )
       return { items: page.items, total: page.total }
     },
     async create(input, principal) {
-      const response = await client.call('PostMemberGroup', {
+      const response = await held('POST', 'member-groups', {
         body: { name: input.name, ...(input.key ? { id: input.key } : {}) },
         actingFor: forWhom(principal),
       })
@@ -609,8 +660,7 @@ export function createRemoteMemberGroupPort(
     async rename(key, name, principal): Promise<MemberGroupStatus> {
       const before = await byKey(key)
       if (!before) return 'not-found'
-      const response = await client.call('PutMemberGroupById', {
-        params: { id: key },
+      const response = await held('PUT', `member-groups/${encodeURIComponent(key)}`, {
         body: { name },
         actingFor: forWhom(principal),
       })
@@ -622,8 +672,7 @@ export function createRemoteMemberGroupPort(
       return 'ok'
     },
     async remove(key, principal): Promise<MemberGroupStatus> {
-      const response = await client.call('DeleteMemberGroupById', {
-        params: { id: key },
+      const response = await held('DELETE', `member-groups/${encodeURIComponent(key)}`, {
         actingFor: forWhom(principal),
       })
       if (response.status === 404) return 'not-found'
@@ -724,11 +773,12 @@ export function createMembersSource(
   let kept: { groups: NamedGroup[]; until: number } | undefined
   let probing: Promise<unknown> | undefined
   const members = remoteMembers(client)
+  const held = membersHeld(client)
   const all = async (): Promise<NamedGroup[]> => {
     const found: NamedGroup[] = []
     for (let skip = 0; ; skip += 500) {
       const page = await json<{ items: MemberGroupResponse[]; total: number }>(
-        await client.call('GetMemberGroup', { query: { skip, take: 500 } }),
+        await held('GET', 'member-groups', { query: { skip, take: 500 } }),
       )
       found.push(...page.items.map((g) => ({ key: normaliseUuid(g.id), name: g.name })))
       if (page.items.length === 0 || found.length >= page.total) break
@@ -737,7 +787,7 @@ export function createMembersSource(
   }
   const answering = async (): Promise<{ ok: true } | { ok: false; message: string }> => {
     try {
-      const response = await client.call('GetMemberGroup', { query: { skip: 0, take: 1 } })
+      const response = await held('GET', 'member-groups', { query: { skip: 0, take: 1 } })
       if (response.ok) return { ok: true }
       return {
         ok: false,

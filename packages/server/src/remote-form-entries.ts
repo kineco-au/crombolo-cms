@@ -31,10 +31,20 @@ export interface FormEntryRouteOptions {
   problem(status: number, body: Problem): Response
   /** A refusal when the site's remote access level takes no changes to content. */
   levelRefusal(): Response | undefined
+  /** Approves, rejects or reopens an entry, as the back office does (story 542). */
+  decide?(
+    request: Request,
+    principal: Principal,
+    id: string,
+    state: 'approved' | 'rejected' | 'submitted',
+  ): Promise<{ id: string; state: string } | undefined>
 }
 
 /** The capability a site offers these routes under. */
 export const FORM_ENTRIES = 'form-entries'
+
+/** Story 542: entries approved and rejected from the command line. */
+export const FORM_ENTRY_DECISIONS = 'form-entry-decisions'
 
 const dateParam = (value: string | null): Date | undefined | 'bad' => {
   if (value === null || value === '') return undefined
@@ -195,8 +205,34 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
     }
   }
 
+  /** Story 542: entries approved or rejected by id, each as the back office does it. */
+  async function decideAll(
+    request: Request,
+    principal: Principal,
+    decide: NonNullable<FormEntryRouteOptions['decide']>,
+  ): Promise<Response> {
+    const said = (await request.json().catch(() => ({}))) as { ids?: unknown; state?: unknown }
+    const ids = Array.isArray(said.ids)
+      ? said.ids.filter((id): id is string => typeof id === 'string' && id !== '')
+      : []
+    const state = said.state
+    if (ids.length === 0 || (state !== 'approved' && state !== 'rejected'))
+      return problem(400, {
+        code: 'bad-request',
+        title: 'Name the entries by their ids, and say approved or rejected',
+      })
+    const decided: Array<{ id: string; state: string }> = []
+    const missing: string[] = []
+    for (const id of ids) {
+      const done = await decide(request, principal, id, state)
+      if (done) decided.push({ id: done.id, state: done.state })
+      else missing.push(id)
+    }
+    return Response.json({ decided, missing })
+  }
+
   return {
-    capabilities: [FORM_ENTRIES],
+    capabilities: [FORM_ENTRIES, ...(options.decide ? [FORM_ENTRY_DECISIONS] : [])],
     /** Answers one of these routes, or undefined when `what` is none of them. */
     async handle(
       request: Request,
@@ -220,6 +256,13 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
         const level = options.levelRefusal()
         if (level) return level
         return remove(request, principal)
+      }
+      if (named === 'state' && options.decide) {
+        if (request.method !== 'POST') return new Response(null, { status: 405 })
+        if (!access.manage) return forbidden('review form entries')
+        const level = options.levelRefusal()
+        if (level) return level
+        return decideAll(request, principal, options.decide)
       }
       if (request.method !== 'GET') return new Response(null, { status: 405 })
       if (!access.read) return forbidden('read form entries')

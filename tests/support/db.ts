@@ -169,6 +169,11 @@ export const PAGE_TEMPLATES_DROPPED_UNDO = [
   'ALTER TABLE document_version ADD COLUMN template_id INTEGER REFERENCES template (node_id)',
 ]
 
+/** Undoes 119 (story 542): the rows it deleted stay gone, and run again it deletes none. */
+export async function undoFormsPlaceRetired(db: Db): Promise<void> {
+  await db.exec("DELETE FROM migration_history WHERE name = 'RetireFormsPlace'")
+}
+
 /** Undoes 118 (story 509): the column and the table it dropped, made again empty. */
 export async function undoPageTemplatesDropped(db: Db): Promise<void> {
   const t = db.dialect.types
@@ -203,6 +208,8 @@ export async function undoMediaMemberUploads(db: Db): Promise<void> {
   // 059, forms in the Library (story 239), 058, bundle schema picks (story
   // 226), and 057, site settings types (story 058): columns on tables that stay.
   // 072, what each extension did (story 327): a table of its own.
+  // 119, the Forms place retired (story 542): rows it deleted stay gone.
+  await undoFormsPlaceRetired(db)
   // 118, a page's stored template dropped (story 509): the column and the table made again.
   await undoPageTemplatesDropped(db)
   // 117, a form's workflows are its handlers (story 511): the tables renamed back.

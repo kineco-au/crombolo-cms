@@ -164,7 +164,6 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'workspaceFooterApp:Crombolo.WorkspaceFooterApp.ExtensionOwner',
       'workspaceFooterApp:Crombolo.WorkspaceFooterApp.FormTypeNote',
       'backofficeEntryPoint:Crombolo.EntryPoint.HelpMenu',
-      'section:Crombolo.Section.Forms',
       'entityAction:Crombolo.EntityAction.Document.EditContentType',
       'entityAction:Crombolo.EntityAction.Document.EditTemplate',
       'backofficeEntryPoint:Crombolo.EntryPoint.ContentStrip',
@@ -174,9 +173,6 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'menuItem:Crombolo.MenuItem.SharedCode',
       'menuItem:Crombolo.MenuItem.Forms',
       'menuItem:Crombolo.MenuItem.Workflows',
-      'sectionSidebarApp:Crombolo.SectionSidebarApp.DefinitionTree',
-      'sectionView:Crombolo.SectionView.Forms.Overview',
-      'sectionView:Crombolo.SectionView.Forms.Entries',
       'propertyEditorSchema:Crombolo.FormPicker',
       'propertyEditorUi:Crombolo.PropertyEditorUi.FormPicker',
       // A File's body (story 450).
@@ -210,8 +206,8 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'section:Crombolo.Section.Workflow',
       'sectionSidebarApp:Crombolo.SectionSidebarApp.ApprovalsTree',
       'sectionView:Crombolo.SectionView.Workflow.Requests',
-      // Setting workflows up is a node in Structure, or beside forms; deciding is Approvals'.
-      'sectionView:Crombolo.SectionView.Workflows',
+      // Form entries are reviewed in Approvals (story 542); workflows are set up in Components.
+      'sectionView:Crombolo.SectionView.Workflow.Entries',
       // A page's history, a View button whose panel lists and compares its versions.
       'workspaceInfoApp:Crombolo.WorkspaceInfoApp.Member.SignIns',
       'workspaceInfoApp:Crombolo.WorkspaceInfoApp.Document.History',
@@ -264,7 +260,6 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'Crombolo.SectionSidebarMenu.Structure',
       'Crombolo.SectionSidebarMenu.Code',
       'Crombolo.HeaderApp.Settings',
-      'Crombolo.Section.Forms',
       'Crombolo.FormPicker',
       'Crombolo.FileBody',
       'Crombolo.Section.Workflow',
@@ -286,7 +281,6 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'sectionSidebarApp',
       'sectionSidebarApp',
       'headerApp',
-      'section',
       'propertyEditorSchema',
       'propertyEditorSchema',
       'section',
@@ -515,7 +509,7 @@ describe('the plugin views', () => {
     expect(plain).toEqual([])
   })
 
-  test('Approvals is one list, always there, and workflows are set up beside forms too', () => {
+  test('Approvals holds the requests and the form entries, and is always there', () => {
     const dir = join(import.meta.dir, '..', 'packages', 'backoffice-host', 'plugin')
     const manifest = JSON.parse(readFileSync(join(dir, 'umbraco-package.json'), 'utf8')) as {
       extensions: Array<{
@@ -532,13 +526,14 @@ describe('the plugin views', () => {
           e.conditions?.some((c) => c.match === 'Crombolo.Section.Workflow'),
       )
       .sort((a, b) => (b.weight ?? 0) - (a.weight ?? 0))
-    expect(views.map((v) => v.alias)).toEqual(['Crombolo.SectionView.Workflow.Requests'])
-    const designer = manifest.extensions.find((e) => e.alias === 'Crombolo.SectionView.Workflows')
-    expect(designer?.type).toBe('sectionView')
-    expect(designer?.conditions).toEqual([
-      { alias: 'Umb.Condition.SectionAlias', match: 'Crombolo.Section.Forms' },
-      { alias: 'Umb.Condition.SectionUserPermission', match: 'Crombolo.Section.Structure' },
+    expect(views.map((v) => v.alias)).toEqual([
+      'Crombolo.SectionView.Workflow.Requests',
+      'Crombolo.SectionView.Workflow.Entries',
     ])
+    // Workflows are designed under Components, so the Forms section's view of them is gone.
+    expect(
+      manifest.extensions.find((e) => e.alias === 'Crombolo.SectionView.Workflows'),
+    ).toBeUndefined()
     const approvals = manifest.extensions.find((e) => e.alias === 'Crombolo.Section.Workflow')
     expect(approvals?.conditions).toBeUndefined()
   })

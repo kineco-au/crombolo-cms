@@ -52,3 +52,34 @@ export async function onFormEntries<T extends object>(
     await site.close()
   }
 }
+
+/** The capability a site offers approving and rejecting entries under (story 542). */
+export const FORM_ENTRY_DECISIONS = 'form-entry-decisions'
+
+/** What approving or rejecting entries answers. */
+export interface Decided {
+  decided: Array<{ id: string; state: string }>
+  missing: string[]
+}
+
+/** Approves or rejects the entries `flags.id` names, saying each, and refusing when none was. */
+export async function decideEntries(
+  io: Io,
+  flags: { profile?: string; env?: string; id: string[] },
+  state: 'approved' | 'rejected',
+): Promise<Decided & { where: string }> {
+  return onFormEntries(io, flags, async (site) => {
+    if (!site.offers(FORM_ENTRY_DECISIONS))
+      throw new CliError(
+        'refused',
+        'This site needs a newer crombolo to approve or reject form entries from the command line.',
+        { hint: `${site.site} has to be upgraded first.` },
+      )
+    const done = await site.json<Decided>('POST', 'form-entries/state', { ids: flags.id, state })
+    for (const entry of done.decided) io.say(`  ${entry.id}  ${entry.state}`)
+    if (done.missing.length > 0 && done.decided.length === 0)
+      throw new CliError('not_found', `There is no entry ${done.missing.join(', ')}.`)
+    for (const id of done.missing) io.say(`  ${id}  not found`)
+    return done
+  })
+}

@@ -9,6 +9,7 @@ import { hashPassword, passwordConfigJson } from '@crombolo/auth'
 import {
   contentPlacesMigration,
   type Db,
+  formsPlaceRetiredMigration,
   seedIdentity,
   workspacePlacesMigration,
 } from '@crombolo/data'
@@ -86,5 +87,48 @@ describe(`migration 098: Content is what a workspace holds (${dialectUnderTest},
     // Run again, it adds nothing twice.
     await workspacePlacesMigration.up(db)
     expect(await sectionsOf(db, 5)).toEqual(['content', 'structure', 'translation'])
+  })
+})
+
+describe(`migration 119: the Forms place is retired (${dialectUnderTest}, story 542)`, () => {
+  test('forms leaves every group, and so do the design verbs; the entry verbs stay', async () => {
+    const db = await seeded()
+    await setSections(db, 5, ['content', 'forms', 'media'])
+    const group = await db.q
+      .selectFrom('user_group')
+      .select('key')
+      .where('id', '=', 5)
+      .executeTakeFirstOrThrow()
+    const key = String(group.key)
+    await db.q.deleteFrom('user_group_permission').where('user_group_key', '=', key).execute()
+    for (const permission of [
+      'Crombolo.Form.Read',
+      'Crombolo.Form.Manage',
+      'Crombolo.FormEntry.Read',
+      'Crombolo.FormEntry.Manage',
+      'Crombolo.FormEntry.Sensitive',
+    ])
+      await db.q
+        .insertInto('user_group_permission')
+        .values({ user_group_key: key, permission })
+        .execute()
+    await formsPlaceRetiredMigration.up(db)
+    expect(await sectionsOf(db, 5)).toEqual(['content', 'media'])
+    const held = await db.q
+      .selectFrom('user_group_permission')
+      .select('permission')
+      .where('user_group_key', '=', key)
+      .execute()
+    expect(held.map((row) => row.permission).sort()).toEqual([
+      'Crombolo.FormEntry.Manage',
+      'Crombolo.FormEntry.Read',
+      'Crombolo.FormEntry.Sensitive',
+    ])
+    const anywhere = await db.q
+      .selectFrom('user_group_section')
+      .select('app_alias')
+      .where('app_alias', '=', 'forms')
+      .execute()
+    expect(anywhere).toEqual([])
   })
 })

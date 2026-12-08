@@ -22,6 +22,7 @@ import {
   dialectUnderTest,
   migratedDb,
   undoFormHandlerNames,
+  undoFormsPlaceRetired,
   undoPageTemplatesDropped,
 } from './support/db.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -93,6 +94,7 @@ describe(`migration 117 (${dialectUnderTest})`, () => {
   test('renames the tables, keeps their rows, and a run queued before still runs', async () => {
     if (!(await canConnect())) throw new Error(`no ${dialectUnderTest} to test against`)
     db = await migratedDb()
+    await undoFormsPlaceRetired(db)
     await undoPageTemplatesDropped(db)
     await undoFormHandlerNames(db)
     await db.exec('UPDATE key_value SET value = ? WHERE key = ?', [
@@ -116,6 +118,7 @@ describe(`migration 117 (${dialectUnderTest})`, () => {
     expect((await migrate(db, cromboloPlan)).applied).toEqual([
       'RenameFormWorkflowsToHandlers',
       'DropPageTemplates',
+      'RetireFormsPlace',
     ])
 
     const [due] = await new FormHandlerRepository(db).due(new Date())

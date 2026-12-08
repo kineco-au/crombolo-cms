@@ -24,6 +24,7 @@ import { API_CLIENT_ID_PREFIX } from './config.ts'
 export interface ServiceAccountSettings {
   content?: { actAs?: string }
   members?: { actAs?: string; managedBy?: readonly string[]; actorsFrom?: readonly string[] }
+  forms?: { actorsFrom?: readonly string[] }
   users?: { managedBy: readonly string[] }
   groups?: { managedBy: readonly string[] }
 }
@@ -40,6 +41,9 @@ export function serviceAccountUses(config: ServiceAccountSettings): (clientId: s
       : []),
     ...(config.members?.actorsFrom?.includes(clientId)
       ? ["Manages this site's members from another site, saying who for"]
+      : []),
+    ...(config.forms?.actorsFrom?.includes(clientId)
+      ? ["Reviews this site's form entries from another site, saying who for"]
       : []),
     ...(config.users?.managedBy.includes(clientId) ? ["Keeps this site's users up to date"] : []),
     ...(config.groups?.managedBy.includes(clientId) ? ["Keeps this site's groups up to date"] : []),

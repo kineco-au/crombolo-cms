@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { FormPermissions, SECTION_ALIASES } from '@crombolo/core'
+import { SECTION_ALIASES } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
 import { loadSchemaDirectory } from '@crombolo/schema'
 import type { CromboloConfig } from '@crombolo/server'
@@ -130,7 +130,7 @@ describe('who may change them, and where', () => {
     mediaStartNode: null,
     elementRootAccess: false,
     elementStartNode: null,
-    fallbackPermissions: ['Umb.Document.Read', FormPermissions.Manage],
+    fallbackPermissions: ['Umb.Document.Read'],
     permissions: [],
   })
   const FORMS = `${BACKOFFICE}/crombolo/api/forms`
@@ -143,7 +143,6 @@ describe('who may change them, and where', () => {
       group('modellers', [
         SECTION_ALIASES.content,
         SECTION_ALIASES.structure,
-        SECTION_ALIASES.forms,
         SECTION_ALIASES.workflow,
       ]),
     )

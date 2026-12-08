@@ -14,7 +14,7 @@ import {
   readLedger,
   readState,
   STATE_CONTENT_APPLIED,
-  STATE_PAGE_TEMPLATES_DROPPED,
+  STATE_FORMS_PLACE_RETIRED,
   seedIdentity,
 } from '@crombolo/data'
 import { summariseUpgrades, VERSION } from '@crombolo/server'
@@ -186,10 +186,11 @@ describe('upgrading from the previous release', () => {
       'AddSiteFiles',
       'RenameFormWorkflowsToHandlers',
       'DropPageTemplates',
+      'RetireFormsPlace',
     ])
-    expect(await readState(db)).toBe(STATE_PAGE_TEMPLATES_DROPPED)
+    expect(await readState(db)).toBe(STATE_FORMS_PLACE_RETIRED)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.93.0', steps: 69 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.96.0', steps: 70 })
   })
 
   test('the Changes dashboard reports the version, the install and the last upgrade', async () => {

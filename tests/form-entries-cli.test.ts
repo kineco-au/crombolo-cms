@@ -1,12 +1,13 @@
 /**
  * Story 243: form entries from the command line, in a site folder, as the person signed in:
  * the forms counted, a form's entries listed and written as CSV, and entries deleted by
- * what a field holds across every form, a dry run first.
+ * what a field holds across every form, a dry run first; and approved or rejected by id
+ * (story 542).
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { FormEntryRepository } from '@crombolo/data'
+import { AuditLog, FormEntryRepository } from '@crombolo/data'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ADMIN } from './support/harness.ts'
 import {
@@ -119,5 +120,55 @@ describe('form entries in a site folder (story 243)', () => {
     )
     const usage = run('forms', 'entries', 'delete', 'contactUs')
     expect(usage.code).toBe(ERROR_KINDS.usage.exitCode)
+  }, 120_000)
+
+  test('approved and rejected by id, each audited, and an id that names nothing refused', async () => {
+    await keepSignIn(here, await sessionFor(here, ADMIN.username))
+    const ids = await withSiteDb(here, async (db) => {
+      const entries = new FormEntryRepository(db)
+      const made = []
+      for (const email of ['ana@example.com', 'bo@example.com'])
+        made.push(
+          await entries.create({
+            formKey: KEY,
+            formAlias: 'contactUs',
+            culture: null,
+            pageKey: null,
+            ipHash: null,
+            userAgent: null,
+            values: [{ fieldAlias: 'email', values: [email] }],
+          }),
+        )
+      return made.map((entry) => entry.id)
+    })
+    const [first, second] = ids as [string, string]
+    const gone = '11111111-1111-4111-8111-111111111111'
+
+    const approved = json<{ decided: unknown[]; missing: string[] }>(
+      run('forms', 'entries', 'approve', '--id', first, '--id', gone, '-o', 'json'),
+    )
+    expect(approved).toMatchObject({
+      decided: [{ id: first, state: 'approved' }],
+      missing: [gone],
+    })
+    const rejected = json<{ decided: unknown[] }>(
+      run('forms', 'entries', 'reject', '--id', second, '-o', 'json'),
+    )
+    expect(rejected.decided).toEqual([{ id: second, state: 'rejected' }])
+
+    const nothing = run('forms', 'entries', 'reject', '--id', gone)
+    expect(nothing.code).toBe(ERROR_KINDS.not_found.exitCode)
+    expect(run('forms', 'entries', 'approve').code).toBe(ERROR_KINDS.usage.exitCode)
+
+    await withSiteDb(here, async (db) => {
+      const entries = new FormEntryRepository(db)
+      expect((await entries.byId(first))?.state).toBe('approved')
+      expect((await entries.byId(second))?.state).toBe('rejected')
+      const log = new AuditLog(db)
+      const actions = async (key: string) =>
+        (await log.query({ entityKey: key }, { skip: 0, take: 10 })).items.map((e) => e.action)
+      expect(await actions(first)).toEqual(['Approved form entry'])
+      expect(await actions(second)).toEqual(['Rejected form entry'])
+    })
   }, 120_000)
 })

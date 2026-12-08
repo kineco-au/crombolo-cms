@@ -10,10 +10,14 @@ import {
   CREATE_WORKFLOW,
   designerHref,
   EDIT_WORKFLOWS,
+  entriesLine,
+  FOR_YOU,
   NO_WORKFLOWS,
+  NOTHING_FOR_YOU,
   waitingLine,
 } from './approvals-words.js'
-import { approvalsActive, requestList } from './workflow-client.js'
+import { entriesHref, entriesOverview } from './form-entries-client.js'
+import { approvalsActive, requestList, waitingForMe } from './workflow-client.js'
 import { describeWhen } from './workflow-time.js'
 
 const STATE = {
@@ -64,6 +68,8 @@ class CromboloApprovalsListElement extends UmbLitElement {
     _waiting: { state: true },
     _workflows: { state: true },
     _mayDesign: { state: true },
+    _forYou: { state: true },
+    _pageApprovals: { state: true },
   }
 
   connectedCallback() {
@@ -75,6 +81,16 @@ class CromboloApprovalsListElement extends UmbLitElement {
   }
 
   async #load() {
+    // Story 542: what waits on the reader first, the entries among it; someone with form
+    // entries and not page approvals sees that alone.
+    const overview = await entriesOverview().catch(() => undefined)
+    this._pageApprovals = overview ? overview.pageApprovals === true : true
+    const mine = this._pageApprovals ? await waitingForMe().catch(() => undefined) : undefined
+    this._forYou = {
+      pages: (mine?.items ?? []).filter((request) => request.state === 'waiting'),
+      entries: overview && !overview.unavailable ? overview.toReview : undefined,
+    }
+    if (!this._pageApprovals) return
     const include = { pending: this._pending, decided: this._decided }
     const [result, active] = await Promise.all([
       requestList(include, (this._page - 1) * PAGE_SIZE, PAGE_SIZE),
@@ -180,7 +196,40 @@ class CromboloApprovalsListElement extends UmbLitElement {
     </p>`
   }
 
+  #forYou() {
+    const forYou = this._forYou
+    if (!forYou) return html`<uui-box headline=${FOR_YOU}><uui-loader></uui-loader></uui-box>`
+    const entries = forYou.entries ?? 0
+    const empty = entries === 0 && forYou.pages.length === 0
+    return html`<uui-box headline=${FOR_YOU} class="for-you">
+      ${empty ? html`<p>${NOTHING_FOR_YOU}</p>` : nothing}
+      <ul>
+        ${
+          entries > 0
+            ? html`<li>
+                <a href=${entriesHref({ review: '1' })} @click=${(e) => openInBackoffice(e, entriesHref({ review: '1' }))}
+                  >${entriesLine(entries)}</a
+                >
+              </li>`
+            : nothing
+        }
+        ${forYou.pages.map((item) => {
+          const href = pageLink(item)
+          return html`<li>
+            <a href=${href} @click=${(e) => openInBackoffice(e, href)}>${item.nodeName}</a>
+            <small>${item.workflow?.name ?? ''}</small>
+          </li>`
+        })}
+      </ul>
+    </uui-box>`
+  }
+
   render() {
+    if (this._pageApprovals === false) return this.#forYou()
+    return html`${this.#forYou()}${this.#requests()}`
+  }
+
+  #requests() {
     if (this._inactive)
       return html`<uui-box headline="Approvals">
         ${this.#noWorkflows()}
@@ -212,6 +261,9 @@ class CromboloApprovalsListElement extends UmbLitElement {
     .none { margin-top: 0; }
     .design { margin: 0 0 var(--uui-size-space-4); text-align: right; }
     uui-pagination { display: block; margin-top: var(--uui-size-space-4); }
+    .for-you { margin-bottom: var(--uui-size-layout-1); }
+    .for-you ul { margin: 0; padding-left: var(--uui-size-space-5); }
+    .for-you li + li { margin-top: var(--uui-size-space-2); }
   `
 }
 

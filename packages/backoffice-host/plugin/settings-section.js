@@ -321,7 +321,6 @@ export class CromboloSettingsSectionElement extends UmbLitElement {
         ...(mode === 'structure'
           ? [
               forms('content-types', 'crombolo-type-list', () => import('./type-list.js')),
-              forms('forms/entries', 'crombolo-forms-entries', () => import('./forms-entries.js')),
               forms('forms', 'crombolo-forms-overview', () => import('./forms-overview.js')),
               forms(
                 'workflows',
@@ -344,7 +343,7 @@ export class CromboloSettingsSectionElement extends UmbLitElement {
       setup: () => moveTo(to),
     })
     this._routes = [
-      moved('forms/entries', `${PLACE_PATHS.structure}/forms/entries`),
+      moved('forms/entries', 'section/approvals/view/entries'),
       moved('forms', `${PLACE_PATHS.structure}/forms`),
       moved('workflows', `${PLACE_PATHS.structure}/workflows`),
       moved('structure', PLACE_PATHS.structure),

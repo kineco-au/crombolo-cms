@@ -403,7 +403,7 @@ describe('submitting through a Library form', () => {
     expect((await entries.list({ formKey: FORM_KEY, libraryKey: sales })).total).toBe(1)
     expect((await entries.list({ formKey: FORM_KEY, libraryKey: null })).total).toBe(0)
     const filtered = await h.json<{ total: number }>(
-      `${FORMS_API}/${FORM_KEY}/entries?library=none`,
+      `${BACKOFFICE}/crombolo/api/form-entries/forms/${FORM_KEY}?library=none`,
     )
     expect(filtered.total).toBe(0)
 

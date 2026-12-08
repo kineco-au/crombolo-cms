@@ -867,6 +867,26 @@ export interface CromboloConfig {
    * handlers act as, and the member groups site code may change, by name: those a
    * member may join or leave, and those jobs and staff may change too.
    */
+  /**
+   * Story 542: the form entries kept by another site. With `entriesSource`, Approvals shows
+   * that site's entries through its remote protocol, and those sent to this site as Sent here.
+   */
+  forms?: {
+    /** The address of the site that holds the entries. `CROMBOLO_FORM_ENTRIES_SOURCE`. */
+    entriesSource?: string
+    /**
+     * The service account on that site this site signs in as; `members.client` when left out.
+     * `CROMBOLO_FORMS_CLIENT_ID` and `CROMBOLO_FORMS_CLIENT_SECRET`.
+     */
+    client?: { id: string; secret: string }
+    /** How long, in milliseconds, a call to that site may take. 5000 by default. */
+    timeoutMs?: number
+    /**
+     * On the site that holds the entries, the service accounts whose `Crombolo-Acting-For`
+     * header names who acted, in the audit. `CROMBOLO_FORMS_ACTORS_FROM`.
+     */
+    actorsFrom?: readonly string[]
+  }
   members?: {
     actAs?: string
     /**
@@ -1524,6 +1544,9 @@ export function loadConfig(
     merged.members = { ...merged.members, managedBy: membersManagedBy }
   const members = membersElsewhere(merged.members)
   if (members) merged.members = members
+  const formsAt = formEntriesElsewhere(merged.forms, merged.members)
+  if (formsAt) merged.forms = formsAt
+  else delete merged.forms
   const resetPage = merged.members?.resetPasswordPage
   if (resetPage !== undefined && (typeof resetPage !== 'string' || !/^\/(?!\/)/.test(resetPage)))
     throw new Error(
@@ -1765,6 +1788,48 @@ function membersElsewhere(members: CromboloConfig['members']): CromboloConfig['m
       `members.timeoutMs is ${String(timeoutMs)}: it is a whole number of milliseconds, at least 1.`,
     )
   return { ...next, source: source.replace(/\/+$/, ''), client: { id, secret } }
+}
+
+/**
+ * Story 542: `forms.entriesSource`, `forms.client` and `forms.actorsFrom`, from the file or
+ * else the environment; the account is the members' where this names none.
+ */
+function formEntriesElsewhere(
+  forms: CromboloConfig['forms'],
+  members: CromboloConfig['members'],
+): CromboloConfig['forms'] {
+  const source = forms?.entriesSource ?? setting('CROMBOLO_FORM_ENTRIES_SOURCE')
+  const id = forms?.client?.id ?? setting('CROMBOLO_FORMS_CLIENT_ID')
+  const secret = forms?.client?.secret ?? setting('CROMBOLO_FORMS_CLIENT_SECRET')
+  const actorsFrom = forms?.actorsFrom ?? clientIds(setting('CROMBOLO_FORMS_ACTORS_FROM'))
+  if (
+    !Array.isArray(actorsFrom) ||
+    actorsFrom.some((entry) => typeof entry !== 'string' || !entry.trim())
+  )
+    throw new Error('forms.actorsFrom in crombolo.config.ts is a list of API client ids.')
+  const next: NonNullable<CromboloConfig['forms']> = {}
+  if (actorsFrom.length > 0) next.actorsFrom = actorsFrom
+  if (source === undefined || source === '') return Object.keys(next).length > 0 ? next : undefined
+  if (typeof source !== 'string' || !isSiteAddress(source))
+    throw new Error(
+      `forms.entriesSource is "${String(source)}": it is the address of the site that holds the form entries, such as https://www.example.com (CROMBOLO_FORM_ENTRIES_SOURCE).`,
+    )
+  const client = id && secret ? { id, secret } : members?.client
+  if (!client)
+    throw new Error(
+      `forms.entriesSource is ${source}, but no service account there is named: set forms.client, or CROMBOLO_FORMS_CLIENT_ID and CROMBOLO_FORMS_CLIENT_SECRET, or members.client.`,
+    )
+  const timeoutMs = forms?.timeoutMs
+  if (timeoutMs !== undefined && !(Number.isSafeInteger(timeoutMs) && timeoutMs >= 1))
+    throw new Error(
+      `forms.timeoutMs is ${String(timeoutMs)}: it is a whole number of milliseconds, at least 1.`,
+    )
+  return {
+    ...next,
+    entriesSource: source.replace(/\/+$/, ''),
+    client,
+    ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+  }
 }
 
 /** An http or https address with a host and no path, query or fragment beyond `/`. Pure. */

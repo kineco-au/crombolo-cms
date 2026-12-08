@@ -38,7 +38,7 @@ export default class FormsGroupUpdate extends BaseCommand {
     ...formEditFlags,
   }
   static override access = 'site' as const
-  static override section = 'forms' as const
+  static override section = 'structure' as const
   static override spec = formEditSpec
 
   async run() {

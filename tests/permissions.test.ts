@@ -233,6 +233,7 @@ describe('the media verbs (story 088)', () => {
       'AddSiteFiles',
       'RenameFormWorkflowsToHandlers',
       'DropPageTemplates',
+      'RetireFormsPlace',
     ])
     const held = async (key: string) =>
       (

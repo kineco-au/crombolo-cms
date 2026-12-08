@@ -9,7 +9,7 @@ import { UMB_CURRENT_USER_CONTEXT } from '@umbraco-cms/backoffice/current-user'
 import { umbExtensionsRegistry } from '@umbraco-cms/backoffice/extension-registry'
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
-import { activeItem, stripItems, WORKSPACES } from './content-strip-items.js'
+import { activeItem, movedFormsPath, stripItems, WORKSPACES } from './content-strip-items.js'
 import { declaredSection, locate, screenPath } from './site-section-model.js'
 import { workspacesApi } from './workspace-client.js'
 import './workspace-switch.js'
@@ -188,10 +188,21 @@ export const SITE_SECTION = 'Umb.Section.Content'
 export const SITE_LABEL = 'Site'
 
 /**
+ * The Forms place is retired (story 542): an address people have of it opens a form's design
+ * in Components, and its entries in Approvals.
+ */
+function formsMoved() {
+  const moved = movedFormsPath(pathHere())
+  if (moved)
+    history.replaceState(null, '', `${new URL(moved, document.baseURI).pathname}${location.search}`)
+}
+
+/**
  * Loaded on its own so that the element the header draws is defined; and labels the
  * section Site, everything about the site, its tree of pages and files keeping Content.
  */
 export const onInit = (_host, extensionRegistry) => {
+  formsMoved()
   const section = extensionRegistry?.getByAlias(SITE_SECTION)
   if (!section || section.meta?.label === SITE_LABEL) return
   extensionRegistry.unregister(SITE_SECTION)

@@ -297,7 +297,8 @@ export default class CromboloGroupEditorElement extends UmbLitElement {
         const on = this.#hasArea(area.section)
         const settings = on ? this.#renderAreaSettings(area.section) : nothing
         const without = needsContent(area, this._group.sections ?? [])
-        return html`<uui-box class="area ${on ? '' : 'off'} ${area.under ? 'place' : ''}">
+        return html`${area.heading ? html`<h2 class="area-group">${area.heading}</h2>` : nothing}
+        <uui-box class="area ${on ? '' : 'off'} ${area.under || area.heading ? 'place' : ''}">
           <div class="area-head">
             ${this.#renderSwitch(on, area.label, (value) => this.#toggleArea(area.section, value))}
             <div class="area-text">
@@ -320,9 +321,31 @@ export default class CromboloGroupEditorElement extends UmbLitElement {
               : nothing
           }
           ${settings === nothing ? nothing : html`<div class="area-body">${settings}</div>`}
-        </uui-box>`
+        </uui-box>
+        ${area.heading ? this.#renderFormEntries() : nothing}`
       })}
     `
+  }
+
+  /** Form entries, under Approvals: a level and sensitive answers, with no area of their own. */
+  #renderFormEntries() {
+    const current = shownLevel('forms', this.#verbs, this.#alias)
+    return html`<uui-box class="area place">
+      <div class="area-head">
+        <div class="area-text"><h2>${KIND_LABEL.forms}</h2><p>What visitors send through the site's forms.</p></div>
+      </div>
+      <div class="area-body">
+        ${this.#renderLevels('forms', current, (id) => this.#setVerbs(withLevel(this.#verbs, 'forms', id)))}
+        <label class="verb">
+          <input
+            type="checkbox"
+            .checked=${this.#isAdminGroup || this.#verbs.includes(SENSITIVE_ANSWERS)}
+            ?disabled=${this.#permissionsLocked}
+            @change=${(e) => this.#setVerbs(withVerb(this.#verbs, SENSITIVE_ANSWERS, e.target.checked))} />
+          See sensitive answers
+        </label>
+      </div>
+    </uui-box>`
   }
 
   // ---- Permissions
@@ -420,18 +443,9 @@ export default class CromboloGroupEditorElement extends UmbLitElement {
   }
 
   #renderPermissions() {
-    const sensitive = html`<label class="verb">
-      <input
-        type="checkbox"
-        .checked=${this.#isAdminGroup || this.#verbs.includes(SENSITIVE_ANSWERS)}
-        ?disabled=${this.#permissionsLocked}
-        @change=${(e) => this.#setVerbs(withVerb(this.#verbs, SENSITIVE_ANSWERS, e.target.checked))} />
-      Can see answers marked sensitive
-    </label>`
     return html`
       ${this.#renderSystemNote()}
       ${this.#renderKind('pages')} ${this.#renderLibrary()} ${this.#renderKind('media')}
-      ${this.#renderKind('forms', sensitive)}
     `
   }
 
@@ -739,6 +753,7 @@ export default class CromboloGroupEditorElement extends UmbLitElement {
       .area.off h2 { color: var(--uui-color-text-alt); }
       .state { font-size: 13px; color: var(--uui-color-text-alt); }
       .area.place { margin-left: var(--uui-size-layout-2); }
+      .area-group { margin: var(--uui-size-space-5) 0 var(--uui-size-space-2); font-size: var(--uui-type-default-size); }
       .needs-content {
         margin: var(--uui-size-space-3) 0 0 64px;
         color: var(--uui-color-danger-standalone);

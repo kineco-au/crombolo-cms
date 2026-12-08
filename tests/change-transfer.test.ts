@@ -2064,7 +2064,20 @@ describe(`who may see a page moves with its changes (${dialectUnderTest}, story 
   test('story 494: where another site holds the members, a staged rule is asked of that site', async () => {
     const client = { id: 'crombolo-back-office-content-site', secret: 'a-content-site-secret-1' }
     const holding = await signedInServer({
-      config: { dialect: 'sqlite', sqliteFile: ':memory:', apiClient: client },
+      config: {
+        dialect: 'sqlite',
+        sqliteFile: ':memory:',
+        apiClient: client,
+        // Story 542: another site reaches its members over its remote protocol.
+        remote: {
+          enabled: true,
+          environment: 'live',
+          protected: false,
+          approvals: false,
+          maxUploadBytes: 1024 ** 2,
+          access: 'content',
+        },
+      },
     })
     open.push(holding)
     let up = true

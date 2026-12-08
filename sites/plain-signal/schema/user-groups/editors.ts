@@ -4,7 +4,7 @@ export const editors = userGroup({
   name: 'Editors',
   description: 'Give the final yes, which publishes an article',
   icon: 'icon-medal',
-  sections: ['content', 'pages', 'media', 'forms'],
+  sections: ['content', 'pages', 'media'],
   permissions: [
     'Umb.Document.Read',
     'Umb.Document.Create',
@@ -16,7 +16,6 @@ export const editors = userGroup({
     'Umb.Document.Sort',
     'Crombolo.Media.Read',
     'Crombolo.Media.Update',
-    'Crombolo.Form.Read',
     'Crombolo.FormEntry.Read',
   ],
   languages: 'all',

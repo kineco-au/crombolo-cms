@@ -15,7 +15,7 @@
 export const SECTION_ALIASES = {
   content: 'Umb.Section.Content',
   // The places under Content, each a grant of its own (story 385): Pages, Structure and
-  // Code here; Media, Forms and Approvals (`workflow`) below.
+  // Code here; Media below. Approvals (`workflow`) is not one.
   pages: 'Crombolo.Section.Pages',
   structure: 'Crombolo.Section.Structure',
   components: 'Crombolo.Section.Components',
@@ -25,21 +25,20 @@ export const SECTION_ALIASES = {
   members: 'Umb.Section.Members',
   translation: 'Umb.Section.Translation',
   library: 'Umb.Section.Library',
-  // No `packages`: Bundles is a Settings tool, for whoever has Settings (story 238).
-  // Umbraco seeds this alias and then has no section for it: Forms is a
-  // commercial add-on there. Form building is in core here, so the section is
-  // real and the alias resolves (`docs/forms.md`).
-  forms: 'Crombolo.Section.Forms',
-  // Approval workflows: Umbraco Workflow's section, in core here (story 028).
+  // No `packages`: Bundles is a Settings tool, for whoever has Settings (story 238). No
+  // `forms` (story 542): forms are designed under Components, and their entries reviewed in
+  // Approvals, by the Form entries permissions.
+  // Approvals: Umbraco Workflow's section, in core here (story 028), and form entries (542).
   workflow: 'Crombolo.Section.Workflow',
 } as const
 
 /**
  * Stored aliases that no longer name a section, read and dropped so a group made
- * or written before still loads: `packages` (story 238), and workflow set-up,
- * which a group could hold alone between stories 296 and 322 and is Structure's now.
+ * or written before still loads: `packages` (story 238), workflow set-up,
+ * which a group could hold alone between stories 296 and 322 and is Structure's now,
+ * and `forms` (story 542), Components' and Approvals' now.
  */
-export const RETIRED_SECTIONS: ReadonlySet<string> = new Set(['packages', 'workflowSetup'])
+export const RETIRED_SECTIONS: ReadonlySet<string> = new Set(['packages', 'workflowSetup', 'forms'])
 
 /**
  * The places under Content (stories 385, 419): each a grant, and each needing Content too.
@@ -52,7 +51,6 @@ export const CONTENT_PLACES = [
   'translation',
   'structure',
   'components',
-  'forms',
 ] as const
 
 /** The places a group holds without holding Content, which no group may (story 385). Pure. */
@@ -88,7 +86,6 @@ export const PLACE_NAMES: Record<(typeof CONTENT_PLACES)[number], string> = {
   translation: 'Translation',
   structure: 'Structure',
   components: 'Code',
-  forms: 'Forms',
 }
 
 export type AppAlias = keyof typeof SECTION_ALIASES

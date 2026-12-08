@@ -27,3 +27,24 @@ export const designerHref = () => {
   )
   return `${base}/section/content/structure/workflows`
 }
+
+/** The top of Approvals, and of its tree (story 542): what waits on the reader. */
+export const FOR_YOU = 'For you to review'
+
+/** What For you to review says when nothing waits on the reader. */
+export const NOTHING_FOR_YOU = 'Nothing is waiting for you.'
+
+/**
+ * The link to the entries waiting for review: "3 form entries".
+ * @param {number} count
+ */
+export const entriesLine = (count) => `${count} form ${count === 1 ? 'entry' : 'entries'}`
+
+/** Approvals' address: For you to review, then the requests. */
+export const approvalsHref = () => {
+  const base = (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(
+    /\/$/,
+    '',
+  )
+  return `${base}/section/approvals/view/approvals`
+}

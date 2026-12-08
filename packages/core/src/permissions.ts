@@ -31,19 +31,14 @@ export const DocumentPermissions = {
 export type DocumentVerb = (typeof DocumentPermissions)[keyof typeof DocumentPermissions]
 
 /**
- * Forms, which are four separate concerns on purpose.
- *
- * Designing a form is a developer's job and editing its entries is not, so
- * `Manage` and `EntriesView` are different grants. `EntriesSensitive` is
- * separate again because a field marked sensitive in the definition is withheld
- * from anyone without it, in the API rather than in the UI.
+ * Form entries (story 542): reading them, reviewing them (approve, reject, delete), and
+ * seeing the answers a form marks sensitive, which the API withholds from anyone without
+ * it. Designing a form is Components' (Structure and Code), not a verb of its own.
  *
  * `Crombolo.`-prefixed because Umbraco has no forms in core: these name nothing
  * upstream, and wearing `Umb.` would have claimed they did.
  */
 export const FormPermissions = {
-  View: 'Crombolo.Form.Read',
-  Manage: 'Crombolo.Form.Manage',
   EntriesView: 'Crombolo.FormEntry.Read',
   EntriesManage: 'Crombolo.FormEntry.Manage',
   EntriesSensitive: 'Crombolo.FormEntry.Sensitive',
@@ -144,6 +139,9 @@ export const PRUNED_PERMISSIONS: Readonly<Record<string, string | null>> = {
   'Umb.Document.CreateBlueprint': DocumentPermissions.Create,
   'Umb.Document.Notifications': null,
   'Umb.Document.PropertyValue.Read': null,
+  // Story 542: seeing and designing forms are Components' now.
+  'Crombolo.Form.Read': null,
+  'Crombolo.Form.Manage': null,
 }
 
 /** A verb list with each pruned verb replaced or dropped, and no repeats. */

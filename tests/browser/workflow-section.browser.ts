@@ -142,13 +142,15 @@ test('the list pages through pending and decided, and the tree holds what is pen
   await expect(list.getByRole('link', { name: 'Page 30' })).toBeVisible()
   expect(asked.at(-1)).toContain('skip=25')
 
-  // The tree: one Pending folder, no root; what waits for me first, marked.
+  // The tree: For you to review, then Changes to approve, a folder with what waits for me
+  // first, marked (story 542).
   const tree = page.locator('crombolo-approvals-tree')
   await expect(tree.getByRole('heading', { name: 'Approvals' })).toBeVisible()
   await expect(tree.locator('uui-menu-item[label="Approvals"]')).toHaveCount(0)
   await expect(tree.locator('uui-menu-item[label="Waiting for me"]')).toHaveCount(0)
   await expect(tree.locator('uui-menu-item[label="Decided"]')).toHaveCount(0)
-  const pending = tree.locator('uui-menu-item[label="Pending"]')
+  await expect(tree.locator('uui-menu-item[label="For you to review"]')).toBeVisible()
+  const pending = tree.locator('uui-menu-item[label="Changes to approve"]')
   await expect(pending.locator('umb-icon[name="icon-folder"]').first()).toBeAttached()
   const rows = pending.locator('uui-menu-item')
   await expect(rows).toHaveCount(2)

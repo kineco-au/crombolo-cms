@@ -1,0 +1,99 @@
+/**
+ * Story 542: a site's form entries held by another site. The client is the members' (story
+ * 444), speaking of form entries; the back office's entries routes pass to the other site's
+ * `form-entries-held` routes through it, as the person asking, never caching what it says.
+ */
+import type { Principal } from '@crombolo/api-management/domain'
+import type { CromboloConfig } from './config.ts'
+import type { EntryAccess } from './form-entries-routes.ts'
+import {
+  actingForPrincipal,
+  type ClientWords,
+  createMembersClient,
+  type MembersClient,
+  MembersSourceError,
+} from './members-remote.ts'
+
+/** The capability a site offers its entries to another under. */
+export const FORM_ENTRIES_HELD = 'form-entries-held'
+
+/** What Approvals says while the site holding the entries isn't answering. Pure. */
+export const entriesNotAnswering = (source: string) =>
+  `Form entries are kept at ${source}, which isn't answering.`
+
+export const FORM_ENTRIES_WORDS: ClientWords = {
+  what: 'form entries',
+  setting: 'forms.client',
+  notAnswering: entriesNotAnswering,
+}
+
+/** The other site's client, when `forms.entriesSource` is set; undefined otherwise. */
+export function formEntriesSourceFor(
+  config: Pick<CromboloConfig, 'forms'>,
+  options: { fetch?: typeof fetch } = {},
+): MembersClient | undefined {
+  const source = config.forms?.entriesSource
+  const client = config.forms?.client
+  if (!source || !client) return undefined
+  return createMembersClient({
+    source,
+    client,
+    fetch: options.fetch,
+    timeoutMs: config.forms?.timeoutMs,
+    words: FORM_ENTRIES_WORDS,
+  })
+}
+
+/** The headers a passed-on answer keeps. */
+const KEPT = ['content-type', 'content-disposition', 'content-length', 'last-modified', 'etag']
+
+/**
+ * Passes a back-office entries request to the other site, as `principal`: what it may see
+ * there is no more than what this site lets them, so a person without sensitive answers here
+ * asks for none. The answer comes back as the other site gave it; a site not answering, or
+ * refusing this site's account, answers in words.
+ */
+export async function passToSource(
+  client: MembersClient,
+  request: Request,
+  url: URL,
+  principal: Principal,
+  access: EntryAccess,
+  rest: string,
+): Promise<Response> {
+  const query: Record<string, string | string[]> = {}
+  for (const name of new Set(url.searchParams.keys()))
+    if (name !== 'here' && name !== 'sensitive') query[name] = url.searchParams.getAll(name)
+  if (!access.sensitive) query.sensitive = 'false'
+  const body =
+    request.method === 'POST' || request.method === 'PUT'
+      ? await request.json().catch(() => ({}))
+      : undefined
+  try {
+    const answer = await client.remote(
+      FORM_ENTRIES_HELD,
+      request.method,
+      `${FORM_ENTRIES_HELD}${rest ? `/${rest}` : ''}`,
+      {
+        query,
+        ...(body === undefined ? {} : { body }),
+        ...(request.method === 'GET' ? {} : { actingFor: actingForPrincipal(principal) }),
+      },
+    )
+    const headers = new Headers({ 'cache-control': 'no-store' })
+    for (const name of KEPT) {
+      const value = answer.headers.get(name)
+      if (value) headers.set(name, value)
+    }
+    return new Response(answer.body, { status: answer.status, headers })
+  } catch (error) {
+    if (!(error instanceof MembersSourceError)) throw error
+    return Response.json(
+      { message: error.message, source: client.source, unavailable: true },
+      {
+        status: error.kind === 'unreachable' ? 503 : (error.status ?? 502),
+        headers: { 'cache-control': 'no-store' },
+      },
+    )
+  }
+}

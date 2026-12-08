@@ -79,7 +79,6 @@ import {
   DELIVERY_API_PREFIX,
   FILE_BODY_ALIAS,
   FILE_CONTENT_TYPE_ALIAS,
-  FormPermissions,
   fileKindOf,
   formTokenSubject,
   hasAccessToSensitiveData,
@@ -107,15 +106,12 @@ import {
   ensureFormLibraryTypes,
   ensureKeyValue,
   externalLoginProvider,
-  FormEntryRepository,
-  FormHandlerRepository,
   FormHandlerSecretRepository,
   isWorkspaceMember,
   JobRepository,
   latestContentVersionId,
   listLibraryForms,
   MediaAccessRepository,
-  MemberRepository,
   PublicAccessRepository,
   RedirectRepository,
   readLedger,
@@ -267,7 +263,7 @@ import {
   saveFormComponent,
 } from './form-component-files.ts'
 import { formComponentPlacements } from './form-components.ts'
-import { deleteFormEntries, formEntriesCsv } from './form-entries-api.ts'
+import { entryAccess } from './form-entries-api.ts'
 import { coerceForm, deleteForm, saveForm } from './form-files.ts'
 import { isSecretHeader, refusedSendAddresses } from './form-handlers.ts'
 import { siteHandlersIn } from './form-site-code.ts'
@@ -280,7 +276,7 @@ import {
   writeFlash,
 } from './form-submit.ts'
 import { describeFormTypes, formTypesFor } from './form-types.ts'
-import { formDetail, formSummary, formsByKey, parseEntryState, redactSensitive } from './forms.ts'
+import { formDetail, formSummary, formsByKey } from './forms.ts'
 import { mayGrant } from './grant-policy.ts'
 import { HOST_TOKEN_SECONDS, issueHostToken } from './host-token.ts'
 import { canEncodeAvif, ImageProcessor, parseImagingQuery } from './imaging.ts'
@@ -381,6 +377,8 @@ import { createChangesApi } from './changes-api.ts'
 import { createCliTokensApi, tokenRefusal } from './cli-tokens-api.ts'
 import { createEnvironmentValuesApi } from './environment-values-api.ts'
 import { createExternalSignIn } from './external-sign-in.ts'
+import { formEntriesSourceFor, passToSource } from './form-entries-remote.ts'
+import { createFormEntryRoutes as createEntryRoutes } from './form-entries-routes.ts'
 import { IdentityProviderOverrides } from './identity-provider-overrides.ts'
 import { exchangingProviders } from './identity-providers.ts'
 import {
@@ -393,13 +391,11 @@ import { createMaintenanceApi } from './maintenance-api.ts'
 import { createMemberManagerApi } from './managed-members.ts'
 import { managedGroupHref, managedHref } from './managed-users.ts'
 import { localMemberLookup } from './member-admin.ts'
-import { linkMembersByProperty } from './member-links.ts'
 import {
   ACTING_FOR_HEADER,
   createMembersSourceApi,
   deliveryMembersOff,
   memberAuthOff,
-  membersKeptAt,
   membersSourceResponse,
   readActingFor,
 } from './members-remote.ts'
@@ -965,11 +961,13 @@ export async function createServer(
             ?.oidc.name ?? identity.exchangedThrough,
         ...(identity.exchangedActor ? { actor: identity.exchangedActor } : {}),
       }
-    // Story 444: a service account trusted to say whom it acts for, and the person it names.
+    // Story 444: a service account trusted to say whom it acts for, and the person it names;
+    // story 542: for form entries too.
     const actingFor =
       context &&
       principal.viaClient !== undefined &&
-      config.members?.actorsFrom?.includes(principal.viaClient)
+      (config.members?.actorsFrom?.includes(principal.viaClient) ||
+        config.forms?.actorsFrom?.includes(principal.viaClient))
         ? readActingFor(request.headers.get(ACTING_FOR_HEADER))
         : undefined
     if (context && actingFor)
@@ -1311,6 +1309,31 @@ export async function createServer(
               }),
           })
         })()
+  // Story 542: form entries, as Approvals shows them and another site reads them.
+  const entryDeps = {
+    forms: () => forms.all(),
+    resolve: (form: SchemaForm) => cache.resolveForm(form),
+    types: () => formTypes.types,
+    libraryRecipients: async (libraryKey: string) =>
+      (await cache.libraryForm(libraryKey))?.library?.recipients,
+    // The entry's own upload, read from the store: a form upload has no media owner, so
+    // serveMedia would refuse it, and the route has already checked the entry sent it.
+    mediaFile: async (_request: Request, src: string) => {
+      const file = await mediaFiles.open(src)
+      if (!file) return undefined
+      const name = (src.split('/').pop() ?? 'file').replace(/"/g, '')
+      return new Response(new Uint8Array(await file.bytes()), {
+        headers: {
+          'content-type': file.contentType,
+          'content-disposition': `attachment; filename="${name}"`,
+          'cache-control': 'no-store',
+          'x-content-type-options': 'nosniff',
+        },
+      })
+    },
+  }
+  const entryRoutes = createEntryRoutes({ db, ...entryDeps })
+  const entriesSource = formEntriesSourceFor(config)
   const remote = createRemote({
     db,
     config,
@@ -1321,11 +1344,7 @@ export async function createServer(
     bundles: bundleAdmin,
     operations: core.operations,
     // Story 243: form entries over the remote protocol.
-    formEntries: {
-      forms: () => forms.all(),
-      resolve: (form) => cache.resolveForm(form),
-      types: () => formTypes.types,
-    },
+    formEntries: entryDeps,
     nodeState: schema.nodeState,
     // Read when a request comes, by which time the Management API's ports are made.
     userPorts: () => {
@@ -2229,10 +2248,6 @@ export async function createServer(
   )
   const membersSourcePath = `${paths.pluginPath}/api/members-source`
   const memberGroupRules = new RegExp(`^${paths.pluginPath}/api/member-groups/([^/]+)/rules$`)
-  const memberLinkPath = `${paths.pluginPath}/api/members/link`
-  const memberResetLink = new RegExp(
-    `^${paths.pluginPath}/api/members/([0-9a-fA-F-]{36})/reset-link$`,
-  )
   // Story 409: editing paused and resumed by a request, for the back office's banner too.
   const maintenancePath = `${paths.pluginPath}/api/maintenance`
   const maintenanceApi = createMaintenanceApi({
@@ -3756,8 +3771,6 @@ export async function createServer(
     // as do e-mail settings (story 340) and schema imports (story 342).
     if (bundleInstallPaths.has(pathname) || pathname.startsWith(`${jobsPath}/`)) return
     if (selfAudited.some((path) => pathname.startsWith(path))) return
-    // Story 448: a reset link writes its own entry, naming the member.
-    if (memberResetLink.test(pathname) || pathname === memberLinkPath) return
     const principal = await authenticate(request)
     if (!principal) return
     const plan = pluginAuditPlan(request.method, pathname.slice(prefix.length))
@@ -4505,84 +4518,6 @@ export async function createServer(
       }
     }
 
-    // Story 448: a member's reset link, sent by this site's mail to its reset page, or handed
-    // back where it can't send: for the site whose members this one holds, through its account.
-    // Story 448: `crombolo members link` for the site whose members this one holds, run here
-    // against this site's members and its member identity providers, each link audited.
-    if (pathname === memberLinkPath && request.method === 'POST') {
-      const principal = await authenticate(request)
-      if (!principal) return new Response('Unauthorized', { status: 401 })
-      const said = (status: number, message: string) =>
-        Response.json({ message }, { status, headers: { 'cache-control': 'no-store' } })
-      if (!hasSection(principal, 'members')) return said(403, 'This user may not use Members.')
-      if (membersSource) return said(404, membersKeptAt(membersSource.source))
-      const asked = (await request.json().catch(() => ({}))) as Record<string, unknown> | null
-      const provider = typeof asked?.provider === 'string' ? asked.provider.trim() : ''
-      const property = typeof asked?.property === 'string' ? asked.property.trim() : ''
-      if (!provider || !property)
-        return said(400, 'Name the member identity provider and the property holding their id.')
-      const outcome = await linkMembersByProperty(db, {
-        provider,
-        property,
-        declared: config.memberIdentityProviders.map((p) => p.oidc.id),
-        source: 'request',
-        dryRun: asked?.dryRun === true,
-        user: { key: principal.id, name: principal.name },
-      })
-      return Response.json(outcome, { headers: { 'cache-control': 'no-store' } })
-    }
-
-    const resetLink = memberResetLink.exec(pathname)
-    if (resetLink && request.method === 'POST') {
-      const principal = await authenticate(request)
-      if (!principal) return new Response('Unauthorized', { status: 401 })
-      const answer = (status: number, message: string, code?: string) =>
-        Response.json(
-          { message, ...(code ? { code } : {}) },
-          { status, headers: { 'cache-control': 'no-store' } },
-        )
-      if (!hasSection(principal, 'members')) return answer(403, 'This user may not use Members.')
-      if (membersSource) return answer(404, membersKeptAt(membersSource.source))
-      const key = normaliseUuid(resetLink[1] as string)
-      const member = await new MemberRepository(db).byKey(key)
-      if (!member) return answer(404, 'There is no such member.')
-      const outcome = await members.sendResetLink(
-        {
-          key,
-          name: member.name || member.username,
-          email: member.email,
-          username: member.username,
-        },
-        { origin: new URL(request.url).origin },
-      )
-      if ('refused' in outcome)
-        return outcome.refused === 'provider'
-          ? answer(
-              403,
-              'They sign in only through an identity provider, so have no password to reset.',
-              'signs-in-through-provider',
-            )
-          : answer(
-              409,
-              `${config.siteName} has no page for setting a password: set members.resetPasswordPage there.`,
-              'unavailable',
-            )
-      await recordAudit(db, {
-        category: 'member',
-        action: 'SendPasswordReset',
-        source: 'request',
-        userKey: principal.id,
-        userName: principal.name,
-        entityType: 'Member',
-        entityKey: key,
-        ...clientAddress(request),
-      })
-      return Response.json(
-        { sent: outcome.sent, ...(outcome.sent ? {} : { link: outcome.link }) },
-        { headers: { 'cache-control': 'no-store' } },
-      )
-    }
-
     if (pathname === `${paths.pluginPath}/api/email` && request.method === 'GET') {
       if (!(await authenticate(request))) return new Response('Unauthorized', { status: 401 })
       const status = emailAvailability(email)
@@ -4948,6 +4883,52 @@ export async function createServer(
       return remote.trust(request, principal, rest)
     }
 
+    // Story 542: form entries, in Approvals: this site's own, or those the site that holds
+    // them keeps, read live through its remote protocol, with Sent here this site's own.
+    const entriesPath = `${paths.pluginPath}/api/form-entries`
+    if (pathname === entriesPath || pathname.startsWith(`${entriesPath}/`)) {
+      const principal = await authenticate(request)
+      if (!principal) return new Response('Unauthorized', { status: 401 })
+      const access = entryAccess(principal)
+      const rest = pathname.slice(entriesPath.length).replace(/^\/+/, '')
+      const noStore = { 'cache-control': 'no-store' }
+      if (!access.read)
+        return Response.json(
+          { message: 'This user may not read form entries.' },
+          { status: 403, headers: noStore },
+        )
+      const here = url.searchParams.get('here') === 'true'
+      // The overview, for Approvals' tree: where the entries are, what this person may do,
+      // the forms with their counts, and with another site holding them, this site's own.
+      if (rest === '' && request.method === 'GET') {
+        const own = (await (
+          (await entryRoutes.handle(request, url, principal, access, '')) as Response
+        ).json()) as { forms: unknown[]; toReview: number }
+        const base = {
+          access,
+          pageApprovals: hasSection(principal, 'workflow'),
+          source: entriesSource?.source ?? null,
+        }
+        if (!entriesSource) return Response.json({ ...base, ...own }, { headers: noStore })
+        const there = await passToSource(entriesSource, request, url, principal, access, '')
+        const read = (await there.json().catch(() => ({}))) as Record<string, unknown>
+        return Response.json(
+          {
+            ...base,
+            ...(there.ok
+              ? read
+              : { forms: [], toReview: 0, unavailable: true, message: read.message }),
+            sentHere: own,
+          },
+          { headers: noStore },
+        )
+      }
+      if (entriesSource && !here)
+        return passToSource(entriesSource, request, url, principal, access, rest)
+      const answered = await entryRoutes.handle(request, url, principal, access, rest)
+      return answered ?? new Response('Not Found', { status: 404 })
+    }
+
     if (pathname.startsWith(`${paths.pluginPath}/api/forms`)) {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
@@ -4958,17 +4939,17 @@ export async function createServer(
         schemaDir: config.schemaDir,
         writable: config.schemaWritable && !contentFilesLocked(config),
       }
-      // Story 527: a form is code, so designing one needs Code as well as Design forms.
+      // Story 542: designing a form is Components' (Structure); story 527: a form is code, so
+      // it needs Code as well.
+      const mayDesign = () => principal.isAdmin || hasSection(principal, 'structure')
       const mayDesignForms = () =>
-        (principal.isAdmin || principal.permissions.includes(FormPermissions.Manage)) &&
-        hasSection(principal, 'components') &&
-        !contentFilesLocked(config)
+        mayDesign() && hasSection(principal, 'components') && !contentFilesLocked(config)
       const formsReadOnlyBecause = (place: SchemaPlace) =>
         contentFilesLocked(config)
           ? 'locked'
           : !place.writable
             ? 'site'
-            : !(principal.isAdmin || principal.permissions.includes(FormPermissions.Manage))
+            : !mayDesign()
               ? 'permission'
               : !hasSection(principal, 'components')
                 ? 'code'
@@ -5041,12 +5022,7 @@ export async function createServer(
             ),
           })
 
-        const entries = new FormEntryRepository(db)
         const byKey = formsByKey(definitions)
-        // Submissions are personal data, so reading them asks for more than a
-        // session. Four verbs, because designing a form and reading what people
-        // sent it are different jobs (`docs/forms.md`).
-        const may = (verb: string) => principal.isAdmin || principal.permissions.includes(verb)
         const formFiles = {
           schemaDir: place.schemaDir,
           componentsDir: place.componentsDir,
@@ -5072,7 +5048,7 @@ export async function createServer(
         // The form's Template tab: its component (story 096), as a type's template is.
         const templateOf = /^([^/]+)\/(template|template\/new|template\/check)$/.exec(action)
         if (templateOf) {
-          if (!may(FormPermissions.Manage)) return new Response('Forbidden', { status: 403 })
+          if (!mayDesign()) return new Response('Forbidden', { status: 403 })
           const form = byKey.get(decodeURIComponent(templateOf[1] as string))
           if (!form) return new Response('Not Found', { status: 404 })
           const scope = await workspaceScope(request, principal, {
@@ -5152,142 +5128,10 @@ export async function createServer(
         }
         // Every dictionary item in the default language, for the designer to suggest.
         if (action === 'words' && request.method === 'GET') {
-          if (!may(FormPermissions.Manage)) return new Response('Forbidden', { status: 403 })
+          if (!mayDesign()) return new Response('Forbidden', { status: 403 })
           const entries = await cache.dictionaryEntries(null)
           return Response.json({
             words: Object.entries(entries).map(([name, text]) => ({ name, text })),
-          })
-        }
-
-        const maySeeEntries = may(FormPermissions.EntriesView)
-        const mayManageEntries = may(FormPermissions.EntriesManage)
-        // The group alias still counts: `sensitiveData` is how Umbraco carries
-        // this and how members already work, so both routes to it are honoured.
-        const maySeeSensitive =
-          may(FormPermissions.EntriesSensitive) || hasAccessToSensitiveData(principal.groups)
-
-        const entryMatch = /^entries\/([^/]+)(?:\/(state))?$/.exec(action)
-        if (entryMatch) {
-          if (!maySeeEntries) return new Response('Forbidden', { status: 403 })
-          const id = decodeURIComponent(entryMatch[1] as string)
-          if (entryMatch[2] === 'state' && request.method === 'POST') {
-            if (!mayManageEntries) return new Response('Forbidden', { status: 403 })
-            const body = (await request.json().catch(() => ({}))) as { state?: unknown }
-            const next = parseEntryState(typeof body.state === 'string' ? body.state : null)
-            if (!next) return new Response('Bad Request', { status: 400 })
-            const updated = await entries.setState(id, next)
-            if (!updated) return new Response('Not Found', { status: 404 })
-            // Approval is the other trigger: a handler declared `on = "approve"`
-            // runs now, from the values the entry holds.
-            if (next === 'approved') {
-              const form = byKey.get(updated.formKey)
-              const onApprove = form?.handlers.filter((handler) => handler.on === 'approve') ?? []
-              // Through a Library form: its recipients as they are now (story 239).
-              const recipients = updated.libraryKey
-                ? (await cache.libraryForm(updated.libraryKey))?.library?.recipients
-                : undefined
-              if (onApprove.length > 0)
-                await new FormHandlerRepository(db).enqueue(
-                  onApprove.map((handler) => ({
-                    formKey: updated.formKey,
-                    formAlias: updated.formAlias,
-                    handlerName: handler.name,
-                    handlerType: handler.type,
-                    runOn: handler.on,
-                    entryId: updated.id,
-                    payload: updated.values.map((value) => ({
-                      fieldAlias: value.fieldAlias,
-                      values: value.values,
-                    })),
-                    ...(recipients ? { recipients } : {}),
-                  })),
-                )
-            }
-            log.info('{user} set form entry {id} to {state}', {
-              user: principal.email,
-              id,
-              state: next,
-            })
-            return Response.json({ id: updated.id, state: updated.state })
-          }
-          if (request.method === 'DELETE') {
-            if (!mayManageEntries) return new Response('Forbidden', { status: 403 })
-            // Story 243: audited, as every deletion of an entry is.
-            if (!(await entries.byId(id))) return new Response('Not Found', { status: 404 })
-            await deleteFormEntries(
-              db,
-              principal,
-              { ids: [id] },
-              { source: 'request', forwardedFor: request.headers.get('x-forwarded-for') },
-            )
-            log.info('{user} deleted form entry {id}', { user: principal.email, id })
-            return new Response(null, { status: 200 })
-          }
-          if (request.method === 'GET') {
-            const entry = await entries.byId(id)
-            if (!entry) return new Response('Not Found', { status: 404 })
-            return Response.json({
-              ...entry,
-              values: redactSensitive(entry, byKey.get(entry.formKey), maySeeSensitive),
-            })
-          }
-          return new Response('Method Not Allowed', { status: 405 })
-        }
-
-        const csvMatch = /^([^/]+)\/entries\.csv$/.exec(action)
-        if (csvMatch && request.method === 'GET') {
-          if (!maySeeEntries) return new Response('Forbidden', { status: 403 })
-          const key = decodeURIComponent(csvMatch[1] as string)
-          const form = byKey.get(key)
-          if (!form) return new Response('Not Found', { status: 404 })
-          // Story 243: every entry, in pages, not only the first 10,000.
-          const result = await formEntriesCsv(
-            db,
-            await cache.resolveForm(form),
-            { formKey: key },
-            { includeSensitive: maySeeSensitive, types: formTypes.types },
-          )
-          if (!result.ok)
-            return new Response(result.reason, {
-              status: 403,
-              headers: { 'content-type': 'text/plain; charset=utf-8' },
-            })
-          return new Response(result.csv, {
-            headers: {
-              'content-type': 'text/csv; charset=utf-8',
-              'content-disposition': `attachment; filename="${result.fileName}"`,
-            },
-          })
-        }
-
-        const listMatch = /^([^/]+)\/entries$/.exec(action)
-        if (listMatch && request.method === 'GET') {
-          if (!maySeeEntries) return new Response('Forbidden', { status: 403 })
-          const key = decodeURIComponent(listMatch[1] as string)
-          const since = url.searchParams.get('from')
-          const until = url.searchParams.get('to')
-          // `library=none` for the entries that came through no Library form.
-          const library = url.searchParams.get('library')
-          const page = await entries.list({
-            formKey: key,
-            ...(library ? { libraryKey: library === 'none' ? null : library } : {}),
-            state: parseEntryState(url.searchParams.get('state')),
-            culture: url.searchParams.get('language') || undefined,
-            from: since ? new Date(since) : undefined,
-            to: until ? new Date(until) : undefined,
-            search: url.searchParams.get('search') ?? undefined,
-            includeSpam: url.searchParams.get('includeSpam') === 'true',
-            skip: Number(url.searchParams.get('skip') ?? 0) || 0,
-            take: Number(url.searchParams.get('take') ?? 100) || 100,
-          })
-          const form = byKey.get(key)
-          return Response.json({
-            total: page.total,
-            languages: await entries.languages(key),
-            items: page.items.map((entry) => ({
-              ...entry,
-              values: redactSensitive(entry, form, maySeeSensitive),
-            })),
           })
         }
 
@@ -5296,7 +5140,7 @@ export async function createServer(
         // writable or not, since it is the site's own and not the form's.
         const secretMatch = /^([^/]+)\/handlers\/([^/]+)\/secrets\/([^/]+)$/.exec(action)
         if (secretMatch && (request.method === 'PUT' || request.method === 'DELETE')) {
-          if (!may(FormPermissions.Manage)) return new Response('Forbidden', { status: 403 })
+          if (!mayDesign()) return new Response('Forbidden', { status: 403 })
           const [, formKey, handlerKey, header] = secretMatch.map((part) =>
             decodeURIComponent(part),
           ) as [string, string, string, string]
@@ -5372,7 +5216,7 @@ export async function createServer(
         // What a choice source offers now, in the default language, for the
         // designer to show beside the source it is editing.
         if (action === 'choices' && request.method === 'POST') {
-          if (!may(FormPermissions.Manage)) return new Response('Forbidden', { status: 403 })
+          if (!mayDesign()) return new Response('Forbidden', { status: 403 })
           const body = (await request.json().catch(() => ({}))) as { source?: unknown }
           const source = body.source as { kind?: unknown; parent?: unknown } | undefined
           if (

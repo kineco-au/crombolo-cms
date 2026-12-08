@@ -20,7 +20,8 @@ const SETTINGS = 'Umb.Section.Settings'
 /**
  * The areas of the back office, as Access lists them, by section alias. The
  * places under Content (stories 385, 419), what a workspace holds, each need Content as
- * well: `under` says so. Approvals is an area of its own.
+ * well: `under` says so. Approvals holds page approvals, an area, and form entries, a
+ * level (story 542).
  */
 export const AREAS = [
   {
@@ -55,7 +56,7 @@ export const AREAS = [
   {
     section: 'Crombolo.Section.Structure',
     label: 'Components',
-    line: 'Content, media and member types, data types and workflows. These change the whole site.',
+    line: 'Content, media and member types, data types, forms and workflows. These change the whole site.',
     under: CONTENT,
   },
   {
@@ -65,15 +66,10 @@ export const AREAS = [
     under: CONTENT,
   },
   {
-    section: 'Crombolo.Section.Forms',
-    label: 'Forms',
-    line: 'Forms visitors fill in, and their answers.',
-    under: CONTENT,
-  },
-  {
     section: 'Crombolo.Section.Workflow',
-    label: 'Approvals',
+    label: 'Page approvals',
     line: 'Pages waiting for someone to approve them.',
+    heading: 'Approvals',
   },
   {
     section: 'Umb.Section.Members',
@@ -177,15 +173,11 @@ export const LEVELS = {
   ),
   forms: zip(
     [
-      ['none', 'None', "Can't open forms"],
-      ['see', 'See forms and answers', 'Read, no changes'],
-      ['manage', 'Manage forms', 'Design forms, change and delete answers'],
+      ['none', 'None', "Can't see form entries"],
+      ['see', 'Read', 'See entries, no changes'],
+      ['manage', 'Review', 'Also approve, reject and delete'],
     ],
-    cumulative([
-      [],
-      ['Crombolo.Form.Read', 'Crombolo.FormEntry.Read'],
-      ['Crombolo.Form.Manage', 'Crombolo.FormEntry.Manage'],
-    ]),
+    cumulative([[], ['Crombolo.FormEntry.Read'], ['Crombolo.FormEntry.Manage']]),
   ),
 }
 
@@ -193,18 +185,22 @@ function zip(words, verbs) {
   return words.map(([id, label, line], i) => ({ id, label, line, verbs: verbs[i] }))
 }
 
-/** Forms' sensitive answers: a toggle beside the level. */
+/** Form entries' sensitive answers: a toggle beside the level. */
 export const SENSITIVE_ANSWERS = 'Crombolo.FormEntry.Sensitive'
 
-/** Which area each kind belongs to, for "Access is off". */
+/** Which area each kind belongs to, for "Access is off"; form entries need none. */
 export const KIND_AREA = {
   pages: 'Umb.Section.Content',
   library: 'Umb.Section.Library',
   media: 'Umb.Section.Media',
-  forms: 'Crombolo.Section.Forms',
 }
 
-export const KIND_LABEL = { pages: 'Pages', library: 'Library', media: 'Media', forms: 'Forms' }
+export const KIND_LABEL = {
+  pages: 'Pages',
+  library: 'Library',
+  media: 'Media',
+  forms: 'Form entries',
+}
 
 /** Every verb a kind's levels speak for. */
 export const kindVerbs = (kind) => LEVELS[kind].at(-1).verbs
@@ -265,10 +261,8 @@ export const VERB_WORDS = {
   [E('Delete')]: 'Delete Library items and folders',
   'Crombolo.Media.Read': 'See media',
   'Crombolo.Media.Update': 'Upload, change and remove media',
-  'Crombolo.Form.Read': 'See forms',
-  'Crombolo.FormEntry.Read': 'Read answers',
-  'Crombolo.Form.Manage': 'Design forms',
-  'Crombolo.FormEntry.Manage': 'Change and delete answers',
+  'Crombolo.FormEntry.Read': 'See entries',
+  'Crombolo.FormEntry.Manage': 'Approve, reject and delete entries',
 }
 
 /** Data Transfer's permissions, as sentences, in order; `under` indents one beneath another. */

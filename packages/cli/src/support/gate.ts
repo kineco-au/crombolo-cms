@@ -50,7 +50,7 @@ const named = (command: CommandClass, id: string | undefined) =>
 const SECTIONS: Record<AppAlias, string> = {
   content: 'Content',
   pages: 'Pages',
-  structure: 'Structure',
+  structure: 'Components',
   components: 'Code',
   media: 'Media',
   settings: 'Settings',
@@ -58,8 +58,7 @@ const SECTIONS: Record<AppAlias, string> = {
   members: 'Members',
   translation: 'Translation',
   library: 'Library',
-  forms: 'Forms',
-  workflow: 'Workflows',
+  workflow: 'Approvals',
 }
 
 /** Checks each site's sign-in for the command, and has it act as the person found. */

@@ -74,16 +74,6 @@ export function toSaveMember(key: string, body: Record<string, unknown>): SaveMe
   }
 }
 
-const failed = (title: string, result: PortFailure) =>
-  problemResponse(
-    problemDetails({
-      title,
-      status: result.status ?? 400,
-      detail: result.reason,
-      ...(result.operationStatus ? { operationStatus: result.operationStatus } : {}),
-    }),
-  )
-
 const missing = () => problemResponse(notFound('The member could not be found'))
 
 /** Required fields the contract declares but does not constrain. */
@@ -95,6 +85,30 @@ function missingFields(input: SaveMember, forCreate: boolean): string | undefine
   return undefined
 }
 
+/** Why a member save is refused before it reaches the port, as a problem; undefined when it may go on. */
+export async function checkMemberSave(
+  port: Pick<MemberPort, 'validate'>,
+  input: SaveMember,
+  forCreate: boolean,
+): Promise<Response | undefined> {
+  const problem = missingFields(input, forCreate)
+  if (problem) return problemResponse(problemDetails({ title: problem, status: 400 }))
+  const errors = await port.validate(input)
+  if (errors.length > 0) return problemResponse(validationProblem(errors, input.values))
+  return undefined
+}
+
+/** A port's refusal of a member save or delete, as a problem. */
+export const memberFailure = (title: string, result: PortFailure) =>
+  problemResponse(
+    problemDetails({
+      title,
+      status: result.status ?? 400,
+      detail: result.reason,
+      ...(result.operationStatus ? { operationStatus: result.operationStatus } : {}),
+    }),
+  )
+
 export function registerMemberHandlers(router: ManagementApiRouter, port: MemberPort): void {
   const viewer = (ctx: RequestContext) => ctx.principal as Principal
   const done = (ctx: RequestContext, message?: string) => {
@@ -102,13 +116,7 @@ export function registerMemberHandlers(router: ManagementApiRouter, port: Member
     return new Response(null, { status: 200 })
   }
 
-  const checked = async (input: SaveMember, forCreate: boolean) => {
-    const problem = missingFields(input, forCreate)
-    if (problem) return problemResponse(problemDetails({ title: problem, status: 400 }))
-    const errors = await port.validate(input)
-    if (errors.length > 0) return problemResponse(validationProblem(errors, input.values))
-    return undefined
-  }
+  const checked = (input: SaveMember, forCreate: boolean) => checkMemberSave(port, input, forCreate)
 
   router.handle('GetMemberById', async (ctx) => {
     const member = await port.byKey(ctx.params.id as string, viewer(ctx))
@@ -133,7 +141,7 @@ export function registerMemberHandlers(router: ManagementApiRouter, port: Member
     const invalid = await checked(input, true)
     if (invalid) return invalid
     const result = await port.create(input, viewer(ctx))
-    if (!result.ok) return failed('Could not create the member', result)
+    if (!result.ok) return memberFailure('Could not create the member', result)
     return created(`${ctx.url.origin}${V1}/member/${result.key}`, result.key)
   })
 
@@ -144,12 +152,12 @@ export function registerMemberHandlers(router: ManagementApiRouter, port: Member
     const invalid = await checked(input, false)
     if (invalid) return invalid
     const result = await port.update(key, input, viewer(ctx))
-    return result.ok ? done(ctx) : failed('Could not save the member', result)
+    return result.ok ? done(ctx) : memberFailure('Could not save the member', result)
   })
 
   router.handle('DeleteMemberById', async (ctx) => {
     const result = await port.remove(ctx.params.id as string, viewer(ctx))
-    if (typeof result === 'object') return failed('Could not delete the member', result)
+    if (typeof result === 'object') return memberFailure('Could not delete the member', result)
     return result ? done(ctx) : missing()
   })
 

@@ -31,6 +31,7 @@ const SECTIONS = [
   'Media',
   'E-mail',
   'Members',
+  'Forms',
   'Public site',
   'Remote',
   'Logging',
@@ -993,6 +994,36 @@ const DECLARED = [
     section: 'Members',
     description:
       'On the site that holds the members: the service accounts, by client id, trusted to say who they act for. A member change through one is recorded in the audit as made by that person, through the account.',
+  },
+
+  // Forms
+  {
+    env: 'CROMBOLO_FORM_ENTRIES_SOURCE',
+    kind: 'string',
+    section: 'Forms',
+    description:
+      "The address of the site that holds this site's form entries, such as `https://www.example.com`. Set, Approvals shows that site's entries, and those sent to this site as Sent here.",
+  },
+  {
+    env: 'CROMBOLO_FORMS_CLIENT_ID',
+    kind: 'string',
+    section: 'Forms',
+    description:
+      "The client id of the service account on that site this site signs in as. The members' account, `CROMBOLO_MEMBERS_CLIENT_ID`, when left out.",
+  },
+  {
+    env: 'CROMBOLO_FORMS_CLIENT_SECRET',
+    kind: 'string',
+    section: 'Forms',
+    description: "That service account's secret.",
+    secret: true,
+  },
+  {
+    env: 'CROMBOLO_FORMS_ACTORS_FROM',
+    kind: 'list',
+    section: 'Forms',
+    description:
+      'On the site that holds the entries: the service accounts, by client id, trusted to say who they act for. A review through one is recorded in the audit as made by that person, through the account.',
   },
 
   // Public site

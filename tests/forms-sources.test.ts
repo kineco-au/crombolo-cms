@@ -326,7 +326,7 @@ describe('a form whose choices come from the site', () => {
     expect(again?.values[0]?.labels).toEqual(['Support'])
     expect(await entries.list({ formKey: FORM_KEY, search: 'support' })).toMatchObject({ total: 1 })
 
-    const csv = await h.call(`${BACKOFFICE}/crombolo/api/forms/${FORM_KEY}/entries.csv`)
+    const csv = await h.call(`${BACKOFFICE}/crombolo/api/form-entries/forms/${FORM_KEY}/csv`)
     expect(await csv.text()).toContain('Support')
   })
 

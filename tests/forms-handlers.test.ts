@@ -32,6 +32,7 @@ import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const BACKOFFICE_FORMS = `${BACKOFFICE}/crombolo/api/forms`
+const BACKOFFICE_ENTRIES = `${BACKOFFICE}/crombolo/api/form-entries`
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -721,7 +722,9 @@ describe('approval', () => {
     const id = stored.items[0]?.id as string
     expect(stored.items[0]?.state).toBe('submitted')
 
-    const approved = await h.post(`${BACKOFFICE_FORMS}/entries/${id}/state`, { state: 'approved' })
+    const approved = await h.post(`${BACKOFFICE_ENTRIES}/entries/${id}/state`, {
+      state: 'approved',
+    })
     expect(approved.status).toBe(200)
     expect((await runs.counts()).pending).toBe(1)
 
@@ -737,7 +740,7 @@ describe('approval', () => {
     })
     await post({ email: 'a@example.com', topic: 'Sales' })
     const id = (await entries.list({ formKey: FORM_KEY })).items[0]?.id as string
-    await h.post(`${BACKOFFICE_FORMS}/entries/${id}/state`, { state: 'rejected' })
+    await h.post(`${BACKOFFICE_ENTRIES}/entries/${id}/state`, { state: 'rejected' })
     expect((await runs.counts()).pending).toBe(0)
   })
 })

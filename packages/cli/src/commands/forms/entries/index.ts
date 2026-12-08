@@ -36,7 +36,6 @@ export default class FormsEntries extends BaseCommand {
     take: Flags.integer({ summary: 'entries to list', default: 100, min: 1, max: 1000 }),
   }
   static override access = 'site' as const
-  static override section = 'forms' as const
   static override spec = {
     effects: 'read_only',
     cardinality: 'bounded',

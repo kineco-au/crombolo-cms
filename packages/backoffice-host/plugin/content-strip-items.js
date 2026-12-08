@@ -3,8 +3,9 @@
  * to. Pure, so each is tested on its own. Each place is a grant of its own and
  * lives at an address under Site (story 385): Content (pages and files), Components (once
  * Structure, story 522), Media, Library and Translation, which is what a workspace holds (story 419).
- * Forms, Workflows and Shared code are rows of Components (story 524); someone with Forms
- * or Code and not Components has it open on that alone. Approvals is a section of its own.
+ * Forms, Workflows and Shared code are rows of Components (story 524); someone with Code and
+ * not Components has it open on that alone. Approvals is a section of its own, form entries
+ * included (story 542).
  */
 
 const PAGES = 'Crombolo.Section.Pages'
@@ -13,15 +14,8 @@ const LIBRARY = 'Umb.Section.Library'
 const TRANSLATION = 'Umb.Section.Translation'
 const STRUCTURE = 'Crombolo.Section.Structure'
 const CODE = 'Crombolo.Section.Components'
-/** Reading forms, which is what a group's Forms comes to. */
-const FORM_READ = 'Crombolo.Form.Read'
-const FORMS = 'Crombolo.Section.Forms'
-
-/** What someone without Components opens in its place: their shared code, or their forms. */
-const STRUCTURE_ELSE = [
-  { path: 'section/content/code', section: CODE },
-  { path: 'section/content/forms', section: FORMS, verb: FORM_READ },
-]
+/** What someone without Components opens in its place: their shared code. */
+const STRUCTURE_ELSE = [{ path: 'section/content/code', section: CODE }]
 
 const ITEMS = [
   // The site's tree: its pages, and the files it serves (story 450).
@@ -46,7 +40,6 @@ const PLACES = {
   library: 'Library',
   translation: 'Translation',
   structure: 'Components',
-  forms: 'Components',
   code: 'Components',
   workspaces: 'Workspaces',
 }
@@ -58,12 +51,9 @@ const PLACES = {
  */
 export function placesFor(user) {
   const allowed = user?.allowedSections ?? []
-  const may = (verb) => user?.isAdmin === true || (user?.fallbackPermissions ?? []).includes(verb)
   return ITEMS.flatMap((item) => {
     if (allowed.includes(item.section)) return [item]
-    const other = (item.or ?? []).find(
-      (or) => allowed.includes(or.section) && (!or.verb || may(or.verb)),
-    )
+    const other = (item.or ?? []).find((or) => allowed.includes(or.section))
     return other ? [{ ...item, ...other }] : []
   })
 }
@@ -89,4 +79,19 @@ export function activeItem(path) {
   const section = /^section\/content(?:\/([^/]+))?/.exec(path)
   if (!section) return undefined
   return PLACES[section[1] ?? ''] ?? 'Content'
+}
+
+/**
+ * Where an address of the retired Forms place (story 542), or of Entries in Components, goes
+ * now; undefined for any other. Pure.
+ *
+ * @param {string} path below the back office, e.g. `section/content/forms/view/entries`
+ */
+export function movedFormsPath(path) {
+  if (/^section\/content\/(forms\/view\/entries|structure\/forms\/entries)\/?$/.test(path))
+    return 'section/approvals/view/entries'
+  if (/^section\/content\/forms\/view\/workflows\/?$/.test(path))
+    return 'section/content/structure/workflows'
+  if (/^section\/content\/forms(\/|$)/.test(path)) return 'section/content/structure/forms'
+  return undefined
 }

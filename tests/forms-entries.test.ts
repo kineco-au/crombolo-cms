@@ -34,6 +34,7 @@ afterEach(async () => {
 const FORM_KEY = '9c4a7d1e-0001-4b2a-9f31-6d8e2c5a7b40'
 const OTHER_KEY = '9c4a7d1e-00ff-4b2a-9f31-6d8e2c5a7b40'
 const FORMS_API = `${BACKOFFICE}/crombolo/api/forms`
+const ENTRIES_API = `${BACKOFFICE}/crombolo/api/form-entries`
 
 const CONTACT = `import { form } from '@crombolo/crombolo/schema'
 
@@ -287,17 +288,17 @@ describe('the forms endpoints', () => {
     const created = await entries.create(entry())
 
     const listed = await h.json<{ total: number; items: Array<{ id: string; state: string }> }>(
-      `${FORMS_API}/${FORM_KEY}/entries`,
+      `${ENTRIES_API}/forms/${FORM_KEY}`,
     )
     expect(listed.total).toBe(1)
     expect(listed.items[0]?.state).toBe('submitted')
 
-    const changed = await h.post(`${FORMS_API}/entries/${created.id}/state`, {
+    const changed = await h.post(`${ENTRIES_API}/entries/${created.id}/state`, {
       state: 'approved',
     })
     expect(changed.status).toBe(200)
     const again = await h.json<{ items: Array<{ state: string }> }>(
-      `${FORMS_API}/${FORM_KEY}/entries?state=approved`,
+      `${ENTRIES_API}/forms/${FORM_KEY}?state=approved`,
     )
     expect(again.items[0]?.state).toBe('approved')
   })
@@ -306,7 +307,7 @@ describe('the forms endpoints', () => {
     const { h } = await site()
     const entries = new FormEntryRepository(h.server.db)
     const created = await entries.create(entry())
-    const response = await h.post(`${FORMS_API}/entries/${created.id}/state`, { state: 'maybe' })
+    const response = await h.post(`${ENTRIES_API}/entries/${created.id}/state`, { state: 'maybe' })
     expect(response.status).toBe(400)
   })
 
@@ -314,8 +315,8 @@ describe('the forms endpoints', () => {
     const { h } = await site()
     const entries = new FormEntryRepository(h.server.db)
     const created = await entries.create(entry())
-    expect((await h.del(`${FORMS_API}/entries/${created.id}`)).status).toBe(200)
-    expect((await h.del(`${FORMS_API}/entries/${created.id}`)).status).toBe(404)
+    expect((await h.del(`${ENTRIES_API}/entries/${created.id}`)).status).toBe(200)
+    expect((await h.del(`${ENTRIES_API}/entries/${created.id}`)).status).toBe(404)
   })
 
   test('a sensitive value never leaves the server for a reader without the permission', async () => {
@@ -326,7 +327,7 @@ describe('the forms endpoints', () => {
     // The admin is in the sensitive-data group, so they see it.
     const asAdmin = await h.json<{
       values: Array<{ fieldAlias: string; values: string[]; redacted: boolean }>
-    }>(`${FORMS_API}/entries/${created.id}`)
+    }>(`${ENTRIES_API}/entries/${created.id}`)
     const order = asAdmin.values.find((v) => v.fieldAlias === 'orderNumber')
     expect(order?.values).toEqual(['A-1234'])
     expect(order?.redacted).toBe(false)
@@ -338,7 +339,7 @@ describe('the forms endpoints', () => {
     const group = await h.post(`${V1}/user-group`, {
       name: 'Entry readers',
       alias: 'entryReaders',
-      sections: ['Umb.Section.Content', 'Crombolo.Section.Forms'],
+      sections: [],
       languages: [],
       hasAccessToAllLanguages: true,
       documentRootAccess: true,
@@ -347,18 +348,18 @@ describe('the forms endpoints', () => {
       mediaStartNode: null,
       elementRootAccess: false,
       elementStartNode: null,
-      fallbackPermissions: ['Crombolo.Form.Read', 'Crombolo.FormEntry.Read'],
+      fallbackPermissions: ['Crombolo.FormEntry.Read'],
       permissions: [],
     })
     expect(group.status).toBe(201)
     const editor = await signInAsGroup(h, 'entryReaders')
     const asEditor = await editor.json<{
       values: Array<{ fieldAlias: string; values: string[]; redacted: boolean }>
-    }>(`${FORMS_API}/entries/${created.id}`)
+    }>(`${ENTRIES_API}/entries/${created.id}`)
     const hidden = asEditor.values.find((v) => v.fieldAlias === 'orderNumber')
     expect(hidden?.redacted).toBe(true)
     expect(hidden?.values).toEqual([])
-    const body = await editor.call(`${FORMS_API}/entries/${created.id}`).then((r) => r.text())
+    const body = await editor.call(`${ENTRIES_API}/entries/${created.id}`).then((r) => r.text())
     expect(body).not.toContain('A-1234')
     // The rest of the entry is still readable.
     expect(asEditor.values.find((v) => v.fieldAlias === 'email')?.values).toEqual([
@@ -372,9 +373,9 @@ describe('the forms endpoints', () => {
     const created = await entries.create(entry())
     // `writer` holds Content and not Settings; submissions are personal data.
     const writer = await signInAsGroup(h, 'writer')
-    expect((await writer.call(`${FORMS_API}/${FORM_KEY}/entries`)).status).toBe(403)
-    expect((await writer.call(`${FORMS_API}/entries/${created.id}`)).status).toBe(403)
-    expect((await writer.del(`${FORMS_API}/entries/${created.id}`)).status).toBe(403)
+    expect((await writer.call(`${ENTRIES_API}/forms/${FORM_KEY}`)).status).toBe(403)
+    expect((await writer.call(`${ENTRIES_API}/entries/${created.id}`)).status).toBe(403)
+    expect((await writer.del(`${ENTRIES_API}/entries/${created.id}`)).status).toBe(403)
     // The definitions are structure, so any backoffice user may read them.
     expect((await writer.call(FORMS_API)).status).toBe(200)
   })
@@ -388,7 +389,7 @@ describe('the forms endpoints', () => {
     const read = await h.json<{
       formAlias: string
       values: Array<{ fieldAlias: string; values: string[]; redacted: boolean }>
-    }>(`${FORMS_API}/entries/${created.id}`)
+    }>(`${ENTRIES_API}/entries/${created.id}`)
     expect(read.formAlias).toBe('contactUs')
     // With no definition there is nothing marked sensitive, so nothing is
     // redacted — the reader here is an admin who may see it either way.

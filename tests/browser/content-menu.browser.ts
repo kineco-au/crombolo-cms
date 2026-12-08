@@ -55,6 +55,8 @@ test('each place has no tab of its own, and its old address opens it where it is
     ['/crombolo/section/library', /\/section\/content\/library/],
     ['/crombolo/section/translation', /\/section\/content\/translation/],
     ['/crombolo/section/content/approvals', /\/section\/approvals/],
+    // The Forms place is retired (story 542): its entries are in Approvals.
+    ['/crombolo/section/content/forms/view/entries', /\/section\/approvals\/view\/entries/],
     ['/crombolo/section/settings/structure', /\/section\/content\/structure$/],
     // Code is a row of Components (story 524): its addresses open there.
     ['/crombolo/section/settings/code', /\/section\/content\/structure$/],
@@ -123,7 +125,7 @@ test('Forms is a node in Components, below Content types', async ({ page, diagno
   expect(at('Forms')).toBeGreaterThan(at('Data Types'))
   expect(at('Languages')).toBe(-1)
   await tree.getByRole('link', { name: 'Forms', exact: true }).click()
-  await expect(page).toHaveURL(/\/section\/content\/structure\/forms\/entries/)
+  await expect(page).toHaveURL(/\/section\/content\/structure\/forms$/)
   await expect(tree).toBeVisible()
   await expect(strip(page).getByRole('link', { name: 'Components' })).toHaveAttribute(
     'aria-current',
@@ -378,7 +380,7 @@ test('forms sit in folders in the tree, and the root lists every entry', async (
   await expect(row).toHaveCount(0)
 
   await tree.getByRole('link', { name: 'Forms', exact: true }).click()
-  await expect(page).toHaveURL(/\/view\/entries/)
+  await expect(page).toHaveURL(/\/structure\/forms$/)
 })
 
 test('Workflows is a node in Structure, below Forms, started from its tree', async ({
@@ -424,7 +426,9 @@ test('Workflows is a node in Structure, below Forms, started from its tree', asy
   await expect(tree).toBeVisible()
 })
 
-test('a form is opened from the tree, with its entries a tab', async ({ page }) => {
+test('a form is opened from the tree, its Entries tab opening them in Approvals', async ({
+  page,
+}) => {
   const alias = `tree${Math.random().toString(36).slice(2, 7)}`
   await page.route('**/crombolo/api/forms', async (route) => {
     if (route.request().method() !== 'GET') return route.fallback()
@@ -447,20 +451,20 @@ test('a form is opened from the tree, with its entries a tab', async ({ page }) 
       },
     }),
   )
-  await page.route(`**/crombolo/api/forms/${alias}/entries*`, (route) =>
-    route.fulfill({ json: { items: [], total: 0 } }),
-  )
   await signIn(page)
+  // The retired Forms place's address opens Components' forms (story 542).
   await page.goto('/crombolo/section/content/forms')
+  await expect(page).toHaveURL(/\/section\/content\/structure\/forms$/)
   await page
     .locator('crombolo-definition-tree')
     .getByRole('link', { name: 'From the tree' })
     .click()
   const form = page.locator('crombolo-forms-overview')
   await expect(form.getByRole('tab', { name: 'Design' })).toBeVisible()
-  await form.getByRole('tab', { name: 'Entries' }).click()
-  await expect(form.locator('crombolo-forms-entries')).toBeVisible()
-  await expect(form.locator('crombolo-forms-entries uui-select[label="Form"]')).toHaveCount(0)
+  await expect(form.getByRole('tab', { name: 'Entries' })).toHaveAttribute(
+    'href',
+    new RegExp(`/section/approvals/view/entries\\?form=${alias}$`),
+  )
 })
 
 test('a site that cannot change them says so, and offers no way to', async ({ page }) => {

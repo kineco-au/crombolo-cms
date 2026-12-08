@@ -7,8 +7,8 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { FormEntryRepository } from '@crombolo/data'
-import { REMOTE_API_PATH } from '@crombolo/server'
+import { AuditLog, FormEntryRepository } from '@crombolo/data'
+import { REMOTE_API_PATH, REMOTE_DISCOVERY_PATH } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -138,7 +138,7 @@ describe(`form entries over the remote protocol (${dialectUnderTest}, story 243)
     expect(listed.total).toBe(2)
     const csv = await (await s.remote(s.h, 'GET', 'form-entries/contactUs/csv')).text()
     const backOffice = await (
-      await s.h.call(`${BACKOFFICE}/crombolo/api/forms/${CONTACT_KEY}/entries.csv`)
+      await s.h.call(`${BACKOFFICE}/crombolo/api/form-entries/forms/${CONTACT_KEY}/csv`)
     ).text()
     expect(csv).toBe(backOffice)
     expect(csv.split('\r\n')).toHaveLength(3)
@@ -188,8 +188,11 @@ describe(`form entries over the remote protocol (${dialectUnderTest}, story 243)
     // The back office's own delete is audited too.
     const left = (await s.entries.list({ formKey: CONTACT_KEY })).items[0]?.id as string
     expect(
-      (await s.h.call(`${BACKOFFICE}/crombolo/api/forms/entries/${left}`, { method: 'DELETE' }))
-        .status,
+      (
+        await s.h.call(`${BACKOFFICE}/crombolo/api/form-entries/entries/${left}`, {
+          method: 'DELETE',
+        })
+      ).status,
     ).toBe(200)
     const audited = await s.h.server.db.q
       .selectFrom('audit_entry')
@@ -209,5 +212,60 @@ describe(`form entries over the remote protocol (${dialectUnderTest}, story 243)
     const refused = await s.remote(writer, 'POST', 'form-entries/delete', { ids: [entry.id] })
     expect(refused.status).toBe(403)
     expect(await s.entries.byId(entry.id)).toBeDefined()
+  })
+
+  test('approved and rejected by id, each audited, the missing ones named (story 542)', async () => {
+    const s = await site()
+    const discovery = (await (
+      await s.h.server.fetch(new Request(`${ORIGIN}${REMOTE_DISCOVERY_PATH}`))
+    ).json()) as { capabilities: string[] }
+    expect(discovery.capabilities).toContain('form-entry-decisions')
+    const one = await s.add(CONTACT_KEY, 'contactUs', 'jo@example.com')
+    const two = await s.add(NEWSLETTER_KEY, 'newsletter', 'sam@example.com')
+    const gone = '11111111-1111-4111-8111-111111111111'
+
+    const approved = await s.remote(s.h, 'POST', 'form-entries/state', {
+      ids: [one.id, gone],
+      state: 'approved',
+    })
+    expect(approved.status).toBe(200)
+    expect(await approved.json()).toEqual({
+      decided: [{ id: one.id, state: 'approved' }],
+      missing: [gone],
+    })
+    const rejected = (await (
+      await s.remote(s.h, 'POST', 'form-entries/state', { ids: [two.id], state: 'rejected' })
+    ).json()) as { decided: Array<{ id: string; state: string }> }
+    expect(rejected.decided).toEqual([{ id: two.id, state: 'rejected' }])
+    expect((await s.entries.byId(one.id))?.state).toBe('approved')
+    expect((await s.entries.byId(two.id))?.state).toBe('rejected')
+
+    const log = new AuditLog(s.h.server.db)
+    const of = async (key: string) =>
+      (await log.query({ entityKey: key }, { skip: 0, take: 10 })).items.map((e) => [
+        e.action,
+        e.category,
+        e.entityType,
+      ])
+    expect(await of(one.id)).toEqual([['Approved form entry', 'content', 'FormEntry']])
+    expect(await of(two.id)).toEqual([['Rejected form entry', 'content', 'FormEntry']])
+
+    // Only approved or rejected, and only named entries.
+    for (const body of [{ ids: [one.id], state: 'submitted' }, { state: 'approved' }, {}])
+      expect((await s.remote(s.h, 'POST', 'form-entries/state', body)).status).toBe(400)
+    expect((await s.remote(s.h, 'GET', 'form-entries/state')).status).toBe(405)
+  })
+
+  test('deciding needs the permission to review entries', async () => {
+    const s = await site()
+    const entry = await s.add(CONTACT_KEY, 'contactUs', 'jo@example.com')
+    const writer = await signInAsGroup(s.h, 'writer', 'writer-542@example.com')
+    open.push(writer)
+    const refused = await s.remote(writer, 'POST', 'form-entries/state', {
+      ids: [entry.id],
+      state: 'approved',
+    })
+    expect(refused.status).toBe(403)
+    expect((await s.entries.byId(entry.id))?.state).toBe('submitted')
   })
 })

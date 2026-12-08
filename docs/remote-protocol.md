@@ -598,6 +598,40 @@ refused (403 `needs-person`). `{form}` is a form's alias or key.
 | `GET <api>/environments/{id}/form-entries/{form}[?library&since&until&state&skip&take]` | `{ form, total, items }`, newest first, sensitive values `redacted` without the permission; `library` a Library form's key or name, or `none` |
 | `GET <api>/environments/{id}/form-entries/{form}/csv[?library&since&until]` | every matching entry as the back office's CSV; 403 `needs-sensitive` where a sensitive column would be blank |
 | `POST <api>/environments/{id}/form-entries/delete` `{ ids } \| { form \| allForms, where: [{ field, value }] }, dryRun?` | `{ dryRun, deleted: [{ id, form, at }] }`; one audit entry per deletion |
+| `POST <api>/environments/{id}/form-entries/state` `{ ids, state }` (`form-entry-decisions`, story 542) | `{ decided: [{ id, state }], missing }`; `state` `approved` or `rejected`; approving runs the approve handlers; each audited; needs Review and access level `content` |
+
+## Form entries for another site (`form-entries-held`, optional)
+
+Story 542. A site whose entries another site shows in its Approvals (that site's
+`forms.entriesSource`) answers it here, under the Form entries permissions of the account it
+signs in as, and acting for the person in `Crombolo-Acting-For` where it trusts that account
+(`forms.actorsFrom`, `members.actorsFrom`). CI is refused (403 `needs-person`); changes need
+access level `content`. Not offered by a site whose own entries another site holds. The paths
+below `form-entries-held/` are the back office's, docs/forms.md, "Entries in Approvals":
+
+| | |
+| --- | --- |
+| `GET …/form-entries-held` | the forms with their counts, and how many wait for review |
+| `GET …/form-entries-held/review[?skip&take]` | `{ total, items }`: submitted entries of forms that need approval |
+| `GET …/form-entries-held/forms/{key}[?library&state&language&from&to&search&includeSpam&skip&take]` | `{ total, languages, items }` |
+| `GET …/form-entries-held/forms/{key}/csv` | the CSV |
+| `GET`, `DELETE …/form-entries-held/entries/{id}` | one entry; deleting it |
+| `POST …/form-entries-held/entries/{id}/state` `{ state }` | `{ id, state }`; approving runs the approve handlers |
+| `GET …/form-entries-held/entries/{id}/file?src=` | a file sent with that entry, and no other |
+
+`?sensitive=false` on any of them withholds sensitive answers whatever the account may see,
+so a person sees no more there than their own site allows them.
+
+## Members for another site (`members-held`, optional)
+
+Story 542. A site whose members another site works on (that site's `members.source`, story
+444) answers it here, for an account with Members, as the back office's member ports would:
+`members-held/members` (filter, create), `members/items`, `members/search`, `members/link`,
+`members/{key}` (read, save, delete), `members/{key}/sign-ins`, `members/{key}/reset-link`,
+and `members-held/member-groups` (list, `tree`, `items`, create, `{key}` read, rename,
+delete). Bodies and answers are the Management API's member and member group shapes; writes
+need access level `content`, are audited, and name the person in `Crombolo-Acting-For` as
+above (`members.actorsFrom`). Not offered by a site whose own members another site holds.
 
 ## Undoing a change (`content-history`, `recycle-bin`, optional)
 

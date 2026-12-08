@@ -2,7 +2,6 @@
  * Reads and drives the Forms endpoints the server keeps at
  * <backoffice>/crombolo/api/forms/*. The session cookie carries the auth.
  */
-import { downloadFile } from './download.js'
 import { workspaceHeaders } from './workspace-client.js'
 
 const base = () => {
@@ -84,28 +83,6 @@ export const setSecretHeader = (form, handler, header, value) =>
   )
 
 export const deleteForm = (key) => call(`/${encodeURIComponent(key)}`, { method: 'DELETE' })
-
-export const listEntries = async (key, query = {}) => {
-  const params = new URLSearchParams()
-  for (const [name, value] of Object.entries(query))
-    if (value !== undefined && value !== '') params.set(name, String(value))
-  const suffix = params.toString() ? `?${params}` : ''
-  return (await call(`/${encodeURIComponent(key)}/entries${suffix}`)).body
-}
-
-export const setEntryState = (id, state) =>
-  call(`/entries/${encodeURIComponent(id)}/state`, {
-    method: 'POST',
-    body: JSON.stringify({ state }),
-  })
-
-export const deleteEntry = (id) => call(`/entries/${encodeURIComponent(id)}`, { method: 'DELETE' })
-
-/** The CSV is a download, so it is a link rather than a fetch. */
-export const entriesCsvUrl = (key) => `${base()}/${encodeURIComponent(key)}/entries.csv`
-
-/** Downloads a form's entries as CSV. */
-export const downloadEntriesCsv = (key) => downloadFile(entriesCsvUrl(key), 'entries.csv')
 
 /** The form's Template tab (story 096): its component, the path it is kept at, and its fields. */
 export const readFormTemplate = (key) => call(`/${encodeURIComponent(key)}/template`)

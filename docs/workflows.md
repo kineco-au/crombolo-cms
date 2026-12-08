@@ -212,14 +212,17 @@ is published. A request sent back, withdrawn or declined raises nothing.
 
 - **Approvals** — a section of its own at `section/approvals`, with a header tab after
   Content (story 419): a request is made against Shared, so it is not under Content.
-  One list of requests, the pending by default, with *Pending* and *Decided*
-  to choose what it holds, a page of 25 at a time (`approvals/requests`). A
-  tree beside it has one folder, *Pending*: every request still pending, those
-  waiting on a stage the reader may decide first, marked with an inbox icon. A
-  request, in the list or the tree, opens its page's *Workflow* tab, where it is
-  acted on. Admin, Editors and
-  Writers have Approvals; any group can be given it. Its permission is still
-  `workflow`. With no workflow set up and no request open, it says so. A
+  It opens on *For you to review* (story 542): the pages waiting on a stage the reader may
+  decide, and the form entries waiting for review. Below it, one list of requests, the
+  pending by default, with *Pending* and *Decided* to choose what it holds, a page of 25 at
+  a time (`approvals/requests`). The tree beside it has *For you to review*, *Entries to
+  review*, a folder *Changes to approve*: every request still pending, those waiting on a
+  stage the reader may decide first, marked with an inbox icon; and *Form entries*, each
+  form's entries (docs/forms.md, "Entries in Approvals"). A request, in the list or the
+  tree, opens its page's *Workflow* tab, where it is acted on. Admin, Editors and Writers
+  have Page approvals; any group can be given it. Its permission is still `workflow`, shown
+  in the group editor as *Page approvals* under *Approvals*, beside *Form entries*. The
+  section shows to whoever holds either, each part only to who may open it. With no workflow set up and no request open, it says so. A
   page's *Workflow* tab shows only while there is one
   (`Crombolo.Condition.ApprovalsActive`, which asks `approvals/active`);
   saving the first workflow brings it in without a reload.

@@ -232,6 +232,15 @@ rather than the running server. Secret ones are never printed or logged.
 | `CROMBOLO_MEMBERS_CLIENT_SECRET` | string | — | That service account's secret. Kept secret: never printed. |
 | `CROMBOLO_MEMBERS_ACTORS_FROM` | list | — | On the site that holds the members: the service accounts, by client id, trusted to say who they act for. A member change through one is recorded in the audit as made by that person, through the account. |
 
+### Forms
+
+| Setting | Takes | Default | Description |
+| --- | --- | --- | --- |
+| `CROMBOLO_FORM_ENTRIES_SOURCE` | string | — | The address of the site that holds this site's form entries, such as `https://www.example.com`. Set, Approvals shows that site's entries, and those sent to this site as Sent here. |
+| `CROMBOLO_FORMS_CLIENT_ID` | string | — | The client id of the service account on that site this site signs in as. The members' account, `CROMBOLO_MEMBERS_CLIENT_ID`, when left out. |
+| `CROMBOLO_FORMS_CLIENT_SECRET` | string | — | That service account's secret. Kept secret: never printed. |
+| `CROMBOLO_FORMS_ACTORS_FROM` | list | — | On the site that holds the entries: the service accounts, by client id, trusted to say who they act for. A review through one is recorded in the audit as made by that person, through the account. |
+
 ### Public site
 
 | Setting | Takes | Default | Description |
@@ -612,7 +621,10 @@ no path, or a source with no client, refuses to boot, saying which.
 - **The account** is a service account (story 433) on the serving site with Members; what
   its groups allow there is what this site may do with its members. This site signs in as
   it by client credentials, keeps the token until it expires, and calls that site's
-  Management API by the vendored contract (`packages/server/src/members-remote.ts`).
+  [remote protocol](remote-protocol.md), its `members-held` routes (story 542,
+  `packages/server/src/members-remote.ts`). So the serving site needs its remote on
+  (`CROMBOLO_REMOTE_ENABLED=true`, at access level `content` or above) and a release that
+  offers `members-held`; with neither, this site says which, naming that site.
 - **Everything that reaches members through the ports** works on that site's: the Members
   section, the member and member group pickers, the Management API's member routes, a
   page's Public Access, preview's groups (story 443) and `site().members`. Nothing is kept
@@ -629,10 +641,9 @@ no path, or a source with no client, refuses to boot, saying which.
   schema, made here and moved with the rest.
 - **The command line and the remote protocol** (story 448) work on the serving site's
   members too, a `crombolo members …` run on this site's database with no server included:
-  see docs/operations.md, "Members held by another site". The sign-ins panel reads the
-  serving site's `<backoffice>/crombolo/api/members/{key}/sign-ins`, and a reset link is
-  sent from it by `POST <backoffice>/crombolo/api/members/{key}/reset-link`, and
-  `members link` runs there by `POST <backoffice>/crombolo/api/members/link`, each for a
+  see docs/operations.md, "Members held by another site". The sign-ins panel, a reset link
+  and `members link` reach the serving site's `members-held/members/{key}/sign-ins`,
+  `members-held/members/{key}/reset-link` and `members-held/members/link`, each for a
   principal with Members there.
 - **`site().members`** reads and writes the serving site's members through the same
   account. A job needs no `members.actAs`: it acts through the account, and is named in
@@ -663,6 +674,35 @@ service account it lists in `members.actorsFrom` (`CROMBOLO_MEMBERS_ACTORS_FROM`
 ids separated by commas); from any other caller the header is ignored, and the account is
 audited as itself. Any service account with Members may manage members, as the Management
 API allows: `actorsFrom` only adds the person's name.
+
+## Form entries held by another site
+
+A working copy's forms are sent to the live site, so its entries are there (story 542). The
+working copy names that site, and a service account on it, and Approvals shows that site's
+entries, read live through its remote protocol (`form-entries-held`) and never copied:
+
+```ts
+export default defineConfig({
+  forms: { entriesSource: 'https://www.example.com' },
+})
+```
+
+or `CROMBOLO_FORM_ENTRIES_SOURCE`. The account is `members.client` when that is set, else
+`forms.client` (`CROMBOLO_FORMS_CLIENT_ID`, `CROMBOLO_FORMS_CLIENT_SECRET`); a source with no
+account, or one that is not an `http` or `https` address with no path, refuses to boot.
+`forms.timeoutMs` is as `members.timeoutMs`.
+
+- **The other site** needs its remote on (`CROMBOLO_REMOTE_ENABLED=true`, at access level
+  `content` or above, for approving and deleting), and the account the Form entries
+  permissions there.
+- **Who acted:** changes carry `Crombolo-Acting-For`, and the other site records the person
+  when it lists the account in `forms.actorsFrom` (`CROMBOLO_FORMS_ACTORS_FROM`) or
+  `members.actorsFrom`.
+- **What a person sees** is no more than this site allows them: without sensitive answers
+  here, the other site withholds them too.
+- **Sent here:** entries this site took itself stay here, and Approvals lists them apart.
+- **While the other site isn't answering**, Approvals says so, with Try again; Sent here
+  still works. See docs/forms.md, "Entries another site holds".
 
 ## A site open only to its back-office users
 

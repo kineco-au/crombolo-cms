@@ -2,7 +2,7 @@
  * The tree of forms or of workflows (story 289), in Structure or beside them: their folders
  * and their items,
  * with making, renaming and moving, or a word saying why they cannot be changed.
- * Forms' root opens every submission; a folder is a real folder of files.
+ * Forms' root opens the list of forms; a folder is a real folder of files.
  */
 import { css, html, nothing, repeat } from '@umbraco-cms/backoffice/external/lit'
 import './item-marks.js'
@@ -13,35 +13,25 @@ import { formsTree, moveForm, sendFormFolder } from './forms-client.js'
 import { countIn } from './type-tree-model.js'
 import { listWorkflows, moveWorkflow, sendWorkflowFolder } from './workflow-client.js'
 
-const here = () => {
-  const base = new URL(document.baseURI).pathname
-  return location.pathname.startsWith(base) ? location.pathname.slice(base.length) : ''
-}
-
 /** Structure, a place under Content (story 385). */
 const STRUCTURE = 'section/content/structure'
 
-/** A form's screens, in Structure for those who have it, else in the Forms section. */
-const formsAt = (view) =>
-  here().startsWith(STRUCTURE)
-    ? `${STRUCTURE}/forms${view === 'entries' ? '/entries' : ''}`
-    : `section/content/forms/view/${view}`
+/** A form's screens, and the workflow designer, in Components (Structure). */
+const formsAt = () => `${STRUCTURE}/forms`
 
-/** The workflow designer, in Structure for those who have it, else beside forms. */
-const workflowsAt = (query = '') =>
-  `${here().startsWith(STRUCTURE) ? `${STRUCTURE}/workflows` : 'section/content/forms/view/workflows'}${query}`
+const workflowsAt = (query = '') => `${STRUCTURE}/workflows${query}`
 
 const KINDS = {
   Forms: {
     label: 'Forms',
     get root() {
-      return formsAt('entries')
+      return formsAt()
     },
     rootLabel: 'Forms',
     itemNoun: 'form',
     icon: 'icon-notepad',
-    open: (item) => `${formsAt('forms')}?form=${encodeURIComponent(item.key)}`,
-    create: (folder) => `${formsAt('forms')}?new=${encodeURIComponent(folder)}`,
+    open: (item) => `${formsAt()}?form=${encodeURIComponent(item.key)}`,
+    create: (folder) => `${formsAt()}?new=${encodeURIComponent(folder)}`,
     load: formsTree,
     folder: sendFormFolder,
     move: moveForm,
@@ -86,10 +76,7 @@ export default class CromboloDefinitionTreeElement extends UmbLitElement {
   }
 
   #follow = () => {
-    const kind =
-      this.kind ??
-      this.manifest?.meta?.kind ??
-      (/^section\/forms\/view\/workflows/.test(here()) ? 'Workflows' : 'Forms')
+    const kind = this.kind ?? this.manifest?.meta?.kind ?? 'Forms'
     if (kind === this._kind) return
     this._kind = kind
     this.#load()

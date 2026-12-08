@@ -6,6 +6,47 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### Changes
+
+- **Form entries are reviewed in Approvals** (story 542). Approvals opens on *For you to
+  review*: the pages waiting on you and the form entries waiting for review. Its tree adds
+  *Entries to review*, every waiting entry of a form that needs approval, and *Form
+  entries*, each form's entries with their filters and CSV export. An entry's files open
+  from it. Approving, rejecting and reopening an entry are in the audit log. A form's
+  design opens its entries there from its Entries tab, and old addresses go there.
+- **Simpler permissions for forms** (story 542). The Forms place is gone: designing a form
+  is Components', and saving one still needs Code. Under *Approvals* the group editor has
+  *Page approvals*, as before, and *Form entries*: None, Read or Review, with *See
+  sensitive answers*. A group gets the Approvals section with either.
+- **A working copy shows the live site's form entries** (story 542). With
+  `forms.entriesSource` (`CROMBOLO_FORM_ENTRIES_SOURCE`) Approvals reads and reviews the
+  entries that site holds, live, as the person, its files included; approving runs that
+  site's approve handlers. Entries this site took itself are under *Sent here*. While that
+  site isn't answering, Approvals says so, with Try again.
+- **`crombolo forms entries approve` and `reject`** (story 542) decide entries by id, as
+  Approvals does.
+- **Members held by another site go through its remote protocol** (story 542), as the rest
+  of a site's dealings with another do, rather than its Management API.
+
+### Migrations
+
+- 119 `RetireFormsPlace`: takes the `forms` section and the `Crombolo.Form.Read` and
+  `Crombolo.Form.Manage` permissions from every group. Groups keep the form entry
+  permissions they had: "See forms and answers" is Read and "Manage forms" is Review.
+
+### Upgrade notes
+
+- A group that designed forms with the Forms place and "Manage forms" but without
+  Components can no longer design them: give it Components (and Code, to save). Check the
+  groups in your user group files too: a `forms` section and the two retired permissions in
+  them are read and dropped.
+- A site with `members.source`: upgrade the serving site first, and turn on its remote
+  (`CROMBOLO_REMOTE_ENABLED=true`, at access level `content` or above). Until then the
+  members screens say that site needs a newer release, or that its remote is off.
+- To show a live site's form entries on a working copy, set `forms.entriesSource` and an
+  account (`members.client`, or `forms.client`) with the Form entries permissions there;
+  list it in that site's `forms.actorsFrom` to have each change audited as the person.
+
 ## v0.95.3 — 2026-12-08
 
 ### Changes

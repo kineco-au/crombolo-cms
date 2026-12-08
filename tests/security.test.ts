@@ -148,23 +148,22 @@ describe('the media collection', () => {
   })
 
   test('a core section compares as its stored alias whichever name it arrived under', () => {
-    // Forms is the core section whose manifest alias is not `Umb.`-prefixed, so
+    // Approvals is a core section whose manifest alias is not `Umb.`-prefixed, so
     // stripping the prefix was never enough to match it.
-    expect(sectionKey('Crombolo.Section.Forms')).toBe('forms')
-    expect(sectionKey('forms')).toBe('forms')
     expect(sectionKey('Crombolo.Section.Workflow')).toBe('workflow')
+    expect(sectionKey('workflow')).toBe('workflow')
+    expect(sectionKey('Crombolo.Section.Structure')).toBe('structure')
     expect(sectionKey('Umb.Section.Content')).toBe('content')
     expect(sectionKey('Acme.Section.Design')).toBe('acme.section.design')
   })
 
   test('a section an extension registers survives sign-in; a bare unknown alias does not', () => {
-    // Umbraco seeds `forms` with no section behind it, which is the case the drop
-    // exists for. An extension's section is stored as its manifest alias and has
+    // A stored alias with no section behind it, such as the retired `forms`, is the case
+    // the drop exists for. An extension's section is stored as its manifest alias and has
     // a manifest to render it, so it must come through.
-    expect(toSectionAliases(['content', 'Acme.Section.Design', 'nothing', 'content'])).toEqual([
-      'Umb.Section.Content',
-      'Acme.Section.Design',
-    ])
+    expect(
+      toSectionAliases(['content', 'Acme.Section.Design', 'forms', 'nothing', 'content']),
+    ).toEqual(['Umb.Section.Content', 'Acme.Section.Design'])
   })
 })
 
