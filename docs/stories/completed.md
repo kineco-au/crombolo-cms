@@ -81,6 +81,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `466` | Preview controls in a bar at the top | could | S | done | — |
 | `471` | The preview bar in black, with green buttons | could | S | done | 466 |
 | `545` | A working copy's back office switches to the live site | should | L | done | 389, 444, 461, 542 |
+| `546` | The live site's pages and media, read-only, from its working copy | should | L | done | 545 |
 
 ### Epic D — Members and identity
 

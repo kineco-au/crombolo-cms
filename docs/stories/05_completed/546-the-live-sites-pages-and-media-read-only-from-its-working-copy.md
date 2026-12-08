@@ -76,11 +76,39 @@ page and needs-a-newer-release page for every live section (547); one helper for
 read of the live site, paged `{ total, items }`, for 549.
 
 
-- [ ] The live side lists the live site's pages and media as published there, and opens
+- [x] The live side lists the live site's pages and media as published there, and opens
       each read-only.
-- [ ] A page newer on this side says so and links to it here; a page only here is absent
+- [x] A page newer on this side says so and links to it here; a page only here is absent
       from the live tree.
-- [ ] Nothing on the live side's Content or Media can change the live site.
-- [ ] A person sees only what this site's rights allow them.
-- [ ] A live site on a release without the capability says it needs a newer release.
-- [ ] Check and tests are clean, with a test against two real sites.
+- [x] Nothing on the live side's Content or Media can change the live site.
+- [x] A person sees only what this site's rights allow them.
+- [x] A live site on a release without the capability says it needs a newer release.
+- [x] Check and tests are clean, with a test against two real sites.
+
+## Built
+
+- **The live site** (`remote-published.ts`): GET-only routes behind `published-items`:
+  `published/content` (paged, with `chain`), `items?keys=`, `published/content/{key}` (the live
+  version's values as text, variants, the change that applied it, its history),
+  `published/media`, `published/media/items`, `published/media/{key}` (`madeThere` where a
+  member made it, `file.url`) and `published/media/{key}/file?width=`, resized as `/media/` is.
+  The person check of the remote media routes, the account's own start nodes too, never CI.
+- **This side** (`live-published.ts`): GET-only `<backoffice>/crombolo/api/live/…`, 405 for
+  anything else. Content and Media grants; rights by `chain` (`canReadDocumentAt`, the media
+  rules); the `here` mark from batched reads (`ChangeRepository.latestForPages`,
+  `WorkspaceRepository.holdingPages`, nodes by key): `same`, `newer-here` (the change, or a
+  workspace the person may see), `changed-there`, `removed-here`, `only-there`. Files streamed
+  through, the time limit covering only the live site starting to answer. `liveReader` for 549.
+- **The client:** a missing capability is `needs-newer-release` and leaves the live site
+  answering (409 on this side), for every remote read, Members included.
+- **The back office:** Live Content and Live Media (`live-content-section.js`, `live-tree.js`,
+  `live-item-view.js`, `live-items.js`, `live-reads.js`), registered in code with a live site
+  named; Media under Content as on this side (a fork change adds Live Media to `CROMBOLO_NO_TAB`),
+  the row under the header showing both. `live-frame.js` is the frame, away page and
+  needs-a-newer-release view for every live section. `sides.js`: a path both sides hold stays
+  on this side; the switcher opens the live side at Content first.
+- Known: a filtered level's `total` is approximate; `file.url` is the live site's request
+  origin; media made in the live site's own back office is `only-there` without "Made on the
+  live site".
+- Tests: `live-published`, `live-published-sites` (two real sites, SQLite and Postgres),
+  `live-pages`, and the live side's.

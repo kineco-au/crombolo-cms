@@ -35,6 +35,14 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
   'packages/data/src/content-query.ts': { count: 1, why: "Shared's object types only" },
   'packages/data/src/overview.ts': { count: 1, why: "Shared's document type only" },
   'packages/data/src/repositories/changes.ts': { count: 1, why: 'filters workspace_id IS NULL' },
+  'packages/data/src/repositories/workspaces.ts': {
+    count: 1,
+    why: 'holdingPages: every copy, since a page held in any workspace counts',
+  },
+  'packages/server/src/remote-published.ts': {
+    count: 1,
+    why: "a published page's type: Shared's only, workspace_id IS NULL",
+  },
   'packages/data/src/repositories/content-types.ts': {
     count: 16,
     why: 'types; whether a parent is a File, which its own type key says alike in every copy',

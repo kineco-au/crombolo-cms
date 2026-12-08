@@ -650,6 +650,44 @@ discovery doesn't list `live-site`, on an earlier release, is checked by its dis
 answering if that does. The asking site makes the call only when a person opens the live
 side or presses Try again, never by itself (docs/configuration.md, "The live site").
 
+## What the live site has published (`published-items`, optional)
+
+Story 546. A working copy that names this site as its live site (`liveSite`) shows its pages
+and media as published here, read-only, behind its back office's switcher. Every route is a
+GET; any other method answers 405. For a person with the Content section (`content` routes)
+or Media (`media` routes), never CI (403 `ci-cannot-read-pages`, or "Reading media needs a
+person"); without the section, 403 `forbidden`. The asking site's account normally has both
+from the root; one with start nodes sees only what lies within them. A `Crombolo-Acting-For`
+header naming the person may come with each read; reads are not audited.
+
+| | |
+| --- | --- |
+| `GET <api>/environments/{id}/published/content[?parent&skip&take]` | `{ total, chain, items }`: the pages below `parent` (a key), or at the top; `chain` is the keys of `parent`'s ancestors then `parent`, the top first (`[]` at the top) |
+| `GET <api>/environments/{id}/published/content/items?keys=k1,k2` | `{ items }`: those of the pages named that are here, in the order asked, each with its own `chain` |
+| `GET <api>/environments/{id}/published/content/{key}` | `{ key, name, type: { alias, name, icon }, chain, published, variants: [{ culture, name, publishedAt }], values: [{ alias, label, culture, text }], change, history: [{ at, by, change, live }] }` |
+| `GET <api>/environments/{id}/published/media[?parent&name&made=there&skip&take]` | `{ total, chain, items }`: the items in `parent`, or at the top; with `name`, those whose names hold it anywhere below; with `made=there`, those a member made here |
+| `GET <api>/environments/{id}/published/media/items?keys=k1,k2` | `{ items }`, as for pages |
+| `GET <api>/environments/{id}/published/media/{key}` | `{ key, name, type, chain, madeThere, file: { name, url, bytes, mime, width?, height? } \| null, values, change, history }` |
+| `GET <api>/environments/{id}/published/media/{key}/file[?width]` | the file's bytes; an image resized to `width` as `/media/` resizes it; never cached |
+
+An item in a list is `{ key, name, type: { alias, icon }, hasChildren, published, cultures,
+updatedAt, change, chain, madeThere? }`:
+
+- **`chain`** is its ancestors' keys, the top first, not its own: the asking site decides
+  who may see it by its own start nodes and permissions.
+- **`change`** is `{ key, name, appliedAt }`, the change that last applied it here (its
+  travelling key, as `changes` names it), or null when none did.
+- **`published`** is false for a page with no published version; it is listed, and shown
+  with no values. Media is always published. `cultures` are the published languages.
+- **`values`** are the published version's, as text: as `content show` gives them, and
+  anything structured as JSON. A media item's file facts are in `file`, not its values.
+- **`madeThere`**: made here by a member (an extension's media capability, a form).
+- **`history`** is its versions here, newest first: when, by whom, the change that made it,
+  and whether it is the one live.
+- **Paging:** `take` is 1 to 100, 50 by default. An unknown key, a page in the recycle bin,
+  or one outside the account's start nodes answers 404 `not-found`.
+- **Finding a page** uses `content/query` (above), then `published/content/items`.
+
 ## Undoing a change (`content-history`, `recycle-bin`, optional)
 
 Story 353. A page's history and the recycle bin, as the back office's Info view
@@ -1285,6 +1323,8 @@ The suite is read-only unless `--push` is given. It covers:
 - media listed and one shown with what uses it, an unknown item not found, and its
   name changed and changed back; an item's access read and a change it cannot read
   refused; and a page shown, when offered and the token may;
+- a level of the published tree, paged, a page as published, an unknown one not found
+  and a POST refused, when `published-items` is offered and the token may;
 - a refused tampered push;
 - with `--push`, a full push.
 

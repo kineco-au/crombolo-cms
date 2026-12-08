@@ -217,14 +217,15 @@ describe('the status the back office reads', () => {
 
   test('a check is for someone who may open the live side; reading is for anyone signed in', async () => {
     const { copy, front, state } = await sites()
-    const writer = await signInAsGroup(copy, 'writer')
+    // Story 546: Writers hold Content, which has a section there; this group holds none.
+    const writer = await signInAsGroup(copy, 'sensitiveData')
     open.push(writer)
     expect((await writer.post(`${PLUGIN}/live-site/check`, {})).status).toBe(403)
     expect((await state(writer)).state).toBe('unknown')
     expect(front.asked).toEqual([])
   }, 30_000)
 
-  test('who may open the live side: Members, or a live or both section of an extension they hold', () => {
+  test('who may open the live side: Members, Content, Media, or a live or both section of an extension they hold', () => {
     const person = (allowedSections: string[]) =>
       ({ allowedSections, isAdmin: false }) as unknown as Principal
     const sections = [
@@ -232,7 +233,10 @@ describe('the status the back office reads', () => {
       { alias: 'Acme.Section.Both', side: 'both' },
       { alias: 'Acme.Section.Here' },
     ]
-    expect(mayOpenLiveSide(person(['content']), sections)).toBe(false)
+    // Story 546: Content and Media have sections on the live side too.
+    expect(mayOpenLiveSide(person(['content']), sections)).toBe(true)
+    expect(mayOpenLiveSide(person(['Umb.Section.Media']), [])).toBe(true)
+    expect(mayOpenLiveSide(person(['settings']), sections)).toBe(false)
     expect(mayOpenLiveSide(person(['members']), [])).toBe(true)
     expect(mayOpenLiveSide(person(['Umb.Section.Members']), [])).toBe(true)
     expect(mayOpenLiveSide(person(['Acme.Section.Queue']), sections)).toBe(true)

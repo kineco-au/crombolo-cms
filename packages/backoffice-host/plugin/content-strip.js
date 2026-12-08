@@ -5,13 +5,22 @@
  * wherever one of them is open, and it keeps Content's tab marked while it shows.
  * A section a site or an extension declares (story 431) has its places here too. On the
  * live side (story 545) there is no workspace switch, and one line says that changes there
- * take effect at once and that pages, media and settings are changed on this site's side.
+ * take effect at once and that pages, media and settings are changed on this site's side;
+ * with Content and Media before it there (story 546), Media having no tab of its own.
  */
 import { UMB_CURRENT_USER_CONTEXT } from '@umbraco-cms/backoffice/current-user'
 import { umbExtensionsRegistry } from '@umbraco-cms/backoffice/extension-registry'
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
-import { activeItem, movedFormsPath, stripItems, WORKSPACES } from './content-strip-items.js'
+import {
+  activeItem,
+  activeLiveItem,
+  LIVE_CONTENT_SECTION,
+  liveStripItems,
+  movedFormsPath,
+  stripItems,
+  WORKSPACES,
+} from './content-strip-items.js'
 import { liveSiteState } from './live-site.js'
 import { liveLine, sideOf } from './sides.js'
 import { declaredSection, locate, screenPath } from './site-section-model.js'
@@ -35,6 +44,8 @@ export default class CromboloContentStripElement extends UmbLitElement {
     _active: { state: true },
     _declared: { state: true },
     _live: { state: true },
+    _liveActive: { state: true },
+    _liveItems: { state: true },
   }
 
   #user
@@ -46,6 +57,7 @@ export default class CromboloContentStripElement extends UmbLitElement {
   #follow = () => {
     this._live = sideOf(pathHere()) === 'live' && Boolean(liveSiteState.get())
     this._active = activeItem(pathHere())
+    this._liveActive = this._live ? activeLiveItem(pathHere()) : undefined
     const at = locate(pathHere(), this.#sections)
     this._declared = at && at.section.places.length > 1 ? at : undefined
     this.#sync()
@@ -54,13 +66,15 @@ export default class CromboloContentStripElement extends UmbLitElement {
   /** The header marks Content, and the back office makes room, only while the row shows. */
   #sync() {
     const shown = this.#shown()
-    mark(shown && !this._declared && !this._live ? CONTENT : undefined)
+    const live = this._liveActive && this._liveItems.length > 0 ? LIVE_CONTENT_SECTION : undefined
+    mark(shown && !this._declared ? (this._live ? live : CONTENT) : undefined)
     if (shown) document.documentElement.style.setProperty(ROW_HEIGHT, '41px')
     else document.documentElement.style.removeProperty(ROW_HEIGHT)
   }
 
   #offer() {
     this._items = stripItems(this.#user, this.#workspaces)
+    this._liveItems = liveStripItems(this.#user)
     this.#sync()
   }
 
@@ -72,6 +86,7 @@ export default class CromboloContentStripElement extends UmbLitElement {
   constructor() {
     super()
     this._items = []
+    this._liveItems = []
     this.consumeContext(UMB_CURRENT_USER_CONTEXT, (user) => {
       this.observe(user?.currentUser, (current) => {
         this.#user = current
@@ -130,6 +145,18 @@ export default class CromboloContentStripElement extends UmbLitElement {
             >`,
         )}
         ${this._live ? this.#liveLine() : nothing}
+      </nav>`
+    if (this._live && this._liveActive && this._liveItems.length > 0)
+      return html`<nav aria-label="Content" class="on-live">
+        ${this._liveItems.map(
+          (item) =>
+            html`<a
+              href=${new URL(item.path, document.baseURI).pathname}
+              aria-current=${item.label === this._liveActive ? 'page' : 'false'}
+              >${item.label}</a
+            >`,
+        )}
+        ${this.#liveLine()}
       </nav>`
     if (this._live) return html`<div class="live">${this.#liveLine()}</div>`
     return html`<nav aria-label="Content">

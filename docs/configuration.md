@@ -638,12 +638,30 @@ saying which. Without it the site is as it was: its members and entries are its 
 - **Whether it answers:** `GET <backoffice>/crombolo/api/live-site` says what the last real
   call learned, `unknown` before one, and sends the live site nothing;
   `POST <backoffice>/crombolo/api/live-site/check`, for someone who may open a section on
-  the live side (Members, or an extension's `live` or `both` section; 403 otherwise), asks it once, under the time limit, by its
+  the live side (Members, Content, Media, or an extension's `live` or `both` section; 403 otherwise), asks it once, under the time limit, by its
   remote protocol's `status` route, or its discovery where it runs an earlier release
   (docs/remote-protocol.md, "Live site"). An extension, or the site's own code, may answer
   first, saying why it isn't answering (asleep, updating); then nothing is sent
   (docs/extensions.md, "The live site"). Both answer `{ names, state, reason?, action?,
   between?, checkedAt? }`, `state` being `unknown`, `answering`, `not-answering` or `refused`.
+- **The live site's pages and media** (story 546) are on the live side too, read-only: its
+  account needs Content and Media there, from the root, and the live site a release that
+  offers `published-items` (docs/remote-protocol.md, "What the live site has published");
+  on an earlier one Content and Media on the live side say it needs a newer release, and the
+  rest of the live side works. This site reads them as the person, for those holding
+  Content or Media here, at `GET <backoffice>/crombolo/api/live/content[?parent&skip&take]`,
+  `live/content/roots`, `live/content/{key}`, `live/content/search?q=`,
+  `live/media[?parent&name&made=there&skip&take]`, `live/media/roots`, `live/media/{key}` and
+  `live/media/{key}/file[?width]` (any other method is 405). Each answer is the live site's,
+  less what this site's start nodes and permissions keep the person from, by each item's
+  ancestors; `roots` are their start nodes there, or the top. Each item gains `here`: `{
+  mark, change?, workspace?, link? }`, `mark` being `same`, `newer-here` (naming this
+  site's newest change to it, or a workspace the person may see that holds it),
+  `changed-there` (by a change this site doesn't hold), `removed-here` (deleted or in the
+  recycle bin here after a change here touched it) or `only-there`; `link` is its address
+  in this back office. A file is streamed through after the same check. Nothing is copied
+  or cached. A live site on an earlier release answers 409 `needs-newer-release`; one not
+  answering, 503; a refusal, its status with `code: 'refused'`.
 - **The settings it replaced** — `members.source`, `members.client`, `members.timeoutMs`,
   `forms.entriesSource`, `forms.client`, `forms.timeoutMs` and `CROMBOLO_MEMBERS_SOURCE`,
   `CROMBOLO_MEMBERS_CLIENT_ID`, `CROMBOLO_MEMBERS_CLIENT_SECRET`,

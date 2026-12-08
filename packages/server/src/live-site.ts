@@ -52,8 +52,9 @@ export function liveSiteFor(
 }
 
 /**
- * Whether someone may open a section on the live side, and so have it checked: Members, or
- * an extension's section declared `live` or `both` that they hold. Pure.
+ * Whether someone may open a section on the live side, and so have it checked: Members,
+ * Content or Media (whose live sections share their grants, story 546), or an extension's
+ * section declared `live` or `both` that they hold. Pure.
  */
 export function mayOpenLiveSide(
   principal: Principal,
@@ -61,6 +62,8 @@ export function mayOpenLiveSide(
 ): boolean {
   return (
     hasSection(principal, 'members') ||
+    hasSection(principal, 'content') ||
+    hasSection(principal, 'media') ||
     sections.some(
       (section) =>
         (section.side === 'live' || section.side === 'both') &&

@@ -503,6 +503,72 @@ export class WorkspaceRepository {
     )
   }
 
+  /**
+   * Story 546: for each of these pages or media items, by key, an open workspace that holds a
+   * version of it or a move, reorder or delete waiting, and that `viewer` may see: one they
+   * are in first, else one shown to every editor that is nobody's own; however long ago.
+   */
+  async holdingPages(
+    keys: readonly string[],
+    viewer: { key: string; groupKeys: readonly string[] },
+  ): Promise<Map<string, { key: string; name: string }>> {
+    const out = new Map<string, { key: string; name: string }>()
+    const wanted = [...new Set(keys.map(normaliseUuid))]
+    if (wanted.length === 0) return out
+    const nodes = await this.#db.q
+      .selectFrom('node')
+      .select(['id', 'unique_id'])
+      .where('unique_id', 'in', wanted)
+      .execute()
+    if (nodes.length === 0) return out
+    const keyOf = new Map(nodes.map((n) => [Number(n.id), normaliseUuid(String(n.unique_id))]))
+    const ids = [...keyOf.keys()]
+    const versions = await this.#db.q
+      .selectFrom('content_version')
+      .select(['node_id', 'workspace_id'])
+      .where('node_id', 'in', ids)
+      .where('workspace_id', 'is not', null)
+      .execute()
+    const pending = await this.#db.q
+      .selectFrom('workspace_pending')
+      .select(['node_id', 'workspace_id'])
+      .where('node_id', 'in', ids)
+      .execute()
+    const held = [...versions, ...pending]
+    const workspaceIds = [...new Set(held.map((r) => Number(r.workspace_id)))]
+    if (workspaceIds.length === 0) return out
+    const rows = await this.#db.q
+      .selectFrom('workspace')
+      .selectAll()
+      .where('id', 'in', workspaceIds)
+      .where('state', '=', 'open')
+      .execute()
+    const rank = (w: Workspace) =>
+      isWorkspaceMember(w, viewer.key, viewer.groupKeys)
+        ? 2
+        : w.visibility === 'editors' && !w.personal
+          ? 1
+          : 0
+    const seen = new Map(
+      (await this.#withMembers(rows)).filter((w) => rank(w) > 0).map((w) => [w.id, w]),
+    )
+    const chosen = new Map<string, Workspace>()
+    for (const r of held) {
+      const w = seen.get(Number(r.workspace_id))
+      const key = keyOf.get(Number(r.node_id))
+      if (!w || !key) continue
+      const before = chosen.get(key)
+      if (
+        !before ||
+        rank(w) > rank(before) ||
+        (rank(w) === rank(before) && w.updatedAt > before.updatedAt)
+      )
+        chosen.set(key, w)
+    }
+    for (const [key, w] of chosen) out.set(key, { key: w.key, name: w.name })
+    return out
+  }
+
   /** Marks a workspace as holding changes from another site, read-only or open to edit (story 383). */
   async setStaged(
     id: number,

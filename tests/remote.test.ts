@@ -244,6 +244,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'media-library',
         'media-access',
         'content-show',
+        // Story 546: what this site has published, for a working copy that names it its live site.
+        'published-items',
         // Story 374: the schema files, read and changed by the definition.
         'schema-files',
         'schema-edit',

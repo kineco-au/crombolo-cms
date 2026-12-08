@@ -88,6 +88,25 @@ export interface Change {
   pages: number
 }
 
+/** Story 546: a change as an item it touched names it: its travelling key, name and when. */
+export interface AppliedChange {
+  key: string
+  name: string | null
+  appliedAt: Date
+}
+
+const appliedChangeOf = (r: {
+  id: string
+  change_key: string | null
+  name: string | null
+  started_at: unknown
+  finished_at: unknown
+}): AppliedChange => ({
+  key: String(r.change_key ?? r.id),
+  name: r.name ?? null,
+  appliedAt: DbDate.fromDb(r.finished_at) ?? DbDate.fromDb(r.started_at) ?? new Date(0),
+})
+
 export interface ChangeItem {
   id: number
   changeId: string
@@ -380,6 +399,60 @@ export class ChangeRepository {
         },
       ]
     })
+  }
+
+  /**
+   * Story 546: the applied change that last touched each of these pages or media items, by
+   * key, in one read; an item no change touched is absent. Newest as `touching` orders them.
+   */
+  async latestForPages(keys: readonly string[]): Promise<Map<string, AppliedChange>> {
+    const out = new Map<string, AppliedChange>()
+    const best = new Map<string, [number, number]>()
+    for (const rows of await this.#touchingRows(keys))
+      for (const r of rows) {
+        const key = normaliseUuid(String(r.node_key))
+        const rank: [number, number] = [Number(r.event_id ?? r.before_event_id ?? 0), Number(r.row)]
+        const held = best.get(key)
+        if (held && (held[0] > rank[0] || (held[0] === rank[0] && held[1] > rank[1]))) continue
+        best.set(key, rank)
+        out.set(key, appliedChangeOf(r))
+      }
+    return out
+  }
+
+  /** Story 546: the applied change that made each of a page's versions, by its event id. */
+  async byEvents(pageKey: string): Promise<Map<number, AppliedChange>> {
+    const out = new Map<number, AppliedChange>()
+    for (const rows of await this.#touchingRows([pageKey]))
+      for (const r of rows) if (r.event_id !== null) out.set(Number(r.event_id), appliedChangeOf(r))
+    return out
+  }
+
+  async #touchingRows(keys: readonly string[]) {
+    const wanted = [...new Set(keys.map(normaliseUuid))]
+    const chunks: string[][] = []
+    for (let i = 0; i < wanted.length; i += 500) chunks.push(wanted.slice(i, i + 500))
+    return Promise.all(
+      chunks.map((chunk) =>
+        this.#db.q
+          .selectFrom('content_transfer_change as c')
+          .innerJoin('content_transfer_run as r', 'r.id', 'c.run_id')
+          .select([
+            'r.id',
+            'r.change_key',
+            'r.name',
+            'r.started_at',
+            'r.finished_at',
+            'c.node_key',
+            'c.event_id',
+            'c.before_event_id',
+            'c.id as row',
+          ])
+          .where('c.node_key', 'in', chunk)
+          .where('r.status', '=', 'applied')
+          .execute(),
+      ),
+    )
   }
 
   /** Story 458: closes a direct-edit change still gathering edits, so later ones start another. */

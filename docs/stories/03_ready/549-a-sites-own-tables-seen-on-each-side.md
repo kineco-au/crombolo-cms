@@ -1,6 +1,6 @@
 # 549 — A site's own tables seen on each side
 
-**Epic:** O — Building a site · **Priority:** should · **Size:** L
+**Epic:** O — Building a site · **Priority:** should · **Size:** XL
 **Depends on:** 062, 189, 545
 
 ## Story
@@ -47,7 +47,22 @@ them, and there is no way to look at one table's rows.
 - **Reads are audited on the live site** where a hidden column was shown, naming the
   person.
 
-## Acceptance criteria
+## Decided in planning (2026-12-08)
+
+1. **A table says it is made here on its step:** `s.createTable('species', {…}, { madeHere:
+   true })`, in the site's steps or an extension's. A released step cannot change, so an
+   existing table is declared, or changes its mind, by a later step:
+   `s.alterTable('species', { madeHere: true })`. Every other table is written on the live
+   site, and nothing of it travels.
+2. **A made-here table's rows travel in a change, as 544's settings do:** a file of keyed
+   lines per table (`data/<owner>/<table>.jsonl`, one line a row, keyed by its primary key),
+   written from the rows, merged by row, and applied touching only the rows it names, after
+   pages. The site's code writes the rows on this side as now; the next change after a write
+   carries them. 16 MB a table. The live side shows the rows as they went live.
+3. **The live side reads through 546's helper:** GET-only routes on the live site behind a
+   capability of their own, listing the tables and reading a table's rows, paged `{ total,
+   items }`, with `Crombolo-Acting-For`, under the Data grant on both sites.
+
 
 - [ ] Data lists this site's tables on this side and the live site's on the live side,
       and opens each as rows.

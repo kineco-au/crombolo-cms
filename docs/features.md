@@ -61,6 +61,10 @@ tail of 1–3 each.
 - Recycle bin (trash/restore/empty)
 - Domains and culture hostnames; public access (protect by member group/login)
 - Blueprints (content templates), notification subscriptions, audit log, references/usage
+- Where a site names its live site, the live site's pages as published there, read-only, on
+  the back office's live side: tree, values as text, when and in which change each went
+  live, its history, and whether this side holds a newer version (story `546`,
+  [`backoffice-hosting.md`](backoffice-hosting.md#the-two-sides))
 - The `Umb-Notifications` response header convention. Umbraco has **no** ETag/If-Match
   anywhere; crombolo adds one for pages only, sent by its own backoffice entry point, so an
   older copy cannot overwrite a newer one (`api-contract.md`, story 172)
@@ -83,6 +87,9 @@ tail of 1–3 each.
 ### Media & media types
 - Media type CRUD; media tree and collection; temporary-file upload → media creation
 - File-storage abstraction (local disk first); image resize/crop URLs; focal point
+- Where a site names its live site, the live site's media, read-only, on the back office's
+  live side, media made there marked so (story `546`,
+  [`backoffice-hosting.md`](backoffice-hosting.md#the-two-sides))
 
 ### Members (federated)
 - Member types, member groups, member CRUD and search in the backoffice; where a site names its live site, Members is on the back office's live side, beside a switcher between the two sites (story `545`, [`backoffice-hosting.md`](backoffice-hosting.md#the-two-sides))

@@ -83,6 +83,8 @@ bun run vendor:backoffice
     own load (`workspaces.js`, `edit-conflicts.js`).
   - **Users are in Settings** (story 429): the section's address is `settings/users`, it has no
     tab, and `section/user-management/...` forwards (`moved-sections.ts`). It needs Settings.
+  - **Live Media has no tab** (story 546): on the live side it is reached under Live Content,
+    as Media is under Content on this side.
   - **A section may come with another's grant:** `meta.allowedWith` names it, as Workspaces
     names Content, so it is a section with no grant of its own.
   - **A save that fails always says so, once:** the content editors' base notifies of a
@@ -806,6 +808,36 @@ nothing below shows.
   finds it answering, the section opens in its place. It replaces 461's own not-answering
   screens in Members, which are gone; the Members section keeps its line on where members
   are kept and the warning before a group is renamed.
+- **Live Content and Live Media** (story 546, `live-content-section.js`): the live site's
+  pages and media as published there, read-only. `Crombolo.Section.LiveContent` (tab
+  "Content", `live/section/content`) and `Crombolo.Section.LiveMedia`
+  (`live/section/content/media`) are on the live side alone and come with Content's and
+  Media's grants (`allowedWith`). As on this side, Media has no tab of its own (the fork's
+  `CROMBOLO_NO_TAB`): the row under the header offers Content and Media, before 545's line,
+  to whoever may open both, and the Content tab stays marked there (`content-strip.js`). `live-site.js` registers them, with their layouts, only
+  where a live site is named, since without the switch's hooks they would be sections of this
+  side. This side's Content and Media keep their addresses: a path a section on each side
+  holds is this side's, and is not forwarded. The switcher opens the live side at the
+  heaviest section the person may open, Content before Members.
+  - **The tree** (`live-tree.js`) starts at the person's roots (`live/content/roots`), reads
+    each level as it opens, 50 at a time with Load more, and finds pages through the live
+    site's search and media by name. A page not published there is listed, marked so; a row
+    also says Newer here, Changed there or Removed here.
+  - **An item** opens at `…/item/<key>` (`live-item-view.js`): its name and type, how it
+    differs from this side as one line linking here (Newer here, in a workspace or change;
+    Changed on the live site; Removed on this side), "Live since <date>, in <change>", its
+    values as text with a tab per culture, and its history there, the live version marked.
+    A media item shows its file at a width through this site, Made on the live site where it
+    was, Download and Open on the live site. Open on this side goes to the same key here.
+    Nothing there saves, publishes, moves, deletes or uploads.
+  - **Every read goes through this site**, `GET <backoffice>/crombolo/api/live/…`
+    (`live-reads.js`), which checks the person's rights here before answering.
+  - **The frame** (`live-frame.js`) is shared by every live section that shows what the live
+    site holds: sidebar and page, or the page alone (`single`). A view sends a failed read up
+    (`tellProblem`); a live site whose release lacks what is read (409
+    `needs-newer-release`) is said in its own words in place of everything, and a read that
+    fails otherwise checks the live site afresh and shows the away page above if it no
+    longer answers.
 
 ## Boot sequence the server must satisfy
 

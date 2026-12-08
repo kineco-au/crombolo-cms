@@ -107,6 +107,7 @@ import { createMemberRoutes } from './remote-members.ts'
 import { createMembersFileRoutes } from './remote-members-file.ts'
 import { createMembersHeldRoutes } from './remote-members-held.ts'
 import type { PeopleExchange } from './remote-people.ts'
+import { createPublishedRoutes } from './remote-published.ts'
 import { createSchemaRoutes, type SchemaRouteOptions } from './remote-schema.ts'
 import { createUndoRoutes } from './remote-undo.ts'
 import { createUserRoutes } from './remote-users.ts'
@@ -333,6 +334,7 @@ export function createRemote(options: RemoteOptions): Remote {
       ...backgroundJobRoutes.capabilities,
       ...(activityRoutes?.capabilities ?? []),
       ...(mediaLibraryRoutes?.capabilities ?? []),
+      ...publishedRoutes.capabilities,
       ...(schemaRoutes?.capabilities() ?? []),
       ...(workspaceRoutes?.capabilities() ?? []),
       ...(changeRoutes?.capabilities() ?? []),
@@ -514,6 +516,9 @@ export function createRemote(options: RemoteOptions): Remote {
         nodeId: config.nodeId,
       })
     : undefined
+
+  // Story 546: what this site has published, for a working copy that names it its live site.
+  const publishedRoutes = createPublishedRoutes({ db, store, problem })
 
   const userRoutes = createUserRoutes({
     db,
@@ -1850,6 +1855,7 @@ export function createRemote(options: RemoteOptions): Remote {
     ...(approvalRoutes ? [mount('', approvalRoutes.routes)] : []),
     ...(undo ? [mount('', undo.routes)] : []),
     ...(mediaLibraryRoutes ? [mount('', mediaLibraryRoutes.routes)] : []),
+    mount('', publishedRoutes.routes),
     ...(changeRoutes ? [mount('', changeRoutes.routes)] : []),
     ...(workspaceRoutes ? [mount('', workspaceRoutes.routes)] : []),
     ...(schemaRoutes ? [mount('', schemaRoutes.routes)] : []),

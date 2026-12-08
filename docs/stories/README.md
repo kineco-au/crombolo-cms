@@ -82,7 +82,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `275` | Crombolo's own back-office screens are accessible | should | M | ready | 235 |
 | `277` | The back office on Umbraco 19 | should | L | ready | 235 |
-| `546` | The live site's pages and media, read-only, from its working copy | should | L | ready | 545 |
 
 ### Epic D — Members and identity
 
@@ -135,7 +134,7 @@ requests, only server-side and build-time front ends can call it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `092` | Form entries are deleted on a schedule | should | S | ready | — |
-| `547` | The inbox on each side | should | M | ready | 542, 545 |
+| `547` | The inbox on each side | should | M | in progress | 542, 545 |
 | `548` | Files the live site received, added to the Library by hand | should | M | backlog | 545, 546, 547 |
 
 ### Epic K — Moving content
@@ -176,7 +175,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `265` | Deferred parts put together by the CDN | could | S | on hold | 263 |
 | `371` | Pages served as Markdown | could | M | abandoned | superseded by 450 |
 | `449` | A site's public files edited in the back office | could | M | abandoned | superseded by 450 |
-| `549` | A site's own tables seen on each side | should | L | ready | 062, 189, 545 |
+| `549` | A site's own tables seen on each side | should | XL | ready | 062, 189, 545 |
 
 ### Epic P — The command line
 

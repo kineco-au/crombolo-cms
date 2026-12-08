@@ -84,7 +84,8 @@ export interface HistoryEntry {
   kept: boolean
 }
 
-async function userNames(db: Db, keys: readonly string[]): Promise<Map<string, string>> {
+/** User names by key, in one read. */
+export async function userNames(db: Db, keys: readonly string[]): Promise<Map<string, string>> {
   const wanted = [...new Set(keys)]
   if (wanted.length === 0) return new Map()
   const rows = await db.q

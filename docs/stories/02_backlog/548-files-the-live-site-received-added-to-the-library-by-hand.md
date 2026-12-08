@@ -42,7 +42,25 @@ never asked for.
   Adding needs the right to create media on this site.
 - **The copy is audited on both sites,** naming the person.
 
-## Acceptance criteria
+## Decided in planning (2026-12-08)
+
+1. **One route on the live site lists what it received:** `received/files?from=&form=&skip=
+   &take=`, GET only, behind a `received-files` capability. It walks the forms' file fields
+   and the media made there (546's `madeThere`), newest first, each with where it came from
+   (a form and its entry, a member, an extension), when, its size and type, and whether a
+   sensitive field holds it, paged together. The live site applies its account's rights;
+   this side drops a sensitive field's file for someone without the sensitive right.
+2. **The live site's audit is written as the file is read:** Add to Library fetches the file
+   with `for=library` and the person named (`Crombolo-Acting-For`), and the live site records
+   "<person> on <site> added <file> to their Library". No write route, so a locked live site
+   takes it as it is.
+3. **A file added before says so and may be added again:** this site's audit gives "Added
+   on <date> by <person>, to <folder>", linking to the media item; Add makes another copy.
+   Nothing else ties a copy to its original.
+4. **The copy goes where an upload by the person would:** their workspace on this side
+   (opened for them where the site requires one), or Shared where they work there; the
+   folder picker shows that place's folders.
+
 
 - [ ] The live side's inbox lists files sent with entries and media made on the live
       site, each with where it came from.

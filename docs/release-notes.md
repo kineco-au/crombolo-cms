@@ -8,6 +8,13 @@ point at `docs/stories/`.
 
 ### Changes
 
+- **A working copy shows the live site's pages and media** (story 546). With `liveSite`,
+  Content and Media are on the live side too, as published there and read-only: a page's
+  values, when it went live and by which change, and its history there. Where the two sides
+  differ an item says so (newer here, changed there, removed here, only there) and opens on
+  this side. People see what their rights here allow. The live site's account needs Content
+  and Media from the root, and the live site this release; on an earlier one it says it
+  needs a newer release. The remote protocol gains `published-items`.
 - **Form entries are reviewed in Approvals** (story 542). Approvals opens on *For you to
   review*: the pages waiting on you and the form entries waiting for review. Its tree adds
   *Entries to review*, every waiting entry of a form that needs approval, and *Form

@@ -113,10 +113,55 @@ export const sidesHooks = (extensions, backOffice, awayPage, check = checkLiveSi
   },
 })
 
+const layout = (section) => ({
+  type: 'sectionLayout',
+  alias: section.alias.replace('.Section.', '.SectionLayout.'),
+  name: `${section.name} Layout`,
+  forSection: section.alias,
+  element: () => import('./live-content-section.js'),
+})
+
+/**
+ * Live Content and Live Media (story 546): the live site's pages and media, on the live side
+ * only, each with the grant of its own on this side. Registered only where a live site is
+ * named, as without one they would be sections of this side.
+ */
+export const LIVE_SECTIONS = [
+  {
+    type: 'section',
+    alias: 'Crombolo.Section.LiveContent',
+    name: 'Crombolo Live Content Section',
+    weight: 1000,
+    meta: {
+      label: 'Content',
+      pathname: 'content',
+      cromboloSide: 'live',
+      allowedWith: 'Umb.Section.Content',
+    },
+  },
+  {
+    type: 'section',
+    alias: 'Crombolo.Section.LiveMedia',
+    name: 'Crombolo Live Media Section',
+    weight: 900,
+    meta: {
+      label: 'Media',
+      pathname: 'content/media',
+      cromboloSide: 'live',
+      allowedWith: 'Umb.Section.Media',
+    },
+  },
+]
+
+/** The sections and their layouts, as registered. */
+export const liveSectionManifests = () => LIVE_SECTIONS.flatMap((s) => [s, layout(s)])
+
 export const onInit = async (_host, extensionRegistry) => {
   const answer = await liveSiteAtStart()
   if (!answer) return
   liveSiteState.set(answer)
+  for (const manifest of liveSectionManifests())
+    if (!extensionRegistry.isRegistered(manifest.alias)) extensionRegistry.register(manifest)
   const [{ umbCromboloHooks }] = await Promise.all([
     import('@umbraco-cms/backoffice/extension-registry'),
     import('./side-switcher.js'),

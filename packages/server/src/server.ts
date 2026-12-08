@@ -281,6 +281,7 @@ import { mayGrant } from './grant-policy.ts'
 import { HOST_TOKEN_SECONDS, issueHostToken } from './host-token.ts'
 import { canEncodeAvif, ImageProcessor, parseImagingQuery } from './imaging.ts'
 import type { BackgroundJobs } from './jobs.ts'
+import { createLivePublished } from './live-published.ts'
 import { createLiveReload, createTypeWatch, watchDirectory } from './live-reload.ts'
 import { firstAnswers, liveSiteAnswersOf, liveSiteStatus, mayOpenLiveSide } from './live-site.ts'
 import { configureLogging, logger } from './logging.ts'
@@ -4586,6 +4587,17 @@ export async function createServer(
       headers: { 'cache-control': 'no-store' },
     })
   }
+  // Story 546: the live site's pages and media, read-only, as this site's rights allow.
+  const livePublished = core.liveSite
+    ? createLivePublished({ db, reach: core.liveSite })
+    : undefined
+  const apiLive: PluginApiHandler = async ({ request, url, pathname }) => {
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    if (!livePublished) return new Response('Not Found', { status: 404 })
+    const rest = pathname.slice(`${pluginApiPrefix}live/`.length)
+    return livePublished.handle(request, url, principal, rest)
+  }
   const apiMemberGroupRules: PluginApiHandler = async ({ request, pathname }) => {
     const rules = memberGroupRules.exec(pathname)
     if (rules && request.method === 'GET') {
@@ -5790,6 +5802,9 @@ export async function createServer(
     read('live-site', apiLiveSite),
     // Asks the live site, or an extension, whether it answers; changes nothing.
     write('POST', 'live-site/check', 'allowed', apiLiveSite),
+    read('live/*rest', apiLive),
+    // Reads only: any other method is 405.
+    any('live/*rest', 'allowed', apiLive),
     read('member-groups/:name/rules', apiMemberGroupRules),
     read('members/:key/sign-ins', apiMemberSignIns),
     read('email', apiEmail),

@@ -707,6 +707,35 @@ export async function runConformance(options: ConformanceOptions): Promise<Confo
     },
   )
 
+  await check(
+    'published-items: a level of the published tree, paged, and an unknown page not found',
+    async () => {
+      const capabilities = (state.discovery?.capabilities as string[] | undefined) ?? []
+      if (!capabilities.includes('published-items') || !state.may?.contentShow) return 'skip'
+      const env = `environments/${state.environment}/published`
+      const listed = await api(`${env}/content?take=1`)
+      assert(listed.status === 200, `the top level answered ${listed.status}`)
+      const level = (await listed.json()) as { total?: unknown; chain?: unknown; items?: Json[] }
+      assert(typeof level.total === 'number', 'total is missing')
+      assert(Array.isArray(level.chain) && Array.isArray(level.items), 'chain or items is missing')
+      assert((level.items?.length ?? 0) <= 1, 'take was not kept to')
+      const missing = await api(`${env}/content/${crypto.randomUUID()}`)
+      assert(missing.status === 404, `an unknown page answered ${missing.status}`)
+      const first = level.items?.[0]
+      if (!first) return
+      assert(Array.isArray(first.chain), 'an item has no chain')
+      const shown = await api(`${env}/content/${first.key}`)
+      assert(shown.status === 200, `showing a page answered ${shown.status}`)
+      const page = (await shown.json()) as Json
+      assert(
+        Array.isArray(page.values) && Array.isArray(page.history),
+        'values or history is missing',
+      )
+      const written = await api(`${env}/content`, { method: 'POST' })
+      assert(written.status === 405, `a POST answered ${written.status}`)
+    },
+  )
+
   await check('schema-files: the schema reads as its files by path, with a version', async () => {
     const capabilities = (state.discovery?.capabilities as string[] | undefined) ?? []
     if (!capabilities.includes('schema-files') || !state.may?.pull) return 'skip'

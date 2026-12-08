@@ -95,3 +95,34 @@ export function movedFormsPath(path) {
   if (/^section\/content\/forms(\/|$)/.test(path)) return 'section/content/structure/forms'
   return undefined
 }
+
+/** The section whose tab is marked while a live place is open: Media has no tab of its own. */
+export const LIVE_CONTENT_SECTION = 'Crombolo.Section.LiveContent'
+
+/** The places on the live side (story 546), each with the grant it comes with on this side. */
+const LIVE_ITEMS = [
+  { label: 'Content', path: 'live/section/content', section: 'Umb.Section.Content' },
+  { label: 'Media', path: 'live/section/content/media', section: 'Umb.Section.Media' },
+]
+
+/**
+ * The live side's places this user may open; one alone is no menu, so it offers none.
+ *
+ * @param {{ allowedSections?: string[] } | undefined} user
+ */
+export function liveStripItems(user) {
+  const allowed = user?.allowedSections ?? []
+  const items = LIVE_ITEMS.filter((item) => allowed.includes(item.section))
+  return items.length > 1 ? items : []
+}
+
+/**
+ * The live place a path below the back office belongs to, or undefined.
+ *
+ * @param {string} path e.g. `live/section/content/media/item/<key>`
+ */
+export function activeLiveItem(path) {
+  const found = /^live\/section\/content(?:\/(media))?(?:\/|$)/.exec(path ?? '')
+  if (!found) return undefined
+  return found[1] ? 'Media' : 'Content'
+}

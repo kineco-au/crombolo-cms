@@ -6,7 +6,7 @@
  */
 
 /** @typedef {'here' | 'live'} Side */
-/** @typedef {{ alias: string, meta?: { pathname?: string, cromboloSide?: string, allowedWith?: string } }} Section */
+/** @typedef {{ alias: string, weight?: number, meta?: { pathname?: string, cromboloSide?: string, allowedWith?: string } }} Section */
 
 const LIVE = /^live\/section(\/|$)/
 
@@ -70,7 +70,8 @@ export const sectionPath = (section, side) =>
 /**
  * Where a path below the back office opens now that its section is on the live side alone:
  * the same path there, or undefined for a section still on this side. The longest pathname
- * that holds the path is its section, as the router matches them.
+ * that holds the path is its section, as the router matches them; this side's, where a
+ * section on each side has it.
  *
  * @param {string} path e.g. `section/member-management/workspace/member/edit/1`
  * @param {Section[]} sections
@@ -79,13 +80,14 @@ export function forwardedPath(path, sections) {
   const found = /^section\/(.+)$/.exec(path ?? '')
   if (!found) return undefined
   const rest = found[1]
-  const section = sections
-    .filter((s) => {
-      const name = s.meta?.pathname
-      return name && (rest === name || rest.startsWith(`${name}/`))
-    })
-    .sort((a, b) => (b.meta?.pathname?.length ?? 0) - (a.meta?.pathname?.length ?? 0))[0]
-  if (!section || isOn(section, 'here')) return undefined
+  const holding = sections.filter((s) => {
+    const name = s.meta?.pathname
+    return name && (rest === name || rest.startsWith(`${name}/`))
+  })
+  const longest = Math.max(0, ...holding.map((s) => s.meta?.pathname?.length ?? 0))
+  // A live-side section may share its pathname with this side's own (Live Content, story 546).
+  const at = holding.filter((s) => s.meta?.pathname?.length === longest)
+  if (at.length === 0 || at.some((s) => isOn(s, 'here'))) return undefined
   return `live/${path}`
 }
 
@@ -101,13 +103,15 @@ export const openable = (sections, allowed, side) =>
 
 /**
  * The switcher's two links: back where the person last was on each side, or this side's
- * start and the first live-side section they may open. Undefined where they may open
+ * start and the first live-side section they may open, as the header orders them (by weight). Undefined where they may open
  * nothing on the live side, which shows no switcher.
  *
  * @param {{ sections: Section[], allowed?: string[], last?: { here?: string, live?: string } }} at
  */
 export function switchPaths({ sections, allowed, last = {} }) {
-  const first = openable(sections, allowed, 'live')[0]
+  const first = [...openable(sections, allowed, 'live')].sort(
+    (a, b) => (b.weight ?? 0) - (a.weight ?? 0),
+  )[0]
   if (!first) return undefined
   return { here: last.here ?? '', live: last.live ?? sectionPath(first, 'live') }
 }

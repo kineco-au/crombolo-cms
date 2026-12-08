@@ -67,10 +67,13 @@ export const actingForPrincipal = (principal: Pick<Principal, 'id' | 'name'>): A
   name: principal.name,
 })
 
-/** Why the other site couldn't be used: it didn't answer, or it refused, in its own words. */
+/**
+ * Why the other site couldn't be used: it didn't answer, it refused, in its own words, or it
+ * answers but runs a release without what was asked for (story 546), which is no refusal.
+ */
 export class MembersSourceError extends Error {
   constructor(
-    readonly kind: 'unreachable' | 'refused',
+    readonly kind: 'unreachable' | 'refused' | 'needs-newer-release',
     message: string,
     readonly status?: number,
     readonly operationStatus?: string,
@@ -126,6 +129,11 @@ export interface CallOptions {
   query?: Query
   body?: unknown
   actingFor?: ActingFor
+  /**
+   * Story 546: the time limit covers the other site starting to answer, not its whole body,
+   * so a large file streamed through is not cut off.
+   */
+  stream?: boolean
 }
 
 /** Story 461: when the other site last answered, and since when it hasn't; epoch ms. */
@@ -264,12 +272,24 @@ export function createMembersClient(options: MembersClientOptions): MembersClien
     throw new MembersSourceDown(source, words.notAnswering(source))
   }
 
-  const reach = async (url: string, init: RequestInit, words: ClientWords): Promise<Response> => {
+  const reach = async (
+    url: string,
+    init: RequestInit,
+    words: ClientWords,
+    stream = false,
+  ): Promise<Response> => {
     let response: Response
+    const started = new AbortController()
+    const timer = stream ? setTimeout(() => started.abort(), timeoutMs) : undefined
     try {
-      response = await send(url, { ...init, signal: AbortSignal.timeout(timeoutMs) })
+      response = await send(url, {
+        ...init,
+        signal: stream ? started.signal : AbortSignal.timeout(timeoutMs),
+      })
     } catch {
       return down(words)
+    } finally {
+      clearTimeout(timer)
     }
     if (response.status >= 500) return down(words)
     heard.lastHeard = now()
@@ -371,6 +391,7 @@ export function createMembersClient(options: MembersClientOptions): MembersClien
           body: call.body === undefined ? undefined : JSON.stringify(call.body),
         },
         words,
+        call.stream,
       )
     let response = await attempt()
     if (response.status === 401) {
@@ -412,7 +433,12 @@ export function createMembersClient(options: MembersClientOptions): MembersClien
     speaking,
     async remote(capability, method, path, call = {}) {
       const site = await offering(capability, words)
-      if (!site.capabilities.has(capability)) throw refuse(needsNewerRelease(source, words.what))
+      if (!site.capabilities.has(capability))
+        throw new MembersSourceError(
+          'needs-newer-release',
+          needsNewerRelease(source, words.what),
+          502,
+        )
       return onSite(site, method, path, call, words)
     },
     async status() {
