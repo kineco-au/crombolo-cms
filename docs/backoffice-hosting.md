@@ -58,6 +58,7 @@ bun run fork:checkout   # umbraco/crombolo at vendor/umbraco-client/, which main
 # edit and commit there, as on any branch
 bun run fork:pin        # the worktree's HEAD becomes the commit main builds
 bun run vendor:backoffice
+git push origin umbraco/crombolo   # before main: CI builds the pinned commit from the remote
 ```
 
 - **The build:** `scripts/fork.ts` exports the pinned commit into
