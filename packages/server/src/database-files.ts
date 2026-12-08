@@ -1,6 +1,7 @@
 /**
  * Story 544: files a change carries that the site keeps as rows, not on disk: the
- * dictionary (story 392), and the settings and hand-made redirects. Each is a line per
+ * dictionary (story 392), the settings and hand-made redirects, and the rows of the
+ * tables made here (story 549). Each is a line per
  * item with its `key`, so a merge goes three ways by item. Shared's text is read from its
  * rows, and a merge or an applied change brings the rows to the file. docs/changes.md,
  * "Settings in a change".
@@ -20,6 +21,7 @@ import {
   sharedDictionaryLines,
 } from './adapters/workspace-dictionary.ts'
 import { SETTINGS_FILES } from './settings-files.ts'
+import { tableRowsFiles, tableRowsOrder } from './table-rows-files.ts'
 
 export * from './keyed-lines.ts'
 
@@ -52,7 +54,12 @@ const dictionary: DatabaseFileKind = {
   merge: mergeDictionaryLines,
 }
 
-const kinds: readonly DatabaseFileKind[] = [dictionary, ...SETTINGS_FILES]
+const kinds: readonly DatabaseFileKind[] = [dictionary, ...SETTINGS_FILES, tableRowsFiles]
+
+/** Database files in the order a change applies them: settings, then each owner's tables as made. */
+export function inApplyOrder<T extends readonly [string, ...unknown[]]>(db: Db, files: T[]): T[] {
+  return [...files].sort(([a], [b]) => tableRowsOrder(db, a) - tableRowsOrder(db, b))
+}
 
 /** The kind that writes `path`, or undefined for a file kept on disk. */
 export const databaseFileOf = (path: string): DatabaseFileKind | undefined =>

@@ -15,6 +15,7 @@ import { UMB_USER_GROUP_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/user-g
 import {
   ACCESS_OFF,
   AREAS,
+  DATA_SENSITIVE,
   declaredAreas,
   exceptionSentence,
   exceptionSummary,
@@ -277,6 +278,15 @@ export default class CromboloGroupEditorElement extends UmbLitElement {
         (selection) =>
           html`<umb-input-element max="1" ?folderOnly=${true} ?readonly=${this.#permissionsLocked} .selection=${selection} @change=${this.#pick('elementStartNode')}></umb-input-element>`,
       )
+    if (section === 'Crombolo.Section.Data')
+      return html`<label class="verb">
+        <input
+          type="checkbox"
+          .checked=${this.#isAdminGroup || this.#verbs.includes(DATA_SENSITIVE)}
+          ?disabled=${this.#permissionsLocked}
+          @change=${(e) => this.#setVerbs(withVerb(this.#verbs, DATA_SENSITIVE, e.target.checked))} />
+        See hidden columns
+      </label>`
     if (section === 'Umb.Section.Media')
       return this.#renderWhere(
         'Folders',

@@ -129,6 +129,8 @@ export interface CallOptions {
   query?: Query
   body?: unknown
   actingFor?: ActingFor
+  /** Story 549: headers of the call's own, such as whether the person may see hidden columns. */
+  headers?: Record<string, string>
   /**
    * Story 546: the time limit covers the other site starting to answer, not its whole body,
    * so a large file streamed through is not cut off.
@@ -392,6 +394,7 @@ export function createMembersClient(options: MembersClientOptions): MembersClien
         {
           method,
           headers: {
+            ...call.headers,
             authorization: `Bearer ${await token(words)}`,
             accept: 'application/json',
             ...(call.body === undefined ? {} : { 'content-type': 'application/json' }),

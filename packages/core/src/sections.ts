@@ -30,6 +30,8 @@ export const SECTION_ALIASES = {
   // Approvals, by the Form entries permissions.
   // Approvals: Umbraco Workflow's section, in core here (story 028), and form entries (542).
   workflow: 'Crombolo.Section.Workflow',
+  // The site's own tables and its extensions' (story 549), read only.
+  data: 'Crombolo.Section.Data',
 } as const
 
 /**

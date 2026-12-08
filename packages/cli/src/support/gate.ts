@@ -59,6 +59,7 @@ const SECTIONS: Record<AppAlias, string> = {
   translation: 'Translation',
   library: 'Library',
   workflow: 'Approvals',
+  data: 'Data',
 }
 
 /** Checks each site's sign-in for the command, and has it act as the person found. */

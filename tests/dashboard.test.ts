@@ -211,6 +211,9 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       // Form entries are reviewed in Approvals (story 542); workflows are set up in Components.
       'sectionView:Crombolo.SectionView.Workflow.Entries',
       'sectionView:Crombolo.SectionView.Workflow.Received',
+      // The site's own tables, read only (story 549).
+      'section:Crombolo.Section.Data',
+      'sectionLayout:Crombolo.SectionLayout.Data',
       // A page's history, a View button whose panel lists and compares its versions.
       'workspaceInfoApp:Crombolo.WorkspaceInfoApp.Member.SignIns',
       'workspaceInfoApp:Crombolo.WorkspaceInfoApp.Document.History',
@@ -266,6 +269,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'Crombolo.FormPicker',
       'Crombolo.FileBody',
       'Crombolo.Section.Workflow',
+      'Crombolo.Section.Data',
     ])
     expect(moduleless.map((e) => e.type)).toEqual([
       'theme',
@@ -286,6 +290,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'headerApp',
       'propertyEditorSchema',
       'propertyEditorSchema',
+      'section',
       'section',
     ])
 

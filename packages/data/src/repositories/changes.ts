@@ -30,6 +30,18 @@ export const LEVELLED = 'file-levelled'
  */
 export const PEOPLE_RUN_KINDS = ['members', 'users'] as const
 
+/**
+ * Story 549: what a site runs as a person's edit opens, by the database it was set on. Kept
+ * by the database's lock manager, which every transaction on it shares.
+ */
+const beforeEdits = new WeakMap<object, (db: Db) => Promise<void>>()
+
+/** Runs `hook`, on the handle the edit opens on, before each person's edit opens on `db`'s database. */
+export function beforeEditBegins(db: Db, hook: ((db: Db) => Promise<void>) | undefined): void {
+  if (hook) beforeEdits.set(db.locks, hook)
+  else beforeEdits.delete(db.locks)
+}
+
 /** How long a person's direct edits keep gathering in one change. */
 export const EDIT_WINDOW_MS = 10 * 60 * 1000
 
@@ -162,6 +174,7 @@ export class ChangeRepository {
     revertsId?: string | null
     key?: string
   }): Promise<string> {
+    if (change.kind === 'edit') await beforeEdits.get(this.#db.locks)?.(this.#db)
     const key = normaliseUuid(change.key ?? crypto.randomUUID())
     const taken = await this.#db.q
       .selectFrom('content_transfer_run')

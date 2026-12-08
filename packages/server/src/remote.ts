@@ -119,6 +119,7 @@ import type { SettingsScope } from './settings-edits.ts'
 import { exportSite } from './site-file.ts'
 import { REMOTE_DISCOVERY_PATH } from './site-public.ts'
 import { replaceSummary } from './site-replace.ts'
+import { createSiteTablesRoutes, type TablesSource } from './site-tables.ts'
 import { extractTarball } from './tar.ts'
 import type { UserPorts } from './user-admin.ts'
 import { lockedRefusal } from './workspaces.ts'
@@ -185,6 +186,8 @@ export interface RemoteOptions {
   changes?: ChangeRouteOptions['changes']
   /** A change's detail and revert (story 386). */
   changeRoutes?: ChangeRouteOptions['changeRoutes']
+  /** Story 549: the site's own tables and its extensions', for its working copy's Data. */
+  siteTables?: TablesSource
 }
 
 /** What a supervised restart came to: the new server serving, or why the old one still is. */
@@ -337,6 +340,7 @@ export function createRemote(options: RemoteOptions): Remote {
       ...(mediaLibraryRoutes?.capabilities ?? []),
       ...publishedRoutes.capabilities,
       ...receivedRoutes.capabilities,
+      ...(siteTablesRoutes?.capabilities ?? []),
       ...(schemaRoutes?.capabilities() ?? []),
       ...(workspaceRoutes?.capabilities() ?? []),
       ...(changeRoutes?.capabilities() ?? []),
@@ -529,6 +533,11 @@ export function createRemote(options: RemoteOptions): Remote {
     files: async () => new MediaFileStore(await store()),
     problem,
   })
+
+  // Story 549: the site's own tables, read only, for that working copy's Data.
+  const siteTablesRoutes = options.siteTables
+    ? createSiteTablesRoutes({ db, source: options.siteTables, problem })
+    : undefined
 
   const userRoutes = createUserRoutes({
     db,
@@ -1876,6 +1885,7 @@ export function createRemote(options: RemoteOptions): Remote {
     ...(mediaLibraryRoutes ? [mount('', mediaLibraryRoutes.routes)] : []),
     mount('', publishedRoutes.routes),
     mount('', receivedRoutes.routes),
+    ...(siteTablesRoutes ? [mount('', siteTablesRoutes.routes)] : []),
     ...(changeRoutes ? [mount('', changeRoutes.routes)] : []),
     ...(workspaceRoutes ? [mount('', workspaceRoutes.routes)] : []),
     ...(schemaRoutes ? [mount('', schemaRoutes.routes)] : []),

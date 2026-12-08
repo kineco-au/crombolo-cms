@@ -47,6 +47,14 @@ export const FormPermissions = {
 export type FormVerb = (typeof FormPermissions)[keyof typeof FormPermissions]
 
 /**
+ * Data (story 549): seeing the columns an owner's anonymise rules name, which the live side
+ * shows hidden otherwise. The Data section is the grant to look at all; this sits beside it.
+ */
+export const DataPermissions = {
+  Sensitive: 'Crombolo.Data.Sensitive',
+} as const
+
+/**
  * Sending and receiving whole sites through the remote protocol (story 107). A push
  * to a protected environment replaces something people rely on, so it is a grant of
  * its own; a pull carries no people (story 478), so one grant covers it.
@@ -161,6 +169,7 @@ export type PermissionContext = 'Document' | 'Element' | 'DocumentTypeProperty'
 export const KNOWN_PERMISSIONS: ReadonlySet<string> = new Set([
   ...Object.values(DocumentPermissions),
   ...Object.values(FormPermissions),
+  ...Object.values(DataPermissions),
   ...Object.values(RemotePermissions),
   ...Object.values(MediaPermissions),
   ...Object.values(ElementPermissions),

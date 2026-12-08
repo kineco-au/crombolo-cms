@@ -18,6 +18,7 @@ import { mediaJobHandlers } from '@crombolo/content'
 import { ObjectTypes } from '@crombolo/core'
 import {
   appendCacheInstruction,
+  beforeEditBegins,
   ContentTypeRepository,
   ExtensionSettingRepository,
   type JobWake,
@@ -135,10 +136,12 @@ import type { SettingsScope } from './settings-edits.ts'
 import { siteBackOfficeProblems } from './site-backoffice.ts'
 import { apiUserPrincipal, createSiteContent, userPrincipalByKey } from './site-content.ts'
 import { SITE_EVENT_JOB, siteEventJob, siteEventProblems } from './site-events.ts'
+import { recordTableRows } from './site-files.ts'
 import { createSiteMembers, unknownMemberGroups } from './site-members.ts'
 import { createRemoteSiteMembers } from './site-members-remote.ts'
 import { createSiteQueries, queryProblems } from './site-queries.ts'
 import { createSiteServices } from './site-services.ts'
+import { useTableOwners } from './table-rows-files.ts'
 import { recordCacheLookup, startTelemetry, tracedDb, tracedEmail } from './telemetry.ts'
 import { redirectAfterUrlChange, type UrlChangeContext } from './url-settings.ts'
 import { assertViewRuntime } from './view-runtime.ts'
@@ -335,6 +338,12 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   })
   const db = tracedDb(booted.db)
   await openTables(db, config, opened, { provision: owns })
+  // Story 549: the rows of the tables made here travel in a change; what the site's code
+  // wrote since the last is a change of its own as a person's next edit opens.
+  useTableOwners(db, () => chains)
+  beforeEditBegins(db, async (tx) => {
+    await recordTableRows(tx, config.nodeId)
+  })
   // Stories 222 and 225: wiring a bundle approves it; an administrator can disable it.
   const bundleGrants = createBundleGrants({
     db,

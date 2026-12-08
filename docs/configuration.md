@@ -638,7 +638,7 @@ saying which. Without it the site is as it was: its members and entries are its 
 - **Whether it answers:** `GET <backoffice>/crombolo/api/live-site` says what the last real
   call learned, `unknown` before one, and sends the live site nothing;
   `POST <backoffice>/crombolo/api/live-site/check`, for someone who may open a section on
-  the live side (Members, Content, Media, or an extension's `live` or `both` section; 403 otherwise), asks it once, under the time limit, by its
+  the live side (Members, Content, Media, Data, or an extension's `live` or `both` section; 403 otherwise), asks it once, under the time limit, by its
   remote protocol's `status` route, or its discovery where it runs an earlier release
   (docs/remote-protocol.md, "Live site"). An extension, or the site's own code, may answer
   first, saying why it isn't answering (asleep, updating); then nothing is sent
@@ -662,6 +662,10 @@ saying which. Without it the site is as it was: its members and entries are its 
   in this back office. A file is streamed through after the same check. Nothing is copied
   or cached. A live site on an earlier release answers 409 `needs-newer-release`; one not
   answering, 503; a refusal, its status with `code: 'refused'`.
+- **The live site's tables** (story 549) are in Data on the live side, read-only: its account
+  needs the Data grant there, and *See hidden columns* for anyone to see the columns the
+  owner's `anonymise` rules name, and the live site a release that offers `site-tables`
+  (docs/remote-protocol.md, "The site's own tables"). See "Data" below.
 - **The settings it replaced** — `members.source`, `members.client`, `members.timeoutMs`,
   `forms.entriesSource`, `forms.client`, `forms.timeoutMs` and `CROMBOLO_MEMBERS_SOURCE`,
   `CROMBOLO_MEMBERS_CLIENT_ID`, `CROMBOLO_MEMBERS_CLIENT_SECRET`,
@@ -745,6 +749,17 @@ protocol (`form-entries-held`) and never copied, signing in as `liveSite.client`
 - **This site's own entries,** sent while testing its forms, are this side's Approvals.
 - **While the live site isn't answering**, the live side says so, with Try again; this side
   works as before. See docs/forms.md, "The live site's entries, on the live side".
+
+### Data (story 549)
+
+The Data section shows the site's own tables and its extensions', read only. It is a grant of
+its own, set on a user group's Access like any section and held by no group to begin with,
+administrators included (`data`, `Crombolo.Section.Data`). Beside it, *See hidden columns*
+(`Crombolo.Data.Sensitive`, `data:sensitive` at the command line) lets the group see, on the
+live side, the columns an owner's `anonymise` rules name; members of the Sensitive data group
+and administrators see them too. Both are needed on each site for a person to see a hidden
+column: here for the person, and on the live site for its account. Each read that shows them
+is audited on the live site, naming the person.
 
 ## What a locked site takes
 

@@ -120,6 +120,7 @@ import {
   readWorkflows,
   SHARED_WORKSPACE_KEY,
   SharedLinkRepository,
+  SITE_OWNER,
   SingleUseTokens,
   searchProvidersOf,
   TransferRunRepository,
@@ -224,6 +225,7 @@ import {
 import { answerContentQuery, contentQueryScope } from './content-query.ts'
 import { createCore } from './core.ts'
 import { closeTables, tablesReport } from './custom-tables.ts'
+import { createDataApi } from './data-api.ts'
 import { folderAction, folderOf, folderResponse, foldersIn } from './definition-folders.ts'
 import { definitionSource, saveDefinitionSource } from './definition-source.ts'
 import { createDeliveryMediaPort } from './delivery-media.ts'
@@ -337,6 +339,7 @@ import { SiteAssets } from './site-assets.ts'
 import { unknownHostProvided } from './site-file.ts'
 import { reconcileSiteFilesLocked } from './site-files.ts'
 import { PublicFiles } from './site-public.ts'
+import type { TablesSource } from './site-tables.ts'
 import { signerTrusted } from './site-trust.ts'
 import { SiteTailwind, TAILWIND_PATH, tailwindClassesResponse, tailwindPlace } from './tailwind.ts'
 import {
@@ -1361,6 +1364,14 @@ export async function createServer(
   )
   const entryRoutes = createEntryRoutes({ db, ...entryDeps, gate: pluginGate })
   const entriesSource = formEntriesSourceFor(config, { client: core.liveSite?.client })
+  // Story 549: each owner's tables, as Data and the live site's routes read them.
+  const siteTables: TablesSource = {
+    chains: () => core.chains,
+    rules: (owner) =>
+      owner === SITE_OWNER
+        ? config.database?.anonymise
+        : core.bundlePackages.find((pkg) => pkg.id === owner)?.field.anonymise,
+  }
   const remote = createRemote({
     db,
     config,
@@ -1392,6 +1403,7 @@ export async function createServer(
       handle: (request: Request, principal: Principal, rest: string) =>
         changesApi.handle(request, principal, rest, { ipAddress: null, forwardedFor: null }),
     }),
+    siteTables,
     onApplied: async () => {
       cache.invalidate()
       mediaCache.clear()
@@ -4621,6 +4633,17 @@ export async function createServer(
       Response.json({ code: 'not-found', title: 'There is nothing here' }, { status: 404 })
     )
   }
+  // Story 549: the Data section, this site's tables and, through its client, the live site's.
+  const dataApi = createDataApi({
+    source: siteTables,
+    ...(core.liveSite ? { reach: core.liveSite } : {}),
+    siteName: config.siteName,
+  })
+  const apiData: PluginApiHandler = async ({ request, url, pathname }) => {
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    return dataApi.handle(request, url, principal, pathname.slice(pluginApiPrefix.length))
+  }
   const apiMemberGroupRules: PluginApiHandler = async ({ request, pathname }) => {
     const rules = memberGroupRules.exec(pathname)
     if (rules && request.method === 'GET') {
@@ -5831,6 +5854,8 @@ export async function createServer(
     write('POST', 'live-site/check', 'allowed', apiLiveSite),
     // classified inside form-entries-routes, on the live site
     any('live/form-entries/*rest', 'allowed', apiLiveFormEntries),
+    read('data/*rest', apiData),
+    read('live/data/*rest', apiData),
     read('live/received', apiLiveReceived),
     read('live/received/*rest', apiLiveReceived),
     // Writes this site only: a copy of a received file made as a media item here.

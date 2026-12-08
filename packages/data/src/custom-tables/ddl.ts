@@ -133,6 +133,9 @@ export function renderOperation(
             .alterColumn(op.column, (column) => column.setDataType(type(op.spec))),
         )
       break
+    case 'alterTable':
+      // Whether a table is made here is the CMS's to know; the database holds nothing of it.
+      break
     case 'dropTable':
       statements.push(schema.dropTable(table.name))
       break

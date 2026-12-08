@@ -31,6 +31,7 @@ import {
   extensionOfSettingsFile,
   isDatabaseFile,
   isSettingsFile,
+  isTableRowsFile,
   type NodeSchemaState,
   SiteFileRepository,
   WorkspaceFileRepository,
@@ -62,6 +63,7 @@ import {
   afterDatabaseFile,
   applyDatabaseFile,
   databaseFileText,
+  inApplyOrder,
   keyedConflicts,
   mergeDatabaseFile,
   mergeKeyedLines,
@@ -87,6 +89,7 @@ import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { schemaFilesIn, schemaPathOf } from './schema-transfer.ts'
 import { settingsLabel } from './settings-files.ts'
 import { reconcileSiteFiles } from './site-files.ts'
+import { tableRowsLeftOut, tableRowsRefusal } from './table-rows-files.ts'
 import { withLosses } from './workspace-losses.ts'
 
 /** A file both the workspace and Shared changed, where the lines overlap. */
@@ -755,7 +758,16 @@ export function createWorkspaceSchema(
           class: 'none',
           subject: path,
           accept: true,
-          says: `${settingsLabel(path)}: ${count} setting(s) here differ from the change's, which replace them.`,
+          says: `${settingsLabel(path)}: ${count} ${isTableRowsFile(path) ? 'row(s)' : 'setting(s)'} here differ from the change's, which replace them.`,
+        })
+      for (const { path, says } of await tableRowsLeftOut(handle))
+        costed.push({
+          id: `rows-left-out:${path}`,
+          kind: 'rows-left-out',
+          class: 'none',
+          subject: path,
+          accept: false,
+          says,
         })
       for (const found of costed)
         if (RANK[found.class as ChangeClass] > RANK[change]) change = found.class as ChangeClass
@@ -765,6 +777,11 @@ export function createWorkspaceSchema(
         (path) =>
           `${JSON.stringify(path)} is not written as one place inside the site, so it is not merged. Discard it from the workspace.`,
       )
+      // Story 549: rows for a table this site does not have yet wait for its code.
+      for (const [key, text] of Object.entries(writes)) {
+        const refused = text === null ? undefined : tableRowsRefusal(handle, key)
+        if (refused) refusals.push(refused)
+      }
       // A definition removed that another open workspace changed, as a Shared delete is refused.
       const files = new WorkspaceFileRepository(handle)
       for (const [key, text] of definitions)
@@ -906,7 +923,10 @@ export function createWorkspaceSchema(
       // settings once the pages are in, as they name media the workspace made.
       const dictionary = plan.writes[WORKSPACE_DICTIONARY]
       if (typeof dictionary === 'string') await applyDictionaryLines(tx, dictionary)
-      const settings = Object.entries(plan.writes).filter(([key]) => isSettingsFile(key))
+      const settings = inApplyOrder(
+        tx,
+        Object.entries(plan.writes).filter(([key]) => isSettingsFile(key)),
+      )
       const views = Object.keys(plan.writes).some((key) => key.startsWith('components/'))
       return {
         items,

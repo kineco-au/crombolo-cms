@@ -200,7 +200,7 @@ describe(`story 544: a locked site's settings in conflict (${dialectUnderTest})`
     )
     const workspace = await new WorkspaceRepository(db).open({
       name: 'Staged',
-      ownerKey: 'owner',
+      ownerKey: crypto.randomUUID(),
       quiet: true,
     })
     const change = lines({ key: 'siteName', value: 'Made name' })
@@ -229,7 +229,7 @@ describe(`story 544: a locked site's settings in conflict (${dialectUnderTest})`
     await writeKeyValue(db, 'Crombolo.Seo.Settings', JSON.stringify({ siteName: 'Shared name' }))
     const workspace = await new WorkspaceRepository(db).open({
       name: 'Mine',
-      ownerKey: 'owner',
+      ownerKey: crypto.randomUUID(),
       quiet: true,
     })
     await new WorkspaceFileRepository(db).rebase(

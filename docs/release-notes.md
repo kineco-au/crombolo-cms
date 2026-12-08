@@ -8,6 +8,27 @@ point at `docs/stories/`.
 
 ### Changes
 
+- **A table made here travels in a change** (story 549). A table the site or an extension
+  declares says on its step whether its rows are made on the working copy:
+  `s.createTable(name, columns, { madeHere: true })`, or for an existing table a later step's
+  `s.alterTable(name, { madeHere: true })`. Its rows travel in a change as
+  `data/<owner>/<table>.jsonl`, a line a row, merged by row and applied touching only the
+  rows the change names; rows the site's code wrote are a change of their own, recorded as
+  the next edit opens or before a merge. Every other table is written on the live site and
+  never travels. A site receiving rows for a table it does not have yet refuses them, naming
+  it. Steps without the option keep their checksums.
+- **Data: the site's own tables, read on each side** (story 549). A new Data section lists the
+  tables the site and its extensions declare, by owner and by who writes them (made here, or
+  written on the live site), and opens each as rows: newest first, 50 a page, sorted by a
+  column and filtered on one. Nothing in it changes a row. With `liveSite` it is on both
+  sides: the live side reads the live site's rows as they are looked at, nothing copied. There
+  a column the owner's `anonymise` rules name shows as hidden, and a table with no rule shows
+  only its count. Data is a grant of its own that no group holds to begin with, with *See
+  hidden columns* beside it (the Sensitive data group and administrators have it too); the
+  live site's account needs Data there, and *See hidden columns* to show them, and the live
+  site audits each read that shows them, naming the person. The live site needs this release
+  (the remote protocol gains `site-tables`); on an earlier one Data on the live side says it
+  needs a newer release.
 - **Files the live site received, added to the Library by hand** (story 548). With
   `liveSite`, the live side's Approvals lists the files sent with the live site's form entries
   and the media members made there, newest first, filtered by where they came from, with
@@ -141,6 +162,10 @@ point at `docs/stories/`.
   `settings-overwritten`: accept it to take the content site's settings, or send the change
   back to settle them there. Set a locked site's extension secrets from its host with
   `crombolo extension settings --profile`, or in its back office.
+- Tables made here (story 549): nothing moves at the upgrade. The first change someone
+  makes afterwards carries each made-here table's rows whole. Deploy the code declaring a
+  table on the live site before sending it rows: a change carrying rows for a table the
+  site does not have is refused, naming it.
 
 ## v0.95.3 — 2026-12-08
 

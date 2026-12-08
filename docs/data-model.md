@@ -377,6 +377,80 @@ steps, and their types are declared by hand: `ShapeDatabase<Shape>` or
 The site's steps are checked against the `version` in its `package.json`, when
 it has one.
 
+### Made here, or written on the live site (story 549)
+
+A table says who writes it on its step. One whose rows are made on the working copy —
+a list of species, a price table — says so where it is made:
+
+```ts
+s.createTable('species', { id: s.integer().primaryKey(), name: s.text() }, { madeHere: true })
+```
+
+A released step cannot change, so an existing table is declared, or changes its mind, by a
+later step: `s.alterTable('species', { madeHere: true })` (or `false`). It runs no SQL, and
+a step saying what the table already is, or naming a table that does not exist, is refused.
+Every other table is written on the live site — orders, bookings, sign-ups — and nothing
+of it travels. The option is in a step's operations only when set, so a step without it
+keeps the checksum it shipped with. `compileTables` answers `madeHere` on each table of its
+`schema`. A table a SQL step makes is unknown to the builder, and cannot be made here.
+
+### Rows in a change (story 549)
+
+A made-here table's rows travel in a change as the settings do
+([changes.md](changes.md#settings-in-a-change-story-544)): a file of keyed lines per table,
+`data/<owner>/<table>.jsonl` (`site`, or the extension's id), one line a row, `{ key, row }`,
+keyed by its primary key, in key order; dates as ISO text, JSON as it is, decimals as text.
+The site's file kind is `table-rows-files.ts`, registered with the others in
+`database-files.ts`.
+
+- **Written from the rows.** The site's code writes the rows on this side as it always has.
+  A change does not see a write as it happens: as a person's next edit opens, and before a
+  merge, as at start-up, a table whose rows differ from the list's text is recorded as a
+  change made outside the back office (`recordTableRows` in `site-files.ts`, run by
+  `ChangeRepository.begin` through `beforeEditBegins`), which travels as any change does.
+- **At the upgrade** a site lists its tables' rows as they are and records nothing
+  (`Crombolo.SiteFiles.TableRowsTaken`); the next change a person makes carries each file
+  whole (`file-levelled`), as 544's settings are levelled.
+- **Merged by row:** a row changed on one side comes through; one changed on both is a
+  conflict. A locked site takes the change's rows, a finding to accept
+  (`settings-overwritten`, naming the table and how many rows differ).
+- **Applied touching only the rows it names,** after the pages, each owner's tables in the
+  order they were made: a row the file names is inserted or updated by its key, one it drops
+  is deleted, and one neither names is left. A table with no rows is an empty file, so
+  deleting its last row travels too; a file that goes away — the table no longer made
+  here, dropped, or its extension not running — deletes nothing. So reverting a change
+  that brought a table's file in the first place leaves its rows. Applied in the merge's
+  transaction on Postgres; on SQLite in the owner's own, committed just before it, as a
+  step is.
+- **A table the receiving site does not have** refuses the merge, naming it, until that
+  site runs the code that makes it.
+- **16 MB a table** (`DATABASE_FILE_LIMIT`). A table past it is left out: the site logs a
+  warning naming it, once until it fits again, and every merge's plan carries a note that
+  stops nothing (`rows-left-out`): "The species table has more rows than a change carries
+  (16 MB), so they were left out."
+
+### The Data section (story 549)
+
+The back office's Data section lists each owner's tables (the site's, then each extension's
+that has any) and opens a table as rows: newest first (by the first timestamp column whose name
+says when a row was made, else the first timestamp, else the primary key, descending), 50 a page
+and 100 at most, sorted by one column and filtered on one — text contains, case aside; a key, a
+number or a yes/no equals; a time or JSON cannot be filtered. Each column a read names is
+checked against the table's declared columns and never written into the SQL as given. Nothing
+in it changes a row. Within each owner the tables are grouped by who writes them: made here,
+or written on the live site.
+
+- **This side** shows this site's rows, every column (`<backoffice>/crombolo/api/data/tables`,
+  `…/data/tables/{owner}/{table}/rows`), code in `site-tables.ts` and `data-api.ts`.
+- **The live side** shows the live site's, read as they are looked at over the remote protocol
+  (`site-tables`, [remote-protocol.md](remote-protocol.md#the-sites-own-tables-site-tables-optional)).
+  Nothing is copied. A column the owner's `anonymise` rules name is hidden there, to everyone
+  without the right to see it on both sites, and a table with no rule shows only its row
+  count, as an anonymised export carries it empty.
+- **The grant** is the Data section, which no group holds to begin with, and its toggle,
+  *See hidden columns* (`Crombolo.Data.Sensitive`); the Sensitive data group and administrators
+  hold the toggle too ([configuration.md](configuration.md#data-story-549)).
+
 ### Where they live
 
 | | Postgres | SQLite |

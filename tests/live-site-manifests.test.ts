@@ -122,6 +122,13 @@ describe('a section’s side', () => {
         forSection: 'Crombolo.Section.Workflow',
         meta: { cromboloSide: 'both' },
       },
+      {
+        type: 'cromboloSectionSide',
+        alias: 'Crombolo.SectionSide.Crombolo.Section.Data',
+        name: 'The side Crombolo.Section.Data is on',
+        forSection: 'Crombolo.Section.Data',
+        meta: { cromboloSide: 'both' },
+      },
     ])
     expect(collectManifests(PATHS, [], { more: [listed] }).all.map((m) => m.id)).not.toContain(
       SECTION_SIDES_MANIFEST_ID,
@@ -134,10 +141,11 @@ describe('the manifests a site serves', () => {
     entries(
       await h.json<Array<{ extensions: unknown[] }>>(`${V1}/manifest/manifest/private`),
     ).filter((entry) => entry.type === 'cromboloSectionSide')
-  const approvals = async (h: Harness) =>
+  const sectionOf = async (h: Harness, alias: string) =>
     entries(await h.json<Array<{ extensions: unknown[] }>>(`${V1}/manifest/manifest/private`)).find(
-      (entry) => entry.type === 'section' && entry.alias === 'Crombolo.Section.Workflow',
+      (entry) => entry.type === 'section' && entry.alias === alias,
     )
+  const approvals = (h: Harness) => sectionOf(h, 'Crombolo.Section.Workflow')
 
   test('with a live site named, Members are on the live side, and Approvals on both (547)', async () => {
     const h = await signedInServer({
@@ -156,6 +164,8 @@ describe('the manifests a site serves', () => {
       }),
     ])
     expect((await approvals(h))?.meta?.cromboloSide).toBe('both')
+    // Data (549) too: each side its own site's tables.
+    expect((await sectionOf(h, 'Crombolo.Section.Data'))?.meta?.cromboloSide).toBe('both')
   }, 30_000)
 
   test('without one, nothing changes', async () => {
@@ -163,5 +173,6 @@ describe('the manifests a site serves', () => {
     open.push(h)
     expect(await sides(h)).toEqual([])
     expect((await approvals(h))?.meta).not.toHaveProperty('cromboloSide')
+    expect((await sectionOf(h, 'Crombolo.Section.Data'))?.meta).not.toHaveProperty('cromboloSide')
   }, 30_000)
 })

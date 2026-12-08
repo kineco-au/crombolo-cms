@@ -48,6 +48,8 @@ export const CHANGE_CLASSES = {
   'dictionary-item-removed': 'breaking',
   // Story 544: on a locked site, a setting it holds differently, which the change replaces.
   'settings-overwritten': 'none',
+  // Story 549: a made-here table past the limit, its rows left out of the change.
+  'rows-left-out': 'none',
 } as const satisfies Record<string, ChangeClass>
 
 export type ChangeKind = keyof typeof CHANGE_CLASSES

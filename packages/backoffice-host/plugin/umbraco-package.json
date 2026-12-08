@@ -1319,6 +1319,23 @@
       ]
     },
     {
+      "type": "section",
+      "alias": "Crombolo.Section.Data",
+      "name": "Crombolo Data Section",
+      "weight": 150,
+      "meta": {
+        "label": "Data",
+        "pathname": "data"
+      }
+    },
+    {
+      "type": "sectionLayout",
+      "alias": "Crombolo.SectionLayout.Data",
+      "name": "Crombolo Data Layout",
+      "element": "/crombolo-plugin/data-section.js",
+      "forSection": "Crombolo.Section.Data"
+    },
+    {
       "type": "workspaceInfoApp",
       "alias": "Crombolo.WorkspaceInfoApp.Member.SignIns",
       "name": "Crombolo Member Sign-ins",

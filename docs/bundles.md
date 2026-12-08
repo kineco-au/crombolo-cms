@@ -2789,7 +2789,7 @@ operations as plain data:
 
 | Kind | Operations |
 | --- | --- |
-| Expand | `createTable` (exactly one primary key), `addColumn` (nullable or defaulted only), `addIndex`, `widenColumn` (a longer varchar, varchar to text, integer to bigint, a decimal that holds more) |
+| Expand | `createTable` (exactly one primary key; `{ madeHere: true }` for rows that travel in a change, story 549), `addColumn` (nullable or defaulted only), `addIndex`, `widenColumn` (a longer varchar, varchar to text, integer to bigint, a decimal that holds more), `alterTable(table, { madeHere })` (no SQL; [data-model.md](data-model.md#made-here-or-written-on-the-live-site-story-549)) |
 | Contract | `dropTable` (not one another table points at), `dropColumn` (not one an index covers, nor a foreign key), `dropIndex` |
 | Column types | `uuid`, `varchar(n)`, `text`, `integer`, `bigint`, `boolean`, `timestamp`, `json`, `decimal(precision, scale)` |
 | Column options | `nullable()`, `default(v)`, `primaryKey()`, `indexed()`, `unique()`, `references(table, { column?, onDelete? })` |

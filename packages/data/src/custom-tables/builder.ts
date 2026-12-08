@@ -144,7 +144,14 @@ function column<T extends ColumnType>(type: T, spec: Partial<ColumnSpec> = {}): 
 export type Columns = Record<string, Column<ColumnType, boolean, boolean>>
 
 export type Operation =
-  | { op: 'createTable'; table: string; columns: Record<string, ColumnSpec> }
+  | {
+      op: 'createTable'
+      table: string
+      columns: Record<string, ColumnSpec>
+      /** Written on this side and carried in a change (story 549); absent unless set. */
+      madeHere?: true
+    }
+  | { op: 'alterTable'; table: string; madeHere: boolean }
   | { op: 'addColumn'; table: string; column: string; spec: ColumnSpec }
   | {
       op: 'addIndex'
@@ -164,6 +171,12 @@ export type Operation =
 export interface IndexWhere {
   column: string
   is: 'null' | 'not null'
+}
+
+/** What a table says of itself beyond its columns (story 549). */
+export interface TableOptions {
+  /** Its rows are written here, on the working copy, and travel in a change. */
+  madeHere?: boolean
 }
 
 export interface IndexOptions {
@@ -212,7 +225,13 @@ export interface SchemaBuilder {
   json(): Column<'json'>
   decimal(precision: number, scale: number): Column<'decimal'>
 
-  createTable<T extends string, C extends Columns>(table: T, columns: C): Op<CreateTable<T, C>>
+  createTable<T extends string, C extends Columns>(
+    table: T,
+    columns: C,
+    options?: TableOptions,
+  ): Op<CreateTable<T, C>>
+  /** Changes what a table says of itself: whether its rows are made here. */
+  alterTable(table: string, options: { madeHere: boolean }): Op
   /** A new column must be nullable or have a default, so it adds under live rows. */
   addColumn<T extends string, K extends string, C extends Column<ColumnType, boolean, boolean>>(
     table: T,
@@ -244,7 +263,15 @@ export const schemaBuilder: SchemaBuilder = Object.freeze<SchemaBuilder>({
   timestamp: () => column('timestamp'),
   json: () => column('json'),
   decimal: (precision: number, scale: number) => column('decimal', { precision, scale }),
-  createTable: (table, columns) => ({ op: 'createTable', table, columns: specs(columns) }) as never,
+  createTable: (table, columns, options = {}) =>
+    ({
+      op: 'createTable',
+      table,
+      columns: specs(columns),
+      // Only when set, so a step without it keeps the checksum it shipped with.
+      ...(options.madeHere === true ? { madeHere: true } : {}),
+    }) as never,
+  alterTable: (table, options) => ({ op: 'alterTable', table, madeHere: options?.madeHere }),
   addColumn: (table, name, spec) =>
     ({ op: 'addColumn', table, column: name, spec: spec.spec }) as never,
   addIndex: (table, columns, options = {}) => ({

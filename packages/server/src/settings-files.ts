@@ -20,6 +20,7 @@ import {
   SETTINGS_MEDIA_ACCESS_FILE,
   SETTINGS_SEO_FILE,
   SITE_REDIRECTS_FILE,
+  tableOfRowsFile,
   writeKeyValue,
 } from '@crombolo/data'
 import type { DatabaseFileKind } from './database-files.ts'
@@ -258,6 +259,11 @@ export function settingsLabel(path: string): string {
   if (path === SETTINGS_SEO_FILE) return 'Search and sharing'
   if (path === SETTINGS_MEDIA_ACCESS_FILE) return 'Media access'
   if (path === SITE_REDIRECTS_FILE) return 'Redirects'
+  const table = tableOfRowsFile(path)
+  if (table)
+    return table.owner === 'site'
+      ? `The ${table.table} table`
+      : `The ${table.owner} extension's ${table.table} table`
   const id = extensionOfSettingsFile(path)
   return id ? `The ${id} extension's settings` : path
 }

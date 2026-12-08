@@ -64,12 +64,37 @@ them, and there is no way to look at one table's rows.
    items }`, with `Crombolo-Acting-For`, under the Data grant on both sites.
 
 
-- [ ] Data lists this site's tables on this side and the live site's on the live side,
+- [x] Data lists this site's tables on this side and the live site's on the live side,
       and opens each as rows.
-- [ ] Nothing in it changes a row on either side.
-- [ ] A column named by the site's `anonymise` rules is hidden on the live side from a
+- [x] Nothing in it changes a row on either side.
+- [x] A column named by the site's `anonymise` rules is hidden on the live side from a
       person without the sensitive right, and a table with no rule shows only its count.
-- [ ] A person without the grant sees no Data section.
-- [ ] A hidden column shown to a person with the right is audited on the live site.
-- [ ] `docs/` says how a table declares who writes it. Check and tests are clean, with
+- [x] A person without the grant sees no Data section.
+- [x] A hidden column shown to a person with the right is audited on the live site.
+- [x] `docs/` says how a table declares who writes it. Check and tests are clean, with
       a test against two real sites.
+
+## Built
+
+- **Data on both sides** (`site-tables.ts`, `data-api.ts`): a section of its own,
+  `Crombolo.Section.Data`, held by no group at first, `both` with a live site named. Tables
+  grouped by owner and by who writes them; rows newest first (a made-at timestamp, else the
+  first timestamp, else the key), paged 50 (100 at most), one sort and one filter checked
+  against the declared columns. Read only on both sides.
+- **The live site:** `tables` and `tables/:owner/:table/rows` behind `site-tables`, under the
+  Data grant; columns the anonymise rules name are hidden, a table with no rule shows its
+  count; `Crombolo-Sensitive` (sent only for a person holding the right here) is honoured
+  only for an account that may, and the read is audited naming the person.
+- **Seeing hidden columns:** `Crombolo.Data.Sensitive` ("See hidden columns" in the group
+  editor), and the Sensitive data group and administrators as for sensitive form answers.
+- **Made here** (Part B): `createTable(…, { madeHere: true })` and `alterTable(name,
+  { madeHere })`, `madeHere` on each compiled table; a step without it hashes as before.
+- **Rows in a change** (`table-rows-files.ts`): `data/<owner>/<table>.jsonl`, one keyed line a
+  row by its primary key, merged by row, applied touching only the rows named, each owner's
+  tables in the order they were made, after pages; a database file, so levelling, the
+  locked-site finding and `afterPages` apply as to 544's. Rows written by the site's code are
+  recorded as an outside change as an edit opens, before a merge and at boot; the first time
+  after the upgrade quietly. A table past 16 MB is left out with a warning and a note on the
+  merge plan (`rows-left-out`). A file that goes away deletes nothing.
+- Tests: `site-tables` (two real sites, SQLite and Postgres), `data-model`, `table-rows` (two
+  real sites, SQLite and Postgres).

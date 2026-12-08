@@ -34,15 +34,37 @@ export const extensionOfSettingsFile = (path: string) =>
     ? path.slice(SETTINGS_EXTENSIONS_PREFIX.length, -'.jsonl'.length)
     : undefined
 
+/** Story 549: where a table made here carries its rows, `data/<owner>/<table>.jsonl`. */
+export const TABLE_ROWS_PREFIX = 'data/'
+
+const TABLE_ROWS_FILE = /^data\/(site|[a-z][a-z0-9-]{1,38})\/([a-z][a-z0-9_]{0,62})\.jsonl$/
+
+/** The file a made-here table's rows travel in. Pure. */
+export const tableRowsFile = (owner: string, table: string) =>
+  `${TABLE_ROWS_PREFIX}${owner}/${table}.jsonl`
+
+/** The owner and table a rows file is for, or undefined. Pure. */
+export function tableOfRowsFile(path: string): { owner: string; table: string } | undefined {
+  const found = TABLE_ROWS_FILE.exec(path)
+  return found ? { owner: found[1] as string, table: found[2] as string } : undefined
+}
+
+/** Whether a path is a made-here table's rows. Pure. */
+export const isTableRowsFile = (path: string) => TABLE_ROWS_FILE.test(path)
+
 /** Whether a path is a file the site writes from its database rather than keeps on disk. Pure. */
 export const isDatabaseFile = (path: string) =>
   path === SITE_DICTIONARY_FILE ||
   path === SETTINGS_SEO_FILE ||
   path === SETTINGS_MEDIA_ACCESS_FILE ||
   path === SITE_REDIRECTS_FILE ||
-  isExtensionSettingsFile(path)
+  isExtensionSettingsFile(path) ||
+  isTableRowsFile(path)
 
-/** Whether a path is one of the settings files story 544 added. Pure. */
+/**
+ * Whether a path is one of the settings files story 544 added, or a made-here table's rows
+ * (story 549), which travel as they do. Pure.
+ */
 export const isSettingsFile = (path: string) =>
   isDatabaseFile(path) && path !== SITE_DICTIONARY_FILE
 

@@ -78,6 +78,7 @@ per item with its `key`, in key order.
 | `settings/extensions/<id>.jsonl` | each setting an extension keeps in the database, but those it declares `secret` |
 | `settings/media-access.jsonl` | `rule:<key>`, a folder's or item's rule; `item:<key>`, an item's own read and write policy, but for media a member uploaded |
 | `content/redirects.jsonl` | each redirect added by hand, under its key |
+| `data/<owner>/<table>.jsonl` | each row of a table made here, under its primary key (story 549, [data-model.md](data-model.md#rows-in-a-change-story-549)) |
 
 - **What stays with each site:** e-mail (a stored key works only for the provider, address
   and access key id it was entered for), the sitemap, indexing and robots.txt, every

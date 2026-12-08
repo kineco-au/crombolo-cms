@@ -878,6 +878,24 @@ nothing below shows.
     site" here naming the person, the live site, the source and the folder, and answers `{ key,
     name, folder, link, workspace? }`. The copy keeps no tie to the original; a file may be
     added again. Nothing is copied any other way.
+- **Data on both sides** (story 549): `Crombolo.Section.Data` ("Data", `section/data`) lists the
+  site's own tables and its extensions' (`data-section.js`, its model `data-model.js`), grouped
+  by owner and then by who writes them, made here or written on the live site, beside the
+  table the address names (`…/table/<owner>/<table>`) as rows (`data-rows.js`): newest first,
+  50 a page with Newer and Older, sorted by a column's heading, filtered on one column. A
+  hidden column says Hidden in each cell and cannot be sorted or filtered by; a table shown
+  only by its count says how many rows it holds. With a live site named it is `both`
+  (`LIVE_SITE_SECTIONS`), one grant: this side reads `<backoffice>/crombolo/api/data/…`, the
+  live side `…/api/live/data/…` (`data-client.js`) in the live frame (`bare`), its failed reads
+  going up to the frame, while a refused sort or filter, or a table not set up yet, is said in
+  place. Holding Data opens the live side (`mayOpenLiveSide`).
+  - **This side's routes** (`data-api.ts`, `site-tables.ts`) are GET only, under the Data
+    grant: `data/tables` and `data/tables/{owner}/{table}/rows[?skip&take&sort&dir&filter&value]`,
+    every column shown; `live/data/tables` and `live/data/tables/{owner}/{table}/rows` pass to
+    the live site's `site-tables` ([remote protocol](remote-protocol.md)) as the person, with
+    `Crombolo-Sensitive: true` only for someone who may see hidden columns here (*See hidden
+    columns*, the Sensitive data group, or an administrator), and this site's name for the live
+    site's audit.
 
 ## Boot sequence the server must satisfy
 

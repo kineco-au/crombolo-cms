@@ -114,6 +114,8 @@ export interface ResolvedTable {
   /** By the columns they cover, joined with commas. */
   indexes: Map<string, ResolvedIndex>
   addedIn: { step: string; release: string }
+  /** Its rows are written on the working copy and travel in a change (story 549). */
+  madeHere: boolean
 }
 
 /** An owner's tables at one point in its chain. */
@@ -336,7 +338,13 @@ function apply(
         })
         if (problem) return `${label}: ${problem}`
       }
-      const created: ResolvedTable = { name: op.table, columns, indexes: new Map(), addedIn: at }
+      const created: ResolvedTable = {
+        name: op.table,
+        columns,
+        indexes: new Map(),
+        addedIn: at,
+        madeHere: op.madeHere === true,
+      }
       for (const column of columns.values()) {
         const index = columnIndexes(op.table, column.name, column.spec, at)
         if (index) created.indexes.set(column.name, index)
@@ -427,6 +435,15 @@ function apply(
         ...column,
         spec: { ...to, indexed: from.indexed, unique: from.unique },
       })
+      return undefined
+    }
+    case 'alterTable': {
+      if (!table) return `${label} alters "${op.table}", which does not exist`
+      if (typeof (op.madeHere as unknown) !== 'boolean')
+        return `${label} alters "${op.table}" without saying whether it is made here`
+      if (op.madeHere === table.madeHere)
+        return `${label} says "${op.table}" is ${op.madeHere ? '' : 'not '}made here, which it already ${op.madeHere ? 'is' : 'is not'}`
+      table.madeHere = op.madeHere
       return undefined
     }
     case 'dropTable': {

@@ -719,6 +719,32 @@ An item is `{ id, name, bytes, mime, at, from, sensitive, mediaKey?, chain? }`:
   `site` the asking site's name. Nothing else is written: a site whose content is locked
   answers it as any read.
 
+## The site's own tables (`site-tables`, optional)
+
+Story 549. The site's own tables and its extensions', read only, for the working copy that
+names it its live site to show in its Data section. GET only, under the Data section grant
+(403 `forbidden` without it).
+
+| | |
+| --- | --- |
+| `GET <api>/environments/{id}/tables` | `{ owners: [{ id, name, tables: [{ name, madeHere, shows, total, columns }] }] }`, owners and tables in the order they are declared |
+| `GET <api>/environments/{id}/tables/{owner}/{table}/rows[?skip&take&sort&dir&filter&value&site]` | `{ total, shows, columns, sort, items }`, newest first unless `sort` (a column) and `dir` (`asc` or `desc`) say otherwise; `take` 50 by default, 100 at most; `filter` names one column and `value` what it holds (text contains, others equal) |
+
+- **`columns`** are `{ name, type, primaryKey, hidden? }`. A column the owner's `anonymise`
+  rules name is `hidden`, and each row carries `{ "hidden": true }` in its place. A hidden column
+  cannot be sorted or filtered by (400 `invalid`, as for a column the table does not declare,
+  or a value its column cannot hold).
+- **`shows`** is `count` for a table its owner's rules do not name: `total` alone, no rows. A
+  table the rules `keep` hides nothing.
+- **`Crombolo-Sensitive: true`** says the person the working copy acts for may see hidden
+  columns there. It is honoured only where this site's account holds that right too
+  (`Crombolo.Data.Sensitive`, the Sensitive data group, or an administrator); then a read that
+  shows rows of a table with hidden columns records an audit entry, "Hidden columns shown", on
+  the table (`Table`, `<owner>.<table>`), detailed "<person> on <site> saw <columns> of
+  <table> (<n> rows)", the person from `Crombolo-Acting-For` where the account is trusted to
+  name them and `site` the asking site's name.
+- A table whose owner is not set up here answers 409 `not-ready`; one that is not declared, 404.
+
 ## Undoing a change (`content-history`, `recycle-bin`, optional)
 
 Story 353. A page's history and the recycle bin, as the back office's Info view

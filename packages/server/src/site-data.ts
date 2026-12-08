@@ -22,6 +22,7 @@ import {
 import { emptyValue } from './anonymise-rules.ts'
 import type { CromboloConfig } from './config.ts'
 import { closeTables, databaseFor, type TablesChain, tablesChainsFor } from './custom-tables.ts'
+import { writableValue } from './table-rows-files.ts'
 
 type SiteDataConfig = Pick<
   CromboloConfig,
@@ -99,15 +100,6 @@ export async function readSiteData(db: Db, config: SiteDataConfig): Promise<Sani
   }
 }
 
-/** A value read from the file as the column's handle writes it. */
-function writable(spec: ColumnSpec, value: unknown): unknown {
-  if (value === null || value === undefined) return null
-  if (spec.type === 'timestamp' && typeof value === 'string') return new Date(value)
-  // Stringified here, so a JSON string or number is stored as JSON rather than as itself.
-  if (spec.type === 'json') return JSON.stringify(value)
-  return value
-}
-
 export interface SiteDataApplied {
   /** Tables written, and the rows in them. */
   tables: number
@@ -163,7 +155,7 @@ export async function applySiteData(
           const out: SiteDataRow = {}
           for (const [column, value] of Object.entries(row)) {
             const spec = t.columns.get(column)?.spec
-            if (spec) out[column] = writable(spec, value)
+            if (spec) out[column] = writableValue(spec, value)
             else unknown.add(column)
           }
           return out

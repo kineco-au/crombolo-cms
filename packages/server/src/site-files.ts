@@ -10,6 +10,7 @@ import {
   type Db,
   isListedSiteFile,
   isSettingsFile,
+  isTableRowsFile,
   Locks,
   readKeyValue,
   SETTINGS_LEVELLING,
@@ -17,7 +18,8 @@ import {
   writeKeyValue,
 } from '@crombolo/data'
 import { fileClass } from './adapters/change-recording.ts'
-import { databaseFilesNow } from './database-files.ts'
+import { databaseFilesNow, databaseFileText } from './database-files.ts'
+import { knowsTableOwners, tableRowsPaths } from './table-rows-files.ts'
 
 /** What reads Shared's files as they are: the workspace schema does. */
 export interface SiteFileSource {
@@ -54,6 +56,9 @@ export async function siteFilesNow(source: SiteFileSource, db: Db): Promise<Map<
 /** Set once a site has listed its settings files (story 544). */
 const SETTINGS_TAKEN = 'Crombolo.SiteFiles.SettingsTaken'
 
+/** Set once a site has listed the rows of its tables made here (story 549). */
+const TABLE_ROWS_TAKEN = 'Crombolo.SiteFiles.TableRowsTaken'
+
 const itemOf = (d: SiteFileDifference): ChangeItemInput => ({
   path: d.path,
   kind: d.before === null ? 'file-added' : d.after === null ? 'file-removed' : 'file-changed',
@@ -69,7 +74,13 @@ async function differencesFrom(
 ): Promise<SiteFileDifference[] | undefined> {
   const files = new SiteFileRepository(db)
   if ((await files.currentTree()) === undefined) return undefined
-  const listed = new Map([...(await files.list())].filter(([path]) => isListedSiteFile(path, null)))
+  // A command that has not opened the site's tables says nothing of their rows.
+  const rows = knowsTableOwners(db)
+  const listed = new Map(
+    [...(await files.list())].filter(
+      ([path]) => isListedSiteFile(path, null) && (rows || !isTableRowsFile(path)),
+    ),
+  )
   const texts = await files.texts([...listed.values()])
   const differences: SiteFileDifference[] = []
   for (const path of new Set([...now.keys(), ...listed.keys()])) {
@@ -108,6 +119,7 @@ export async function reconcileSiteFiles(
     if (differences === undefined) {
       await files.take(now)
       await writeKeyValue(tx, SETTINGS_TAKEN, '1')
+      if (knowsTableOwners(tx)) await writeKeyValue(tx, TABLE_ROWS_TAKEN, '1')
       if (how.run) await files.stamp(how.run)
       return { taken: true, differences: [] }
     }
@@ -120,6 +132,7 @@ export async function reconcileSiteFiles(
       if (settings.some((d) => d.after !== null)) await writeKeyValue(tx, SETTINGS_LEVELLING, '1')
       differences = differences.filter((d) => !isSettingsFile(d.path))
     }
+    differences = await takeTableRowsQuietly(tx, differences)
     const changes = new ChangeRepository(tx)
     if (how.run) {
       for (const d of differences) await changes.item(how.run, itemOf(d))
@@ -134,6 +147,51 @@ export async function reconcileSiteFiles(
     })
     for (const d of differences) await changes.item(changeId, itemOf(d))
     return { taken: false, differences, changeId }
+  })
+}
+
+/**
+ * Story 549: a site listing its tables' rows for the first time, at the upgrade, takes them
+ * as they are and records nothing; the next change a person makes carries them whole.
+ * Answers the differences left to record.
+ */
+async function takeTableRowsQuietly(
+  db: Db,
+  differences: SiteFileDifference[],
+): Promise<SiteFileDifference[]> {
+  if (!knowsTableOwners(db) || (await readKeyValue(db, TABLE_ROWS_TAKEN)) !== undefined)
+    return differences
+  const rows = differences.filter((d) => isTableRowsFile(d.path))
+  await new SiteFileRepository(db).set(rows.map((d) => [d.path, d.after] as const))
+  await writeKeyValue(db, TABLE_ROWS_TAKEN, '1')
+  if (rows.some((d) => d.after !== null)) await writeKeyValue(db, SETTINGS_LEVELLING, '1')
+  return differences.filter((d) => !isTableRowsFile(d.path))
+}
+
+/**
+ * Story 549: rows the site's code wrote in a table made here since the list last held them,
+ * recorded as a change made outside the back office, as a person's edit opens. Nothing until
+ * the list has been taken.
+ */
+export async function recordTableRows(db: Db, by: string): Promise<string | undefined> {
+  if (!knowsTableOwners(db)) return undefined
+  return db.transaction(async (tx) => {
+    const now = new Map<string, string>()
+    for (const path of tableRowsPaths(tx)) {
+      const text = await databaseFileText(tx, path)
+      if (text !== null && isListedSiteFile(path, text)) now.set(path, text)
+    }
+    const all = await differencesFrom(tx, now)
+    if (all === undefined) return undefined
+    const differences = await takeTableRowsQuietly(
+      tx,
+      all.filter((d) => isTableRowsFile(d.path)),
+    )
+    if (differences.length === 0) return undefined
+    const changes = new ChangeRepository(tx)
+    const changeId = await changes.begin({ kind: 'outside', name: OUTSIDE_CHANGE_NAME, madeBy: by })
+    for (const d of differences) await changes.item(changeId, itemOf(d))
+    return changeId
   })
 }
 
