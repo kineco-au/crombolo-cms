@@ -1,8 +1,9 @@
 /**
- * What the tree beside Approvals lists under Pending (`approvals-tree.js`): every
- * request still pending, those waiting on the reader first and marked so, each
- * group in the order the requests were sent. Pure.
+ * What the tree beside Approvals lists (`approvals-tree.js`): on each side, its links and
+ * groups; under Pending, every request still pending, those waiting on the reader first and
+ * marked so, each group in the order the requests were sent. Pure.
  */
+import { FOR_YOU } from './approvals-words.js'
 
 /**
  * @param {{ key: string, state: string }[] | undefined} pending every request in flight
@@ -18,4 +19,58 @@ export function pendingForTree(pending, mine) {
     ...open.filter((request) => waitingOnMe.has(request.key)),
     ...open.filter((request) => !waitingOnMe.has(request.key)),
   ].map((request) => ({ ...request, mine: waitingOnMe.has(request.key) }))
+}
+
+const count = (n) => (n > 0 ? String(n) : '')
+
+/**
+ * Approvals' tree on a side (story 547), from that side's overview of form entries and, on
+ * this side, the requests. This side: For you to review (the requests waiting on the reader
+ * and the entries to review), Entries to review, Changes to approve, then each form. The live
+ * side: Entries to review, then each form, all held on the live site. Each group is a heading
+ * and its links, so the live side's received files (548) come after the forms. Pure.
+ *
+ * @param {'here' | 'live'} side
+ * @param {{
+ *   entries?: { toReview: number, forms: Array<{ key: string, name: string, count: number }> },
+ *   pages?: boolean,
+ *   items?: Array<{ mine: boolean, state: string }>,
+ *   forYouHref: string,
+ *   entriesHref: (query: Record<string, string>) => string,
+ * }} at
+ */
+export function approvalsTree(
+  side,
+  { entries, pages = false, items = [], forYouHref, entriesHref },
+) {
+  const toReview = entries
+    ? {
+        label: 'Entries to review',
+        href: entriesHref({ review: '1' }),
+        icon: 'icon-inbox',
+        badge: count(entries.toReview),
+      }
+    : undefined
+  const forms = entries
+    ? [
+        {
+          heading: 'Form entries',
+          links: entries.forms.map((form) => ({
+            label: form.name,
+            href: entriesHref({ form: form.key }),
+            icon: 'icon-notepad',
+            badge: count(form.count),
+          })),
+        },
+      ]
+    : []
+  if (side === 'live') return { top: toReview ? [toReview] : [], pending: false, groups: forms }
+  const mine = items.filter((request) => request.mine && request.state === 'waiting').length
+  const forYou = {
+    label: FOR_YOU,
+    href: forYouHref,
+    icon: 'icon-user',
+    badge: count(mine + (entries?.toReview ?? 0)),
+  }
+  return { top: toReview ? [forYou, toReview] : [forYou], pending: pages, groups: forms }
 }

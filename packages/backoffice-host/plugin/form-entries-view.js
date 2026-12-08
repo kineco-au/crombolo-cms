@@ -1,8 +1,9 @@
 /**
- * Form entries in Approvals (story 542): those waiting for review (`?review=1`), one form's
- * (`?form=<key>`), or those sent to this site while another holds the rest (`&here=true`).
- * What a person does here: read what was sent, open the files sent with it, approve or reject
- * it, delete it, and take a form's entries away as CSV.
+ * Form entries in Approvals (story 542): those waiting for review (`?review=1`), or one form's
+ * (`?form=<key>`), of the side the address is on (story 547): this site's own, or on the live
+ * side the live site's, where a read that fails is told to the section's frame. `here=true`,
+ * from before, is ignored. What a person does here: read what was sent, open the files sent
+ * with it, approve or reject it, delete it, and take a form's entries away as CSV.
  *
  * A sensitive field arrives already redacted, withheld by the server rather than hidden here,
  * so this says it is withheld rather than pretending the answer was blank.
@@ -23,6 +24,8 @@ import {
 import { entryShown } from './form-entries-words.js'
 import { entriesLibraryOptions } from './form-picker-options.js'
 import { listLibraryForms } from './forms-client.js'
+import { tellProblem } from './live-reads.js'
+import { currentSide } from './sides.js'
 
 const STATES = [
   ['', 'Any state'],
@@ -37,7 +40,7 @@ const asked = () => {
   return {
     form: query.get('form') ?? '',
     review: query.get('review') === '1' || !query.get('form'),
-    here: query.get('here') === 'true',
+    side: currentSide(),
   }
 }
 
@@ -55,7 +58,6 @@ export default class CromboloFormEntriesElement extends UmbLitElement {
     _search: { state: true },
     _includeSpam: { state: true },
     _notice: { state: true },
-    _unavailable: { state: true },
     _busy: { state: true },
   }
 
@@ -79,7 +81,7 @@ export default class CromboloFormEntriesElement extends UmbLitElement {
     if (!location.pathname.includes('/section/approvals/view/entries')) return
     const now = asked()
     const was = this._asked
-    if (was && now.form === was.form && now.review === was.review && now.here === was.here) return
+    if (was && now.form === was.form && now.review === was.review && now.side === was.side) return
     this._asked = now
     this.#reset()
     this.#load()
@@ -95,7 +97,7 @@ export default class CromboloFormEntriesElement extends UmbLitElement {
       },
       () => {},
     )
-    entriesOverview().then(
+    entriesOverview(this._asked.side).then(
       (overview) => {
         this._overview = overview
       },
@@ -114,11 +116,10 @@ export default class CromboloFormEntriesElement extends UmbLitElement {
 
   async #load() {
     this._notice = ''
-    this._unavailable = false
-    const { form, review, here } = this._asked
+    const { form, review, side } = this._asked
     try {
       const page = review
-        ? await entriesToReview({ take: 200 })
+        ? await entriesToReview({ take: 200 }, side)
         : await formEntries(
             form,
             {
@@ -129,7 +130,7 @@ export default class CromboloFormEntriesElement extends UmbLitElement {
               includeSpam: this._includeSpam ? 'true' : '',
               take: 200,
             },
-            here,
+            side,
           )
       this._languages = page.languages ?? []
       this._entries = page.items ?? []
@@ -138,14 +139,15 @@ export default class CromboloFormEntriesElement extends UmbLitElement {
       this._entries = []
       this._total = 0
       this._notice = error.message
-      this._unavailable = error.unavailable === true
+      // The live site away, or on an older release: said for the whole section.
+      if (error.problem) tellProblem(this, error.problem)
     }
   }
 
   async #setState(entry, state) {
     this._busy = entry.id
     try {
-      await setEntryState(entry.id, state, this._asked.here)
+      await setEntryState(entry.id, state, this._asked.side)
       await this.#load()
     } catch (error) {
       this._notice = error.message
@@ -162,7 +164,7 @@ export default class CromboloFormEntriesElement extends UmbLitElement {
     })
     if (!sure) return
     try {
-      await deleteEntry(entry.id, this._asked.here)
+      await deleteEntry(entry.id, this._asked.side)
       await this.#load()
     } catch (error) {
       this._notice = error.message
@@ -174,11 +176,9 @@ export default class CromboloFormEntriesElement extends UmbLitElement {
   }
 
   #headline() {
-    const { form, review, here } = this._asked
+    const { form, review } = this._asked
     if (review) return 'Entries to review'
-    const forms = (here ? this._overview?.sentHere?.forms : this._overview?.forms) ?? []
-    const name = forms.find((item) => item.key === form)?.name ?? 'Entries'
-    return here ? `${name}: sent here` : name
+    return this._overview?.forms?.find((item) => item.key === form)?.name ?? 'Entries'
   }
 
   #filters() {
@@ -220,7 +220,7 @@ export default class CromboloFormEntriesElement extends UmbLitElement {
         label="Export CSV"
         @click=${async () => {
           try {
-            await downloadEntriesCsv(this._asked.form, this._asked.here)
+            await downloadEntriesCsv(this._asked.form, this._asked.side)
           } catch (error) {
             this._notice = error.message
           }
@@ -237,7 +237,7 @@ export default class CromboloFormEntriesElement extends UmbLitElement {
     if (value.file)
       return value.values.map(
         (src) =>
-          html`<a href=${entryFileUrl(entry.id, src, this._asked.here)} target="_blank" rel="noopener"
+          html`<a href=${entryFileUrl(entry.id, src, this._asked.side)} target="_blank" rel="noopener"
             >${src.split('/').pop()}</a
           > `,
       )
@@ -283,9 +283,6 @@ export default class CromboloFormEntriesElement extends UmbLitElement {
 
   #body() {
     if (this._entries === undefined) return html`<uui-loader></uui-loader>`
-    if (this._unavailable)
-      return html`<p class="notice" role="alert">${this._notice}</p>
-        <uui-button look="secondary" label="Try again" @click=${() => this.#load()}></uui-button>`
     return html`
       ${this.#filters()}
       ${this._notice ? html`<p class="notice" role="alert">${this._notice}</p>` : nothing}

@@ -339,6 +339,15 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
   return {
     decide,
     routes,
+    /** How many submitted entries of reviewed forms wait (story 547). */
+    async toReview(): Promise<number> {
+      const repo = entries()
+      let total = 0
+      for (const form of options.forms().filter(reviewed))
+        total += (await repo.list({ formKey: form.key ?? form.alias, state: 'submitted', take: 1 }))
+          .total
+      return total
+    },
     /**
      * Answers `rest`, the path below the entries' address, for a person with `access`; or
      * undefined when it names none of these routes. `gate` stands in for the options' own.

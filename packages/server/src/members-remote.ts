@@ -162,6 +162,8 @@ export interface MembersClient {
    * route, or its discovery where it has none; never throws for an answer it gives.
    */
   status(): Promise<LiveSiteOutcome>
+  /** Story 547: notes how many entries wait there, as a call other than `status` learned it. */
+  heardToReview(count: number): void
   /** The same client, sharing its token and what it has heard, saying things in other words. */
   speaking(words: ClientWords): MembersClient
 }
@@ -178,6 +180,8 @@ export interface LiveSiteOutcome {
   at?: number
   /** The refusal, in the other site's words or this site's. */
   reason?: string
+  /** Story 547: the entries waiting there for this site's account, from the last that said. */
+  toReview?: number
 }
 
 /** What a client is for, in the sentences it says: members, or form entries (story 542). */
@@ -253,6 +257,11 @@ export function createMembersClient(options: MembersClientOptions): MembersClien
   let found: { environment: string; capabilities: Set<string>; until: number } | undefined
   const heard: Reachability = {}
   let last: LiveSiteOutcome = { state: 'unknown' }
+  let toReview: number | undefined
+  const known = (): LiveSiteOutcome => ({
+    ...last,
+    ...(toReview !== undefined ? { toReview } : {}),
+  })
 
   /** Story 545: the site answered, but refused this site, in a sentence. */
   const refuse = (message: string, status = 502) => {
@@ -429,7 +438,10 @@ export function createMembersClient(options: MembersClientOptions): MembersClien
   const speaking = (words: ClientWords): MembersClient => ({
     source,
     reachability: () => ({ ...heard }),
-    outcome: () => ({ ...last }),
+    outcome: known,
+    heardToReview(count) {
+      if (Number.isInteger(count) && count >= 0) toReview = count
+    },
     speaking,
     async remote(capability, method, path, call = {}) {
       const site = await offering(capability, words)
@@ -449,11 +461,21 @@ export function createMembersClient(options: MembersClientOptions): MembersClien
           const response = await onSite(site, 'GET', 'status', {}, words)
           if (!response.ok)
             refuse(await sentenceOf(response, `${source} refused this site's service account.`))
+          else {
+            const said = (await response.json().catch(() => undefined)) as
+              | { toReview?: unknown }
+              | undefined
+            // A live site on a release before the count says nothing of it.
+            toReview =
+              typeof said?.toReview === 'number' && Number.isInteger(said.toReview)
+                ? Math.max(0, said.toReview)
+                : undefined
+          }
         }
       } catch (error) {
         if (!(error instanceof MembersSourceError)) throw error
       }
-      return { ...last }
+      return known()
     },
   })
 

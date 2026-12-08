@@ -12,31 +12,21 @@ export function entryShown(entry) {
 }
 
 /**
- * The Form entries group of Approvals' tree from the overview: each form with entries, with
- * its count, and Sent here when another site holds the rest. Pure.
+ * The Form entries group of Approvals' tree from a side's overview: each form with its count
+ * of entries and of those to review. Pure.
  *
  * @param {{ forms?: Array<{ key: string, name: string, entries: number, toReview: number }>,
- *   sentHere?: { forms: Array<{ key: string, name: string, entries: number }> },
- *   toReview?: number, source?: string | null, unavailable?: boolean } | undefined} overview
+ *   toReview?: number } | undefined} overview
  */
 export function entriesTree(overview) {
   if (!overview) return undefined
-  const forms = (overview.forms ?? []).map((form) => ({
-    key: form.key,
-    name: form.name,
-    count: form.entries,
-    toReview: form.toReview,
-  }))
-  const sentHere = overview.source
-    ? (overview.sentHere?.forms ?? [])
-        .filter((form) => form.entries > 0)
-        .map((form) => ({ key: form.key, name: form.name, count: form.entries }))
-    : undefined
   return {
     toReview: overview.toReview ?? 0,
-    forms,
-    sentHere,
-    unavailable: overview.unavailable === true,
-    message: overview.message,
+    forms: (overview.forms ?? []).map((form) => ({
+      key: form.key,
+      name: form.name,
+      count: form.entries,
+      toReview: form.toReview,
+    })),
   }
 }

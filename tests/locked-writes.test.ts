@@ -180,6 +180,7 @@ describe('an extension on a locked site', () => {
       reachability: () => ({}),
       outcome: () => ({ state: 'unknown' }),
       status: async () => ({ state: 'unknown' }),
+      heardToReview: () => {},
       speaking() {
         return this
       },

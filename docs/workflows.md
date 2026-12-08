@@ -222,7 +222,10 @@ is published. A request sent back, withdrawn or declined raises nothing.
   tree, opens its page's *Workflow* tab, where it is acted on. Admin, Editors and Writers
   have Page approvals; any group can be given it. Its permission is still `workflow`, shown
   in the group editor as *Page approvals* under *Approvals*, beside *Form entries*. The
-  section shows to whoever holds either, each part only to who may open it. With no workflow set up and no request open, it says so. A
+  section shows to whoever holds either, each part only to who may open it. Where a live
+  site is named (story 547), Approvals is on both sides: the requests are this side's, with
+  this site's own form entries, and the live side holds only the live site's form entries
+  (docs/forms.md, "The live site's entries, on the live side"). With no workflow set up and no request open, it says so. A
   page's *Workflow* tab shows only while there is one
   (`Crombolo.Condition.ApprovalsActive`, which asks `approvals/active`);
   saving the first workflow brings it in without a reload.

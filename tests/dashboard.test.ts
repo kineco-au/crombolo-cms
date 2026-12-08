@@ -204,6 +204,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       // A page's Workflow tab shows only while the site has a workflow or a request is open
       // (234); Approvals, in the menu under Content, says when there is none.
       'condition:Crombolo.Condition.ApprovalsActive',
+      'condition:Crombolo.Condition.Side',
       'section:Crombolo.Section.Workflow',
       'sectionSidebarApp:Crombolo.SectionSidebarApp.ApprovalsTree',
       'sectionView:Crombolo.SectionView.Workflow.Requests',

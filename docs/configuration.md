@@ -731,20 +731,20 @@ API allows: `actorsFrom` only adds the person's name.
 ### Form entries on the live site
 
 A working copy's forms are sent to the live site, so its entries are there (story 542).
-Approvals shows that site's entries, read live through its remote protocol
-(`form-entries-held`) and never copied, signing in as `liveSite.client`.
+The live side's Approvals shows that site's entries (story 547), read live through its remote
+protocol (`form-entries-held`) and never copied, signing in as `liveSite.client`.
 
 - **The live site** needs its remote on (`CROMBOLO_REMOTE_ACCESS`, at `content` or above,
   for approving and deleting), and the account the Form entries
   permissions there.
-- **Who acted:** changes carry `Crombolo-Acting-For`, and the live site records the person
+- **Who acted:** every call carries `Crombolo-Acting-For`, and the live site records the person
   when it lists the account in `forms.actorsFrom` (`CROMBOLO_FORMS_ACTORS_FROM`) or
   `members.actorsFrom`.
 - **What a person sees** is no more than this site allows them: without sensitive answers
   here, the live site withholds them too.
-- **Sent here:** entries this site took itself stay here, and Approvals lists them apart.
-- **While the live site isn't answering**, Approvals says so, with Try again; Sent here
-  still works. See docs/forms.md, "Entries another site holds".
+- **This site's own entries,** sent while testing its forms, are this side's Approvals.
+- **While the live site isn't answering**, the live side says so, with Try again; this side
+  works as before. See docs/forms.md, "The live site's entries, on the live side".
 
 ## What a locked site takes
 

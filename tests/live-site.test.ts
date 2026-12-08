@@ -225,9 +225,9 @@ describe('the status the back office reads', () => {
     expect(front.asked).toEqual([])
   }, 30_000)
 
-  test('who may open the live side: Members, Content, Media, or a live or both section of an extension they hold', () => {
-    const person = (allowedSections: string[]) =>
-      ({ allowedSections, isAdmin: false }) as unknown as Principal
+  test('who may open the live side: Members, Content, Media, Form entries, or a live or both section of an extension they hold', () => {
+    const person = (allowedSections: string[], permissions: string[] = []) =>
+      ({ allowedSections, permissions, isAdmin: false }) as unknown as Principal
     const sections = [
       { alias: 'Acme.Section.Queue', side: 'live' },
       { alias: 'Acme.Section.Both', side: 'both' },
@@ -242,6 +242,9 @@ describe('the status the back office reads', () => {
     expect(mayOpenLiveSide(person(['Acme.Section.Queue']), sections)).toBe(true)
     expect(mayOpenLiveSide(person(['Acme.Section.Both']), sections)).toBe(true)
     expect(mayOpenLiveSide(person(['Acme.Section.Here']), sections)).toBe(false)
+    // Story 547: Approvals is on the live side for form entries, not page approvals.
+    expect(mayOpenLiveSide(person(['workflow']), [])).toBe(false)
+    expect(mayOpenLiveSide(person([], ['Crombolo.FormEntry.Read']), [])).toBe(true)
   })
 })
 
@@ -285,8 +288,12 @@ describe('the live site’s status route', () => {
     expect(client.outcome()).toEqual({ state: 'unknown' })
     const response = await client.remote(LIVE_SITE_CAPABILITY, 'GET', 'status')
     expect(response.status).toBe(200)
-    expect(await response.json()).toMatchObject({ status: 'answering', environment: 'live' })
-    expect((await client.status()).state).toBe('answering')
+    expect(await response.json()).toMatchObject({
+      status: 'answering',
+      environment: 'live',
+      toReview: 0,
+    })
+    expect(await client.status()).toMatchObject({ state: 'answering', toReview: 0 })
   }, 30_000)
 
   test('a client speaking in other words shares what it has heard', async () => {
@@ -380,5 +387,13 @@ describe('what an extension answers, cleaned', () => {
       state: 'not-answering',
       checkedAt: '1970-01-01T00:00:00.000Z',
     })
+  })
+
+  test('the entries waiting there are said while it answers, and not before one is learned (547)', () => {
+    expect(liveSiteStatus(NAMES, { state: 'answering', at: 0, toReview: 3 }, {}).toReview).toBe(3)
+    expect(liveSiteStatus(NAMES, { state: 'answering', at: 0 }, {})).not.toHaveProperty('toReview')
+    expect(
+      liveSiteStatus(NAMES, { state: 'not-answering', at: 0, toReview: 3 }, {}),
+    ).not.toHaveProperty('toReview')
   })
 })

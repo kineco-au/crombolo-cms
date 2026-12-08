@@ -6,7 +6,7 @@
  */
 
 /** @typedef {'here' | 'live'} Side */
-/** @typedef {{ alias: string, weight?: number, meta?: { pathname?: string, cromboloSide?: string, allowedWith?: string } }} Section */
+/** @typedef {{ alias: string, weight?: number, meta?: { pathname?: string, cromboloSide?: string, allowedWith?: string, cromboloLiveNeeds?: string } }} Section */
 
 const LIVE = /^live\/section(\/|$)/
 
@@ -92,24 +92,41 @@ export function forwardedPath(path, sections) {
 }
 
 /**
- * The sections a person may open on a side, in the order given.
+ * The sections a person may open on a side, in the order given. A section on both sides may
+ * need a permission on the live side (`meta.cromboloLiveNeeds`): Approvals there holds only
+ * form entries (story 547).
  *
  * @param {Section[]} sections
  * @param {string[] | undefined} allowed the aliases of the sections they hold
  * @param {Side} side
+ * @param {(permission: string) => boolean} [may] whether they hold a permission
  */
-export const openable = (sections, allowed, side) =>
-  sections.filter((s) => isOn(s, side) && (allowed ?? []).includes(s.meta?.allowedWith ?? s.alias))
+export const openable = (sections, allowed, side, may = () => false) =>
+  sections.filter(
+    (s) =>
+      isOn(s, side) &&
+      (allowed ?? []).includes(s.meta?.allowedWith ?? s.alias) &&
+      (side !== 'live' || !s.meta?.cromboloLiveNeeds || may(s.meta.cromboloLiveNeeds)),
+  )
+
+/**
+ * Whether a person holds a permission, from what the back office knows of them.
+ *
+ * @param {{ isAdmin?: boolean, fallbackPermissions?: string[] } | undefined} person
+ * @returns {(permission: string) => boolean}
+ */
+export const holds = (person) => (permission) =>
+  person?.isAdmin === true || (person?.fallbackPermissions ?? []).includes(permission)
 
 /**
  * The switcher's two links: back where the person last was on each side, or this side's
  * start and the first live-side section they may open, as the header orders them (by weight). Undefined where they may open
  * nothing on the live side, which shows no switcher.
  *
- * @param {{ sections: Section[], allowed?: string[], last?: { here?: string, live?: string } }} at
+ * @param {{ sections: Section[], allowed?: string[], may?: (permission: string) => boolean, last?: { here?: string, live?: string } }} at
  */
-export function switchPaths({ sections, allowed, last = {} }) {
-  const first = [...openable(sections, allowed, 'live')].sort(
+export function switchPaths({ sections, allowed, may, last = {} }) {
+  const first = [...openable(sections, allowed, 'live', may)].sort(
     (a, b) => (b.weight ?? 0) - (a.weight ?? 0),
   )[0]
   if (!first) return undefined
@@ -125,6 +142,19 @@ export const STATE_WORDS = {
 
 /** @param {string | undefined} state */
 export const stateWords = (state) => STATE_WORDS[state]
+
+/**
+ * The switcher's mark on the live entry (story 547): how many entries wait there for this
+ * site's account, as the last real call learned, while it answers and only above 0.
+ *
+ * @param {{ state?: string, toReview?: number } | null | undefined} answer
+ * @returns {{ count: string, label: string } | undefined}
+ */
+export function liveMark(answer) {
+  const count = answer?.toReview
+  if (answer?.state !== 'answering' || typeof count !== 'number' || count <= 0) return undefined
+  return { count: String(count), label: `${count} to review` }
+}
 
 /**
  * What the page in place of a live-side section says first.

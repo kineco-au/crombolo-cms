@@ -5043,8 +5043,8 @@ export async function createServer(
     return undefined
   }
   const apiFormEntries: PluginApiHandler = async ({ request, url, pathname }) => {
-    // Story 542: form entries, in Approvals: this site's own, or those the site that holds
-    // them keeps, read live through its remote protocol, with Sent here this site's own.
+    // Story 542: form entries, in Approvals. Story 547: always this site's own; the live
+    // site's are the live side's (`live/form-entries`), and `here=true` is ignored.
     const entriesPath = `${paths.pluginPath}/api/form-entries`
     if (pathname === entriesPath || pathname.startsWith(`${entriesPath}/`)) {
       const principal = await authenticate(request)
@@ -5057,38 +5057,42 @@ export async function createServer(
           { message: 'This user may not read form entries.' },
           { status: 403, headers: noStore },
         )
-      const here = url.searchParams.get('here') === 'true'
-      // The overview, for Approvals' tree: where the entries are, what this person may do,
-      // the forms with their counts, and with another site holding them, this site's own.
+      // The overview, for Approvals' tree: what this person may do, the forms with their counts.
       if (rest === '' && request.method === 'GET') {
         const own = (await (
           (await entryRoutes.handle(request, url, principal, access, '')) as Response
         ).json()) as { forms: unknown[]; toReview: number }
-        const base = {
-          access,
-          pageApprovals: hasSection(principal, 'workflow'),
-          source: entriesSource?.source ?? null,
-        }
-        if (!entriesSource) return Response.json({ ...base, ...own }, { headers: noStore })
-        const there = await passToSource(entriesSource, request, url, principal, access, '')
-        const read = (await there.json().catch(() => ({}))) as Record<string, unknown>
         return Response.json(
-          {
-            ...base,
-            ...(there.ok
-              ? read
-              : { forms: [], toReview: 0, unavailable: true, message: read.message }),
-            sentHere: own,
-          },
+          { access, pageApprovals: hasSection(principal, 'workflow'), ...own },
           { headers: noStore },
         )
       }
-      if (entriesSource && !here)
-        return passToSource(entriesSource, request, url, principal, access, rest)
       const answered = await entryRoutes.handle(request, url, principal, access, rest)
       return answered ?? new Response('Not Found', { status: 404 })
     }
     return undefined
+  }
+  // Story 547: the live site's entries, on the live side's Approvals, read and decided there
+  // through its one client, naming the person.
+  const apiLiveFormEntries: PluginApiHandler = async ({ request, url, pathname }) => {
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    if (!entriesSource || !core.liveSite) return new Response('Not Found', { status: 404 })
+    const noStore = { 'cache-control': 'no-store' }
+    const access = entryAccess(principal)
+    if (!access.read)
+      return Response.json(
+        { message: 'This user may not read form entries.' },
+        { status: 403, headers: noStore },
+      )
+    const rest = pathname.slice(`${pluginApiPrefix}live/form-entries`.length).replace(/^\/+/, '')
+    const live = core.liveSite.site.names.live
+    const answer = await passToSource(entriesSource, request, url, principal, access, rest, live)
+    if (rest !== '' || request.method !== 'GET' || !answer.ok) return answer
+    const read = (await answer.json()) as { toReview?: unknown }
+    // What the live site said waits is what the switcher marks, as a status check would.
+    if (typeof read.toReview === 'number') core.liveSite.client.heardToReview(read.toReview)
+    return Response.json({ ...read, access, pageApprovals: false }, { headers: noStore })
   }
   const apiForms: PluginApiHandler = async ({ request, url, pathname }) => {
     if (pathname.startsWith(`${paths.pluginPath}/api/forms`)) {
@@ -5802,6 +5806,8 @@ export async function createServer(
     read('live-site', apiLiveSite),
     // Asks the live site, or an extension, whether it answers; changes nothing.
     write('POST', 'live-site/check', 'allowed', apiLiveSite),
+    // classified inside form-entries-routes, on the live site
+    any('live/form-entries/*rest', 'allowed', apiLiveFormEntries),
     read('live/*rest', apiLive),
     // Reads only: any other method is 405.
     any('live/*rest', 'allowed', apiLive),

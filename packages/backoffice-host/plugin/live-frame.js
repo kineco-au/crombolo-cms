@@ -1,7 +1,7 @@
 /**
  * The frame of a section on the live side that shows what the live site holds (story 546):
- * its sidebar beside its page, as the plugin's other sections are laid out, or the page
- * alone. A read that fails inside it is sent up (`tellProblem`): a live site on a release
+ * its sidebar beside its page, as the plugin's other sections are laid out, the page alone, or
+ * (`bare`) a section that lays itself out, as Approvals does on both sides (story 547). A read that fails inside it is sent up (`tellProblem`): a live site on a release
  * without what is read is said in place of everything, and one that stopped answering shows
  * the live side's one away page (`live-site-away.js`). Used by every such section, so each
  * says these the same way.
@@ -17,6 +17,7 @@ import { opensFor } from './sides.js'
 export class CromboloLiveFrameElement extends UmbLitElement {
   static properties = {
     single: { type: Boolean },
+    bare: { type: Boolean },
     _needsNewer: { state: true },
     _away: { state: true },
   }
@@ -26,6 +27,7 @@ export class CromboloLiveFrameElement extends UmbLitElement {
   constructor() {
     super()
     this.single = false
+    this.bare = false
     this.addEventListener(LIVE_PROBLEM_EVENT, (event) => {
       event.stopPropagation()
       this.#take(/** @type {CustomEvent} */ (event).detail)
@@ -51,6 +53,7 @@ export class CromboloLiveFrameElement extends UmbLitElement {
       return html`<uui-box>
         <div role="status" data-mark="live-needs-newer"><h2>${this._needsNewer}</h2></div>
       </uui-box>`
+    if (this.bare) return html`<slot name="main"></slot>`
     if (this.single) return html`<umb-section-main><slot name="main"></slot></umb-section-main>`
     return html`<umb-split-panel
       lock="start"

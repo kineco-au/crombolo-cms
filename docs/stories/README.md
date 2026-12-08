@@ -134,8 +134,7 @@ requests, only server-side and build-time front ends can call it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `092` | Form entries are deleted on a schedule | should | S | ready | — |
-| `547` | The inbox on each side | should | M | in progress | 542, 545 |
-| `548` | Files the live site received, added to the Library by hand | should | M | backlog | 545, 546, 547 |
+| `548` | Files the live site received, added to the Library by hand | should | M | in progress | 545, 546, 547 |
 
 ### Epic K — Moving content
 

@@ -88,7 +88,7 @@ class CromboloApprovalsListElement extends UmbLitElement {
     const mine = this._pageApprovals ? await waitingForMe().catch(() => undefined) : undefined
     this._forYou = {
       pages: (mine?.items ?? []).filter((request) => request.state === 'waiting'),
-      entries: overview && !overview.unavailable ? overview.toReview : undefined,
+      entries: overview?.toReview,
     }
     if (!this._pageApprovals) return
     const include = { pending: this._pending, decided: this._decided }

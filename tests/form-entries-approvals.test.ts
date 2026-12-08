@@ -228,7 +228,6 @@ async function asGroup(h: Harness, alias: string, permissions: string[]) {
 interface Overview {
   access: { read: boolean; manage: boolean; sensitive: boolean }
   pageApprovals: boolean
-  source: string | null
   forms: Array<{
     key: string
     alias: string
@@ -238,9 +237,6 @@ interface Overview {
     toReview: number
   }>
   toReview: number
-  unavailable?: true
-  message?: string
-  sentHere?: { forms: Overview['forms']; toReview: number }
 }
 
 type Shown = {
@@ -263,11 +259,10 @@ describe(`form entries in Approvals (${dialectUnderTest}, story 542)`, () => {
     expect(overview).toMatchObject({
       access: { read: true, manage: true, sensitive: true },
       pageApprovals: true,
-      source: null,
       toReview: 1,
     })
-    expect(overview.sentHere).toBeUndefined()
-    expect(overview.unavailable).toBeUndefined()
+    expect(overview).not.toHaveProperty('source')
+    expect(overview).not.toHaveProperty('sentHere')
     const byAlias = Object.fromEntries(overview.forms.map((form) => [form.alias, form]))
     expect(byAlias.contactUs).toEqual({
       key: CONTACT_KEY,
@@ -602,10 +597,12 @@ describe('the setting (story 542)', () => {
   })
 })
 
-/** Story 461: what the address the working copy calls does: pass to the holding site, or fail. */
-type FrontMode = 'up' | 'fail'
+/** What the address the working copy calls does: pass to the holding site, fail, or hide a capability. */
+type FrontMode = 'up' | 'fail' | 'older'
 
-describe(`two sites, one the other's source (${dialectUnderTest}, story 542)`, () => {
+const LIVE_ENTRIES = `${BACKOFFICE}/crombolo/api/live/form-entries`
+
+describe(`two sites, the working copy's live site holding its entries (${dialectUnderTest}, stories 542, 547)`, () => {
   async function sites() {
     const holding = await site({
       dialect: 'sqlite',
@@ -614,100 +611,206 @@ describe(`two sites, one the other's source (${dialectUnderTest}, story 542)`, (
       forms: { actorsFrom: [CLIENT.id] },
       remote: REMOTE,
     })
-    const front = { mode: 'up' as FrontMode }
+    const front = {
+      mode: 'up' as FrontMode,
+      asked: [] as Array<{ method: string; path: string; actingFor: string | null }>,
+    }
     const frontServer = Bun.serve({
       port: 0,
       hostname: '127.0.0.1',
-      fetch: (request) =>
-        front.mode === 'fail'
-          ? new Response('Service Unavailable', { status: 503 })
-          : holding.h.server.fetch(request),
+      fetch: async (request) => {
+        const path = new URL(request.url).pathname
+        front.asked.push({
+          method: request.method,
+          path,
+          actingFor: request.headers.get('crombolo-acting-for'),
+        })
+        if (front.mode === 'fail') return new Response('Service Unavailable', { status: 503 })
+        const answer = await holding.h.server.fetch(request)
+        if (front.mode !== 'older' || path !== REMOTE_DISCOVERY_PATH) return answer
+        const found = (await answer.json()) as { capabilities: string[] }
+        found.capabilities = found.capabilities.filter((name) => name !== 'form-entries-held')
+        return Response.json(found)
+      },
     })
     served.push(frontServer)
     const source = `http://127.0.0.1:${frontServer.port}`
     const copy = await site({ liveSite: { address: source, client: CLIENT } })
-    return { holding, copy, front, source }
+    /** The calls that reached the holding site's entries. */
+    const entryCalls = () => front.asked.filter((call) => call.path.includes('form-entries-held'))
+    return { holding, copy, front, source, entryCalls }
   }
 
-  test('the working copy reads and decides the holding site’s entries, as the person', async () => {
-    const { holding, copy, source } = await sites()
-    const there = await holding.add(CONTACT_KEY, 'jo@example.com', [
-      { fieldAlias: 'orderNumber', values: ['A-1234'] },
-    ])
-    await holding.add(NEWSLETTER_KEY, 'ana@example.com')
-    const sentHere = await copy.add(NEWSLETTER_KEY, 'tester@example.com')
+  test('this side lists its own entries and never calls the live site; here=true is ignored', async () => {
+    const { holding, copy, front } = await sites()
+    await holding.add(CONTACT_KEY, 'jo@example.com')
+    const mine = await copy.add(CONTACT_KEY, 'tester@example.com')
+    await copy.add(NEWSLETTER_KEY, 'tester@example.com')
 
     const overview = await copy.h.json<Overview>(ENTRIES)
-    expect(overview.source).toBe(source)
-    expect(overview.unavailable).toBeUndefined()
+    expect(overview).not.toHaveProperty('sentHere')
     expect(overview.toReview).toBe(1)
     expect(
       Object.fromEntries(overview.forms.map((form) => [form.alias, form.entries])),
     ).toMatchObject({ contactUs: 1, newsletter: 1 })
-    expect(overview.sentHere?.forms.find((form) => form.alias === 'newsletter')?.entries).toBe(1)
-
-    const listed = await copy.h.json<{ total: number; items: Shown[] }>(
-      `${ENTRIES}/forms/${CONTACT_KEY}`,
-    )
-    expect(listed.items.map((entry) => entry.id)).toEqual([there.id])
-    const mine = await copy.h.json<{ items: Shown[] }>(
-      `${ENTRIES}/forms/${NEWSLETTER_KEY}?here=true`,
-    )
-    expect(mine.items.map((entry) => entry.id)).toEqual([sentHere.id])
     const review = await copy.h.json<{ items: Shown[] }>(`${ENTRIES}/review`)
-    expect(review.items.map((entry) => entry.id)).toEqual([there.id])
+    expect(review.items.map((entry) => entry.id)).toEqual([mine.id])
+    for (const path of [`/forms/${CONTACT_KEY}`, `/forms/${CONTACT_KEY}?here=true`]) {
+      const listed = await copy.h.json<{ items: Shown[] }>(`${ENTRIES}${path}`)
+      expect(listed.items.map((entry) => entry.id)).toEqual([mine.id])
+    }
+    const decided = await copy.h.post(`${ENTRIES}/entries/${mine.id}/state?here=true`, {
+      state: 'rejected',
+    })
+    expect(decided.status).toBe(200)
+    expect((await copy.entries.byId(mine.id))?.state).toBe('rejected')
+    expect(front.asked).toEqual([])
+  })
 
-    // Someone here without sensitive answers sees none of the holding site's.
+  test('the live side reads and decides the live site’s entries, naming the person', async () => {
+    const { holding, copy, entryCalls } = await sites()
+    const there = await holding.add(CONTACT_KEY, 'jo@example.com', [
+      { fieldAlias: 'orderNumber', values: ['A-1234'] },
+    ])
+    const other = await holding.add(CONTACT_KEY, 'sam@example.com')
+    await holding.add(NEWSLETTER_KEY, 'ana@example.com')
+    await copy.add(NEWSLETTER_KEY, 'tester@example.com')
+
+    const overview = await copy.h.json<Overview>(LIVE_ENTRIES)
+    expect(overview).toMatchObject({ toReview: 2, pageApprovals: false })
+    expect(overview.access).toEqual({ read: true, manage: true, sensitive: true })
+    expect(
+      Object.fromEntries(overview.forms.map((form) => [form.alias, form.entries])),
+    ).toMatchObject({ contactUs: 2, newsletter: 1 })
+    const listed = await copy.h.json<{ items: Shown[] }>(`${LIVE_ENTRIES}/forms/${CONTACT_KEY}`)
+    expect(listed.items.map((entry) => entry.id).sort()).toEqual([there.id, other.id].sort())
+    const review = await copy.h.json<{ items: Shown[] }>(`${LIVE_ENTRIES}/review`)
+    expect(review.items).toHaveLength(2)
+
+    // Someone here without sensitive answers sees none of the live site's.
     const reader = await asGroup(copy.h, 'entryReader', [
       'Crombolo.FormEntry.Read',
       'Crombolo.FormEntry.Manage',
     ])
-    const text = await (await reader.call(`${ENTRIES}/entries/${there.id}`)).text()
+    const text = await (await reader.call(`${LIVE_ENTRIES}/entries/${there.id}`)).text()
     expect(text).not.toContain('A-1234')
     expect(text).toContain('"redacted":true')
 
-    const decided = await reader.post(`${ENTRIES}/entries/${there.id}/state`, {
+    const approved = await reader.post(`${LIVE_ENTRIES}/entries/${there.id}/state`, {
       state: 'approved',
     })
-    expect(decided.status, await decided.clone().text()).toBe(200)
+    expect(approved.status, await approved.clone().text()).toBe(200)
     expect((await holding.entries.byId(there.id))?.state).toBe('approved')
     expect((await holding.runs.counts()).pending).toBe(1)
     expect((await copy.runs.counts()).pending).toBe(0)
+    const rejected = await reader.post(`${LIVE_ENTRIES}/entries/${other.id}/state`, {
+      state: 'rejected',
+    })
+    expect(rejected.status).toBe(200)
+    expect((await holding.entries.byId(other.id))?.state).toBe('rejected')
+    const deleted = await reader.call(`${LIVE_ENTRIES}/entries/${other.id}`, { method: 'DELETE' })
+    expect(deleted.status).toBe(200)
+    expect(await holding.entries.byId(other.id)).toBeUndefined()
+
     const audited = (
       await new AuditLog(holding.h.server.db).query({ entityKey: there.id }, { skip: 0, take: 10 })
     ).items
     expect(audited.map((e) => e.action)).toEqual(['Approved form entry'])
     expect(audited[0]?.actor?.name).toBe('entryReader@example.com')
+    // Every call, a read or a decision, names who asked.
+    const calls = entryCalls()
+    expect(calls.length).toBeGreaterThan(0)
+    expect(calls.every((call) => call.actingFor !== null)).toBe(true)
+    expect(calls.filter((call) => call.method !== 'GET').length).toBe(3)
   })
 
-  test('an entry’s file is asked of the holding site, which serves only the entry’s own', async () => {
+  test('the live side needs Form entries, as this side does', async () => {
+    const { copy, entryCalls } = await sites()
+    const writer = await signInAsGroup(copy.h, 'writer', 'writer-547@example.com')
+    open.push(writer)
+    expect((await writer.call(LIVE_ENTRIES)).status).toBe(403)
+    expect((await writer.call(`${LIVE_ENTRIES}/review`)).status).toBe(403)
+    expect(entryCalls()).toEqual([])
+  })
+
+  test('without a live site there is no live side', async () => {
+    const s = await site()
+    expect((await s.h.call(LIVE_ENTRIES)).status).toBe(404)
+  })
+
+  test('the status the switcher reads says how many entries wait there, learned on demand', async () => {
+    const { holding, copy, front } = await sites()
+    await holding.add(CONTACT_KEY, 'jo@example.com')
+    await holding.add(NEWSLETTER_KEY, 'ana@example.com')
+    const PLUGIN = `${BACKOFFICE}/crombolo/api/live-site`
+
+    const before = await copy.h.json<{ toReview?: number }>(PLUGIN)
+    expect(before).not.toHaveProperty('toReview')
+    expect(front.asked).toEqual([])
+
+    const checked = (await (await copy.h.post(`${PLUGIN}/check`, {})).json()) as {
+      state: string
+      toReview?: number
+    }
+    expect(checked).toMatchObject({ state: 'answering', toReview: 1 })
+    expect((await copy.h.json<{ toReview?: number }>(PLUGIN)).toReview).toBe(1)
+
+    // The live inbox is a real call too: what it finds is what the mark says next.
+    await holding.add(CONTACT_KEY, 'sam@example.com')
+    const asked = front.asked.length
+    expect((await copy.h.json<{ toReview?: number }>(PLUGIN)).toReview).toBe(1)
+    expect(front.asked.length).toBe(asked)
+    expect((await copy.h.json<Overview>(LIVE_ENTRIES)).toReview).toBe(2)
+    expect((await copy.h.json<{ toReview?: number }>(PLUGIN)).toReview).toBe(2)
+  })
+
+  test('the status counts nothing for an account that may not read entries there', async () => {
+    const holding = await site({ remote: REMOTE, apiClient: CLIENT })
+    await holding.add(CONTACT_KEY, 'jo@example.com')
+    const writer = await signInAsGroup(holding.h, 'writer', 'writer-547b@example.com')
+    open.push(writer)
+    const status = await holding.remote(writer, 'GET', 'status')
+    expect(status.status).toBe(200)
+    expect(await status.json()).toMatchObject({ status: 'answering', toReview: 0 })
+    const admin = await holding.remote(holding.h, 'GET', 'status')
+    expect(await admin.json()).toMatchObject({ toReview: 1 })
+  })
+
+  test('an entry’s file is asked of the live site, which serves only the entry’s own', async () => {
     const { holding, copy } = await sites()
     const entry = await holding.add(CONTACT_KEY, 'jo@example.com', [
       { fieldAlias: 'cv', values: ['/media/abcd1234/cv.txt'] },
     ])
-    const shown = await copy.h.json<Shown>(`${ENTRIES}/entries/${entry.id}`)
+    const shown = await copy.h.json<Shown>(`${LIVE_ENTRIES}/entries/${entry.id}`)
     expect(shown.values.find((value) => value.fieldAlias === 'cv')?.file).toBe(true)
     const other = await copy.h.call(
-      `${ENTRIES}/entries/${entry.id}/file?src=${encodeURIComponent('/media/other/cv.txt')}`,
+      `${LIVE_ENTRIES}/entries/${entry.id}/file?src=${encodeURIComponent('/media/other/cv.txt')}`,
     )
     expect(other.status).toBe(404)
     expect(await other.json()).toEqual({ message: 'This entry has no such file.' })
   })
 
-  test('while the holding site is down its lists are unavailable, and Sent here still shows', async () => {
-    const { holding, copy, front, source } = await sites()
+  test('while the live site is down the live side says so, and this side is as it was', async () => {
+    const { holding, copy, front } = await sites()
     await holding.add(CONTACT_KEY, 'jo@example.com')
     await copy.add(NEWSLETTER_KEY, 'tester@example.com')
     front.mode = 'fail'
 
-    const overview = await copy.h.json<Overview>(ENTRIES)
-    expect(overview).toMatchObject({ unavailable: true, source, forms: [], toReview: 0 })
-    expect(overview.message).toBeTruthy()
-    expect(overview.sentHere?.forms.find((form) => form.alias === 'newsletter')?.entries).toBe(1)
+    const listed = await copy.h.call(LIVE_ENTRIES)
+    expect(listed.status).toBe(503)
+    expect(await listed.json()).toMatchObject({ code: 'not-answering', unavailable: true })
+    const own = await copy.h.json<Overview>(ENTRIES)
+    expect(own.forms.find((form) => form.alias === 'newsletter')?.entries).toBe(1)
+  })
 
-    const listed = await copy.h.call(`${ENTRIES}/forms/${CONTACT_KEY}`)
-    expect(listed.status).toBeGreaterThanOrEqual(500)
-    expect(await listed.json()).toMatchObject({ unavailable: true, source })
-    expect((await copy.h.call(`${ENTRIES}/forms/${NEWSLETTER_KEY}?here=true`)).status).toBe(200)
+  test('a live site on an older release needs a newer one, said for the live side', async () => {
+    const { copy, front } = await sites()
+    front.mode = 'older'
+    const listed = await copy.h.call(LIVE_ENTRIES)
+    expect(listed.status).toBe(409)
+    expect(await listed.json()).toMatchObject({
+      code: 'needs-newer-release',
+      title: 'Live site needs a newer release to show its form entries here',
+    })
   })
 })

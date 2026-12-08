@@ -332,7 +332,11 @@ describe('Live Content and Live Media', () => {
       manifests
         .filter((m) => m.type === 'sectionLayout')
         .map((m) => ('forSection' in m ? m.forSection : undefined)),
-    ).toEqual(['Crombolo.Section.LiveContent', 'Crombolo.Section.LiveMedia'])
+    ).toEqual([
+      'Crombolo.Section.Workflow',
+      'Crombolo.Section.LiveContent',
+      'Crombolo.Section.LiveMedia',
+    ])
     expect(new Set(manifests.map((m) => m.alias)).size).toBe(manifests.length)
   })
 

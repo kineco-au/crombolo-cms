@@ -1,6 +1,6 @@
 /**
  * Story 545: a section's side in the manifests. Members are on the live side where a live
- * site is named, and nowhere else does anything change; an extension's section carries the
+ * site is named, and Approvals on both (story 547), and nowhere else does anything change; an extension's section carries the
  * side it declares.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
@@ -114,6 +114,14 @@ describe('a section’s side', () => {
         forSection: 'Umb.Section.Members',
         meta: { cromboloSide: 'live' },
       },
+      // Listed by the plugin's own package on a site; not among these.
+      {
+        type: 'cromboloSectionSide',
+        alias: 'Crombolo.SectionSide.Crombolo.Section.Workflow',
+        name: 'The side Crombolo.Section.Workflow is on',
+        forSection: 'Crombolo.Section.Workflow',
+        meta: { cromboloSide: 'both' },
+      },
     ])
     expect(collectManifests(PATHS, [], { more: [listed] }).all.map((m) => m.id)).not.toContain(
       SECTION_SIDES_MANIFEST_ID,
@@ -126,8 +134,12 @@ describe('the manifests a site serves', () => {
     entries(
       await h.json<Array<{ extensions: unknown[] }>>(`${V1}/manifest/manifest/private`),
     ).filter((entry) => entry.type === 'cromboloSectionSide')
+  const approvals = async (h: Harness) =>
+    entries(await h.json<Array<{ extensions: unknown[] }>>(`${V1}/manifest/manifest/private`)).find(
+      (entry) => entry.type === 'section' && entry.alias === 'Crombolo.Section.Workflow',
+    )
 
-  test('with a live site named, Members are on the live side', async () => {
+  test('with a live site named, Members are on the live side, and Approvals on both (547)', async () => {
     const h = await signedInServer({
       config: {
         liveSite: {
@@ -143,11 +155,13 @@ describe('the manifests a site serves', () => {
         meta: { cromboloSide: 'live' },
       }),
     ])
+    expect((await approvals(h))?.meta?.cromboloSide).toBe('both')
   }, 30_000)
 
   test('without one, nothing changes', async () => {
     const h = await signedInServer({})
     open.push(h)
     expect(await sides(h)).toEqual([])
+    expect((await approvals(h))?.meta).not.toHaveProperty('cromboloSide')
   }, 30_000)
 })

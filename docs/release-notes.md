@@ -8,6 +8,12 @@ point at `docs/stories/`.
 
 ### Changes
 
+- **The inbox on each side** (story 547). With `liveSite`, Approvals is on both sides of the
+  back office. This side holds the requests and the entries sent to this site's own forms,
+  under its forms; *Sent here* is gone. The live side holds the live site's *Entries to
+  review* and each form's entries, approved, rejected and deleted there at once, for whoever
+  has Form entries. Each side counts its own, and the switcher's live entry shows how many
+  entries wait there, as last learned. The live site's status answer gains `toReview`.
 - **A working copy shows the live site's pages and media** (story 546). With `liveSite`,
   Content and Media are on the live side too, as published there and read-only: a page's
   values, when it went live and by which change, and its history there. Where the two sides
@@ -28,8 +34,8 @@ point at `docs/stories/`.
 - **A working copy shows the live site's form entries** (story 542). With
   `liveSite` (`CROMBOLO_LIVE_SITE`, story 545) Approvals reads and reviews the
   entries that site holds, live, as the person, its files included; approving runs that
-  site's approve handlers. Entries this site took itself are under *Sent here*. While that
-  site isn't answering, Approvals says so, with Try again.
+  site's approve handlers. While that site isn't answering, Approvals says so, with Try
+  again. Story 547 puts these on the live side.
 - **`crombolo forms entries approve` and `reject`** (story 542) decide entries by id, as
   Approvals does.
 - **Members held by another site go through its remote protocol** (story 542), as the rest

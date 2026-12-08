@@ -54,12 +54,33 @@ Without a live site named, the inbox is one section as 542 built it.
    addresses is dropped.
 
 
-- [ ] With a live site named, approvals and this site's own entries are on this side,
+- [x] With a live site named, approvals and this site's own entries are on this side,
       and the live site's entries are on the live side.
-- [ ] Each side's count is of its own items, and the switcher marks a live side with
+- [x] Each side's count is of its own items, and the switcher marks a live side with
       items to review.
-- [ ] Approving, rejecting and deleting a live entry behaves as in 542, acting for the
+- [x] Approving, rejecting and deleting a live entry behaves as in 542, acting for the
       person.
-- [ ] Without a live site named, nothing changes.
-- [ ] `docs/forms.md` and `docs/workflows.md` say where each kind is. Check and tests
+- [x] Without a live site named, nothing changes.
+- [x] `docs/forms.md` and `docs/workflows.md` say where each kind is. Check and tests
       are clean.
+
+## Built
+
+- **Approvals on both sides** with a live site named (`LIVE_SITE_SECTIONS` in
+  `backoffice-host/src/sections.ts`): `approvals-section.js` draws the section here and, on
+  the live side, inside `live-frame.js` (a `bare` mode); the requests are this side's only
+  (`Crombolo.Condition.Side`, `side-condition.js`); the live side needs Form entries Read
+  (`cromboloLiveNeeds`, `holds` in `sides.js`).
+- **This side** (`<backoffice>/crombolo/api/form-entries`) answers this site's own entries and
+  never calls the live site; "Sent here" and `here=true` are gone.
+- **The live side** (`<backoffice>/crombolo/api/live/form-entries/*`) passes through to the
+  live site, naming the person on every call, reads included; failures take `liveFailure`'s
+  shape. The tree is `approvalsTree(side, …)` (`approvals-tree-model.js`), in groups so 548's
+  received files follow the forms.
+- **The switcher's mark:** the live site's status answers `toReview` for its account
+  (`form-entries-routes.ts`); the client keeps it with the last outcome, and the live inbox
+  refreshes it; nothing new calls the live site. `side-switcher.js` draws the count.
+- `mayOpenLiveSide` counts Form entries Read. Fixed a missing import in 545's switcher.
+- Not seen in a browser before release: the layout runs `umb-section-default` inside the
+  plugin's element on both sides; CI's browser suite runs at release.
+- Tests: `form-entries-approvals` (two sites), `approvals-tree`, and the live side's.

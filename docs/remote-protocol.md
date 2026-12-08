@@ -642,7 +642,7 @@ for its back office's switcher, with the account it signs in as:
 
 | | |
 | --- | --- |
-| `GET <api>/environments/{id}/status` | `{ status: 'answering', name, environment }`, uncached |
+| `GET <api>/environments/{id}/status` | `{ status: 'answering', name, environment, toReview }`, uncached; `toReview` counts the entries waiting for review that the account may read, 0 where it may read none (story 547) |
 
 It is a read, and any signed-in account may make it: it tests the address and the account
 together, so a refused account is told apart from a site that isn't answering. A site whose

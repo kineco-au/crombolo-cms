@@ -18,8 +18,10 @@ import {
   awayHeadline,
   below,
   forwardedPath,
+  holds,
   isOn,
   liveLine,
+  liveMark,
   openable,
   opensFor,
   SIDE_HEADER,
@@ -201,6 +203,46 @@ describe('the switcher', () => {
     expect(stateWords('refused')).toBe('Refused')
     expect(stateWords('unknown')).toBeUndefined()
     expect(stateWords(undefined)).toBeUndefined()
+  })
+
+  test('marks the live entry with the entries waiting there, while it answers and above 0 (547)', () => {
+    expect(liveMark({ state: 'answering', toReview: 3 })).toEqual({
+      count: '3',
+      label: '3 to review',
+    })
+    expect(liveMark({ state: 'answering', toReview: 0 })).toBeUndefined()
+    expect(liveMark({ state: 'answering' })).toBeUndefined()
+    expect(liveMark({ state: 'not-answering', toReview: 3 })).toBeUndefined()
+    expect(liveMark(null)).toBeUndefined()
+  })
+
+  test('Approvals is on the live side only for who holds Form entries (547)', () => {
+    const approvals = {
+      type: 'section',
+      alias: 'Crombolo.Section.Workflow',
+      weight: 950,
+      meta: {
+        pathname: 'approvals',
+        cromboloSide: 'both',
+        cromboloLiveNeeds: 'Crombolo.FormEntry.Read',
+      },
+    }
+    const sections = [CONTENT, approvals]
+    const allowed = ['Crombolo.Section.Workflow']
+    expect(switchPaths({ sections, allowed })).toBeUndefined()
+    expect(
+      switchPaths({
+        sections,
+        allowed,
+        may: holds({ fallbackPermissions: ['Crombolo.FormEntry.Read'] }),
+      })?.live,
+    ).toBe('live/section/approvals')
+    expect(switchPaths({ sections, allowed, may: holds({ isAdmin: true }) })?.live).toBe(
+      'live/section/approvals',
+    )
+    expect(openable(sections, allowed, 'here').map((s) => s.alias)).toEqual([
+      'Crombolo.Section.Workflow',
+    ])
   })
 
   test('an extension’s link between the entries goes only where a link may', () => {

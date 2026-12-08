@@ -7,6 +7,7 @@
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import { type CromboloConfig, type LiveSite, namedLiveSite } from './config.ts'
 import { safeScreenHref } from './extension-screens.ts'
+import { entryAccess } from './form-entries-api.ts'
 import {
   createMembersClient,
   type LiveSiteOutcome,
@@ -53,8 +54,8 @@ export function liveSiteFor(
 
 /**
  * Whether someone may open a section on the live side, and so have it checked: Members,
- * Content or Media (whose live sections share their grants, story 546), or an extension's
- * section declared `live` or `both` that they hold. Pure.
+ * Content or Media (whose live sections share their grants, story 546), Approvals with Form
+ * entries (story 547), or an extension's section declared `live` or `both` that they hold. Pure.
  */
 export function mayOpenLiveSide(
   principal: Principal,
@@ -64,6 +65,7 @@ export function mayOpenLiveSide(
     hasSection(principal, 'members') ||
     hasSection(principal, 'content') ||
     hasSection(principal, 'media') ||
+    entryAccess(principal).read ||
     sections.some(
       (section) =>
         (section.side === 'live' || section.side === 'both') &&
@@ -98,6 +100,8 @@ export interface LiveSiteStatus {
   action?: LiveSiteLink
   between?: LiveSiteLink
   checkedAt?: string
+  /** Story 547: entries waiting there for this site's account, as last learned. */
+  toReview?: number
 }
 
 /** How long an extension's `state` or `between` may take before it counts as no answer. */
@@ -227,6 +231,9 @@ export function liveSiteStatus(
     names,
     state: outcome.state,
     ...(outcome.state === 'refused' && outcome.reason ? { reason: outcome.reason } : {}),
+    ...(outcome.state === 'answering' && outcome.toReview !== undefined
+      ? { toReview: outcome.toReview }
+      : {}),
     ...between,
     ...(outcome.at !== undefined ? { checkedAt: new Date(outcome.at).toISOString() } : {}),
   }

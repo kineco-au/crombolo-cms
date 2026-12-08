@@ -1221,13 +1221,20 @@
       "api": "/crombolo-plugin/approvals-active.js"
     },
     {
+      "type": "condition",
+      "alias": "Crombolo.Condition.Side",
+      "name": "Crombolo Side Condition",
+      "api": "/crombolo-plugin/side-condition.js"
+    },
+    {
       "type": "section",
       "alias": "Crombolo.Section.Workflow",
       "name": "Crombolo Workflow Section",
       "weight": 950,
       "meta": {
         "label": "Approvals",
-        "pathname": "approvals"
+        "pathname": "approvals",
+        "cromboloLiveNeeds": "Crombolo.FormEntry.Read"
       }
     },
     {
@@ -1260,6 +1267,10 @@
         {
           "alias": "Umb.Condition.SectionAlias",
           "match": "Crombolo.Section.Workflow"
+        },
+        {
+          "alias": "Crombolo.Condition.Side",
+          "match": "here"
         }
       ]
     },

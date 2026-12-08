@@ -153,8 +153,23 @@ export const LIVE_SECTIONS = [
   },
 ]
 
-/** The sections and their layouts, as registered. */
-export const liveSectionManifests = () => LIVE_SECTIONS.flatMap((s) => [s, layout(s)])
+/**
+ * Approvals' layout where a live site is named (story 547): the live side's in the frame every
+ * live section shares, this side's as Umbraco draws it.
+ */
+export const APPROVALS_LAYOUT = {
+  type: 'sectionLayout',
+  alias: 'Crombolo.SectionLayout.Workflow',
+  name: 'Crombolo Approvals Layout',
+  forSection: 'Crombolo.Section.Workflow',
+  element: () => import('./approvals-section.js'),
+}
+
+/** The sections and their layouts, as registered, with Approvals' layout first. */
+export const liveSectionManifests = () => [
+  APPROVALS_LAYOUT,
+  ...LIVE_SECTIONS.flatMap((s) => [s, layout(s)]),
+]
 
 export const onInit = async (_host, extensionRegistry) => {
   const answer = await liveSiteAtStart()

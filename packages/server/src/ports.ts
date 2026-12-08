@@ -518,7 +518,7 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
       options.readyExtensions ?? (async () => options.extensions.list()),
       options.previewInApp ? [] : [APP_PREVIEW_MANIFEST_ID],
       options.siteManifest,
-      // Story 545: with a live site named, its members are on the live side.
+      // Story 545: with a live site named, its members are on the live side; 547: Approvals on both.
       options.config.liveSite ? LIVE_SITE_SECTIONS : undefined,
     ),
     localization: localizationIn(

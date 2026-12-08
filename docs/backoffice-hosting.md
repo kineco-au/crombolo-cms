@@ -833,11 +833,25 @@ nothing below shows.
   - **Every read goes through this site**, `GET <backoffice>/crombolo/api/live/…`
     (`live-reads.js`), which checks the person's rights here before answering.
   - **The frame** (`live-frame.js`) is shared by every live section that shows what the live
-    site holds: sidebar and page, or the page alone (`single`). A view sends a failed read up
+    site holds: sidebar and page, the page alone (`single`), or a section that lays itself
+    out (`bare`, Approvals). A view sends a failed read up
     (`tellProblem`); a live site whose release lacks what is read (409
     `needs-newer-release`) is said in its own words in place of everything, and a read that
     fails otherwise checks the live site afresh and shows the away page above if it no
     longer answers.
+- **Approvals on both sides** (story 547): with a live site named, `Crombolo.Section.Workflow`
+  is `both` (`LIVE_SITE_SECTIONS`), one grant, at `section/approvals` and
+  `live/section/approvals`. `live-site.js` registers its layout then (`approvals-section.js`):
+  Umbraco's own section on this side, and the same in the live frame (`bare`) on the live
+  side. The tree (`approvals-tree.js`, its model `approvalsTree`) and the entries view read
+  the side from the address: this side's requests and own entries
+  (`<backoffice>/crombolo/api/form-entries`), the live site's entries on the live side
+  (`…/api/live/form-entries`), whose failed reads go up to the frame. The requests view is
+  this side's alone (`Crombolo.Condition.Side`). Only someone holding Form entries is offered
+  it on the live side (`meta.cromboloLiveNeeds`, and `mayOpenLiveSide` on the server).
+- **The switcher's mark** (story 547): the live entry shows how many entries wait on the live
+  site for this site's account (`toReview` in `GET/POST …/live-site`), from the last status
+  check or live inbox read, while it answers and only above 0.
 
 ## Boot sequence the server must satisfy
 

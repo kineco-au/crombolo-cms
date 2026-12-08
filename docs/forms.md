@@ -394,7 +394,10 @@ Components with the forms. Its tree:
   first, from every form at once;
 - **Changes to approve**: the page requests, as before (story 028);
 - **Form entries**: each form with its number of entries, opening that form's entries with
-  their filters and CSV export, and **Sent here** when another site holds the entries (below).
+  their filters and CSV export.
+
+These are this site's own entries. Where a live site is named, its entries are on the live
+side's Approvals (story 547, below).
 
 An entry shows its answers, its state, its language and Library form, and the files sent with
 it as links. A file is read through `entries/<id>/file?src=`, which serves only a file that
@@ -404,27 +407,50 @@ approve handlers, as before. Approving, rejecting and reopening are audited (`co
 `FormEntry`), as deleting is.
 
 The routes are `<backoffice>/crombolo/api/form-entries/…`
-(`server/src/form-entries-routes.ts`): the overview (`''`: the forms with their counts, what
-the person may do, and where the entries are), `review`, `forms/<key>`, `forms/<key>/csv`,
-`entries/<id>` (read, delete), `entries/<id>/state` and `entries/<id>/file`. Old addresses of
-the Forms place and of Components' Entries go to Approvals.
+(`server/src/form-entries-routes.ts`): the overview (`''`: the forms with their counts and
+what the person may do), `review`, `forms/<key>`, `forms/<key>/csv`, `entries/<id>` (read,
+delete), `entries/<id>/state` and `entries/<id>/file`. They always answer this site's own
+entries; `here=true`, from before story 547, is ignored. Old addresses of the Forms place and
+of Components' Entries go to Approvals.
 
-### Entries another site holds (story 542)
+### The live site's entries, on the live side (stories 542, 547)
 
-A working copy's visitors don't send forms, the live site's do, so the entries a working copy
-should show are the live site's. `liveSite` names that site (story 545,
-[configuration](configuration.md#form-entries-on-the-live-site)):
+A working copy's visitors don't send forms, the live site's do. `liveSite` names that site
+(story 545, [configuration](configuration.md#form-entries-on-the-live-site)), and Approvals is
+then on both sides of the back office, each holding what that side received:
+
+- **This side** (`section/approvals`): For you to review, Entries to review, Changes to
+  approve and each form's entries, all this site's own: the requests made here and the
+  entries sent to this site's forms, for testing a form and its handlers. Its counts are its
+  own, and nothing here calls the live site.
+- **The live side** (`live/section/approvals`): the live site's Entries to review and each
+  form's entries, approved, rejected, deleted and exported there at once. The live side's
+  received files (story 548) go here too. It shows to whoever holds Form entries; Page
+  approvals alone don't open it. A live site that stops answering, or runs a release without
+  `form-entries-held`, is said for the whole section, as on the live side's other sections.
+- **The address says the site:** `…/entries?form=K` is this site's, and
+  `live/section/approvals/view/entries?form=K` the live site's. A link from before that meant
+  the live site's entries opens this site's of the same form.
+- **The switcher's mark:** the live site's status answer carries `toReview`, the entries
+  waiting there for this site's account (0 where it may not read them), and the live entry
+  of the switcher shows that count while it is above 0. It is learned only from a real call
+  (opening a live-side section, Try again, the live side's Approvals): nothing calls the live
+  site for it.
+
+The live side's routes are `<backoffice>/crombolo/api/live/form-entries/…`, the same paths as
+this side's, passed to the live site:
 
 - **Read live, never copied.** Each list, entry, CSV and file is read from the other site's
   `form-entries-held` routes ([remote protocol](remote-protocol.md)) as it is asked for. A
   file is read through that site and never stored here.
-- **As the person.** Changes carry `Crombolo-Acting-For`, so the other site audits them as
-  the person who made them, when it trusts this site's account in `forms.actorsFrom` (or
-  `members.actorsFrom`). What a person sees there is no more than this site lets them:
-  without sensitive answers here, none are asked for.
+- **As the person.** Every call, reads too, carries `Crombolo-Acting-For`, so the other
+  site audits changes as the person who made them, when it trusts this site's account in
+  `forms.actorsFrom` (or `members.actorsFrom`). What a person sees there is no more than this
+  site lets them: without sensitive answers here, none are asked for.
 - **Approving runs the other site's approve handlers**, where the entry and its form are.
-- **While that site doesn't answer**, Approvals says so with Try again, and **Sent here**,
-  the entries this site took itself, still works.
+- **While that site doesn't answer**, the live side's page says so with Try again (story
+  545); this side's Approvals is as it was. A failed call answers as the live side's other
+  reads do: 503 `not-answering`, 409 `needs-newer-release`, or the refusal.
 
 ### From the command line (story 243)
 

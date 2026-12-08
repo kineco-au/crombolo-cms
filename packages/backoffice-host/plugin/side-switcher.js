@@ -1,7 +1,7 @@
 /**
  * The switcher beside the logo (story 545): this site and the live site, each a link, the
- * current one marked, the live one carrying the state last learned of it, and between them
- * an extension's label and link where one gives it. Shown only to someone who may open a
+ * current one marked, the live one carrying the state last learned of it and how many entries
+ * wait there (story 547), and between them an extension's label and link where one gives it. Shown only to someone who may open a
  * section on the live side. Defined by `live-site.js` where a site names its live site.
  */
 import { UMB_CURRENT_USER_CONTEXT } from '@umbraco-cms/backoffice/current-user'
@@ -10,7 +10,17 @@ import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { linkTarget } from './extension-screen-model.js'
 import { liveSiteState } from './live-site.js'
-import { backOfficeBase, below, forwardedPath, sideOf, stateWords, switchPaths } from './sides.js'
+import {
+  backOfficeBase,
+  below,
+  forwardedPath,
+  holds,
+  liveMark,
+  sidedSections,
+  sideOf,
+  stateWords,
+  switchPaths,
+} from './sides.js'
 
 export default class CromboloSideSwitcherElement extends UmbLitElement {
   static properties = {
@@ -21,6 +31,7 @@ export default class CromboloSideSwitcherElement extends UmbLitElement {
 
   #sections = []
   #allowed = []
+  #may = holds(undefined)
   #last = {}
   #stop
 
@@ -37,6 +48,7 @@ export default class CromboloSideSwitcherElement extends UmbLitElement {
     this._paths = switchPaths({
       sections: this.#sections,
       allowed: this.#allowed,
+      may: this.#may,
       last: this.#last,
     })
   }
@@ -48,6 +60,7 @@ export default class CromboloSideSwitcherElement extends UmbLitElement {
     this.consumeContext(UMB_CURRENT_USER_CONTEXT, (user) => {
       this.observe(user?.currentUser, (person) => {
         this.#allowed = person?.allowedSections ?? []
+        this.#may = holds(person)
         this.#offer()
       })
     })
@@ -86,6 +99,7 @@ export default class CromboloSideSwitcherElement extends UmbLitElement {
     const paths = this._paths
     if (!answer?.names || !paths) return nothing
     const words = stateWords(answer.state)
+    const mark = liveMark(answer)
     const between = answer.between
     const betweenHref = between ? linkTarget(between.href, backOfficeBase()) : undefined
     return html`<nav aria-label="Sites" data-mark="side-switcher">
@@ -102,6 +116,13 @@ export default class CromboloSideSwitcherElement extends UmbLitElement {
           words
             ? html`<span class="state" data-state=${answer.state}
                 ><span class="mark" aria-hidden="true"></span>${words}</span
+              >`
+            : nothing
+        }${
+          mark
+            ? html`<span class="count" data-mark="live-to-review" title=${mark.label}
+                ><span aria-hidden="true">${mark.count}</span
+                ><span class="visually-hidden">${mark.label}</span></span
               >`
             : nothing
         }</a
@@ -158,6 +179,24 @@ export default class CromboloSideSwitcherElement extends UmbLitElement {
       border-radius: 50%;
       box-shadow: 0 0 0 1px currentColor;
       background: var(--crombolo-side-mark-away, #d4483a);
+    }
+    .count {
+      min-width: 1.5em;
+      padding: 0 var(--uui-size-space-1);
+      border-radius: 1em;
+      background: var(--uui-color-header-contrast-emphasis);
+      color: var(--uui-color-header-surface);
+      font-weight: 700;
+      line-height: 1.5em;
+      text-align: center;
+    }
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
     }
     [data-state='answering'] .mark {
       background: var(--crombolo-side-mark-answering, #3f9a4a);

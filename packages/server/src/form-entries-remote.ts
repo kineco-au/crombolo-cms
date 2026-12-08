@@ -1,17 +1,18 @@
 /**
  * Story 542: a site's form entries held by the live site. The client is the live site's one
- * (story 545), speaking of form entries; the back office's entries routes pass to the other site's
- * `form-entries-held` routes through it, as the person asking, never caching what it says.
+ * (story 545), speaking of form entries; the live side's entries routes (story 547) pass to the
+ * other site's `form-entries-held` routes through it, as the person asking, never caching what
+ * it says.
  */
 import type { Principal } from '@crombolo/api-management/domain'
 import { type CromboloConfig, namedLiveSite } from './config.ts'
 import type { EntryAccess } from './form-entries-routes.ts'
+import { liveFailure } from './live-published.ts'
 import {
   actingForPrincipal,
   type ClientWords,
   createMembersClient,
   type MembersClient,
-  MembersSourceError,
 } from './members-remote.ts'
 
 /** The capability a site offers its entries to another under. */
@@ -52,11 +53,16 @@ export function formEntriesSourceFor(
 /** The headers a passed-on answer keeps. */
 const KEPT = ['content-type', 'content-disposition', 'content-length', 'last-modified', 'etag']
 
+/** What the live side says where the live site's release keeps no entries for another site. */
+export const entriesNeedNewerRelease = (live: string) =>
+  `${live} needs a newer release to show its form entries here`
+
 /**
- * Passes a back-office entries request to the other site, as `principal`: what it may see
- * there is no more than what this site lets them, so a person without sensitive answers here
- * asks for none. The answer comes back as the other site gave it; a site not answering, or
- * refusing this site's account, answers in words.
+ * Passes a back-office entries request to the other site, naming `principal`: what they may
+ * see there is no more than what this site lets them, so a person without sensitive answers
+ * here asks for none. The answer comes back as the other site gave it; a site not answering,
+ * refusing this site's account or on an older release answers as the live side's reads do
+ * (`liveFailure`), with `message` in words.
  */
 export async function passToSource(
   client: MembersClient,
@@ -65,6 +71,7 @@ export async function passToSource(
   principal: Principal,
   access: EntryAccess,
   rest: string,
+  live = 'The live site',
 ): Promise<Response> {
   const query: Record<string, string | string[]> = {}
   for (const name of new Set(url.searchParams.keys()))
@@ -82,7 +89,7 @@ export async function passToSource(
       {
         query,
         ...(body === undefined ? {} : { body }),
-        ...(request.method === 'GET' ? {} : { actingFor: actingForPrincipal(principal) }),
+        actingFor: actingForPrincipal(principal),
       },
     )
     const headers = new Headers({ 'cache-control': 'no-store' })
@@ -92,13 +99,12 @@ export async function passToSource(
     }
     return new Response(answer.body, { status: answer.status, headers })
   } catch (error) {
-    if (!(error instanceof MembersSourceError)) throw error
+    const failed = liveFailure(error, entriesNeedNewerRelease(live))
+    if (!failed) throw error
+    const said = (await failed.json()) as { code: string; title: string }
     return Response.json(
-      { message: error.message, source: client.source, unavailable: true },
-      {
-        status: error.kind === 'unreachable' ? 503 : (error.status ?? 502),
-        headers: { 'cache-control': 'no-store' },
-      },
+      { ...said, message: said.title, unavailable: true },
+      { status: failed.status, headers: { 'cache-control': 'no-store' } },
     )
   }
 }

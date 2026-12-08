@@ -1806,10 +1806,19 @@ export function createRemote(options: RemoteOptions): Remote {
   /** Below `environments/<this environment>/`. */
   const environmentRoutes = routeTable<RemoteContext>([
     read('audit', ({ url, principal }) => readAudit(url, principal)),
-    // Story 545: whether this site answers the asking site's account, for its back office.
-    read('status', () =>
+    // Story 545: whether this site answers the asking site's account, for its back office;
+    // story 547: with the entries waiting for that account, for the switcher's mark.
+    read('status', async ({ principal }) =>
       Response.json(
-        { status: 'answering', name: config.siteName, environment: settings.environment },
+        {
+          status: 'answering',
+          name: config.siteName,
+          environment: settings.environment,
+          toReview:
+            entriesHeldRoutes && !principal.ci && entryAccess(principal).read
+              ? await entriesHeldRoutes.toReview()
+              : 0,
+        },
         { headers: { 'cache-control': 'no-store' } },
       ),
     ),
