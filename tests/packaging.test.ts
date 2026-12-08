@@ -299,13 +299,14 @@ describe('the release workflow', () => {
     expect(workflow).toContain('does not match')
   })
 
-  test('cannot publish without the load test, and does not run CI again', () => {
-    // A tag goes on a commit main's CI passed, with Postgres run locally beside it
-    // (AGENTS.md, "Releasing"): the release itself gates on the load test alone.
+  test('publishes only a commit CI passed as a release commit, and runs no tests itself', () => {
+    // The load tests and the browser suite run in CI on a `--release` commit
+    // (AGENTS.md, "Releasing"); the tag checks that run rather than repeating it.
     const publish = workflow.slice(workflow.indexOf('\n    publish:'))
-    expect(publish).toMatch(/needs:\s*\[load\]/)
+    expect(publish).toMatch(/needs:\s*\[verified\]/)
+    expect(workflow).toContain('bun run release:verify-ci')
     expect(workflow).not.toContain('workflows/ci.yml')
-    expect(workflow).toContain('bun run test:load')
+    expect(workflow).not.toContain('bun run test:')
     expect(workflow).toContain('bun run release:publish')
   })
 })

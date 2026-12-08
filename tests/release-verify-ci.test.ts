@@ -1,0 +1,58 @@
+/** The release publishes only a commit CI passed as a release commit (release.yml's `verified`). */
+import { describe, expect, test } from 'bun:test'
+import { type CiJob, type CiRun, ciProblem } from '../scripts/release-verify-ci.ts'
+
+const run = (over: Partial<CiRun> = {}): CiRun => ({
+  id: 1,
+  status: 'completed',
+  conclusion: 'success',
+  run_number: 10,
+  html_url: 'https://ci/10',
+  ...over,
+})
+const LOAD: CiJob[] = [
+  { name: 'load (sqlite)', conclusion: 'success' },
+  { name: 'load (postgres 1/3)', conclusion: 'success' },
+]
+const BROWSER: CiJob = { name: 'browser suite', conclusion: 'success' }
+const RELEASE = 'Bump version->v1.2.3 --release'
+
+describe('a tagged commit', () => {
+  test('passes when CI passed with the browser suite and the load tests', () => {
+    expect(ciProblem([run()], [BROWSER, ...LOAD], RELEASE)).toBeUndefined()
+  })
+
+  test('is refused where CI never ran, still runs, or did not pass', () => {
+    expect(ciProblem([], [], RELEASE)).toContain('never ran on main')
+    expect(ciProblem([run({ status: 'in_progress', conclusion: null })], [], RELEASE)).toContain(
+      'still running',
+    )
+    expect(ciProblem([run({ conclusion: 'failure' })], [BROWSER, ...LOAD], RELEASE)).toContain(
+      'did not pass',
+    )
+  })
+
+  test('is judged by its latest run, so a rerun that passed lets it through', () => {
+    const runs = [run({ run_number: 9, conclusion: 'failure' }), run({ run_number: 11 })]
+    expect(ciProblem(runs, [BROWSER, ...LOAD], RELEASE)).toBeUndefined()
+    const failedLast = [run({ run_number: 12, conclusion: 'failure' }), run({ run_number: 11 })]
+    expect(ciProblem(failedLast, [BROWSER, ...LOAD], RELEASE)).toContain('did not pass')
+  })
+
+  test('is refused where its run had no browser suite or no load tests, as one without --release', () => {
+    expect(ciProblem([run()], LOAD, RELEASE)).toContain('without the browser suite')
+    expect(ciProblem([run()], [{ ...BROWSER, conclusion: 'skipped' }, ...LOAD], RELEASE)).toContain(
+      'without the browser suite',
+    )
+    expect(ciProblem([run()], [BROWSER], 'A fix --browser-tests')).toContain(
+      'without the load tests',
+    )
+    expect(
+      ciProblem([run()], [BROWSER, { name: 'load (sqlite)', conclusion: 'skipped' }], RELEASE),
+    ).toContain('without the load tests')
+  })
+
+  test('may go without the load tests where it says --skip-load-tests', () => {
+    expect(ciProblem([run()], [BROWSER], `${RELEASE} --skip-load-tests`)).toBeUndefined()
+  })
+})

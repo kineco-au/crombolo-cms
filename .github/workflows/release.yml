@@ -1,8 +1,7 @@
-# A tag push runs the load test, then publishes the workspace to npm as one
-# fixed-version set. Versions the registry already holds are skipped, so a tag
-# that only moves some packages is safe to push. It does not run CI again: a tag
-# goes on a commit main's CI has passed, with the Postgres suite run locally
-# beside it (docs/testing.md).
+# A tag push checks the tagged commit passed CI on main as a release commit, with
+# the browser suite and the load tests (`--release`), then publishes the workspace
+# to npm as one fixed-version set. Versions the registry already holds are skipped,
+# so a tag that only moves some packages is safe to push. It runs no tests itself.
 #
 # Needs an NPM_TOKEN secret with publish rights to the @crombolo scope.
 name: Release
@@ -24,96 +23,27 @@ env:
     BUN_VERSION: "1.4.4"
 
 jobs:
-    # Story 081's load test: concurrent edits on overlapping branches, then an
-    # invariant pass, on both dialects, two nodes sharing the database on
-    # Postgres. It runs here rather than in CI: it is minutes of hammering that
-    # guards what a release ships, not what every push to main changes. Locally:
-    # `bun run docker:test:load`. The seed is printed, so a failure replays with
-    # CROMBOLO_LOAD_SEED. Postgres splits the load test and the two benchmarks
-    # across three independent runners; their full-sized fixtures stay intact.
-    # `--skip-load-tests` in the tagged commit's message skips it, for a release the
-    # maintainer has chosen to publish without it.
-    load:
-        name: load (${{ matrix.dialect }}${{ matrix.shards > 1 && format(' {0}/{1}', matrix.shard, matrix.shards) || '' }})
-        if: ${{ !contains(github.event.head_commit.message, '--skip-load-tests') }}
+    # The tagged commit must have passed CI on main as a release commit: the run green,
+    # with the browser suite and the load tests in it (`--release` in its message), or
+    # without the load tests where it says `--skip-load-tests`. The load tests run there,
+    # beside the rest of CI, so a release does not wait half an hour for them after the tag.
+    verified:
         runs-on: ubuntu-latest
-        strategy:
-            fail-fast: false
-            matrix:
-                include:
-                    - { dialect: sqlite, shard: 1, shards: 1 }
-                    - { dialect: postgres, shard: 1, shards: 3 }
-                    - { dialect: postgres, shard: 2, shards: 3 }
-                    - { dialect: postgres, shard: 3, shards: 3 }
-        services:
-            db:
-                image: postgres:18-alpine
-                env:
-                    POSTGRES_USER: crombolo
-                    POSTGRES_PASSWORD: crombolo
-                    POSTGRES_DB: crombolo_test
-                ports:
-                    - 5432:5432
-                options: >-
-                    --health-cmd "pg_isready -U crombolo -d crombolo_test"
-                    --health-interval 2s
-                    --health-timeout 3s
-                    --health-retries 30
-        env:
-            CROMBOLO_DB: ${{ matrix.dialect }}
-            CROMBOLO_POSTGRES_URL: postgres://crombolo:crombolo@localhost:5432/crombolo_test
-            CROMBOLO_LOAD_OPS: "1500"
+        permissions:
+            actions: read
+            contents: read
         steps:
             - uses: actions/checkout@v5
-            # Throwaway data: no durability to pay for. All three take a reload, so
-            # the service container needs no command line of its own.
-            - name: Tune Postgres for tests
-              if: matrix.dialect == 'postgres'
-              env:
-                  PGPASSWORD: crombolo
-              run: |
-                  # The health check can pass while the image still initialises on
-                  # a socket only, so wait for TCP before tuning.
-                  for _ in $(seq 1 30); do
-                    pg_isready -h localhost -U crombolo -d crombolo_test && break
-                    sleep 1
-                  done
-                  psql -h localhost -U crombolo -d crombolo_test -v ON_ERROR_STOP=1 \
-                    -c "ALTER SYSTEM SET fsync = off" \
-                    -c "ALTER SYSTEM SET synchronous_commit = off" \
-                    -c "ALTER SYSTEM SET full_page_writes = off" \
-                    -c "SELECT pg_reload_conf()"
             - uses: oven-sh/setup-bun@v2
               with:
                   bun-version: ${{ env.BUN_VERSION }}
-            - run: bun install --frozen-lockfile
-            - run: bun run generate:types
-            - name: Run load and benchmark shard ${{ matrix.shard }} of ${{ matrix.shards }}
-              if: matrix.shards > 1
-              run: |
-                  files=$(bun run scripts/test-shard.ts ${{ matrix.shard }} ${{ matrix.shards }} load)
-                  test -n "$files"
-                  # Unquoted on purpose: one argument per file, as in the unit shards.
-                  bun run test:ci --timeout 600000 $files
-            - if: matrix.shards == 1
-              run: bun run test:load
-            # Stories 086 and 175's benchmark: a generated 25,000-page site, timed
-            # against the budgets in docs/testing.md, and the Small site beside it.
-            # Large runs weekly instead (bench-large.yml).
-            - if: matrix.shards == 1
-              run: bun run test:bench
-            # On the last shard: on Postgres that is the concurrency load test's, done in
-            # under a minute, so the small site no longer waits behind the large one.
-            - name: Benchmark the small site
-              if: matrix.shard == matrix.shards
+            - run: bun run release:verify-ci
               env:
-                  CROMBOLO_BENCH_SIZE: small
-              run: bun run test:ci --timeout 600000 ./tests/load/large-site.bench.ts
+                  GITHUB_TOKEN: ${{ github.token }}
+                  CROMBOLO_COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
 
     publish:
-        needs: [load]
-        # The load test passed, or the tagged commit asked to skip it.
-        if: ${{ !cancelled() && (needs.load.result == 'success' || needs.load.result == 'skipped') }}
+        needs: [verified]
         runs-on: ubuntu-latest
         permissions:
             # Creates the GitHub release the signed demo bundles are attached to.
@@ -190,7 +120,6 @@ jobs:
     # prevent. Off, it skips and says so. On, any failure fails the release.
     brochureware:
         needs: publish
-        # Stated, so a skipped load test does not skip it with publish's success.
         if: ${{ !cancelled() && needs.publish.result == 'success' && vars.BROCHUREWARE_PUBLISH == 'enabled' }}
         runs-on: ubuntu-latest
         permissions:

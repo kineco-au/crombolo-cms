@@ -106,10 +106,10 @@ interface LoadJob {
   env: Record<string, string>
 }
 
-describe('the release load matrix', () => {
-  const workflow = Bun.YAML.parse(
-    readFileSync(join(ROOT, '.github/workflows/release.yml'), 'utf8'),
-  ) as { jobs: { load: LoadJob; publish: { needs: string[] } } }
+describe('the release load matrix, in CI', () => {
+  const workflow = Bun.YAML.parse(readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8')) as {
+    jobs: { load: LoadJob; browser: { if: string } }
+  }
   const job = workflow.jobs.load
 
   test('runs all three Postgres shards and keeps SQLite whole', () => {
@@ -135,12 +135,18 @@ describe('the release load matrix', () => {
     expect(job.env.CROMBOLO_LOAD_OPS).toBe('1500')
   })
 
-  test('requires the entire load matrix before publishing, unless the tagged commit skips it', () => {
-    expect(workflow.jobs.publish.needs).toEqual(['load'])
-    const publish = workflow.jobs.publish as unknown as { if: string }
-    expect(publish.if).toContain("needs.load.result == 'success'")
-    expect(publish.if).toContain("needs.load.result == 'skipped'")
-    expect((job as unknown as { if: string }).if).toContain("'--skip-load-tests'")
+  test('runs on a release commit to main, with the browser suite, unless it skips them', () => {
+    const when = (job as unknown as { if: string }).if
+    expect(when).toContain("github.ref == 'refs/heads/main'")
+    expect(when).toContain("'--release'")
+    expect(when).toContain("!contains(github.event.head_commit.message, '--skip-load-tests')")
+    expect(workflow.jobs.browser.if).toContain("'--release'")
+    expect(workflow.jobs.browser.if).toContain("'--browser-tests'")
+  })
+
+  test('runs the small site beside the concurrency test, not behind the large site', () => {
+    const small = job.steps.find((step) => step.run?.includes('large-site.bench.ts'))
+    expect(small?.if).toBe('matrix.shard == matrix.shards')
   })
 })
 

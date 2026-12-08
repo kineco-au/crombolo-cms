@@ -754,11 +754,15 @@ client) are build-time only: `vendor:backoffice` bundles them into
 bun run release:version 0.3.0   # manifests, bun.lock and the VERSION constant
 bun run check && bun run test:all
 bun run release:dry-run         # pack and verify, publish nothing
-git commit -am "release 0.3.0" && git tag v0.3.0 && git push --follow-tags
+git commit -am "release 0.3.0 --release" && git push origin main
+# once that CI run has passed, with the browser suite and the load tests:
+git tag v0.3.0 && git push origin v0.3.0
 ```
 
-The tag is what publishes. `release.yml` runs the whole of `ci.yml` first, checks
-the tag matches `packages/crombolo/package.json`, then runs `release:publish`,
+The tag is what publishes. `release.yml` runs no tests: its `verified` job checks the
+tagged commit passed `ci.yml` on `main` as a release commit, with the browser suite and
+the load tests (`--release` in its message; `bun run release:verify-ci`), then it checks
+the tag matches `packages/crombolo/package.json` and runs `release:publish`,
 which packs with Bun — that is what substitutes `workspace:*` for a real version —
 and uploads each tarball with npm, which signs provenance from the workflow's
 OIDC identity. It needs an `NPM_TOKEN` secret with publish rights to the
@@ -781,8 +785,8 @@ Two traps the tooling closes, both of which publish a broken package silently:
 
 ### Continuous integration
 
-`ci.yml` runs on every push to `main`, on pull requests, and as a called workflow
-from `release.yml`, so a release runs exactly the build that guards `main`:
+`ci.yml` runs on every push to `main` and on pull requests, and a release publishes
+only a commit it passed on `main`:
 
 | Job       | Does                                                                                                                   |
 | --------- | ---------------------------------------------------------------------------------------------------------------------- |
@@ -790,13 +794,14 @@ from `release.yml`, so a release runs exactly the build that guards `main`:
 | `test`    | the full suite twice over, once per dialect, Postgres in a service container                                           |
 | `client`  | builds the 84 MB client (cached), runs `check:modules`; the test jobs restore it, since about twenty tests skip without it |
 | `integration` | the CLI end to end: creating a site, content transfer, the server roles and the upgrade. Not gated — it takes seconds                                 |
-| `browser` | the Playwright suite — opt-in on `main`, always on a tag (see below)                                                   |
+| `browser` | the Playwright suite — opt-in on `main`, always on a release commit (see below)                                        |
+| `load`    | the load tests and benchmarks — on a release commit only                                                               |
 
 The browser suite is the one job that does not run every time. It takes ~7 minutes
 at one worker and is the most sensitive to a busy runner, so on `main` it runs only
-when the commit message contains **`--browser-tests`**, and on a **tag push it always
-runs** — `release.yml` calls `ci.yml` with `browser_tests: true`, so nothing is
-published without it. Pull requests never run it.
+when the commit message contains **`--browser-tests`** or **`--release`**. A release
+commit says `--release`, which runs the load tests as well, and a tag is published only
+on a commit whose run passed with both. Pull requests never run it.
 
 It installs Chromium onto the runner rather than running inside Playwright's image,
 because every other piece of that job is one the jobs above already prove works.

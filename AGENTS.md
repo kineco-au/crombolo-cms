@@ -64,15 +64,18 @@
 
 - CI runs the unit suite on SQLite and Postgres, and the integration files where the
   database matters on both, on every push to `main` (story 085); the browser suite only
-  when the last commit's message says `--browser-tests`
+  when the last commit's message says `--browser-tests` or `--release`, and the load
+  tests and benchmarks only when it says `--release`
 - A test that runs on one database only is listed in `docs/testing.md`, "One database
   only", with why: `tests/dialect-skips.test.ts` enforces it
-- A release is cut in two pushes: first `main` alone, with `--browser-tests` in the last
-  commit's message; the tag only once that CI run has passed
-- The tag's Release workflow does not run CI again: it runs the load test and benchmarks,
-  then publishes. A failure found there costs a version number
-- `--skip-load-tests` in the tagged commit's message skips the load test and benchmarks,
-  only when the maintainer asks for a release without them
+- A release is cut in two pushes: first `main` alone, with `--release` in the last
+  commit's message, which runs the browser suite and the load tests in CI; the tag only
+  once that CI run has passed
+- The tag's Release workflow runs no tests: it checks the tagged commit's CI run passed
+  with the browser suite and the load tests (`release:verify-ci`), then publishes. A tag
+  on any other commit is refused before anything is published
+- `--skip-load-tests` beside `--release` skips the load tests and benchmarks, and lets the
+  tag publish without them, only when the maintainer asks for a release without them
 - Locally before pushing `main`, run `check` and the SQLite suite, and the browser tests a
   change touches
 

@@ -17,8 +17,8 @@
 | `bun run test:integration` / `docker:test:integration` | the CLI suites: creating a site, importing an Umbraco site, content transfer, a split deployment and the upgrade, spawned per step |
 | `bun run smoke:next --next 15\|16 [--template next\|demo/harbourstone-next]` | the Next.js front end (story 208): the packages packed as they publish, a site scaffolded under `output/`, its CMS and its built app answering real requests; CI runs both majors and both templates. Needs Node.js |
 | `bun run smoke:spa [--keep]` | the single-page Harbourstone (story 347): the delivery client packed as it publishes, `demo/harbourstone-spa` scaffolded under `output/`, its static build served beside its CMS, and Chromium following links, going back and forward, opening an address directly, sending the contact form, signing a member in and out and opening a draft by preview token; CI runs it. Needs Node.js and Playwright's Chromium |
-| `bun run test:load` / `docker:test:load` | concurrent edits on overlapping branches and an invariant pass; release pipeline only, which runs it in place of CI: a tag goes on a commit `main`'s CI passed, with the Postgres suite run locally beside it; `--skip-load-tests` in the tagged commit's message skips it |
-| `bun run test:bench` / `docker:test:bench` | a generated 25,000-page site, and a library of a million media items, timed against their budgets; release pipeline only, or run small |
+| `bun run test:load` / `docker:test:load` | concurrent edits on overlapping branches and an invariant pass; CI on a release commit only (`--release` in the last commit's message), and the tag publishes only a commit whose run had it; `--skip-load-tests` beside `--release` skips it |
+| `bun run test:bench` / `docker:test:bench` | a generated 25,000-page site, and a library of a million media items, timed against their budgets; CI on a release commit only, or run small |
 | `bun run docker:test:browser` | the browser suite in its own Playwright image, against Chromium |
 | `bun run coverage:api` | implemented vs. total OpenAPI operations |
 | `bun run conformance` | replay recorded request sequences, validate against schemas |
@@ -262,8 +262,8 @@ both engines are in [performance](performance.md), "Measured workloads".
 Every measurement is printed against its budget, and the run fails only past
 twice the budget (`CROMBOLO_BENCH_MARGIN`), so a noisy shared runner does not
 block a release while a real regression does. Neither `bun test` nor
-`test:load` collects `*.bench.ts`; `bun run test:bench` runs it, and the release
-workflow runs Small and Medium on both dialects; Large runs weekly and on demand
+`test:load` collects `*.bench.ts`; `bun run test:bench` runs it, and CI on a release
+commit (`--release`) runs Small and Medium on both dialects; Large runs weekly and on demand
 (`.github/workflows/bench-large.yml`). `CROMBOLO_BENCH_PAGES`, `_MEDIA`, `_WIDE` and
 `_SAMPLES` scale it: locally, run it small to check it works, and leave the full
 size to the release run.
@@ -658,9 +658,9 @@ packed file.
 
 The suite is a CI job of its own, and one of two things that do not run every time:
 it takes ~7 minutes at one worker and is the most runner-sensitive thing here. On
-`main` it runs when the commit message contains `--browser-tests`; on a tag push it
-always runs, because `release.yml` calls `ci.yml` with `browser_tests: true` and
-nothing should be published without it. Pull requests never run it.
+`main` it runs when the commit message contains `--browser-tests` or `--release`. A
+tag publishes only a commit whose CI run passed with it (`release:verify-ci`), so
+nothing is published without it. Pull requests never run it.
 
 The Postgres leg of the unit suite is the other. Each server boot and each query
 is a network round trip, which makes it about twice as slow as SQLite, so a
@@ -677,15 +677,19 @@ Postgres leg too (story 085), and `integration-postgres` runs the integration fi
 where the database matters on Postgres. Locally, `docker:test:all` is
 the release's matrix.
 
-The release's `load (postgres)` leg is also sharded (story `201`): three jobs
-run the concurrency test, large-site benchmark and media-library benchmark in
-parallel. The selector takes an optional suite:
+The load tests run in CI on a release commit only: the `load` jobs start when the
+last commit's message says `--release`, beside the rest of CI, and release.yml's
+`verified` job refuses a tag whose commit's run did not pass with them, so the tag
+publishes in minutes rather than waiting for them. The `load (postgres)` leg is
+sharded (story `201`): three jobs run the concurrency test, large-site benchmark and
+media-library benchmark in parallel, and the small-site benchmark runs on the last
+shard, beside the concurrency test, so it does not wait behind the large site. The selector takes an optional suite:
 `bun run scripts/test-shard.ts <shard> <total> load`. It discovers both
 `*.load.ts` and `*.bench.ts` under `tests/load/`, using that directory's
 `shard-weights.json`; the unit selector's existing invocation and weights stay
 separate. Unknown files get the suite's median time, as in the unit split.
-Every job has its own Postgres service and per-process database, and registry
-publishing waits for every matrix job. `load (sqlite)` keeps its existing
+Every job has its own Postgres service and per-process database, and a tag
+publishes only once every matrix job passed. `load (sqlite)` keeps its existing
 sequential `test:load` and `test:bench` steps.
 
 **On Windows** (story 334), the `windows host` job checks a Windows developer's host
@@ -1119,8 +1123,8 @@ container over the mounted source.
 | `bun run test:postgres` | `bun run docker:test:postgres` | Postgres; brings the `db` container up itself                       |
 | `bun run test:all`      | `bun run docker:test:all`      | both dialects in sequence — **the real gate**                       |
 | `bun run test:browser`  | `bun run docker:test:browser`  | the Playwright suite; Chromium in the container, Chrome on the host |
-| `bun run test:load` | `bun run docker:test:load` | concurrent editing on both dialects (the container script runs both); release pipeline only |
-| `bun run test:bench` | `bun run docker:test:bench` | the large-site budgets on both dialects (the container script runs both); release pipeline only |
+| `bun run test:load` | `bun run docker:test:load` | concurrent editing on both dialects (the container script runs both); CI on a release commit only |
+| `bun run test:bench` | `bun run docker:test:bench` | the large-site budgets on both dialects (the container script runs both); CI on a release commit only |
 | `bun run test:integration` | `bun run docker:test:integration` | the CLI end to end — creating a site, content transfer, the server roles and the upgrade; `bun test` does not collect these |
 
 Each container service takes a command override, so a single file is
