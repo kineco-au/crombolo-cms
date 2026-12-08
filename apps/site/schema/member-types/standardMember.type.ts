@@ -1,5 +1,5 @@
 import { memberType } from '@crombolo/crombolo/schema'
-import { startDateDateOnly } from '../data-types/startDateDateOnly.type.ts'
+import { startDateDateOnly } from '../../components/data-types/startDateDateOnly.type.ts'
 
 export const standardMember = memberType({
   key: '3ab44dca-5610-451c-ae0f-574453679bfd',

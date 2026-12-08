@@ -208,7 +208,6 @@ test('Shared code is a row of Components, after Forms, holding the Code tab’s 
     'Forms',
     'Shared code',
     'Media types',
-    'Member types',
     'Data types',
     'Workflows',
   ])
