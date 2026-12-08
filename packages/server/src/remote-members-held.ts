@@ -18,6 +18,8 @@ import { recordAudit } from './adapters/audit.ts'
 import type { MemberPorts } from './member-admin.ts'
 import { linkMembersByProperty } from './member-links.ts'
 import { MEMBERS_HELD } from './members-remote.ts'
+import type { RemoteContext } from './remote-context.ts'
+import { any, type Gate, type Params, routeTable } from './route-table.ts'
 
 interface Problem {
   code: string
@@ -34,6 +36,8 @@ export interface MembersHeldOptions {
   problem(status: number, body: Problem): Response
   /** A refusal when the site's remote access level takes no changes. */
   levelRefusal(): Response | undefined
+  /** Asked before a route that may write runs (story 543). */
+  gate?: Gate
 }
 
 const KEY = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/
@@ -283,18 +287,9 @@ export function createMembersHeldRoutes(options: MembersHeldOptions) {
     return new Response(null, { status: 405 })
   }
 
-  return {
-    capabilities: [MEMBERS_HELD],
-
-    /** Answers one of these routes, or undefined when `what` is none of them. */
-    async handle(
-      request: Request,
-      url: URL,
-      principal: Principal,
-      what: string,
-    ): Promise<Response | undefined> {
-      const match = /^members-held\/(members|member-groups)(?:\/(.*))?$/.exec(what)
-      if (!match) return undefined
+  const held =
+    (kind: 'members' | 'member-groups') =>
+    ({ request, url, principal }: RemoteContext, params: Params) => {
       if (principal.ci)
         return problem(403, {
           code: 'ci-cannot-change-people',
@@ -306,10 +301,30 @@ export function createMembersHeldRoutes(options: MembersHeldOptions) {
         const level = options.levelRefusal()
         if (level) return level
       }
-      const rest = (match[2] ?? '').split('/').filter(Boolean).map(decodeURIComponent)
-      return match[1] === 'members'
+      const rest = (params.rest ?? '').split('/').filter(Boolean).map(decodeURIComponent)
+      return kind === 'members'
         ? members(request, url, principal, rest)
         : groups(request, url, principal, rest)
+    }
+
+  const routes = routeTable<RemoteContext>([
+    any('members-held/members/*rest', 'allowed', held('members')),
+    any('members-held/member-groups/*rest', 'allowed', held('member-groups')),
+  ])
+
+  return {
+    capabilities: [MEMBERS_HELD],
+
+    routes,
+
+    /** Answers one of these routes, or undefined when `what` is none of them. */
+    handle(
+      request: Request,
+      url: URL,
+      principal: Principal,
+      what: string,
+    ): Promise<Response | undefined> {
+      return routes.handle(request, what, { request, url, principal }, options.gate)
     },
   }
 }

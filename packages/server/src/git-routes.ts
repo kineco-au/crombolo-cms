@@ -12,6 +12,7 @@ import { join, relative, sep } from 'node:path'
 import type { Principal } from '@crombolo/api-management/domain'
 import { diffFiles, type GitProvider, type RepositoryFile } from './git.ts'
 import { logger } from './logging.ts'
+import { type Gate, type RouteTable, read, routeTable, write } from './route-table.ts'
 
 const log = logger('Git')
 
@@ -30,8 +31,14 @@ export interface GitConfig {
   pullRequest?: boolean
 }
 
+interface Call {
+  request: Request
+  principal: Principal
+}
+
 export interface GitHost {
   handle(request: Request, pathname: string, principal: Principal): Promise<Response | undefined>
+  routes: RouteTable<Call>
 }
 
 export interface GitHostOptions {
@@ -39,6 +46,8 @@ export interface GitHostOptions {
   /** The directory the live schema is loaded from. */
   schemaDir: string
   siteName: string
+  /** Story 543: asked before each write; refuses a content write on a locked site. */
+  gate?: Gate
 }
 
 /** Every definition under `dir`, as repository paths. */
@@ -65,79 +74,80 @@ export function createGitHost(options: GitHostOptions): GitHost {
   const prefix = (options.config.schemaPath ?? 'schema').replace(/^\/+|\/+$/g, '')
   const provider = options.config.provider
 
-  return {
-    async handle(request, pathname, principal) {
-      if (pathname === '/status' && request.method === 'GET') {
-        return Response.json({
+  const routes = routeTable<Call>([
+    read('status', () => {
+      return Response.json({
+        provider: provider.description,
+        branch: provider.branch,
+        schemaPath: prefix,
+        raisesPullRequest: options.config.pullRequest !== false,
+      })
+    }),
+    read('diff', async () => {
+      const local = await localSchema(options.schemaDir, prefix)
+      const { head, files } = await provider.read(prefix)
+      return Response.json({
+        branch: provider.branch,
+        head,
+        changes: diffFiles(files, local),
+      })
+    }),
+    // Sends the site's schema to the repository; nothing here changes.
+    write('POST', 'commit', 'allowed', async ({ request, principal }) => {
+      const body = (await request.json().catch(() => ({}))) as {
+        message?: unknown
+        description?: unknown
+      }
+      const local = await localSchema(options.schemaDir, prefix)
+      const { files } = await provider.read(prefix)
+      const changes = diffFiles(files, local)
+      if (changes.length === 0) {
+        return Response.json(
+          { error: 'The repository already matches this site’s schema.' },
+          { status: 409 },
+        )
+      }
+
+      const message =
+        typeof body.message === 'string' && body.message.trim() !== ''
+          ? body.message.trim()
+          : `Schema changes from ${options.siteName}`
+      const description =
+        typeof body.description === 'string' ? body.description : summarise(changes)
+
+      try {
+        const result = await provider.commit({
+          prefix,
+          files: local,
+          message,
+          pullRequest:
+            options.config.pullRequest === false
+              ? undefined
+              : { title: message, body: description },
+        })
+        log.info('{user} sent {count} schema change(s) to {provider} as {what}', {
+          user: principal.userName,
+          count: changes.length,
           provider: provider.description,
-          branch: provider.branch,
-          schemaPath: prefix,
-          raisesPullRequest: options.config.pullRequest !== false,
+          what: result.pullRequest
+            ? `PR #${result.pullRequest.number}`
+            : `commit ${result.commit.slice(0, 8)}`,
         })
-      }
-
-      if (pathname === '/diff' && request.method === 'GET') {
-        const local = await localSchema(options.schemaDir, prefix)
-        const { head, files } = await provider.read(prefix)
-        return Response.json({
-          branch: provider.branch,
-          head,
-          changes: diffFiles(files, local),
+        return Response.json(result)
+      } catch (error) {
+        log.error('Could not send schema to {provider}: {message}', {
+          provider: provider.description,
+          message: (error as Error).message,
         })
+        return Response.json({ error: (error as Error).message }, { status: 502 })
       }
+    }),
+  ])
 
-      if (pathname === '/commit' && request.method === 'POST') {
-        const body = (await request.json().catch(() => ({}))) as {
-          message?: unknown
-          description?: unknown
-        }
-        const local = await localSchema(options.schemaDir, prefix)
-        const { files } = await provider.read(prefix)
-        const changes = diffFiles(files, local)
-        if (changes.length === 0) {
-          return Response.json(
-            { error: 'The repository already matches this site’s schema.' },
-            { status: 409 },
-          )
-        }
-
-        const message =
-          typeof body.message === 'string' && body.message.trim() !== ''
-            ? body.message.trim()
-            : `Schema changes from ${options.siteName}`
-        const description =
-          typeof body.description === 'string' ? body.description : summarise(changes)
-
-        try {
-          const result = await provider.commit({
-            prefix,
-            files: local,
-            message,
-            pullRequest:
-              options.config.pullRequest === false
-                ? undefined
-                : { title: message, body: description },
-          })
-          log.info('{user} sent {count} schema change(s) to {provider} as {what}', {
-            user: principal.userName,
-            count: changes.length,
-            provider: provider.description,
-            what: result.pullRequest
-              ? `PR #${result.pullRequest.number}`
-              : `commit ${result.commit.slice(0, 8)}`,
-          })
-          return Response.json(result)
-        } catch (error) {
-          log.error('Could not send schema to {provider}: {message}', {
-            provider: provider.description,
-            message: (error as Error).message,
-          })
-          return Response.json({ error: (error as Error).message }, { status: 502 })
-        }
-      }
-
-      return undefined
-    },
+  return {
+    routes,
+    handle: (request, pathname, principal) =>
+      routes.handle(request, pathname, { request, principal }, options.gate),
   }
 }
 

@@ -14,6 +14,8 @@ import {
   formEntriesCsv,
 } from './form-entries-api.ts'
 import { parseEntryState, redactSensitive } from './forms.ts'
+import type { RemoteContext } from './remote-context.ts'
+import { any, type Gate, routeTable } from './route-table.ts'
 
 interface Problem {
   code: string
@@ -38,6 +40,8 @@ export interface FormEntryRouteOptions {
     id: string,
     state: 'approved' | 'rejected' | 'submitted',
   ): Promise<{ id: string; state: string } | undefined>
+  /** Asked before a route that may write runs (story 543). */
+  gate?: Gate
 }
 
 /** The capability a site offers these routes under. */
@@ -231,45 +235,57 @@ export function createFormEntryRoutes(options: FormEntryRouteOptions) {
     return Response.json({ decided, missing })
   }
 
+  const answer = async (
+    { request, url, principal }: RemoteContext,
+    named?: string,
+    csvAsked?: boolean,
+  ): Promise<Response> => {
+    if (principal.ci)
+      return problem(403, {
+        code: 'needs-person',
+        title: 'Form entries need a person',
+        detail: 'Sign in as yourself: CI cannot do this.',
+      })
+    const access = entryAccess(principal)
+    if (named === 'delete') {
+      if (request.method !== 'POST') return new Response(null, { status: 405 })
+      if (!access.manage) return forbidden('delete form entries')
+      const level = options.levelRefusal()
+      if (level) return level
+      return remove(request, principal)
+    }
+    if (named === 'state' && options.decide) {
+      if (request.method !== 'POST') return new Response(null, { status: 405 })
+      if (!access.manage) return forbidden('review form entries')
+      const level = options.levelRefusal()
+      if (level) return level
+      return decideAll(request, principal, options.decide)
+    }
+    if (request.method !== 'GET') return new Response(null, { status: 405 })
+    if (!access.read) return forbidden('read form entries')
+    if (named === undefined || named === 'forms') return listForms()
+    const form = formNamed(named)
+    if (!form) return problem(404, { code: 'not-found', title: 'There is no such form' })
+    return csvAsked ? csv(url, form, access.sensitive) : list(url, form, access.sensitive)
+  }
+
+  const routes = routeTable<RemoteContext>([
+    any('form-entries', 'allowed', (context) => answer(context)),
+    any('form-entries/:named', 'allowed', (context, { named }) => answer(context, named)),
+    any('form-entries/:named/csv', 'allowed', (context, { named }) => answer(context, named, true)),
+  ])
+
   return {
     capabilities: [FORM_ENTRIES, ...(options.decide ? [FORM_ENTRY_DECISIONS] : [])],
+    routes,
     /** Answers one of these routes, or undefined when `what` is none of them. */
-    async handle(
+    handle(
       request: Request,
       url: URL,
       principal: Principal,
       what: string,
     ): Promise<Response | undefined> {
-      const match = /^form-entries(?:\/([^/]+)(?:\/(csv))?)?$/.exec(what)
-      if (!match) return undefined
-      if (principal.ci)
-        return problem(403, {
-          code: 'needs-person',
-          title: 'Form entries need a person',
-          detail: 'Sign in as yourself: CI cannot do this.',
-        })
-      const access = entryAccess(principal)
-      const [, named, csvAsked] = match as unknown as [string, string | undefined, string?]
-      if (named === 'delete') {
-        if (request.method !== 'POST') return new Response(null, { status: 405 })
-        if (!access.manage) return forbidden('delete form entries')
-        const level = options.levelRefusal()
-        if (level) return level
-        return remove(request, principal)
-      }
-      if (named === 'state' && options.decide) {
-        if (request.method !== 'POST') return new Response(null, { status: 405 })
-        if (!access.manage) return forbidden('review form entries')
-        const level = options.levelRefusal()
-        if (level) return level
-        return decideAll(request, principal, options.decide)
-      }
-      if (request.method !== 'GET') return new Response(null, { status: 405 })
-      if (!access.read) return forbidden('read form entries')
-      if (named === undefined || named === 'forms') return listForms()
-      const form = formNamed(decodeURIComponent(named))
-      if (!form) return problem(404, { code: 'not-found', title: 'There is no such form' })
-      return csvAsked ? csv(url, form, access.sensitive) : list(url, form, access.sensitive)
+      return routes.handle(request, what, { request, url, principal }, options.gate)
     },
   }
 }

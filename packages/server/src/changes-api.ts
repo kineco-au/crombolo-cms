@@ -21,6 +21,7 @@ import {
 } from '@crombolo/data'
 import { revertRun } from '@crombolo/transfer'
 import { recordAudit } from './adapters/audit.ts'
+import { type Gate, read, routeTable, write } from './route-table.ts'
 import type { SharedCheck } from './shared-check.ts'
 import type { WorkspaceSchema } from './workspace-schema.ts'
 
@@ -39,6 +40,8 @@ export function createChangesApi(
     onReverted?: () => void | Promise<void>
     /** Story 406: Shared checked as a whole since a change. */
     check?: () => SharedCheck | undefined
+    /** Story 543: asked before each write; refuses a content write on a locked site. */
+    gate?: Gate
   },
 ) {
   const changes = new ChangeRepository(db)
@@ -214,69 +217,84 @@ export function createChangesApi(
     return opened.key
   }
 
+  interface Call {
+    request: Request
+    url: URL
+    principal: Principal
+    client: Client
+  }
+
+  const pathOf = (url: URL) => url.searchParams.get('path') ?? ''
+
+  const routes = routeTable<Call>([
+    read('', async ({ url }) => {
+      const skip = Math.max(0, Number(url.searchParams.get('skip') ?? 0) || 0)
+      const take = Math.min(200, Math.max(1, Number(url.searchParams.get('take') ?? 50) || 50))
+      return json(await changes.list(skip, take))
+    }),
+    // Story 406: every page the changes since one affect, and the views' problems. Only reads.
+    write('POST', 'check', 'allowed', async ({ request }) => {
+      const check = options.check?.()
+      if (!check) return refused('There is no such route.', 404)
+      const asked = (await request.json().catch(() => ({}))) as Record<string, unknown>
+      const since = typeof asked.since === 'string' && asked.since ? asked.since : undefined
+      if (since && !/^[0-9a-f-]{36}$/i.test(since))
+        return refused('Name the change to check from by its id.', 400)
+      const result = await check.check(since, asked.all === true)
+      return result ? json(result) : refused('There is no such change here.', 404, { since })
+    }),
+    read('versions', async ({ url }) => {
+      const path = pathOf(url)
+      if (!path) return refused('Name the file, by its path.', 400)
+      const versions = await changes.versions(path)
+      const out = []
+      for (const v of versions) {
+        const change = await changes.byId(v.changeId)
+        out.push({
+          changeId: v.changeId,
+          name: change?.name ?? null,
+          kind: change?.kind,
+          madeBy: change?.madeBy ?? null,
+          at: change?.startedAt,
+          class: v.class,
+          removed: v.after === null,
+        })
+      }
+      return json({ path, versions: out })
+    }),
+    read(':id', async (_call, { id }) => {
+      const found = await detail(normaliseUuid(id as string))
+      return found ? json(found) : refused('There is no such change.', 404)
+    }),
+    // An earlier version of one file against the file now.
+    read(':id/compare', async ({ url }, { id }) => {
+      const path = pathOf(url)
+      const item = (await changes.itemsOf(normaliseUuid(id as string))).find((i) => i.path === path)
+      if (!item) return refused('That change did not touch that file.', 404)
+      const now = (await options.schema()?.textNow(path)) ?? null
+      return json({ path, version: item.after, current: now, same: item.after === now })
+    }),
+    write('POST', ':id/revert', 'content', async ({ request, principal, client }, { id }) => {
+      if (!principal.isAdmin) return refused('Only an administrator reverts a change.', 403)
+      const asked = ((await request.json().catch(() => ({}))) ?? {}) as Record<string, unknown>
+      return revert(normaliseUuid(id as string), principal, asked.toWorkspace === true, client)
+    }),
+  ])
+
   return {
+    routes,
+
     async handle(
       request: Request,
       principal: Principal,
       rest: string,
       client: Client,
     ): Promise<Response> {
-      const url = new URL(request.url)
-      const parts = rest.split('/').filter(Boolean).map(decodeURIComponent)
-      if (parts.length === 0 && request.method === 'GET') {
-        const skip = Math.max(0, Number(url.searchParams.get('skip') ?? 0) || 0)
-        const take = Math.min(200, Math.max(1, Number(url.searchParams.get('take') ?? 50) || 50))
-        return json(await changes.list(skip, take))
-      }
-      // Story 406: every page the changes since one affect, and the views' problems.
-      if (parts[0] === 'check' && parts.length === 1 && request.method === 'POST') {
-        const check = options.check?.()
-        if (!check) return refused('There is no such route.', 404)
-        const asked = (await request.json().catch(() => ({}))) as Record<string, unknown>
-        const since = typeof asked.since === 'string' && asked.since ? asked.since : undefined
-        if (since && !/^[0-9a-f-]{36}$/i.test(since))
-          return refused('Name the change to check from by its id.', 400)
-        const result = await check.check(since, asked.all === true)
-        return result ? json(result) : refused('There is no such change here.', 404, { since })
-      }
-      if (parts[0] === 'versions' && parts.length === 1 && request.method === 'GET') {
-        const path = url.searchParams.get('path') ?? ''
-        if (!path) return refused('Name the file, by its path.', 400)
-        const versions = await changes.versions(path)
-        const out = []
-        for (const v of versions) {
-          const change = await changes.byId(v.changeId)
-          out.push({
-            changeId: v.changeId,
-            name: change?.name ?? null,
-            kind: change?.kind,
-            madeBy: change?.madeBy ?? null,
-            at: change?.startedAt,
-            class: v.class,
-            removed: v.after === null,
-          })
-        }
-        return json({ path, versions: out })
-      }
-      const id = parts[0] ? normaliseUuid(parts[0]) : ''
-      if (parts.length === 1 && request.method === 'GET') {
-        const found = await detail(id)
-        return found ? json(found) : refused('There is no such change.', 404)
-      }
-      // An earlier version of one file against the file now.
-      if (parts[1] === 'compare' && parts.length === 2 && request.method === 'GET') {
-        const path = url.searchParams.get('path') ?? ''
-        const item = (await changes.itemsOf(id)).find((i) => i.path === path)
-        if (!item) return refused('That change did not touch that file.', 404)
-        const now = (await options.schema()?.textNow(path)) ?? null
-        return json({ path, version: item.after, current: now, same: item.after === now })
-      }
-      if (parts[1] === 'revert' && parts.length === 2 && request.method === 'POST') {
-        if (!principal.isAdmin) return refused('Only an administrator reverts a change.', 403)
-        const asked = ((await request.json().catch(() => ({}))) ?? {}) as Record<string, unknown>
-        return revert(id, principal, asked.toWorkspace === true, client)
-      }
-      return refused('There is nothing here.', 404)
+      const call = { request, url: new URL(request.url), principal, client }
+      return (
+        (await routes.handle(request, rest, call, options.gate)) ??
+        refused('There is nothing here.', 404)
+      )
     },
   }
 }

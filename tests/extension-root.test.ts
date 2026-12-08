@@ -54,6 +54,12 @@ import { PRODUCT_TYPE_FILE, productType, shopTypes } from './support/extension-t
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, schemaTs, writeFiles } from './support/schema-files.ts'
 
+/** Story 543: the site content is made on has the extension, at the version installed. */
+const CONTENT_SITE_HAS_IT = {
+  install: async () => ({ ok: true as const }),
+  uninstall: async () => ({ ok: true as const }),
+}
+
 const PAGE = `import { pageType } from '@crombolo/crombolo/schema'
 
 export const contentPage = pageType({
@@ -308,7 +314,10 @@ async function site(
     writeFileSync(join(where, 'package.json'), JSON.stringify(json))
     return { ok: true, output: '' }
   }
-  const admin = await localBundleAdmin(db, h.server.config, { install })
+  const admin = await localBundleAdmin(db, h.server.config, {
+    install,
+    extensionLock: CONTENT_SITE_HAS_IT,
+  })
   const installed = async (fixture: Fixture) => {
     const { dir, file } = packageFor(fixture)
     packages.clear()

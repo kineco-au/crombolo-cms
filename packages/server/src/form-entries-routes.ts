@@ -11,6 +11,7 @@ import { type Db, type FormEntry, FormEntryRepository, FormHandlerRepository } f
 import { recordAudit } from './adapters/audit.ts'
 import { deleteFormEntries, formEntriesCsv } from './form-entries-api.ts'
 import { formsByKey, parseEntryState, redactSensitive } from './forms.ts'
+import { any, type Gate, routeTable } from './route-table.ts'
 
 /** What a person may do with entries: read them, review them, see the sensitive values. */
 export interface EntryAccess {
@@ -32,6 +33,16 @@ export interface FormEntryRoutesOptions {
   mediaFile(request: Request, src: string): Promise<Response | undefined>
   /** Told after an entry is approved, with its form's approve handlers queued. */
   onApproved?(entry: FormEntry): void
+  /** Asked before a route that may write runs (story 543). */
+  gate?: Gate
+}
+
+/** What an entries route is handed: the request, who made it and what they may do. */
+interface EntriesContext {
+  request: Request
+  url: URL
+  principal: Principal
+  access: EntryAccess
 }
 
 const PAGE = 1000
@@ -278,59 +289,70 @@ export function createFormEntryRoutes(options: FormEntryRoutesOptions) {
     return (await options.mediaFile(request, src)) ?? said(404, 'This entry has no such file.')
   }
 
+  const readOnly = () => said(405, 'Read only.')
+  const reading = (request: Request) => request.method === 'GET'
+
+  const routes = routeTable<EntriesContext>([
+    any('', 'allowed', ({ request }) => (reading(request) ? overview() : readOnly())),
+    any('review', 'allowed', ({ request, url, access }) =>
+      reading(request) ? review(url, access) : readOnly(),
+    ),
+    any('forms/:form', 'allowed', ({ request, url, access }, { form }) =>
+      reading(request) ? list(url, form as string, access) : readOnly(),
+    ),
+    any('forms/:form/:part', 'allowed', ({ request, access }, { form, part }) => {
+      if (!reading(request)) return readOnly()
+      return part === 'csv' ? csv(form as string, access) : undefined
+    }),
+    any('entries/:id/state', 'allowed', ({ request, principal, access }, { id }) => {
+      if (request.method !== 'POST') return said(405, 'Post the state.')
+      if (!access.manage) return said(403, 'This user may not review form entries.')
+      return setState(request, principal, id as string)
+    }),
+    any('entries/:id', 'allowed', async ({ request, principal, access }, { id }) => {
+      const entry = await entries().byId(id as string)
+      if (!entry) return said(404, 'There is no such entry.')
+      if (reading(request))
+        return Response.json(shownEntry(entry, byKey().get(entry.formKey), access.sensitive), {
+          headers: NO_STORE,
+        })
+      if (request.method === 'DELETE') {
+        if (!access.manage) return said(403, 'This user may not delete form entries.')
+        await deleteFormEntries(
+          db,
+          principal,
+          { ids: [entry.id] },
+          { source: 'request', forwardedFor: request.headers.get('x-forwarded-for') },
+        )
+        return Response.json({ deleted: entry.id }, { headers: NO_STORE })
+      }
+      return said(405, 'Read or delete.')
+    }),
+    any('entries/:id/:part', 'allowed', async ({ request, url }, { id, part }) => {
+      const entry = await entries().byId(id as string)
+      if (!entry) return said(404, 'There is no such entry.')
+      if (part !== 'file') return undefined
+      return reading(request) ? file(request, url, entry) : readOnly()
+    }),
+  ])
+
   return {
     decide,
+    routes,
     /**
      * Answers `rest`, the path below the entries' address, for a person with `access`; or
-     * undefined when it names none of these routes.
+     * undefined when it names none of these routes. `gate` stands in for the options' own.
      */
-    async handle(
+    handle(
       request: Request,
       url: URL,
       principal: Principal,
       access: EntryAccess,
       rest: string,
+      gate: Gate | undefined = options.gate,
     ): Promise<Response | undefined> {
-      const parts = rest.split('/').filter(Boolean).map(decodeURIComponent)
-      const [first, second, third] = parts
-      if (!access.read) return said(403, 'This user may not read form entries.')
-      const reading = request.method === 'GET'
-      if (first === undefined) return reading ? overview() : said(405, 'Read only.')
-      if (first === 'review' && parts.length === 1)
-        return reading ? review(url, access) : said(405, 'Read only.')
-      if (first === 'forms' && second !== undefined && parts.length <= 3) {
-        if (!reading) return said(405, 'Read only.')
-        if (third === 'csv') return csv(second, access)
-        if (third === undefined) return list(url, second, access)
-        return undefined
-      }
-      if (first === 'entries' && second !== undefined && parts.length <= 3) {
-        if (third === 'state') {
-          if (request.method !== 'POST') return said(405, 'Post the state.')
-          if (!access.manage) return said(403, 'This user may not review form entries.')
-          return setState(request, principal, second)
-        }
-        const entry = await entries().byId(second)
-        if (!entry) return said(404, 'There is no such entry.')
-        if (third === 'file') return reading ? file(request, url, entry) : said(405, 'Read only.')
-        if (third !== undefined) return undefined
-        if (reading)
-          return Response.json(shownEntry(entry, byKey().get(entry.formKey), access.sensitive), {
-            headers: NO_STORE,
-          })
-        if (request.method === 'DELETE') {
-          if (!access.manage) return said(403, 'This user may not delete form entries.')
-          await deleteFormEntries(
-            db,
-            principal,
-            { ids: [entry.id] },
-            { source: 'request', forwardedFor: request.headers.get('x-forwarded-for') },
-          )
-          return Response.json({ deleted: entry.id }, { headers: NO_STORE })
-        }
-        return said(405, 'Read or delete.')
-      }
-      return undefined
+      if (!access.read) return Promise.resolve(said(403, 'This user may not read form entries.'))
+      return routes.handle(request, rest, { request, url, principal, access }, gate)
     },
   }
 }

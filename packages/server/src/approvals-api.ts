@@ -34,6 +34,7 @@ import {
 import { ApprovalRefused, type Approvals } from './approvals.ts'
 import { folderAction, folderOf, folderPath, foldersIn } from './definition-folders.ts'
 import { definitionSource, saveDefinitionSource } from './definition-source.ts'
+import { any, type Gate, type Params, read, routeTable, write } from './route-table.ts'
 
 export interface ApprovalsApiContext {
   db: Db
@@ -49,6 +50,8 @@ export interface ApprovalsApiContext {
   onChanged?: () => Promise<void>
   /** Story 392: `schemaDir` is a workspace's copy, so nothing is synced from it. */
   inWorkspace?: boolean
+  /** Story 543: asked before each write; refuses a content write on a locked site. */
+  gate?: Gate
 }
 
 const json = (body: unknown, status = 200) => Response.json(body, { status })
@@ -130,206 +133,228 @@ function readSchedule(value: unknown): ApprovalScheduleEntry[] | null {
   }))
 }
 
+interface Call {
+  request: Request
+  ctx: ApprovalsApiContext
+}
+
+const bodyOf = async (request: Request) =>
+  (await request.json().catch(() => ({}))) as Record<string, unknown>
+const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
+const mayNotDesign = () =>
+  json({ ok: false, message: 'You do not have access to set up workflows.' }, 403)
+
+const decide =
+  (verb: 'approve' | 'send-back' | 'withdraw') =>
+  async ({ request, ctx }: Call, { key }: Params) => {
+    const { approvals, principal } = ctx
+    const b = await bodyOf(request)
+    if (verb === 'approve')
+      return json(await approvals.approve(principal, key as string, text(b.stage), text(b.comment)))
+    if (verb === 'send-back')
+      return json(
+        await approvals.sendBack(principal, key as string, text(b.stage), text(b.comment)),
+      )
+    return json(await approvals.withdraw(principal, key as string))
+  }
+
+const folders = ({ request, ctx }: Call, action: string) => {
+  if (!mayDesignWorkflows(ctx.principal)) return mayNotDesign()
+  return folderAction('workflows', action, request, {
+    componentsDir: ctx.componentsDir,
+    writable: readOnlyBecause(ctx) === null,
+    onChanged: ctx.onChanged,
+    file: (alias) => loadedOf(ctx).files.get(`workflow:${alias}`),
+  })
+}
+
+const pageOf = (url: URL) => {
+  const skip = Math.max(0, Number(url.searchParams.get('skip') ?? 0) || 0)
+  const take = Math.min(100, Math.max(1, Number(url.searchParams.get('take') ?? 25) || 25))
+  return { skip, take }
+}
+
+/** The Approvals API's routes, below `approvals/`. */
+export const approvalsRoutes = routeTable<Call>([
+  read('page/:key', async ({ ctx }, { key }) =>
+    json(await ctx.approvals.forPage(ctx.principal, key as string)),
+  ),
+  write('POST', 'page/:key/send', 'content', async ({ request, ctx }, { key }) => {
+    const b = await bodyOf(request)
+    const cultures = Array.isArray(b.cultures) ? b.cultures.map(String) : null
+    return json(
+      await ctx.approvals.send(
+        ctx.principal,
+        key as string,
+        b.action === 'unpublish' ? 'unpublish' : 'publish',
+        cultures && cultures.length > 0 ? cultures : null,
+        text(b.comment),
+        readSchedule(b.schedule),
+      ),
+    )
+  }),
+  write('POST', 'request/:key/approve', 'content', decide('approve')),
+  write('POST', 'request/:key/send-back', 'content', decide('send-back')),
+  write('POST', 'request/:key/withdraw', 'content', decide('withdraw')),
+  read('waiting', async ({ ctx }) =>
+    json({ items: await ctx.approvals.waitingFor(ctx.principal) }),
+  ),
+  read('in-flight', async ({ ctx }) =>
+    json({ items: await ctx.approvals.inFlight(ctx.principal) }),
+  ),
+  read('history', async ({ request, ctx }) => {
+    const { skip, take } = pageOf(new URL(request.url))
+    return json(await ctx.approvals.finished(ctx.principal, skip, take))
+  }),
+  read('requests', async ({ request, ctx }) => {
+    const url = new URL(request.url)
+    const { skip, take } = pageOf(url)
+    const flag = (name: string, otherwise: boolean) => {
+      const value = url.searchParams.get(name)
+      return value === null ? otherwise : value === 'true'
+    }
+    const include = { pending: flag('pending', true), decided: flag('decided', false) }
+    return json(await ctx.approvals.requests(ctx.principal, include, skip, take))
+  }),
+  // Whether Approvals and a page's Workflow tab show: a workflow, or a request still open.
+  read('active', async ({ ctx }) => {
+    const workflows = (await ctx.approvals.workflows()).length
+    const active = workflows > 0 || (await ctx.approvals.inFlight(ctx.principal)).length > 0
+    return json({ active, workflows, mayDesign: mayDesignWorkflows(ctx.principal) })
+  }),
+  any('workflows/tree-folders', 'content', (call) => folders(call, 'tree-folders')),
+  any('workflows/tree-move', 'content', (call) => folders(call, 'tree-move')),
+  read('workflows', async ({ ctx }) => {
+    const loaded = loadedOf(ctx)
+    const folderIn = (file: string | undefined) =>
+      file ? folderOf(ctx.componentsDir, 'workflows', file) : ''
+    return json({
+      items: (ctx.inWorkspace
+        ? (loaded.set.workflows ?? [])
+        : (await readWorkflows(ctx.db)).map((s) => s.workflow)
+      ).map((workflow) => ({
+        ...workflow,
+        folder: folderIn(loaded.files.get(`workflow:${workflow.alias}`)),
+      })),
+      folders: foldersIn(ctx.componentsDir, 'workflows'),
+      readOnlyBecause: readOnlyBecause(ctx),
+      editable: readOnlyBecause(ctx) === null,
+      groups: (await new UserGroupRepository(ctx.db).all()).map((g) => ({
+        alias: g.alias,
+        name: g.name,
+      })),
+      contentTypes: loaded.set.contentTypes.map((t) => ({ alias: t.alias, name: t.name })),
+    })
+  }),
+  any('workflows/:alias/source', 'content', ({ request, ctx }, { alias }) => {
+    if (!mayDesignWorkflows(ctx.principal)) return mayNotDesign()
+    return workflowSource(ctx, alias as string, request)
+  }),
+  // Only says what a change would do; nothing is written.
+  any('workflows/:alias/preview', 'allowed', (call, { alias }) =>
+    designWorkflow(call, alias as string, true),
+  ),
+  any('workflows/:alias', 'content', (call, { alias }) =>
+    designWorkflow(call, alias as string, false),
+  ),
+])
+
 export async function handleApprovalsApi(
   request: Request,
   path: string,
   ctx: ApprovalsApiContext,
 ): Promise<Response | undefined> {
-  const { approvals, principal } = ctx
-  const body = async () => (await request.json().catch(() => ({}))) as Record<string, unknown>
-  const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
   try {
-    let match = /^page\/([^/]+)$/.exec(path)
-    if (match && request.method === 'GET')
-      return json(await approvals.forPage(principal, decodeURIComponent(match[1] as string)))
-
-    match = /^page\/([^/]+)\/send$/.exec(path)
-    if (match && request.method === 'POST') {
-      const b = await body()
-      const cultures = Array.isArray(b.cultures) ? b.cultures.map(String) : null
-      return json(
-        await approvals.send(
-          principal,
-          decodeURIComponent(match[1] as string),
-          b.action === 'unpublish' ? 'unpublish' : 'publish',
-          cultures && cultures.length > 0 ? cultures : null,
-          text(b.comment),
-          readSchedule(b.schedule),
-        ),
-      )
-    }
-
-    match = /^request\/([^/]+)\/(approve|send-back|withdraw)$/.exec(path)
-    if (match && request.method === 'POST') {
-      const key = decodeURIComponent(match[1] as string)
-      const b = await body()
-      if (match[2] === 'approve')
-        return json(await approvals.approve(principal, key, text(b.stage), text(b.comment)))
-      if (match[2] === 'send-back')
-        return json(await approvals.sendBack(principal, key, text(b.stage), text(b.comment)))
-      return json(await approvals.withdraw(principal, key))
-    }
-
-    if (path === 'waiting' && request.method === 'GET')
-      return json({ items: await approvals.waitingFor(principal) })
-    if (path === 'in-flight' && request.method === 'GET')
-      return json({ items: await approvals.inFlight(principal) })
-    if (path === 'history' && request.method === 'GET') {
-      const url = new URL(request.url)
-      const skip = Math.max(0, Number(url.searchParams.get('skip') ?? 0) || 0)
-      const take = Math.min(100, Math.max(1, Number(url.searchParams.get('take') ?? 25) || 25))
-      return json(await approvals.finished(principal, skip, take))
-    }
-
-    if (path === 'requests' && request.method === 'GET') {
-      const url = new URL(request.url)
-      const skip = Math.max(0, Number(url.searchParams.get('skip') ?? 0) || 0)
-      const take = Math.min(100, Math.max(1, Number(url.searchParams.get('take') ?? 25) || 25))
-      const flag = (name: string, otherwise: boolean) => {
-        const value = url.searchParams.get(name)
-        return value === null ? otherwise : value === 'true'
-      }
-      const include = { pending: flag('pending', true), decided: flag('decided', false) }
-      return json(await approvals.requests(principal, include, skip, take))
-    }
-
-    // Whether Approvals and a page's Workflow tab show: a workflow, or a request still open.
-    if (path === 'active' && request.method === 'GET') {
-      const workflows = (await approvals.workflows()).length
-      const active = workflows > 0 || (await approvals.inFlight(principal)).length > 0
-      return json({ active, workflows, mayDesign: mayDesignWorkflows(principal) })
-    }
-
-    const folderIn = (file: string | undefined) =>
-      file ? folderOf(ctx.componentsDir, 'workflows', file) : ''
-    const folders = /^workflows\/(tree-folders|tree-move)$/.exec(path)
-    if (folders) {
-      if (!mayDesignWorkflows(principal))
-        return json({ ok: false, message: 'You do not have access to set up workflows.' }, 403)
-      const response = await folderAction('workflows', folders[1] as string, request, {
-        componentsDir: ctx.componentsDir,
-        writable: readOnlyBecause(ctx) === null,
-        onChanged: ctx.onChanged,
-        file: (alias) => loadedOf(ctx).files.get(`workflow:${alias}`),
-      })
-      if (response) return response
-    }
-
-    if (path === 'workflows' && request.method === 'GET') {
-      const loaded = loadedOf(ctx)
-      return json({
-        items: (ctx.inWorkspace
-          ? (loaded.set.workflows ?? [])
-          : (await readWorkflows(ctx.db)).map((s) => s.workflow)
-        ).map((workflow) => ({
-          ...workflow,
-          folder: folderIn(loaded.files.get(`workflow:${workflow.alias}`)),
-        })),
-        folders: foldersIn(ctx.componentsDir, 'workflows'),
-        readOnlyBecause: readOnlyBecause(ctx),
-        editable: readOnlyBecause(ctx) === null,
-        groups: (await new UserGroupRepository(ctx.db).all()).map((g) => ({
-          alias: g.alias,
-          name: g.name,
-        })),
-        contentTypes: loaded.set.contentTypes.map((t) => ({ alias: t.alias, name: t.name })),
-      })
-    }
-
-    match = /^workflows\/([^/]+)\/source$/.exec(path)
-    if (match) {
-      if (!mayDesignWorkflows(principal))
-        return json({ ok: false, message: 'You do not have access to set up workflows.' }, 403)
-      return workflowSource(ctx, decodeURIComponent(match[1] as string), request)
-    }
-
-    match = /^workflows\/([^/]+)(\/preview)?$/.exec(path)
-    if (match) {
-      if (!mayDesignWorkflows(principal))
-        return json({ ok: false, message: 'You do not have access to set up workflows.' }, 403)
-      const alias = decodeURIComponent(match[1] as string)
-      const here = loadedOf(ctx).files.get(`workflow:${alias}`)
-      const file = here ?? join(ctx.componentsDir, WORKFLOWS_DIR, `${alias}.ts`)
-      if (request.method === 'DELETE') {
-        if (match[2])
-          return json({ ok: true, affected: await removalPreview(approvals, principal, alias) })
-        if (readOnlyBecause(ctx)) return readOnly(ctx)
-        if (!existsSync(file))
-          return json({ ok: false, message: 'There is no such workflow.' }, 404)
-        rmSync(file)
-        await ctx.onChanged?.()
-        return json({ ok: true, report: await syncedFrom(ctx) })
-      }
-      if (request.method !== 'PUT' && request.method !== 'POST') return undefined
-      const b = await body()
-      const given = b.workflow as SchemaWorkflow
-      if (typeof given?.alias !== 'string' || !isExportName(given.alias))
-        return json(
-          {
-            ok: false,
-            message: `"${given?.alias ?? ''}" cannot name a workflow: use letters and digits, as in policySignOff.`,
-          },
-          400,
-        )
-      const loaded = loadedOf(ctx)
-      // It stays in its folder (story 289); a new one goes in the folder it was made in.
-      const dir = here
-        ? dirname(here)
-        : join(ctx.componentsDir, WORKFLOWS_DIR, folderPath(b.folder) ?? '')
-      const target = join(dir, `${given.alias}.ts`)
-      const shown = `components/${relative(ctx.componentsDir, target).split(sep).join('/')}`
-      const places = setupPlacesOf(loaded)
-      // Written as its file and read back through the strict reader, as a hand-written one is.
-      let text: string
-      try {
-        const previous = here && existsSync(here) ? readFileSync(here, 'utf8') : undefined
-        text = setupText(target, previous, { kind: 'workflow', workflow: given }, places)
-      } catch (error) {
-        if (error instanceof DefinitionWriteError)
-          return json({ ok: false, message: error.message }, 409)
-        throw error
-      }
-      const parsed = setupModel(
-        readSetupText(target, shown, text, 'workflow', places),
-        shown,
-        workflowFromTable,
-      )
-      if (!parsed.value) return json({ ok: false, problems: parsed.problems }, 400)
-      const workflow = parsed.value
-      const others = (loaded.set.workflows ?? []).filter(
-        (w) => w.alias !== alias && w.alias !== workflow.alias,
-      )
-      const problems = validateWorkflows(
-        [...others, workflow],
-        new Set(loaded.set.contentTypes.map((t) => t.alias)),
-      )
-      const groups = new Set((await new UserGroupRepository(ctx.db).all()).map((g) => g.alias))
-      workflow.stages.forEach((stage, i) => {
-        for (const approver of stage.approvers)
-          if (!groups.has(approver))
-            problems.push({
-              file: shown,
-              path: `stage[${i}].approvers`,
-              message: `there is no user group "${approver}"`,
-            })
-      })
-      if (problems.length > 0) return json({ ok: false, problems }, 400)
-      const affected = await changePreview(approvals, principal, workflow)
-      if (match[2]) return json({ ok: true, affected })
-      if (readOnlyBecause(ctx)) return readOnly(ctx)
-      mkdirSync(dir, { recursive: true })
-      // A renamed workflow leaves its old file behind otherwise.
-      if (existsSync(file) && file !== target) rmSync(file)
-      writeFileSync(target, text, 'utf8')
-      await ctx.onChanged?.()
-      return json({ ok: true, affected, report: await syncedFrom(ctx) })
-    }
+    return await approvalsRoutes.handle(request, path, { request, ctx }, ctx.gate)
   } catch (error) {
     if (error instanceof ApprovalRefused)
       return json({ ok: false, message: error.message }, error.status)
     throw error
   }
-  return undefined
+}
+
+/** A workflow saved or deleted from the designer, or with `preview`, what that would do. */
+async function designWorkflow(
+  { request, ctx }: Call,
+  alias: string,
+  preview: boolean,
+): Promise<Response | undefined> {
+  const { approvals, principal } = ctx
+  if (!mayDesignWorkflows(principal)) return mayNotDesign()
+  const here = loadedOf(ctx).files.get(`workflow:${alias}`)
+  const file = here ?? join(ctx.componentsDir, WORKFLOWS_DIR, `${alias}.ts`)
+  if (request.method === 'DELETE') {
+    if (preview)
+      return json({ ok: true, affected: await removalPreview(approvals, principal, alias) })
+    if (readOnlyBecause(ctx)) return readOnly(ctx)
+    if (!existsSync(file)) return json({ ok: false, message: 'There is no such workflow.' }, 404)
+    rmSync(file)
+    await ctx.onChanged?.()
+    return json({ ok: true, report: await syncedFrom(ctx) })
+  }
+  if (request.method !== 'PUT' && request.method !== 'POST') return undefined
+  const b = await bodyOf(request)
+  const given = b.workflow as SchemaWorkflow
+  if (typeof given?.alias !== 'string' || !isExportName(given.alias))
+    return json(
+      {
+        ok: false,
+        message: `"${given?.alias ?? ''}" cannot name a workflow: use letters and digits, as in policySignOff.`,
+      },
+      400,
+    )
+  const loaded = loadedOf(ctx)
+  // It stays in its folder (story 289); a new one goes in the folder it was made in.
+  const dir = here
+    ? dirname(here)
+    : join(ctx.componentsDir, WORKFLOWS_DIR, folderPath(b.folder) ?? '')
+  const target = join(dir, `${given.alias}.ts`)
+  const shown = `components/${relative(ctx.componentsDir, target).split(sep).join('/')}`
+  const places = setupPlacesOf(loaded)
+  // Written as its file and read back through the strict reader, as a hand-written one is.
+  let text: string
+  try {
+    const previous = here && existsSync(here) ? readFileSync(here, 'utf8') : undefined
+    text = setupText(target, previous, { kind: 'workflow', workflow: given }, places)
+  } catch (error) {
+    if (error instanceof DefinitionWriteError)
+      return json({ ok: false, message: error.message }, 409)
+    throw error
+  }
+  const parsed = setupModel(
+    readSetupText(target, shown, text, 'workflow', places),
+    shown,
+    workflowFromTable,
+  )
+  if (!parsed.value) return json({ ok: false, problems: parsed.problems }, 400)
+  const workflow = parsed.value
+  const others = (loaded.set.workflows ?? []).filter(
+    (w) => w.alias !== alias && w.alias !== workflow.alias,
+  )
+  const problems = validateWorkflows(
+    [...others, workflow],
+    new Set(loaded.set.contentTypes.map((t) => t.alias)),
+  )
+  const groups = new Set((await new UserGroupRepository(ctx.db).all()).map((g) => g.alias))
+  workflow.stages.forEach((stage, i) => {
+    for (const approver of stage.approvers)
+      if (!groups.has(approver))
+        problems.push({
+          file: shown,
+          path: `stage[${i}].approvers`,
+          message: `there is no user group "${approver}"`,
+        })
+  })
+  if (problems.length > 0) return json({ ok: false, problems }, 400)
+  const affected = await changePreview(approvals, principal, workflow)
+  if (preview) return json({ ok: true, affected })
+  if (readOnlyBecause(ctx)) return readOnly(ctx)
+  mkdirSync(dir, { recursive: true })
+  // A renamed workflow leaves its old file behind otherwise.
+  if (existsSync(file) && file !== target) rmSync(file)
+  writeFileSync(target, text, 'utf8')
+  await ctx.onChanged?.()
+  return json({ ok: true, affected, report: await syncedFrom(ctx) })
 }
 
 /** A workflow's file as its Source tab shows it, and that tab's save (story 503). */

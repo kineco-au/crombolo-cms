@@ -3,6 +3,7 @@
  * uninstall, disable and enable, each audited. One implementation behind
  * Settings → Bundles, the remote protocol and the CLI on the site's own machine.
  */
+
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { BundlePackage, ExtensionRegistry } from '@crombolo/backoffice-host'
@@ -41,6 +42,7 @@ import { CommandError, installBundleContent, revertSections } from './bundle-ins
 import { componentsWritten } from './bundle-sections.ts'
 import { siteLayouts } from './components.ts'
 import type { CromboloConfig } from './config.ts'
+import { type ExtensionLock, extensionLockFor } from './extension-lock.ts'
 import {
   extensionInstallProblem,
   placeRootAlone,
@@ -232,8 +234,14 @@ export function createBundleAdmin(options: {
    * where no server runs here, as on the CLI.
    */
   changed?: (id: string) => Promise<{ running: boolean; reason?: string } | undefined>
+  /** Story 543: the locked site's check; built from the config unless given, null for none. */
+  extensionLock?: ExtensionLock | null
 }): BundleAdmin {
   const { db, config, marketplace, extensions, bundleGrants } = options
+  const lock =
+    options.extensionLock === undefined
+      ? extensionLockFor(config)
+      : (options.extensionLock ?? undefined)
 
   /** Started, stopped or unmounted to match its grant; an answer that says when it could not start. */
   const afterSwitch = async (
@@ -440,6 +448,9 @@ export function createBundleAdmin(options: {
     },
 
     async install(actor, request) {
+      const locked = await lock?.install(request)
+      if (locked && !locked.ok) return { ok: false, message: locked.message }
+      const version = locked?.version ?? request.version
       const asked = {
         applyContent: request.applyContent !== false,
         grant: request.grant ?? [],
@@ -449,7 +460,7 @@ export function createBundleAdmin(options: {
       }
       const outcome = request.file
         ? await marketplace.installFile(request.name, asked)
-        : await marketplace.install(request.name, request.version, asked)
+        : await marketplace.install(request.name, version, asked)
       if (!outcome.ok) return outcome
       const name = outcome.dependency?.name ?? request.name
       const landed = find(name)
@@ -476,6 +487,8 @@ export function createBundleAdmin(options: {
     },
 
     async uninstall(actor, name, options = {}) {
+      const locked = await lock?.uninstall(name)
+      if (locked && !locked.ok) return { ok: false, message: locked.message }
       const before = find(name)
       const id = before?.id
       const dropContent = options.dropContent ?? options.revertContent ?? false
@@ -741,7 +754,11 @@ export function createBundleAdmin(options: {
 export async function localBundleAdmin(
   db: Db,
   config: CromboloConfig,
-  options: { install?: PackageInstaller; fetch?: typeof fetch } = {},
+  options: {
+    install?: PackageInstaller
+    fetch?: typeof fetch
+    extensionLock?: ExtensionLock | null
+  } = {},
 ): Promise<BundleAdmin> {
   const extensions = createExtensionRegistry(config.siteDir, { cache: false })
   const bundleGrants = createBundleGrants({
@@ -791,6 +808,7 @@ export async function localBundleAdmin(
   return createBundleAdmin({
     db,
     config: { ...config, runtimeInstalls: true },
+    ...(options.extensionLock === undefined ? {} : { extensionLock: options.extensionLock }),
     marketplace,
     extensions,
     bundleGrants,

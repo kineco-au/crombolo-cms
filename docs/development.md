@@ -189,6 +189,17 @@ suite), so a push that would fail CI's first jobs fails locally instead.
 [`docs/testing.md`](testing.md) has the layers, the containers, the
 browser suite and the pipeline.
 
+### Route tables
+
+The remote protocol's routes and the back office's own (`/crombolo/api/…`) are declared
+tables (`packages/server/src/route-table.ts`, story 543): each route names its method, its
+path and, when it writes, its class, `content` or `allowed`, and a small dispatcher matches
+them in order. A locked site (`CROMBOLO_CONTENT=locked`) refuses a `content` write before
+its handler runs. The Management API's write operations are classified by operation id in
+`locked-writes.ts`. A new route or a contract update with a write nobody classified fails
+`tests/locked-writes.test.ts`. What each class covers is in
+[`docs/configuration.md`](configuration.md), "What a locked site takes".
+
 ### Publishing the product site
 
 The product site is `sites/crombolo`, run on the hosted platform as an ordinary

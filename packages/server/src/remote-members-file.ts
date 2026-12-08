@@ -21,6 +21,8 @@ import { CommandError } from './bundle-install.ts'
 import type { CromboloConfig } from './config.ts'
 import { exportMembers, importMembers } from './members-file.ts'
 import { peopleRuns, revertPeopleRun } from './people-file.ts'
+import type { RemoteContext } from './remote-context.ts'
+import { any, type Gate, type Params, read, routeTable, write } from './route-table.ts'
 import { extractTarball } from './tar.ts'
 import { exportUsers, importUsers } from './users-file.ts'
 
@@ -43,6 +45,8 @@ export interface MembersFileRouteOptions {
   /** Streams the body to a file, with its hash; undefined when it carried none. */
   receive(request: Request, path: string): Promise<{ sha256: string; size: number } | undefined>
   minPassphrase: number
+  /** Asked before a route that may write runs (story 543). */
+  gate?: Gate
 }
 
 export const MEMBERS_FILE_CAPABILITY = 'members-file'
@@ -177,45 +181,61 @@ export function createMembersFileRoutes(options: MembersFileRouteOptions) {
     }
   }
 
+  /** The kind a `{kind}-file` segment names, or undefined when it names none. */
+  const kindOf = ({ file }: Params): PeopleFileKind | undefined =>
+    file === 'members-file' ? 'members' : file === 'users-file' ? 'users' : undefined
+
+  const routes = routeTable<RemoteContext>([
+    write('POST', ':file/export', 'allowed', ({ request, principal }, params) => {
+      const kind = kindOf(params)
+      return kind && exportFile(kind, request, principal)
+    }),
+    write('POST', ':file/import', 'allowed', ({ request, principal }, params) => {
+      const kind = kindOf(params)
+      return kind && importFile(kind, request, principal)
+    }),
+    read(':file/runs', async ({ url, principal }, params) => {
+      const kind = kindOf(params)
+      if (!kind) return undefined
+      const refused = mayImport(kind, principal)
+      if (refused) return refused
+      const limit = Math.min(Number(url.searchParams.get('limit') ?? 20) || 20, 200)
+      const offset = Number(url.searchParams.get('offset') ?? 0) || 0
+      return Response.json(await peopleRuns(db, kind, offset, limit))
+    }),
+    write('POST', ':file/runs/:id/revert', 'allowed', async ({ principal }, params) => {
+      const kind = kindOf(params)
+      if (!kind) return undefined
+      const refused = mayImport(kind, principal)
+      if (refused) return refused
+      try {
+        return Response.json(
+          await revertPeopleRun(db, config, kind, params.id as string, {
+            by: by(principal),
+            source: 'request',
+          }),
+        )
+      } catch (error) {
+        return refusedBy(error)
+      }
+    }),
+    any(':file/*rest', 'allowed', (_, params) =>
+      kindOf(params)
+        ? problem(404, { code: 'not-found', title: `No ${params.file}/${params.rest} here` })
+        : undefined,
+    ),
+  ])
+
   return {
     capabilities: [MEMBERS_FILE_CAPABILITY, USERS_FILE_CAPABILITY],
-    async handle(
+    routes,
+    handle(
       request: Request,
       url: URL,
       principal: Principal,
       what: string,
     ): Promise<Response | undefined> {
-      const prefix = /^(members|users)-file\//.exec(what)
-      if (!prefix) return undefined
-      const kind = prefix[1] as PeopleFileKind
-      const rest = what.slice(prefix[0].length)
-      if (rest === 'export' && request.method === 'POST')
-        return exportFile(kind, request, principal)
-      if (rest === 'import' && request.method === 'POST')
-        return importFile(kind, request, principal)
-      if (rest === 'runs' && request.method === 'GET') {
-        const refused = mayImport(kind, principal)
-        if (refused) return refused
-        const limit = Math.min(Number(url.searchParams.get('limit') ?? 20) || 20, 200)
-        const offset = Number(url.searchParams.get('offset') ?? 0) || 0
-        return Response.json(await peopleRuns(db, kind, offset, limit))
-      }
-      const revert = /^runs\/([^/]+)\/revert$/.exec(rest)
-      if (revert && request.method === 'POST') {
-        const refused = mayImport(kind, principal)
-        if (refused) return refused
-        try {
-          return Response.json(
-            await revertPeopleRun(db, config, kind, revert[1] as string, {
-              by: by(principal),
-              source: 'request',
-            }),
-          )
-        } catch (error) {
-          return refusedBy(error)
-        }
-      }
-      return problem(404, { code: 'not-found', title: `No ${what} here` })
+      return routes.handle(request, what, { request, url, principal }, options.gate)
     },
   }
 }

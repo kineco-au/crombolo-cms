@@ -24,6 +24,7 @@ import {
 import { exportSchemaSet, seoMappingProblems, seoMappingProperties } from '@crombolo/schema'
 import { createSchemaFileWriter, schemaFiles } from './adapters/schema-files.ts'
 import type { CromboloConfig, NotFoundRule } from './config.ts'
+import { any, type Gate, type RouteTable, read, routeTable, write } from './route-table.ts'
 
 export const SEO_SETTINGS_KEY = 'Crombolo.Seo.Settings'
 
@@ -192,6 +193,8 @@ export interface SeoHostOptions {
   hasTemplate(type: string): boolean
   /** A document's latest saved version, as the preview renders it, if `principal` may read it. */
   draft(key: string, culture: string | null, principal: Principal): Promise<DraftModel | undefined>
+  /** Story 543: asked before each write; refuses a content write on a locked site. */
+  gate?: Gate
 }
 
 export interface SeoHost {
@@ -220,6 +223,12 @@ export interface SeoHost {
   >
   /** Backoffice routes below `<backoffice>/crombolo/api/seo`. */
   handle(request: Request, subpath: string, principal: Principal): Promise<Response | undefined>
+  routes: RouteTable<SeoCall>
+}
+
+interface SeoCall {
+  request: Request
+  principal: Principal
 }
 
 /** The site-wide settings in force, what is saved, and where each value comes from. */
@@ -559,21 +568,36 @@ export function createSeoHost(options: SeoHostOptions): SeoHost {
     })
   }
 
-  const handle: SeoHost['handle'] = async (request, subpath, principal) => {
-    if (subpath === '/preview' && request.method === 'GET') return preview(request, principal)
-    if (subpath === '/type' && request.method === 'PUT') return saveType(request, principal)
-    if (subpath !== '/settings') return undefined
-    if (!hasSection(principal, 'settings')) return new Response('Forbidden', { status: 403 })
-    if (request.method === 'GET') return Response.json(await settings())
-    if (request.method !== 'PUT')
-      return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, PUT' } })
-    const saved = await saveSeoSettings(db, config, await request.json().catch(() => undefined))
-    if (!saved.ok) return Response.json({ message: saved.message }, { status: 400 })
-    memo = { at: Date.now(), state: saved.settings }
-    return Response.json(saved.settings)
-  }
+  const routes = routeTable<SeoCall>([
+    read('preview', ({ request, principal }) => preview(request, principal)),
+    // A page type's SEO fields are part of its definition.
+    write('PUT', 'type', 'content', ({ request, principal }) => saveType(request, principal)),
+    any('settings', 'allowed', async ({ request, principal }) => {
+      if (!hasSection(principal, 'settings')) return new Response('Forbidden', { status: 403 })
+      if (request.method === 'GET') return Response.json(await settings())
+      if (request.method !== 'PUT')
+        return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, PUT' } })
+      const saved = await saveSeoSettings(db, config, await request.json().catch(() => undefined))
+      if (!saved.ok) return Response.json({ message: saved.message }, { status: 400 })
+      memo = { at: Date.now(), state: saved.settings }
+      return Response.json(saved.settings)
+    }), // 544
+  ])
 
-  return { settings, siteDefaults, sitemap, robots, notFound, details, sitemapItems, handle }
+  const handle: SeoHost['handle'] = (request, subpath, principal) =>
+    routes.handle(request, subpath, { request, principal }, options.gate)
+
+  return {
+    settings,
+    siteDefaults,
+    sitemap,
+    robots,
+    notFound,
+    details,
+    sitemapItems,
+    handle,
+    routes,
+  }
 }
 
 function safeJson(text: string): unknown {

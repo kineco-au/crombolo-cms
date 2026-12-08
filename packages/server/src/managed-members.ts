@@ -18,6 +18,7 @@ import {
 import { normaliseUuid } from '@crombolo/core'
 import { type Db, MemberRepository } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
+import { type Gate, read, routeTable, write } from './route-table.ts'
 
 /** What a refused change says, wherever it was asked. */
 export const MANAGED_MEMBER =
@@ -140,24 +141,26 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
  * `{pluginPath}/api/members/{key}/manager`: who keeps a member, to whoever holds
  * Members; `DELETE` hands the member back to the site, by their manager alone.
  */
-export function createMemberManagerApi(db: Db) {
+export function createMemberManagerApi(db: Db, options: { gate?: Gate } = {}) {
   const members = new MemberRepository(db)
   const refused = (status: number, message: string) => Response.json({ message }, { status })
-  return {
-    async handle(request: Request, principal: Principal, key: string): Promise<Response> {
-      if (!UUID.test(key)) return refused(404, 'There is no such member.')
-      const member = await members.byKey(key)
-      if (!member) return refused(404, 'There is no such member.')
-      if (request.method === 'GET') {
-        const isManager = member.managedBy !== null && mayChange(member, principal)
-        if (!hasSection(principal, 'members') && !isManager)
-          return refused(403, 'This user may not use Members.')
-        return Response.json(
-          { managedBy: await memberManager(db, member.managedBy) },
-          { headers: { 'cache-control': 'no-store' } },
-        )
-      }
-      if (request.method !== 'DELETE') return new Response(null, { status: 405 })
+
+  interface Call {
+    principal: Principal
+    member: NonNullable<Awaited<ReturnType<MemberRepository['byKey']>>>
+  }
+
+  const routes = routeTable<Call>([
+    read('', async ({ principal, member }) => {
+      const isManager = member.managedBy !== null && mayChange(member, principal)
+      if (!hasSection(principal, 'members') && !isManager)
+        return refused(403, 'This user may not use Members.')
+      return Response.json(
+        { managedBy: await memberManager(db, member.managedBy) },
+        { headers: { 'cache-control': 'no-store' } },
+      )
+    }),
+    write('DELETE', '', 'allowed', async ({ principal, member }) => {
       if (!member.managedBy) return new Response(null, { status: 204 })
       if (!mayChange(member, principal))
         return Response.json(
@@ -179,6 +182,20 @@ export function createMemberManagerApi(db: Db) {
         forwardedFor: null,
       })
       return new Response(null, { status: 204 })
+    }),
+  ])
+
+  return {
+    routes,
+
+    async handle(request: Request, principal: Principal, key: string): Promise<Response> {
+      if (!UUID.test(key)) return refused(404, 'There is no such member.')
+      const member = await members.byKey(key)
+      if (!member) return refused(404, 'There is no such member.')
+      return (
+        (await routes.handle(request, '', { principal, member }, options.gate)) ??
+        new Response(null, { status: 405 })
+      )
     },
   }
 }

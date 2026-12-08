@@ -100,6 +100,7 @@ import { normaliseScreenResult } from './extension-screens.ts'
 import type { BundleForms } from './form-types.ts'
 import type { BundleIdentityProviders } from './identity-provider-overrides.ts'
 import { type JobInfo, type JobSchedule, jobProblems, type OwnerJobs } from './owner-jobs.ts'
+import { any, type Gate, type RouteTable, routeTable } from './route-table.ts'
 import type { DeclaredRoute } from './routes.ts'
 import type { BundleEvents } from './webhooks.ts'
 import { workspaceHeaderOf } from './workspace-header.ts'
@@ -809,6 +810,8 @@ export interface ServerBundlesOptions {
   isOn?(bundleId: string): boolean
   /** A bundle's queue, recording who queued from the caller (story 187). */
   jobs?(bundleId: string, queuedBy: string | null): OwnerJobs
+  /** Story 543: asked before each back-office route; refuses a content write on a locked site. */
+  gate?: Gate
 }
 
 /** Runs a route through 211's pipeline: the server's `routes.invoke`. */
@@ -849,6 +852,17 @@ export interface ServerBundles {
   add(bundle: ServerBundle, pkg: BundlePackage): string[]
   /** Unmounts a bundle: its routes answer nothing from now on. */
   remove(bundleId: string): void
+  /** The back-office routes below `basePath`, each bundle's own matched inside them. */
+  readonly routes: RouteTable<BundleCall>
+}
+
+interface BundleCall {
+  request: Request
+  url: URL
+  principal: Principal
+  invoke: RouteInvoker
+  /** The path below `basePath`, as the request sent it. */
+  rest: string
 }
 
 const JOB_CALLER: BundleCaller = Object.freeze({ kind: 'job' })
@@ -1057,6 +1071,54 @@ export function createServerBundles(options: ServerBundlesOptions): ServerBundle
     return { ...route, handlers }
   }
 
+  /** The bundle a back-office path names, and the path below it; undefined for none. */
+  const bundleOf = (rest: string) => {
+    const slash = rest.indexOf('/')
+    const bundle = byId.get(slash === -1 ? rest : rest.slice(0, slash))
+    const requested = (slash === -1 ? '' : rest.slice(slash + 1)).replace(/\/$/, '')
+    return bundle ? { bundle, requested } : undefined
+  }
+
+  const routes = routeTable<BundleCall>([
+    // A screen's view and its actions are one POST, so the path can't tell a read from a write.
+    any(`:bundleId/${SCREEN_SEGMENT}*id`, 'allowed', ({ request, principal, rest }) => {
+      const found = bundleOf(rest)
+      if (!found) return undefined
+      const { bundle, requested } = found
+      if (!hasSection(principal, bundle.section)) return new Response('Forbidden', { status: 403 })
+      if (!requested.startsWith(SCREEN_SEGMENT)) return undefined
+      return screenCall(bundle, requested.slice(SCREEN_SEGMENT.length), request, principal)
+    }),
+    // An extension's own routes write only through its capabilities, which the lock classifies.
+    any(':bundleId/*requested', 'allowed', ({ request, url, principal, invoke, rest }) => {
+      const found = bundleOf(rest)
+      if (!found) return undefined
+      const { bundle, requested } = found
+
+      // Authorisation is the host's, not the bundle's: every route is gated on
+      // the declared section, and a bundle has no way to opt a route out.
+      if (!hasSection(principal, bundle.section)) return new Response('Forbidden', { status: 403 })
+
+      for (const route of (bundle.routes ?? []).filter((candidate) => !onSite(candidate))) {
+        const params = matchRoute(route.path, requested)
+        if (!params) continue
+        if (options.isOn && !options.isOn(bundle.id)) return disabledResponse(bundle.id)
+        const caller = backOfficeCaller(principal, request)
+        return invoke(
+          { route: route as SiteRoute, owner: `the bundle ${bundle.id}` },
+          request,
+          url,
+          params,
+          {
+            checks: false,
+            extra: { bundle: contextFor(bundle, caller), caller, principal },
+          },
+        )
+      }
+      return new Response('Not Found', { status: 404 })
+    }),
+  ])
+
   return {
     mounted,
     basePath,
@@ -1107,39 +1169,12 @@ export function createServerBundles(options: ServerBundlesOptions): ServerBundle
           ),
         )
     },
+    routes,
     async handle(request, url, principal, invoke) {
       const pathname = url.pathname
       if (!pathname.startsWith(basePath)) return undefined
       const rest = pathname.slice(basePath.length)
-      const slash = rest.indexOf('/')
-      const bundle = byId.get(slash === -1 ? rest : rest.slice(0, slash))
-      if (!bundle) return undefined
-      const requested = (slash === -1 ? '' : rest.slice(slash + 1)).replace(/\/$/, '')
-
-      // Authorisation is the host's, not the bundle's: every route is gated on
-      // the declared section, and a bundle has no way to opt a route out.
-      if (!hasSection(principal, bundle.section)) return new Response('Forbidden', { status: 403 })
-
-      if (requested.startsWith(SCREEN_SEGMENT))
-        return screenCall(bundle, requested.slice(SCREEN_SEGMENT.length), request, principal)
-
-      for (const route of (bundle.routes ?? []).filter((candidate) => !onSite(candidate))) {
-        const params = matchRoute(route.path, requested)
-        if (!params) continue
-        if (options.isOn && !options.isOn(bundle.id)) return disabledResponse(bundle.id)
-        const caller = backOfficeCaller(principal, request)
-        return invoke(
-          { route: route as SiteRoute, owner: `the bundle ${bundle.id}` },
-          request,
-          url,
-          params,
-          {
-            checks: false,
-            extra: { bundle: contextFor(bundle, caller), caller, principal },
-          },
-        )
-      }
-      return new Response('Not Found', { status: 404 })
+      return routes.handle(request, rest, { request, url, principal, invoke, rest }, options.gate)
     },
   }
 }

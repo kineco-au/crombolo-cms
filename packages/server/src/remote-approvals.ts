@@ -15,6 +15,8 @@ import {
   UserRepository,
 } from '@crombolo/data'
 import { ApprovalRefused, type Approvals, type RequestView } from './approvals.ts'
+import type { RemoteContext } from './remote-context.ts'
+import { any, type Gate, routeTable } from './route-table.ts'
 
 interface Problem {
   code: string
@@ -28,6 +30,8 @@ export interface ApprovalRouteOptions {
   problem(status: number, body: Problem): Response
   /** A refusal when the site's remote access level takes no changes to content. */
   levelRefusal(): Response | undefined
+  /** Asked before a route that may write runs (story 543). */
+  gate?: Gate
 }
 
 /** The capability a site offers these routes under; `approvals` means a push may wait. */
@@ -203,25 +207,34 @@ export function createApprovalRoutes(options: ApprovalRouteOptions) {
     }
   }
 
+  const routes = routeTable<RemoteContext>([
+    any('approvals', 'allowed', ({ request, url, principal }) => {
+      if (!hasSection(principal, 'content'))
+        return problem(403, { code: 'forbidden', title: 'You may not see approvals here' })
+      return request.method === 'GET' ? list(principal, url) : new Response(null, { status: 405 })
+    }),
+    any('approvals/pages/:key/:verb', 'content', ({ request, principal }, { key, verb }) => {
+      if (!(VERBS as readonly string[]).includes(verb as string)) return undefined
+      if (!hasSection(principal, 'content'))
+        return problem(403, { code: 'forbidden', title: 'You may not see approvals here' })
+      if (request.method !== 'POST') return new Response(null, { status: 405 })
+      const level = options.levelRefusal()
+      if (level) return level
+      return act(request, principal, key as string, verb as Verb)
+    }),
+  ])
+
   return {
     capabilities: [APPROVAL_REQUESTS],
+    routes,
     /** Answers one of these routes, or undefined when `what` is none of them. */
-    async handle(
+    handle(
       request: Request,
       url: URL,
       principal: Principal,
       what: string,
     ): Promise<Response | undefined> {
-      const page = /^approvals\/pages\/([^/]+)\/(send|approve|send-back|withdraw)$/.exec(what)
-      if (what !== 'approvals' && !page) return undefined
-      if (!hasSection(principal, 'content'))
-        return problem(403, { code: 'forbidden', title: 'You may not see approvals here' })
-      if (!page)
-        return request.method === 'GET' ? list(principal, url) : new Response(null, { status: 405 })
-      if (request.method !== 'POST') return new Response(null, { status: 405 })
-      const level = options.levelRefusal()
-      if (level) return level
-      return act(request, principal, decodeURIComponent(page[1] as string), page[2] as Verb)
+      return routes.handle(request, what, { request, url, principal }, options.gate)
     },
   }
 }

@@ -861,7 +861,15 @@ export interface CromboloConfig {
    * acts as when it writes pages. Its permissions bound what the code may do, and
    * every change is audited as it. Without it, each write answers `forbidden`.
    */
-  content?: { actAs?: string }
+  content?: {
+    actAs?: string
+    /**
+     * Story 543: on a locked site, the service account at `contentEditedAt` it signs in as to
+     * read the extensions installed there; `members.client` when left out.
+     * `CROMBOLO_CONTENT_CLIENT_ID` and `CROMBOLO_CONTENT_CLIENT_SECRET`.
+     */
+    client?: { id: string; secret: string }
+  }
   /**
    * `site().members` (story 207): the client id of the API user jobs and event
    * handlers act as, and the member groups site code may change, by name: those a
@@ -1544,6 +1552,8 @@ export function loadConfig(
     merged.members = { ...merged.members, managedBy: membersManagedBy }
   const members = membersElsewhere(merged.members)
   if (members) merged.members = members
+  const contentClient = contentClientOf(merged.content)
+  if (contentClient) merged.content = { ...merged.content, client: contentClient }
   const formsAt = formEntriesElsewhere(merged.forms, merged.members)
   if (formsAt) merged.forms = formsAt
   else delete merged.forms
@@ -1788,6 +1798,20 @@ function membersElsewhere(members: CromboloConfig['members']): CromboloConfig['m
       `members.timeoutMs is ${String(timeoutMs)}: it is a whole number of milliseconds, at least 1.`,
     )
   return { ...next, source: source.replace(/\/+$/, ''), client: { id, secret } }
+}
+
+/** Story 543: `content.client`, from the file or else the environment; undefined when unnamed. */
+function contentClientOf(
+  content: CromboloConfig['content'],
+): { id: string; secret: string } | undefined {
+  const id = content?.client?.id ?? setting('CROMBOLO_CONTENT_CLIENT_ID')
+  const secret = content?.client?.secret ?? setting('CROMBOLO_CONTENT_CLIENT_SECRET')
+  if (!id && !secret) return undefined
+  if (!id || !secret)
+    throw new Error(
+      'content.client names a service account by both its id and its secret (CROMBOLO_CONTENT_CLIENT_ID and CROMBOLO_CONTENT_CLIENT_SECRET).',
+    )
+  return { id, secret }
 }
 
 /**

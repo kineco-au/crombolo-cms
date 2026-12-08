@@ -7,6 +7,7 @@
 import type { AuthService, ResolvedIdentity, ViewingAs } from '@crombolo/auth'
 import { currentAuditContext, type Db, UserGroupRepository } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
+import { type Gate, read, routeTable, write } from './route-table.ts'
 
 export interface ViewAsStatus {
   /** What this session is viewing as, or null when it is its user's own. */
@@ -19,7 +20,11 @@ export interface ViewAsStatus {
 
 const named = (view: ViewingAs) => view.groups.map((g) => g.name).join(', ')
 
-export function createViewAs(db: Db, auth: Pick<AuthService, 'startViewing' | 'stopViewing'>) {
+export function createViewAs(
+  db: Db,
+  auth: Pick<AuthService, 'startViewing' | 'stopViewing'>,
+  options: { gate?: Gate } = {},
+) {
   const status = async (
     identity: ResolvedIdentity,
     viewing: ViewingAs | undefined,
@@ -58,38 +63,49 @@ export function createViewAs(db: Db, auth: Pick<AuthService, 'startViewing' | 's
     })
   }
 
+  type Client = { ipAddress: string | null; forwardedFor: string | null }
+  interface Call {
+    request: Request
+    identity: ResolvedIdentity
+    client: Client
+  }
+
+  const routes = routeTable<Call>([
+    read('', async ({ identity }) => Response.json(await status(identity, identity.viewingAs))),
+    write('DELETE', '', 'allowed', async ({ identity, client }) => {
+      const was = await auth.stopViewing(identity.sessionId)
+      if (was) await audit(identity, 'Switched back', `from viewing as ${named(was)}`, client)
+      return Response.json(await status(identity, undefined))
+    }),
+    write('POST', '', 'allowed', async ({ request, identity, client }) => {
+      const body = (await request.json().catch(() => ({}))) as { groups?: unknown }
+      const keys = Array.isArray(body?.groups)
+        ? body.groups.filter((k): k is string => typeof k === 'string')
+        : []
+      const started = await auth.startViewing(identity.sessionId, keys)
+      if (started === 'refused')
+        return Response.json(
+          { message: 'Only an administrator can view the back office as a group.' },
+          { status: 403 },
+        )
+      if (started === 'no-groups')
+        return Response.json({ message: 'Choose at least one group.' }, { status: 400 })
+      await audit(identity, 'Started viewing as', named(started), client)
+      return Response.json(await status(identity, started))
+    }),
+  ])
+
   return {
-    async handle(
-      request: Request,
-      identity: ResolvedIdentity,
-      client: { ipAddress: string | null; forwardedFor: string | null },
-    ): Promise<Response> {
-      if (request.method === 'GET') return Response.json(await status(identity, identity.viewingAs))
-      if (request.method === 'DELETE') {
-        const was = await auth.stopViewing(identity.sessionId)
-        if (was) await audit(identity, 'Switched back', `from viewing as ${named(was)}`, client)
-        return Response.json(await status(identity, undefined))
-      }
-      if (request.method === 'POST') {
-        const body = (await request.json().catch(() => ({}))) as { groups?: unknown }
-        const keys = Array.isArray(body?.groups)
-          ? body.groups.filter((k): k is string => typeof k === 'string')
-          : []
-        const started = await auth.startViewing(identity.sessionId, keys)
-        if (started === 'refused')
-          return Response.json(
-            { message: 'Only an administrator can view the back office as a group.' },
-            { status: 403 },
-          )
-        if (started === 'no-groups')
-          return Response.json({ message: 'Choose at least one group.' }, { status: 400 })
-        await audit(identity, 'Started viewing as', named(started), client)
-        return Response.json(await status(identity, started))
-      }
-      return new Response('Method Not Allowed', {
-        status: 405,
-        headers: { allow: 'GET, POST, DELETE' },
-      })
+    routes,
+
+    async handle(request: Request, identity: ResolvedIdentity, client: Client): Promise<Response> {
+      return (
+        (await routes.handle(request, '', { request, identity, client }, options.gate)) ??
+        new Response('Method Not Allowed', {
+          status: 405,
+          headers: { allow: 'GET, POST, DELETE' },
+        })
+      )
     },
   }
 }

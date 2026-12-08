@@ -7,6 +7,8 @@
 import type { Principal } from '@crombolo/api-management/domain'
 import { RemotePermissions, type RemoteVerb } from '@crombolo/core'
 import { GROUPS_NEED_ADMINISTRATOR, isGroupFile, mayChangeGroups } from './group-files.ts'
+import type { RemoteContext } from './remote-context.ts'
+import { any, type Gate, routeTable } from './route-table.ts'
 import {
   type createSchemaTransfer,
   type SchemaEdit,
@@ -31,6 +33,8 @@ export interface SchemaRouteOptions {
   may(principal: Principal, verb: RemoteVerb): boolean
   /** Push, and PushProtected where the environment is protected. */
   mayChange(principal: Principal): boolean
+  /** Asked before a route that may write runs (story 543). */
+  gate?: Gate
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -65,40 +69,17 @@ export function schemaEditOf(asked: unknown): SchemaEdit | undefined {
 export function createSchemaRoutes(options: SchemaRouteOptions) {
   const { problem, atLeast, notAtLevel, may, mayChange } = options
 
-  return {
-    /** The capabilities these routes add to discovery, at the site's level. */
-    capabilities(): string[] {
-      return [
-        ...(atLeast('read') ? ['schema-files'] : []),
-        ...(atLeast('content') ? ['schema-edit'] : []),
-      ]
-    },
-
-    /** Whether the person may change the schema here. */
-    mayEdit(principal: Principal): boolean {
-      return (
-        atLeast('content') &&
-        mayChange(principal) &&
-        may(principal, RemotePermissions.ApplyStructure)
-      )
-    },
-
-    /** Answers one of these routes, or undefined when `what` is none of them. */
-    async handle(
-      request: Request,
-      principal: Principal,
-      what: string,
-    ): Promise<Response | undefined> {
-      if (what === 'schema') {
-        if (request.method !== 'GET') return new Response(null, { status: 405 })
-        if (!atLeast('read')) return notAtLevel('read', 'reading the schema')
-        if (!may(principal, RemotePermissions.Pull))
-          return problem(403, { code: 'forbidden', title: 'You may not read this site’s schema' })
-        return Response.json(options.transfer().files(), {
-          headers: { 'cache-control': 'private, no-store' },
-        })
-      }
-      if (what !== 'schema/edits') return undefined
+  const routes = routeTable<RemoteContext>([
+    any('schema', 'allowed', ({ request, principal }) => {
+      if (request.method !== 'GET') return new Response(null, { status: 405 })
+      if (!atLeast('read')) return notAtLevel('read', 'reading the schema')
+      if (!may(principal, RemotePermissions.Pull))
+        return problem(403, { code: 'forbidden', title: 'You may not read this site’s schema' })
+      return Response.json(options.transfer().files(), {
+        headers: { 'cache-control': 'private, no-store' },
+      })
+    }),
+    any('schema/edits', 'content', async ({ request, principal }) => {
       if (request.method !== 'POST') return new Response(null, { status: 405 })
       if (!atLeast('content')) return notAtLevel('content', 'changes to the schema')
       if (!mayChange(principal))
@@ -141,6 +122,37 @@ export function createSchemaRoutes(options: SchemaRouteOptions) {
         title: outcome.message,
         ...(outcome.problems ? { items: outcome.problems } : {}),
       })
+    }),
+  ])
+
+  return {
+    /** The capabilities these routes add to discovery, at the site's level. */
+    capabilities(): string[] {
+      return [
+        ...(atLeast('read') ? ['schema-files'] : []),
+        ...(atLeast('content') ? ['schema-edit'] : []),
+      ]
+    },
+
+    /** Whether the person may change the schema here. */
+    mayEdit(principal: Principal): boolean {
+      return (
+        atLeast('content') &&
+        mayChange(principal) &&
+        may(principal, RemotePermissions.ApplyStructure)
+      )
+    },
+
+    routes,
+
+    /** Answers one of these routes, or undefined when `what` is none of them. */
+    handle(request: Request, principal: Principal, what: string): Promise<Response | undefined> {
+      return routes.handle(
+        request,
+        what,
+        { request, url: new URL(request.url), principal },
+        options.gate,
+      )
     },
   }
 }

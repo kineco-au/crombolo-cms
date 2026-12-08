@@ -7,6 +7,8 @@
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import type { Db } from '@crombolo/data'
 import { BackgroundJobError, jobOf, listJobs, readJobQuery, retryJob } from './background-jobs.ts'
+import type { RemoteContext } from './remote-context.ts'
+import { any, type Gate, routeTable } from './route-table.ts'
 
 interface Problem {
   code: string
@@ -21,6 +23,8 @@ export interface BackgroundJobRouteOptions {
   levelRefusal(): Response | undefined
   /** When this node began waiting for a worker that is not running, or null. */
   waitingSince?: () => string | null
+  /** Asked before a route that may write runs (story 543). */
+  gate?: Gate
 }
 
 const STATUS: Record<BackgroundJobError['kind'], [number, string]> = {
@@ -41,50 +45,53 @@ export function createBackgroundJobRoutes(options: BackgroundJobRouteOptions) {
     })
   }
 
-  return {
-    /** The capability these routes add to discovery. */
-    capabilities: ['background-jobs'],
+  /** CI and those without the Settings section are refused, before anything is read. */
+  const refusedTo = (principal: Principal): Response | undefined => {
+    if (principal.ci)
+      return problem(403, {
+        code: 'ci-cannot-manage-jobs',
+        title: 'Background jobs need a person',
+        detail: 'Sign in as yourself: CI cannot do this.',
+      })
+    if (!hasSection(principal, 'settings'))
+      return problem(403, { code: 'forbidden', title: 'You may not see background jobs here' })
+    return undefined
+  }
 
-    /** Whether a principal may see and retry jobs: the Settings section, as the dashboard. */
-    may: (principal: Principal) => !principal.ci && hasSection(principal, 'settings'),
-
-    /** Answers one of these routes, or undefined when `what` is none of them. */
-    async handle(
-      request: Request,
-      url: URL,
-      principal: Principal,
-      what: string,
-    ): Promise<Response | undefined> {
-      const route = /^background-jobs(?:\/([^/]+)(?:\/(retry))?)?$/.exec(what)
-      if (!route) return undefined
-      if (principal.ci)
-        return problem(403, {
-          code: 'ci-cannot-manage-jobs',
-          title: 'Background jobs need a person',
-          detail: 'Sign in as yourself: CI cannot do this.',
-        })
-      if (!hasSection(principal, 'settings'))
-        return problem(403, { code: 'forbidden', title: 'You may not see background jobs here' })
-      const [, named, retry] = route
+  const routes = routeTable<RemoteContext>([
+    any('background-jobs', 'allowed', async ({ request, url, principal }) => {
+      const refusal = refusedTo(principal)
+      if (refusal) return refusal
       try {
-        if (!named) {
-          if (request.method !== 'GET') return new Response(null, { status: 405 })
-          const listed = await listJobs(db, readJobQuery(url.searchParams))
-          return Response.json({
-            total: listed.total,
-            waitingSince: options.waitingSince?.() ?? null,
-            items: listed.items,
-          })
-        }
-        const id = decodeURIComponent(named)
-        if (!retry) {
-          if (request.method !== 'GET') return new Response(null, { status: 405 })
-          return Response.json(await jobOf(db, id))
-        }
+        if (request.method !== 'GET') return new Response(null, { status: 405 })
+        const listed = await listJobs(db, readJobQuery(url.searchParams))
+        return Response.json({
+          total: listed.total,
+          waitingSince: options.waitingSince?.() ?? null,
+          items: listed.items,
+        })
+      } catch (error) {
+        return refused(error)
+      }
+    }),
+    any('background-jobs/:id', 'allowed', async ({ request, principal }, { id }) => {
+      const refusal = refusedTo(principal)
+      if (refusal) return refusal
+      try {
+        if (request.method !== 'GET') return new Response(null, { status: 405 })
+        return Response.json(await jobOf(db, id as string))
+      } catch (error) {
+        return refused(error)
+      }
+    }),
+    any('background-jobs/:id/retry', 'allowed', async ({ request, principal }, { id }) => {
+      const refusal = refusedTo(principal)
+      if (refusal) return refusal
+      try {
         if (request.method !== 'POST') return new Response(null, { status: 405 })
         const level = options.levelRefusal()
         if (level) return level
-        const done = await retryJob(db, id, {
+        const done = await retryJob(db, id as string, {
           key: principal.id,
           name: principal.name,
           source: 'request',
@@ -94,6 +101,26 @@ export function createBackgroundJobRoutes(options: BackgroundJobRouteOptions) {
       } catch (error) {
         return refused(error)
       }
+    }),
+  ])
+
+  return {
+    /** The capability these routes add to discovery. */
+    capabilities: ['background-jobs'],
+
+    /** Whether a principal may see and retry jobs: the Settings section, as the dashboard. */
+    may: (principal: Principal) => !principal.ci && hasSection(principal, 'settings'),
+
+    routes,
+
+    /** Answers one of these routes, or undefined when `what` is none of them. */
+    handle(
+      request: Request,
+      url: URL,
+      principal: Principal,
+      what: string,
+    ): Promise<Response | undefined> {
+      return routes.handle(request, what, { request, url, principal }, options.gate)
     },
   }
 }

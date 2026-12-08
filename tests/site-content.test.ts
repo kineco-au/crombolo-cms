@@ -189,6 +189,25 @@ describe('site().content', () => {
     expect(details).toContain('API client: Through action listings.publish')
   })
 
+  test('story 543: on a locked site it reads and never writes, saying where content is edited', async () => {
+    const { h, create, publish } = await site()
+    const made = await create('Harbour view', { title: 'Harbour view' })
+    const { key } = (await made.json()) as { key: string }
+    h.server.config.contentEditing = 'locked'
+    h.server.config.contentEditedAt = 'https://edit.example.test/crombolo'
+
+    const read = await h.call(`/listings/${key}`)
+    expect(read.status).toBe(200)
+    expect(((await read.json()) as { name: string }).name).toBe('Harbour view')
+
+    const refused = await create('Bay view', { title: 'Bay view' })
+    expect(refused.status).toBe(403)
+    expect(((await refused.json()) as { message: string }).message).toBe(
+      "This site's content is edited at https://edit.example.test/crombolo. Changes reach it from there.",
+    )
+    expect((await publish(key)).status).toBe(403)
+  })
+
   test('invalid values answer unprocessableContent with the fields', async () => {
     const { create, publish } = await site()
     const unknown = await create('Odd', { title: 'Odd', colour: 'red' })

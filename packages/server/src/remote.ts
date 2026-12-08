@@ -71,6 +71,7 @@ import {
 } from './bundle-sections.ts'
 import {
   type CromboloConfig,
+  contentLocked,
   REMOTE_ACCESS_LEVELS,
   type RemoteAccess,
   workspacesOn,
@@ -98,6 +99,7 @@ import {
   streamBody,
 } from './remote-changes.ts'
 import { createCiSignIn, readRuleInput, trustedIssuers, unverifiedIssuer } from './remote-ci.ts'
+import type { RemoteContext } from './remote-context.ts'
 import { createExtensionActivityRoutes } from './remote-extension-activity.ts'
 import { createFormEntryRoutes, type FormEntryRouteOptions } from './remote-form-entries.ts'
 import { createMediaLibraryRoutes } from './remote-media-library.ts'
@@ -109,12 +111,14 @@ import { createSchemaRoutes, type SchemaRouteOptions } from './remote-schema.ts'
 import { createUndoRoutes } from './remote-undo.ts'
 import { createUserRoutes } from './remote-users.ts'
 import { createWorkspaceRoutes, type WorkspaceRouteOptions } from './remote-workspaces.ts'
+import { any, lockGate, mount, type RouteTable, read, routeTable, write } from './route-table.ts'
 import { openSecret, sealSecret, usableSecretKey } from './secrets.ts'
 import { exportSite } from './site-file.ts'
 import { REMOTE_DISCOVERY_PATH } from './site-public.ts'
 import { replaceSummary } from './site-replace.ts'
 import { extractTarball } from './tar.ts'
 import type { UserPorts } from './user-admin.ts'
+import { lockedRefusal } from './workspaces.ts'
 
 export const REMOTE_PROTOCOL_VERSION = '1'
 export { REMOTE_DISCOVERY_PATH }
@@ -196,6 +200,8 @@ export interface Remote {
    * calls them under its own path: `rest` is `trust` or `trust/<key>[/<verb>]`.
    */
   trust(request: Request, principal: Principal, rest: string): Promise<Response>
+  /** Every route under the remote's API path, for `listRoutes` (story 543). */
+  readonly routes: RouteTable<RemoteContext>
 }
 
 interface Problem {
@@ -243,6 +249,11 @@ async function sha256Of(path: string): Promise<{ sha256: string; size: number }>
 export function createRemote(options: RemoteOptions): Remote {
   const { db, config } = options
   const settings = config.remote
+  // Story 543: a locked site refuses a content write, whichever route it comes by.
+  const gate = lockGate(
+    () => contentLocked(config),
+    () => lockedRefusal(config.contentEditedAt ?? null),
+  )
   const jobs = new RemoteJobRepository(db)
   const secretKey = usableSecretKey(config.secretKey)
   let storePromise: Promise<MediaStore> | undefined
@@ -1724,27 +1735,165 @@ export function createRemote(options: RemoteOptions): Remote {
     }
   }
 
-  /** Every route but discovery and the token exchange, for someone already known. */
-  async function routed(
-    request: Request,
-    url: URL,
-    principal: Principal,
-  ): Promise<Response | undefined> {
-    const { pathname } = url
-    const rest = pathname.slice(REMOTE_API_PATH.length + 1)
+  const nothingHere = () => problem(404, { code: 'not-found', title: 'There is nothing here' })
+  const JOB = /^[0-9a-f-]{36}$/
 
+  // Story 167: the site's level first, then the person's permissions.
+  const pullRefusal = () => (atLeast('read') ? undefined : notAtLevel('read', 'pulls'))
+  const pushRefusal = (principal: Principal) => {
+    if (!atLeast('all')) return notAtLevel('all', 'whole-site pushes')
+    // Push and protection are refused by their own routes first, as before story 167.
+    if (mayChange(principal) && !may(principal, RemotePermissions.ApplyStructure))
+      return problem(403, {
+        code: 'forbidden-structure',
+        title: 'You may not push a whole site here',
+        detail:
+          "A push replaces the site's content types, views and code, which needs Crombolo.Remote.ApplyStructure.",
+      })
+    // Its templates are code, and what a push will change is not known until it is uploaded (story 336).
+    if (mayChange(principal) && !may(principal, RemotePermissions.InstallCode))
+      return problem(403, {
+        code: 'forbidden-code',
+        title: 'You may not push a whole site here',
+        detail:
+          'A push replaces the site\'s templates, which are code, so it needs "Install code on this site" (Crombolo.Remote.InstallCode).',
+      })
+    return undefined
+  }
+  const mayPush = (principal: Principal) =>
+    may(principal, RemotePermissions.Push) &&
+    (!settings.protected || may(principal, RemotePermissions.PushProtected))
+  const mayNotPush = () =>
+    problem(403, { code: 'forbidden', title: 'You may not push to this environment' })
+  const mayNotPull = () =>
+    problem(403, { code: 'forbidden', title: 'You may not pull from this environment' })
+
+  /** Below `environments/<this environment>/`. */
+  const environmentRoutes = routeTable<RemoteContext>([
+    read('audit', ({ url, principal }) => readAudit(url, principal)),
+    // Finding pages by their facts (story 183), as the signed-in user, as in the back office.
+    write('POST', 'content/query', 'allowed', async ({ request, principal }) => {
+      if (!hasSection(principal, 'content'))
+        return problem(403, { code: 'forbidden', title: 'You may not search content here' })
+      return answerContentQuery(
+        db,
+        contentQueryScope(principal),
+        await request.json().catch(() => undefined),
+      )
+    }),
+    mount('', membersFileRoutes.routes),
+    ...(membersHeldRoutes ? [mount('', membersHeldRoutes.routes)] : []),
+    any('members-held/:held/*rest', 'allowed', () => nothingHere()),
+    mount('', memberRoutes.routes),
+    mount('', backgroundJobRoutes.routes),
+    mount('', userRoutes.routes),
+    // classified inside form-entries-routes
+    any(`${FORM_ENTRIES_HELD}/*rest`, 'allowed', async ({ request, url, principal }, { rest }) => {
+      if (!entriesHeldRoutes) return nothingHere()
+      if (principal.ci)
+        return problem(403, { code: 'needs-person', title: 'Form entries need a person' })
+      if (request.method !== 'GET') {
+        const level = atLeast('content') ? undefined : notAtLevel('content', 'changes to entries')
+        if (level) return level
+      }
+      const access = entryAccess(principal)
+      // The asking site may see less than its account may here, never more.
+      if (url.searchParams.get('sensitive') === 'false') access.sensitive = false
+      const answered = await entriesHeldRoutes.handle(
+        request,
+        url,
+        principal,
+        access,
+        rest ?? '',
+        gate,
+      )
+      return answered ?? nothingHere()
+    }),
+    ...(formEntryRoutes ? [mount('', formEntryRoutes.routes)] : []),
+    ...(approvalRoutes ? [mount('', approvalRoutes.routes)] : []),
+    ...(undo ? [mount('', undo.routes)] : []),
+    ...(mediaLibraryRoutes ? [mount('', mediaLibraryRoutes.routes)] : []),
+    ...(changeRoutes ? [mount('', changeRoutes.routes)] : []),
+    ...(workspaceRoutes ? [mount('', workspaceRoutes.routes)] : []),
+    ...(schemaRoutes ? [mount('', schemaRoutes.routes)] : []),
+    write('POST', 'restart', 'allowed', ({ request, principal }) =>
+      restartSite(request, principal),
+    ),
+    ...(activityRoutes ? [mount('', activityRoutes.routes)] : []),
+    // 543: version check
+    any('installed/*rest', 'allowed', ({ request, principal }, { rest }) =>
+      manageBundles(request, principal, rest ? `installed/${rest}` : 'installed'),
+    ),
+    write('PUT', 'bundles', 'content', ({ request, principal }) => applyBundle(request, principal)),
+    read('runs', ({ url, principal }) => listRuns(url, principal)),
+    write('POST', 'runs/:id/revert', 'content', ({ request, principal }, { id }) =>
+      JOB.test(id ?? '') ? revertBundleRun(request, principal, id as string) : undefined,
+    ),
+    any('pulls', 'allowed', ({ request, url, principal }) => {
+      const refusal = pullRefusal()
+      if (refusal) return refusal
+      return request.method === 'POST' ? startPull(request, url, principal) : undefined
+    }),
+    any('pushes', 'content', ({ request, url, principal }) => {
+      const refusal = pushRefusal(principal)
+      if (refusal) return refusal
+      return request.method === 'PUT' ? startPush(request, url, principal) : undefined
+    }),
+    any('pushes/check', 'allowed', ({ request, principal }) => {
+      const refusal = pushRefusal(principal)
+      if (refusal) return refusal
+      if (request.method !== 'POST') return undefined
+      return mayPush(principal) ? pushCheck(request) : mayNotPush()
+    }),
+    any('media/links', 'allowed', ({ request, url, principal }) => {
+      const refusal = pullRefusal()
+      if (refusal) return refusal
+      if (request.method !== 'POST') return undefined
+      return may(principal, RemotePermissions.Pull) ? mediaLinks(request, url) : mayNotPull()
+    }),
+    any('media/have', 'allowed', ({ request, principal }) => {
+      const refusal =
+        (request.method === 'GET' ? pullRefusal() : undefined) ?? pushRefusal(principal)
+      if (refusal) return refusal
+      if (request.method !== 'POST') return undefined
+      return may(principal, RemotePermissions.Push) ? mediaHave(request) : mayNotPush()
+    }),
+    read('media/*key', ({ principal }, { key }) => {
+      const refusal = pullRefusal()
+      if (refusal) return refusal
+      const found = mediaKeyOf(key ?? '')
+      if (!found) return problem(400, { code: 'bad-key', title: 'That is not a media key' })
+      return may(principal, RemotePermissions.Pull) ? mediaGet(found) : mayNotPull()
+    }),
+    write('PUT', 'media/*key', 'content', ({ request, principal }, { key }) => {
+      const refusal = pushRefusal(principal)
+      if (refusal) return refusal
+      const found = mediaKeyOf(key ?? '')
+      if (!found) return problem(400, { code: 'bad-key', title: 'That is not a media key' })
+      return mayPush(principal) ? mediaPut(request, found) : mayNotPush()
+    }),
+    any('media/*key', 'allowed', (_, { key }) =>
+      mediaKeyOf(key ?? '')
+        ? undefined
+        : problem(400, { code: 'bad-key', title: 'That is not a media key' }),
+    ),
+  ])
+
+  const routes = routeTable<RemoteContext>([
     // Who this is, for `crombolo whoami`: a person, or CI acting by a rule.
-    if (rest === 'me' && request.method === 'GET')
-      return Response.json({
+    read('me', ({ principal }) =>
+      Response.json({
         name: principal.name,
         kind: principal.ci ? 'ci' : 'person',
         ...(principal.ci ? { rule: principal.ci.rule, run: principal.ci.claims } : {}),
         permissions: Object.values(RemotePermissions).filter((verb) => may(principal, verb)),
-      })
-    if (rest === 'trust' || rest.startsWith('trust/')) return trustRoute(request, principal, rest)
-
-    if (rest === 'environments' && request.method === 'GET')
-      return Response.json([
+      }),
+    ),
+    any('trust/*rest', 'allowed', ({ request, principal }, { rest }) =>
+      trustRoute(request, principal, rest ? `trust/${rest}` : 'trust'),
+    ),
+    read('environments', ({ principal }) =>
+      Response.json([
         {
           ...environment(),
           may: {
@@ -1773,216 +1922,63 @@ export function createRemote(options: RemoteOptions): Remote {
               mayApplyChanges(principal, config.applyChangesBy, may),
           },
         },
-      ])
-
-    const job = /^jobs\/([0-9a-f-]{36})(?:\/(download|approve|decline))?$/.exec(rest)
-    if (job) {
-      const [, id, action] = job as unknown as [string, string, string | undefined]
-      if (!action && request.method === 'GET') {
-        const found = await jobs.get(id)
-        // A job is its requester's, and an approver's to look at.
-        if (
-          !found ||
-          (found.requestedBy !== principal.id && !may(principal, RemotePermissions.PushProtected))
-        )
-          return problem(404, { code: 'not-found', title: 'There is no such job' })
-        return Response.json(await describe(found, url.origin))
-      }
-      if (action === 'download' && request.method === 'GET') return download(id, principal)
-      if ((action === 'approve' || action === 'decline') && request.method === 'POST')
-        return decide(request, url, principal, id, action === 'approve')
-      return new Response(null, { status: 405 })
-    }
-
-    const env = /^environments\/([a-z][a-z0-9-]*)\/(.+)$/.exec(rest)
-    if (!env) return problem(404, { code: 'not-found', title: 'There is nothing here' })
-    const [, envId, what] = env as unknown as [string, string, string]
-    if (envId !== settings.environment)
-      return problem(404, {
-        code: 'no-such-environment',
-        title: `There is no environment "${envId}"`,
-      })
-
-    if (what === 'audit' && request.method === 'GET') return readAudit(url, principal)
-    // Finding pages by their facts (story 183), as the signed-in user, as in the back office.
-    if (what === 'content/query' && request.method === 'POST') {
-      if (!hasSection(principal, 'content'))
-        return problem(403, { code: 'forbidden', title: 'You may not search content here' })
-      return answerContentQuery(
-        db,
-        contentQueryScope(principal),
-        await request.json().catch(() => undefined),
-      )
-    }
-    if (what.startsWith('members-file/') || what.startsWith('users-file/')) {
-      const answered = await membersFileRoutes.handle(request, url, principal, what)
-      if (answered) return answered
-    }
-    if (what.startsWith('members-held/')) {
-      const answered = await membersHeldRoutes?.handle(request, url, principal, what)
-      return answered ?? problem(404, { code: 'not-found', title: 'There is nothing here' })
-    }
-    if (what.startsWith('member') || what.startsWith('content/')) {
-      const answered = await memberRoutes.handle(request, url, principal, what)
-      if (answered) return answered
-    }
-    if (what.startsWith('background-jobs')) {
-      const answered = await backgroundJobRoutes.handle(request, url, principal, what)
-      if (answered) return answered
-    }
-    if (what.startsWith('user') || what.startsWith('sign-ins')) {
-      const answered = await userRoutes.handle(request, url, principal, what)
-      if (answered) return answered
-    }
-    if (what === FORM_ENTRIES_HELD || what.startsWith(`${FORM_ENTRIES_HELD}/`)) {
-      if (!entriesHeldRoutes)
-        return problem(404, { code: 'not-found', title: 'There is nothing here' })
-      if (principal.ci)
-        return problem(403, { code: 'needs-person', title: 'Form entries need a person' })
-      if (request.method !== 'GET') {
-        const level = atLeast('content') ? undefined : notAtLevel('content', 'changes to entries')
-        if (level) return level
-      }
-      const access = entryAccess(principal)
-      // The asking site may see less than its account may here, never more.
-      if (url.searchParams.get('sensitive') === 'false') access.sensitive = false
-      const answered = await entriesHeldRoutes.handle(
-        request,
-        url,
-        principal,
-        access,
-        what.slice(FORM_ENTRIES_HELD.length + 1),
-      )
-      return answered ?? problem(404, { code: 'not-found', title: 'There is nothing here' })
-    }
-    if (formEntryRoutes && (what === 'form-entries' || what.startsWith('form-entries/'))) {
-      const answered = await formEntryRoutes.handle(request, url, principal, what)
-      if (answered) return answered
-    }
-    if (approvalRoutes && (what === 'approvals' || what.startsWith('approvals/'))) {
-      const answered = await approvalRoutes.handle(request, url, principal, what)
-      if (answered) return answered
-    }
-    if (
-      undo &&
-      (what.startsWith('content/') || what === 'recycle-bin' || what.startsWith('recycle-bin/'))
-    ) {
-      const answered = await undo.handle(request, url, principal, what)
-      if (answered) return answered
-    }
-    if (
-      mediaLibraryRoutes &&
-      (what.startsWith('media-items') || what.startsWith('content-items/'))
-    ) {
-      const answered = await mediaLibraryRoutes.handle(request, url, principal, what)
-      if (answered) return answered
-    }
-    if (
-      changeRoutes &&
-      (what === 'changes' || what.startsWith('changes/') || what.startsWith('workspaces/'))
-    ) {
-      const answered = await changeRoutes.handle(request, url, principal, what)
-      if (answered) return answered
-    }
-    if (workspaceRoutes && (what === 'workspaces' || what.startsWith('workspaces/'))) {
-      const answered = await workspaceRoutes.handle(request, principal, what)
-      if (answered) return answered
-    }
-    if (schemaRoutes && what.startsWith('schema')) {
-      const answered = await schemaRoutes.handle(request, principal, what)
-      if (answered) return answered
-    }
-    if (what === 'restart' && request.method === 'POST') return restartSite(request, principal)
-    if (activityRoutes && what.startsWith('installed/')) {
-      const answered = await activityRoutes.handle(request, url, principal, what)
-      if (answered) return answered
-    }
-    if (what === 'installed' || what.startsWith('installed/'))
-      return manageBundles(request, principal, what)
-    // Story 167: the site's level first, then the person's permissions.
-    const pulling =
-      what === 'pulls' ||
-      what === 'media/links' ||
-      (what.startsWith('media/') && request.method === 'GET')
-    const pushing =
-      what === 'pushes' ||
-      what === 'pushes/check' ||
-      what === 'media/have' ||
-      (what.startsWith('media/') && request.method === 'PUT')
-    if (pulling && !atLeast('read')) return notAtLevel('read', 'pulls')
-    if (pushing && !atLeast('all')) return notAtLevel('all', 'whole-site pushes')
-    // Push and protection are refused by their own routes first, as before story 167.
-    if (pushing && mayChange(principal) && !may(principal, RemotePermissions.ApplyStructure))
-      return problem(403, {
-        code: 'forbidden-structure',
-        title: 'You may not push a whole site here',
-        detail:
-          "A push replaces the site's content types, views and code, which needs Crombolo.Remote.ApplyStructure.",
-      })
-    // Its templates are code, and what a push will change is not known until it is uploaded (story 336).
-    if (pushing && mayChange(principal) && !may(principal, RemotePermissions.InstallCode))
-      return problem(403, {
-        code: 'forbidden-code',
-        title: 'You may not push a whole site here',
-        detail:
-          'A push replaces the site\'s templates, which are code, so it needs "Install code on this site" (Crombolo.Remote.InstallCode).',
-      })
-    if (what === 'bundles' && request.method === 'PUT') return applyBundle(request, principal)
-    if (what === 'runs' && request.method === 'GET') return listRuns(url, principal)
-    const revert = /^runs\/([0-9a-f-]{36})\/revert$/.exec(what)
-    if (revert && request.method === 'POST')
-      return revertBundleRun(request, principal, revert[1] as string)
-    if (what === 'pulls' && request.method === 'POST') return startPull(request, url, principal)
-    if (what === 'pushes' && request.method === 'PUT') return startPush(request, url, principal)
-    if (what === 'pushes/check' && request.method === 'POST') {
+      ]),
+    ),
+    read('jobs/:id', async ({ url, principal }, { id }) => {
+      if (!JOB.test(id ?? '')) return undefined
+      const found = await jobs.get(id as string)
+      // A job is its requester's, and an approver's to look at.
       if (
-        !may(principal, RemotePermissions.Push) ||
-        (settings.protected && !may(principal, RemotePermissions.PushProtected))
+        !found ||
+        (found.requestedBy !== principal.id && !may(principal, RemotePermissions.PushProtected))
       )
-        return problem(403, { code: 'forbidden', title: 'You may not push to this environment' })
-      return pushCheck(request)
-    }
-    if (what === 'media/links' && request.method === 'POST') {
-      if (!may(principal, RemotePermissions.Pull))
-        return problem(403, {
-          code: 'forbidden',
-          title: 'You may not pull from this environment',
-        })
-      return mediaLinks(request, url)
-    }
-    if (what === 'media/have' && request.method === 'POST') {
-      if (!may(principal, RemotePermissions.Push))
-        return problem(403, { code: 'forbidden', title: 'You may not push to this environment' })
-      return mediaHave(request)
-    }
-    if (what.startsWith('media/')) {
-      const key = mediaKeyOf(what.slice('media/'.length))
-      if (!key) return problem(400, { code: 'bad-key', title: 'That is not a media key' })
-      if (request.method === 'GET') {
-        if (!may(principal, RemotePermissions.Pull))
-          return problem(403, {
-            code: 'forbidden',
-            title: 'You may not pull from this environment',
+        return problem(404, { code: 'not-found', title: 'There is no such job' })
+      return Response.json(await describe(found, url.origin))
+    }),
+    read('jobs/:id/download', ({ principal }, { id }) =>
+      JOB.test(id ?? '') ? download(id as string, principal) : undefined,
+    ),
+    // Approved, a waiting push runs.
+    write('POST', 'jobs/:id/approve', 'content', ({ request, url, principal }, { id }) =>
+      JOB.test(id ?? '') ? decide(request, url, principal, id as string, true) : undefined,
+    ),
+    write('POST', 'jobs/:id/decline', 'allowed', ({ request, url, principal }, { id }) =>
+      JOB.test(id ?? '') ? decide(request, url, principal, id as string, false) : undefined,
+    ),
+    any('jobs/:id', 'allowed', (_, { id }) =>
+      JOB.test(id ?? '') ? new Response(null, { status: 405 }) : undefined,
+    ),
+    any('jobs/:id/:action', 'allowed', (_, { id, action }) =>
+      JOB.test(id ?? '') && ['download', 'approve', 'decline'].includes(action ?? '')
+        ? new Response(null, { status: 405 })
+        : undefined,
+    ),
+    mount(`environments/${settings.environment}`, environmentRoutes),
+    any('environments/:environment/*what', 'allowed', (_, { environment: id, what }) => {
+      if (!/^[a-z][a-z0-9-]*$/.test(id ?? '') || !what) return undefined
+      return id === settings.environment
+        ? new Response(null, { status: 405 })
+        : problem(404, {
+            code: 'no-such-environment',
+            title: `There is no environment "${id}"`,
           })
-        return mediaGet(key)
-      }
-      if (request.method === 'PUT') {
-        if (
-          !may(principal, RemotePermissions.Push) ||
-          (settings.protected && !may(principal, RemotePermissions.PushProtected))
-        )
-          return problem(403, {
-            code: 'forbidden',
-            title: 'You may not push to this environment',
-          })
-        return mediaPut(request, key)
-      }
-    }
-    return new Response(null, { status: 405 })
+    }),
+  ])
+
+  /** Every route but discovery and the token exchange, for someone already known. */
+  async function routed(
+    request: Request,
+    url: URL,
+    principal: Principal,
+  ): Promise<Response | undefined> {
+    const rest = url.pathname.slice(REMOTE_API_PATH.length + 1)
+    return (await routes.handle(request, rest, { request, url, principal }, gate)) ?? nothingHere()
   }
 
   return {
     trust: trustRoute,
+
+    routes,
 
     isUpload(request, url) {
       if (!settings.enabled || request.method !== 'PUT') return false

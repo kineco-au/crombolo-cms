@@ -69,7 +69,7 @@ import {
   type ServerBundles,
   validateServerBundles,
 } from './bundles.ts'
-import { type CromboloConfig, VERSION } from './config.ts'
+import { type CromboloConfig, contentLocked, VERSION } from './config.ts'
 import { createContentDispatcher } from './content-dispatch.ts'
 import { createContentEventSink } from './content-events.ts'
 import { createContentNotificationRunner, createContentNotifier } from './content-notifications.ts'
@@ -126,6 +126,7 @@ import {
 } from './owner-jobs.ts'
 import { createRedirectTracker } from './redirects.ts'
 import { withRemoteMedia } from './remote-media.ts'
+import { lockGate } from './route-table.ts'
 import { bootSchema, CacheInstructionPoller } from './schema.ts'
 import { publishSchema, type SchemaStore, useSchemaStore } from './schema-store.ts'
 import { siteBackOfficeProblems } from './site-backoffice.ts'
@@ -142,6 +143,7 @@ import { bundleEventProblems, createWebhookService } from './webhooks.ts'
 import { createWorkerWatch } from './worker-watch.ts'
 import { OWN_WORKSPACE } from './workspace-header.ts'
 import { servingWorkspace } from './workspace-site-scope.ts'
+import { CONTENT_LOCKED, editedAtDetail, lockedRefusal } from './workspaces.ts'
 
 /** What only the serving half of a node supplies; a worker leaves each out. */
 export interface CoreHooks {
@@ -692,6 +694,10 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   // Made even with none, so an extension granted while the site runs mounts here (story 346).
   const bundles = createServerBundles({
     activity,
+    gate: lockGate(
+      () => contentLocked(config),
+      () => lockedRefusal(config.contentEditedAt ?? null),
+    ),
     bundles: config.bundles,
     packages: bundlePackages,
     coreVersion: VERSION,
@@ -814,6 +820,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
           stream: (src, search) =>
             hooks.streamMemberFile?.(src, search) ??
             Promise.resolve(new Response(null, { status: 404 })),
+          locked: siteContentLocked,
         })
         return bundleMedia(caller, bundle)
       },
@@ -1095,6 +1102,13 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
         actAs: config.members?.actAs,
         groups: config.members?.groups,
       })
+  // Story 543: the site's code reads a locked site's content and never writes it.
+  const siteContentLocked = () =>
+    contentLocked(config)
+      ? config.contentEditedAt?.trim()
+        ? editedAtDetail(config.contentEditedAt.trim())
+        : `${CONTENT_LOCKED.title}. ${CONTENT_LOCKED.detail}`
+      : undefined
   const siteServicesFor = createSiteServices({
     db,
     cache,
@@ -1105,6 +1119,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       actAs: config.content?.actAs,
       nodeState: schema.nodeState,
       nodeId: schema.nodeId,
+      locked: siteContentLocked,
     }),
     contentAs: (principal) =>
       createSiteContent({
@@ -1113,6 +1128,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
         as: principal,
         nodeState: schema.nodeState,
         nodeId: schema.nodeId,
+        locked: siteContentLocked,
       }),
     queries: createSiteQueries({ queries: config.queries, chain: siteChains[0] }),
     jobs: (queuedBy) => ({

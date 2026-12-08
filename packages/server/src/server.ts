@@ -205,7 +205,7 @@ import { actingPrincipalOf } from './bundle-api.ts'
 import type { BundleGrants } from './bundle-grants.ts'
 import { CommandError, installBundleContent } from './bundle-install.ts'
 import { BUNDLES_CHANGED_EVENT, type BundleReload, createBundleReloader } from './bundle-reload.ts'
-import { bundleRouteGroups } from './bundles.ts'
+import { BUNDLE_API_SEGMENT, bundleRouteGroups } from './bundles.ts'
 import { busyResponse } from './busy.ts'
 import { checkComponents, checkTypes, listEmailTemplates, siteLayouts } from './components.ts'
 import {
@@ -317,7 +317,7 @@ import {
 } from './preview-visitor.ts'
 import { principalOf } from './principal.ts'
 import { provenanceProblem } from './provenance.ts'
-import { createRemote, may, type RestartOutcome } from './remote.ts'
+import { createRemote, may, type Remote, type RestartOutcome } from './remote.ts'
 import { createChangeRoutes, mayApplyChanges, streamBody } from './remote-changes.ts'
 import { createPeopleExchange } from './remote-people.ts'
 import { createSchemaTransfer, UPLOAD_LIMITS } from './schema-transfer.ts'
@@ -410,6 +410,7 @@ import {
 import { CORE_JOB_OWNER, type JobRunner } from './owner-jobs.ts'
 import { callerAddress, RateLimiter } from './rate-limit.ts'
 import { syncConfiguredRedirects } from './redirects.ts'
+import { any, lockGate, mount, type RouteTable, read, routeTable, write } from './route-table.ts'
 import { createRoutes, type DeclaredRoute, SITE_ROUTE_OWNER, siteRouteProblems } from './routes.ts'
 import { componentAliasesIn, importSchema, type SchemaBoot, watchSchema } from './schema.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
@@ -499,6 +500,7 @@ import {
   createWorkspaceScope,
   createWorkspacesApi,
   currentWorkspace,
+  lockedRefusal,
   mayUse,
   OWN_WORKSPACE,
   onOrigin,
@@ -506,6 +508,15 @@ import {
   workspaceHeaderOf,
   workspaceOriginOf,
 } from './workspaces.ts'
+
+/** What a route of the back office's own API is handed (story 543). */
+export interface PluginApiCall {
+  request: Request
+  url: URL
+  pathname: string
+}
+
+type PluginApiHandler = (call: PluginApiCall) => Promise<Response | undefined>
 
 export interface ServerHandle {
   config: CromboloConfig
@@ -575,6 +586,10 @@ export interface ServerHandle {
    * hosted site's, with no server listening and the remote off.
    */
   remoteAs(request: Request, principal: Principal): Promise<Response>
+  /** The back office's own API, below `${paths.pluginPath}/api/`, for `listRoutes` (story 543). */
+  pluginApiRoutes: RouteTable<PluginApiCall>
+  /** The remote protocol's routes, below `/crombolo/remote/v1/`, for `listRoutes` (story 543). */
+  remoteRoutes: Remote['routes']
 }
 
 export interface ServerOptions {
@@ -1332,7 +1347,12 @@ export async function createServer(
       })
     },
   }
-  const entryRoutes = createEntryRoutes({ db, ...entryDeps })
+  // Story 543: a content write to the back office's own API is refused while content is locked.
+  const pluginGate = lockGate(
+    () => contentLocked(config),
+    () => lockedRefusal(config.contentEditedAt ?? null),
+  )
+  const entryRoutes = createEntryRoutes({ db, ...entryDeps, gate: pluginGate })
   const entriesSource = formEntriesSourceFor(config)
   const remote = createRemote({
     db,
@@ -1618,6 +1638,7 @@ export async function createServer(
       : {}),
     onChange: (key) => mediaCache.drop([key]),
     nodeId: schema.nodeId,
+    gate: pluginGate,
     bundleFolders: () =>
       [...core.bundleMediaFolders()].flatMap(([id, folders]) =>
         folders.map((folder) => ({
@@ -1847,6 +1868,7 @@ export async function createServer(
     isProtected: async (content) => (await members.decide(content, undefined)).status !== 'allowed',
     draft: draftModel,
     hasTemplate: (type) => renderer.templateOf(type) !== undefined,
+    gate: pluginGate,
   })
   const seoPath = `${paths.pluginPath}/api/seo`
 
@@ -1917,12 +1939,12 @@ export async function createServer(
   // Asked each time, as e-mail set up in Settings changes without a restart (story 340).
   const canSendUserLinks = () => Boolean(resolveUserLinkSender(config, email))
   const emailSettings = createEmailSettings(db, config, { port: () => email })
-  const viewAs = createViewAs(db, auth)
+  const viewAs = createViewAs(db, auth, { gate: pluginGate })
   const cliTokens = new CliTokens(db, {
     enabled: config.cliTokens,
     maxDays: config.cliTokenMaxDays,
   })
-  const cliTokensApi = createCliTokensApi(db, cliTokens)
+  const cliTokensApi = createCliTokensApi(db, cliTokens, { gate: pluginGate })
   const schemaTransfer = createSchemaTransfer(db, config, {
     boot: schema,
     afterApply: async (report) => {
@@ -2238,9 +2260,10 @@ export async function createServer(
   const serviceAccountsApi = createServiceAccountsApi({
     db,
     uses: () => serviceAccountUses(config),
+    gate: pluginGate,
   })
   const usersManagedPath = `${paths.pluginPath}/api/users-managed`
-  const memberManagerApi = createMemberManagerApi(db)
+  const memberManagerApi = createMemberManagerApi(db, { gate: pluginGate })
   const membersSourceApi = createMembersSourceApi(
     db,
     membersSource,
@@ -2254,6 +2277,7 @@ export async function createServer(
     db,
     mayReadAll: (principal) => hasSection(principal, 'settings'),
     mayPause: (principal) => mayApplyChanges(principal, config.applyChangesBy, may),
+    gate: pluginGate,
   })
   // Story 404: a user's external logins, linked by the directory that manages users.
   const userLoginsPath = `${paths.pluginPath}/api/users/`
@@ -2261,6 +2285,7 @@ export async function createServer(
     db,
     providers: () => config.backofficeIdentityProviders.map((p) => p.oidc.id),
     managedBy: () => config.users?.managedBy ?? [],
+    gate: pluginGate,
   })
   const workspacesPath = `${paths.pluginPath}/api/workspaces`
   const changesPath = `${paths.pluginPath}/api/changes`
@@ -2292,6 +2317,7 @@ export async function createServer(
     : undefined
   if (workspaceProcesses) await processRows.nodeStarted(schema.nodeId).catch(() => {})
   const workspacesApi = createWorkspacesApi(db, {
+    gate: pluginGate,
     enabled: () => workspacesOn(config),
     // Story 460: the groups a rule may name, for the merge view to say which it lacks.
     memberGroups: async () => (await memberGroupsNamed()).map((g) => g.name),
@@ -2442,6 +2468,7 @@ export async function createServer(
   const noticesPath = `${paths.pluginPath}/api/notices`
   const servedApi = createServedApi(db, {
     mayApply: async (principal) => mayApplyChanges(principal, config.applyChangesBy, may),
+    gate: pluginGate,
   })
   /** A token the caller set in `Authorization`, never the back office's cookie. */
   const carriesBearer = (request: Request) => {
@@ -2472,6 +2499,7 @@ export async function createServer(
     documents: () => core.operations.documents,
     readOnly: () => config.environmentValuesReadOnly || contentLocked(config),
     editedAt: () => (contentLocked(config) ? (config.contentEditedAt ?? null) : null),
+    gate: pluginGate,
   })
   // Story 381: every change to the site, and its revert.
   // Story 406: Shared's own pages and views, checked since a change.
@@ -2502,6 +2530,7 @@ export async function createServer(
     nodeState: core.schema.nodeState,
     onReverted: () => core.cache.invalidate(),
     check: () => sharedCheck,
+    gate: pluginGate,
   })
   const previewLinkPath = `${paths.pluginPath}/api/preview-link`
   const selfAudited = [
@@ -2531,6 +2560,7 @@ export async function createServer(
             config: config.git as NonNullable<typeof config.git>,
             schemaDir: config.schemaDir,
             siteName: config.siteName,
+            gate: pluginGate,
           }),
         )
       : undefined
@@ -3784,26 +3814,11 @@ export async function createServer(
   }
 
   /**
-   * The backoffice, the Management API and everything that serves an editor.
-   *
-   * Ordering within this function is load-bearing — `authRoutes` intercepts the
-   * security paths before the generic API dispatch — but its position relative
-   * to the member routes is not: `/umbraco/members` collides with neither the
-   * management prefix, the SPA route list, nor the auth prefix.
+   * Story 543: the back office's own API, below `${paths.pluginPath}/api/`, in the order its
+   * routes were tried. Each handler keeps its own test of the path, so one that doesn't apply
+   * lets the next try.
    */
-  async function serveBackOffice(request: Request, url: URL): Promise<Response | undefined> {
-    const { pathname } = url
-
-    if (pathname === setup.path) return setup.handle(request)
-    // Until the first administrator exists there is nobody to sign in as.
-    if (
-      request.method === 'GET' &&
-      (pathname === `${paths.backOfficePath}/login` ||
-        isSpaRoute(paths.backOfficePath, pathname)) &&
-      (await setup.pending())
-    )
-      return new Response(null, { status: 303, headers: { location: setup.path } })
-
+  const apiSeo: PluginApiHandler = async ({ request, pathname }) => {
     // Non-contract, Settings: what the repository has against what this site has.
     // Settings and not merely signed in, because the diff is the schema's full
     // text and a commit pushes it under this site's credentials — the same
@@ -3815,7 +3830,9 @@ export async function createServer(
       const response = await seo.handle(request, pathname.slice(seoPath.length), principal)
       if (response) return response
     }
-
+    return undefined
+  }
+  const apiPageSharing: PluginApiHandler = async ({ request, pathname }) => {
     // Non-contract, signed in: whether a page's copies are shared (story 264).
     if (pathname.startsWith(`${pageSharingPath}/`)) {
       const principal = await authenticate(request)
@@ -3825,7 +3842,9 @@ export async function createServer(
       if (!UUID_PATTERN.test(key)) return new Response('Not Found', { status: 404 })
       return pageSharing(request, key, principal)
     }
-
+    return undefined
+  }
+  const apiFileItem: PluginApiHandler = async ({ request, pathname }) => {
     // Non-contract, signed in: a File's address and its draft's bytes (story 450).
     if (pathname.startsWith(`${fileItemPath}/`)) {
       const principal = await authenticate(request)
@@ -3835,14 +3854,18 @@ export async function createServer(
       if (!key || !UUID_PATTERN.test(key)) return new Response('Not Found', { status: 404 })
       return fileItemDetails(key, part, principal)
     }
-
+    return undefined
+  }
+  const apiPreviewMember: PluginApiHandler = async ({ request, pathname }) => {
     // Non-contract, signed in: which groups a preview renders as a member of (story 443).
     if (pathname === previewMemberPath) {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
       return choosePreviewMember(request, principal)
     }
-
+    return undefined
+  }
+  const apiMediaAccess: PluginApiHandler = async ({ request, pathname }) => {
     // Non-contract, Media: who may read and change a media folder or item (story 196).
     if (pathname.startsWith(`${mediaAccessPath}/`)) {
       const principal = await authenticate(request)
@@ -3854,7 +3877,9 @@ export async function createServer(
       )
       if (response) return response
     }
-
+    return undefined
+  }
+  const apiGit: PluginApiHandler = async ({ request, pathname }) => {
     if (git && pathname.startsWith(`${gitPath}/`)) {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
@@ -3862,7 +3887,9 @@ export async function createServer(
       const response = await git.handle(request, pathname.slice(gitPath.length), principal)
       if (response) return response
     }
-
+    return undefined
+  }
+  const apiCspReport: PluginApiHandler = async ({ request, pathname }) => {
     // Non-contract, signed-in: every component, for a page's template picker.
     // Story 313: what the browser blocked on a back-office page, to the site's log.
     // Taken without signing in, as browsers send it; small, and rate limited.
@@ -3884,7 +3911,9 @@ export async function createServer(
       }
       return new Response(null, { status: 204 })
     }
-
+    return undefined
+  }
+  const apiTypes: PluginApiHandler = async ({ request, pathname }) => {
     // Story 500: page types, block types and compositions, in the folders they are in on disk.
     if (pathname.startsWith(`${paths.pluginPath}/api/types`)) {
       const principal = await authenticate(request)
@@ -4032,7 +4061,9 @@ export async function createServer(
       }
       return new Response('Not Found', { status: 404 })
     }
-
+    return undefined
+  }
+  const apiDictionary: PluginApiHandler = async ({ request, pathname }) => {
     // Non-contract, signed-in: a dictionary item's words, for a `{#key}` chip (story 297).
     if (pathname.startsWith(`${paths.pluginPath}/api/dictionary/`)) {
       const principal = await authenticate(request)
@@ -4041,11 +4072,13 @@ export async function createServer(
         request,
         pathname.slice(`${paths.pluginPath}/api/dictionary`.length),
         principal,
-        { db, onChange: () => cache.invalidate(), nodeId: schema.nodeId },
+        { db, onChange: () => cache.invalidate(), nodeId: schema.nodeId, gate: pluginGate },
       )
       if (response) return response
     }
-
+    return undefined
+  }
+  const apiSchemaImport: PluginApiHandler = async ({ request, pathname }) => {
     // Non-contract, signed-in: import the schema files into this database. A GET
     // asks what would happen and changes nothing; a POST applies it. Never
     // automatic — see `importSchema`.
@@ -4078,7 +4111,9 @@ export async function createServer(
         state: { version: schema.nodeState.version, revision: schema.nodeState.revision },
       })
     }
-
+    return undefined
+  }
+  const apiTailwindClasses: PluginApiHandler = async ({ request, pathname }) => {
     // Non-contract, signed-in (story 452): the classes the view editor completes,
     // with their CSS and colours, and the variants; none when Tailwind is off.
     if (pathname === `${paths.pluginPath}/api/tailwind-classes`) {
@@ -4087,7 +4122,9 @@ export async function createServer(
       if (request.method !== 'GET') return new Response('Method Not Allowed', { status: 405 })
       return tailwindClassesResponse(request, tailwind)
     }
-
+    return undefined
+  }
+  const apiEditorTypes: PluginApiHandler = async ({ request, pathname }) => {
     // Non-contract, signed-in: the declarations the view editor type-checks a
     // template against — `@crombolo/render`'s own sources and the schema's
     // generated content types.
@@ -4119,7 +4156,9 @@ export async function createServer(
         headers: { ...headers, 'content-type': 'application/json' },
       })
     }
-
+    return undefined
+  }
+  const apiBundle: PluginApiHandler = async ({ request, url, pathname }) => {
     /**
      * A bundle's own endpoints, below `api/bundle/<id>/`.
      *
@@ -4134,7 +4173,9 @@ export async function createServer(
       const answered = await bundles.handle(forSite(request), url, principal, siteRoutes.invoke)
       if (answered) return answered
     }
-
+    return undefined
+  }
+  const apiSite: PluginApiHandler = async ({ request, url, pathname }) => {
     // Story 431: the site's own back-office routes, below its section, as the user.
     const siteApi = `${paths.pluginPath}/api/site/`
     if (config.backoffice && pathname.startsWith(siteApi)) {
@@ -4154,7 +4195,9 @@ export async function createServer(
         )
       }
     }
-
+    return undefined
+  }
+  const apiExtensions: PluginApiHandler = async ({ request, url, pathname }) => {
     /**
      * Non-contract: the Packages section's marketplace, installed list and
      * install. There is no operation in the contract for any of it — Umbraco's
@@ -4422,7 +4465,9 @@ export async function createServer(
 
       return new Response('Not Found', { status: 404 })
     }
-
+    return undefined
+  }
+  const apiHostToken: PluginApiHandler = async ({ request, pathname }) => {
     /**
      * Non-contract: whether this site can send e-mail, and what is unavailable
      * because it cannot.
@@ -4465,7 +4510,9 @@ export async function createServer(
         { headers: { 'cache-control': 'no-store' } },
       )
     }
-
+    return undefined
+  }
+  const apiMemberManager: PluginApiHandler = async ({ request, pathname }) => {
     // Story 445: who keeps a member, and the member handed back to the site by them.
     const manager = new RegExp(`^${paths.pluginPath}/api/members/([^/]+)/manager$`).exec(pathname)
     if (manager) {
@@ -4477,20 +4524,27 @@ export async function createServer(
         ? membersSourceApi.manager(request, principal, key)
         : memberManagerApi.handle(request, principal, key)
     }
-
+    return undefined
+  }
+  const apiMembersSource: PluginApiHandler = async ({ request, pathname }) => {
     // Story 444: where members are kept and whether it answers; a group's rules here.
     if (pathname === membersSourcePath && request.method === 'GET') {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
       return membersSourceApi.status(principal)
     }
+    return undefined
+  }
+  const apiMemberGroupRules: PluginApiHandler = async ({ request, pathname }) => {
     const rules = memberGroupRules.exec(pathname)
     if (rules && request.method === 'GET') {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
       return membersSourceApi.groupRules(principal, decodeURIComponent(rules[1] as string))
     }
-
+    return undefined
+  }
+  const apiMemberSignIns: PluginApiHandler = async ({ request, pathname }) => {
     // Story 432: the identity providers a member signs in with, to whoever holds Members; the
     // provider's id for them only to Sensitive data. Story 448: as the site that holds them knows them.
     const signIns = new RegExp(
@@ -4517,7 +4571,9 @@ export async function createServer(
         throw error
       }
     }
-
+    return undefined
+  }
+  const apiEmail: PluginApiHandler = async ({ request, pathname }) => {
     if (pathname === `${paths.pluginPath}/api/email` && request.method === 'GET') {
       if (!(await authenticate(request))) return new Response('Unauthorized', { status: 401 })
       const status = emailAvailability(email)
@@ -4530,7 +4586,9 @@ export async function createServer(
         canSendNotifications: emailReady(email),
       })
     }
-
+    return undefined
+  }
+  const apiSchemaTransfer: PluginApiHandler = async ({ request, pathname }) => {
     // Story 342: Settings → Schema, administrators only. An upload waits for
     // approval on the Changes dashboard; nothing changes until it is applied.
     const schemaAction = /^\/api\/schema-transfer\/(export|import|import\/apply)$/.exec(
@@ -4581,7 +4639,9 @@ export async function createServer(
         ? Response.json(outcome)
         : Response.json(outcome, { status: outcome.status })
     }
-
+    return undefined
+  }
+  const apiUsersManaged: PluginApiHandler = async ({ request, pathname }) => {
     // Story 389: whether the Users section is the directory's, and where it links each user.
     if (pathname === usersManagedPath && request.method === 'GET') {
       const principal = await authenticate(request)
@@ -4614,14 +4674,18 @@ export async function createServer(
       const user = await new UserRepository(db).byKey(key).catch(() => undefined)
       return Response.json({ href: user ? managedHref(template, user) : null })
     }
-
+    return undefined
+  }
+  const apiMaintenance: PluginApiHandler = async ({ request, pathname }) => {
     // Story 409: whether editing is paused, and pausing or resuming it.
     if (pathname === maintenancePath) {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
       return maintenanceApi.handle(request, principal)
     }
-
+    return undefined
+  }
+  const apiUserLogins: PluginApiHandler = async ({ request, pathname }) => {
     // Story 404: a user's links to their external sign-ins, for a token in Authorization alone.
     if (
       pathname.startsWith(userLoginsPath) &&
@@ -4636,7 +4700,9 @@ export async function createServer(
       if (!principal) return new Response('Unauthorized', { status: 401 })
       return userLogins.handle(request, principal, pathname.slice(userLoginsPath.length))
     }
-
+    return undefined
+  }
+  const apiServiceAccounts: PluginApiHandler = async ({ request, pathname }) => {
     if (pathname === serviceAccountsPath || pathname.startsWith(`${serviceAccountsPath}/`)) {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
@@ -4647,7 +4713,9 @@ export async function createServer(
         clientAddress(request),
       )
     }
-
+    return undefined
+  }
+  const apiCliTokens: PluginApiHandler = async ({ request, pathname }) => {
     // Story 351: a person's command-line tokens, and an administrator's view of anyone's.
     if (pathname === cliTokensPath || pathname.startsWith(`${cliTokensPath}/`)) {
       const principal = await authenticate(request)
@@ -4665,7 +4733,9 @@ export async function createServer(
         clientAddress(request),
       )
     }
-
+    return undefined
+  }
+  const apiServed: PluginApiHandler = async ({ request, pathname }) => {
     // Story 395: what the served copy holds, and notices a host leaves for a person.
     if (pathname === `${changesPath}/served` || pathname === noticesPath) {
       if (!carriesBearer(request))
@@ -4679,12 +4749,17 @@ export async function createServer(
         ? servedApi.notices(request, principal, '')
         : ((await servedApi.changes(request, principal, '/served')) as Response)
     }
+    return undefined
+  }
+  const apiNoticesMine: PluginApiHandler = async ({ request, pathname }) => {
     if (pathname === `${noticesPath}/mine`) {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
       return servedApi.notices(request, principal, '/mine')
     }
-
+    return undefined
+  }
+  const apiManagementChange: PluginApiHandler = async ({ request, pathname }) => {
     // Story 394: a change exported or taken, for a token in Authorization alone.
     const moving = managementChange(pathname, request.method)
     if (moving) {
@@ -4700,7 +4775,9 @@ export async function createServer(
         new Response(null, { status: 404 })
       )
     }
-
+    return undefined
+  }
+  const apiWorkspaceProcesses: PluginApiHandler = async ({ request, pathname }) => {
     // Story 396: the workspaces whose processes run, or keep failing, across the nodes.
     if (pathname === `${workspacesPath}/processes` && request.method === 'GET') {
       const principal = await authenticate(request)
@@ -4712,7 +4789,9 @@ export async function createServer(
         )
       return Response.json({ items: await workspaceProcessList(db) })
     }
-
+    return undefined
+  }
+  const apiWorkspaces: PluginApiHandler = async ({ request, pathname }) => {
     // Story 375: workspaces, opened, listed, shared and discarded.
     if (pathname === workspacesPath || pathname.startsWith(`${workspacesPath}/`)) {
       const principal = await authenticate(request)
@@ -4724,7 +4803,9 @@ export async function createServer(
         clientAddress(request),
       )
     }
-
+    return undefined
+  }
+  const apiChanges: PluginApiHandler = async ({ request, pathname }) => {
     // Story 381: the site's changes, their files' versions, and reverting one.
     if (pathname === changesPath || pathname.startsWith(`${changesPath}/`)) {
       const principal = await authenticate(request)
@@ -4741,7 +4822,9 @@ export async function createServer(
         clientAddress(request),
       )
     }
-
+    return undefined
+  }
+  const apiEnvironmentValues: PluginApiHandler = async ({ request, pathname }) => {
     // Story 387: a property's value per environment, edited beside its field.
     if (pathname === environmentValuesPath || pathname.startsWith(`${environmentValuesPath}/`)) {
       const principal = await authenticate(request)
@@ -4757,10 +4840,14 @@ export async function createServer(
         pathname.slice(environmentValuesPath.length),
       )
     }
-
+    return undefined
+  }
+  const apiPreviewLink: PluginApiHandler = async ({ request, pathname }) => {
     // Story 368: a link that opens one page's draft in any browser.
     if (pathname === previewLinkPath) return askForPreviewLink(request)
-
+    return undefined
+  }
+  const apiViewAs: PluginApiHandler = async ({ request, pathname }) => {
     // Story 314: an administrator's session seen as user groups, and back.
     if (pathname === viewAsPath) {
       const identity = await identify(request)
@@ -4769,7 +4856,9 @@ export async function createServer(
       if (identity.exchangedThrough) return new Response('Forbidden', { status: 403 })
       return viewAs.handle(request, identity, clientAddress(request))
     }
-
+    return undefined
+  }
+  const apiEmailSettings: PluginApiHandler = async ({ request, pathname }) => {
     // Story 340: Settings → E-mail, administrators only.
     const emailAction = /^\/api\/email\/(settings|test)$/.exec(
       pathname.slice(paths.pluginPath.length),
@@ -4801,7 +4890,9 @@ export async function createServer(
         ? Response.json(outcome)
         : Response.json({ ok: false, message: outcome.message }, { status: outcome.status })
     }
-
+    return undefined
+  }
+  const apiWebhookWorkflows: PluginApiHandler = async ({ request, pathname }) => {
     /**
      * Non-contract: forms and their entries. There is no form operation in the
      * vendored contract — Umbraco Forms ships its own API and its own client,
@@ -4844,7 +4935,9 @@ export async function createServer(
       if (request.method !== 'GET') return new Response('Method Not Allowed', { status: 405 })
       return Response.json({ chosen: webhook.workflows ?? [], available })
     }
-
+    return undefined
+  }
+  const apiWebhookStore: PluginApiHandler = async ({ request, pathname }) => {
     // Non-contract, Settings: the "Where it's kept" panel on a webhook's screen.
     const kept = new RegExp(`^${paths.pluginPath}/api/webhooks/([0-9a-fA-F-]{36})/store$`).exec(
       pathname,
@@ -4871,7 +4964,9 @@ export async function createServer(
       if (!webhook) return new Response('Not Found', { status: 404 })
       return Response.json(webhookStoreView(webhook.store, webhooks.stores()))
     }
-
+    return undefined
+  }
+  const apiRemoteTrust: PluginApiHandler = async ({ request, pathname }) => {
     // CI access (story 160): the trust rules, for the Settings screen, as the remote serves them.
     if (
       pathname === `${paths.pluginPath}/api/remote-trust` ||
@@ -4882,7 +4977,9 @@ export async function createServer(
       const rest = pathname.slice(`${paths.pluginPath}/api/remote-`.length)
       return remote.trust(request, principal, rest)
     }
-
+    return undefined
+  }
+  const apiFormEntries: PluginApiHandler = async ({ request, url, pathname }) => {
     // Story 542: form entries, in Approvals: this site's own, or those the site that holds
     // them keeps, read live through its remote protocol, with Sent here this site's own.
     const entriesPath = `${paths.pluginPath}/api/form-entries`
@@ -4928,7 +5025,9 @@ export async function createServer(
       const answered = await entryRoutes.handle(request, url, principal, access, rest)
       return answered ?? new Response('Not Found', { status: 404 })
     }
-
+    return undefined
+  }
+  const apiForms: PluginApiHandler = async ({ request, url, pathname }) => {
     if (pathname.startsWith(`${paths.pluginPath}/api/forms`)) {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
@@ -5313,7 +5412,9 @@ export async function createServer(
         return formsIn({ ...shared, componentsDir: config.componentsDir, inWorkspace: false })
       return inDesignerPlace(request, principal, 'CromboloFormDesigner', shared, formsIn)
     }
-
+    return undefined
+  }
+  const apiAudit: PluginApiHandler = async ({ request, pathname }) => {
     // Non-contract: what the Changes dashboard and the read-only banner read.
     //
     // Two audiences, so two answers. `health` says this node has fallen behind
@@ -5331,7 +5432,9 @@ export async function createServer(
       const response = await auditHost.handle(request, pathname.slice(auditPath.length))
       if (response) return response
     }
-
+    return undefined
+  }
+  const apiMediaJob: PluginApiHandler = async ({ request, pathname }) => {
     // Non-contract, Media: how a large branch's queued trash, move or delete is
     // getting on (story 246), for anyone with the Media section, media jobs only.
     const mediaJob = /^\/([0-9a-f-]{36})$/i.exec(
@@ -5352,7 +5455,9 @@ export async function createServer(
         finishedAt: job.finishedAt?.toISOString() ?? null,
       })
     }
-
+    return undefined
+  }
+  const apiJobs: PluginApiHandler = async ({ request, pathname }) => {
     // Non-contract, Settings: every owner's background jobs, and retrying a
     // failed one by hand (story 187).
     if (pathname === jobsPath || pathname.startsWith(`${jobsPath}/`)) {
@@ -5388,7 +5493,9 @@ export async function createServer(
       }
       return new Response('Not Found', { status: 404 })
     }
-
+    return undefined
+  }
+  const apiContentQuery: PluginApiHandler = async ({ request, pathname }) => {
     // Non-contract, Settings: how page addresses are built (story 110).
     // Non-contract: finding pages by their facts (story 183), as the signed-in user.
     if (pathname === contentQueryPath) {
@@ -5399,7 +5506,9 @@ export async function createServer(
       const body = await request.json().catch(() => undefined)
       return answerContentQuery(db, contentQueryScope(principal), body)
     }
-
+    return undefined
+  }
+  const apiUrlOptions: PluginApiHandler = async ({ request, pathname }) => {
     if (pathname === `${paths.pluginPath}/api/url-options`) {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
@@ -5426,7 +5535,9 @@ export async function createServer(
         ? Response.json({ ok: true, ...outcome.options })
         : Response.json({ ok: false, message: outcome.message }, { status: outcome.status })
     }
-
+    return undefined
+  }
+  const apiOverview: PluginApiHandler = async ({ request, url, pathname }) => {
     // Non-contract: the Content section's Overview (story 236), as the user may see it.
     if (pathname === `${paths.pluginPath}/api/overview` && request.method === 'GET') {
       const principal = await authenticate(request)
@@ -5436,7 +5547,9 @@ export async function createServer(
         headers: { 'cache-control': 'no-store' },
       })
     }
-
+    return undefined
+  }
+  const apiApprovals: PluginApiHandler = async ({ request, pathname }) => {
     // Non-contract: approval workflows (story 028) — the page's Workflow tab, the
     // Workflows section and its designer. Content or Workflows, as either screen is.
     if (pathname.startsWith(`${paths.pluginPath}/api/approvals/`)) {
@@ -5457,6 +5570,7 @@ export async function createServer(
           writable: place.writable,
           inWorkspace: place.inWorkspace,
           codeLocked: contentFilesLocked(config),
+          gate: pluginGate,
           onChanged:
             config.schemaStore && !place.inWorkspace
               ? async () => {
@@ -5493,7 +5607,9 @@ export async function createServer(
       }
       return new Response('Not Found', { status: 404 })
     }
-
+    return undefined
+  }
+  const apiTransfers: PluginApiHandler = async ({ request, pathname }) => {
     // Non-contract, Packages: answering a content import's conflicts and running
     // it, from the Changes dashboard. Packages, because installing is.
     if (pathname.startsWith(`${paths.pluginPath}/api/transfers/`)) {
@@ -5506,6 +5622,7 @@ export async function createServer(
         config,
         user: principal.email,
         mayInstallCode: may(principal, RemotePermissions.InstallCode),
+        gate: pluginGate,
         onApplied: () => {
           cache.invalidate()
           mediaCache.clear()
@@ -5523,7 +5640,9 @@ export async function createServer(
       }
       return new Response('Not Found', { status: 404 })
     }
-
+    return undefined
+  }
+  const apiChangeReport: PluginApiHandler = async ({ request, pathname }) => {
     if (pathname === `${paths.pluginPath}/api/change-report`) {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
@@ -5564,6 +5683,158 @@ export async function createServer(
         mayImport,
         mayApplySchema: principal.isAdmin,
       })
+    }
+    return undefined
+  }
+  const extensionRoutes = routeTable<PluginApiCall>([
+    read('*rest', apiExtensions),
+    // 543: version check
+    write('POST', 'install', 'allowed', apiExtensions),
+    // 543: version check
+    write('POST', 'uninstall', 'allowed', apiExtensions),
+    // 543: version check
+    write('POST', 'disable', 'allowed', apiExtensions),
+    // 543: version check
+    write('POST', 'enable', 'allowed', apiExtensions),
+    write('POST', 'grant', 'allowed', apiExtensions),
+    // 544
+    write('POST', 'settings', 'allowed', apiExtensions),
+    write('POST', 'drop-left-data', 'allowed', apiExtensions),
+    write('POST', 'schema/carried', 'allowed', apiExtensions),
+    any('signers', 'allowed', apiExtensions),
+    any('signers/:key', 'allowed', apiExtensions),
+    any('*rest', 'content', apiExtensions),
+  ])
+  const pluginApiRoutes = routeTable<PluginApiCall>([
+    // classified inside seo
+    any('seo/*rest', 'allowed', apiSeo),
+    any('page-sharing/*rest', 'allowed', apiPageSharing),
+    any('file-item/*rest', 'allowed', apiFileItem),
+    any('preview-member', 'allowed', apiPreviewMember),
+    // classified inside media-access
+    any('media-access/*rest', 'allowed', apiMediaAccess),
+    // classified inside git-routes
+    any('git/*rest', 'allowed', apiGit),
+    write('POST', 'csp-report', 'allowed', apiCspReport),
+    read('types/*rest', apiTypes),
+    write('POST', 'types/:key/template/check', 'allowed', apiTypes),
+    any('types/*rest', 'content', apiTypes),
+    // classified inside dictionary-words-api
+    any('dictionary/*rest', 'allowed', apiDictionary),
+    read('schema-import', apiSchemaImport),
+    any('schema-import', 'content', apiSchemaImport),
+    any('tailwind-classes', 'allowed', apiTailwindClasses),
+    any('editor-types', 'allowed', apiEditorTypes),
+    // classified inside bundles
+    any(`${BUNDLE_API_SEGMENT}/*rest`, 'allowed', apiBundle),
+    read('site/*rest', apiSite),
+    // The site's own staff routes write only through site().content, which refuses while locked.
+    any('site/*rest', 'allowed', apiSite),
+    mount('extensions', extensionRoutes),
+    mount('bundles', extensionRoutes),
+    any('host-token', 'allowed', apiHostToken),
+    // classified inside managed-members
+    any('members/:key/manager', 'allowed', apiMemberManager),
+    read('members-source', apiMembersSource),
+    read('member-groups/:name/rules', apiMemberGroupRules),
+    read('members/:key/sign-ins', apiMemberSignIns),
+    read('email', apiEmail),
+    read('schema-transfer/export', apiSchemaTransfer),
+    read('schema-transfer/import', apiSchemaTransfer),
+    any('schema-transfer/export', 'content', apiSchemaTransfer),
+    any('schema-transfer/import', 'content', apiSchemaTransfer),
+    any('schema-transfer/import/apply', 'content', apiSchemaTransfer),
+    read('users-managed', apiUsersManaged),
+    // classified inside maintenance-api
+    any('maintenance', 'allowed', apiMaintenance),
+    // classified inside user-logins
+    any('users/*rest', 'allowed', apiUserLogins),
+    // classified inside service-accounts
+    any('service-accounts/*rest', 'allowed', apiServiceAccounts),
+    // classified inside cli-tokens-api
+    any('cli-tokens/*rest', 'allowed', apiCliTokens),
+    // classified inside served-api
+    any('changes/served', 'allowed', apiServed),
+    // classified inside served-api
+    any('notices', 'allowed', apiServed),
+    // classified inside served-api
+    any('notices/mine', 'allowed', apiNoticesMine),
+    // Applying a change is how a locked site takes content.
+    write('PUT', 'changes', 'allowed', apiManagementChange),
+    write('PUT', 'changes/from-site', 'allowed', apiManagementChange),
+    read('changes/:key/bundle', apiManagementChange),
+    read('workspaces/:key/change', apiManagementChange),
+    read('workspaces/processes', apiWorkspaceProcesses),
+    // classified inside workspaces
+    any('workspaces/*rest', 'allowed', apiWorkspaces),
+    // classified inside changes-api
+    any('changes/*rest', 'allowed', apiChanges),
+    // classified inside environment-values-api
+    any('environment-values/*rest', 'allowed', apiEnvironmentValues),
+    any('preview-link', 'allowed', apiPreviewLink),
+    // classified inside view-as
+    any('view-as', 'allowed', apiViewAs),
+    // 544
+    any('email/settings', 'allowed', apiEmailSettings),
+    // 544
+    any('email/test', 'allowed', apiEmailSettings),
+    any('webhooks/:key/workflows', 'allowed', apiWebhookWorkflows),
+    any('webhooks/:key/store', 'allowed', apiWebhookStore),
+    any('remote-trust/*rest', 'allowed', apiRemoteTrust),
+    // classified inside form-entries-routes
+    any('form-entries/*rest', 'allowed', apiFormEntries),
+    read('forms/*rest', apiForms),
+    write('POST', 'forms/choices', 'allowed', apiForms),
+    write('POST', 'forms/:key/template/check', 'allowed', apiForms),
+    // 544
+    write('PUT', 'forms/:key/handlers/:handler/secrets/:header', 'allowed', apiForms),
+    // 544
+    write('DELETE', 'forms/:key/handlers/:handler/secrets/:header', 'allowed', apiForms),
+    any('forms/*rest', 'content', apiForms),
+    any('audit/*rest', 'allowed', apiAudit),
+    read('media-jobs/:key', apiMediaJob),
+    any('jobs/*rest', 'allowed', apiJobs),
+    any('content-query', 'allowed', apiContentQuery),
+    read('url-options', apiUrlOptions),
+    any('url-options', 'content', apiUrlOptions),
+    read('overview', apiOverview),
+    // classified inside approvals-api
+    any('approvals/*rest', 'allowed', apiApprovals),
+    // classified inside transfer-dashboard
+    any('transfers/*rest', 'allowed', apiTransfers),
+    any('change-report', 'allowed', apiChangeReport),
+  ])
+  const pluginApiPrefix = `${paths.pluginPath}/api/`
+
+  /**
+   * The backoffice, the Management API and everything that serves an editor.
+   *
+   * Ordering within this function is load-bearing — `authRoutes` intercepts the
+   * security paths before the generic API dispatch — but its position relative
+   * to the member routes is not: `/umbraco/members` collides with neither the
+   * management prefix, the SPA route list, nor the auth prefix.
+   */
+  async function serveBackOffice(request: Request, url: URL): Promise<Response | undefined> {
+    const { pathname } = url
+
+    if (pathname === setup.path) return setup.handle(request)
+    // Until the first administrator exists there is nobody to sign in as.
+    if (
+      request.method === 'GET' &&
+      (pathname === `${paths.backOfficePath}/login` ||
+        isSpaRoute(paths.backOfficePath, pathname)) &&
+      (await setup.pending())
+    )
+      return new Response(null, { status: 303, headers: { location: setup.path } })
+
+    if (pathname.startsWith(pluginApiPrefix)) {
+      const response = await pluginApiRoutes.handle(
+        request,
+        pathname.slice(pluginApiPrefix.length),
+        { request, url, pathname },
+        pluginGate,
+      )
+      if (response) return response
     }
 
     // Nor are its files served while it is off (story 309).
@@ -6692,6 +6963,8 @@ export async function createServer(
     cache: sharedCache,
     renderer: sharedRenderer,
     workspaceProcesses,
+    pluginApiRoutes,
+    remoteRoutes: remote.routes,
     async remoteAs(request, principal) {
       return (
         (await remote.handleAs(request, new URL(request.url), principal)) ??

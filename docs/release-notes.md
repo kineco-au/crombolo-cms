@@ -27,6 +27,20 @@ point at `docs/stories/`.
   Approvals does.
 - **Members held by another site go through its remote protocol** (story 542), as the rest
   of a site's dealings with another do, rather than its Management API.
+- **A locked site refuses every write that isn't its own** (story 543). With
+  `CROMBOLO_CONTENT=locked`, blueprints, languages, the dictionary, member types, user
+  groups, form definitions, workflows, domains and the rest of what a change carries are
+  refused like pages, through the back office, the Management API and the remote, saying
+  where content is edited. Members, form entries, users, sign-in, emptying the recycle bin
+  and applying a change are written as before; settings and hand-made redirects until
+  story 544. See docs/configuration.md, "What a locked site takes".
+- **A locked site's site code reads and never writes** (story 543): `site().content`'s
+  writes answer `forbidden`, saying where content is edited, and an extension's media
+  capability refuses a back-office user's upload there, still taking a member's.
+- **A locked site's extensions follow the site content is made on** (story 543): one is
+  installed or upgraded only at the version that site has, and removed only once that site
+  no longer has it, read from its remote protocol by `content.client`
+  (`CROMBOLO_CONTENT_CLIENT_ID`, `CROMBOLO_CONTENT_CLIENT_SECRET`) or `members.client`.
 
 ### Migrations
 
@@ -46,6 +60,11 @@ point at `docs/stories/`.
 - To show a live site's form entries on a working copy, set `forms.entriesSource` and an
   account (`members.client`, or `forms.client`) with the Form entries permissions there;
   list it in that site's `forms.actorsFrom` to have each change audited as the person.
+- A locked site (`CROMBOLO_CONTENT=locked`) now refuses languages, the dictionary,
+  blueprints, form definitions and workflow set-up: make those changes on the site content
+  is made on and send them in a change. To install or upgrade an extension on it, set
+  `CROMBOLO_CONTENT_EDITED_AT` to that site's address and name an account there
+  (`content.client`, or `members.client`); its remote needs access level `read` or above.
 
 ## v0.95.3 — 2026-12-08
 

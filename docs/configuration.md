@@ -145,8 +145,10 @@ rather than the running server. Secret ones are never printed or logged.
 | `CROMBOLO_CODE` | `editable`, `locked` | `editable` | Locked, the back office cannot change templates, stylesheets and scripts, for a site whose files come from its repository. |
 | `CROMBOLO_ENVIRONMENT` | string | local in development, otherwise production | Which copy of the site this is. A property that varies by environment shows this environment’s own value where it has one, and the shared value otherwise. |
 | `CROMBOLO_ENVIRONMENT_VALUES_READONLY` | `true` / `false` | `false` | Whether values set for one environment can only arrive here by a change, rather than being set in this copy of the site. |
-| `CROMBOLO_CONTENT` | `editable`, `locked` | `editable` | Locked, pages, media, the Library, types, data types and code cannot be changed here: they arrive only by a change applied from the site where they are made. Members, form entries and what visitors send are written as before. |
+| `CROMBOLO_CONTENT` | `editable`, `locked` | `editable` | Locked, its content cannot be changed here: it arrives only by a change applied from the site where it is made. Members, form entries and what visitors send are written as before. See "What a locked site takes". |
 | `CROMBOLO_CONTENT_EDITED_AT` | string | `` | Where a locked site's content is edited: the address of the other site's back office, which an item opened here links to and every refusal of a write names. |
+| `CROMBOLO_CONTENT_CLIENT_ID` | string | — | On a locked site, the client id of the service account at `CROMBOLO_CONTENT_EDITED_AT` it signs in as to read the extensions installed there. The members' account, `CROMBOLO_MEMBERS_CLIENT_ID`, when left out. |
+| `CROMBOLO_CONTENT_CLIENT_SECRET` | string | — | That service account's secret. Kept secret: never printed. |
 | `CROMBOLO_WORKSPACES` | `true` / `false` | `true` | Whether people may open workspaces, to change pages apart from what everyone else sees and look after them there. On unless set to false; off, every workspace route is refused, and nothing else changes. |
 | `CROMBOLO_PURGE_AFTER_DAYS` | number | `0` | The fewest days between removing a property from a type and deleting its values for good. A purge sooner than that is refused. |
 | `CROMBOLO_WORKSPACES_HOST` | string | — | Where a workspace is looked at before it is merged: a host with `{workspace}` in it, such as `{workspace}.preview.example.com`, and `{host}` for one of the site’s own hosts. Unset, a workspace is opened in a browser on the site’s own address. |
@@ -703,6 +705,43 @@ account, or one that is not an `http` or `https` address with no path, refuses t
 - **Sent here:** entries this site took itself stay here, and Approvals lists them apart.
 - **While the other site isn't answering**, Approvals says so, with Try again; Sent here
   still works. See docs/forms.md, "Entries another site holds".
+
+## What a locked site takes
+
+A site with `CROMBOLO_CONTENT=locked` takes its content only by a change applied to it
+(story 388, docs/changes.md). Every write it has is classified, `content` or `allowed`
+(story 543): the Management API's write operations by operation id
+(`packages/server/src/locked-writes.ts`), the remote protocol's and the back office's own
+routes where they are declared, `site().content` and each extension capability that writes.
+A content write is refused, saying where content is edited (`CROMBOLO_CONTENT_EDITED_AT`).
+
+It takes from where content is made, by a change: pages, media, the Library, blueprints,
+types, data types, member types, user groups, languages, the dictionary, templates,
+components, stylesheets, scripts, form definitions, workflows, a page's public access,
+domains and notifications.
+
+It writes itself:
+
+- members, member groups and what a member signs up, changes and uploads through an
+  extension's media capability;
+- form entries, their files and their review;
+- users, user groups' members, sign-in and service accounts;
+- emptying the recycle bin, and the redirects it records when a page moves;
+- its jobs, caches, indexes, notices, maintenance and logs;
+- applying a change, by the exchange it takes changes by;
+- until story 544: search and sharing, e-mail, extension settings, media access settings
+  and hand-made redirects.
+
+**Extensions** install, upgrade and are removed only as they are where content is made:
+the site reads that site's installed extensions over its remote protocol (`bundle-manage`)
+and installs the version listed there, refuses another, and removes one only once that site
+no longer has it. It signs in there as `content.client` (`CROMBOLO_CONTENT_CLIENT_ID`,
+`CROMBOLO_CONTENT_CLIENT_SECRET`), else `members.client`; the account needs Pull or a
+changing role there, and that site's remote at access level `read` or above. While that
+site isn't answering an install is refused, saying so. An install from a package file is
+refused: install it there first, then by name here.
+
+`site().content` reads as before and answers `forbidden` to a write, with the same words.
 
 ## A site open only to its back-office users
 

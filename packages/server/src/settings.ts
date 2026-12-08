@@ -517,7 +517,7 @@ const DECLARED = [
     default: 'editable',
     section: 'Schema',
     description:
-      'Locked, pages, media, the Library, types, data types and code cannot be changed here: they arrive only by a change applied from the site where they are made. Members, form entries and what visitors send are written as before.',
+      'Locked, its content cannot be changed here: it arrives only by a change applied from the site where it is made. Members, form entries and what visitors send are written as before. See "What a locked site takes".',
   },
   {
     env: 'CROMBOLO_CONTENT_EDITED_AT',
@@ -526,6 +526,20 @@ const DECLARED = [
     section: 'Schema',
     description:
       "Where a locked site's content is edited: the address of the other site's back office, which an item opened here links to and every refusal of a write names.",
+  },
+  {
+    env: 'CROMBOLO_CONTENT_CLIENT_ID',
+    kind: 'string',
+    section: 'Schema',
+    description:
+      "On a locked site, the client id of the service account at `CROMBOLO_CONTENT_EDITED_AT` it signs in as to read the extensions installed there. The members' account, `CROMBOLO_MEMBERS_CLIENT_ID`, when left out.",
+  },
+  {
+    env: 'CROMBOLO_CONTENT_CLIENT_SECRET',
+    kind: 'string',
+    section: 'Schema',
+    description: "That service account's secret.",
+    secret: true,
   },
   {
     env: 'CROMBOLO_WORKSPACES',

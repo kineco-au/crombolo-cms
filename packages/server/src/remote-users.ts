@@ -9,6 +9,8 @@ import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import { AuthStore } from '@crombolo/auth'
 import type { Db } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
+import type { RemoteContext } from './remote-context.ts'
+import { any, type Gate, routeTable } from './route-table.ts'
 import {
   changeUser,
   endSignIn,
@@ -35,6 +37,8 @@ export interface UserRouteOptions {
   problem(status: number, body: Problem): Response
   /** A refusal when the site's remote access level takes no changes. */
   levelRefusal(): Response | undefined
+  /** Asked before a route that may write runs (story 543). */
+  gate?: Gate
 }
 
 const KEY = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/
@@ -191,39 +195,49 @@ export function createUserRoutes(options: UserRouteOptions) {
     return Response.json(placed)
   }
 
-  return {
-    /** The capability these routes add to discovery. */
-    capabilities: ['users'],
-
-    /** Answers one of these routes, or undefined when `what` is none of them. */
-    async handle(
-      request: Request,
-      url: URL,
-      principal: Principal,
-      what: string,
-    ): Promise<Response | undefined> {
-      const user = /^users(?:\/([^/]+))?$/.exec(what)
-      const signIn = /^sign-ins(?:\/([^/]+))?$/.exec(what)
-      const userGroup = /^user-groups\/([^/]+)$/.exec(what)
-      if (!user && !signIn && !userGroup) return undefined
+  const person =
+    (kind: 'user' | 'sign-in' | 'group') =>
+    async ({ request, url, principal }: RemoteContext, named?: string) => {
       if (principal.ci)
         return problem(403, {
           code: 'ci-cannot-change-people',
           title: 'Changing people needs a person',
           detail: 'Sign in as yourself: CI cannot do this.',
         })
-      const named = (user ?? signIn ?? userGroup)?.[1]
-      const decoded = named === undefined ? undefined : decodeURIComponent(named)
       try {
-        if (signIn) return await sessions(request, url, principal, decoded)
+        if (kind === 'sign-in') return await sessions(request, url, principal, named)
         if (!hasSection(principal, 'users'))
           return problem(403, { code: 'forbidden', title: 'You may not look after users here' })
-        return user
-          ? await users(request, url, principal, decoded)
-          : await group(request, url, principal, decoded as string)
+        return kind === 'user'
+          ? await users(request, url, principal, named)
+          : await group(request, url, principal, named as string)
       } catch (error) {
         return refused(error)
       }
+    }
+
+  const routes = routeTable<RemoteContext>([
+    any('users', 'allowed', (context) => person('user')(context)),
+    any('users/:key', 'allowed', (context, { key }) => person('user')(context, key)),
+    any('sign-ins', 'allowed', (context) => person('sign-in')(context)),
+    any('sign-ins/:key', 'allowed', (context, { key }) => person('sign-in')(context, key)),
+    any('user-groups/:alias', 'allowed', (context, { alias }) => person('group')(context, alias)),
+  ])
+
+  return {
+    /** The capability these routes add to discovery. */
+    capabilities: ['users'],
+
+    routes,
+
+    /** Answers one of these routes, or undefined when `what` is none of them. */
+    handle(
+      request: Request,
+      url: URL,
+      principal: Principal,
+      what: string,
+    ): Promise<Response | undefined> {
+      return routes.handle(request, what, { request, url, principal }, options.gate)
     },
   }
 }

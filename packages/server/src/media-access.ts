@@ -44,6 +44,7 @@ import {
   type RuleBody,
   saveMediaAccess,
 } from './media-library.ts'
+import { any, type Gate, routeTable } from './route-table.ts'
 
 export interface MediaAccessDeps {
   db: Db
@@ -62,6 +63,13 @@ export interface MediaAccessDeps {
   /** Story 444: member groups and names from the site that holds the members. */
   memberGroups?(): Promise<string[]>
   memberName?(key: string): Promise<string | undefined>
+  /** Story 543: asked before each write; refuses a content write on a locked site. */
+  gate?: Gate
+}
+
+interface Call {
+  request: Request
+  principal: Principal
 }
 
 const bearerOf = (request: Request): string | undefined => {
@@ -189,12 +197,19 @@ export function createMediaAccess(deps: MediaAccessDeps) {
     subpath: string,
     principal: Principal,
   ): Promise<Response | undefined> {
-    const key = subpath.replace(/^\//, '')
-    if (key === 'used') {
+    return routes.handle(request, subpath, { request, principal }, deps.gate)
+  }
+
+  const routes = routeTable<Call>([
+    any('used', 'allowed', async ({ request, principal }) => {
       if (!hasSection(principal, 'media')) return new Response('Forbidden', { status: 403 })
       if (request.method !== 'GET') return new Response('Method Not Allowed', { status: 405 })
       return Response.json(await usedFolders())
-    }
+    }),
+    any(':key', 'allowed', (call, { key }) => rulesOf(call, key as string)), // 544
+  ])
+
+  async function rulesOf({ request, principal }: Call, key: string): Promise<Response | undefined> {
     if (!isUuid(key)) return undefined
     if (!hasSection(principal, 'media')) return new Response('Forbidden', { status: 403 })
     const node = await nodes.byKey(key)
@@ -244,7 +259,7 @@ export function createMediaAccess(deps: MediaAccessDeps) {
     return Response.json(await describe(normaliseUuid(key)))
   }
 
-  return { mayRead, isProtected, handle, describe }
+  return { mayRead, isProtected, handle, describe, routes }
 }
 
 export type MediaAccess = ReturnType<typeof createMediaAccess>

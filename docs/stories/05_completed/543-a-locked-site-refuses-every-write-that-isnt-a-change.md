@@ -84,18 +84,50 @@ Other ways of writing never pass through the Management API's scope:
 - **Site code:** `site().content`'s writes are refused on a locked site with that refusal,
   and reads go on.
 
+## Built
+
+- **Route tables** (`packages/server/src/route-table.ts`): `read`, `write`, `any` and `mount`,
+  matched in order, first answer wins. `write` and `any` need a class. The remote's routes
+  (`remote.ts`, each `remote-*.ts` module on a shared `RemoteContext`) and the back office's
+  (`pluginApiRoutes` in `server.ts`, with each module it hands a prefix to) are tables. The
+  server exposes `pluginApiRoutes` and `remoteRoutes` for `listRoutes`.
+- **The gate** (`lockGate`) refuses a `content` write on a locked site before its handler,
+  with `lockedRefusal`. On a locked site the refusal comes before sign-in and permission
+  refusals; nothing changes on an unlocked one.
+- **The Management API**: its 215 write operations are classified in `locked-writes.ts`
+  (130 content, 85 allowed); an operation not listed counts as content, and the test
+  compares the list with `OpenApi.json`.
+- **Allowed, beyond the decided list**: an extension's own back-office routes and the site's
+  staff routes (`site/…`), which write only through `site().content` and the extension
+  capabilities, each refusing on its own; a merge of a workspace holding a staged change (a
+  merge of any other is refused on a locked site); a pull, a check and declining a push.
+  Approving a waiting push is content, as it runs the push.
+- **Site code**: `site().content` answers `forbidden` to a write, with the refusal's words;
+  the media capability refuses a back-office user's write and takes a member's.
+- **Extensions** (`extension-lock.ts`, checked in `bundle-admin.ts`, so the back office, the
+  remote and the command line alike): the installed list read at the origin of
+  `CROMBOLO_CONTENT_EDITED_AT` as `content.client` (new, `CROMBOLO_CONTENT_CLIENT_ID` and
+  `_SECRET`) or `members.client`. An install with no version takes the content site's. A
+  site lacking `bundle-manage` is said to keep its list from this site (its remote below
+  `read`), not to need a newer release, since `bundle-manage` dates from 241. An install
+  from a package file is refused on a locked site.
+- **Unlocked edge cases that changed**: HEAD answers where GET does; an empty or doubled
+  slash matches as the path without it; a badly encoded segment no longer matches (404/405
+  where it was a 500); `typesX`/`formsX` no longer reach those routes.
+- Tests: `tests/locked-writes.test.ts`, and a locked case in `tests/site-content.test.ts`.
+
 ## Acceptance criteria
 
-- [ ] The remote and back-office routes are declared tables, and every test passes as before
+- [x] The remote and back-office routes are declared tables, and every test passes as before
       on an unlocked site.
-- [ ] Every write the site has is classified, and a test fails on one that isn't.
-- [ ] Each content write in the lists above is refused on a locked site, naming where
+- [x] Every write the site has is classified, and a test fails on one that isn't.
+- [x] Each content write in the lists above is refused on a locked site, naming where
       content is edited, and works on an unlocked one.
-- [ ] The allowed writes still work on a locked site.
-- [ ] An extension installs, upgrades or is removed on a locked site only at the version the
+- [x] The allowed writes still work on a locked site.
+- [x] An extension installs, upgrades or is removed on a locked site only at the version the
       content site's installed list names; another version is refused naming that site, and
       a site not answering is said.
-- [ ] A change applies on a locked site as before.
-- [ ] `site().content` writing on a locked site is refused, and its reads work.
-- [ ] `docs/configuration.md` lists what a locked site takes and from where. Check and tests
+- [x] A change applies on a locked site as before.
+- [x] `site().content` writing on a locked site is refused, and its reads work.
+- [x] `docs/configuration.md` lists what a locked site takes and from where. Check and tests
       are clean.

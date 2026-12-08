@@ -161,6 +161,8 @@ export interface BundleMediaDeps {
   bundleName(bundleId: string): string
   /** Streams a file, or a variant of an image, never to be kept by a shared cache. */
   stream(src: string, search: URLSearchParams): Promise<Response>
+  /** Story 543: why a back-office user's writes are refused while content is locked. */
+  locked?: () => string | undefined
 }
 
 const refuse = (status: BundleMediaRefusal['status'], message: string): BundleMediaRefusal => ({
@@ -261,6 +263,11 @@ export function createBundleMedia(deps: BundleMediaDeps) {
           ? userActor(caller.principal)
           : undefined
     const nobody = refuse(401, 'Sign in to do that.')
+    // Story 543: a member's upload is the locked site's own; a user's is content.
+    const lockedOut = () => {
+      const why = caller.kind === 'member' ? undefined : deps.locked?.()
+      return why ? refuse(409, why) : undefined
+    }
 
     /** Whether a node path lies in one of the declared folders, the folder itself included. */
     const within = (nodePath: string) =>
@@ -451,6 +458,8 @@ export function createBundleMedia(deps: BundleMediaDeps) {
     return Object.freeze({
       async create(input) {
         if (!actor) return nobody
+        const locked = lockedOut()
+        if (locked) return locked
         const name = input.name?.trim()
         if (!name) return refuse(400, 'Give the file a name.')
         const place = await locate(input.folder ?? '')
@@ -516,6 +525,8 @@ export function createBundleMedia(deps: BundleMediaDeps) {
 
       async update(key, input) {
         if (!actor) return nobody
+        const locked = lockedOut()
+        if (locked) return locked
         const node = await inFolders(key)
         if (!node) return refuse(404, 'The file could not be found.')
         const before = await deps.operations.repository.byKey(key)
@@ -562,6 +573,8 @@ export function createBundleMedia(deps: BundleMediaDeps) {
 
       async delete(key) {
         if (!actor) return nobody
+        const locked = lockedOut()
+        if (locked) return locked
         const node = await inFolders(key)
         if (!node) return refuse(404, 'The file could not be found.')
         const trashed = await deps.operations.trash(actor, key)

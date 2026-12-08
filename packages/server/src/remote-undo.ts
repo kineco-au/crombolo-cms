@@ -14,6 +14,8 @@ import {
 } from '@crombolo/content'
 import { hasPathAccess } from '@crombolo/core'
 import { type Db, DocumentRepository, JobRepository, NodeRepository } from '@crombolo/data'
+import type { RemoteContext } from './remote-context.ts'
+import { any, type Gate, routeTable } from './route-table.ts'
 import {
   type BinItem,
   type BinKind,
@@ -36,6 +38,8 @@ export interface UndoRouteOptions {
   problem(status: number, body: Problem): Response
   /** A refusal when the site's remote access level takes no changes to content. */
   levelRefusal(): Response | undefined
+  /** Asked before a route that may write runs (story 543). */
+  gate?: Gate
 }
 
 const KEY = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
@@ -202,56 +206,57 @@ export function createUndoRoutes(options: UndoRouteOptions) {
     })
   }
 
-  return {
-    /** Answers one of these routes, or undefined when `what` is none of them. */
-    async handle(
-      request: Request,
-      url: URL,
-      principal: Principal,
-      what: string,
-    ): Promise<Response | undefined> {
-      const history = new RegExp(`^content/(${KEY})/history$`).exec(what)
-      const version = /^content\/versions\/(\d+)(?:\/(rollback|keep))?$/.exec(what)
-      const bin = new RegExp(`^recycle-bin(?:/(${KEY})/restore|/jobs/(${KEY}))?$`).exec(what)
-      if (!history && !version && !bin) return undefined
-      if (principal.ci)
-        return problem(403, {
-          code: 'needs-person',
-          title: 'Undoing a change needs a person',
-          detail: 'Sign in as yourself: CI cannot do this.',
-        })
-      const method = request.method
-      if (history || version) {
-        if (!hasSection(principal, 'content')) return noSection('see the history of pages')
-        if (history && method === 'GET') {
-          const found = (await maySeePage(principal, history[1] as string))
-            ? await pageHistory(db, history[1] as string)
-            : undefined
-          return found ? Response.json(found) : notHere('There is no such page')
-        }
-        const [, id, action] = version as unknown as [string, string, string | undefined]
-        if (!action && method === 'GET') {
-          const shown = await pageVersion(db, id, { diff: url.searchParams.get('diff') === 'true' })
-          return shown && (await maySeePage(principal, shown.page.key))
-            ? Response.json(shown)
-            : notHere('There is no such version')
-        }
-        if (action === 'rollback' && method === 'POST') return rollback(request, principal, id)
-        if (action === 'keep' && method === 'PUT') return keep(request, principal, id)
-        return new Response(null, { status: 405 })
-      }
-      const [, restoreKey, jobId] = bin as unknown as [
-        string,
-        string | undefined,
-        string | undefined,
-      ]
-      if (restoreKey)
-        return method === 'POST'
-          ? restore(request, principal, restoreKey)
-          : new Response(null, { status: 405 })
-      if (jobId)
-        return method === 'GET' ? restoreJob(principal, jobId) : new Response(null, { status: 405 })
-      if (method !== 'GET') return new Response(null, { status: 405 })
+  const ciRefused = () =>
+    problem(403, {
+      code: 'needs-person',
+      title: 'Undoing a change needs a person',
+      detail: 'Sign in as yourself: CI cannot do this.',
+    })
+  const isKey = (value: string | undefined) => new RegExp(`^${KEY}$`).test(value ?? '')
+  /** CI and those without the Content section are refused a page's history and versions. */
+  const historyRefusal = (principal: Principal) =>
+    principal.ci
+      ? ciRefused()
+      : hasSection(principal, 'content')
+        ? undefined
+        : noSection('see the history of pages')
+
+  const routes = routeTable<RemoteContext>([
+    any('content/:key/history', 'allowed', async ({ request, principal }, { key }) => {
+      if (!isKey(key)) return undefined
+      const refusal = historyRefusal(principal)
+      if (refusal) return refusal
+      if (request.method !== 'GET') return new Response(null, { status: 405 })
+      const found = (await maySeePage(principal, key as string))
+        ? await pageHistory(db, key as string)
+        : undefined
+      return found ? Response.json(found) : notHere('There is no such page')
+    }),
+    any('content/versions/:id', 'allowed', async ({ request, url, principal }, { id }) => {
+      if (!/^\d+$/.test(id ?? '')) return undefined
+      const refusal = historyRefusal(principal)
+      if (refusal) return refusal
+      if (request.method !== 'GET') return new Response(null, { status: 405 })
+      const shown = await pageVersion(db, id as string, {
+        diff: url.searchParams.get('diff') === 'true',
+      })
+      return shown && (await maySeePage(principal, shown.page.key))
+        ? Response.json(shown)
+        : notHere('There is no such version')
+    }),
+    any('content/versions/:id/:action', 'content', ({ request, principal }, { id, action }) => {
+      if (!/^\d+$/.test(id ?? '') || (action !== 'rollback' && action !== 'keep')) return undefined
+      const refusal = historyRefusal(principal)
+      if (refusal) return refusal
+      if (action === 'rollback' && request.method === 'POST')
+        return rollback(request, principal, id as string)
+      if (action === 'keep' && request.method === 'PUT')
+        return keep(request, principal, id as string)
+      return new Response(null, { status: 405 })
+    }),
+    any('recycle-bin', 'allowed', async ({ request, url, principal }) => {
+      if (principal.ci) return ciRefused()
+      if (request.method !== 'GET') return new Response(null, { status: 405 })
       const kinds = kindsFor(principal, url.searchParams.get('kind'))
       if (kinds instanceof Response) return kinds
       const days = url.searchParams.get('olderThan')
@@ -263,6 +268,34 @@ export function createUndoRoutes(options: UndoRouteOptions) {
           ...(days !== null ? { olderThanDays: Number(days) } : {}),
         }),
       })
+    }),
+    any('recycle-bin/:key/restore', 'content', ({ request, principal }, { key }) => {
+      if (!isKey(key)) return undefined
+      if (principal.ci) return ciRefused()
+      return request.method === 'POST'
+        ? restore(request, principal, key as string)
+        : new Response(null, { status: 405 })
+    }),
+    any('recycle-bin/jobs/:id', 'allowed', ({ request, principal }, { id }) => {
+      if (!isKey(id)) return undefined
+      if (principal.ci) return ciRefused()
+      return request.method === 'GET'
+        ? restoreJob(principal, id as string)
+        : new Response(null, { status: 405 })
+    }),
+  ])
+
+  return {
+    routes,
+
+    /** Answers one of these routes, or undefined when `what` is none of them. */
+    handle(
+      request: Request,
+      url: URL,
+      principal: Principal,
+      what: string,
+    ): Promise<Response | undefined> {
+      return routes.handle(request, what, { request, url, principal }, options.gate)
     },
   }
 }

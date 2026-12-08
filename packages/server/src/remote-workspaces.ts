@@ -6,6 +6,8 @@
  * as the person, by the same rules as the back office.
  */
 import type { Principal } from '@crombolo/api-management/domain'
+import type { RemoteContext } from './remote-context.ts'
+import { any, type Gate, routeTable } from './route-table.ts'
 
 interface Problem {
   code: string
@@ -30,28 +32,19 @@ export interface WorkspaceRouteOptions {
   problem(status: number, body: Problem): Response
   atLeast(level: 'content'): boolean
   notAtLevel(level: 'content', what: string): Response
+  /** Asked before a route that may write runs (story 543). */
+  gate?: Gate
 }
 
 const MERGE_PATH = /^workspaces\/([0-9a-f-]{36})\/merge$/i
-const UNDER = /^workspaces(?:\/(.*))?$/
 
 export function createWorkspaceRoutes(options: WorkspaceRouteOptions) {
-  return {
-    capabilities(): string[] {
-      return options.enabled() && options.atLeast('content') && options.workspaces()
-        ? ['workspace-merge', 'workspaces']
-        : []
-    },
-
-    /** Answers the route, or undefined when `what` is not it. */
-    async handle(
-      request: Request,
-      principal: Principal,
-      what: string,
-    ): Promise<Response | undefined> {
-      const routes = options.workspaces()
-      const under = UNDER.exec(what)
-      if (!under || !routes) return undefined
+  const routes = routeTable<RemoteContext>([
+    // classified inside workspaces.ts: merging a staged change is how a locked site takes one
+    any('workspaces/*rest', 'allowed', async ({ request, principal }, { rest }) => {
+      const workspaceRoutes = options.workspaces()
+      if (!workspaceRoutes) return undefined
+      const what = rest ? `workspaces/${rest}` : 'workspaces'
       const key = what.match(MERGE_PATH)?.[1]
       if (!options.atLeast('content'))
         return options.notAtLevel('content', key ? 'merging a workspace' : 'workspaces')
@@ -60,7 +53,7 @@ export function createWorkspaceRoutes(options: WorkspaceRouteOptions) {
           code: 'not-enabled',
           title: 'Workspaces are not turned on for this site',
         })
-      const answered = await routes.handle(request, principal, `/${under[1] ?? ''}`, {
+      const answered = await workspaceRoutes.handle(request, principal, `/${rest ?? ''}`, {
         ipAddress: null,
         forwardedFor: null,
       })
@@ -77,6 +70,26 @@ export function createWorkspaceRoutes(options: WorkspaceRouteOptions) {
         title: body.message ?? (key ? 'The workspace cannot be merged' : 'It was refused'),
         ...(items ? { items } : {}),
       })
+    }),
+  ])
+
+  return {
+    capabilities(): string[] {
+      return options.enabled() && options.atLeast('content') && options.workspaces()
+        ? ['workspace-merge', 'workspaces']
+        : []
+    },
+
+    routes,
+
+    /** Answers the route, or undefined when `what` is not it. */
+    handle(request: Request, principal: Principal, what: string): Promise<Response | undefined> {
+      return routes.handle(
+        request,
+        what,
+        { request, url: new URL(request.url), principal },
+        options.gate,
+      )
     },
   }
 }

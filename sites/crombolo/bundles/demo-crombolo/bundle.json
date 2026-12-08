@@ -1,11 +1,11 @@
 {
   "formatVersion": 10,
-  "id": "55650c7a-9f0b-5407-b3ef-c8242ae2eb23",
+  "id": "074c65dc-66b6-58dc-b7f3-42f24a0c8187",
   "bundleType": "site",
   "label": "Crombolo",
   "createdAt": "1970-01-01T00:00:00.000Z",
   "createdBy": "crombolo site build",
-  "integrity": "sha256-5661c626d188a31417c513c44927f702194f62cf3e0e9083000b3479f01a5952",
+  "integrity": "sha256-2629b355ee74d71ded5f912a58f176aefdf670812908e0dd6e109b321f0cf15a",
   "snapshot": "drafts",
   "provenance": {
     "siteName": "Crombolo",

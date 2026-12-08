@@ -29,6 +29,8 @@ import {
   setPageAccess,
   showMember,
 } from './member-admin.ts'
+import type { RemoteContext } from './remote-context.ts'
+import { any, type Gate, routeTable } from './route-table.ts'
 
 interface Problem {
   code: string
@@ -45,6 +47,8 @@ export interface MemberRouteOptions {
   problem(status: number, body: Problem): Response
   /** A refusal when the site's remote access level takes no changes. */
   levelRefusal(): Response | undefined
+  /** Asked before a route that may write runs (story 543). */
+  gate?: Gate
 }
 
 const KEY = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
@@ -235,80 +239,91 @@ export function createMemberRoutes(options: MemberRouteOptions) {
     return new Response(null, { status: 405 })
   }
 
+  const ciRefused = () =>
+    problem(403, {
+      code: 'ci-cannot-change-people',
+      title: 'Members need a person',
+      detail: 'Sign in as yourself: CI cannot do this.',
+    })
+
+  const resetLink = async ({ request, url, principal }: RemoteContext, key: string) => {
+    if (principal.ci) return ciRefused()
+    if (!hasSection(principal, 'members')) return noSection('look after members')
+    if (request.method !== 'POST') return new Response(null, { status: 405 })
+    const level = options.levelRefusal()
+    if (level) return level
+    try {
+      const { member: found, outcome } = await sendMemberResetLink(
+        await options.ports(),
+        principal,
+        key,
+        url.origin,
+      )
+      if ('refused' in outcome)
+        return problem(outcome.refused === 'provider' ? 403 : 503, {
+          code: outcome.refused === 'provider' ? 'signs-in-through-provider' : 'unavailable',
+          title:
+            outcome.refused === 'provider'
+              ? 'They sign in through an identity provider, so have no password to reset'
+              : 'This site has no page for setting a password: set members.resetPasswordPage',
+        })
+      await audited(principal, request, 'SendPasswordReset', 'Member', found.key)
+      // A link is handed back only when it could not be sent.
+      return Response.json(outcome)
+    } catch (error) {
+      return refused(error)
+    }
+  }
+
+  const people =
+    (kind: 'members' | 'groups') =>
+    async ({ request, url, principal }: RemoteContext, named?: string) => {
+      if (principal.ci) return ciRefused()
+      try {
+        if (!hasSection(principal, 'members')) return noSection('look after members')
+        return kind === 'members'
+          ? await members(request, url, principal, named)
+          : await groups(request, url, principal, named)
+      } catch (error) {
+        return refused(error)
+      }
+    }
+
+  const pageKey = new RegExp(`^${KEY}$`)
+  const routes = routeTable<RemoteContext>([
+    any('members/:key/reset-link', 'allowed', (context, { key }) =>
+      resetLink(context, key as string),
+    ),
+    any('members', 'allowed', (context) => people('members')(context)),
+    any('members/:key', 'allowed', (context, { key }) => people('members')(context, key)),
+    any('member-groups', 'allowed', (context) => people('groups')(context)),
+    any('member-groups/:name', 'allowed', (context, { name }) => people('groups')(context, name)),
+    any('content/:key/access', 'content', async ({ request, principal }, { key }) => {
+      if (!options.operations || !pageKey.test(key as string)) return undefined
+      if (principal.ci) return ciRefused()
+      try {
+        if (!hasSection(principal, 'content')) return noSection('change who may see pages')
+        return await access(request, principal, options.operations, key as string)
+      } catch (error) {
+        return refused(error)
+      }
+    }),
+  ])
+
   return {
     /** The capabilities these routes add to discovery. */
     capabilities: ['members', ...(options.operations ? ['public-access'] : [])],
 
+    routes,
+
     /** Answers one of these routes, or undefined when `what` is none of them. */
-    async handle(
+    handle(
       request: Request,
       url: URL,
       principal: Principal,
       what: string,
     ): Promise<Response | undefined> {
-      const reset = /^members\/([^/]+)\/reset-link$/.exec(what)
-      if (reset) {
-        if (principal.ci)
-          return problem(403, {
-            code: 'ci-cannot-change-people',
-            title: 'Members need a person',
-            detail: 'Sign in as yourself: CI cannot do this.',
-          })
-        if (!hasSection(principal, 'members')) return noSection('look after members')
-        if (request.method !== 'POST') return new Response(null, { status: 405 })
-        const level = options.levelRefusal()
-        if (level) return level
-        try {
-          const { member: found, outcome } = await sendMemberResetLink(
-            await options.ports(),
-            principal,
-            decodeURIComponent(reset[1] as string),
-            url.origin,
-          )
-          if ('refused' in outcome)
-            return problem(outcome.refused === 'provider' ? 403 : 503, {
-              code: outcome.refused === 'provider' ? 'signs-in-through-provider' : 'unavailable',
-              title:
-                outcome.refused === 'provider'
-                  ? 'They sign in through an identity provider, so have no password to reset'
-                  : 'This site has no page for setting a password: set members.resetPasswordPage',
-            })
-          await audited(principal, request, 'SendPasswordReset', 'Member', found.key)
-          // A link is handed back only when it could not be sent.
-          return Response.json(outcome)
-        } catch (error) {
-          return refused(error)
-        }
-      }
-      const member = /^members(?:\/([^/]+))?$/.exec(what)
-      const group = /^member-groups(?:\/([^/]+))?$/.exec(what)
-      const page = options.operations ? new RegExp(`^content/(${KEY})/access$`).exec(what) : null
-      if (!member && !group && !page) return undefined
-      if (principal.ci)
-        return problem(403, {
-          code: 'ci-cannot-change-people',
-          title: 'Members need a person',
-          detail: 'Sign in as yourself: CI cannot do this.',
-        })
-      try {
-        if (page) {
-          if (!hasSection(principal, 'content')) return noSection('change who may see pages')
-          return await access(
-            request,
-            principal,
-            options.operations as DocumentOperations,
-            page[1] as string,
-          )
-        }
-        if (!hasSection(principal, 'members')) return noSection('look after members')
-        const named = (member ?? group)?.[1]
-        const decoded = named === undefined ? undefined : decodeURIComponent(named)
-        return member
-          ? await members(request, url, principal, decoded)
-          : await groups(request, url, principal, decoded)
-      } catch (error) {
-        return refused(error)
-      }
+      return routes.handle(request, what, { request, url, principal }, options.gate)
     },
   }
 }

@@ -11,12 +11,15 @@ import {
   DictionaryRepository,
   LanguageRepository,
 } from '@crombolo/data'
+import { any, type Gate, read, routeTable } from './route-table.ts'
 
 export interface DictionaryWordsOptions {
   db: Db
   /** Tells this node's cache the dictionary changed. */
   onChange?: () => void
   nodeId?: string
+  /** Story 543: asked before each write; refuses a content write on a locked site. */
+  gate?: Gate
 }
 
 /** The words of each language for the editor: every language, '' where none is set. Pure. */
@@ -38,19 +41,20 @@ export function wordsByLanguage(
     }))
 }
 
-export async function handleDictionaryWords(
-  request: Request,
-  path: string,
-  principal: Principal,
-  options: DictionaryWordsOptions,
-): Promise<Response | undefined> {
-  const { db } = options
-  const repo = new DictionaryRepository(db)
-  const languages = await new LanguageRepository(db).all()
-  const defaultIso = languages.find((l) => l.isDefault)?.isoCode.toLowerCase()
+interface Call {
+  request: Request
+  principal: Principal
+  options: DictionaryWordsOptions
+}
 
-  if (path === '/words' && request.method === 'GET') {
-    const items = await repo.all()
+const languagesOf = (db: Db) => new LanguageRepository(db).all()
+
+/** The dictionary words' routes, below `dictionary/`. */
+export const dictionaryWordsRoutes = routeTable<Call>([
+  read('words', async ({ options }) => {
+    const languages = await languagesOf(options.db)
+    const defaultIso = languages.find((l) => l.isDefault)?.isoCode.toLowerCase()
+    const items = await new DictionaryRepository(options.db).all()
     return Response.json({
       words: items
         .map((item) => ({
@@ -61,11 +65,28 @@ export async function handleDictionaryWords(
         }))
         .sort((a, b) => a.name.localeCompare(b.name)),
     })
-  }
+  }),
+  any('words/:name', 'content', (call, { name }) => oneItem(call, name as string)),
+])
 
-  const match = /^\/words\/([^/]+)$/.exec(path)
-  if (!match) return undefined
-  const item = await repo.byName(decodeURIComponent(match[1] as string))
+export function handleDictionaryWords(
+  request: Request,
+  path: string,
+  principal: Principal,
+  options: DictionaryWordsOptions,
+): Promise<Response | undefined> {
+  return dictionaryWordsRoutes.handle(request, path, { request, principal, options }, options.gate)
+}
+
+/** One item's words, read or changed. */
+async function oneItem(
+  { request, principal, options }: Call,
+  name: string,
+): Promise<Response | undefined> {
+  const { db } = options
+  const repo = new DictionaryRepository(db)
+  const languages = await languagesOf(db)
+  const item = await repo.byName(name)
   if (!item) return Response.json({ message: 'No dictionary item has this name.' }, { status: 404 })
   // As the Management API's dictionary: Translation, or Settings.
   const mayChange = hasSection(principal, 'translation') || hasSection(principal, 'settings')

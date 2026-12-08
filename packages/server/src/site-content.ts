@@ -59,6 +59,8 @@ export interface SiteContentDeps {
   actAs?: string
   /** Who it acts as instead: the signed-in user on a staff screen's route (story 431). */
   as?: Principal
+  /** Story 543: why writes are refused, while the site's content is locked; else undefined. */
+  locked?: () => string | undefined
 }
 
 const touched = new WeakMap<Db, Map<string, number>>()
@@ -156,6 +158,8 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
 
   /** Who a write is, inside a route, an action, a job or an event; a refusal elsewhere. */
   const writer = async () => {
+    const locked = deps.locked?.()
+    if (locked) return Outcome.forbidden(locked)
     const scope = writes.getStore()
     if (!scope)
       return Outcome.forbidden(

@@ -13,11 +13,14 @@ import {
   type Db,
   ServedChangeRepository,
 } from '@crombolo/data'
+import { any, type Gate, read, routeTable, write } from './route-table.ts'
 import { servedView } from './served-schema.ts'
 
 export interface ServedApiOptions {
   /** Whether the caller may apply changes here, as the change routes decide it. */
   mayApply(principal: Principal): Promise<boolean>
+  /** Story 543: asked before each write; refuses a content write on a locked site. */
+  gate?: Gate
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -91,29 +94,53 @@ export function createServedApi(db: Db, options: ServedApiOptions) {
     return json({ id }, 201)
   }
 
+  interface Call {
+    request: Request
+    principal: Principal
+  }
+
+  const routes = routeTable<Call>([
+    // The served report: how a locked site learns what it holds.
+    any('served', 'allowed', ({ request, principal }) => servedRoute(request, principal)),
+    write('POST', 'notices', 'allowed', ({ request, principal }) => post(request, principal)),
+    read('notices/mine', async ({ principal }) => {
+      const taken = await notices.take(principal.id)
+      return json({
+        items: taken.map((n) => ({
+          kind: n.kind,
+          message: n.message,
+          link: n.link,
+          createdAt: n.createdAt.toISOString(),
+        })),
+      })
+    }),
+  ])
+
   return {
+    /** `served` under the changes path, and `notices` and `notices/mine`. */
+    routes,
+
     /** Answers the route at `rest` under the changes path, if it is this one. */
     async changes(
       request: Request,
       principal: Principal,
       rest: string,
     ): Promise<Response | undefined> {
-      return rest === '/served' ? servedRoute(request, principal) : undefined
+      return rest === '/served'
+        ? routes.handle(request, 'served', { request, principal }, options.gate)
+        : undefined
     },
 
     /** Answers `<plugin>/api/notices` and `/notices/mine`. */
     async notices(request: Request, principal: Principal, rest: string): Promise<Response> {
-      if (rest === '' && request.method === 'POST') return post(request, principal)
-      if (rest === '/mine' && request.method === 'GET') {
-        const taken = await notices.take(principal.id)
-        return json({
-          items: taken.map((n) => ({
-            kind: n.kind,
-            message: n.message,
-            link: n.link,
-            createdAt: n.createdAt.toISOString(),
-          })),
-        })
+      if (rest === '' || rest === '/mine') {
+        const answer = await routes.handle(
+          request,
+          `notices${rest}`,
+          { request, principal },
+          options.gate,
+        )
+        if (answer) return answer
       }
       return new Response(null, { status: rest === '' || rest === '/mine' ? 405 : 404 })
     },

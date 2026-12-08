@@ -23,6 +23,7 @@ import {
   pendingResolutionsFile,
 } from './bundle-install.ts'
 import type { CromboloConfig } from './config.ts'
+import { any, type Gate, type Params, routeTable } from './route-table.ts'
 
 export interface PendingTransferView {
   bundleId: string
@@ -88,6 +89,8 @@ export interface TransferActionContext {
   mayInstallCode?: boolean
   /** After an import lands: the published cache was built before it. */
   onApplied(): void
+  /** Story 543: asked before each write; refuses a content write on a locked site. */
+  gate?: Gate
 }
 
 const unreadable = (error: CommandError) =>
@@ -125,15 +128,42 @@ async function recheck(
  * `<bundleId>/answer`, `/missing-files`, `/check`, `/import` and
  * `/resolutions`. Undefined for anything else.
  */
-export async function handleTransferAction(
+export function handleTransferAction(
   request: Request,
   action: string,
   ctx: TransferActionContext,
 ): Promise<Response | undefined> {
-  const match = /^([^/]+)\/(answer|missing-files|check|import|resolutions)$/.exec(action)
-  if (!match) return undefined
-  const bundleId = decodeURIComponent(match[1] as string)
-  const verb = match[2] as string
+  return transferRoutes.handle(request, action, { request, ctx }, ctx.gate)
+}
+
+interface Call {
+  request: Request
+  ctx: TransferActionContext
+}
+
+type Verb = 'answer' | 'missing-files' | 'check' | 'import' | 'resolutions'
+
+const verb =
+  (name: Verb) =>
+  ({ request, ctx }: Call, { bundleId }: Params) =>
+    transferAction(request, bundleId as string, name, ctx)
+
+/** The transfer actions' routes, below `transfers/`. */
+export const transferRoutes = routeTable<Call>([
+  any(':bundleId/answer', 'content', verb('answer')),
+  any(':bundleId/missing-files', 'content', verb('missing-files')),
+  any(':bundleId/check', 'allowed', verb('check')),
+  any(':bundleId/import', 'content', verb('import')),
+  // A POST here imports, as `import` does.
+  any(':bundleId/resolutions', 'content', verb('resolutions')),
+])
+
+async function transferAction(
+  request: Request,
+  bundleId: string,
+  verb: Verb,
+  ctx: TransferActionContext,
+): Promise<Response | undefined> {
   const repo = new TransferAnswerRepository(ctx.db)
   const pending = await repo.pending(bundleId)
   if (!pending)

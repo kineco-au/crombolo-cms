@@ -22,6 +22,8 @@ import {
 import { codeFilesOf } from './change-code.ts'
 import { ChangeExportRefused, type ChangeTransfer, SENT_BACK } from './change-transfer.ts'
 import type { CromboloConfig } from './config.ts'
+import type { RemoteContext } from './remote-context.ts'
+import { any, type Gate, type Params, read, routeTable, write } from './route-table.ts'
 import { extractTarball, writeNpmTarball } from './tar.ts'
 import { changeFileProblem } from './workspace-schema.ts'
 
@@ -46,11 +48,11 @@ export interface ChangeRouteOptions {
     | undefined
   /** The request's body, written to `path`, with its hash; undefined when it carried none. */
   receive(request: Request, path: string): Promise<{ sha256: string; size: number } | undefined>
+  /** Asked before a route that may write runs (story 543). */
+  gate?: Gate
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const ONE = /^changes\/([0-9a-f-]{36})\/bundle$/i
-const WORKSPACE = /^workspaces\/([0-9a-f-]{36})\/change$/i
 
 /**
  * Whether the principal may stage or apply a change (story 394): Apply changes, and
@@ -222,88 +224,116 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
     }
   }
 
-  return {
-    capabilities(): string[] {
-      return options.changes() && options.atLeast('read') ? ['changes'] : []
-    },
+  const off = () =>
+    problem(404, {
+      code: 'not-enabled',
+      title: 'Workspaces are not turned on for this site',
+    })
+  const noRoute = () => problem(404, { code: 'not-found', title: 'There is no such route' })
+  const isId = (value: string | undefined) => /^[0-9a-f-]{36}$/i.test(value ?? '')
 
-    /** Answers the route, or undefined when `what` is not one of these. */
-    async handle(
-      request: Request,
-      url: URL,
-      principal: Principal,
-      what: string,
-    ): Promise<Response | undefined> {
-      const transfer = options.changes()
-      const isOurs =
-        what === 'changes' ||
-        what.startsWith('changes/') ||
-        (WORKSPACE.test(what) && request.method === 'GET')
-      if (!isOurs) return undefined
-      if (!transfer)
-        return problem(404, {
-          code: 'not-enabled',
-          title: 'Workspaces are not turned on for this site',
-        })
+  type Answer = (
+    transfer: ChangeTransfer,
+    context: RemoteContext,
+    params: Params,
+  ) => Response | undefined | Promise<Response | undefined>
 
-      if (request.method === 'GET') {
-        if (!options.atLeast('read')) return options.notAtLevel('read', 'pulls')
-        if (!options.may(principal, RemotePermissions.Pull))
-          return forbidden(
-            'You may not take changes from this site',
-            'It needs Crombolo.Remote.Pull.',
-          )
-        const changes = new ChangeRepository(options.db)
-        if (what === 'changes') {
-          const skip = Number(url.searchParams.get('skip') ?? 0) || 0
-          const take = Math.min(Number(url.searchParams.get('take') ?? 50) || 50, 500)
-          return Response.json(await changes.list(skip, take))
-        }
-        if (what === 'changes/held') {
-          const keys = (url.searchParams.get('keys') ?? '').split(',').filter((k) => UUID.test(k))
-          return Response.json({ held: [...(await changes.held(keys))] })
-        }
-        if (what === 'changes/since') {
-          const at = new Date(url.searchParams.get('at') ?? '')
-          if (Number.isNaN(at.getTime()))
-            return problem(400, {
-              code: 'bad-time',
-              title: 'Say since when, as an ISO time in `at`',
-            })
-          const out = await transfer.exportSince(at)
-          return packed(out.change, out.media)
-        }
-        const detail = /^changes\/([0-9a-f-]{36})$/i.exec(what)?.[1]
-        const routes = options.changeRoutes?.()
-        if (detail && routes) return routes.handle(request, principal, `/${detail}`)
-        const one = ONE.exec(what)?.[1]
-        if (one) {
-          try {
-            const out = await transfer.exportChange(normaliseUuid(one))
-            if (!out)
-              return problem(404, { code: 'not-found', title: 'There is no such change here' })
+  /** A route of changes moving: refused where they don't move here. */
+  const moving = (answer: Answer) => (context: RemoteContext, params: Params) => {
+    const transfer = options.changes()
+    if (!transfer) return off()
+    return answer(transfer, context, params)
+  }
+
+  /** A route taking changes from here: at the `read` level, with Pull. */
+  const taking = (answer: Answer) =>
+    moving((transfer, context, params) => {
+      if (!options.atLeast('read')) return options.notAtLevel('read', 'pulls')
+      if (!options.may(context.principal, RemotePermissions.Pull))
+        return forbidden(
+          'You may not take changes from this site',
+          'It needs Crombolo.Remote.Pull.',
+        )
+      return answer(transfer, context, params)
+    })
+
+  const routes = routeTable<RemoteContext>([
+    read('workspaces/:key/change', (context, params) =>
+      isId(params.key)
+        ? taking(async (transfer, _, { key }) => {
+            const workspace = await new WorkspaceRepository(options.db).byKey(
+              normaliseUuid(key as string),
+            )
+            if (workspace?.state !== 'open')
+              return problem(404, {
+                code: 'not-found',
+                title: 'There is no such open workspace here',
+              })
+            const out = await transfer.exportWorkspace(workspace)
             return packed(out.change, out.media)
-          } catch (error) {
-            if (!(error instanceof ChangeExportRefused)) throw error
-            return problem(409, { code: error.code, title: error.title, detail: error.detail })
-          }
-        }
-        const open = WORKSPACE.exec(what)?.[1]
-        if (open) {
-          const workspace = await new WorkspaceRepository(options.db).byKey(normaliseUuid(open))
-          if (workspace?.state !== 'open')
-            return problem(404, {
-              code: 'not-found',
-              title: 'There is no such open workspace here',
-            })
-          const out = await transfer.exportWorkspace(workspace)
+          })(context, params)
+        : undefined,
+    ),
+    read(
+      'changes',
+      taking(async (_, { url }) => {
+        const skip = Number(url.searchParams.get('skip') ?? 0) || 0
+        const take = Math.min(Number(url.searchParams.get('take') ?? 50) || 50, 500)
+        return Response.json(await new ChangeRepository(options.db).list(skip, take))
+      }),
+    ),
+    read(
+      'changes/held',
+      taking(async (_, { url }) => {
+        const keys = (url.searchParams.get('keys') ?? '').split(',').filter((k) => UUID.test(k))
+        return Response.json({ held: [...(await new ChangeRepository(options.db).held(keys))] })
+      }),
+    ),
+    read(
+      'changes/since',
+      taking(async (transfer, { url }) => {
+        const at = new Date(url.searchParams.get('at') ?? '')
+        if (Number.isNaN(at.getTime()))
+          return problem(400, {
+            code: 'bad-time',
+            title: 'Say since when, as an ISO time in `at`',
+          })
+        const out = await transfer.exportSince(at)
+        return packed(out.change, out.media)
+      }),
+    ),
+    read(
+      'changes/:id',
+      taking((_, { request, principal }, { id }) => {
+        const routes = options.changeRoutes?.()
+        return isId(id) && routes ? routes.handle(request, principal, `/${id}`) : noRoute()
+      }),
+    ),
+    read(
+      'changes/:id/bundle',
+      taking(async (transfer, _, { id }) => {
+        if (!isId(id)) return noRoute()
+        try {
+          const out = await transfer.exportChange(normaliseUuid(id as string))
+          if (!out)
+            return problem(404, { code: 'not-found', title: 'There is no such change here' })
           return packed(out.change, out.media)
+        } catch (error) {
+          if (!(error instanceof ChangeExportRefused)) throw error
+          return problem(409, { code: error.code, title: error.title, detail: error.detail })
         }
-        return problem(404, { code: 'not-found', title: 'There is no such route' })
-      }
-
-      // Story 406: Shared checked since a change, as the back office's route answers it.
-      if (what === 'changes/check' && request.method === 'POST') {
+      }),
+    ),
+    read(
+      'changes/*rest',
+      taking(() => noRoute()),
+    ),
+    // Story 406: Shared checked since a change, as the back office's route answers it.
+    write(
+      'POST',
+      'changes/check',
+      'allowed',
+      moving(async (_, { request, principal }) => {
         if (!options.atLeast('read')) return options.notAtLevel('read', 'checks')
         if (!options.may(principal, RemotePermissions.Pull))
           return forbidden(
@@ -311,7 +341,7 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
             'It needs Crombolo.Remote.Pull.',
           )
         const routes = options.changeRoutes?.()
-        if (!routes) return problem(404, { code: 'not-found', title: 'There is no such route' })
+        if (!routes) return noRoute()
         const answered = await routes.handle(request, principal, '/check')
         if (answered.ok) return answered
         const body = (await answered.json().catch(() => ({}))) as { message?: string }
@@ -319,14 +349,18 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
           code: answered.status === 404 ? 'not-found' : 'refused',
           title: body.message ?? 'It cannot be checked',
         })
-      }
-
-      const reverting = /^changes\/([0-9a-f-]{36})\/revert$/i.exec(what)?.[1]
-      if (reverting && request.method === 'POST') {
+      }),
+    ),
+    write(
+      'POST',
+      'changes/:id/revert',
+      'content',
+      moving(async (_, { request, principal }, { id }) => {
+        if (!isId(id)) return undefined
         if (!options.atLeast('content')) return options.notAtLevel('content', 'changes')
         const routes = options.changeRoutes?.()
-        if (!routes) return problem(404, { code: 'not-found', title: 'There is no such route' })
-        const answered = await routes.handle(request, principal, `/${reverting}/revert`)
+        if (!routes) return noRoute()
+        const answered = await routes.handle(request, principal, `/${id}/revert`)
         if (answered.ok) return answered
         const body = (await answered.json().catch(() => ({}))) as {
           message?: string
@@ -337,8 +371,14 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
           title: body.message ?? 'It cannot be reverted',
           ...(body.blockers ? { items: body.blockers } : {}),
         })
-      }
-      if (what === 'changes/from-site' && request.method === 'PUT') {
+      }),
+    ),
+    // Staging a site as a change is how one arrives, so a locked site takes it.
+    write(
+      'PUT',
+      'changes/from-site',
+      'allowed',
+      moving(async (transfer, { request, url, principal }) => {
         if (!options.atLeast('content')) return options.notAtLevel('content', 'changes')
         if (!options.may(principal, RemotePermissions.ApplyChanges))
           return forbidden(
@@ -386,8 +426,13 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
           { workspace: workspace?.key ?? null, ...rest },
           { status: rest.conflicts.length > 0 ? 409 : 200 },
         )
-      }
-      if (what === 'changes' && request.method === 'PUT') {
+      }),
+    ),
+    write(
+      'PUT',
+      'changes',
+      'allowed',
+      moving(async (transfer, { request, url, principal }) => {
         if (!options.atLeast('content')) return options.notAtLevel('content', 'changes')
         if (!options.may(principal, RemotePermissions.ApplyChanges))
           return forbidden(
@@ -470,8 +515,30 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
         }
         const outcome = await transfer.apply([received], principal, { accepted })
         return Response.json(outcome, { status: outcome.ok ? 200 : 409 })
-      }
-      return new Response(null, { status: 405 })
+      }),
+    ),
+    any(
+      'changes/*rest',
+      'allowed',
+      moving(() => new Response(null, { status: 405 })),
+    ),
+  ])
+
+  return {
+    capabilities(): string[] {
+      return options.changes() && options.atLeast('read') ? ['changes'] : []
+    },
+
+    routes,
+
+    /** Answers the route, or undefined when `what` is not one of these. */
+    handle(
+      request: Request,
+      url: URL,
+      principal: Principal,
+      what: string,
+    ): Promise<Response | undefined> {
+      return routes.handle(request, what, { request, url, principal }, options.gate)
     },
   }
 }

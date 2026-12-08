@@ -491,8 +491,10 @@ never moved by a change. A page's Public Access rule travels with the page in it
 (story `460`) and names the serving site's groups by name; the locked site refuses setting
 one itself, as it refuses a page write; a group renamed from the content site rewrites its rules
 there, and the next change carries them. Locked content locks the code too, as `CROMBOLO_CODE=locked` does.
-Languages, the dictionary, blueprints, form definitions and workflow set-up stay
-writable until changes carry them (story `392`).
+Languages, the dictionary, blueprints, form definitions and workflow set-up, which
+changes carry since story `392`, are refused too (story `543`): every write the site has
+is classified, and docs/configuration.md, "What a locked site takes", lists what it
+writes itself and how its extensions follow the site content is made on.
 
 The site content is made on needn't be seen by anyone else: `CROMBOLO_SITE_ACCESS=users`
 (story `446`, docs/configuration.md, "A site open only to its back-office users") closes

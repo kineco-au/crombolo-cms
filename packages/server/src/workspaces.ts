@@ -46,9 +46,11 @@ import {
 import { recordAudit } from './adapters/audit.ts'
 import { vouchedWorkspaceOf } from './bundle-api.ts'
 import type { ChangeTransfer } from './change-transfer.ts'
+import { managementWriteLock } from './locked-writes.ts'
 import { groupLackingAt, groupsNotLookedUp } from './members-remote.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
 import { packChange } from './remote-changes.ts'
+import { any, type Gate, type Params, read, routeTable, write, writes } from './route-table.ts'
 import { originOf } from './seo.ts'
 import type { SharedCheckResult } from './shared-check.ts'
 import {
@@ -162,7 +164,12 @@ export function createWorkspaceScope(db: Db, settings: WorkspaceScopeOptions | (
   ) => {
     const key = workspaceHeaderOf(request)
     const pages = WORKSPACE_OPERATIONS.has(operation.operationId)
-    if (options.locked?.() && pages && request.method !== 'GET')
+    // Story 543: on a locked site every content write is refused, not only a workspace's.
+    if (
+      options.locked?.() &&
+      writes(request.method) &&
+      managementWriteLock(operation.operationId) === 'content'
+    )
       return lockedRefusal(options.editedAt?.())
     if (!key) {
       if (options.enabled() && options.required?.() && pages && request.method !== 'GET')
@@ -932,6 +939,8 @@ export function createWorkspacesApi(
     changes?: () => Pick<ChangeTransfer, 'sendBack' | 'lastChanges'> | undefined
     /** Story 458: whether someone may take changes from this site, as a send-back does. */
     mayPull?: (principal: Principal) => boolean
+    /** Story 543: asked before each write; refuses a content write on a locked site. */
+    gate?: Gate
   },
 ) {
   const workspaces = new WorkspaceRepository(db)
@@ -1185,97 +1194,211 @@ export function createWorkspacesApi(
     return refused('There is nothing here.', 404)
   }
 
-  return {
-    async handle(
-      request: Request,
-      principal: Principal,
-      rest: string,
-      client: Client,
-    ): Promise<Response> {
-      // What the back office asks at sign-in (story 380): must it work in the person's own?
-      // Answered for everyone, so a site without workspaces says no rather than refusing.
-      if (rest.replace(/^\/+|\/+$/g, '') === OWN_WORKSPACE && request.method === 'GET') {
-        const on = options.enabled() && hasSection(principal, 'content')
-        const own = on ? await workspaces.ownOf(principal.id) : undefined
-        const locked = options.locked?.() === true
+  interface Call {
+    request: Request
+    principal: Principal
+    client: Client
+    /** Workspaces off, or not for this person: what every route but `mine` answers. */
+    refusal: Response | undefined
+    /** The path's segments, decoded: `[key, sub, member]` and anything after. */
+    parts: () => string[]
+    /** The workspace the path names, as this person may use it, or why not. */
+    workspace: () => Promise<Opened | Response>
+    body: () => Promise<Record<string, unknown>>
+  }
+
+  interface Opened {
+    found: Workspace
+    usable: boolean
+    adminRead: boolean
+    heldToAccess: boolean
+    owner: boolean
+    mayRead: ReturnType<typeof readsOf>
+    answer: (value: unknown, status?: number) => Promise<Response>
+  }
+
+  /** The workspace `parts` names, with what `principal` may do with it; a refusal otherwise. */
+  const workspaceOf = async (
+    request: Request,
+    principal: Principal,
+    parts: string[],
+  ): Promise<Opened | Response> => {
+    const [key, sub, member] = parts as [string, string | undefined, string | undefined]
+    const found = UUID.test(key) ? await workspaces.byKey(key) : undefined
+    // An administrator may list and discard any, to clear one left behind, and read one
+    // only when they ask to (story 401).
+    const usable = found && mayUse(found, principal)
+    const discardable = found && (usable || principal.isAdmin)
+    const aRead =
+      (request.method === 'GET' &&
+        (sub === undefined || WORKSPACE_READS.has(sub)) &&
+        (sub !== 'changes' || !member)) ||
+      (request.method === 'POST' && !member && sub !== undefined && POSTED_READS.has(sub))
+    // An administrator reads any, whoever it is shared with.
+    const adminRead = !usable && principal.isAdmin && aRead
+    // Story 384: one its owner shows to every editor is read by them, and changed by its
+    // members; story 416: every read, by someone with the Content section.
+    const readable = found?.visibility === 'editors' && hasSection(principal, 'content') && aRead
+    // Story 416: an editor not in it sees only the pages and files they may in Shared.
+    const heldToAccess = !usable && !adminRead && readable
+    const mayRead = readsOf(db, principal)
+    const answer = async (value: unknown, status = 200) =>
+      json(heldToAccess ? await mayRead.hold(value) : value, status)
+    if (
+      !found ||
+      (!usable && !readable && !adminRead && !(discardable && request.method === 'DELETE' && !sub))
+    )
+      return refused('There is no such workspace.', 404)
+    return {
+      found,
+      usable: Boolean(usable),
+      adminRead,
+      heldToAccess,
+      owner: found.ownerKey === normaliseUuid(principal.id),
+      mayRead,
+      answer,
+    }
+  }
+
+  type Handle = (call: Call, params: Params) => Response | undefined | Promise<Response | undefined>
+
+  /** Every route but `mine` answers only where workspaces are on, for those they are for. */
+  const guarded =
+    (handle: Handle): Handle =>
+    (call, params) =>
+      call.refusal ?? handle(call, params)
+
+  /** A route on one workspace: answered only once the path names one this person may use. */
+  const inOne = (
+    handle: (
+      call: Call,
+      w: Opened,
+      sub: string | undefined,
+      member: string | undefined,
+    ) => ReturnType<Handle>,
+  ): Handle =>
+    guarded(async (call) => {
+      const w = await call.workspace()
+      if (w instanceof Response) return w
+      const [, sub, member] = call.parts()
+      return handle(call, w, sub, member)
+    })
+
+  /** Story 457: nothing is settled in a staged workspace until someone opens it to work in. */
+  const stagedRefusal = (found: Workspace, request: Request) =>
+    found.stagedReadOnly && request.method === 'POST' ? refused(STAGED_WHOLE, 409) : undefined
+
+  /** Merging, a page's conflict and a pending item all need a merge that can still happen. */
+  const mergeable = async (found: Workspace) => {
+    const merging = options.merge?.()
+    if (!merging) return refused('Merging is not available here.', 404)
+    if (found.state === 'merged') return refused('This workspace was merged already.', 409)
+    if ((await new WorkspaceFileRepository(db).leftBehind(found.id)).length > 0)
+      return refused(LEFT_BEHIND.detail, 409)
+    return merging
+  }
+
+  /**
+   * Story 543: a staged change merges on a locked site, as the change it is; a workspace
+   * opened before the site was locked does not.
+   */
+  const lockedMerge = (chosen: readonly Workspace[]) =>
+    options.locked?.() && chosen.some((one) => !one.stagedChanges)
+      ? lockedRefusal(options.editedAt?.())
+      : undefined
+
+  const routes = routeTable<Call>([
+    // What the back office asks at sign-in (story 380): must it work in the person's own?
+    // Answered for everyone, so a site without workspaces says no rather than refusing.
+    read(OWN_WORKSPACE, async ({ principal }) => {
+      const on = options.enabled() && hasSection(principal, 'content')
+      const own = on ? await workspaces.ownOf(principal.id) : undefined
+      const locked = options.locked?.() === true
+      return json({
+        required: on && !locked && options.required?.() === true,
+        workspace: own ? await viewed(own, principal) : null,
+        // Story 384: whether the switch shows at all, and whether Merge is offered.
+        enabled: on,
+        mayMerge: on && mayMerge(principal),
+        // Story 388: what the back office shows each item as, and where it links.
+        contentLocked: locked,
+        editedAt: locked ? (options.editedAt?.() ?? null) : null,
+      })
+    }),
+
+    read(
+      '',
+      guarded(async ({ request, principal }) => {
+        const all = new URL(request.url).searchParams.get('all') === 'true'
+        if (all && !principal.isAdmin) return refused('Only an administrator lists them all.', 403)
+        const mine = all
+          ? await workspaces.all()
+          : await workspaces.forUser(principal.id, principal.groupKeys)
+        // Story 384: and those their owners show to every editor.
+        const shown = all
+          ? []
+          : (await workspaces.all()).filter(
+              // An administrator sees every one, whoever it is shared with.
+              (w) =>
+                (w.visibility === 'editors' || principal.isAdmin) &&
+                w.state === 'open' &&
+                !mayUse(w, principal),
+            )
+        const listed = [...mine, ...shown]
+        const counts = await workspaces.conflictCounts(listed.map((w) => w.id))
+        // Story 447: Shared first, so a list of places to work starts with it.
         return json({
-          required: on && !locked && options.required?.() === true,
-          workspace: own ? await viewed(own, principal) : null,
-          // Story 384: whether the switch shows at all, and whether Merge is offered.
-          enabled: on,
-          mayMerge: on && mayMerge(principal),
-          // Story 388: what the back office shows each item as, and where it links.
-          contentLocked: locked,
-          editedAt: locked ? (options.editedAt?.() ?? null) : null,
+          items: [SHARED_VIEW, ...listed.map((w) => viewOf(w, principal, counts.get(w.id) ?? 0))],
         })
-      }
-      if (!options.enabled()) return refused('Workspaces are not turned on for this site.', 404)
-      if (!hasSection(principal, 'content'))
-        return refused('Workspaces are for people who look after content.', 403)
-      const body = async () =>
-        ((await request.json().catch(() => ({}))) ?? {}) as Record<string, unknown>
-      const parts = rest.split('/').filter(Boolean).map(decodeURIComponent)
-
-      if (parts.length === 0) {
-        if (request.method === 'GET') {
-          const all = new URL(request.url).searchParams.get('all') === 'true'
-          if (all && !principal.isAdmin)
-            return refused('Only an administrator lists them all.', 403)
-          const mine = all
-            ? await workspaces.all()
-            : await workspaces.forUser(principal.id, principal.groupKeys)
-          // Story 384: and those their owners show to every editor.
-          const shown = all
-            ? []
-            : (await workspaces.all()).filter(
-                // An administrator sees every one, whoever it is shared with.
-                (w) =>
-                  (w.visibility === 'editors' || principal.isAdmin) &&
-                  w.state === 'open' &&
-                  !mayUse(w, principal),
+      }),
+    ),
+    write(
+      'POST',
+      '',
+      'content',
+      guarded(async ({ principal, client, body }) => {
+        if (options.locked?.()) {
+          const at = options.editedAt?.()?.trim()
+          return at
+            ? json({ message: editedAtDetail(at), editedAt: at }, 409)
+            : refused(
+                `${CONTENT_LOCKED.title}: a workspace is opened where its content is made.`,
+                409,
               )
-          const listed = [...mine, ...shown]
-          const counts = await workspaces.conflictCounts(listed.map((w) => w.id))
-          // Story 447: Shared first, so a list of places to work starts with it.
-          return json({
-            items: [SHARED_VIEW, ...listed.map((w) => viewOf(w, principal, counts.get(w.id) ?? 0))],
-          })
         }
-        if (request.method === 'POST') {
-          if (options.locked?.()) {
-            const at = options.editedAt?.()?.trim()
-            return at
-              ? json({ message: editedAtDetail(at), editedAt: at }, 409)
-              : refused(
-                  `${CONTENT_LOCKED.title}: a workspace is opened where its content is made.`,
-                  409,
-                )
-          }
-          const asked = await body()
-          const name = nameOf(asked)
-          if (!name) return refused('A workspace needs a name of up to 255 characters.', 400)
-          const opened = await workspaces.open({
-            name,
-            ownerKey: principal.id,
-            ...privacyOf(asked),
-            description: descriptionOf(asked) ?? null,
-          })
-          // Its copy of the schema files, the base its changes to them merge from (story 376).
-          await options.schema?.()?.snapshot(opened.id)
-          await audit(principal, 'Open', opened, `Opened "${name}"`, client)
-          return json(await viewed(opened, principal), 201)
-        }
-        return new Response(null, { status: 405 })
-      }
+        const asked = await body()
+        const name = nameOf(asked)
+        if (!name) return refused('A workspace needs a name of up to 255 characters.', 400)
+        const opened = await workspaces.open({
+          name,
+          ownerKey: principal.id,
+          ...privacyOf(asked),
+          description: descriptionOf(asked) ?? null,
+        })
+        // Its copy of the schema files, the base its changes to them merge from (story 376).
+        await options.schema?.()?.snapshot(opened.id)
+        await audit(principal, 'Open', opened, `Opened "${name}"`, client)
+        return json(await viewed(opened, principal), 201)
+      }),
+    ),
 
-      // Story 451: who a workspace may be shared with, for anyone who may share one.
-      if (parts.length === 1 && parts[0] === 'share-options') {
+    // Story 451: who a workspace may be shared with, for anyone who may share one.
+    any(
+      'share-options',
+      'allowed',
+      guarded(async ({ request }) => {
         if (request.method !== 'GET') return new Response(null, { status: 405 })
         return json(await shareOptions(db))
-      }
+      }),
+    ),
 
-      // Several merged as one (story 380): `POST /merge { workspaces: [key], accept }`.
-      if (parts.length === 1 && parts[0] === 'merge' && request.method === 'POST') {
+    // Several merged as one (story 380): `POST /merge { workspaces: [key], accept }`.
+    // A staged change merges here as the change it is (`lockedMerge`).
+    write(
+      'POST',
+      'merge',
+      'allowed',
+      guarded(async ({ principal, client, body }) => {
         const merging = options.merge?.()
         if (!merging) return refused('Merging is not available here.', 404)
         const asked = await body()
@@ -1297,15 +1420,20 @@ export function createWorkspacesApi(
           chosen.push(one)
         }
         if (chosen.length === 0) return refused('Name the workspaces to merge.', 400)
-        return mergeNow(merging, chosen, principal, asked, client)
-      }
+        return lockedMerge(chosen) ?? mergeNow(merging, chosen, principal, asked, client)
+      }),
+    ),
 
-      // Story 384: which other people's workspaces changed a page, by whose, never what.
-      if (parts[0] === 'touched' && parts[1] && UUID.test(parts[1]) && request.method === 'GET') {
+    // Story 384: which other people's workspaces changed a page, by whose, never what.
+    read(
+      'touched/*page',
+      guarded(async ({ principal, parts }) => {
+        const page = parts()[1]
+        if (!page || !UUID.test(page)) return undefined
         const node = await db.q
           .selectFrom('node')
           .select('id')
-          .where('unique_id', '=', normaliseUuid(parts[1]))
+          .where('unique_id', '=', normaliseUuid(page))
           .where('workspace_id', 'is', null)
           .executeTakeFirst()
         const touching = node
@@ -1323,14 +1451,20 @@ export function createWorkspacesApi(
               : {}),
           })),
         })
-      }
+      }),
+    ),
 
-      // Story 383: every workspace still open, staged changes included, and those idle too long cleared.
-      if (parts[0] === 'pending' && parts.length <= 2) {
+    // Story 383: every workspace still open, staged changes included, and those idle too long cleared.
+    any(
+      'pending/*what',
+      'content',
+      guarded(async ({ request, principal, client, parts, body }) => {
+        const [, what, ...more] = parts()
+        if (more.length > 0) return undefined
         if (!principal.isAdmin) return refused('Only an administrator looks after them all.', 403)
         const open = await pendingWorkspaces(db)
-        if (parts.length === 1 && request.method === 'GET') return json({ items: open })
-        if (parts[1] === 'discard' && request.method === 'POST') {
+        if (what === undefined && request.method === 'GET') return json({ items: open })
+        if (what === 'discard' && request.method === 'POST') {
           const days = Number((await body()).olderThanDays)
           if (!Number.isFinite(days) || days < 0)
             return refused('Say how many days old, as olderThanDays.', 400)
@@ -1358,43 +1492,24 @@ export function createWorkspacesApi(
           return json({ discarded })
         }
         return new Response(null, { status: 405 })
-      }
+      }),
+    ),
 
-      if (parts[0]?.toLowerCase() === SHARED_WORKSPACE_KEY)
-        return sharedRoute(request, principal, parts[1], parts[2], body, client)
+    // Story 447: Shared, which only reads, looks, and makes links to look at it.
+    any(
+      ':shared/*rest',
+      'allowed',
+      guarded(({ request, principal, client, parts, body }) => {
+        const [key, sub, member] = parts()
+        if (key?.toLowerCase() !== SHARED_WORKSPACE_KEY) return undefined
+        return sharedRoute(request, principal, sub, member, body, client)
+      }),
+    ),
 
-      const [key, sub, member] = parts as [string, string | undefined, string | undefined]
-      const found = UUID.test(key) ? await workspaces.byKey(key) : undefined
-      // An administrator may list and discard any, to clear one left behind, and read one
-      // only when they ask to (story 401).
-      const usable = found && mayUse(found, principal)
-      const discardable = found && (usable || principal.isAdmin)
-      const aRead =
-        (request.method === 'GET' &&
-          (sub === undefined || WORKSPACE_READS.has(sub)) &&
-          (sub !== 'changes' || !member)) ||
-        (request.method === 'POST' && !member && sub !== undefined && POSTED_READS.has(sub))
-      // An administrator reads any, whoever it is shared with.
-      const adminRead = !usable && principal.isAdmin && aRead
-      // Story 384: one its owner shows to every editor is read by them, and changed by its
-      // members; story 416: every read, by someone with the Content section.
-      const readable = found?.visibility === 'editors' && hasSection(principal, 'content') && aRead
-      // Story 416: an editor not in it sees only the pages and files they may in Shared.
-      const heldToAccess = !usable && !adminRead && readable
-      const mayRead = readsOf(db, principal)
-      const answer = async (value: unknown, status = 200) =>
-        json(heldToAccess ? await mayRead.hold(value) : value, status)
-      if (
-        !found ||
-        (!usable &&
-          !readable &&
-          !adminRead &&
-          !(discardable && request.method === 'DELETE' && !sub))
-      )
-        return refused('There is no such workspace.', 404)
-      const owner = found.ownerKey === normaliseUuid(principal.id)
-
-      if (!sub) {
+    any(
+      ':key',
+      'content',
+      inOne(async ({ request, principal, client, body }, { found, owner }) => {
         if (request.method === 'GET') return json(await viewed(found, principal))
         if (request.method === 'PATCH') {
           if (!owner) return refused('Only its owner changes a workspace.', 403)
@@ -1443,72 +1558,116 @@ export function createWorkspacesApi(
           return new Response(null, { status: 204 })
         }
         return new Response(null, { status: 405 })
-      }
+      }),
+    ),
 
-      if (sub === 'changes' && !member && request.method === 'GET')
-        return answer({ items: await workspaces.changes(found.id) })
-      // What it holds, by the name each tree knows an item by, for the trees to mark.
-      if (sub === 'marks' && !member && request.method === 'GET')
-        return answer(await workspaceMarks(db, found.id))
-      // Story 384: "Drop this change": the page goes back to Shared's, here.
-      if (sub === 'changes' && member && UUID.test(member) && request.method === 'DELETE') {
+    read(
+      ':key/changes',
+      inOne(async (_call, { found, answer }) =>
+        answer({ items: await workspaces.changes(found.id) }),
+      ),
+    ),
+    // What it holds, by the name each tree knows an item by, for the trees to mark.
+    read(
+      ':key/marks',
+      inOne(async (_call, { found, answer }) => answer(await workspaceMarks(db, found.id))),
+    ),
+    // Story 384: "Drop this change": the page goes back to Shared's, here.
+    write(
+      'DELETE',
+      ':key/changes/*member',
+      'content',
+      inOne(async (_call, { found, usable }, _sub, member) => {
+        if (!member || !UUID.test(member)) return undefined
         if (!usable) return refused('Only its members change a workspace.', 403)
         // Story 436: this workspace's own under the key, else Shared's.
         const node = await new NodeRepository(db, { workspace: found.id }).byKey(member)
         if (!node) return refused('There is no such page.', 404)
         await workspaces.dropPage(found.id, Number(node.id))
         return new Response(null, { status: 204 })
-      }
+      }),
+    ),
 
-      // Story 386: what a command line asks before merging.
-      const checks = options.checks?.()
-      if (checks && !member) {
+    // Story 386: what a command line asks before merging.
+    read(
+      ':key/diff',
+      inOne(async ({ request }, { found, answer }) => {
+        const checks = options.checks?.()
+        if (!checks) return undefined
         const query = new URL(request.url).searchParams
-        if (sub === 'diff' && request.method === 'GET') {
-          const against = query.get('against') === 'base' ? 'base' : 'shared'
-          return answer(await checks.diff(found, against))
-        }
-        if (sub === 'conflicts' && request.method === 'GET')
-          return answer({ items: await checks.conflicts(found) })
-        if (sub === 'check' && request.method === 'POST') {
-          const asked = await body()
-          const checked = await checks.check(found, asked.all === true)
-          if (!heldToAccess) return json(checked)
-          // Its failures and pages not checked go with the pages left out.
-          const shown = (await mayRead.hold(checked.pages)) as typeof checked.pages
-          const hidden = new Set(
-            checked.pages.filter((p) => !shown.includes(p)).flatMap((p) => [p.url, p.key]),
-          )
-          return json({
-            ...checked,
-            pages: shown,
-            failures: checked.failures.filter((f) => !hidden.has(f.item)),
-            notChecked: checked.notChecked.filter((n) => !hidden.has(n.item)),
-          })
-        }
-        if (sub === 'pages' && request.method === 'GET') {
-          const pages = await checks.pages(found, query.get('all') === 'true')
-          return answer({
-            items: query.get('failing') === 'true' ? pages.filter((p) => !p.ok) : pages,
-          })
-        }
-        if (sub === 'errors' && request.method === 'GET') {
-          const since = query.get('since') ? new Date(query.get('since') as string) : undefined
-          const items = await checks.errors(
-            found,
-            since && !Number.isNaN(since.getTime()) ? since : undefined,
-          )
-          if (!heldToAccess) return json({ items })
-          const kept = []
-          for (const item of items)
-            if (await mayRead.path(found, item.page, options.pageAt)) kept.push(item)
-          return json({ items: kept })
-        }
-      }
+        const against = query.get('against') === 'base' ? 'base' : 'shared'
+        return answer(await checks.diff(found, against))
+      }),
+    ),
+    read(
+      ':key/conflicts',
+      inOne(async (_call, { found, answer }) => {
+        const checks = options.checks?.()
+        if (!checks) return undefined
+        return answer({ items: await checks.conflicts(found) })
+      }),
+    ),
+    // Only reads: the checks run on what it holds.
+    write(
+      'POST',
+      ':key/check',
+      'allowed',
+      inOne(async ({ body }, { found, heldToAccess, mayRead }) => {
+        const checks = options.checks?.()
+        if (!checks) return undefined
+        const asked = await body()
+        const checked = await checks.check(found, asked.all === true)
+        if (!heldToAccess) return json(checked)
+        // Its failures and pages not checked go with the pages left out.
+        const shown = (await mayRead.hold(checked.pages)) as typeof checked.pages
+        const hidden = new Set(
+          checked.pages.filter((p) => !shown.includes(p)).flatMap((p) => [p.url, p.key]),
+        )
+        return json({
+          ...checked,
+          pages: shown,
+          failures: checked.failures.filter((f) => !hidden.has(f.item)),
+          notChecked: checked.notChecked.filter((n) => !hidden.has(n.item)),
+        })
+      }),
+    ),
+    read(
+      ':key/pages',
+      inOne(async ({ request }, { found, answer }) => {
+        const checks = options.checks?.()
+        if (!checks) return undefined
+        const query = new URL(request.url).searchParams
+        const pages = await checks.pages(found, query.get('all') === 'true')
+        return answer({
+          items: query.get('failing') === 'true' ? pages.filter((p) => !p.ok) : pages,
+        })
+      }),
+    ),
+    read(
+      ':key/errors',
+      inOne(async ({ request }, { found, heldToAccess, mayRead }) => {
+        const checks = options.checks?.()
+        if (!checks) return undefined
+        const query = new URL(request.url).searchParams
+        const since = query.get('since') ? new Date(query.get('since') as string) : undefined
+        const items = await checks.errors(
+          found,
+          since && !Number.isNaN(since.getTime()) ? since : undefined,
+        )
+        if (!heldToAccess) return json({ items })
+        const kept = []
+        for (const item of items)
+          if (await mayRead.path(found, item.page, options.pageAt)) kept.push(item)
+        return json({ items: kept })
+      }),
+    ),
 
-      // Story 376: its definition files, brought up to Shared's, and a file's conflict answered.
-      const schema = options.schema?.()
-      if (schema && sub === 'files' && !member && request.method === 'GET') {
+    // Story 376: its definition files, brought up to Shared's, and a file's conflict answered.
+    read(
+      ':key/files',
+      inOne(async ({ principal }, { found, heldToAccess }) => {
+        const schema = options.schema?.()
+        if (!schema) return undefined
         const planned = await schema.plan(found.id)
         return json({
           changes: (await new WorkspaceFileRepository(db).changes(found.id))
@@ -1526,9 +1685,16 @@ export function createWorkspacesApi(
           conflicts: planned.conflicts,
           problems: [...planned.problems, ...planned.refusals],
         })
-      }
-      // Story 377: a file the site reads only as it starts, carried to the merge.
-      if (schema && sub === 'site-files' && !member && request.method === 'PUT') {
+      }),
+    ),
+    // Story 377: a file the site reads only as it starts, carried to the merge.
+    write(
+      'PUT',
+      ':key/site-files',
+      'content',
+      inOne(async ({ principal, body }, { found }) => {
+        const schema = options.schema?.()
+        if (!schema) return undefined
         if (!principal.isAdmin)
           return refused('Only an administrator changes the site’s own code.', 403)
         if (found.state === 'merged') return refused('This workspace was merged already.', 409)
@@ -1542,9 +1708,15 @@ export function createWorkspacesApi(
             400,
           )
         return json({ path, takesEffect: 'at merge' })
-      }
-      // Story 379: a member opens the workspace's site; links let someone else look.
-      if (sub === 'open' && !member && request.method === 'POST' && options.open) {
+      }),
+    ),
+    // Story 379: a member opens the workspace's site to look at it; links let someone else look.
+    write(
+      'POST',
+      ':key/open',
+      'allowed',
+      inOne(async ({ request, principal, body }, { found, adminRead, heldToAccess, mayRead }) => {
+        if (!options.open) return undefined
         if (found.state === 'merged') return refused('This workspace was merged already.', 409)
         const asked = await body()
         const path = asked.path === undefined || asked.path === null ? '/' : asked.path
@@ -1554,46 +1726,67 @@ export function createWorkspacesApi(
           return refused('There is no such page.', 404)
         const url = await options.open(found, principal, path, request, adminRead || heldToAccess)
         return url ? json({ url }) : refused('You may not open it.', 403)
-      }
-      if (sub === 'links' && options.links) {
-        const links = options.links()
-        if (!member && request.method === 'GET')
-          return json({
-            items: (await links.list(found.id)).map((l) => ({
-              id: l.id,
-              madeBy: l.madeBy,
-              createdAt: l.createdAt.toISOString(),
-              expiresAt: l.expiresAt.toISOString(),
-              withdrawn: l.withdrawnAt !== null,
-            })),
-          })
-        if (!member && request.method === 'POST') {
-          if (found.state === 'merged') return refused('This workspace was merged already.', 409)
-          const most = links.maxDays()
-          if (most <= 0) return refused('This site does not make links to a workspace.', 403)
-          const asked = await body()
-          const days = typeof asked.days === 'number' ? asked.days : most
-          if (!(days > 0) || days > most)
-            return refused(`A link lasts at most ${most} day(s) here.`, 400)
-          const made = await links.make(found, principal, days, request)
-          await audit(
-            principal,
-            'Link',
-            found,
-            `A link to "${found.name}" for ${days} day(s)`,
-            client,
-          )
-          return json(made, 201)
-        }
-        if (member && request.method === 'DELETE') {
-          if (!(await links.withdraw(found.id, Number(member))))
-            return refused('There is no such link.', 404)
-          await audit(principal, 'Unlink', found, `Withdrew a link to "${found.name}"`, client)
-          return new Response(null, { status: 204 })
-        }
-      }
-      // Story 377: one page as the workspace's views render it, before it has an address (379).
-      if (sub === 'render' && !member && request.method === 'GET' && options.render) {
+      }),
+    ),
+    read(
+      ':key/links',
+      inOne(async (_call, { found }) => {
+        const links = options.links?.()
+        if (!links) return undefined
+        return json({
+          items: (await links.list(found.id)).map((l) => ({
+            id: l.id,
+            madeBy: l.madeBy,
+            createdAt: l.createdAt.toISOString(),
+            expiresAt: l.expiresAt.toISOString(),
+            withdrawn: l.withdrawnAt !== null,
+          })),
+        })
+      }),
+    ),
+    write(
+      'POST',
+      ':key/links',
+      'allowed',
+      inOne(async ({ request, principal, client, body }, { found }) => {
+        const links = options.links?.()
+        if (!links) return undefined
+        if (found.state === 'merged') return refused('This workspace was merged already.', 409)
+        const most = links.maxDays()
+        if (most <= 0) return refused('This site does not make links to a workspace.', 403)
+        const asked = await body()
+        const days = typeof asked.days === 'number' ? asked.days : most
+        if (!(days > 0) || days > most)
+          return refused(`A link lasts at most ${most} day(s) here.`, 400)
+        const made = await links.make(found, principal, days, request)
+        await audit(
+          principal,
+          'Link',
+          found,
+          `A link to "${found.name}" for ${days} day(s)`,
+          client,
+        )
+        return json(made, 201)
+      }),
+    ),
+    write(
+      'DELETE',
+      ':key/links/*member',
+      'allowed',
+      inOne(async ({ principal, client }, { found }, _sub, member) => {
+        const links = options.links?.()
+        if (!links || !member) return undefined
+        if (!(await links.withdraw(found.id, Number(member))))
+          return refused('There is no such link.', 404)
+        await audit(principal, 'Unlink', found, `Withdrew a link to "${found.name}"`, client)
+        return new Response(null, { status: 204 })
+      }),
+    ),
+    // Story 377: one page as the workspace's views render it, before it has an address (379).
+    read(
+      ':key/render',
+      inOne(async ({ request }, { found, heldToAccess, mayRead }) => {
+        if (!options.render) return undefined
         const path = new URL(request.url).searchParams.get('path') ?? '/'
         if (heldToAccess && !(await mayRead.path(found, path, options.pageAt)))
           return refused('There is no such page.', 404)
@@ -1603,16 +1796,14 @@ export function createWorkspacesApi(
         const verdict = pageVerdict((rendered ?? { status: 'error' }) as WorkspaceRendered)
         if (!verdict.ok) await options.checks?.().note(found, path, verdict.says)
         return json(rendered)
-      }
-      // Story 457: nothing is settled in a staged workspace until someone opens it to work in.
-      const settling =
-        (sub === 'update' && !member) ||
-        (sub === 'files' && member === 'resolve') ||
-        (sub === 'conflicts' && !member)
-      if (found.stagedReadOnly && settling && request.method === 'POST')
-        return refused(STAGED_WHOLE, 409)
-      // Story 458: rejected, with this site's changes behind its conflicts sent back as one.
-      if (sub === 'send-back' && !member && request.method === 'POST') {
+      }),
+    ),
+    // Story 458: rejected, with this site's changes behind its conflicts sent back as one.
+    write(
+      'POST',
+      ':key/send-back',
+      'allowed',
+      inOne(async ({ principal, client }, { found, owner }) => {
         const transfer = options.changes?.()
         if (!transfer) return refused('Changes do not move between sites here.', 404)
         if (found.state !== 'open') return refused('This workspace was merged already.', 409)
@@ -1648,16 +1839,31 @@ export function createWorkspacesApi(
             'content-disposition': `attachment; filename="change-${sent.change.key}.tgz"`,
           },
         })
-      }
-      if (sub === 'editable' && !member && request.method === 'POST') {
+      }),
+    ),
+    // A staged change opened to work in.
+    write(
+      'POST',
+      ':key/editable',
+      'allowed',
+      inOne(async ({ principal }, { found }) => {
         if (found.state !== 'open') return refused('This workspace was merged already.', 409)
         if (!found.stagedChanges)
           return refused('It holds no staged change: it is one to work in.', 409)
         if (!mayMerge(principal)) return refused('You may not apply changes here.', 403)
         if (found.stagedReadOnly) await workspaces.setStaged(found.id, found.stagedChanges, false)
         return json(viewOf((await workspaces.byKey(found.key)) ?? found, principal))
-      }
-      if (schema && sub === 'update' && !member && request.method === 'POST') {
+      }),
+    ),
+    write(
+      'POST',
+      ':key/update',
+      'content',
+      inOne(async ({ request }, { found }) => {
+        const staged = stagedRefusal(found, request)
+        if (staged) return staged
+        const schema = options.schema?.()
+        if (!schema) return undefined
         if (found.state === 'merged') return refused('This workspace was merged already.', 409)
         const updated = await schema.updateFromShared({ id: found.id, key: found.key })
         // Story 400: what Shared's changes settled is raised again if it conflicts later.
@@ -1665,8 +1871,18 @@ export function createWorkspacesApi(
           files: { keep: updated.conflicts.map((c) => c.path) },
         })
         return json(updated)
-      }
-      if (schema && sub === 'files' && member === 'resolve' && request.method === 'POST') {
+      }),
+    ),
+    write(
+      'POST',
+      ':key/files/*member',
+      'content',
+      inOne(async ({ request, body }, { found }, _sub, member) => {
+        if (member !== 'resolve') return undefined
+        const staged = stagedRefusal(found, request)
+        if (staged) return staged
+        const schema = options.schema?.()
+        if (!schema) return undefined
         const asked = await body()
         const path = typeof asked.path === 'string' ? asked.path : ''
         const answer: { text: string } | { side: 'mine' | 'theirs' } | undefined =
@@ -1682,15 +1898,19 @@ export function createWorkspacesApi(
         const still = (await schema.plan(found.id)).conflicts.map((c) => c.path)
         await workspaces.settled(found.id, { files: { keep: still } })
         return json({ ok: true })
-      }
+      }),
+    ),
 
-      if (sub === 'merge' || sub === 'conflicts' || sub === 'pending') {
-        const merging = options.merge?.()
-        if (!merging) return refused('Merging is not available here.', 404)
-        if (found.state === 'merged') return refused('This workspace was merged already.', 409)
-        if ((await new WorkspaceFileRepository(db).leftBehind(found.id)).length > 0)
-          return refused(LEFT_BEHIND.detail, 409)
-        if (sub === 'merge' && !member && request.method === 'GET') {
+    // A staged change merges here as the change it is (`lockedMerge`).
+    any(
+      ':key/merge/*member',
+      'allowed',
+      inOne(async ({ request, principal, client, body }, { found, answer }, _sub, member) => {
+        const merging = await mergeable(found)
+        if (merging instanceof Response) return merging
+        if (member) return undefined
+        if (request.method === 'GET') {
+          const schema = options.schema?.()
           const plan = await merging.preview(found)
           const files = schema ? await schema.plan(found.id) : undefined
           // Story 458: in a staged workspace, the change here that last changed each item in conflict.
@@ -1735,38 +1955,61 @@ export function createWorkspacesApi(
             ],
           })
         }
-        if (sub === 'merge' && !member && request.method === 'POST')
-          return mergeNow(merging, [found], principal, await body(), client)
-        if (sub === 'conflicts' && !member && request.method === 'POST') {
-          const asked = await body()
-          const page = typeof asked.page === 'string' ? asked.page : ''
-          const answers: Record<string, 'mine' | 'theirs'> = {}
-          if (asked.answers && typeof asked.answers === 'object')
-            for (const [field, side] of Object.entries(asked.answers as Record<string, unknown>))
-              if (side === 'mine' || side === 'theirs') answers[field] = side
-          const docs = new DocumentRepository(db, { nodeState: options.nodeState }).inWorkspace(
-            found.id,
-          )
-          try {
-            if (!UUID.test(page) || !(await docs.rebaseWorkspacePage(page, answers)))
-              return refused('The workspace has not changed that page.', 404)
-          } catch (error) {
-            if (error instanceof WorkspaceRefusedError) return refused(error.message, 409)
-            throw error
-          }
-          await workspaces.settled(found.id, { key: page })
-          return json(planView(await merging.preview(found)))
+        if (request.method === 'POST')
+          return lockedMerge([found]) ?? mergeNow(merging, [found], principal, await body(), client)
+        return undefined
+      }),
+    ),
+    any(
+      ':key/conflicts/*member',
+      'content',
+      inOne(async ({ request, body }, { found }, _sub, member) => {
+        if (!member) {
+          const staged = stagedRefusal(found, request)
+          if (staged) return staged
         }
-        if (sub === 'pending' && member && request.method === 'DELETE') {
-          const id = Number(member)
-          if (!Number.isInteger(id)) return refused('There is nothing here.', 404)
-          await workspaces.dropPending(found.id, id)
-          return new Response(null, { status: 204 })
+        const merging = await mergeable(found)
+        if (merging instanceof Response) return merging
+        if (member || request.method !== 'POST') return undefined
+        const asked = await body()
+        const page = typeof asked.page === 'string' ? asked.page : ''
+        const answers: Record<string, 'mine' | 'theirs'> = {}
+        if (asked.answers && typeof asked.answers === 'object')
+          for (const [field, side] of Object.entries(asked.answers as Record<string, unknown>))
+            if (side === 'mine' || side === 'theirs') answers[field] = side
+        const docs = new DocumentRepository(db, { nodeState: options.nodeState }).inWorkspace(
+          found.id,
+        )
+        try {
+          if (!UUID.test(page) || !(await docs.rebaseWorkspacePage(page, answers)))
+            return refused('The workspace has not changed that page.', 404)
+        } catch (error) {
+          if (error instanceof WorkspaceRefusedError) return refused(error.message, 409)
+          throw error
         }
-      }
+        await workspaces.settled(found.id, { key: page })
+        return json(planView(await merging.preview(found)))
+      }),
+    ),
+    any(
+      ':key/pending/*member',
+      'content',
+      inOne(async ({ request }, { found }, _sub, member) => {
+        const merging = await mergeable(found)
+        if (merging instanceof Response) return merging
+        if (!member || request.method !== 'DELETE') return undefined
+        const id = Number(member)
+        if (!Number.isInteger(id)) return refused('There is nothing here.', 404)
+        await workspaces.dropPending(found.id, id)
+        return new Response(null, { status: 204 })
+      }),
+    ),
 
-      if (sub === 'members') {
-        // Who is in it (story 386), for anyone in it.
+    // Who is in it (story 386), for anyone in it; shared by its owner.
+    any(
+      ':key/members/*member',
+      'allowed',
+      inOne(async ({ request, principal, client, body }, { found, owner }, _sub, member) => {
         if (!member && request.method === 'GET') {
           const people = await new UserRepository(db).byKeys([found.ownerKey, ...found.memberKeys])
           const groups = await new UserGroupRepository(db).byKeys(found.groupKeys)
@@ -1826,10 +2069,14 @@ export function createWorkspacesApi(
           )
           return new Response(null, { status: 204 })
         }
-      }
-
-      // Story 451: shared with a user group, and everyone in it, now or later.
-      if (sub === 'groups') {
+        return undefined
+      }),
+    ),
+    // Story 451: shared with a user group, and everyone in it, now or later.
+    any(
+      ':key/groups/*member',
+      'allowed',
+      inOne(async ({ request, principal, client, body }, { found, owner }, _sub, member) => {
         if (!owner) return refused('Only its owner shares a workspace.', 403)
         if (!member && request.method === 'POST') {
           const asked = await body()
@@ -1861,8 +2108,48 @@ export function createWorkspacesApi(
           return new Response(null, { status: 204 })
         }
         return new Response(null, { status: 405 })
+      }),
+    ),
+  ])
+
+  return {
+    routes,
+
+    async handle(
+      request: Request,
+      principal: Principal,
+      rest: string,
+      client: Client,
+    ): Promise<Response> {
+      const refusal = !options.enabled()
+        ? refused('Workspaces are not turned on for this site.', 404)
+        : !hasSection(principal, 'content')
+          ? refused('Workspaces are for people who look after content.', 403)
+          : undefined
+      let parts: string[] | undefined
+      let workspace: Promise<Opened | Response> | undefined
+      const call: Call = {
+        request,
+        principal,
+        client,
+        refusal,
+        parts: () => {
+          parts ??= rest.split('/').filter(Boolean).map(decodeURIComponent)
+          return parts
+        },
+        workspace: () => {
+          workspace ??= workspaceOf(request, principal, call.parts())
+          return workspace
+        },
+        body: async () =>
+          ((await request.json().catch(() => ({}))) ?? {}) as Record<string, unknown>,
       }
-      return refused('There is nothing here.', 404)
+      const answer = await routes.handle(request, rest, call, options.gate)
+      if (answer) return answer
+      if (refusal) return refusal
+      if (call.parts().length === 0) return new Response(null, { status: 405 })
+      const w = await call.workspace()
+      return w instanceof Response ? w : refused('There is nothing here.', 404)
     },
   }
 }

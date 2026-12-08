@@ -15,6 +15,7 @@ import {
   type DocumentRepositoryOptions,
   readEnvironments,
 } from '@crombolo/data'
+import { any, type Gate, read, routeTable } from './route-table.ts'
 import { editedAtDetail } from './workspaces.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -41,6 +42,8 @@ export function createEnvironmentValuesApi(
     readOnly: () => boolean
     /** Where content is edited, on a locked site that names it (story 412). */
     editedAt?: () => string | null
+    /** Story 543: asked before each write; refuses a content write on a locked site. */
+    gate?: Gate
   },
 ) {
   /** The properties of a page that vary by environment, with each of their values. */
@@ -94,74 +97,94 @@ export function createEnvironmentValuesApi(
     return out
   }
 
+  interface Call {
+    request: Request
+    principal: Principal
+  }
+
+  const routes = routeTable<Call>([
+    read('', async () =>
+      json({
+        current: options.environment(),
+        names: await readEnvironments(db),
+        readOnly: options.readOnly(),
+        editedAt: (options.readOnly() && options.editedAt?.()?.trim()) || null,
+      }),
+    ),
+    // Has its own check: on a locked site the values arrive only by a change.
+    any(':key', 'allowed', (call, { key }) => oneEnvironment(call, key as string)),
+  ])
+
   return {
     valuesOf,
 
+    routes,
+
     async handle(request: Request, principal: Principal, rest: string): Promise<Response> {
-      const parts = rest.split('/').filter(Boolean)
-      if (parts.length === 0 && request.method === 'GET')
-        return json({
-          current: options.environment(),
-          names: await readEnvironments(db),
-          readOnly: options.readOnly(),
-          editedAt: (options.readOnly() && options.editedAt?.()?.trim()) || null,
-        })
-      const key = parts[0]
-      if (parts.length !== 1 || !key || !UUID.test(key))
-        return refused('There is no such page.', 404)
-      if (request.method === 'GET') {
-        // A page not saved yet has none: the editor asks as it opens one.
-        return json({ items: (await valuesOf(normaliseUuid(key))) ?? [] })
-      }
-      if (request.method !== 'PUT') return new Response(null, { status: 405 })
-      if (options.readOnly()) {
-        const at = options.editedAt?.()?.trim()
-        if (at) return json({ message: editedAtDetail(at), editedAt: at }, 409)
-        return refused(
-          "This environment's values arrive only by a change applied from where they are made.",
-          409,
-        )
-      }
-      const asked = ((await request.json().catch(() => ({}))) ?? {}) as Record<string, unknown>
-      const alias = typeof asked.alias === 'string' ? asked.alias : ''
-      const environment = typeof asked.environment === 'string' ? asked.environment : ''
-      const culture = typeof asked.culture === 'string' ? asked.culture : null
-      const segment = typeof asked.segment === 'string' ? asked.segment : null
-      if (!alias || !/^[a-z][a-z0-9-]{0,63}$/.test(environment))
-        return refused('Name the property and the environment.', 400)
-      const page = await new DocumentRepository(db, options.repository).byKey(normaliseUuid(key))
-      if (!page) return refused('There is no such page.', 404)
-      const type = await new ContentTypeRepository(db).byKey(page.contentTypeKey)
-      if (!type?.properties.some((p) => p.alias === alias && p.variesByEnvironment))
-        return refused(`"${alias}" does not vary by environment.`, 400)
-      const same = (v: DocumentValue) =>
-        v.alias === alias &&
-        (v.culture ?? null) === culture &&
-        (v.segment ?? null) === segment &&
-        v.environment === environment
-      // Every value is sent: one it leaves out of the property's environments is cleared.
-      const values: DocumentValue[] = page.values.filter((v) => !same(v))
-      if (asked.value !== null && asked.value !== undefined && asked.value !== '')
-        values.push({ alias, culture, segment, environment, value: asked.value })
-      const saved = await options.documents().save(
-        userActor(principal),
-        page.key,
-        {
-          key: page.key,
-          contentTypeKey: page.contentTypeKey,
-          parentKey: page.parentKey,
-          values,
-          variants: page.variants.map((v) => ({
-            culture: v.culture,
-            segment: v.segment,
-            name: v.name,
-          })),
-        },
-        // Saved on the copy it was just read at, as an editor's save names its revision.
-        page.revision ? { expectedRevision: page.revision } : {},
+      return (
+        (await routes.handle(request, rest, { request, principal }, options.gate)) ??
+        refused('There is no such page.', 404)
       )
-      if (!saved.ok) return refused(saved.reason, saved.status)
-      return json({ items: (await valuesOf(page.key)) ?? [] })
     },
+  }
+
+  async function oneEnvironment(
+    { request, principal }: Call,
+    key: string,
+  ): Promise<Response | undefined> {
+    if (!UUID.test(key)) return refused('There is no such page.', 404)
+    if (request.method === 'GET') {
+      // A page not saved yet has none: the editor asks as it opens one.
+      return json({ items: (await valuesOf(normaliseUuid(key))) ?? [] })
+    }
+    if (request.method !== 'PUT') return new Response(null, { status: 405 })
+    if (options.readOnly()) {
+      const at = options.editedAt?.()?.trim()
+      if (at) return json({ message: editedAtDetail(at), editedAt: at }, 409)
+      return refused(
+        "This environment's values arrive only by a change applied from where they are made.",
+        409,
+      )
+    }
+    const asked = ((await request.json().catch(() => ({}))) ?? {}) as Record<string, unknown>
+    const alias = typeof asked.alias === 'string' ? asked.alias : ''
+    const environment = typeof asked.environment === 'string' ? asked.environment : ''
+    const culture = typeof asked.culture === 'string' ? asked.culture : null
+    const segment = typeof asked.segment === 'string' ? asked.segment : null
+    if (!alias || !/^[a-z][a-z0-9-]{0,63}$/.test(environment))
+      return refused('Name the property and the environment.', 400)
+    const page = await new DocumentRepository(db, options.repository).byKey(normaliseUuid(key))
+    if (!page) return refused('There is no such page.', 404)
+    const type = await new ContentTypeRepository(db).byKey(page.contentTypeKey)
+    if (!type?.properties.some((p) => p.alias === alias && p.variesByEnvironment))
+      return refused(`"${alias}" does not vary by environment.`, 400)
+    const same = (v: DocumentValue) =>
+      v.alias === alias &&
+      (v.culture ?? null) === culture &&
+      (v.segment ?? null) === segment &&
+      v.environment === environment
+    // Every value is sent: one it leaves out of the property's environments is cleared.
+    const values: DocumentValue[] = page.values.filter((v) => !same(v))
+    if (asked.value !== null && asked.value !== undefined && asked.value !== '')
+      values.push({ alias, culture, segment, environment, value: asked.value })
+    const saved = await options.documents().save(
+      userActor(principal),
+      page.key,
+      {
+        key: page.key,
+        contentTypeKey: page.contentTypeKey,
+        parentKey: page.parentKey,
+        values,
+        variants: page.variants.map((v) => ({
+          culture: v.culture,
+          segment: v.segment,
+          name: v.name,
+        })),
+      },
+      // Saved on the copy it was just read at, as an editor's save names its revision.
+      page.revision ? { expectedRevision: page.revision } : {},
+    )
+    if (!saved.ok) return refused(saved.reason, saved.status)
+    return json({ items: (await valuesOf(page.key)) ?? [] })
   }
 }

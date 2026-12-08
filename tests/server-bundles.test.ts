@@ -728,11 +728,12 @@ describe('nothing mounts a bundle except the site’s own configuration', () => 
     // Those are backoffice endpoints, reached only through `serveBackOffice`,
     // which a public node never calls. Member and public routes are the site's.
     const server = read('packages/server/src/server.ts')
+    // Story 543: through the back office's route table, which only serveBackOffice dispatches.
     const backOffice = server.slice(server.indexOf('async function serveBackOffice('))
-    expect(backOffice).toContain(
-      'bundles.handle(forSite(request), url, principal, siteRoutes.invoke)',
-    )
+    expect(server).toContain('bundles.handle(forSite(request), url, principal, siteRoutes.invoke)')
     expect(server.match(/bundles\.handle\(/g)).toHaveLength(1)
+    expect(server.match(/pluginApiRoutes\.handle\(/g)).toHaveLength(1)
+    expect(backOffice).toContain('pluginApiRoutes.handle(')
     expect(server).toMatch(/if \(servesBackOffice\) \{\s*const response = await serveBackOffice\(/)
   })
 })

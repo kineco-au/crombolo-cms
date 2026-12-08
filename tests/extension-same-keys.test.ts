@@ -48,6 +48,12 @@ import {
 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
+/** Story 543: the site content is made on has the extension, at the version installed. */
+const CONTENT_SITE_HAS_IT = {
+  install: async () => ({ ok: true as const }),
+  uninstall: async () => ({ ok: true as const }),
+}
+
 const PAGE_TYPE = `import { pageType } from '@crombolo/crombolo/schema'
 
 export const contentPage = pageType({
@@ -260,7 +266,10 @@ async function site(options: { locked?: boolean } = {}) {
     writeFileSync(join(where, 'package.json'), JSON.stringify(json))
     return { ok: true, output: '' }
   }
-  const admin = await localBundleAdmin(db, h.server.config, { install: installer })
+  const admin = await localBundleAdmin(db, h.server.config, {
+    install: installer,
+    extensionLock: CONTENT_SITE_HAS_IT,
+  })
   const install = async (pkg: { dir: string; file: string }) => {
     packages.clear()
     packages.set('@acme/shop', pkg.dir)

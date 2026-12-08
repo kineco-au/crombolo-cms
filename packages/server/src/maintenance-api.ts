@@ -14,6 +14,7 @@ import {
   type WritesPaused,
 } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
+import { type Gate, read, routeTable, write } from './route-table.ts'
 
 export interface MaintenanceApiOptions {
   db: Db
@@ -22,6 +23,8 @@ export interface MaintenanceApiOptions {
   /** Whether the principal may pause and resume: Apply changes, as applying a change asks. */
   mayPause: (principal: Principal) => boolean
   now?: () => Date
+  /** Story 543: asked before each write; refuses a content write on a locked site. */
+  gate?: Gate
 }
 
 /** What a pause request asks for, or why it cannot be. Pure. */
@@ -68,12 +71,15 @@ export function createMaintenanceApi(options: MaintenanceApiOptions) {
         }
       : { paused: null }
 
-  return {
-    async handle(request: Request, principal: Principal): Promise<Response> {
-      const full = options.mayReadAll(principal)
-      if (request.method === 'GET')
-        return Response.json(view(await readWritesPaused(db, now()), full))
-      if (request.method !== 'POST') return new Response(null, { status: 405 })
+  interface Call {
+    request: Request
+    principal: Principal
+    full: boolean
+  }
+
+  const routes = routeTable<Call>([
+    read('', async ({ full }) => Response.json(view(await readWritesPaused(db, now()), full))),
+    write('POST', '', 'allowed', async ({ request, principal, full }) => {
       if (!options.mayPause(principal))
         return Response.json(
           { message: 'Pausing editing needs "Apply changes" (Crombolo.Remote.ApplyChanges).' },
@@ -99,6 +105,18 @@ export function createMaintenanceApi(options: MaintenanceApiOptions) {
         `Editing paused${asked.reason ? `: ${asked.reason}` : ''}${asked.until ? `, until ${asked.until.toISOString()}` : ', until resumed'}`,
       )
       return Response.json(view(paused, full))
+    }),
+  ])
+
+  return {
+    routes,
+
+    async handle(request: Request, principal: Principal): Promise<Response> {
+      const call = { request, principal, full: options.mayReadAll(principal) }
+      return (
+        (await routes.handle(request, '', call, options.gate)) ??
+        new Response(null, { status: 405 })
+      )
     },
   }
 
