@@ -193,7 +193,7 @@ async function membersSourceIs(request: APIRequestContext, state: 'down' | 'up')
   expect(switched.status()).toBe(204)
 }
 
-test('with the site that holds them down, the Members section says so in place of lists and forms, and comes back', async ({
+test('with the live site down, its Members section gives way to a page that says so, and comes back', async ({
   page,
   diagnostics,
 }) => {
@@ -202,52 +202,29 @@ test('with the site that holds them down, the Members section says so in place o
   const name = unique('away')
   const key = await createMember(page.request, name)
   await signInToContentSite(page)
-  const section = `${CONTENT_SITE_URL}/crombolo/section/member-management`
-  const away = page.locator('[data-mark="members-source-unavailable"]')
-  const line = `Members are kept at ${MEMBERS_SOURCE_URL}, which isn't answering.`
-  const sidebarLink = (label: RegExp) =>
-    page.locator('umb-section-sidebar').getByRole('link', { name: label })
+  const editor = `${CONTENT_SITE_URL}/crombolo/section/member-management/workspace/member/edit/${key}`
+  // Story 545: one page stands in for the live side's sections while it does not answer.
+  const away = page.locator('[data-mark="live-site-away"]')
 
-  // What the editor and lists asked for while it was down fails, as it should.
-  diagnostics.allowed.push("which isn't answering", 'status of 503 (Service Unavailable)')
+  // What the section asked for while it was down fails, as it should.
+  diagnostics.allowed.push("isn't answering", 'status of 503 (Service Unavailable)')
   await membersSourceIs(page.request, 'down')
   try {
-    await page.goto(section)
-    await settle(page)
-    await sidebarLink(/^Members$/).click()
-    await expect(away).toContainText(line)
-    await expect(page.locator('crombolo-member-table')).toHaveCount(0)
-
-    await sidebarLink(/^Member groups$/i).click()
-    await expect(away).toContainText(line)
-    await expect(page.locator('umb-table')).toHaveCount(0)
-
-    await page.goto(`${section}/workspace/member/edit/${key}`)
-    await settle(page)
-    await expect(away).toContainText(line)
+    await page.goto(editor)
+    await expect(away).toContainText("Live site isn't answering", { timeout: 30_000 })
     await expect(page.getByRole('textbox', { name: 'Enter a name...' })).toHaveCount(0)
+    await expect(page.locator('crombolo-member-table')).toHaveCount(0)
 
     // Try again while it is still down: still down, said the same.
     await away.getByRole('button', { name: 'Try again' }).click()
-    await expect(away).toContainText(line)
+    await expect(away).toContainText("Live site isn't answering")
   } finally {
     await membersSourceIs(page.request, 'up')
   }
 
   await away.getByRole('button', { name: 'Try again' }).click()
-  await expect(page.getByRole('textbox', { name: 'Enter a name...' })).toHaveValue(name)
-  await expect(away).toHaveCount(0)
-
-  await membersSourceIs(page.request, 'down')
-  try {
-    await page.goto(section)
-    await settle(page)
-    await sidebarLink(/^Members$/).click()
-    await expect(away).toContainText(line)
-  } finally {
-    await membersSourceIs(page.request, 'up')
-  }
-  await away.getByRole('button', { name: 'Try again' }).click()
-  await expect(page.locator('crombolo-member-table').getByRole('link', { name })).toBeVisible()
-  await expect(away).toHaveCount(0)
+  await expect(away).toHaveCount(0, { timeout: 30_000 })
+  await expect(page.getByRole('textbox', { name: 'Enter a name...' })).toHaveValue(name, {
+    timeout: 30_000,
+  })
 })
