@@ -136,6 +136,7 @@ export * from './job-wake.ts'
 export * from './jobs.ts'
 export * from './listen.ts'
 export * from './live-reload.ts'
+export * from './live-site.ts'
 export * from './log-expressions.ts'
 export * from './log-viewer.ts'
 export * from './logging.ts'
@@ -166,7 +167,9 @@ export {
   createMembersSource,
   createRemoteMemberGroupPort,
   createRemoteMemberPort,
-  MEMBERS_PROBE_MS,
+  LIVE_SITE_CAPABILITY,
+  type LiveSiteOutcome,
+  type LiveSiteState,
   MEMBERS_TIMEOUT_MS,
   type MembersSource,
   MembersSourceDown,

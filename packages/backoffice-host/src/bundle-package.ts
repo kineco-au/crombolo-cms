@@ -11,6 +11,7 @@ import { basename, dirname, join, normalize, sep } from 'node:path'
 import { BACKOFFICE_CODE_RETIRED, permissionsProblem, readSettings } from './bundle-permissions.ts'
 import { packageInRoot, readRecord, rootOf } from './extension-roots.ts'
 import type { PackageManifestImportmap } from './manifests.ts'
+import { SECTION_SIDES, type SectionSide } from './sections.ts'
 
 /** The package a bundle declares its peer range on. */
 export const CORE_PACKAGE = '@crombolo/crombolo'
@@ -193,6 +194,8 @@ export interface ExtensionSection {
   alias: string
   path: string
   label: string
+  /** Story 545: the side of the back office it is on; `here` when left out. */
+  side?: SectionSide
   places: Array<{
     alias: string
     label: string
@@ -228,6 +231,8 @@ export function sectionProblems(f: Record<string, unknown>): string[] {
     if (typeof section.path !== 'string' || !SECTION_PATH.test(section.path))
       problems.push(`${name} needs a path: lowercase letters, digits and hyphens`)
     if (!label(section.label)) problems.push(`${name} has no label`)
+    if (section.side !== undefined && !SECTION_SIDES.includes(section.side as SectionSide))
+      problems.push(`${name} has the side ${JSON.stringify(section.side)}: here, live or both`)
     if (!Array.isArray(section.places) || section.places.length === 0) {
       problems.push(`${name} has no places`)
       continue

@@ -1,0 +1,378 @@
+/**
+ * Story 545: a back office whose site names its live site shows it as a second side. Which
+ * side an address is on, the sections each side lists and their addresses, where an old
+ * address of a section now on the live side opens, what the switcher offers and says, the
+ * one page in place of a live-side section, the line under the header, and the live side
+ * sending no workspace.
+ */
+import { describe, expect, test } from 'bun:test'
+import { linkTarget } from '../packages/backoffice-host/plugin/extension-screen-model.js'
+import {
+  CHECK_SHARED_MS,
+  checkLiveSite,
+  liveSiteState,
+  readLiveSite,
+  sidesHooks,
+} from '../packages/backoffice-host/plugin/live-site.js'
+import {
+  awayHeadline,
+  below,
+  forwardedPath,
+  isOn,
+  liveLine,
+  openable,
+  opensFor,
+  SIDE_HEADER,
+  sectionPath,
+  sidedSections,
+  sideEntries,
+  sideHeaders,
+  sideOf,
+  sidesOf,
+  stateWords,
+  switchPaths,
+  withSide,
+} from '../packages/backoffice-host/plugin/sides.js'
+import {
+  declaredSection,
+  locate,
+  screenPath,
+} from '../packages/backoffice-host/plugin/site-section-model.js'
+import {
+  chooseWorkspace,
+  inWorkspace,
+  WORKSPACE_HEADER,
+  workspaceHeaders,
+} from '../packages/backoffice-host/plugin/workspace-client.js'
+
+const section = (alias: string, pathname: string, cromboloSide?: string, allowedWith?: string) => ({
+  type: 'section',
+  alias,
+  meta: {
+    pathname,
+    ...(cromboloSide ? { cromboloSide } : {}),
+    ...(allowedWith ? { allowedWith } : {}),
+  },
+})
+
+const CONTENT = section('Umb.Section.Content', 'content')
+const MEDIA = section('Umb.Section.Media', 'content/media')
+const MEMBERS = section('Umb.Section.Members', 'member-management', 'live')
+const INBOX = section('Acme.Section.Inbox', 'inbox', 'both')
+const SECTIONS = [CONTENT, MEDIA, MEMBERS, INBOX]
+
+describe('the side an address is on', () => {
+  test('live/section/… is the live side, anything else this one', () => {
+    expect(sideOf('live/section/member-management')).toBe('live')
+    expect(sideOf('live/section/member-management/workspace/member/edit/1')).toBe('live')
+    expect(sideOf('live/section')).toBe('live')
+    expect(sideOf('section/content')).toBe('here')
+    expect(sideOf('section/live/content')).toBe('here')
+    expect(sideOf('live/sectionish')).toBe('here')
+    expect(sideOf('')).toBe('here')
+  })
+
+  test('the path below the back office, whatever its own path', () => {
+    expect(below('/crombolo/live/section/inbox', '/crombolo/')).toBe('live/section/inbox')
+    expect(below('/admin/section/content', '/admin')).toBe('section/content')
+    expect(below('/elsewhere', '/crombolo/')).toBe('')
+  })
+})
+
+describe('the sections each side lists', () => {
+  test('a section is this side’s unless it says live or both', () => {
+    expect(sidesOf(CONTENT)).toEqual(['here'])
+    expect(sidesOf(section('X', 'x', 'nonsense'))).toEqual(['here'])
+    expect(sidesOf(MEMBERS)).toEqual(['live'])
+    expect(sidesOf(INBOX)).toEqual(['here', 'live'])
+    expect(SECTIONS.filter((s) => isOn(s, 'here')).map((s) => s.alias)).toEqual([
+      'Umb.Section.Content',
+      'Umb.Section.Media',
+      'Acme.Section.Inbox',
+    ])
+    expect(SECTIONS.filter((s) => isOn(s, 'live')).map((s) => s.alias)).toEqual([
+      'Umb.Section.Members',
+      'Acme.Section.Inbox',
+    ])
+  })
+
+  test('each side’s address: the live side’s under live/', () => {
+    expect(sectionPath(CONTENT, 'here')).toBe('section/content')
+    expect(sectionPath(MEMBERS, 'live')).toBe('live/section/member-management')
+    expect(sectionPath(INBOX, 'here')).toBe('section/inbox')
+    expect(sectionPath(INBOX, 'live')).toBe('live/section/inbox')
+  })
+
+  test('who may open a side’s sections: their own grant, or the one a section comes with', () => {
+    const groups = section(
+      'Umb.Section.MemberGroups',
+      'member-groups',
+      'live',
+      'Umb.Section.Members',
+    )
+    expect(
+      openable([...SECTIONS, groups], ['Umb.Section.Members'], 'live').map((s) => s.alias),
+    ).toEqual(['Umb.Section.Members', 'Umb.Section.MemberGroups'])
+    expect(openable(SECTIONS, ['Umb.Section.Content'], 'live')).toEqual([])
+    expect(openable(SECTIONS, undefined, 'live')).toEqual([])
+  })
+})
+
+describe('old addresses of a section now on the live side', () => {
+  test('open it there, with the rest of the address', () => {
+    expect(forwardedPath('section/member-management', SECTIONS)).toBe(
+      'live/section/member-management',
+    )
+    expect(forwardedPath('section/member-management/workspace/member/edit/1', SECTIONS)).toBe(
+      'live/section/member-management/workspace/member/edit/1',
+    )
+  })
+
+  test('a section still on this side, or on both, stays where it is', () => {
+    expect(forwardedPath('section/content', SECTIONS)).toBeUndefined()
+    expect(forwardedPath('section/content/media/workspace/media/edit/1', SECTIONS)).toBeUndefined()
+    expect(forwardedPath('section/inbox', SECTIONS)).toBeUndefined()
+    expect(forwardedPath('section/member-managementish', SECTIONS)).toBeUndefined()
+    expect(forwardedPath('live/section/member-management', SECTIONS)).toBeUndefined()
+  })
+
+  test('the longest pathname holding the address is its section', () => {
+    const away = section('Acme.Section.Away', 'content/away', 'live')
+    expect(forwardedPath('section/content/away/list', [CONTENT, away])).toBe(
+      'live/section/content/away/list',
+    )
+    expect(forwardedPath('section/content/pages', [CONTENT, away])).toBeUndefined()
+  })
+})
+
+describe('the two sides as the fork asks for them', () => {
+  const hooks = (state: string) =>
+    sidesHooks(
+      () => SECTIONS,
+      () => '/crombolo/',
+      async () => 'the page' as unknown as HTMLElement,
+      async () => ({ state }),
+    )
+
+  test('the side and the forward read the page’s address below the back office', () => {
+    const sides = hooks('answering')
+    expect(sides.sideOf('/crombolo/live/section/inbox')).toBe('live')
+    expect(sides.sideOf('/crombolo/section/inbox')).toBe('here')
+    expect(sides.forward('/crombolo/section/member-management/view/list', '?q=1')).toBe(
+      '/crombolo/live/section/member-management/view/list?q=1',
+    )
+    expect(sides.forward('/crombolo/section/content', '')).toBeUndefined()
+  })
+
+  test('a live-side section opens only once the live site is known to answer', async () => {
+    expect(await hooks('answering').away(MEMBERS)).toBeUndefined()
+    for (const state of ['not-answering', 'refused', 'unknown'])
+      expect(await hooks(state).away(MEMBERS)).toBe('the page' as unknown as HTMLElement)
+    expect(opensFor(null)).toBe(false)
+  })
+})
+
+describe('the switcher', () => {
+  test('back where the person last was on each side, or this side’s start and their first live section', () => {
+    const allowed = ['Umb.Section.Content', 'Umb.Section.Members']
+    expect(switchPaths({ sections: SECTIONS, allowed })).toEqual({
+      here: '',
+      live: 'live/section/member-management',
+    })
+    expect(
+      switchPaths({
+        sections: SECTIONS,
+        allowed,
+        last: { here: 'section/content/media', live: 'live/section/member-management/view/x' },
+      }),
+    ).toEqual({ here: 'section/content/media', live: 'live/section/member-management/view/x' })
+  })
+
+  test('shows to no one who may open nothing on the live side', () => {
+    expect(switchPaths({ sections: SECTIONS, allowed: ['Umb.Section.Content'] })).toBeUndefined()
+    expect(switchPaths({ sections: SECTIONS, allowed: ['Acme.Section.Inbox'] })?.live).toBe(
+      'live/section/inbox',
+    )
+  })
+
+  test('says the state last learned, and nothing before one is', () => {
+    expect(stateWords('answering')).toBe('Answering')
+    expect(stateWords('not-answering')).toBe('Not answering')
+    expect(stateWords('refused')).toBe('Refused')
+    expect(stateWords('unknown')).toBeUndefined()
+    expect(stateWords(undefined)).toBeUndefined()
+  })
+
+  test('an extension’s link between the entries goes only where a link may', () => {
+    expect(linkTarget('live/section/inbox', '/crombolo/')).toBe('/crombolo/live/section/inbox')
+    expect(linkTarget('javascript:alert(1)', '/crombolo/')).toBeUndefined()
+  })
+})
+
+describe('the page in place of a live-side section, and the line under the header', () => {
+  test('names the live site, and says when it turned this site away', () => {
+    const names = { here: 'Staging', live: 'Shop' }
+    expect(awayHeadline({ names, state: 'not-answering' })).toBe("Shop isn't answering")
+    expect(awayHeadline({ names, state: 'refused' })).toBe('Shop turned this site away')
+    expect(awayHeadline(undefined)).toBe("The live site isn't answering")
+  })
+
+  test('the line names this side', () => {
+    const line = liveLine({ here: 'This site' })
+    expect(`${line.before}${line.here}${line.after}`).toBe(
+      'Changes here take effect at once. Pages, media and settings are changed on This site.',
+    )
+    expect(liveLine(undefined).here).toBe('This site')
+  })
+})
+
+describe('what is asked of this site', () => {
+  const answer = { names: { here: 'This site', live: 'Live site' }, state: 'unknown' }
+
+  test('loading reads what is known, and none is named where it answers 404', async () => {
+    const asked: Array<[string, string | undefined]> = []
+    const fetcher = (async (url: string, init?: RequestInit) => {
+      asked.push([url, init?.method])
+      return Response.json(answer)
+    }) as unknown as typeof fetch
+    expect(await readLiveSite(fetcher)).toEqual(answer)
+    expect(asked).toEqual([['/umbraco/crombolo/api/live-site', undefined]])
+    const missing = (async () => new Response('', { status: 404 })) as unknown as typeof fetch
+    expect(await readLiveSite(missing)).toBeNull()
+  })
+
+  test('one check is shared by what opens together; Try again checks afresh', async () => {
+    const methods: Array<string | undefined> = []
+    let state = 'not-answering'
+    const fetcher = (async (url: string, init?: RequestInit) => {
+      methods.push(`${init?.method} ${url}`)
+      return Response.json({ ...answer, state })
+    }) as unknown as typeof fetch
+    const seen: unknown[] = []
+    const stop = liveSiteState.subscribe((a: { state?: string } | null) => seen.push(a?.state))
+    try {
+      await Promise.all([
+        checkLiveSite({ fetcher, fresh: true }),
+        checkLiveSite({ fetcher }),
+        checkLiveSite({ fetcher }),
+      ])
+      expect(methods).toEqual(['POST /umbraco/crombolo/api/live-site/check'])
+      state = 'answering'
+      expect((await checkLiveSite({ fetcher, fresh: true }))?.state).toBe('answering')
+      expect(methods).toHaveLength(2)
+      expect(seen).toEqual(['not-answering', 'answering'])
+      expect(CHECK_SHARED_MS).toBe(2000)
+    } finally {
+      stop()
+    }
+  })
+
+  test('a check this site does not answer counts as the live site not answering', async () => {
+    const failing = (async () => new Response('', { status: 502 })) as unknown as typeof fetch
+    liveSiteState.set(answer)
+    expect(await checkLiveSite({ fetcher: failing, fresh: true })).toEqual({
+      ...answer,
+      state: 'not-answering',
+    })
+  })
+})
+
+describe('the live side is in no workspace', () => {
+  const memory = () => {
+    const store = new Map<string, string>()
+    return {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => store.set(k, v),
+      removeItem: (k: string) => store.delete(k),
+    } as unknown as Storage
+  }
+
+  test('no request from it carries the workspace header', () => {
+    const storage = memory()
+    chooseWorkspace({ key: 'abc', name: 'Sale' }, storage)
+    const api = 'http://local/umbraco/management/api/v1/member/x'
+    expect(workspaceHeaders(storage, 'here')).toEqual({ [WORKSPACE_HEADER]: 'abc' })
+    expect(workspaceHeaders(storage, 'live')).toEqual({})
+    expect(
+      inWorkspace(true, storage, () => 'here')(new Request(api)).headers.has(WORKSPACE_HEADER),
+    ).toBe(true)
+    expect(
+      inWorkspace(true, storage, () => 'live')(new Request(api)).headers.has(WORKSPACE_HEADER),
+    ).toBe(false)
+  })
+
+  test('an extension’s screen there is told its side', () => {
+    expect(SIDE_HEADER).toBe('Crombolo-Side')
+    expect(sideHeaders('live')).toEqual({ 'Crombolo-Side': 'live' })
+    expect(sideHeaders('here')).toEqual({})
+  })
+})
+
+describe('a section declared on the live side', () => {
+  const places = [{ alias: 'orders', label: 'Orders', menu: [{ alias: 'list', label: 'List' }] }]
+  type Declared = NonNullable<ReturnType<typeof declaredSection>>
+  const shop = declaredSection({
+    alias: 'Acme.Section.Shop',
+    meta: { pathname: 'shop', label: 'Shop', cromboloPlaces: places, cromboloSide: 'live' },
+  }) as Declared
+  const both = declaredSection({
+    alias: 'Acme.Section.Inbox',
+    meta: { pathname: 'inbox', label: 'Inbox', cromboloPlaces: places, cromboloSide: 'both' },
+  }) as Declared
+
+  test('is found at its live address only, and a both section on either side', () => {
+    expect(locate('live/section/shop/orders/list', [shop])).toMatchObject({ side: 'live' })
+    expect(locate('section/shop/orders/list', [shop])).toBeUndefined()
+    expect(locate('live/section/inbox', [both])).toMatchObject({ side: 'live' })
+    expect(locate('section/inbox', [both])).toMatchObject({ side: 'here' })
+  })
+
+  test('its screens’ addresses are on the side it is open on', () => {
+    const [place] = places as [(typeof places)[number]]
+    expect(screenPath(shop, place, undefined, 'live')).toBe('live/section/shop/orders/list')
+    expect(screenPath(both, place)).toBe('section/inbox/orders/list')
+  })
+})
+
+describe('Members, registered in code, on the live side', () => {
+  const UMB_MEMBERS = {
+    type: 'section',
+    alias: 'Umb.Section.Members',
+    meta: { pathname: 'member-management' },
+  }
+  const ENTRY = {
+    type: 'cromboloSectionSide',
+    alias: 'Crombolo.SectionSide.Umb.Section.Members',
+    forSection: 'Umb.Section.Members',
+    meta: { cromboloSide: 'live' },
+  }
+
+  test('takes its side from the entry the server serves for it', () => {
+    expect(sideEntries([UMB_MEMBERS, ENTRY, CONTENT])).toEqual({ 'Umb.Section.Members': 'live' })
+    expect(withSide(UMB_MEMBERS, {})).toBe(UMB_MEMBERS)
+    expect(sidedSections([UMB_MEMBERS, ENTRY]).map((s) => sidesOf(s))).toEqual([['live']])
+  })
+
+  test('the fork is told it is live-only, and its old address forwards there', () => {
+    const sides = sidesHooks(
+      () => [CONTENT, UMB_MEMBERS, ENTRY],
+      () => '/crombolo/',
+      async () => 'the page' as unknown as HTMLElement,
+    )
+    expect(sides.sidesOf(UMB_MEMBERS)).toEqual(['live'])
+    expect(sides.sidesOf(CONTENT)).toEqual(['here'])
+    expect(sides.forward('/crombolo/section/member-management/workspace/member/edit/1', '')).toBe(
+      '/crombolo/live/section/member-management/workspace/member/edit/1',
+    )
+  })
+
+  test('without the entry, Members stays on this side', () => {
+    const sides = sidesHooks(
+      () => [CONTENT, UMB_MEMBERS],
+      () => '/crombolo/',
+      async () => 'the page' as unknown as HTMLElement,
+    )
+    expect(sides.sidesOf(UMB_MEMBERS)).toEqual(['here'])
+    expect(sides.forward('/crombolo/section/member-management', '')).toBeUndefined()
+  })
+})

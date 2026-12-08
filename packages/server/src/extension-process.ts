@@ -37,6 +37,7 @@ import type { Kysely } from 'kysely'
 import type { BundleCaller, BundleLog, ServerBundle } from './bundles.ts'
 import { type ActivityRecorder, personOf, timed } from './extension-activity.ts'
 import { extensionSqlProblem } from './extension-sql.ts'
+import { LIVE_SITE_HANDLER_MS } from './live-site.ts'
 
 /** The Deno binary the `deno` package installed for this platform, or `CROMBOLO_DENO`. */
 export function denoBinary(): string {
@@ -921,6 +922,7 @@ export function isolatedBundle(process: ExtensionProcess): ServerBundle {
                             principal: context.principal,
                             state: context.state,
                             input: context.input,
+                            side: context.side,
                             signal: context.signal,
                           },
                         ),
@@ -935,6 +937,31 @@ export function isolatedBundle(process: ExtensionProcess): ServerBundle {
               ]
             }),
           ) as unknown as ServerBundle['screens'],
+        }
+      : {}),
+    ...((d.liveSite ?? []).length > 0
+      ? {
+          liveSite: Object.fromEntries(
+            (d.liveSite ?? [])
+              .filter((name) => name === 'state' || name === 'between')
+              .map((name) => [
+                name,
+                async (context: Record<string, unknown>) =>
+                  (
+                    await process.call(
+                      'liveSite',
+                      { name },
+                      {
+                        bundle: context.bundle,
+                        caller: context.caller,
+                        principal: context.principal,
+                        signal: context.signal,
+                      },
+                      { timeoutMs: LIVE_SITE_HANDLER_MS },
+                    )
+                  ).value,
+              ]),
+          ) as ServerBundle['liveSite'],
         }
       : {}),
     ...(d.handlers.length > 0

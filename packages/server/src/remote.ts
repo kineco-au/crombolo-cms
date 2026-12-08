@@ -88,7 +88,7 @@ import { GROUPS_NEED_ADMINISTRATOR, mayChangeGroups } from './group-files.ts'
 import { MediaFileStore, mediaStoreFor } from './media-files.ts'
 import { type MediaStore, streamOf } from './media-store.ts'
 import { siteMemberPorts } from './member-admin.ts'
-import type { MembersSource } from './members-remote.ts'
+import { LIVE_SITE_CAPABILITY, type MembersSource } from './members-remote.ts'
 import { describeProvenance, provenanceProblem, verifyProvenance } from './provenance.ts'
 import { createApprovalRoutes } from './remote-approvals.ts'
 import { createBackgroundJobRoutes } from './remote-background-jobs.ts'
@@ -317,6 +317,7 @@ export function createRemote(options: RemoteOptions): Remote {
     capabilities: [
       ...(atLeast('content') ? ['bundle-apply'] : []),
       'ci-sign-in',
+      LIVE_SITE_CAPABILITY,
       'media-fetch',
       'push-check',
       'audit',
@@ -406,7 +407,7 @@ export function createRemote(options: RemoteOptions): Remote {
   // Story 542: this site's entries, for a site that shows them in its Approvals; not where
   // this site's own entries are kept by another.
   const entriesHeldRoutes =
-    options.formEntries && !config.forms?.entriesSource
+    options.formEntries && !config.liveSite
       ? createEntryRoutes({ db, ...options.formEntries })
       : undefined
 
@@ -1800,6 +1801,13 @@ export function createRemote(options: RemoteOptions): Remote {
   /** Below `environments/<this environment>/`. */
   const environmentRoutes = routeTable<RemoteContext>([
     read('audit', ({ url, principal }) => readAudit(url, principal)),
+    // Story 545: whether this site answers the asking site's account, for its back office.
+    read('status', () =>
+      Response.json(
+        { status: 'answering', name: config.siteName, environment: settings.environment },
+        { headers: { 'cache-control': 'no-store' } },
+      ),
+    ),
     // Finding pages by their facts (story 183), as the signed-in user, as in the back office.
     write('POST', 'content/query', 'allowed', async ({ request, principal }) => {
       if (!hasSection(principal, 'content'))

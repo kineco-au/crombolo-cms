@@ -30,6 +30,7 @@ import {
   TOKEN_EXCHANGE_GRANT,
 } from '@crombolo/server'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
+import { formEntriesSourceFor } from '../packages/server/src/form-entries-remote.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -461,7 +462,7 @@ describe(`the remote protocol's form-entries-held (${dialectUnderTest}, story 54
   test('is not there on a site whose own entries another site holds', async () => {
     const s = await site({
       remote: REMOTE,
-      forms: { entriesSource: 'http://127.0.0.1:9', client: CLIENT },
+      liveSite: { address: 'http://127.0.0.1:9', client: CLIENT },
     })
     const discovery = (await (
       await s.h.server.fetch(new Request(`${ORIGIN}${REMOTE_DISCOVERY_PATH}`))
@@ -557,15 +558,7 @@ describe(`the remote protocol's form-entries-held (${dialectUnderTest}, story 54
 })
 
 describe('the setting (story 542)', () => {
-  const env = [
-    'CROMBOLO_FORM_ENTRIES_SOURCE',
-    'CROMBOLO_FORMS_CLIENT_ID',
-    'CROMBOLO_FORMS_CLIENT_SECRET',
-    'CROMBOLO_FORMS_ACTORS_FROM',
-    'CROMBOLO_MEMBERS_SOURCE',
-    'CROMBOLO_MEMBERS_CLIENT_ID',
-    'CROMBOLO_MEMBERS_CLIENT_SECRET',
-  ] as const
+  const env = ['CROMBOLO_FORMS_ACTORS_FROM', 'CROMBOLO_LIVE_SITE'] as const
   const withEnv = (values: Partial<Record<(typeof env)[number], string>>, run: () => void) => {
     const before = Object.fromEntries(env.map((name) => [name, process.env[name]]))
     try {
@@ -579,72 +572,31 @@ describe('the setting (story 542)', () => {
     }
   }
 
-  test('is read from the environment, and the file wins', () => {
-    withEnv(
-      {
-        CROMBOLO_FORM_ENTRIES_SOURCE: 'https://www.example.com/',
-        CROMBOLO_FORMS_CLIENT_ID: 'crombolo-back-office-a',
-        CROMBOLO_FORMS_CLIENT_SECRET: 'a-secret',
-        CROMBOLO_FORMS_ACTORS_FROM: ' one , two ,',
-      },
-      () => {
-        expect(loadConfig({}).forms).toMatchObject({
-          entriesSource: 'https://www.example.com',
-          client: { id: 'crombolo-back-office-a', secret: 'a-secret' },
-          actorsFrom: ['one', 'two'],
-        })
-        expect(
-          loadConfig({ forms: { entriesSource: 'http://live.test:8080', actorsFrom: ['three'] } })
-            .forms,
-        ).toMatchObject({ entriesSource: 'http://live.test:8080', actorsFrom: ['three'] })
-      },
-    )
+  test('who may act is read from the environment, and the file wins', () => {
+    withEnv({ CROMBOLO_FORMS_ACTORS_FROM: ' one , two ,' }, () => {
+      expect(loadConfig({}).forms).toEqual({ actorsFrom: ['one', 'two'] })
+      expect(loadConfig({ forms: { actorsFrom: ['three'] } }).forms).toEqual({
+        actorsFrom: ['three'],
+      })
+    })
   })
 
-  test('signs in with the members client where it names none', () => {
-    const members = { id: 'crombolo-back-office-m', secret: 'members-secret' }
+  test('the live site holds the entries, read with its one account (story 545)', () => {
     withEnv({}, () => {
-      expect(
-        loadConfig({
-          members: { source: 'https://members.example.com', client: members },
-          forms: { entriesSource: 'https://live.example.com' },
-        }).forms,
-      ).toMatchObject({ entriesSource: 'https://live.example.com', client: members })
+      const config = loadConfig({
+        liveSite: { address: 'https://live.example.com/', client: CLIENT },
+      })
+      expect(formEntriesSourceFor(config)?.source).toBe('https://live.example.com')
     })
   })
 
   test('without it, entries are the site’s own; trusted accounts alone may still be named', () => {
     withEnv({}, () => {
       expect(loadConfig({}).forms).toBeUndefined()
+      expect(formEntriesSourceFor(loadConfig({}))).toBeUndefined()
       expect(loadConfig({ forms: { actorsFrom: ['a'] } }).forms).toEqual({ actorsFrom: ['a'] })
-    })
-  })
-
-  test('a missing client, a malformed source or a bad time limit refuses to boot, saying which', () => {
-    withEnv({}, () => {
-      expect(() => loadConfig({ forms: { entriesSource: 'https://www.example.com' } })).toThrow(
-        'no service account there is named: set forms.client, or CROMBOLO_FORMS_CLIENT_ID and CROMBOLO_FORMS_CLIENT_SECRET, or members.client.',
-      )
-      for (const bad of ['www.example.com', 'ftp://example.com', 'https://example.com/entries'])
-        expect(() =>
-          loadConfig({ forms: { entriesSource: bad, client: { id: 'a', secret: 'b' } } }),
-        ).toThrow(`forms.entriesSource is "${bad}": it is the address of the site that holds`)
       expect(() => loadConfig({ forms: { actorsFrom: [' '] } })).toThrow(
         'forms.actorsFrom in crombolo.config.ts is a list of API client ids.',
-      )
-      expect(() =>
-        loadConfig({
-          forms: {
-            entriesSource: 'https://www.example.com',
-            client: { id: 'a', secret: 'b' },
-            timeoutMs: 0,
-          },
-        }),
-      ).toThrow('forms.timeoutMs is 0: it is a whole number of milliseconds, at least 1.')
-    })
-    withEnv({ CROMBOLO_FORM_ENTRIES_SOURCE: 'not an address' }, () => {
-      expect(() => loadConfig({ forms: { client: { id: 'a', secret: 'b' } } })).toThrow(
-        'forms.entriesSource is "not an address"',
       )
     })
   })
@@ -673,7 +625,7 @@ describe(`two sites, one the other's source (${dialectUnderTest}, story 542)`, (
     })
     served.push(frontServer)
     const source = `http://127.0.0.1:${frontServer.port}`
-    const copy = await site({ forms: { entriesSource: source, client: CLIENT } })
+    const copy = await site({ liveSite: { address: source, client: CLIENT } })
     return { holding, copy, front, source }
   }
 

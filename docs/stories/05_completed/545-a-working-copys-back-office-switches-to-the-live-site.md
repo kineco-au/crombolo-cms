@@ -105,17 +105,47 @@ change to be applied. Nothing on screen says which is which.
    549's.
 
 
-- [ ] With a live site named, the header shows the switcher; without one it does not.
-- [ ] Each side lists only its own sections, and the live side's frame is in its own
+- [x] With a live site named, the header shows the switcher; without one it does not.
+- [x] Each side lists only its own sections, and the live side's frame is in its own
       colours, in light and dark themes, meeting contrast.
-- [ ] Members is on the live side only, and pickers on this side still list the source's
+- [x] Members is on the live side only, and pickers on this side still list the source's
       member groups.
-- [ ] The live side shows no workspace picker, and says that changes there take effect
+- [x] The live side shows no workspace picker, and says that changes there take effect
       at once.
-- [ ] A live site that does not answer gives one page with the reason where given, and
+- [x] A live site that does not answer gives one page with the reason where given, and
       opening it sends the live site nothing that would start it.
-- [ ] An extension renders a label and link between the switcher's entries, and a
+- [x] An extension renders a label and link between the switcher's entries, and a
       section on either side.
-- [ ] Old addresses of Members open it on the live side.
-- [ ] `docs/` says how to name the live site and what each side holds. Check and tests
+- [x] Old addresses of Members open it on the live side.
+- [x] `docs/` says how to name the live site and what each side holds. Check and tests
       are clean.
+
+## Built
+
+- **The setting** (`config.ts`, `settings.ts`): `liveSite` loads to `{ address, client,
+  timeoutMs, names }`; `client` is required, since members and form entries need an account.
+  The six retired settings and their environment variables refuse to start, naming the one
+  to use. `content.client` no longer falls back to `members.client`.
+- **One client** (`live-site.ts`, `members-remote.ts`): built once in core and shared by
+  members, form entries, the endpoints and `/health`; it records the last outcome of any real
+  call. `/health` reports that outcome and never calls the live site.
+- **The remote protocol:** capability `live-site` and `GET <api>/environments/{id}/status`; a
+  live site without it is checked through discovery.
+- **The back office's endpoints:** `GET <backoffice>/crombolo/api/live-site` sends the live
+  site nothing; `POST …/check` asks the site's own code and the extensions first
+  (`liveSite: { state, between }`, 2 s each, answers cleaned), then makes one status call; only
+  someone who may open a live-side section may ask.
+- **Sides:** `meta.cromboloSide` on manifests and `side` on an extension's sections; Members,
+  registered in Umbraco's code, takes its side from a `cromboloSectionSide` entry served only
+  with a live site named. Screen handlers get `ctx.side` from `Crombolo-Side`.
+- **The fork** (four changes): a place after the logo, routes per side at
+  `live/section/<pathname>` with the away page and forwarding through `umbCromboloHooks.sides`,
+  header tabs of the current side, and the logo in cream on the live side's dark header.
+- **The plugin:** `sides.js`, `live-site.js`, `side-switcher.js`, `live-site-away.js`; the
+  content strip's line on the live side; no workspace header there; 461's own not-answering
+  screens removed, the "Members are kept at" notice kept. The live side's colours are teal in
+  both themes (`theme.css`, `theme-dark.css`), checked for contrast.
+- Known rough edges: links Umbraco builds inside Members pass through the old address and
+  forward; Try again rebuilds the routes, a short flash.
+- Tests: `live-site-config`, `live-site`, `live-site-extensions`, `live-site-manifests`,
+  `live-side`, `theme`, and those of members and form entries updated for the setting.

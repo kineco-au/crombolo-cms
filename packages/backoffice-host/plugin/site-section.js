@@ -106,7 +106,7 @@ export class CromboloSiteSectionElement extends UmbLitElement {
             (screen) =>
               html`<uui-menu-item
                 label=${screen.label}
-                href=${new URL(screenPath(at.section, at.place, screen), document.baseURI).pathname}
+                href=${new URL(screenPath(at.section, at.place, screen, at.side), document.baseURI).pathname}
                 ?active=${screen.alias === at.screen.alias}
                 >${screen.icon ? html`<umb-icon slot="icon" name=${screen.icon}></umb-icon>` : nothing}</uui-menu-item
               >`,

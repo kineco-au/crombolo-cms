@@ -104,6 +104,7 @@ import { normaliseScreenResult } from './extension-screens.ts'
 import type { BundleForms } from './form-types.ts'
 import type { BundleIdentityProviders } from './identity-provider-overrides.ts'
 import { type KeyedItem, readKeyedLines, writeKeyedLines } from './keyed-lines.ts'
+import { type LiveSiteAnswers, type LiveSiteHandlers, liveSiteAnswersOf } from './live-site.ts'
 import { type JobInfo, type JobSchedule, jobProblems, type OwnerJobs } from './owner-jobs.ts'
 import { any, type Gate, type RouteTable, routeTable } from './route-table.ts'
 import type { DeclaredRoute } from './routes.ts'
@@ -380,6 +381,52 @@ export interface ServerBundle<
    * each a `view` and the `actions` its buttons name. docs/extensions.md, "Screens".
    */
   screens?: Readonly<Record<string, BundleScreen<C, T>>>
+  /**
+   * Story 545: what it says of the live site in the back office's switcher: why it isn't
+   * answering, and a label and link between the two sides. docs/extensions.md, "The live site".
+   */
+  liveSite?: BundleLiveSite<C, T>
+}
+
+/** Which side of the back office a screen is shown on (story 545). */
+export type BundleSide = 'here' | 'live'
+
+/** What an extension's `liveSite` handlers are given: a back-office route's context. */
+export interface BundleLiveSiteContext<
+  C extends BundleCapability = BundleCapability,
+  T extends BundleTables = BundleTables,
+> extends BundleRouteContext<C, T> {
+  principal: Principal
+  /** Aborted when its time is up. */
+  signal?: AbortSignal
+}
+
+/** A label and a link: `https://…`, a path on this site, or `section/…`. */
+export interface BundleLiveSiteLink {
+  label: string
+  href: string
+}
+
+/**
+ * Story 545: asked before this site calls the live site, so a host that knows it is asleep
+ * says so and nothing is sent. Each answers within 2 seconds, or counts as no answer.
+ */
+export interface BundleLiveSite<
+  C extends BundleCapability = BundleCapability,
+  T extends BundleTables = BundleTables,
+> {
+  /** Why the live site isn't answering, and what to offer beside Try again; nothing when it may be. */
+  state?: (
+    context: BundleLiveSiteContext<C, T>,
+  ) =>
+    | { reason: string; action?: BundleLiveSiteLink }
+    | null
+    | undefined
+    | Promise<{ reason: string; action?: BundleLiveSiteLink } | null | undefined>
+  /** A label and link shown between the two sides, such as what is waiting to go live. */
+  between?: (
+    context: BundleLiveSiteContext<C, T>,
+  ) => BundleLiveSiteLink | null | undefined | Promise<BundleLiveSiteLink | null | undefined>
 }
 
 /** What a screen's view or action is given: a back-office route's context, and the screen's state. */
@@ -392,6 +439,8 @@ export interface BundleScreenContext<
   state: Record<string, unknown>
   /** What the button sent, and a form's values under `values` when it submits. */
   input: Record<string, unknown>
+  /** Story 545: the side of the back office it is shown on; `here` unless the live side's. */
+  side: BundleSide
   signal?: AbortSignal
 }
 
@@ -487,6 +536,8 @@ export function validateServerBundles(
       )
     for (const problem of screenProblems(bundle.screens))
       problems.push(`Bundle "${label}" screens: ${problem}.`)
+    for (const problem of liveSiteProblems(bundle.liveSite))
+      problems.push(`Bundle "${label}" liveSite: ${problem}.`)
     if (bundle.tables) {
       if (bundle.tables.id !== bundle.id)
         problems.push(
@@ -1038,6 +1089,11 @@ export interface ServerBundles {
   add(bundle: ServerBundle, pkg: BundlePackage): string[]
   /** Unmounts a bundle: its routes answer nothing from now on. */
   remove(bundleId: string): void
+  /**
+   * Story 545: what each bundle that is on says of the live site, in install order, each
+   * asked at once under its time limit; one that fails or is late answers nothing.
+   */
+  liveSiteAnswers(principal: Principal, request: Request): Promise<LiveSiteAnswers[]>
   /** The back-office routes below `basePath`, each bundle's own matched inside them. */
   readonly routes: RouteTable<BundleCall>
 }
@@ -1222,6 +1278,7 @@ export function createServerBundles(options: ServerBundlesOptions): ServerBundle
         principal,
         state: plainObject(body.state),
         input: plainObject(body.input),
+        side: sideOf(request),
         signal: request.signal,
       })
       const { result, dropped } = normaliseScreenResult(answer)
@@ -1356,6 +1413,29 @@ export function createServerBundles(options: ServerBundlesOptions): ServerBundle
         )
     },
     routes,
+    liveSiteAnswers(principal, request) {
+      const caller = backOfficeCaller(principal, request)
+      return Promise.all(
+        live
+          .filter((bundle) => bundle.liveSite && (!options.isOn || options.isOn(bundle.id)))
+          .map((bundle) =>
+            liveSiteAnswersOf(
+              bundle.liveSite as LiveSiteHandlers<BundleLiveSiteContext>,
+              (signal) => ({
+                bundle: contextFor(bundle, caller) as BundleLiveSiteContext['bundle'],
+                caller,
+                principal,
+                signal,
+              }),
+              (name, error) =>
+                logs.get(bundle.id)?.warn('Its liveSite {name} failed: {error}', {
+                  name,
+                  error: (error as { message?: unknown } | null)?.message ?? String(error),
+                }),
+            ),
+          ),
+      )
+    },
     async handle(request, url, principal, invoke) {
       const pathname = url.pathname
       if (!pathname.startsWith(basePath)) return undefined
@@ -1379,6 +1459,27 @@ const previewRefusal = () =>
     },
     { status: 409, headers: { 'content-type': 'application/problem+json' } },
   )
+
+/** The side a back-office request was made on: `Crombolo-Side: live`, else here (story 545). */
+export const sideOf = (request: Request): BundleSide =>
+  request.headers.get(SIDE_HEADER)?.trim().toLowerCase() === 'live' ? 'live' : 'here'
+
+/** The header the back office's live side sends with an extension's screen (story 545). */
+export const SIDE_HEADER = 'Crombolo-Side'
+
+/** Why a bundle's `liveSite` cannot be mounted: anything but an object of functions. */
+export function liveSiteProblems(liveSite: ServerBundle['liveSite']): string[] {
+  if (liveSite === undefined) return []
+  if (!liveSite || typeof liveSite !== 'object' || Array.isArray(liveSite))
+    return ['"liveSite" is an object of state and between']
+  const problems: string[] = []
+  for (const [name, handler] of Object.entries(liveSite))
+    if (name !== 'state' && name !== 'between')
+      problems.push(`"${name}" is neither state nor between`)
+    else if (handler !== undefined && typeof handler !== 'function')
+      problems.push(`${name} is not a function`)
+  return problems
+}
 
 /** A back-office caller, with the workspace its request names (story 459). */
 const backOfficeCaller = (principal: Principal, request: Request): BundleCaller => {

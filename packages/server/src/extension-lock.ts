@@ -1,7 +1,7 @@
 /**
  * Story 543: on a site whose content is locked, an extension is installed, upgraded or removed
  * only as it is where content is edited. The site reads that site's installed extensions over
- * its remote protocol (`bundle-manage`), signing in as `content.client`, else `members.client`.
+ * its remote protocol (`bundle-manage`), signing in as `content.client`.
  * docs/configuration.md, "What a locked site takes".
  */
 import { type CromboloConfig, contentLocked } from './config.ts'
@@ -104,12 +104,12 @@ export function uninstallAnswer(
  * content site's list anew each time, as an install is rare and must not go on a stale one.
  */
 export function extensionLockFor(
-  config: Pick<CromboloConfig, 'contentEditing' | 'contentEditedAt' | 'content' | 'members'>,
+  config: Pick<CromboloConfig, 'contentEditing' | 'contentEditedAt' | 'content'>,
   options: { fetch?: typeof fetch; client?: MembersClient } = {},
 ): ExtensionLock | undefined {
   if (!contentLocked(config)) return undefined
   const source = contentSiteOf(config)
-  const account = config.content?.client ?? config.members?.client
+  const account = config.content?.client
   const client =
     options.client ??
     (source && account

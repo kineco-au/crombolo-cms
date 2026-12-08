@@ -69,7 +69,8 @@ export async function exportMembers(
   config: CromboloConfig,
   options: MembersExportOptions,
 ): Promise<MembersExportResult> {
-  if (config.members?.source) throw new CommandError(membersHeldElsewhere(config.members.source))
+  if (config.liveSite?.address)
+    throw new CommandError(membersHeldElsewhere(config.liveSite.address))
   if (!options.passphrase)
     throw new CommandError('A members file is always sealed: give a passphrase.')
   const gathered = await exportPeople(db, { members: true, users: false })
@@ -149,7 +150,8 @@ export async function importMembers(
   config: CromboloConfig,
   options: MembersImportOptions,
 ): Promise<MembersImportResult> {
-  if (config.members?.source) throw new CommandError(membersHeldElsewhere(config.members.source))
+  if (config.liveSite?.address)
+    throw new CommandError(membersHeldElsewhere(config.liveSite.address))
   if (options.sendReset && options.dryRun)
     throw new CommandError('--send-reset sends e-mail, so it is not part of a --dry-run.')
   const { bundle, people } = readPeopleFile(config, 'members', options.file, options.passphrase)

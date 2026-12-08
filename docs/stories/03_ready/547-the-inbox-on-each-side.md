@@ -37,7 +37,22 @@ received:
 
 Without a live site named, the inbox is one section as 542 built it.
 
-## Acceptance criteria
+## Decided in planning (2026-12-08)
+
+1. **Approvals is on both sides** (`cromboloSide: 'both'`): `section/approvals` here and
+   `live/section/approvals` there, one grant (Page approvals or Form entries), one tree that
+   reads its side. This side: For you to review, the requests, and this site's own entries;
+   the live side: Entries to review and each form's entries, held there (and 548's files).
+2. **The switcher's mark is learned on demand:** 545's status answer carries the live site's
+   count of entries to review for this account, and the switcher marks the live entry from
+   the last real call (opening a live section, Try again, the live inbox). Nothing new calls
+   the live site; before a call there is no mark.
+3. **Each side shows its own entries, the side in the address saying which site:**
+   `…/entries?form=K` is this site's, `live/…/entries?form=K` the live site's, and
+   `here=true` goes (ignored where it is still in a link). An old link that meant the live
+   site's entries opens this site's entries of the same form: the criterion forwarding old
+   addresses is dropped.
+
 
 - [ ] With a live site named, approvals and this site's own entries are on this side,
       and the live site's entries are on the live side.
@@ -45,7 +60,6 @@ Without a live site named, the inbox is one section as 542 built it.
       items to review.
 - [ ] Approving, rejecting and deleting a live entry behaves as in 542, acting for the
       person.
-- [ ] Old addresses of the source's entries open on the live side.
 - [ ] Without a live site named, nothing changes.
 - [ ] `docs/forms.md` and `docs/workflows.md` say where each kind is. Check and tests
       are clean.

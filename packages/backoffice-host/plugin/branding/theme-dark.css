@@ -86,3 +86,25 @@
   --uui-color-divider-standalone: #4a3b31;
   --uui-color-divider-emphasis: #5a4638;
 }
+
+/*
+ * The live side in the dark (story 545): a night teal, a hue of its own beside this side's
+ * cocoa, so the two are told apart here too.
+ */
+:root {
+  --crombolo-live-header-surface: #0f3236;
+  --crombolo-live-header-ink: #e6f5f2;
+  --crombolo-live-header-current: #7fd3c6;
+  --crombolo-live-header-line: #24494e;
+  --crombolo-live-line-background: #173c41;
+  --crombolo-live-line-text: #e6f5f2;
+}
+
+:root[data-crombolo-side="live"] {
+  --uui-color-header-surface: var(--crombolo-live-header-surface);
+  --uui-color-header-contrast: rgb(230 245 242 / 80%);
+  --uui-color-header-contrast-emphasis: var(--crombolo-live-header-ink);
+  --crombolo-header-current: var(--crombolo-live-header-current);
+  --crombolo-header-current-text: var(--crombolo-live-header-current);
+  --crombolo-header-line: var(--crombolo-live-header-line);
+}

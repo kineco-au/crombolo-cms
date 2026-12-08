@@ -384,7 +384,7 @@ skipped — and findings in three kinds:
 | `missing-property` | auto | retired here, so that value is not imported |
 | `new-node` | auto | created — a draft for documents, live for media |
 | `misplaced` | auto | a new page placed where its type is not allowed, by the types as the import leaves them: it is placed as the bundle has it (story 492) |
-| `access-group-missing` | auto | a rule on who may see a page names a member group there is none of: the rule goes in, and nobody can see the page until the group exists. Where another site holds the members (`members.source`), the group is looked for there and the finding names that site (story 494) |
+| `access-group-missing` | auto | a rule on who may see a page names a member group there is none of: the rule goes in, and nobody can see the page until the group exists. Where the live site holds the members (`liveSite`), the group is looked for there and the finding names that site (story 494) |
 | `access-groups-unchecked` | auto | the site that holds the members did not answer, so no rule's groups were looked up: one finding, naming the first five such pages and how many more (story 494) |
 | `publish-refused` | auto | with `--publish`, the page that publish would refuse, and why |
 

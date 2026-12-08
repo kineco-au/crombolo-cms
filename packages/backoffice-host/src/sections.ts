@@ -20,6 +20,16 @@ export interface DeclaredPlace {
   menu: readonly DeclaredScreen[]
 }
 
+/** Which side of the back office a section is on (story 545): this site's, the live site's, or each. */
+export type SectionSide = 'here' | 'live' | 'both'
+
+export const SECTION_SIDES: readonly SectionSide[] = ['here', 'live', 'both']
+
+/** Story 545: the sections on the live side alone where a live site is named: its members. */
+export const LIVE_SITE_SECTIONS: Readonly<Record<string, SectionSide>> = {
+  'Umb.Section.Members': 'live',
+}
+
 export interface DeclaredSection {
   /** Its manifest alias, which is what a group is given. */
   alias: string
@@ -27,6 +37,8 @@ export interface DeclaredSection {
   pathname: string
   label: string
   places: readonly DeclaredPlace[]
+  /** `here` when left out. */
+  side?: SectionSide
 }
 
 /** The element that lays out every declared section. */
@@ -46,6 +58,7 @@ export function sectionManifests(section: DeclaredSection, weight = 30): unknown
       meta: {
         label: section.label,
         pathname: section.pathname,
+        ...(section.side && section.side !== 'here' ? { cromboloSide: section.side } : {}),
         cromboloPlaces: section.places.map((place) => ({
           alias: place.alias,
           label: place.label,

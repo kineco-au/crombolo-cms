@@ -32,6 +32,7 @@ const SECTIONS = [
   'E-mail',
   'Members',
   'Forms',
+  'Live site',
   'Public site',
   'Remote',
   'Logging',
@@ -532,7 +533,7 @@ const DECLARED = [
     kind: 'string',
     section: 'Schema',
     description:
-      "On a locked site, the client id of the service account at `CROMBOLO_CONTENT_EDITED_AT` it signs in as to read the extensions installed there. The members' account, `CROMBOLO_MEMBERS_CLIENT_ID`, when left out.",
+      'On a locked site, the client id of the service account at `CROMBOLO_CONTENT_EDITED_AT` it signs in as to read the extensions installed there.',
   },
   {
     env: 'CROMBOLO_CONTENT_CLIENT_SECRET',
@@ -982,27 +983,6 @@ const DECLARED = [
     description: 'Failed member sign-ins before the member is locked out. `0` never locks out.',
   },
   {
-    env: 'CROMBOLO_MEMBERS_SOURCE',
-    kind: 'string',
-    section: 'Members',
-    description:
-      "The address of the site that holds this site's members, such as `https://www.example.com`. Set, the Members section works on that site's members and this site keeps none: members can't sign in or register here.",
-  },
-  {
-    env: 'CROMBOLO_MEMBERS_CLIENT_ID',
-    kind: 'string',
-    section: 'Members',
-    description:
-      'The client id of the service account on that site this site signs in as. Required with `CROMBOLO_MEMBERS_SOURCE`.',
-  },
-  {
-    env: 'CROMBOLO_MEMBERS_CLIENT_SECRET',
-    kind: 'string',
-    section: 'Members',
-    description: "That service account's secret.",
-    secret: true,
-  },
-  {
     env: 'CROMBOLO_MEMBERS_ACTORS_FROM',
     kind: 'list',
     section: 'Members',
@@ -1012,32 +992,50 @@ const DECLARED = [
 
   // Forms
   {
-    env: 'CROMBOLO_FORM_ENTRIES_SOURCE',
-    kind: 'string',
-    section: 'Forms',
-    description:
-      "The address of the site that holds this site's form entries, such as `https://www.example.com`. Set, Approvals shows that site's entries, and those sent to this site as Sent here.",
-  },
-  {
-    env: 'CROMBOLO_FORMS_CLIENT_ID',
-    kind: 'string',
-    section: 'Forms',
-    description:
-      "The client id of the service account on that site this site signs in as. The members' account, `CROMBOLO_MEMBERS_CLIENT_ID`, when left out.",
-  },
-  {
-    env: 'CROMBOLO_FORMS_CLIENT_SECRET',
-    kind: 'string',
-    section: 'Forms',
-    description: "That service account's secret.",
-    secret: true,
-  },
-  {
     env: 'CROMBOLO_FORMS_ACTORS_FROM',
     kind: 'list',
     section: 'Forms',
     description:
       'On the site that holds the entries: the service accounts, by client id, trusted to say who they act for. A review through one is recorded in the audit as made by that person, through the account.',
+  },
+
+  // Live site
+  {
+    env: 'CROMBOLO_LIVE_SITE',
+    kind: 'string',
+    section: 'Live site',
+    description:
+      "The address of the live site this site's content goes to, such as `https://www.example.com`. Set, the members and form entries kept there are worked on from here, and the back office shows the live site beside this one.",
+  },
+  {
+    env: 'CROMBOLO_LIVE_SITE_CLIENT_ID',
+    kind: 'string',
+    section: 'Live site',
+    description:
+      'The client id of the service account on the live site this site signs in as. Required with `CROMBOLO_LIVE_SITE`.',
+  },
+  {
+    env: 'CROMBOLO_LIVE_SITE_CLIENT_SECRET',
+    kind: 'string',
+    section: 'Live site',
+    description: "That service account's secret.",
+    secret: true,
+  },
+  {
+    env: 'CROMBOLO_LIVE_SITE_TIMEOUT_MS',
+    kind: 'number',
+    default: '5000',
+    section: 'Live site',
+    description:
+      'How long, in milliseconds, a call to the live site may take before it counts as not answering.',
+  },
+  {
+    env: 'CROMBOLO_SIDE_NAMES',
+    kind: 'list',
+    default: 'This site,Live site',
+    section: 'Live site',
+    description:
+      "Each side's name in the back office: this site's, then the live site's, separated by a comma.",
   },
 
   // Public site

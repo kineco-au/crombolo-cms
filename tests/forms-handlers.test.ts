@@ -623,7 +623,9 @@ describe('saveAsContent', () => {
     } catch (error) {
       message = error instanceof Error ? error.message : String(error)
     }
-    expect(message).toContain('`nothingLikeThis` is not a page type')
+    expect(message).toContain(
+      'imports ../../components/content-types/nothingLikeThis.type.ts, which this site does not have',
+    )
   })
 })
 

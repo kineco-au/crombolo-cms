@@ -74,6 +74,8 @@ export interface ExtensionDescription {
   components: { name: string; layout?: string }[]
   /** Its screens (story 323), each with the actions its buttons may name. */
   screens: { id: string; actions: string[] }[]
+  /** Story 545: which of `state` and `between` it answers for the live site. */
+  liveSite?: string[]
 }
 
 /** A component as the factory declares it: its render function, or its module. */
@@ -152,6 +154,7 @@ function describe(bundle: Bundle): ExtensionDescription {
           .filter(([, action]) => typeof action === 'function')
           .map(([name]) => name),
       })),
+    liveSite: ['state', 'between'].filter((name) => typeof bundle.liveSite?.[name] === 'function'),
   }
 }
 
@@ -418,6 +421,12 @@ export async function run(module: Record<string, unknown>, exportName: string): 
             : undefined
           : screen?.view
         if (typeof handler !== 'function') throw new Error('No such screen or action.')
+        return handler(context)
+      }
+      case 'liveSite': {
+        const name = frame.name as string
+        const handler = name === 'state' || name === 'between' ? bundle.liveSite?.[name] : undefined
+        if (typeof handler !== 'function') throw new Error(`No liveSite ${name}.`)
         return handler(context)
       }
       case 'backfill': {

@@ -133,6 +133,29 @@
 }
 
 /*
+ * The live side (story 545): where a site names its live site, the header and the row
+ * under it are a deep teal there, dark where this side's are light, so which side is open
+ * is told from the whole frame. The fork marks `<html>` with `data-crombolo-side="live"`.
+ */
+:root {
+  --crombolo-live-header-surface: #173c41;
+  --crombolo-live-header-ink: #eef7f5;
+  --crombolo-live-header-current: #8ed6cb;
+  --crombolo-live-header-line: #2b545a;
+  --crombolo-live-line-background: #e2f1ee;
+  --crombolo-live-line-text: #173c41;
+}
+
+:root[data-crombolo-side="live"] {
+  --uui-color-header-surface: var(--crombolo-live-header-surface);
+  --uui-color-header-contrast: rgb(238 247 245 / 80%);
+  --uui-color-header-contrast-emphasis: var(--crombolo-live-header-ink);
+  --crombolo-header-current: var(--crombolo-live-header-current);
+  --crombolo-header-current-text: var(--crombolo-live-header-current);
+  --crombolo-header-line: var(--crombolo-live-header-line);
+}
+
+/*
  * The two pink strokes `umb-auth-view` draws across its illustration panel
  * (`#curve-top`, `#curve-bottom`). They are Umbraco's own flourish and carry no
  * meaning, so the panel is left to the backdrop alone. Both of these are the

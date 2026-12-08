@@ -534,7 +534,7 @@ const contentSite = await createServer(
       adminPassword: BROWSER_ADMIN.password,
       development: true,
       immutableAssets: true,
-      members: { source: `http://localhost:${port + 5}`, client: MEMBERS_CONTENT_SITE },
+      liveSite: { address: `http://localhost:${port + 5}`, client: MEMBERS_CONTENT_SITE },
     },
     contentRoot,
   ),

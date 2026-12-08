@@ -1,10 +1,10 @@
 /**
- * Story 542: a site's form entries held by another site. The client is the members' (story
- * 444), speaking of form entries; the back office's entries routes pass to the other site's
+ * Story 542: a site's form entries held by the live site. The client is the live site's one
+ * (story 545), speaking of form entries; the back office's entries routes pass to the other site's
  * `form-entries-held` routes through it, as the person asking, never caching what it says.
  */
 import type { Principal } from '@crombolo/api-management/domain'
-import type { CromboloConfig } from './config.ts'
+import { type CromboloConfig, namedLiveSite } from './config.ts'
 import type { EntryAccess } from './form-entries-routes.ts'
 import {
   actingForPrincipal,
@@ -23,25 +23,30 @@ export const entriesNotAnswering = (source: string) =>
 
 export const FORM_ENTRIES_WORDS: ClientWords = {
   what: 'form entries',
-  setting: 'forms.client',
+  setting: 'liveSite.client',
   notAnswering: entriesNotAnswering,
 }
 
-/** The other site's client, when `forms.entriesSource` is set; undefined otherwise. */
+/**
+ * The live site's client for its entries, when `liveSite` is set (story 545); undefined
+ * otherwise. Over `client` when given, the one client the server keeps for the live site.
+ */
 export function formEntriesSourceFor(
-  config: Pick<CromboloConfig, 'forms'>,
-  options: { fetch?: typeof fetch } = {},
+  config: Pick<CromboloConfig, 'liveSite'>,
+  options: { fetch?: typeof fetch; client?: MembersClient } = {},
 ): MembersClient | undefined {
-  const source = config.forms?.entriesSource
-  const client = config.forms?.client
-  if (!source || !client) return undefined
-  return createMembersClient({
-    source,
-    client,
-    fetch: options.fetch,
-    timeoutMs: config.forms?.timeoutMs,
-    words: FORM_ENTRIES_WORDS,
-  })
+  const live = namedLiveSite(config)
+  if (!live) return undefined
+  return (
+    options.client?.speaking(FORM_ENTRIES_WORDS) ??
+    createMembersClient({
+      source: live.address,
+      client: live.client,
+      fetch: options.fetch,
+      timeoutMs: live.timeoutMs,
+      words: FORM_ENTRIES_WORDS,
+    })
+  )
 }
 
 /** The headers a passed-on answer keeps. */

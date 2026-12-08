@@ -3,13 +3,17 @@
  * Translation, Structure and Code, for whoever may open them: what a workspace holds
  * (story 419), in the open workspace's colour. A row of its own under the header, shown
  * wherever one of them is open, and it keeps Content's tab marked while it shows.
- * A section a site or an extension declares (story 431) has its places here too.
+ * A section a site or an extension declares (story 431) has its places here too. On the
+ * live side (story 545) there is no workspace switch, and one line says that changes there
+ * take effect at once and that pages, media and settings are changed on this site's side.
  */
 import { UMB_CURRENT_USER_CONTEXT } from '@umbraco-cms/backoffice/current-user'
 import { umbExtensionsRegistry } from '@umbraco-cms/backoffice/extension-registry'
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { activeItem, movedFormsPath, stripItems, WORKSPACES } from './content-strip-items.js'
+import { liveSiteState } from './live-site.js'
+import { liveLine, sideOf } from './sides.js'
 import { declaredSection, locate, screenPath } from './site-section-model.js'
 import { workspacesApi } from './workspace-client.js'
 import './workspace-switch.js'
@@ -30,6 +34,7 @@ export default class CromboloContentStripElement extends UmbLitElement {
     _items: { state: true },
     _active: { state: true },
     _declared: { state: true },
+    _live: { state: true },
   }
 
   #user
@@ -39,6 +44,7 @@ export default class CromboloContentStripElement extends UmbLitElement {
   #workspaces = false
 
   #follow = () => {
+    this._live = sideOf(pathHere()) === 'live' && Boolean(liveSiteState.get())
     this._active = activeItem(pathHere())
     const at = locate(pathHere(), this.#sections)
     this._declared = at && at.section.places.length > 1 ? at : undefined
@@ -48,7 +54,7 @@ export default class CromboloContentStripElement extends UmbLitElement {
   /** The header marks Content, and the back office makes room, only while the row shows. */
   #sync() {
     const shown = this.#shown()
-    mark(shown && !this._declared ? CONTENT : undefined)
+    mark(shown && !this._declared && !this._live ? CONTENT : undefined)
     if (shown) document.documentElement.style.setProperty(ROW_HEIGHT, '41px')
     else document.documentElement.style.removeProperty(ROW_HEIGHT)
   }
@@ -59,7 +65,7 @@ export default class CromboloContentStripElement extends UmbLitElement {
   }
 
   #shown() {
-    if (this._declared) return true
+    if (this._declared || this._live) return true
     return (this._items.length > 0 || this.#workspaces) && this._active !== undefined
   }
 
@@ -103,20 +109,29 @@ export default class CromboloContentStripElement extends UmbLitElement {
     document.documentElement.style.removeProperty(ROW_HEIGHT)
   }
 
+  #liveLine() {
+    const line = liveLine(liveSiteState.get()?.names)
+    return html`<p class="live-line" data-mark="live-line">
+      ${line.before}<a href=${new URL('', document.baseURI).pathname}>${line.here}</a>${line.after}
+    </p>`
+  }
+
   render() {
     if (!this.#shown()) return nothing
     const at = this._declared
     if (at)
-      return html`<nav aria-label=${at.section.label}>
+      return html`<nav aria-label=${at.section.label} class=${this._live ? 'on-live' : ''}>
         ${at.section.places.map(
           (place) =>
             html`<a
-              href=${new URL(screenPath(at.section, place), document.baseURI).pathname}
+              href=${new URL(screenPath(at.section, place, undefined, at.side), document.baseURI).pathname}
               aria-current=${place.alias === at.place.alias ? 'page' : 'false'}
               >${place.label}</a
             >`,
         )}
+        ${this._live ? this.#liveLine() : nothing}
       </nav>`
+    if (this._live) return html`<div class="live">${this.#liveLine()}</div>`
     return html`<nav aria-label="Content">
       ${this._items.map(
         (item) =>
@@ -142,7 +157,8 @@ export default class CromboloContentStripElement extends UmbLitElement {
   }
 
   static styles = css`
-    nav {
+    nav,
+    .live {
       box-sizing: border-box;
       display: flex;
       align-items: center;
@@ -173,6 +189,29 @@ export default class CromboloContentStripElement extends UmbLitElement {
     }
     a:hover {
       background: var(--uui-color-surface-emphasis);
+    }
+    nav.on-live,
+    .live {
+      background: var(--crombolo-live-line-background, var(--uui-color-surface));
+      color: var(--crombolo-live-line-text, var(--uui-color-text));
+    }
+    .live-line {
+      margin: 0 0 0 auto;
+      font-size: var(--uui-type-small-size);
+      white-space: nowrap;
+    }
+    .live > .live-line {
+      margin-left: 0;
+    }
+    .live-line a {
+      padding: 0;
+      color: inherit;
+      font-size: inherit;
+      font-weight: 700;
+      text-decoration: underline;
+    }
+    .live-line a:hover {
+      background: none;
     }
     a[aria-current='page'] {
       background: var(--crombolo-terracotta-tint, var(--uui-color-surface-alt));

@@ -110,6 +110,7 @@ import {
 import { buildIslands } from './islands.ts'
 import { listenForJobs, runsJobs } from './job-wake.ts'
 import { createBackgroundJobs } from './jobs.ts'
+import { liveSiteFor } from './live-site.ts'
 import { logger } from './logging.ts'
 import { MediaFileStore } from './media-files.ts'
 import { mediaStoreFromEnvironment } from './media-store.ts'
@@ -1099,8 +1100,9 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     throw new Error(
       `The config's members.actAs names "${config.members.actAs}", which is no API user's client id.`,
     )
-  // Story 444: another site holds the members, and its groups are its own to check.
-  const membersSource = membersSourceFor(config)
+  // Story 545: one client for the live site, which holds the members and their groups (444).
+  const liveSite = liveSiteFor(config)
+  const membersSource = membersSourceFor(config, { client: liveSite?.client })
   const noGroups = membersSource ? [] : await unknownMemberGroups(db, config.members?.groups)
   if (noGroups.length > 0)
     throw new Error(
@@ -1311,6 +1313,8 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     siteServicesFor,
     /** Story 444: the site that holds this site's members, when another does. */
     membersSource,
+    /** Story 545: the live site's one client, when one is named. */
+    liveSite,
     jobs,
     wake,
     workerWatch,

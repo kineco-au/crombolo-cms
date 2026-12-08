@@ -111,6 +111,8 @@ down notices (story 365).
   - `changes` means the site's changes can be listed, taken as change bundles, and
     another site's staged or applied here (see below).
   - `restart` means the site can be restarted (see below).
+  - `live-site` means another site may ask whether this one answers its account
+    (see below).
   - A client ignores capabilities it doesn't know.
 
 A site that isn't a remote answers 404.
@@ -602,8 +604,8 @@ refused (403 `needs-person`). `{form}` is a form's alias or key.
 
 ## Form entries for another site (`form-entries-held`, optional)
 
-Story 542. A site whose entries another site shows in its Approvals (that site's
-`forms.entriesSource`) answers it here, under the Form entries permissions of the account it
+Story 542. A site whose entries another site shows in its Approvals (the live site that
+site names in `liveSite`, story 545) answers it here, under the Form entries permissions of the account it
 signs in as, and acting for the person in `Crombolo-Acting-For` where it trusts that account
 (`forms.actorsFrom`, `members.actorsFrom`). CI is refused (403 `needs-person`); changes need
 access level `content`. Not offered by a site whose own entries another site holds. The paths
@@ -624,14 +626,29 @@ so a person sees no more there than their own site allows them.
 
 ## Members for another site (`members-held`, optional)
 
-Story 542. A site whose members another site works on (that site's `members.source`, story
-444) answers it here, for an account with Members, as the back office's member ports would:
+Story 542. A site whose members another site works on (the live site that site names in
+`liveSite`, stories 444, 545) answers it here, for an account with Members, as the back office's member ports would:
 `members-held/members` (filter, create), `members/items`, `members/search`, `members/link`,
 `members/{key}` (read, save, delete), `members/{key}/sign-ins`, `members/{key}/reset-link`,
 and `members-held/member-groups` (list, `tree`, `items`, create, `{key}` read, rename,
 delete). Bodies and answers are the Management API's member and member group shapes; writes
 need access level `content`, are audited, and name the person in `Crombolo-Acting-For` as
 above (`members.actorsFrom`). Not offered by a site whose own members another site holds.
+
+## Live site (`live-site`, optional)
+
+Story 545. A site that names this one as its live site (`liveSite`) asks whether it answers,
+for its back office's switcher, with the account it signs in as:
+
+| | |
+| --- | --- |
+| `GET <api>/environments/{id}/status` | `{ status: 'answering', name, environment }`, uncached |
+
+It is a read, and any signed-in account may make it: it tests the address and the account
+together, so a refused account is told apart from a site that isn't answering. A site whose
+discovery doesn't list `live-site`, on an earlier release, is checked by its discovery alone,
+answering if that does. The asking site makes the call only when a person opens the live
+side or presses Try again, never by itself (docs/configuration.md, "The live site").
 
 ## Undoing a change (`content-history`, `recycle-bin`, optional)
 

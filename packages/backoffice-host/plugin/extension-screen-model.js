@@ -95,7 +95,7 @@ export function linkTarget(href, backOfficeBase) {
   if (typeof href !== 'string') return undefined
   const trimmed = href.trim()
   if (/^https?:\/\//i.test(trimmed)) return trimmed
-  if (trimmed.startsWith('section/')) return `${backOfficeBase.replace(/\/$/, '')}/${trimmed}`
+  if (/^(live\/)?section\//.test(trimmed)) return `${backOfficeBase.replace(/\/$/, '')}/${trimmed}`
   if (/^\/(?!\/)/.test(trimmed) && !trimmed.includes('\\')) return trimmed
   return undefined
 }

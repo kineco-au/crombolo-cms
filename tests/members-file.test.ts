@@ -366,10 +366,10 @@ describe(`a members file (${dialectUnderTest}, story 477)`, () => {
   test('refused where another site holds the members, and --send-reset is no dry run', async () => {
     const elsewhere = await site({
       config: {
-        members: {
-          source: 'https://members.example.test',
+        liveSite: {
+          address: 'https://members.example.test',
           client: { id: 'members', secret: 'a secret long enough to be one' },
-        } as CromboloConfig['members'],
+        } as CromboloConfig['liveSite'],
       },
     })
     await expect(

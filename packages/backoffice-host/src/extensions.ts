@@ -88,6 +88,7 @@ export function extensionOf(bundle: BundlePackage): InstalledExtension | undefin
             alias: section.alias,
             pathname: section.path,
             label: section.label,
+            ...(section.side ? { side: section.side } : {}),
             places: section.places.map((place) => ({
               alias: place.alias,
               label: place.label,

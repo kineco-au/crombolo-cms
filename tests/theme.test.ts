@@ -24,11 +24,18 @@ import { ROOT } from '../scripts/packages.ts'
 const PLUGIN = join(ROOT, 'packages/backoffice-host/plugin')
 const paths = createBackOfficePaths()
 
-function tokens(file: string): Record<string, string> {
-  const text = readFileSync(join(PLUGIN, 'branding', file), 'utf8')
+const LIVE = ':root[data-crombolo-side="live"]'
+
+/** The tokens a file sets on `:root`, and with `side`, those the live side sets over them. */
+function tokens(file: string, side?: 'live'): Record<string, string> {
+  const text = readFileSync(join(PLUGIN, 'branding', file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
   const out: Record<string, string> = {}
-  for (const [, name, value] of text.matchAll(/(--[\w-]+):\s*([^;]+);/g))
-    out[name as string] = (value as string).trim()
+  for (const [, selector, body] of text.matchAll(/([^{};]*)\{([^{}]*)\}/g)) {
+    const scope = (selector as string).trim().replaceAll("'", '"')
+    if (scope !== ':root' && !(side === 'live' && scope === LIVE)) continue
+    for (const [, name, value] of (body as string).matchAll(/(--[\w-]+):\s*([^;]+);/g))
+      out[name as string] = (value as string).trim()
+  }
   const resolve = (value: string): string => {
     const reference = /^var\((--[\w-]+)\)$/.exec(value)
     return reference ? resolve(out[reference[1] as string] ?? value) : value
@@ -118,6 +125,42 @@ describe('the light palette', () => {
     const bg = hex(light[background] as string)
     expect([foreground, fg, bg].join(' ')).toMatch(/#[0-9a-f]{6} #[0-9a-f]{6}$/)
     expect(contrast(fg, bg)).toBeGreaterThanOrEqual(minimum)
+  })
+})
+
+// Story 545: the live side's frame, dark where this side's is light, and a hue of its own in
+// the dark, each pair clearing contrast.
+describe('the live side', () => {
+  const PAIRS: Array<[string, string, number]> = [
+    ['--uui-color-header-contrast-emphasis', '--uui-color-header-surface', 4.5],
+    ['--crombolo-header-current-text', '--uui-color-header-surface', 4.5],
+    ['--crombolo-header-current', '--uui-color-header-surface', 3],
+    ['--crombolo-live-line-text', '--crombolo-live-line-background', 4.5],
+  ]
+  const hex = (value: string) => (value === '#fff' ? '#ffffff' : value)
+
+  for (const [theme, file] of [
+    ['light', 'theme.css'],
+    ['dark', 'theme-dark.css'],
+  ] as const) {
+    const live = tokens(file, 'live')
+    test.each(PAIRS)(`${theme}: %s on %s clears %p:1`, (foreground, background, minimum) => {
+      const fg = hex(live[foreground] as string)
+      const bg = hex(live[background] as string)
+      expect([foreground, fg, bg].join(' ')).toMatch(/#[0-9a-f]{6} #[0-9a-f]{6}$/)
+      expect(contrast(fg, bg)).toBeGreaterThanOrEqual(minimum)
+    })
+  }
+
+  test('its header is dark where this side’s is light, and another colour from it in the dark', () => {
+    const light = tokens('theme.css')
+    const lightLive = tokens('theme.css', 'live')
+    expect(luminance(hex(light['--uui-color-header-surface'] as string))).toBeGreaterThan(0.5)
+    expect(luminance(lightLive['--uui-color-header-surface'] as string)).toBeLessThan(0.1)
+    const dark = tokens('theme-dark.css')
+    const darkLive = tokens('theme-dark.css', 'live')
+    expect(darkLive['--uui-color-header-surface']).not.toBe(dark['--uui-color-header-surface'])
+    expect(darkLive['--uui-color-header-surface']).not.toBe(lightLive['--uui-color-header-surface'])
   })
 })
 

@@ -4,7 +4,7 @@
  * calls its remote protocol (story 542), by the environment and capabilities its
  * discovery document names. The remote ports implement the member and member group
  * ports over it, so every caller of the ports reaches the other site.
- * docs/configuration.md, "Members held by another site".
+ * docs/configuration.md, "The live site".
  */
 import {
   hasSection,
@@ -23,7 +23,7 @@ import {
 import { type DocumentOperations, systemActor } from '@crombolo/content'
 import { normaliseUuid, type Page, problemDetails, problemResponse } from '@crombolo/core'
 import { type AuditActor, type Db, PublicAccessRepository } from '@crombolo/data'
-import type { CromboloConfig } from './config.ts'
+import { type CromboloConfig, namedLiveSite } from './config.ts'
 import type { DeliveryMemberSecurity } from './delivery-members.ts'
 import type { MemberAuth } from './member-auth.ts'
 import type { MemberLinkOutcome } from './member-links.ts'
@@ -147,13 +147,36 @@ export interface MembersClient {
    * take requests from other sites, or runs a release without the capability.
    */
   remote(capability: string, method: string, path: string, options?: CallOptions): Promise<Response>
+  /** Story 545: what the last call to the other site learned, and when; `unknown` before any. */
+  outcome(): LiveSiteOutcome
+  /**
+   * Story 545: asks the other site whether it answers this site's account, by its `status`
+   * route, or its discovery where it has none; never throws for an answer it gives.
+   */
+  status(): Promise<LiveSiteOutcome>
+  /** The same client, sharing its token and what it has heard, saying things in other words. */
+  speaking(words: ClientWords): MembersClient
+}
+
+/** The capability a site offers its `status` route under (story 545). */
+export const LIVE_SITE_CAPABILITY = 'live-site'
+
+/** Story 545: what was last learned of the live site. */
+export type LiveSiteState = 'unknown' | 'answering' | 'not-answering' | 'refused'
+
+export interface LiveSiteOutcome {
+  state: LiveSiteState
+  /** When it was learned, epoch ms. */
+  at?: number
+  /** The refusal, in the other site's words or this site's. */
+  reason?: string
 }
 
 /** What a client is for, in the sentences it says: members, or form entries (story 542). */
 export interface ClientWords {
   /** "members", "form entries". */
   what: string
-  /** The setting naming the account: "members.client". */
+  /** The setting naming the account: "liveSite.client". */
   setting: string
   /** What the site says while the other isn't answering. */
   notAnswering(source: string): string
@@ -161,7 +184,7 @@ export interface ClientWords {
 
 export const MEMBERS_WORDS: ClientWords = {
   what: 'members',
-  setting: 'members.client',
+  setting: 'liveSite.client',
   notAnswering,
 }
 
@@ -177,7 +200,7 @@ export interface MembersClientOptions {
 const TOKEN_PATH = '/umbraco/management/api/v1/security/back-office/token'
 /** The remote protocol's routes, as `remote.ts` serves them. */
 const REMOTE_API = '/crombolo/remote/v1'
-/** Story 461: how long a call to the other site may take, unless `members.timeoutMs` says. */
+/** Story 461: how long a call to the other site may take, unless `liveSite.timeoutMs` says. */
 export const MEMBERS_TIMEOUT_MS = 5000
 /** A token is given up this long before it expires, so a request never carries a dead one. */
 const MARGIN_MS = 30_000
@@ -206,7 +229,7 @@ async function operationStatusOf(response: Response): Promise<string | undefined
 
 /** The sentence for a site that takes no requests from other sites. Pure. */
 export const remoteOff = (source: string, what: string) =>
-  `${source} doesn't take requests from other sites, so its ${what} can't be reached from here: turn on its remote (CROMBOLO_REMOTE_ENABLED).`
+  `${source} doesn't take requests from other sites, so its ${what} can't be reached from here: turn on its remote (CROMBOLO_REMOTE_ACCESS).`
 
 /** The sentence for a site on a release that can't do this yet. Pure. */
 export const needsNewerRelease = (source: string, what: string) =>
@@ -217,78 +240,89 @@ export function createMembersClient(options: MembersClientOptions): MembersClien
   const send = options.fetch ?? fetch
   const now = options.now ?? Date.now
   const timeoutMs = options.timeoutMs ?? MEMBERS_TIMEOUT_MS
-  const words = options.words ?? MEMBERS_WORDS
   let held: { token: string; until: number } | undefined
   let asking: Promise<string> | undefined
   let found: { environment: string; capabilities: Set<string>; until: number } | undefined
   const heard: Reachability = {}
+  let last: LiveSiteOutcome = { state: 'unknown' }
 
-  const refusedAccount = () =>
-    new MembersSourceError(
-      'refused',
+  /** Story 545: the site answered, but refused this site, in a sentence. */
+  const refuse = (message: string, status = 502) => {
+    last = { state: 'refused', at: now(), reason: message }
+    return new MembersSourceError('refused', message, status)
+  }
+
+  const refusedAccount = (words: ClientWords) =>
+    refuse(
       `${source} refused this site's service account, ${options.client.id}: check ${words.setting}.`,
-      502,
     )
 
-  const down = (): never => {
+  const down = (words: ClientWords): never => {
     heard.lastHeard = now()
     heard.downSince ??= heard.lastHeard
+    last = { state: 'not-answering', at: heard.lastHeard }
     throw new MembersSourceDown(source, words.notAnswering(source))
   }
 
-  const reach = async (url: string, init: RequestInit): Promise<Response> => {
+  const reach = async (url: string, init: RequestInit, words: ClientWords): Promise<Response> => {
     let response: Response
     try {
       response = await send(url, { ...init, signal: AbortSignal.timeout(timeoutMs) })
     } catch {
-      return down()
+      return down(words)
     }
-    if (response.status >= 500) return down()
+    if (response.status >= 500) return down(words)
     heard.lastHeard = now()
     heard.lastAnswered = heard.lastHeard
     heard.downSince = undefined
+    last = { state: 'answering', at: heard.lastHeard }
     return response
   }
 
-  const signIn = async (): Promise<string> => {
-    const response = await reach(`${source}${TOKEN_PATH}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        grant_type: 'client_credentials',
-        client_id: options.client.id,
-        client_secret: options.client.secret,
-      }).toString(),
-    })
+  const signIn = async (words: ClientWords): Promise<string> => {
+    const response = await reach(
+      `${source}${TOKEN_PATH}`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          grant_type: 'client_credentials',
+          client_id: options.client.id,
+          client_secret: options.client.secret,
+        }).toString(),
+      },
+      words,
+    )
     const body = (await response.json().catch(() => undefined)) as
       | { access_token?: unknown; expires_in?: unknown }
       | undefined
-    if (!response.ok || typeof body?.access_token !== 'string') throw refusedAccount()
+    if (!response.ok || typeof body?.access_token !== 'string') throw refusedAccount(words)
     const seconds = typeof body.expires_in === 'number' ? body.expires_in : 300
     held = { token: body.access_token, until: now() + seconds * 1000 - MARGIN_MS }
     return body.access_token
   }
 
-  const token = async (): Promise<string> => {
+  const token = async (words: ClientWords): Promise<string> => {
     if (held && held.until > now()) return held.token
-    asking ??= signIn().finally(() => {
+    asking ??= signIn(words).finally(() => {
       asking = undefined
     })
     return asking
   }
 
   /** The other site's environment and capabilities, from its discovery document. */
-  const discovered = async () => {
+  const discovered = async (words: ClientWords) => {
     if (found && found.until > now()) return found
-    const response = await reach(`${source}${REMOTE_DISCOVERY_PATH}`, {
-      headers: { accept: 'application/json' },
-    })
+    const response = await reach(
+      `${source}${REMOTE_DISCOVERY_PATH}`,
+      { headers: { accept: 'application/json' } },
+      words,
+    )
     const body = (await response.json().catch(() => undefined)) as
       | { environments?: Array<{ id?: unknown }>; capabilities?: unknown }
       | undefined
     const environment = body?.environments?.[0]?.id
-    if (!response.ok || typeof environment !== 'string')
-      throw new MembersSourceError('refused', remoteOff(source, words.what), 502)
+    if (!response.ok || typeof environment !== 'string') throw refuse(remoteOff(source, words.what))
     found = {
       environment,
       capabilities: new Set(
@@ -299,6 +333,15 @@ export function createMembersClient(options: MembersClientOptions): MembersClien
       until: now() + DISCOVERY_MS,
     }
     return found
+  }
+
+  /** Discovery that offers `capability`, asked again once when what is kept does not. */
+  const offering = async (capability: string, words: ClientWords) => {
+    const fresh = !(found && found.until > now())
+    const site = await discovered(words)
+    if (site.capabilities.has(capability) || fresh) return site
+    found = undefined
+    return discovered(words)
   }
 
   const searchOf = (query: Query | undefined): string => {
@@ -313,54 +356,82 @@ export function createMembersClient(options: MembersClientOptions): MembersClien
   }
 
   /** A request with this site's token, signed in again once on a 401. */
-  const authorised = async (url: string, method: string, call: CallOptions) => {
+  const authorised = async (url: string, method: string, call: CallOptions, words: ClientWords) => {
     const attempt = async () =>
-      reach(url, {
-        method,
-        headers: {
-          authorization: `Bearer ${await token()}`,
-          accept: 'application/json',
-          ...(call.body === undefined ? {} : { 'content-type': 'application/json' }),
-          ...(call.actingFor ? { [ACTING_FOR_HEADER]: actingForValue(call.actingFor) } : {}),
+      reach(
+        url,
+        {
+          method,
+          headers: {
+            authorization: `Bearer ${await token(words)}`,
+            accept: 'application/json',
+            ...(call.body === undefined ? {} : { 'content-type': 'application/json' }),
+            ...(call.actingFor ? { [ACTING_FOR_HEADER]: actingForValue(call.actingFor) } : {}),
+          },
+          body: call.body === undefined ? undefined : JSON.stringify(call.body),
         },
-        body: call.body === undefined ? undefined : JSON.stringify(call.body),
-      })
+        words,
+      )
     let response = await attempt()
     if (response.status === 401) {
       held = undefined
       response = await attempt()
     }
-    if (response.status === 401) throw refusedAccount()
+    if (response.status === 401) throw refusedAccount(words)
     return response
   }
 
-  return {
+  /** A route under the other site's environment, refused in words when its remote has gone. */
+  const onSite = async (
+    site: { environment: string },
+    method: string,
+    path: string,
+    call: CallOptions,
+    words: ClientWords,
+  ) => {
+    const url = `${source}${REMOTE_API}/environments/${encodeURIComponent(site.environment)}/${path.replace(/^\/+/, '')}${searchOf(call.query)}`
+    const response = await authorised(url, method.toUpperCase(), call, words)
+    // A site whose remote was turned off, or whose environment was renamed, since it was found.
+    if (response.status === 404) {
+      const code = (await response
+        .clone()
+        .json()
+        .catch(() => undefined)) as { code?: unknown } | undefined
+      if (code?.code === 'not-enabled' || code?.code === 'no-such-environment') {
+        found = undefined
+        throw refuse(remoteOff(source, words.what))
+      }
+    }
+    return response
+  }
+
+  const speaking = (words: ClientWords): MembersClient => ({
     source,
     reachability: () => ({ ...heard }),
+    outcome: () => ({ ...last }),
+    speaking,
     async remote(capability, method, path, call = {}) {
-      let site = await discovered()
-      if (!site.capabilities.has(capability)) {
-        found = undefined
-        site = await discovered()
-        if (!site.capabilities.has(capability))
-          throw new MembersSourceError('refused', needsNewerRelease(source, words.what), 502)
-      }
-      const url = `${source}${REMOTE_API}/environments/${encodeURIComponent(site.environment)}/${path.replace(/^\/+/, '')}${searchOf(call.query)}`
-      const response = await authorised(url, method.toUpperCase(), call)
-      // A site whose remote was turned off, or whose environment was renamed, since it was found.
-      if (response.status === 404) {
-        const code = (await response
-          .clone()
-          .json()
-          .catch(() => undefined)) as { code?: unknown } | undefined
-        if (code?.code === 'not-enabled' || code?.code === 'no-such-environment') {
-          found = undefined
-          throw new MembersSourceError('refused', remoteOff(source, words.what), 502)
-        }
-      }
-      return response
+      const site = await offering(capability, words)
+      if (!site.capabilities.has(capability)) throw refuse(needsNewerRelease(source, words.what))
+      return onSite(site, method, path, call, words)
     },
-  }
+    async status() {
+      try {
+        const site = await offering(LIVE_SITE_CAPABILITY, words)
+        // A live site on an earlier release is checked by its discovery alone.
+        if (site.capabilities.has(LIVE_SITE_CAPABILITY)) {
+          const response = await onSite(site, 'GET', 'status', {}, words)
+          if (!response.ok)
+            refuse(await sentenceOf(response, `${source} refused this site's service account.`))
+        }
+      } catch (error) {
+        if (!(error instanceof MembersSourceError)) throw error
+      }
+      return { ...last }
+    },
+  })
+
+  return speaking(options.words ?? MEMBERS_WORDS)
 }
 
 /** A refusal the other site gave for a read, in its words. */
@@ -722,21 +793,23 @@ export function rulesFollowRenames(
 }
 
 const GROUPS_FOR_MS = 60_000
-/** Story 461: `/health` asks the other site itself no more often than this. */
-export const MEMBERS_PROBE_MS = 30_000
-
 /**
  * Story 461: `/health`'s `members` entry. `degraded` while the other site isn't
- * answering, and since when; `unknown` before anything has asked it.
+ * answering, and since when; `unknown` before anything has asked it. Story 545: `state`
+ * is the live site's last outcome, a refusal included.
  */
 export interface MembersSourceHealth {
   status: 'answering' | 'degraded' | 'unknown'
+  state: LiveSiteState
   since: string | null
   lastAnswered: string | null
 }
 
 /** The entry for what the calls so far say. Pure. */
-export function membersHealthOf(heard: Reachability): MembersSourceHealth {
+export function membersHealthOf(
+  heard: Reachability,
+  outcome: LiveSiteOutcome = { state: 'unknown' },
+): MembersSourceHealth {
   const at = (ms: number | undefined) => (ms === undefined ? null : new Date(ms).toISOString())
   const status =
     heard.downSince !== undefined
@@ -744,7 +817,12 @@ export function membersHealthOf(heard: Reachability): MembersSourceHealth {
       : heard.lastAnswered !== undefined
         ? 'answering'
         : 'unknown'
-  return { status, since: at(heard.downSince), lastAnswered: at(heard.lastAnswered) }
+  return {
+    status,
+    state: outcome.state,
+    since: at(heard.downSince),
+    lastAnswered: at(heard.lastAnswered),
+  }
 }
 
 /** Everything this site keeps of the other site: the client, and its groups for a minute. */
@@ -759,8 +837,8 @@ export interface MembersSource {
   /** Whether the other site answers this site's account now. */
   answering(): Promise<{ ok: true } | { ok: false; message: string }>
   /**
-   * Story 461: `/health`'s entry, from the last call made, never waiting on the other
-   * site: when nothing has been heard for `MEMBERS_PROBE_MS`, a probe starts behind it.
+   * Story 461: `/health`'s entry, from the last call made. Story 545: it never calls the
+   * live site itself.
    */
   health(): MembersSourceHealth
 }
@@ -771,7 +849,6 @@ export function createMembersSource(
 ): MembersSource {
   const now = options.now ?? Date.now
   let kept: { groups: NamedGroup[]; until: number } | undefined
-  let probing: Promise<unknown> | undefined
   const members = remoteMembers(client)
   const held = membersHeld(client)
   const all = async (): Promise<NamedGroup[]> => {
@@ -803,19 +880,7 @@ export function createMembersSource(
     client,
     members,
     answering,
-    health() {
-      const heard = client.reachability()
-      if (
-        !probing &&
-        (heard.lastHeard === undefined || now() - heard.lastHeard >= MEMBERS_PROBE_MS)
-      )
-        probing = answering()
-          .catch(() => undefined)
-          .finally(() => {
-            probing = undefined
-          })
-      return membersHealthOf(heard)
-    },
+    health: () => membersHealthOf(client.reachability(), client.outcome()),
     async groups() {
       if (kept && kept.until > now()) return kept.groups
       const groups = await all()
@@ -828,21 +893,24 @@ export function createMembersSource(
   }
 }
 
-/** The other site's client, when `members.source` is set; undefined when members are this site's own. */
+/**
+ * The live site's members, when `liveSite` is set (story 545); undefined when members are this
+ * site's own. Over `client` when given, the one client the server keeps for the live site.
+ */
 export function membersSourceFor(
-  config: Pick<CromboloConfig, 'members'>,
-  options: { fetch?: typeof fetch } = {},
+  config: Pick<CromboloConfig, 'liveSite'>,
+  options: { fetch?: typeof fetch; client?: MembersClient } = {},
 ): MembersSource | undefined {
-  const source = config.members?.source
-  const client = config.members?.client
-  if (!source || !client) return undefined
+  const live = namedLiveSite(config)
+  if (!live) return undefined
   return createMembersSource(
-    createMembersClient({
-      source,
-      client,
-      fetch: options.fetch,
-      timeoutMs: config.members?.timeoutMs,
-    }),
+    options.client?.speaking(MEMBERS_WORDS) ??
+      createMembersClient({
+        source: live.address,
+        client: live.client,
+        fetch: options.fetch,
+        timeoutMs: live.timeoutMs,
+      }),
   )
 }
 

@@ -412,8 +412,8 @@ the Forms place and of Components' Entries go to Approvals.
 ### Entries another site holds (story 542)
 
 A working copy's visitors don't send forms, the live site's do, so the entries a working copy
-should show are the live site's. `forms.entriesSource` names that site
-([configuration](configuration.md#form-entries-held-by-another-site)):
+should show are the live site's. `liveSite` names that site (story 545,
+[configuration](configuration.md#form-entries-on-the-live-site)):
 
 - **Read live, never copied.** Each list, entry, CSV and file is read from the other site's
   `form-entries-held` routes ([remote protocol](remote-protocol.md)) as it is asked for. A

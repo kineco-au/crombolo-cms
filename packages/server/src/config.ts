@@ -865,7 +865,7 @@ export interface CromboloConfig {
     actAs?: string
     /**
      * Story 543: on a locked site, the service account at `contentEditedAt` it signs in as to
-     * read the extensions installed there; `members.client` when left out.
+     * read the extensions installed there.
      * `CROMBOLO_CONTENT_CLIENT_ID` and `CROMBOLO_CONTENT_CLIENT_SECRET`.
      */
     client?: { id: string; secret: string }
@@ -875,26 +875,20 @@ export interface CromboloConfig {
    * handlers act as, and the member groups site code may change, by name: those a
    * member may join or leave, and those jobs and staff may change too.
    */
-  /**
-   * Story 542: the form entries kept by another site. With `entriesSource`, Approvals shows
-   * that site's entries through its remote protocol, and those sent to this site as Sent here.
-   */
+  /** Story 542: on the site that keeps the form entries, who may say whom they act for. */
   forms?: {
-    /** The address of the site that holds the entries. `CROMBOLO_FORM_ENTRIES_SOURCE`. */
-    entriesSource?: string
-    /**
-     * The service account on that site this site signs in as; `members.client` when left out.
-     * `CROMBOLO_FORMS_CLIENT_ID` and `CROMBOLO_FORMS_CLIENT_SECRET`.
-     */
-    client?: { id: string; secret: string }
-    /** How long, in milliseconds, a call to that site may take. 5000 by default. */
-    timeoutMs?: number
     /**
      * On the site that holds the entries, the service accounts whose `Crombolo-Acting-For`
      * header names who acted, in the audit. `CROMBOLO_FORMS_ACTORS_FROM`.
      */
     actorsFrom?: readonly string[]
   }
+  /**
+   * Story 545: the live site this site's content goes to. Named, the members and form
+   * entries there are worked on from here, through its remote protocol, and the back
+   * office shows it as a second side. docs/configuration.md, "The live site".
+   */
+  liveSite?: LiveSiteSetting
   members?: {
     actAs?: string
     /**
@@ -902,22 +896,6 @@ export interface CromboloConfig {
      * member one of them creates is changed only by it. `CROMBOLO_MEMBERS_MANAGED_BY`.
      */
     managedBy?: readonly string[]
-    /**
-     * Story 444: the address of the site that holds this site's members. Set, the
-     * Members section, the pickers and `site().members` work on that site's members
-     * through its Management API, and this site keeps none. `CROMBOLO_MEMBERS_SOURCE`.
-     */
-    source?: string
-    /**
-     * Story 444: the service account on the `source` site this site signs in as.
-     * `CROMBOLO_MEMBERS_CLIENT_ID` and `CROMBOLO_MEMBERS_CLIENT_SECRET`.
-     */
-    client?: { id: string; secret: string }
-    /**
-     * Story 461: how long, in milliseconds, a call to the `source` site may take before
-     * it counts as not answering. 5000 by default.
-     */
-    timeoutMs?: number
     /**
      * Story 444: on the site that holds the members, the service accounts whose
      * `Crombolo-Acting-For` header names who acted, in the audit. `CROMBOLO_MEMBERS_ACTORS_FROM`.
@@ -1550,13 +1528,17 @@ export function loadConfig(
     throw new Error('members.managedBy in crombolo.config.ts is a list of API client ids.')
   if (membersManagedBy.length > 0)
     merged.members = { ...merged.members, managedBy: membersManagedBy }
-  const members = membersElsewhere(merged.members)
+  refuseReplacedByLiveSite(merged)
+  const members = membersActorsFrom(merged.members)
   if (members) merged.members = members
   const contentClient = contentClientOf(merged.content)
   if (contentClient) merged.content = { ...merged.content, client: contentClient }
-  const formsAt = formEntriesElsewhere(merged.forms, merged.members)
-  if (formsAt) merged.forms = formsAt
+  const formsActors = formsActorsFrom(merged.forms)
+  if (formsActors) merged.forms = formsActors
   else delete merged.forms
+  const liveSite = loadLiveSite(merged.liveSite)
+  if (liveSite) merged.liveSite = liveSite
+  else delete merged.liveSite
   const resetPage = merged.members?.resetPasswordPage
   if (resetPage !== undefined && (typeof resetPage !== 'string' || !/^\/(?!\/)/.test(resetPage)))
     throw new Error(
@@ -1763,41 +1745,15 @@ const clientIds = (value: string | undefined): string[] =>
     .map((id) => id.trim())
     .filter(Boolean)
 
-/**
- * Story 444: `members.source`, `members.client` and `members.actorsFrom`, from the
- * file or else the environment, each refused with a sentence when it can't be used.
- */
-function membersElsewhere(members: CromboloConfig['members']): CromboloConfig['members'] {
-  const source = members?.source ?? setting('CROMBOLO_MEMBERS_SOURCE')
-  const id = members?.client?.id ?? setting('CROMBOLO_MEMBERS_CLIENT_ID')
-  const secret = members?.client?.secret ?? setting('CROMBOLO_MEMBERS_CLIENT_SECRET')
+/** Story 444: `members.actorsFrom`, from the file or else the environment. */
+function membersActorsFrom(members: CromboloConfig['members']): CromboloConfig['members'] {
   const actorsFrom = members?.actorsFrom ?? clientIds(setting('CROMBOLO_MEMBERS_ACTORS_FROM'))
   if (
     !Array.isArray(actorsFrom) ||
     actorsFrom.some((entry) => typeof entry !== 'string' || !entry.trim())
   )
     throw new Error('members.actorsFrom in crombolo.config.ts is a list of API client ids.')
-  const next = { ...members }
-  if (actorsFrom.length > 0) next.actorsFrom = actorsFrom
-  if (source === undefined || source === '') {
-    delete next.source
-    delete next.client
-    return Object.keys(next).length > 0 ? next : members
-  }
-  if (typeof source !== 'string' || !isSiteAddress(source))
-    throw new Error(
-      `members.source is "${String(source)}": it is the address of the site that holds the members, such as https://www.example.com (CROMBOLO_MEMBERS_SOURCE).`,
-    )
-  if (!id || !secret)
-    throw new Error(
-      `members.source is ${source}, but no service account there is named: set members.client, or CROMBOLO_MEMBERS_CLIENT_ID and CROMBOLO_MEMBERS_CLIENT_SECRET.`,
-    )
-  const timeoutMs = members?.timeoutMs
-  if (timeoutMs !== undefined && !(Number.isSafeInteger(timeoutMs) && timeoutMs >= 1))
-    throw new Error(
-      `members.timeoutMs is ${String(timeoutMs)}: it is a whole number of milliseconds, at least 1.`,
-    )
-  return { ...next, source: source.replace(/\/+$/, ''), client: { id, secret } }
+  return actorsFrom.length > 0 ? { ...members, actorsFrom } : members
 }
 
 /** Story 543: `content.client`, from the file or else the environment; undefined when unnamed. */
@@ -1814,46 +1770,146 @@ function contentClientOf(
   return { id, secret }
 }
 
-/**
- * Story 542: `forms.entriesSource`, `forms.client` and `forms.actorsFrom`, from the file or
- * else the environment; the account is the members' where this names none.
- */
-function formEntriesElsewhere(
-  forms: CromboloConfig['forms'],
-  members: CromboloConfig['members'],
-): CromboloConfig['forms'] {
-  const source = forms?.entriesSource ?? setting('CROMBOLO_FORM_ENTRIES_SOURCE')
-  const id = forms?.client?.id ?? setting('CROMBOLO_FORMS_CLIENT_ID')
-  const secret = forms?.client?.secret ?? setting('CROMBOLO_FORMS_CLIENT_SECRET')
+/** Story 542: `forms.actorsFrom`, from the file or else the environment. */
+function formsActorsFrom(forms: CromboloConfig['forms']): CromboloConfig['forms'] {
   const actorsFrom = forms?.actorsFrom ?? clientIds(setting('CROMBOLO_FORMS_ACTORS_FROM'))
   if (
     !Array.isArray(actorsFrom) ||
     actorsFrom.some((entry) => typeof entry !== 'string' || !entry.trim())
   )
     throw new Error('forms.actorsFrom in crombolo.config.ts is a list of API client ids.')
-  const next: NonNullable<CromboloConfig['forms']> = {}
-  if (actorsFrom.length > 0) next.actorsFrom = actorsFrom
-  if (source === undefined || source === '') return Object.keys(next).length > 0 ? next : undefined
-  if (typeof source !== 'string' || !isSiteAddress(source))
-    throw new Error(
-      `forms.entriesSource is "${String(source)}": it is the address of the site that holds the form entries, such as https://www.example.com (CROMBOLO_FORM_ENTRIES_SOURCE).`,
-    )
-  const client = id && secret ? { id, secret } : members?.client
-  if (!client)
-    throw new Error(
-      `forms.entriesSource is ${source}, but no service account there is named: set forms.client, or CROMBOLO_FORMS_CLIENT_ID and CROMBOLO_FORMS_CLIENT_SECRET, or members.client.`,
-    )
-  const timeoutMs = forms?.timeoutMs
-  if (timeoutMs !== undefined && !(Number.isSafeInteger(timeoutMs) && timeoutMs >= 1))
-    throw new Error(
-      `forms.timeoutMs is ${String(timeoutMs)}: it is a whole number of milliseconds, at least 1.`,
-    )
+  return actorsFrom.length > 0 ? { actorsFrom } : undefined
+}
+
+/** Story 545: how long a call to the live site may take, unless `liveSite.timeoutMs` says. */
+export const LIVE_SITE_TIMEOUT_MS = 5000
+
+/** Story 545: each side's name in the back office, unless `liveSite.names` says. */
+export const SIDE_NAMES = { here: 'This site', live: 'Live site' } as const
+
+/** Story 545: the live site, as a config file or the environment names it. */
+export interface LiveSiteSetting {
+  /** Its address, such as `https://www.example.com`. `CROMBOLO_LIVE_SITE`. */
+  address: string
+  /**
+   * The service account there this site signs in as. `CROMBOLO_LIVE_SITE_CLIENT_ID` and
+   * `CROMBOLO_LIVE_SITE_CLIENT_SECRET`.
+   */
+  client?: { id: string; secret: string }
+  /** How long, in milliseconds, a call to it may take. 5000 by default. */
+  timeoutMs?: number
+  /** Each side's name in the back office: "This site" and "Live site" by default. */
+  names?: { here?: string; live?: string }
+}
+
+/** Story 545: the live site as loaded, every part filled in. */
+export interface LiveSite {
+  address: string
+  client: { id: string; secret: string }
+  timeoutMs: number
+  names: { here: string; live: string }
+}
+
+/**
+ * Story 545: the live site the config names, its defaults filled in; undefined when it names
+ * none, or no account there. Pure.
+ */
+export function namedLiveSite(config: Pick<CromboloConfig, 'liveSite'>): LiveSite | undefined {
+  const given = config.liveSite
+  if (!given?.address || !given.client) return undefined
   return {
-    ...next,
-    entriesSource: source.replace(/\/+$/, ''),
-    client,
-    ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+    address: given.address.replace(/\/+$/, ''),
+    client: given.client,
+    timeoutMs: given.timeoutMs ?? LIVE_SITE_TIMEOUT_MS,
+    names: {
+      here: given.names?.here ?? SIDE_NAMES.here,
+      live: given.names?.live ?? SIDE_NAMES.live,
+    },
   }
+}
+
+/** The settings `liveSite` replaced, each with the one to use now. */
+const REPLACED_BY_LIVE_SITE: ReadonlyArray<[string, string, string]> = [
+  ['members', 'source', 'liveSite.address (CROMBOLO_LIVE_SITE)'],
+  [
+    'members',
+    'client',
+    'liveSite.client (CROMBOLO_LIVE_SITE_CLIENT_ID and CROMBOLO_LIVE_SITE_CLIENT_SECRET)',
+  ],
+  ['members', 'timeoutMs', 'liveSite.timeoutMs (CROMBOLO_LIVE_SITE_TIMEOUT_MS)'],
+  ['forms', 'entriesSource', 'liveSite.address (CROMBOLO_LIVE_SITE)'],
+  [
+    'forms',
+    'client',
+    'liveSite.client (CROMBOLO_LIVE_SITE_CLIENT_ID and CROMBOLO_LIVE_SITE_CLIENT_SECRET)',
+  ],
+  ['forms', 'timeoutMs', 'liveSite.timeoutMs (CROMBOLO_LIVE_SITE_TIMEOUT_MS)'],
+]
+
+const REPLACED_VARIABLES: ReadonlyArray<[string, string]> = [
+  ['CROMBOLO_MEMBERS_SOURCE', 'CROMBOLO_LIVE_SITE'],
+  ['CROMBOLO_MEMBERS_CLIENT_ID', 'CROMBOLO_LIVE_SITE_CLIENT_ID'],
+  ['CROMBOLO_MEMBERS_CLIENT_SECRET', 'CROMBOLO_LIVE_SITE_CLIENT_SECRET'],
+  ['CROMBOLO_FORM_ENTRIES_SOURCE', 'CROMBOLO_LIVE_SITE'],
+  ['CROMBOLO_FORMS_CLIENT_ID', 'CROMBOLO_LIVE_SITE_CLIENT_ID'],
+  ['CROMBOLO_FORMS_CLIENT_SECRET', 'CROMBOLO_LIVE_SITE_CLIENT_SECRET'],
+]
+
+/**
+ * Story 545: `members.source`, `forms.entriesSource` and the settings beside them are
+ * refused, naming the `liveSite` setting to use, so a site never starts without the live
+ * site it named.
+ */
+function refuseReplacedByLiveSite(config: Partial<CromboloConfig>): void {
+  for (const [group, key, now] of REPLACED_BY_LIVE_SITE) {
+    const held = (config as Record<string, Record<string, unknown> | undefined>)[group]
+    if (held && held[key] !== undefined)
+      throw new Error(`${group}.${key} is now ${now}: rename it to start (story 545).`)
+  }
+  // Read directly: they are no longer settings, only names to refuse.
+  for (const [old, now] of REPLACED_VARIABLES)
+    if (Bun.env[old] !== undefined)
+      throw new Error(`${old} is now ${now}: rename it to start (story 545).`)
+}
+
+/** Story 545: `liveSite`, from the file or else the environment, each part refused with a sentence when it can't be used. */
+function loadLiveSite(given: LiveSiteSetting | undefined): LiveSite | undefined {
+  const address = given?.address ?? setting('CROMBOLO_LIVE_SITE')
+  if (address === undefined || address === '') return undefined
+  if (typeof address !== 'string' || !isSiteAddress(address))
+    throw new Error(
+      `liveSite.address is "${String(address)}": it is the address of the live site, such as https://www.example.com (CROMBOLO_LIVE_SITE).`,
+    )
+  const id = given?.client?.id ?? setting('CROMBOLO_LIVE_SITE_CLIENT_ID')
+  const secret = given?.client?.secret ?? setting('CROMBOLO_LIVE_SITE_CLIENT_SECRET')
+  if (!id || !secret)
+    throw new Error(
+      `liveSite.address is ${address}, but no service account there is named: set liveSite.client, or CROMBOLO_LIVE_SITE_CLIENT_ID and CROMBOLO_LIVE_SITE_CLIENT_SECRET.`,
+    )
+  const fromEnv = setting('CROMBOLO_LIVE_SITE_TIMEOUT_MS')
+  const timeoutMs = given?.timeoutMs ?? (fromEnv?.trim() ? Number(fromEnv) : LIVE_SITE_TIMEOUT_MS)
+  if (!(Number.isSafeInteger(timeoutMs) && timeoutMs >= 1))
+    throw new Error(
+      `liveSite.timeoutMs is ${String(given?.timeoutMs ?? fromEnv)}: it is a whole number of milliseconds, at least 1.`,
+    )
+  const names = sideNames(given?.names)
+  return { address: address.replace(/\/+$/, ''), client: { id, secret }, timeoutMs, names }
+}
+
+/** Each side's name, from the file, else `CROMBOLO_SIDE_NAMES` ("here,live"), else the defaults. */
+function sideNames(given: LiveSiteSetting['names']): LiveSite['names'] {
+  const [hereEnv, liveEnv] = (setting('CROMBOLO_SIDE_NAMES') ?? '').split(',').map((n) => n.trim())
+  const here = given?.here ?? (hereEnv || SIDE_NAMES.here)
+  const live = given?.live ?? (liveEnv || SIDE_NAMES.live)
+  for (const [which, name] of [
+    ['here', here],
+    ['live', live],
+  ] as const)
+    if (typeof name !== 'string' || !name.trim() || name.length > 40)
+      throw new Error(
+        `liveSite.names.${which} is "${String(name)}": it is a name of 1 to 40 characters (CROMBOLO_SIDE_NAMES).`,
+      )
+  return { here: here.trim(), live: live.trim() }
 }
 
 /** An http or https address with a host and no path, query or fragment beyond `/`. Pure. */

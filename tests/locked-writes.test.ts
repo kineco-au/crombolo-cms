@@ -178,6 +178,11 @@ describe('an extension on a locked site', () => {
       asked,
       source: SOURCE,
       reachability: () => ({}),
+      outcome: () => ({ state: 'unknown' }),
+      status: async () => ({ state: 'unknown' }),
+      speaking() {
+        return this
+      },
       async remote(capability, method, path) {
         asked.push(`${capability} ${method} ${path}`)
         return answer()

@@ -85,7 +85,7 @@ tail of 1–3 each.
 - File-storage abstraction (local disk first); image resize/crop URLs; focal point
 
 ### Members (federated)
-- Member types, member groups, member CRUD and search in the backoffice
+- Member types, member groups, member CRUD and search in the backoffice; where a site names its live site, Members is on the back office's live side, beside a switcher between the two sites (story `545`, [`backoffice-hosting.md`](backoffice-hosting.md#the-two-sides))
 - Signing in through external identity providers (OpenID Connect), members and backoffice users configured separately: `entra()`, `awsIdentityCenter()`, `oidc()`, with auto-linking and groups that follow a claim (story `031`); `@crombolo/entra` edits an Entra sign-in's settings from the backoffice (story `033`)
 - Front-end member authentication (login/logout/register), password hashing
 - **External identity providers** (OIDC/OAuth) with linked external-login records and auto-link rules

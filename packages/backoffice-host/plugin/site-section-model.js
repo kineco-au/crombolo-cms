@@ -6,13 +6,13 @@
 /**
  * @typedef {{ alias: string, label: string, icon?: string, element?: string, screen?: { bundle: string, screen: string } }} DeclaredScreen
  * @typedef {{ alias: string, label: string, menu: DeclaredScreen[] }} DeclaredPlace
- * @typedef {{ alias: string, pathname: string, label: string, places: DeclaredPlace[] }} DeclaredSection
+ * @typedef {{ alias: string, pathname: string, label: string, places: DeclaredPlace[], side?: string }} DeclaredSection
  */
 
 /**
  * A declared section from its manifest, or undefined for any other section.
  *
- * @param {{ alias: string, meta?: { label?: string, pathname?: string, cromboloPlaces?: DeclaredPlace[] } } | undefined} manifest
+ * @param {{ alias: string, meta?: { label?: string, pathname?: string, cromboloPlaces?: DeclaredPlace[], cromboloSide?: string } } | undefined} manifest
  * @returns {DeclaredSection | undefined}
  */
 export function declaredSection(manifest) {
@@ -23,35 +23,44 @@ export function declaredSection(manifest) {
     pathname: manifest.meta.pathname,
     label: manifest.meta.label ?? manifest.alias,
     places,
+    side: manifest.meta.cromboloSide ?? 'here',
   }
 }
 
 /**
  * The section, place and screen a path below the back office is at; the first place and
- * its first screen where the path names none, or one that is not there.
+ * its first screen where the path names none, or one that is not there. On the live side
+ * (story 545), only a section there.
  *
  * @param {string} path e.g. `section/observations/records/review`
  * @param {DeclaredSection[]} sections
  */
 export function locate(path, sections) {
-  const found = /^section\/([^/]+)(?:\/([^/]+))?(?:\/([^/]+))?/.exec(path)
+  const found = /^(live\/)?section\/([^/]+)(?:\/([^/]+))?(?:\/([^/]+))?/.exec(path)
   if (!found) return undefined
-  const section = sections.find((candidate) => candidate.pathname === found[1])
+  const live = Boolean(found[1])
+  const section = sections.find(
+    (candidate) =>
+      candidate.pathname === found[2] &&
+      (live ? candidate.side === 'live' || candidate.side === 'both' : candidate.side !== 'live'),
+  )
   if (!section) return undefined
-  const place = section.places.find((p) => p.alias === found[2]) ?? section.places[0]
-  const screen = place.menu.find((s) => s.alias === found[3]) ?? place.menu[0]
-  return { section, place, screen }
+  const place = section.places.find((p) => p.alias === found[3]) ?? section.places[0]
+  const screen = place.menu.find((s) => s.alias === found[4]) ?? place.menu[0]
+  return { section, place, screen, side: live ? 'live' : 'here' }
 }
 
 /**
- * A screen's address below the back office; a place's first screen when none is given.
+ * A screen's address below the back office, on a side; a place's first screen when none
+ * is given.
  *
  * @param {DeclaredSection} section
  * @param {DeclaredPlace} place
  * @param {DeclaredScreen} [screen]
+ * @param {'here' | 'live'} [side]
  */
-export const screenPath = (section, place, screen) =>
-  `section/${section.pathname}/${place.alias}/${(screen ?? place.menu[0]).alias}`
+export const screenPath = (section, place, screen, side = 'here') =>
+  `${side === 'live' ? 'live/' : ''}section/${section.pathname}/${place.alias}/${(screen ?? place.menu[0]).alias}`
 
 /**
  * What the back office loads for a screen: the site's element, or the back office's own

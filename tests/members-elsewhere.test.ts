@@ -29,7 +29,6 @@ import {
   exportSite,
   extractTarball,
   loadConfig,
-  MEMBERS_PROBE_MS,
   MEMBERS_TIMEOUT_MS,
   MembersSourceDown,
   type MembersSourceHealth,
@@ -43,17 +42,11 @@ import {
   withSiteWrites,
 } from '@crombolo/server'
 import {
-  AWAY_VIEWS,
   applyMembersSource,
-  awayRoute,
-  checkSource,
+  GROUP_SAVE,
   keptAtLine,
-  MEMBER_AWAY,
-  NEEDS_SOURCE,
-  notAnsweringLine,
   renameWarning,
-  SOURCE_CONDITION,
-  shownFor,
+  SOURCE_NOTICE,
   sourceState,
 } from '../packages/backoffice-host/plugin/members-source.js'
 import { dialectUnderTest } from './support/db.ts'
@@ -122,7 +115,7 @@ interface Options {
   /** Whether the holding site trusts the content site's account to say who acted. */
   trusted?: boolean
   managedBy?: string[]
-  /** Story 461: the content site's `members.timeoutMs`. */
+  /** Story 461: the content site's `liveSite.timeoutMs`. */
   timeoutMs?: number
   /** Story 494: the content site takes work in workspaces. */
   workspaces?: boolean
@@ -197,8 +190,8 @@ async function sites(options: Options = {}) {
             componentsCacheDir: join(root, '.cache', 'components'),
           }
         : {}),
-      members: {
-        source,
+      liveSite: {
+        address: source,
         client: CLIENT,
         ...(options.timeoutMs ? { timeoutMs: options.timeoutMs } : {}),
       },
@@ -275,9 +268,9 @@ async function sites(options: Options = {}) {
 
 describe('the setting', () => {
   const env = [
-    'CROMBOLO_MEMBERS_SOURCE',
-    'CROMBOLO_MEMBERS_CLIENT_ID',
-    'CROMBOLO_MEMBERS_CLIENT_SECRET',
+    'CROMBOLO_LIVE_SITE',
+    'CROMBOLO_LIVE_SITE_CLIENT_ID',
+    'CROMBOLO_LIVE_SITE_CLIENT_SECRET',
     'CROMBOLO_MEMBERS_ACTORS_FROM',
   ] as const
   const withEnv = (values: Partial<Record<(typeof env)[number], string>>, run: () => void) => {
@@ -293,52 +286,37 @@ describe('the setting', () => {
     }
   }
 
-  test('is read from the environment, and the file wins', () => {
+  test('a live site named in the environment holds the members; who acts is read there too', () => {
     withEnv(
       {
-        CROMBOLO_MEMBERS_SOURCE: 'https://www.example.com/',
-        CROMBOLO_MEMBERS_CLIENT_ID: 'crombolo-back-office-a',
-        CROMBOLO_MEMBERS_CLIENT_SECRET: 'a-secret',
+        CROMBOLO_LIVE_SITE: 'https://www.example.com/',
+        CROMBOLO_LIVE_SITE_CLIENT_ID: 'crombolo-back-office-a',
+        CROMBOLO_LIVE_SITE_CLIENT_SECRET: 'a-secret',
         CROMBOLO_MEMBERS_ACTORS_FROM: ' one , two ,',
       },
       () => {
-        expect(loadConfig({}).members).toMatchObject({
-          source: 'https://www.example.com',
-          client: { id: 'crombolo-back-office-a', secret: 'a-secret' },
-          actorsFrom: ['one', 'two'],
+        const config = loadConfig({})
+        expect(config.members).toMatchObject({ actorsFrom: ['one', 'two'] })
+        expect(membersSourceFor(config)?.source).toBe('https://www.example.com')
+        expect(loadConfig({ members: { actorsFrom: ['three'] } }).members).toMatchObject({
+          actorsFrom: ['three'],
         })
-        expect(
-          loadConfig({ members: { source: 'http://serving.test:8080', actorsFrom: ['three'] } })
-            .members,
-        ).toMatchObject({ source: 'http://serving.test:8080', actorsFrom: ['three'] })
       },
     )
   })
 
   test('without it, members are this site’s own', () => {
     withEnv({}, () => {
-      const members = loadConfig({}).members
-      expect(members?.source).toBeUndefined()
-      expect(members?.client).toBeUndefined()
+      expect(loadConfig({}).liveSite).toBeUndefined()
       expect(membersSourceFor(loadConfig({}))).toBeUndefined()
     })
   })
 
-  test('a missing client, or a malformed source, refuses to boot, saying which', () => {
+  test('a malformed list of who may act refuses to boot', () => {
     withEnv({}, () => {
-      expect(() => loadConfig({ members: { source: 'https://www.example.com' } })).toThrow(
-        'no service account there is named: set members.client, or CROMBOLO_MEMBERS_CLIENT_ID and CROMBOLO_MEMBERS_CLIENT_SECRET.',
-      )
-      for (const bad of ['www.example.com', 'ftp://example.com', 'https://example.com/members'])
-        expect(() =>
-          loadConfig({ members: { source: bad, client: { id: 'a', secret: 'b' } } }),
-        ).toThrow(`members.source is "${bad}": it is the address of the site that holds`)
       expect(() => loadConfig({ members: { actorsFrom: [' '] } })).toThrow(
         'members.actorsFrom in crombolo.config.ts is a list of API client ids.',
       )
-    })
-    withEnv({ CROMBOLO_MEMBERS_SOURCE: 'not an address' }, () => {
-      expect(() => loadConfig({})).toThrow('members.source is "not an address"')
     })
   })
 })
@@ -393,9 +371,6 @@ describe('who acted', () => {
   test('the back office says where members are kept, and warns before a rename', () => {
     expect(keptAtLine('https://www.example.com')).toBe(
       'Members are kept at https://www.example.com.',
-    )
-    expect(notAnsweringLine('https://www.example.com')).toBe(
-      notAnswering('https://www.example.com'),
     )
     expect(renameWarning({ pages: 3, from: 'Gold', to: 'Premium', source: 'https://x.test' })).toBe(
       '3 pages here have rules naming "Gold". They are changed to name "Premium", but its members can\'t open those pages at https://x.test until that change arrives there.',
@@ -691,7 +666,7 @@ describe(`members held by another site (${dialectUnderTest})`, () => {
         query: { skip: 0, take: 1 },
       }),
     ).rejects.toThrow(
-      `${source} refused this site's service account, ${CLIENT.id}: check members.client.`,
+      `${source} refused this site's service account, ${CLIENT.id}: check liveSite.client.`,
     )
   }, 30_000)
 
@@ -801,7 +776,7 @@ describe(`when the site that holds them doesn't answer (461, ${dialectUnderTest}
     expect(await groupRows()).toBe(0)
   }, 60_000)
 
-  test('a site that hangs: every operation answers 503 within members.timeoutMs', async () => {
+  test('a site that hangs: every operation answers 503 within liveSite.timeoutMs', async () => {
     const { content, front, source } = await sites({ timeoutMs: 300 })
     front.mode = 'hang'
     await answersDown(content, source, 300 * 3 + 1000)
@@ -818,14 +793,11 @@ describe(`when the site that holds them doesn't answer (461, ${dialectUnderTest}
     expect((await content.call(`${V1}/member/${key}`)).status).toBe(200)
   }, 30_000)
 
-  test('a call waits 5 seconds by default, members.timeoutMs another time, and a bad one refuses to boot', () => {
+  test('a call waits 5 seconds by default, liveSite.timeoutMs another time', () => {
     expect(MEMBERS_TIMEOUT_MS).toBe(5000)
-    const base = { source: 'https://members.example.test', client: CLIENT }
-    expect(loadConfig({ members: { ...base, timeoutMs: 1500 } }).members?.timeoutMs).toBe(1500)
-    for (const timeoutMs of [0, -1, 1.5, Number.NaN])
-      expect(() => loadConfig({ members: { ...base, timeoutMs } })).toThrow(
-        `members.timeoutMs is ${timeoutMs}: it is a whole number of milliseconds, at least 1.`,
-      )
+    const base = { address: 'https://members.example.test', client: CLIENT }
+    expect(loadConfig({ liveSite: base }).liveSite?.timeoutMs).toBe(5000)
+    expect(loadConfig({ liveSite: { ...base, timeoutMs: 1500 } }).liveSite?.timeoutMs).toBe(1500)
   })
 
   test('visitors: sign-in, registration and their profile never ask that site, so answer as at any time', async () => {
@@ -892,7 +864,7 @@ describe(`when the site that holds them doesn't answer (461, ${dialectUnderTest}
     expect(back.members.since).toBeNull()
   }, 30_000)
 
-  test('/health asks that site itself, behind its answer, when nothing has been heard of it for 30 seconds', async () => {
+  test('/health never asks that site itself (545)', async () => {
     const { content, front } = await sites({ timeoutMs: 400 })
     const health = async () =>
       (
@@ -901,156 +873,77 @@ describe(`when the site that holds them doesn't answer (461, ${dialectUnderTest}
         }
       ).members
     front.asked = 0
-    expect((await health()).status).toBe('unknown')
-    for (let i = 0; i < 50 && (await health()).status === 'unknown'; i++) await Bun.sleep(50)
-    expect((await health()).status).toBe('answering')
-    const asked = front.asked
-    // Heard of a moment ago: /health asks nothing more.
-    for (let i = 0; i < 5; i++) await health()
-    expect(front.asked).toBe(asked)
+    for (let i = 0; i < 5; i++) expect((await health()).status).toBe('unknown')
+    await Bun.sleep(100)
+    expect((await health()).state).toBe('unknown')
+    expect(front.asked).toBe(0)
   }, 30_000)
 })
 
-describe('the back office while that site is away (461)', () => {
-  const away = { source: 'https://www.example.com', answering: false, message: 'x' }
-  const here = { source: 'https://www.example.com', answering: true }
-
-  test('the lists and the editor show until it is known not to answer, the line in their place only then', () => {
-    for (const answer of [null, undefined, here])
-      expect([shownFor(answer, true), shownFor(answer, false)]).toEqual([true, false])
-    expect([shownFor(away, true), shownFor(away, false)]).toEqual([false, true])
-  })
-
-  test('the Members and Member groups lists need it; the line, and the editor’s guard, are added', () => {
-    const registered: Array<{ alias: string; conditions?: unknown[] }> = []
-    const appended: Array<[string, unknown]> = []
-    const registry = {
-      register: (manifest: { alias: string }) => registered.push(manifest),
-      appendCondition: (alias: string, condition: unknown) => appended.push([alias, condition]),
-    }
+describe('the back office for members held elsewhere', () => {
+  test('says where they are kept and warns before a rename; the live side’s page stands in while that site is away (545)', () => {
+    const registered: Array<{ alias: string }> = []
+    const registry = { register: (manifest: { alias: string }) => registered.push(manifest) }
     expect(applyMembersSource(registry, { source: null })).toBe(false)
     expect(registered).toEqual([])
-    expect(applyMembersSource(registry, away)).toBe(true)
-    expect(sourceState.get()).toEqual(away)
-    expect(appended).toEqual(
-      NEEDS_SOURCE.map((alias) => [alias, { alias: SOURCE_CONDITION.alias, answering: true }]),
-    )
-    expect(NEEDS_SOURCE).toEqual([
-      'Umb.WorkspaceView.MemberRoot.Collection',
-      'Umb.WorkspaceView.MemberGroupRoot.Collection',
-    ])
-    const aliases = registered.map((m) => m.alias)
-    for (const manifest of [SOURCE_CONDITION, ...AWAY_VIEWS, MEMBER_AWAY])
-      expect(aliases).toContain(manifest.alias)
-    for (const view of AWAY_VIEWS)
-      expect(view.conditions).toContainEqual({ alias: SOURCE_CONDITION.alias, answering: false })
-    expect(AWAY_VIEWS.map((v) => v.conditions[0]?.match)).toEqual([
-      'Umb.Workspace.MemberRoot',
-      'Umb.Workspace.MemberGroupRoot',
-    ])
-    expect(MEMBER_AWAY.conditions).toEqual([
-      { alias: 'Umb.Condition.WorkspaceAlias', match: 'Umb.Workspace.Member' },
-    ])
-  })
-
-  test('an editor’s routes become the line’s, at paths the router takes as new', () => {
-    expect(awayRoute({ path: 'edit/:unique' }).path).toBe('edit/:uniqueAway')
-    expect(awayRoute({ path: 'create/:memberTypeUnique' }).path).toBe(
-      'create/:memberTypeUniqueAway',
-    )
-  })
-
-  test('one answer is shared by the screens opening together, and Try again asks afresh', async () => {
-    let asked = 0
-    const fetcher = (async () => {
-      asked += 1
-      return Response.json(asked === 1 ? away : here)
-    }) as unknown as typeof fetch
-    const seen: unknown[] = []
-    const stop = sourceState.subscribe((answer: unknown) => seen.push(answer))
-    try {
-      await Promise.all([checkSource({ fetcher }), checkSource({ fetcher })])
-      expect(asked).toBe(1)
-      expect(await checkSource({ fetcher, fresh: true })).toEqual(here)
-      expect(asked).toBe(2)
-      expect(seen).toEqual([away, here])
-    } finally {
-      stop()
-    }
+    const answer = { source: 'https://www.example.com', answering: false }
+    expect(applyMembersSource(registry, answer)).toBe(true)
+    expect(sourceState.get()).toEqual(answer)
+    expect(registered.map((m) => m.alias)).toEqual([SOURCE_NOTICE.alias, GROUP_SAVE.alias])
   })
 })
 
 describe('the members entry (461)', () => {
   test('is said from what the calls so far heard', () => {
-    expect(membersHealthOf({})).toEqual({ status: 'unknown', since: null, lastAnswered: null })
-    expect(membersHealthOf({ lastAnswered: 0, lastHeard: 0 })).toEqual({
+    expect(membersHealthOf({})).toEqual({
+      status: 'unknown',
+      state: 'unknown',
+      since: null,
+      lastAnswered: null,
+    })
+    expect(
+      membersHealthOf({ lastAnswered: 0, lastHeard: 0 }, { state: 'answering', at: 0 }),
+    ).toEqual({
       status: 'answering',
+      state: 'answering',
       since: null,
       lastAnswered: '1970-01-01T00:00:00.000Z',
     })
-    expect(membersHealthOf({ lastAnswered: 0, downSince: 1000, lastHeard: 2000 })).toEqual({
+    expect(
+      membersHealthOf(
+        { lastAnswered: 0, downSince: 1000, lastHeard: 2000 },
+        { state: 'not-answering', at: 2000 },
+      ),
+    ).toEqual({
       status: 'degraded',
+      state: 'not-answering',
       since: '1970-01-01T00:00:01.000Z',
       lastAnswered: '1970-01-01T00:00:00.000Z',
     })
   })
 
-  test('a probe goes at most every 30 seconds, never waited for, and a refusal or failure is down since its first', async () => {
-    let now = 1_000_000
-    let probes = 0
-    let answer: () => Promise<Response> = async () => Response.json({ items: [], total: 0 })
+  test('is never a call of its own: only what members, entries and checks heard (545)', async () => {
+    let asked = 0
     const client = createMembersClient({
       source: 'http://members.example.test',
       client: CLIENT,
-      now: () => now,
       fetch: (async (input: RequestInfo | URL) => {
+        asked += 1
         if (String(input).endsWith('/security/back-office/token'))
           return Response.json({ access_token: 't', expires_in: 3600 })
-        probes += 1
-        return answer()
+        throw new TypeError('connection refused')
       }) as typeof fetch,
     })
-    const source = createMembersSource(client, { now: () => now })
-    const settled = () => Bun.sleep(5)
-
-    expect(source.health().status).toBe('unknown')
-    await settled()
-    expect(probes).toBe(1)
-    expect(source.health().status).toBe('answering')
-    now += MEMBERS_PROBE_MS - 1
+    const source = createMembersSource(client)
+    for (let i = 0; i < 3; i++) expect(source.health().status).toBe('unknown')
+    await Bun.sleep(5)
+    expect(asked).toBe(0)
+    expect(await source.answering()).toMatchObject({ ok: false })
+    expect(source.health()).toMatchObject({ status: 'degraded', state: 'not-answering' })
+    const after = asked
     source.health()
-    await settled()
-    expect(probes).toBe(1)
-
-    answer = async () => {
-      throw new TypeError('connection refused')
-    }
-    now += 1
-    expect(source.health().status).toBe('answering')
-    await settled()
-    expect(probes).toBe(2)
-    expect(source.health()).toMatchObject({
-      status: 'degraded',
-      since: new Date(now).toISOString(),
-    })
-    const since = source.health().since
-    now += MEMBERS_PROBE_MS
-    source.health()
-    await settled()
-    expect(probes).toBe(3)
-    expect(source.health().since).toBe(since)
-
-    answer = async () => new Response('Bad Gateway', { status: 502 })
-    now += MEMBERS_PROBE_MS
-    source.health()
-    await settled()
-    expect(source.health().since).toBe(since)
-
-    answer = async () => Response.json({ items: [], total: 0 })
-    now += MEMBERS_PROBE_MS
-    source.health()
-    await settled()
-    expect(source.health()).toMatchObject({ status: 'answering', since: null })
+    await Bun.sleep(5)
+    expect(asked).toBe(after)
   })
 
   test('a call that fails throws MembersSourceDown, naming the address', async () => {

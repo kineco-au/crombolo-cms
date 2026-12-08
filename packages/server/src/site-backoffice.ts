@@ -68,6 +68,31 @@ export interface SiteBackOfficeConfig {
    * in: each exports `onInit(host, extensionRegistry)`, registering what it needs.
    */
   entryPoints?: readonly string[]
+  /**
+   * Story 545: the site's own word on the live site, asked before any extension's: why it
+   * isn't answering, and a label and link between the two sides. docs/extensions.md, "The live site".
+   */
+  liveSite?: SiteLiveSite
+}
+
+/** What the site's `liveSite` handlers are given. */
+export interface SiteLiveSiteContext {
+  principal: Principal
+  /** Aborted when its time is up. */
+  signal: AbortSignal
+}
+
+export interface SiteLiveSite {
+  state?: (
+    context: SiteLiveSiteContext,
+  ) =>
+    | { reason: string; action?: { label: string; href: string } }
+    | null
+    | undefined
+    | Promise<unknown>
+  between?: (
+    context: SiteLiveSiteContext,
+  ) => { label: string; href: string } | null | undefined | Promise<unknown>
 }
 
 export const SITE_PANEL_PREFIX = 'Site.Panel.'
@@ -146,6 +171,9 @@ export function siteBackOfficeProblems(
   const problems: string[] = []
   const sections = new Set<string>()
   const core = new Set(CORE_SECTION_ALIASES.map((alias) => alias.toLowerCase()))
+  for (const [name, handler] of Object.entries(config.liveSite ?? {}))
+    if ((name !== 'state' && name !== 'between') || typeof handler !== 'function')
+      problems.push(`The back office's liveSite.${name} is not a state or between function.`)
   for (const module of config.entryPoints ?? []) {
     const resolved = resolveModule(siteDir, module)
     if ('problem' in resolved) problems.push(`The back-office entry point: ${resolved.problem}.`)

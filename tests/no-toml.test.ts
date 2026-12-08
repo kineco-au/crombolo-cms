@@ -22,6 +22,8 @@ const ALLOWED: ReadonlyArray<{ path: string; why: string }> = [
   { path: 'tests/dictionary-files.test.ts', why: 'a .toml dictionary file is refused' },
   { path: 'tests/schema-transfer.test.ts', why: 'a .toml file is not a schema file' },
   { path: 'tests/no-toml.test.ts', why: 'this check' },
+  { path: 'packages/server/src/served-schema.ts', why: 'a type followed through its conversion' },
+  { path: 'tests/served-changes.test.ts', why: 'its tests, converting a site' },
   { path: 'docs/release-notes.md', why: 'history' },
   { path: 'docs/stories/', why: 'history' },
   { path: 'docs/proposals/', why: 'history' },

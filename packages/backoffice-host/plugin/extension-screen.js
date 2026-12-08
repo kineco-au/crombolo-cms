@@ -27,6 +27,7 @@ import {
   sentValues,
   visibleFields,
 } from './extension-screen-model.js'
+import { sideHeaders } from './sides.js'
 import { workspaceHeaders } from './workspace-client.js'
 
 const backOfficeBase = () => document.querySelector('base')?.getAttribute('href') ?? '/umbraco/'
@@ -86,11 +87,13 @@ export default class CromboloExtensionScreenElement extends UmbLitElement {
       const response = await fetch(screenUrl(backOfficeBase(), bundle, screen), {
         method: 'POST',
         credentials: 'include',
-        // Story 459: what the screen writes through the site lands in the tab's workspace.
+        // Story 459: what the screen writes through the site lands in the tab's workspace;
+        // story 545: on the live side, in none, and its handler is told the side.
         headers: {
           accept: 'application/json',
           'content-type': 'application/json',
           ...workspaceHeaders(),
+          ...sideHeaders(),
         },
         body: JSON.stringify({ state: this._state, ...body }),
       })

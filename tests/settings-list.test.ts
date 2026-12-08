@@ -30,6 +30,16 @@ const NOT_SETTINGS: Record<string, string> = {
     'retired by CROMBOLO_DELIVERY_API_PRIVATE (story 348): read only to refuse it',
   CROMBOLO_CONTENT_FILES_READONLY: 'retired by CROMBOLO_CODE (story 391): read only to refuse it',
   CROMBOLO_CONTENT_MODE: 'retired by CROMBOLO_CODE (story 391): read only to refuse it',
+  CROMBOLO_MEMBERS_SOURCE: 'retired by CROMBOLO_LIVE_SITE (story 545): read only to refuse it',
+  CROMBOLO_MEMBERS_CLIENT_ID:
+    'retired by CROMBOLO_LIVE_SITE_CLIENT_ID (story 545): read only to refuse it',
+  CROMBOLO_MEMBERS_CLIENT_SECRET:
+    'retired by CROMBOLO_LIVE_SITE_CLIENT_SECRET (story 545): read only to refuse it',
+  CROMBOLO_FORM_ENTRIES_SOURCE: 'retired by CROMBOLO_LIVE_SITE (story 545): read only to refuse it',
+  CROMBOLO_FORMS_CLIENT_ID:
+    'retired by CROMBOLO_LIVE_SITE_CLIENT_ID (story 545): read only to refuse it',
+  CROMBOLO_FORMS_CLIENT_SECRET:
+    'retired by CROMBOLO_LIVE_SITE_CLIENT_SECRET (story 545): read only to refuse it',
   CROMBOLO_ID_TOKEN: "a GitLab job's identity token, read by the CLI in CI (story 160)",
   ACTIONS_ID_TOKEN_REQUEST_URL:
     "GitHub Actions': where a job asks for its identity token (story 160)",

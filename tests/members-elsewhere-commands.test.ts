@@ -182,7 +182,7 @@ async function sites(email?: EmailPort | null) {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
       mediaDir: join(root, 'media'),
-      members: { source: held.source, client: CLIENT },
+      liveSite: { address: held.source, client: CLIENT },
       remote: {
         enabled: true,
         environment: 'production',
@@ -622,9 +622,9 @@ describe(`crombolo members … in a site folder whose members another site holds
     const here = localSite('members-elsewhere-cli')
     dirs.push(here.dir)
     const env = here.env({
-      CROMBOLO_MEMBERS_SOURCE: source,
-      CROMBOLO_MEMBERS_CLIENT_ID: CLIENT.id,
-      CROMBOLO_MEMBERS_CLIENT_SECRET: CLIENT.secret,
+      CROMBOLO_LIVE_SITE: source,
+      CROMBOLO_LIVE_SITE_CLIENT_ID: CLIENT.id,
+      CROMBOLO_LIVE_SITE_CLIENT_SECRET: CLIENT.secret,
     })
     // Asynchronously, so this process keeps serving the holding site while the command runs.
     const run = async (...args: string[]): Promise<Run> => {
@@ -731,7 +731,7 @@ describe(`crombolo members … in a site folder whose members another site holds
   }, 180_000)
 })
 
-describe(`without members.source (${dialectUnderTest})`, () => {
+describe(`without a live site (${dialectUnderTest})`, () => {
   test('the sign-ins route and a reset link answer from this site', async () => {
     const h = await signedInServer({
       config: { email: capturing(), members: { resetPasswordPage: '/account/reset-password' } },

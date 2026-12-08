@@ -134,7 +134,7 @@ export interface SiteMemberPortOptions {
  * The member ports over a site's database, as its server makes them. A running
  * server passes its own schema state, so a node behind the database refuses the
  * write as its own ports do; the command line reads the database's. With
- * `members.source` set (story 444), they reach the site that holds the members.
+ * `liveSite` set (stories 444, 545), they reach the live site, which holds the members.
  */
 export async function siteMemberPorts(
   db: Db,

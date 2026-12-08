@@ -4,6 +4,8 @@
  * key; what the switch offers; and the calls the switch and its panels make.
  */
 
+import { currentSide } from './sides.js'
+
 export const WORKSPACE_HEADER = 'Crombolo-Workspace'
 const STORE = 'crombolo.workspace'
 
@@ -154,9 +156,11 @@ let requiredHere = false
 
 /**
  * The header for Crombolo's own designer calls, forms and workflows (story 392), which
- * do not go through the Management API's client.
+ * do not go through the Management API's client. None on the live side, which is in no
+ * workspace (story 545).
  */
-export const workspaceHeaders = (storage) => {
+export const workspaceHeaders = (storage, side = currentSide()) => {
+  if (side === 'live') return {}
   const header = headerFor(currentWorkspace(storage), requiredHere)
   return header ? { [WORKSPACE_HEADER]: header } : {}
 }
@@ -170,20 +174,23 @@ export const PURPOSE_HEADER = 'Crombolo-Purpose'
 export const purposeFor = (pathname) =>
   /\/section\/settings(\/|$)/.test(pathname ?? '') ? undefined : 'content'
 
-/** A request, sent in the tab's workspace unless it names one. */
-export const inWorkspace = (required, storage) => (request) => {
-  requiredHere = required
-  const path = new URL(request.url, globalThis.location?.href ?? 'http://localhost/').pathname
-  const header = headerFor(currentWorkspace(storage), required)
-  // Story 459: an extension's routes write through the site as the person, in this workspace.
-  const toSite = path.includes('/management/api/') || path.includes('/crombolo/api/bundle/')
-  if (header && toSite && !request.headers.has(WORKSPACE_HEADER))
-    request.headers.set(WORKSPACE_HEADER, header)
-  const purpose = purposeFor(globalThis.location?.pathname)
-  if (purpose && path.includes('/management/api/') && !request.headers.has(PURPOSE_HEADER))
-    request.headers.set(PURPOSE_HEADER, purpose)
-  return request
-}
+/** A request, sent in the tab's workspace unless it names one; on the live side, in none. */
+export const inWorkspace =
+  (required, storage, side = currentSide) =>
+  (request) => {
+    requiredHere = required
+    if (side() === 'live') return request
+    const path = new URL(request.url, globalThis.location?.href ?? 'http://localhost/').pathname
+    const header = headerFor(currentWorkspace(storage), required)
+    // Story 459: an extension's routes write through the site as the person, in this workspace.
+    const toSite = path.includes('/management/api/') || path.includes('/crombolo/api/bundle/')
+    if (header && toSite && !request.headers.has(WORKSPACE_HEADER))
+      request.headers.set(WORKSPACE_HEADER, header)
+    const purpose = purposeFor(globalThis.location?.pathname)
+    if (purpose && path.includes('/management/api/') && !request.headers.has(PURPOSE_HEADER))
+      request.headers.set(PURPOSE_HEADER, purpose)
+    return request
+  }
 
 /**
  * A request sent once the server has said which workspace this tab works in (`asked`,

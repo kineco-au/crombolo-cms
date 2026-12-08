@@ -1,0 +1,129 @@
+/**
+ * The live site, where a site names one (story 545): what is known of it, shared by the
+ * switcher, the line under the header and the page in place of a live-side section; and
+ * the two sides put to work through `umbCromboloHooks.sides`. Loading the back office reads
+ * only what this site last learned, and sends the live site nothing: a check goes as a
+ * live-side section opens, or as Try again is pressed. docs/backoffice-hosting.md, "The two
+ * sides".
+ */
+import {
+  backOfficeBase,
+  below,
+  forwardedPath,
+  opensFor,
+  sectionPath,
+  sidedSections,
+  sideEntries,
+  sideOf,
+  sidesOf,
+  withSide,
+} from './sides.js'
+
+const base = () =>
+  (globalThis.document?.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(
+    /\/$/,
+    '',
+  )
+
+export const LIVE_SITE_ENDPOINT = () => `${base()}/crombolo/api/live-site`
+
+const ask = async (fetcher, init = {}) => {
+  const path = init.method === 'POST' ? '/check' : ''
+  const response = await fetcher(`${LIVE_SITE_ENDPOINT()}${path}`, {
+    credentials: 'include',
+    headers: { accept: 'application/json' },
+    ...init,
+  }).catch(() => undefined)
+  if (!response?.ok) return null
+  const answer = await response.json().catch(() => null)
+  return answer?.names ? answer : null
+}
+
+/** What this site last learned of the live site, or null where none is named. */
+export const readLiveSite = (fetcher = fetch) => ask(fetcher)
+
+let reading
+
+/** The answer the back office loaded with, read once for everything that asks at start-up. */
+export const liveSiteAtStart = () => {
+  reading ??= readLiveSite()
+  return reading
+}
+
+let current = null
+const listeners = new Set()
+
+/** The last answer, shared by everything that shows it. */
+export const liveSiteState = {
+  get: () => current,
+  set(answer) {
+    current = answer
+    for (const listener of [...listeners]) listener(answer)
+  },
+  subscribe(listener) {
+    listeners.add(listener)
+    return () => listeners.delete(listener)
+  },
+}
+
+/** How long one check is shared by what opens together. */
+export const CHECK_SHARED_MS = 2000
+
+let checking
+let checkedAt = 0
+
+/**
+ * Asks this site to check the live site, sharing one recent answer. A check that gets no
+ * answer from this site counts as the live site not answering.
+ */
+export function checkLiveSite(options = {}) {
+  const now = Date.now()
+  if (!options.fresh && checking && now - checkedAt < CHECK_SHARED_MS) return checking
+  checkedAt = now
+  checking = ask(options.fetcher ?? fetch, { method: 'POST' }).then((answer) => {
+    const next = answer ?? (current ? { ...current, state: 'not-answering' } : null)
+    liveSiteState.set(next)
+    return next
+  })
+  return checking
+}
+
+/** Tells the back office to open again a live-side section the not-answering page stood in for. */
+export const reopenSection = () => window.dispatchEvent(new Event('crombolo:reopen-section'))
+
+/**
+ * The two sides as the fork asks for them (`umbCromboloHooks.sides`).
+ *
+ * @param {() => Array<{ type?: string }>} extensions every extension registered, sections and
+ *   the `cromboloSectionSide` entries that give a section registered in code its side
+ * @param {() => string} backOffice the back office's own path, e.g. `/crombolo/`
+ * @param {() => Promise<HTMLElement>} awayPage the page in place of a live-side section
+ * @param {(options?: object) => Promise<{ state?: string } | null>} [check]
+ */
+export const sidesHooks = (extensions, backOffice, awayPage, check = checkLiveSite) => ({
+  sideOf: (pathname) => sideOf(below(pathname, backOffice())),
+  sidesOf: (section) => sidesOf(withSide(section, sideEntries(extensions()))),
+  pathOf: sectionPath,
+  forward(pathname, search) {
+    const to = forwardedPath(below(pathname, backOffice()), sidedSections(extensions()))
+    return to ? `${backOffice()}${to}${search ?? ''}` : undefined
+  },
+  async away(_section) {
+    return opensFor(await check()) ? undefined : awayPage()
+  },
+})
+
+export const onInit = async (_host, extensionRegistry) => {
+  const answer = await liveSiteAtStart()
+  if (!answer) return
+  liveSiteState.set(answer)
+  const [{ umbCromboloHooks }] = await Promise.all([
+    import('@umbraco-cms/backoffice/extension-registry'),
+    import('./side-switcher.js'),
+  ])
+  umbCromboloHooks.sides = sidesHooks(
+    () => extensionRegistry.getAllExtensions(),
+    backOfficeBase,
+    async () => (await import('./live-site-away.js')).awayPage(),
+  )
+}

@@ -122,6 +122,17 @@ bun run vendor:backoffice
     the design editor and Settings take no change and offer none. The
     plugin sets the rule from the server's answer (`type-read-only.js`) and hides
     Save with it.
+  - **Two sides** (story 545): a section's `meta.cromboloSide` is `here` (the default), `live`
+    or `both`. Where the plugin sets `umbCromboloHooks.sides`, a live-side section's route is
+    `live/section/<pathname>` beside `section/<pathname>`, a `both` section has each, the
+    header lists the current side's sections and builds each tab's address for it, the empty
+    address opens on this side, an address of a section now on the live side alone forwards
+    there (`UmbCromboloSideForwardElement`), `<html>` carries `data-crombolo-side="live"`
+    there, and the logo has cream lettering on that side's dark header. A
+    `crombolo:reopen-section` event rebuilds the routes, so a section the plugin's page stood
+    in for opens. Unset, every section is this side's, as Umbraco has it.
+  - **A place after the logo:** `<crombolo-side-switcher>`, which the plugin defines only where
+    the site names its live site.
   - **`umbCromboloHooks`:** the seams Crombolo's plugin plugs into, exported
     with `@umbraco-cms/backoffice/extension-registry`.
 - **`umbCromboloHooks`:** Crombolo's own behaviour stays in the plugin, with
@@ -139,6 +150,9 @@ bun run vendor:backoffice
   - **A type's Settings** (story 526): `typeKind` says whether a document type is a
     page type, a block type or a composition (`type-tabs.js`), and Settings shows only
     the boxes that kind can hold.
+  - **The two sides** (story 545): `sides` says which side an address is on, the sides a
+    section opens on, its address on each, where an old address forwards, and the page shown
+    in place of a live-side section while the live site does not answer (`live-site.js`).
 - **The plugin patches nothing at runtime.** `tests/plugin-boundary.test.ts`
   fails on a prototype rewritten, a property redefined, another element's
   shadow DOM touched, or a module Umbraco does not export imported. The plugin
@@ -752,6 +766,46 @@ and the site's own code sign in as. `plugin/service-accounts.js`, its words in
   out; an API user's client and integrations still see them. A link to an API user in
   Users opens its screen here (`service-account-redirect.js`). Anyone but an administrator
   is refused acting on an API user, and creating one.
+
+### The two sides
+
+A site that names its live site (`liveSite`, story 545, docs/configuration.md) shows it in the
+back office as a second side: the same back office, address and session, this site's server
+reading the live site as its client. Nobody signs in to the live site. Without one named,
+nothing below shows.
+
+- **The switcher** (`side-switcher.js`) is beside the logo: a `<nav>` of two links, each side's
+  name from the setting ("This site" and "Live site" by default), the current one
+  `aria-current="page"`. Each goes back where the person last was on that side, or to this
+  side's start and their first live-side section. The live link carries the state last
+  learned of the live site as words beside a mark (Answering, Not answering, Refused), and
+  nothing before one is learned. Between the links goes an extension's label and link where
+  one gives it. It shows only to someone who may open a section on the live side, by its own
+  grant or the one it comes with (`allowedWith`).
+- **Each side lists its own sections** (`meta.cromboloSide`, `sides.js`). A section Umbraco
+  registers in code takes its side from a `cromboloSectionSide` entry the server serves for it
+  (`forSection`, `meta.cromboloSide`), which the plugin applies. Members is on the live side alone, at `live/section/member-management`; `section/member-management/...` and
+  the links Umbraco builds there forward to it. A section on both sides holds each side's own
+  data, one grant.
+- **Its own colours.** On the live side the header, its tabs and the row under it take the
+  `--crombolo-live-*` tokens (`branding/theme.css`, `theme-dark.css`) under
+  `:root[data-crombolo-side='live']`: a deep teal, dark where this side is white, and a night
+  teal beside this side's cocoa in the dark. `tests/theme.test.ts` checks their contrast.
+- **No workspace there.** The row under the header has no workspace switch and says
+  "Changes here take effect at once. Pages, media and settings are changed on This site.",
+  the name linking back (`content-strip.js`). No request made on the live side carries
+  `Crombolo-Workspace` (`workspace-client.js`, `own-workspace.js`), and an extension's screen
+  requests there carry `Crombolo-Side: live`, so its handler is told (`ctx.side`).
+- **What the live site is asked, and when** (`live-site.js`): loading the back office reads
+  `GET <backoffice>/crombolo/api/live-site`, what this site last learned, which sends the live
+  site nothing. Opening a live-side section checks it (`POST …/live-site/check`), one answer
+  shared for 2 seconds by what opens together; Try again checks afresh.
+- **One page while it does not answer** (`live-site-away.js`): in place of any live-side
+  section, the live site's name and that it isn't answering (or turned this site away), the
+  reason where one is given, Try again, and an extension's action as a link. Once a check
+  finds it answering, the section opens in its place. It replaces 461's own not-answering
+  screens in Members, which are gone; the Members section keeps its line on where members
+  are kept and the warning before a group is renamed.
 
 ## Boot sequence the server must satisfy
 

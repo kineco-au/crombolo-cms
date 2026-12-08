@@ -106,6 +106,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'backofficeEntryPoint:Crombolo.EntryPoint.TypeTabs',
       'backofficeEntryPoint:Crombolo.EntryPoint.MembersManaged',
       'backofficeEntryPoint:Crombolo.EntryPoint.MembersSource',
+      'backofficeEntryPoint:Crombolo.EntryPoint.LiveSite',
       'backofficeEntryPoint:Crombolo.EntryPoint.EnvironmentValues',
       'backofficeEntryPoint:Crombolo.EntryPoint.EditConflicts',
       'backofficeEntryPoint:Crombolo.EntryPoint.Maintenance',

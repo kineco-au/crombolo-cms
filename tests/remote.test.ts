@@ -211,6 +211,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
       capabilities: [
         'bundle-apply',
         'ci-sign-in',
+        // Story 545: whether this site answers, for a working copy's live side.
+        'live-site',
         'media-fetch',
         'push-check',
         'audit',

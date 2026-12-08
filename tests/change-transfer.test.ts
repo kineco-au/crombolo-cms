@@ -108,8 +108,8 @@ async function site(
     pageType?: string
     files?: Record<string, string>
     maxUpload?: number
-    /** Story 494: another site that holds this one's members. */
-    members?: { source: string; client: { id: string; secret: string } }
+    /** Story 494: the live site, which holds this one's members (545). */
+    liveSite?: { address: string; client: { id: string; secret: string } }
   } = {},
 ) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
@@ -137,7 +137,7 @@ async function site(
       mediaDir: join(root, 'media'),
       schemaWritable: true,
       workspaces: true,
-      ...(options.members ? { members: options.members } : {}),
+      ...(options.liveSite ? { liveSite: options.liveSite } : {}),
       remote: {
         enabled: true,
         environment: 'production',
@@ -2096,7 +2096,7 @@ describe(`who may see a page moves with its changes (${dialectUnderTest}, story 
       expect(await protect(source, ['Gold', 'Platinum'], work.key)).toBe(201)
       await source.merge(work.key)
       const a = await newest(source)
-      const target = await siteBeside({ members: { source: held, client } })
+      const target = await siteBeside({ liveSite: { address: held, client } })
       await membersArea(target, [])
       const checked = await target.put(a.bundle, '?check=true')
       expect(checked.status, await checked.clone().text()).toBe(200)

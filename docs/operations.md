@@ -1198,10 +1198,10 @@ back office's.
   site's reset page (story 282), or prints it where the site cannot send mail, and refuses
   a member who signs in through a provider. `--password` sets one, as the Members section
   does, printed once for you to pass on, or from `--stdin`.
-- **Members held by another site** (`members.source`, story 444): every command above
+- **Members held by the live site** (`liveSite`, stories 444, 545): every command above
   works on that site's members (story 448), here, on a hosted site
   with `--profile`, and on this site's database with no server running, by the account in
-  `members.client`. Each write is in that site's audit log as the person who ran it,
+  `liveSite.client`. Each write is in that site's audit log as the person who ran it,
   through the account, where it lists the account in `members.actorsFrom`. A member is
   found there by key, or by e-mail address or login matched exactly through its member
   filter; `members groups list` counts each group's members there; `members show` lists
@@ -1960,15 +1960,15 @@ contract (a framework contract, or `types purge`) is ledgered as one, and a
 
 ### `/health` on a site whose members another site holds
 
-With `members.source` set (story 444), `/health` has a `members` entry (story 461) saying
-whether the site that holds them answers:
+With `liveSite` set (stories 444, 545), `/health` has a `members` entry (story 461) saying
+whether the live site, which holds them, answers:
 
 ```json
-"members": { "status": "degraded", "since": "2026-11-29T10:04:12.000Z", "lastAnswered": "2026-11-29T10:03:40.000Z" }
+"members": { "status": "degraded", "state": "not-answering", "since": "2026-11-29T10:04:12.000Z", "lastAnswered": "2026-11-29T10:03:40.000Z" }
 ```
 
 - **`status`** is `answering`, `degraded` while that site refuses the connection, fails (a
-  5xx) or takes longer than `members.timeoutMs`, or `unknown` before anything has asked it.
+  5xx) or takes longer than `liveSite.timeoutMs`, or `unknown` before anything has asked it.
   `since` is when it stopped answering, kept until it answers again (null while it does);
   `lastAnswered` is the last time it did.
 - **It never fails `/health`:** the node answers 200 throughout, as far as the members go.
@@ -1977,10 +1977,12 @@ whether the site that holds them answers:
   would make that site's outage this one's. Monitoring reads the entry; the Members section
   and the Management API (503) say it to people. A host that wants the stricter rule can
   read the entry and drain on it.
-- **It never waits on that site:** the entry is what the last real member call heard, and
-  when nothing has been heard for 30 seconds `/health` starts a probe (one member group
-  asked for) behind its answer, so the next `/health` has it. A probe waits at most
-  `members.timeoutMs`.
+- **It never calls that site** (story 545): the entry is what the last real call heard —
+  a member or form entries call, or a check from the back office's live side — through the
+  live site's one client, and `unknown` before any. `state` is that call's outcome,
+  `answering`, `not-answering` or `refused` (the site answered, refusing this site's
+  account). Nothing calls the live site because `/health` is polled, so a live site that
+  sleeps when idle stays asleep.
 
 ### Pausing editing
 

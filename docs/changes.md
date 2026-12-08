@@ -536,7 +536,7 @@ entries, what visitors upload, the redirects it records, its jobs and its logs a
 written as before; a member a directory keeps is the directory's alone (story `445`,
 docs/configuration.md, "Members managed from outside the site"). The site the content is
 made on can manage those members from its own Members section (story `444`,
-docs/configuration.md, "Members held by another site"): they are written there directly,
+docs/configuration.md, "The live site"): they are written there directly,
 never moved by a change. A page's Public Access rule travels with the page in its changes
 (story `460`) and names the serving site's groups by name; the locked site refuses setting
 one itself, as it refuses a page write; a group renamed from the content site rewrites its rules
@@ -625,7 +625,7 @@ which ones it applied (story `395`), so editors there are offered only what is l
   import) are recorded as an `outside` or `bundle` change. Report that change's key once
   the live site holds the same files; until then, a type it made is not offered.
 - **A conversion needs nothing reported** (story `551`). `crombolo upgrade definitions`
-  writes each type's `.type.ts` from its TOML (or from 0.93's folders), and the live site
+  writes each type's `.type.ts` from its older definition (or from 0.93's folders), and the live site
   runs its own. A type is followed by its key across the conversion, its template with
   it: a change that first writes a type's `.type.ts` where the site had it in an older
   place counts as served and makes nothing. A type made after the last report and before

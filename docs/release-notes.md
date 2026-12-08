@@ -19,7 +19,7 @@ point at `docs/stories/`.
   *Page approvals*, as before, and *Form entries*: None, Read or Review, with *See
   sensitive answers*. A group gets the Approvals section with either.
 - **A working copy shows the live site's form entries** (story 542). With
-  `forms.entriesSource` (`CROMBOLO_FORM_ENTRIES_SOURCE`) Approvals reads and reviews the
+  `liveSite` (`CROMBOLO_LIVE_SITE`, story 545) Approvals reads and reviews the
   entries that site holds, live, as the person, its files included; approving runs that
   site's approve handlers. Entries this site took itself are under *Sent here*. While that
   site isn't answering, Approvals says so, with Try again.
@@ -40,7 +40,7 @@ point at `docs/stories/`.
 - **A locked site's extensions follow the site content is made on** (story 543): one is
   installed or upgraded only at the version that site has, and removed only once that site
   no longer has it, read from its remote protocol by `content.client`
-  (`CROMBOLO_CONTENT_CLIENT_ID`, `CROMBOLO_CONTENT_CLIENT_SECRET`) or `members.client`.
+  (`CROMBOLO_CONTENT_CLIENT_ID`, `CROMBOLO_CONTENT_CLIENT_SECRET`).
 - **Settings travel in a change** (story 544). Search and sharing's site name, title
   suffix, default image and page-not-found page, each extension's settings, media access
   rules and item policies, and the redirects added by hand are changed in a workspace or
@@ -64,6 +64,25 @@ point at `docs/stories/`.
   made since the last report is held back. A site already converted is mended as it is.
   A host reports a deploy's or a site bundle's change by its key once the live site holds
   the same files; a conversion needs nothing reported.
+- **One setting names the live site** (545). `liveSite` (`CROMBOLO_LIVE_SITE`,
+  `CROMBOLO_LIVE_SITE_CLIENT_ID`, `CROMBOLO_LIVE_SITE_CLIENT_SECRET`, and
+  `CROMBOLO_LIVE_SITE_TIMEOUT_MS`) names the site content goes to and the account this
+  site signs in there as. Its members and form entries are worked on from here, through
+  one sign-in, and the back office shows it as a second side, with Members on it.
+  `CROMBOLO_SIDE_NAMES` names the two sides, "This site" and "Live site" by default.
+  See docs/configuration.md, "The live site".
+- **The back office asks the live site only when you open it** (545). Its switcher shows
+  what the last call learned; opening the live side, or Try again, checks it once, under
+  the time limit, by the live site's new `status` route (`live-site` in its remote
+  protocol), or by its discovery on an earlier release. Only someone who may open a
+  section on the live side can ask for a check. `/health` no longer asks it every 30
+  seconds: its `members` entry says what the last call learned, with its `state`.
+- **An extension can say why the live site isn't answering** (545): its `liveSite.state`
+  gives a reason, such as asleep, and an action, and is asked first, so nothing is sent
+  to a live site it says is asleep. `liveSite.between` gives a label and link shown
+  between the two sides. An extension's section can be on the live side, or on both, with
+  `"side"`, and its screens are told the side they are on (`side`). See
+  docs/extensions.md, "The live site".
 
 ### Migrations
 
@@ -77,17 +96,23 @@ point at `docs/stories/`.
   Components can no longer design them: give it Components (and Code, to save). Check the
   groups in your user group files too: a `forms` section and the two retired permissions in
   them are read and dropped.
-- A site with `members.source`: upgrade the serving site first, and turn on its remote
-  (`CROMBOLO_REMOTE_ENABLED=true`, at access level `content` or above). Until then the
-  members screens say that site needs a newer release, or that its remote is off.
-- To show a live site's form entries on a working copy, set `forms.entriesSource` and an
-  account (`members.client`, or `forms.client`) with the Form entries permissions there;
-  list it in that site's `forms.actorsFrom` to have each change audited as the person.
+- `members.source`, `members.client` and `members.timeoutMs` are replaced by `liveSite`
+  (545): `liveSite.address`, `liveSite.client` and `liveSite.timeoutMs`, and in the
+  environment `CROMBOLO_MEMBERS_SOURCE`, `CROMBOLO_MEMBERS_CLIENT_ID` and
+  `CROMBOLO_MEMBERS_CLIENT_SECRET` by `CROMBOLO_LIVE_SITE`, `CROMBOLO_LIVE_SITE_CLIENT_ID`
+  and `CROMBOLO_LIVE_SITE_CLIENT_SECRET`. A site still setting one won't start until it is
+  renamed; the message names the setting to use.
+- A site with a live site: upgrade the live site first, and turn on its remote
+  (`CROMBOLO_REMOTE_ACCESS`, at `content` or above). Until then the members screens say
+  that site needs a newer release, or that its remote is off.
+- To show a live site's form entries on a working copy, give its `liveSite.client` account
+  the Form entries permissions there; list it in that site's `forms.actorsFrom` to have
+  each change audited as the person.
 - A locked site (`CROMBOLO_CONTENT=locked`) now refuses languages, the dictionary,
   blueprints, form definitions and workflow set-up: make those changes on the site content
   is made on and send them in a change. To install or upgrade an extension on it, set
   `CROMBOLO_CONTENT_EDITED_AT` to that site's address and name an account there
-  (`content.client`, or `members.client`); its remote needs access level `read` or above.
+  (`content.client`); its remote needs access level `read` or above.
 - Settings now travel in changes (story 544). Nothing moves at the upgrade: the first change
   someone makes on the site content is made on afterwards carries all its settings whole.
   Where a locked site holds them differently, applying that change stops on a finding,

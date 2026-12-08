@@ -282,6 +282,7 @@ import { HOST_TOKEN_SECONDS, issueHostToken } from './host-token.ts'
 import { canEncodeAvif, ImageProcessor, parseImagingQuery } from './imaging.ts'
 import type { BackgroundJobs } from './jobs.ts'
 import { createLiveReload, createTypeWatch, watchDirectory } from './live-reload.ts'
+import { firstAnswers, liveSiteAnswersOf, liveSiteStatus, mayOpenLiveSide } from './live-site.ts'
 import { configureLogging, logger } from './logging.ts'
 import { createMarketplace } from './marketplace.ts'
 import { createMediaAccess } from './media-access.ts'
@@ -1357,7 +1358,7 @@ export async function createServer(
     () => lockedRefusal(config.contentEditedAt ?? null),
   )
   const entryRoutes = createEntryRoutes({ db, ...entryDeps, gate: pluginGate })
-  const entriesSource = formEntriesSourceFor(config)
+  const entriesSource = formEntriesSourceFor(config, { client: core.liveSite?.client })
   const remote = createRemote({
     db,
     config,
@@ -4554,6 +4555,37 @@ export async function createServer(
     }
     return undefined
   }
+  // Story 545: the live site's state for the switcher; a check only when asked, an extension first.
+  const apiLiveSite: PluginApiHandler = async ({ request }) => {
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    const reach = core.liveSite
+    if (!reach) return new Response('Not Found', { status: 404 })
+    const checking = request.method === 'POST'
+    if (
+      checking &&
+      !mayOpenLiveSide(
+        principal,
+        (await readyExtensions()).flatMap((extension) => extension.bundle.field.sections ?? []),
+      )
+    )
+      return new Response('Forbidden', { status: 403 })
+    const answers = firstAnswers([
+      ...(config.backoffice?.liveSite
+        ? [
+            await liveSiteAnswersOf(config.backoffice.liveSite, (signal) => ({
+              principal,
+              signal,
+            })),
+          ]
+        : []),
+      ...((await bundles?.liveSiteAnswers(principal, request)) ?? []),
+    ])
+    const outcome = checking && !answers.state ? await reach.check() : reach.outcome()
+    return Response.json(liveSiteStatus(reach.site.names, outcome, answers), {
+      headers: { 'cache-control': 'no-store' },
+    })
+  }
   const apiMemberGroupRules: PluginApiHandler = async ({ request, pathname }) => {
     const rules = memberGroupRules.exec(pathname)
     if (rules && request.method === 'GET') {
@@ -5755,6 +5787,9 @@ export async function createServer(
     // classified inside managed-members
     any('members/:key/manager', 'allowed', apiMemberManager),
     read('members-source', apiMembersSource),
+    read('live-site', apiLiveSite),
+    // Asks the live site, or an extension, whether it answers; changes nothing.
+    write('POST', 'live-site/check', 'allowed', apiLiveSite),
     read('member-groups/:name/rules', apiMemberGroupRules),
     read('members/:key/sign-ins', apiMemberSignIns),
     read('email', apiEmail),

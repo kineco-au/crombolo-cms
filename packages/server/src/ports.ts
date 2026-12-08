@@ -24,7 +24,9 @@ import {
   collectManifests,
   type ExtensionRegistry,
   type InstalledExtension,
+  LIVE_SITE_SECTIONS,
   type PackageManifest,
+  type SectionSide,
   toResponseModels,
 } from '@crombolo/backoffice-host'
 import type { EventSink } from '@crombolo/content'
@@ -176,12 +178,17 @@ function createManifestPort(
   extensions: () => Promise<readonly InstalledExtension[]>,
   omit: readonly string[],
   site?: () => Promise<PackageManifest | undefined>,
+  sides?: Readonly<Record<string, SectionSide>>,
 ): ManifestPort {
   return {
     list: async (visibility) => {
       const own = await site?.()
       return toResponseModels(
-        collectManifests(paths, await extensions(), { omit, more: own ? [own] : [] }).all,
+        collectManifests(paths, await extensions(), {
+          omit,
+          more: own ? [own] : [],
+          ...(sides ? { sides } : {}),
+        }).all,
         paths.cacheBustHash,
         visibility,
       )
@@ -473,7 +480,7 @@ export interface DepsOptions {
   notifier?: ContentNotifier
   /** The node's document and media operations, when it has built them already. */
   operations?: NodeOperations
-  /** Story 444: the site that holds this site's members, when `members.source` is set. */
+  /** Story 444: the live site, which holds this site's members, when `liveSite` is set (545). */
   membersSource?: MembersSource
 }
 
@@ -511,6 +518,8 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
       options.readyExtensions ?? (async () => options.extensions.list()),
       options.previewInApp ? [] : [APP_PREVIEW_MANIFEST_ID],
       options.siteManifest,
+      // Story 545: with a live site named, its members are on the live side.
+      options.config.liveSite ? LIVE_SITE_SECTIONS : undefined,
     ),
     localization: localizationIn(
       options.db,

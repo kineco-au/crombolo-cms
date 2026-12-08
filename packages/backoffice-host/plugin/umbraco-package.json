@@ -200,6 +200,12 @@
     },
     {
       "type": "backofficeEntryPoint",
+      "alias": "Crombolo.EntryPoint.LiveSite",
+      "name": "Crombolo Live Site",
+      "js": "/crombolo-plugin/live-site.js"
+    },
+    {
+      "type": "backofficeEntryPoint",
       "alias": "Crombolo.EntryPoint.EnvironmentValues",
       "name": "Crombolo Environment Values",
       "js": "/crombolo-plugin/environment-values.js"

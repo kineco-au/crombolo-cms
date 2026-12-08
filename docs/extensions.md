@@ -241,7 +241,9 @@ export function redirects() {
 - **The call:** `POST <back office>/crombolo/api/bundle/<id>/_screen/<screen>` with
   `{ action?, input?, state? }`, gated on the extension's section as its routes
   are. A view or an action is given `bundle`, `caller`, `principal`, `state`,
-  `input` and `signal`, as a back-office route is, and answers a screen or
+  `input`, `side` and `signal`, as a back-office route is; `side` is `live` where the
+  back office's live side shows it (it sends `Crombolo-Side: live`), else `here`
+  (story 545), and answers a screen or
   `{ screen, state?, notice? }`. The back office keeps `state` per open screen and
   sends it back, so the process holds nothing between calls. A handler that
   throws, a refused capability included, answers `{ problem }`, and the last
@@ -273,7 +275,11 @@ export function redirects() {
   ```
 
   Its server half gates its routes on that alias. A section whose alias or address
-  another extension or the site claims refuses the start, naming both.
+  another extension or the site claims refuses the start, naming both. Where a site
+  names its live site (story 545), `"side"` puts the section on the live side
+  (`"live"`), on each (`"both"`, one grant), or on this side (`"here"`, the default):
+  it is the section manifest's `meta.cromboloSide`, and its screens learn which side
+  they are on from `side`. Reading the live site's own data is story 549's.
 - **No back-office code** (story 431). An extension's screens are described, and
   nothing of the extension's runs in the back office: `backoffice.code` (story 320)
   and the Unrestricted level are retired. A manifest naming a module, a
@@ -283,6 +289,42 @@ export function redirects() {
   office is the site's own, in its site package (`docs/rendering.md`, "Staff screens"):
   an author's library for that is published as an ordinary npm package the site's
   back-office code imports.
+
+## The live site
+
+Story 545. Where a site names its live site (docs/configuration.md, "The live site"), the
+back office's switcher shows whether it answers, and a short label and link between its
+two sides. An extension's server half may supply either:
+
+```ts
+export function host() {
+  return {
+    id: 'host',
+    section: 'settings',
+    capabilities: [],
+    liveSite: {
+      state: async () =>
+        (await asleep())
+          ? { reason: 'Asleep until someone visits', action: { label: 'Wake it', href: 'https://host.example/wake' } }
+          : undefined,
+      between: async () => ({ label: `${await waiting()} waiting`, href: 'section/changes' }),
+    },
+  }
+}
+```
+
+- **`state`** answers why the live site isn't answering, and an action to offer beside Try
+  again, or nothing. It is asked before this site calls the live site, so a host that says
+  it is asleep is sent nothing and never woken. A host whose live site sleeps when idle
+  should answer it.
+- **`between`** answers a label and a link shown between the switcher's two entries, such as
+  what is waiting to go live, or nothing.
+- **Each is given** `bundle`, `caller`, `principal` and `signal`, as a screen is, and has 2
+  seconds: one that is late, throws or answers something else counts as no answer, and the
+  signal is aborted. Answers are cleaned as a screen's are: text only, and a link kept only
+  to `http`, `https`, a path on this site or `section/…`.
+- **The first to answer is shown,** in install order; the site's own code may answer too,
+  as `backoffice.liveSite` in its config, and is asked first.
 
 ## Watching one
 

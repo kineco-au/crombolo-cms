@@ -1,0 +1,168 @@
+/**
+ * The switcher beside the logo (story 545): this site and the live site, each a link, the
+ * current one marked, the live one carrying the state last learned of it, and between them
+ * an extension's label and link where one gives it. Shown only to someone who may open a
+ * section on the live side. Defined by `live-site.js` where a site names its live site.
+ */
+import { UMB_CURRENT_USER_CONTEXT } from '@umbraco-cms/backoffice/current-user'
+import { umbExtensionsRegistry } from '@umbraco-cms/backoffice/extension-registry'
+import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
+import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
+import { linkTarget } from './extension-screen-model.js'
+import { liveSiteState } from './live-site.js'
+import { backOfficeBase, below, forwardedPath, sideOf, stateWords, switchPaths } from './sides.js'
+
+export default class CromboloSideSwitcherElement extends UmbLitElement {
+  static properties = {
+    _answer: { state: true },
+    _side: { state: true },
+    _paths: { state: true },
+  }
+
+  #sections = []
+  #allowed = []
+  #last = {}
+  #stop
+
+  #follow = () => {
+    const path = below(location.pathname, backOfficeBase())
+    this._side = sideOf(path)
+    // An address on its way to the live side is not where the person was on this one.
+    if (path && !forwardedPath(path, this.#sections))
+      this.#last = { ...this.#last, [this._side]: path }
+    this.#offer()
+  }
+
+  #offer() {
+    this._paths = switchPaths({
+      sections: this.#sections,
+      allowed: this.#allowed,
+      last: this.#last,
+    })
+  }
+
+  constructor() {
+    super()
+    this._answer = liveSiteState.get()
+    this._side = 'here'
+    this.consumeContext(UMB_CURRENT_USER_CONTEXT, (user) => {
+      this.observe(user?.currentUser, (person) => {
+        this.#allowed = person?.allowedSections ?? []
+        this.#offer()
+      })
+    })
+    // Sections registered in code (Members) take their side from `cromboloSectionSide` entries.
+    this.observe(umbExtensionsRegistry.extensions, (extensions) => {
+      this.#sections = sidedSections(extensions)
+      this.#offer()
+    })
+  }
+
+  connectedCallback() {
+    super.connectedCallback()
+    this.#stop = liveSiteState.subscribe((answer) => {
+      this._answer = answer
+    })
+    this.#follow()
+    window.addEventListener('changestate', this.#follow)
+    window.addEventListener('popstate', this.#follow)
+    window.addEventListener('navigationend', this.#follow)
+  }
+
+  disconnectedCallback() {
+    this.#stop?.()
+    window.removeEventListener('changestate', this.#follow)
+    window.removeEventListener('popstate', this.#follow)
+    window.removeEventListener('navigationend', this.#follow)
+    super.disconnectedCallback()
+  }
+
+  #href(path) {
+    return new URL(path, document.baseURI).pathname
+  }
+
+  render() {
+    const answer = this._answer
+    const paths = this._paths
+    if (!answer?.names || !paths) return nothing
+    const words = stateWords(answer.state)
+    const between = answer.between
+    const betweenHref = between ? linkTarget(between.href, backOfficeBase()) : undefined
+    return html`<nav aria-label="Sites" data-mark="side-switcher">
+      <a href=${this.#href(paths.here)} aria-current=${this._side === 'here' ? 'page' : 'false'}
+        >${answer.names.here}</a
+      >
+      ${
+        betweenHref && between?.label
+          ? html`<a class="between" href=${betweenHref}>${between.label}</a>`
+          : nothing
+      }
+      <a href=${this.#href(paths.live)} aria-current=${this._side === 'live' ? 'page' : 'false'}
+        >${answer.names.live}${
+          words
+            ? html`<span class="state" data-state=${answer.state}
+                ><span class="mark" aria-hidden="true"></span>${words}</span
+              >`
+            : nothing
+        }</a
+      >
+    </nav>`
+  }
+
+  static styles = css`
+    :host {
+      display: block;
+      flex: none;
+      margin: 0 var(--uui-size-space-5);
+    }
+    nav {
+      display: flex;
+      align-items: center;
+      gap: var(--uui-size-space-1);
+      padding: 3px;
+      border-radius: var(--uui-border-radius);
+      box-shadow: inset 0 0 0 1px var(--crombolo-header-line, transparent);
+    }
+    a {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--uui-size-space-3);
+      padding: var(--uui-size-space-2) var(--uui-size-space-4);
+      border-radius: var(--uui-border-radius);
+      color: var(--uui-color-header-contrast);
+      font-size: var(--uui-type-small-size);
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    a:hover {
+      color: var(--uui-color-header-contrast-emphasis);
+    }
+    a[aria-current='page'] {
+      color: var(--crombolo-header-current-text, var(--uui-color-header-contrast-emphasis));
+      box-shadow: inset 0 0 0 2px var(--crombolo-header-current, currentColor);
+      font-weight: 700;
+    }
+    .between {
+      font-size: var(--uui-type-small-size);
+      text-decoration: underline;
+    }
+    .state {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--uui-size-space-1);
+      font-weight: 400;
+    }
+    .mark {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      box-shadow: 0 0 0 1px currentColor;
+      background: var(--crombolo-side-mark-away, #d4483a);
+    }
+    [data-state='answering'] .mark {
+      background: var(--crombolo-side-mark-answering, #3f9a4a);
+    }
+  `
+}
+
+customElements.define('crombolo-side-switcher', CromboloSideSwitcherElement)

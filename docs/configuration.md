@@ -147,7 +147,7 @@ rather than the running server. Secret ones are never printed or logged.
 | `CROMBOLO_ENVIRONMENT_VALUES_READONLY` | `true` / `false` | `false` | Whether values set for one environment can only arrive here by a change, rather than being set in this copy of the site. |
 | `CROMBOLO_CONTENT` | `editable`, `locked` | `editable` | Locked, its content cannot be changed here: it arrives only by a change applied from the site where it is made. Members, form entries and what visitors send are written as before. See "What a locked site takes". |
 | `CROMBOLO_CONTENT_EDITED_AT` | string | `` | Where a locked site's content is edited: the address of the other site's back office, which an item opened here links to and every refusal of a write names. |
-| `CROMBOLO_CONTENT_CLIENT_ID` | string | — | On a locked site, the client id of the service account at `CROMBOLO_CONTENT_EDITED_AT` it signs in as to read the extensions installed there. The members' account, `CROMBOLO_MEMBERS_CLIENT_ID`, when left out. |
+| `CROMBOLO_CONTENT_CLIENT_ID` | string | — | On a locked site, the client id of the service account at `CROMBOLO_CONTENT_EDITED_AT` it signs in as to read the extensions installed there. |
 | `CROMBOLO_CONTENT_CLIENT_SECRET` | string | — | That service account's secret. Kept secret: never printed. |
 | `CROMBOLO_WORKSPACES` | `true` / `false` | `true` | Whether people may open workspaces, to change pages apart from what everyone else sees and look after them there. On unless set to false; off, every workspace route is refused, and nothing else changes. |
 | `CROMBOLO_PURGE_AFTER_DAYS` | number | `0` | The fewest days between removing a property from a type and deleting its values for good. A purge sooner than that is refused. |
@@ -229,19 +229,23 @@ rather than the running server. Secret ones are never printed or logged.
 | `CROMBOLO_MEMBER_REGISTRATION_GROUPS` | list | — | The member groups a registration joins, separated by commas. |
 | `CROMBOLO_MEMBER_SESSION_MINUTES` | number | `20160` | How long a member's sign-in lasts, in minutes. The default is 14 days. |
 | `CROMBOLO_MAX_FAILED_PASSWORD_ATTEMPTS` | number | `5` | Failed member sign-ins before the member is locked out. `0` never locks out. |
-| `CROMBOLO_MEMBERS_SOURCE` | string | — | The address of the site that holds this site's members, such as `https://www.example.com`. Set, the Members section works on that site's members and this site keeps none: members can't sign in or register here. |
-| `CROMBOLO_MEMBERS_CLIENT_ID` | string | — | The client id of the service account on that site this site signs in as. Required with `CROMBOLO_MEMBERS_SOURCE`. |
-| `CROMBOLO_MEMBERS_CLIENT_SECRET` | string | — | That service account's secret. Kept secret: never printed. |
 | `CROMBOLO_MEMBERS_ACTORS_FROM` | list | — | On the site that holds the members: the service accounts, by client id, trusted to say who they act for. A member change through one is recorded in the audit as made by that person, through the account. |
 
 ### Forms
 
 | Setting | Takes | Default | Description |
 | --- | --- | --- | --- |
-| `CROMBOLO_FORM_ENTRIES_SOURCE` | string | — | The address of the site that holds this site's form entries, such as `https://www.example.com`. Set, Approvals shows that site's entries, and those sent to this site as Sent here. |
-| `CROMBOLO_FORMS_CLIENT_ID` | string | — | The client id of the service account on that site this site signs in as. The members' account, `CROMBOLO_MEMBERS_CLIENT_ID`, when left out. |
-| `CROMBOLO_FORMS_CLIENT_SECRET` | string | — | That service account's secret. Kept secret: never printed. |
 | `CROMBOLO_FORMS_ACTORS_FROM` | list | — | On the site that holds the entries: the service accounts, by client id, trusted to say who they act for. A review through one is recorded in the audit as made by that person, through the account. |
+
+### Live site
+
+| Setting | Takes | Default | Description |
+| --- | --- | --- | --- |
+| `CROMBOLO_LIVE_SITE` | string | — | The address of the live site this site's content goes to, such as `https://www.example.com`. Set, the members and form entries kept there are worked on from here, and the back office shows the live site beside this one. |
+| `CROMBOLO_LIVE_SITE_CLIENT_ID` | string | — | The client id of the service account on the live site this site signs in as. Required with `CROMBOLO_LIVE_SITE`. |
+| `CROMBOLO_LIVE_SITE_CLIENT_SECRET` | string | — | That service account's secret. Kept secret: never printed. |
+| `CROMBOLO_LIVE_SITE_TIMEOUT_MS` | number | `5000` | How long, in milliseconds, a call to the live site may take before it counts as not answering. |
+| `CROMBOLO_SIDE_NAMES` | list | This site,Live site | Each side's name in the back office: this site's, then the live site's, separated by a comma. |
 
 ### Public site
 
@@ -601,38 +605,68 @@ list wins over the variable.
   directory"), and opens them read-only with Save hidden and "Kept by <name>: changes
   are made there." in its footer.
 
-## Members held by another site
+## The live site
 
-Where content is made on one site and served from another (story 388), the members are
-the serving site's: they sign up, change their details and sign in there. The site where
-content is made names that site, and a service account on it (story 444):
+Where content is made on one site and served from another (story 388), the site where it is
+made names the live site, and a service account on it (story 545):
 
 ```ts
 export default defineConfig({
-  members: {
-    source: 'https://www.example.com',
-    client: { id: 'crombolo-back-office-content-site', secret: process.env.MEMBERS_SECRET ?? '' },
+  liveSite: {
+    address: 'https://www.example.com',
+    client: { id: 'crombolo-back-office-content-site', secret: process.env.LIVE_SITE_SECRET ?? '' },
+    // Optional: how long a call may take, and each side's name in the back office.
+    timeoutMs: 5000,
+    names: { here: 'This site', live: 'Live site' },
   },
 })
 ```
 
-or `CROMBOLO_MEMBERS_SOURCE`, `CROMBOLO_MEMBERS_CLIENT_ID` and
-`CROMBOLO_MEMBERS_CLIENT_SECRET`. A source that is not an `http` or `https` address with
-no path, or a source with no client, refuses to boot, saying which.
+or `CROMBOLO_LIVE_SITE`, `CROMBOLO_LIVE_SITE_CLIENT_ID`, `CROMBOLO_LIVE_SITE_CLIENT_SECRET`,
+`CROMBOLO_LIVE_SITE_TIMEOUT_MS` and `CROMBOLO_SIDE_NAMES` (`here,live`, as `Drafts,Public`).
+An address that is not `http` or `https` with no path, one with no account, a time limit
+that is not a whole number of milliseconds of at least 1, or an empty name refuses to start,
+saying which. Without it the site is as it was: its members and entries are its own.
 
-- **The account** is a service account (story 433) on the serving site with Members; what
+- **What it turns on:** the live site's members are worked on from here (stories 444, 448,
+  461, 494), its form entries are reviewed in Approvals (story 542), and the back office
+  shows the live site as a second side behind a switcher in the header, with Members on it
+  (docs/backoffice-hosting.md, "The two sides").
+- **One client** (`packages/server/src/live-site.ts`): members, form entries and the switcher
+  share one sign-in and what it last heard, so whatever any of them learns of the live site
+  is what the switcher shows. Nothing calls the live site because the back office is open.
+- **Whether it answers:** `GET <backoffice>/crombolo/api/live-site` says what the last real
+  call learned, `unknown` before one, and sends the live site nothing;
+  `POST <backoffice>/crombolo/api/live-site/check`, for someone who may open a section on
+  the live side (Members, or an extension's `live` or `both` section; 403 otherwise), asks it once, under the time limit, by its
+  remote protocol's `status` route, or its discovery where it runs an earlier release
+  (docs/remote-protocol.md, "Live site"). An extension, or the site's own code, may answer
+  first, saying why it isn't answering (asleep, updating); then nothing is sent
+  (docs/extensions.md, "The live site"). Both answer `{ names, state, reason?, action?,
+  between?, checkedAt? }`, `state` being `unknown`, `answering`, `not-answering` or `refused`.
+- **The settings it replaced** — `members.source`, `members.client`, `members.timeoutMs`,
+  `forms.entriesSource`, `forms.client`, `forms.timeoutMs` and `CROMBOLO_MEMBERS_SOURCE`,
+  `CROMBOLO_MEMBERS_CLIENT_ID`, `CROMBOLO_MEMBERS_CLIENT_SECRET`,
+  `CROMBOLO_FORM_ENTRIES_SOURCE`, `CROMBOLO_FORMS_CLIENT_ID`, `CROMBOLO_FORMS_CLIENT_SECRET`
+  — refuse to start, each naming the `liveSite` setting to use.
+
+### Members on the live site
+
+The members are the live site's: they sign up, change their details and sign in there.
+
+- **The account** is a service account (story 433) on the live site with Members; what
   its groups allow there is what this site may do with its members. This site signs in as
   it by client credentials, keeps the token until it expires, and calls that site's
   [remote protocol](remote-protocol.md), its `members-held` routes (story 542,
-  `packages/server/src/members-remote.ts`). So the serving site needs its remote on
-  (`CROMBOLO_REMOTE_ENABLED=true`, at access level `content` or above) and a release that
-  offers `members-held`; with neither, this site says which, naming that site.
+  `packages/server/src/members-remote.ts`). So the live site needs its remote on
+  (`CROMBOLO_REMOTE_ACCESS`, at `content` or above) and a release that offers
+  `members-held`; with neither, this site says which, naming that site.
 - **Everything that reaches members through the ports** works on that site's: the Members
   section, the member and member group pickers, the Management API's member routes, a
   page's Public Access, preview's groups (story 443) and `site().members`. Nothing is kept
   here but the group list, for a minute, for rendering and preview. A member a directory
   keeps there (story 445) is read-only here too.
-- **Public Access stays this site's:** its rules name the serving site's groups and members
+- **Public Access stays this site's:** its rules name the live site's groups and members
   by name, as Umbraco stores them, and travel with the page. Renaming a group from here
   rewrites this site's rules naming it, through the content operations, so the next change
   carries them; the back office first warns how many pages' rules name it
@@ -641,69 +675,57 @@ no path, or a source with no client, refuses to boot, saying which.
   external sign-in and the Delivery API's member routes answer 404; `members export` and
   `members import` are refused with a sentence naming that site (story 477). Member types stay
   schema, made here and moved with the rest.
-- **The command line and the remote protocol** (story 448) work on the serving site's
+- **The command line and the remote protocol** (story 448) work on the live site's
   members too, a `crombolo members …` run on this site's database with no server included:
-  see docs/operations.md, "Members held by another site". The sign-ins panel, a reset link
-  and `members link` reach the serving site's `members-held/members/{key}/sign-ins`,
+  see docs/operations.md, "Members held by the live site". The sign-ins panel, a reset link
+  and `members link` reach the live site's `members-held/members/{key}/sign-ins`,
   `members-held/members/{key}/reset-link` and `members-held/members/link`, each for a
   principal with Members there.
-- **`site().members`** reads and writes the serving site's members through the same
+- **`site().members`** reads and writes the live site's members through the same
   account. A job needs no `members.actAs`: it acts through the account, and is named in
   that site's audit by what it is (`job imports.nightly`).
-- **While the serving site isn't answering** (story 461): it refuses the connection, fails
-  (a 5xx) or takes longer than `members.timeoutMs` (5000 by default, a whole number of
-  milliseconds; anything else refuses to boot), every member and member group operation of
+- **While the live site isn't answering** (story 461): it refuses the connection, fails
+  (a 5xx) or takes longer than `liveSite.timeoutMs` (5000 by default), every member and member group operation of
   the Management API, read or write, answers 503, "Members are kept at <site>, which isn't
   answering.", and nothing is written or queued here. The few that never ask it answer as
   before: checking a new member's form, a member's ancestors (none) and this site's own
-  references to a member. The Members and Member groups lists and a member's editor show
-  that line and Try again in place of the list or form, and come back once it answers
-  (`<backoffice>/crombolo/api/members-source`). Visitors are unaffected: sign-in,
+  references to a member. Members is a section of the live side (story 545): while the
+  live site isn't answering, opening it shows the live side's one page, saying so with
+  Try again, in place of the section (docs/backoffice-hosting.md, "The two sides"). Visitors are unaffected: sign-in,
   registration and the rest answer 404 here at any time, as above. `/health` reports it
   and stays 200: see docs/operations.md, "`/health` on a site whose members another site
   holds".
 - **A check looks for a rule's groups there** (story 494). Checking a bundle or a site
   file, a change before it is staged, and a workspace's merge view each say when a page's
-  rule names a member group that does not exist. With `members.source` set the group is
-  looked for on the serving site, and what is said names that site as where to add it.
+  rule names a member group that does not exist. With `liveSite` set the group is
+  looked for on the live site, and what is said names that site as where to add it.
   While it isn't answering they say so once, naming the pages whose groups could not be
   looked up, and hold nothing up.
 
 **Who acted.** Each write carries `Crombolo-Acting-For: <id>|<name>`, each part
-URI-encoded: the back-office user, or the site's code or job that wrote. The serving site
+URI-encoded: the back-office user, or the site's code or job that wrote. The live site
 records it as the audit's actor ("by Ada, through Content site") only when the caller is a
 service account it lists in `members.actorsFrom` (`CROMBOLO_MEMBERS_ACTORS_FROM`, client
 ids separated by commas); from any other caller the header is ignored, and the account is
 audited as itself. Any service account with Members may manage members, as the Management
 API allows: `actorsFrom` only adds the person's name.
 
-## Form entries held by another site
+### Form entries on the live site
 
-A working copy's forms are sent to the live site, so its entries are there (story 542). The
-working copy names that site, and a service account on it, and Approvals shows that site's
-entries, read live through its remote protocol (`form-entries-held`) and never copied:
+A working copy's forms are sent to the live site, so its entries are there (story 542).
+Approvals shows that site's entries, read live through its remote protocol
+(`form-entries-held`) and never copied, signing in as `liveSite.client`.
 
-```ts
-export default defineConfig({
-  forms: { entriesSource: 'https://www.example.com' },
-})
-```
-
-or `CROMBOLO_FORM_ENTRIES_SOURCE`. The account is `members.client` when that is set, else
-`forms.client` (`CROMBOLO_FORMS_CLIENT_ID`, `CROMBOLO_FORMS_CLIENT_SECRET`); a source with no
-account, or one that is not an `http` or `https` address with no path, refuses to boot.
-`forms.timeoutMs` is as `members.timeoutMs`.
-
-- **The other site** needs its remote on (`CROMBOLO_REMOTE_ENABLED=true`, at access level
-  `content` or above, for approving and deleting), and the account the Form entries
+- **The live site** needs its remote on (`CROMBOLO_REMOTE_ACCESS`, at `content` or above,
+  for approving and deleting), and the account the Form entries
   permissions there.
-- **Who acted:** changes carry `Crombolo-Acting-For`, and the other site records the person
+- **Who acted:** changes carry `Crombolo-Acting-For`, and the live site records the person
   when it lists the account in `forms.actorsFrom` (`CROMBOLO_FORMS_ACTORS_FROM`) or
   `members.actorsFrom`.
 - **What a person sees** is no more than this site allows them: without sensitive answers
-  here, the other site withholds them too.
+  here, the live site withholds them too.
 - **Sent here:** entries this site took itself stay here, and Approvals lists them apart.
-- **While the other site isn't answering**, Approvals says so, with Try again; Sent here
+- **While the live site isn't answering**, Approvals says so, with Try again; Sent here
   still works. See docs/forms.md, "Entries another site holds".
 
 ## What a locked site takes
@@ -741,7 +763,7 @@ It writes itself:
 the site reads that site's installed extensions over its remote protocol (`bundle-manage`)
 and installs the version listed there, refuses another, and removes one only once that site
 no longer has it. It signs in there as `content.client` (`CROMBOLO_CONTENT_CLIENT_ID`,
-`CROMBOLO_CONTENT_CLIENT_SECRET`), else `members.client`; the account needs Pull or a
+`CROMBOLO_CONTENT_CLIENT_SECRET`); the account needs Pull or a
 changing role there, and that site's remote at access level `read` or above. While that
 site isn't answering an install is refused, saying so. An install from a package file is
 refused: install it there first, then by name here.

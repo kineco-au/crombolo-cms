@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import type { InstalledExtension } from './extensions.ts'
 import type { BackOfficePaths } from './paths.ts'
 import { PLUGIN_PATH_PLACEHOLDER, VENDORED_ASSETS_PATH } from './paths.ts'
+import type { SectionSide } from './sections.ts'
 
 export const MANIFEST_FILE_NAME = 'umbraco-package.json'
 
@@ -87,8 +88,15 @@ export interface ManifestSet {
 export function collectManifests(
   paths: BackOfficePaths,
   extensions: readonly InstalledExtension[] = [],
-  /** `more` are the site's own (story 431), loaded as an extension's are. */
-  options: { omit?: readonly string[]; more?: readonly PackageManifest[] } = {},
+  /**
+   * `more` are the site's own (story 431), loaded as an extension's are. `sides` moves
+   * sections to a side of the back office by alias (story 545).
+   */
+  options: {
+    omit?: readonly string[]
+    more?: readonly PackageManifest[]
+    sides?: Readonly<Record<string, SectionSide>>
+  } = {},
 ): ManifestSet {
   const omit = new Set(options.omit ?? [])
   const all = [...discoverManifests(paths.vendorDir), ...frameworkManifests(paths)].filter(
@@ -106,6 +114,8 @@ export function collectManifests(
         ) as PackageManifest,
     ),
   )
+
+  if (options.sides) all.push(...sided(all, options.sides))
 
   const imports: Record<string, string> = {}
   const scopes: Record<string, Record<string, string>> = {}
@@ -125,6 +135,44 @@ export function collectManifests(
   const importmap: PackageManifestImportmap = { imports }
   if (Object.keys(scopes).length > 0) importmap.scopes = scopes
   return { all, importmap }
+}
+
+/** Where `cromboloSectionSide` extensions are declared, for sections registered in code. */
+export const SECTION_SIDES_MANIFEST_ID = 'Crombolo.SectionSides'
+
+/**
+ * Story 545: sets each named section's `meta.cromboloSide` where its manifest is listed, and
+ * answers a package of `cromboloSectionSide` extensions, `{ forSection, meta: { cromboloSide } }`,
+ * for the rest: the core's sections are registered by the back office's code, not listed here.
+ */
+function sided(
+  all: PackageManifest[],
+  sides: Readonly<Record<string, SectionSide>>,
+): PackageManifest[] {
+  const listed = new Set<string>()
+  for (const manifest of all)
+    manifest.extensions = (manifest.extensions ?? []).map((extension) => {
+      const entry = extension as { type?: unknown; alias?: unknown; meta?: object }
+      const side = typeof entry?.alias === 'string' ? sides[entry.alias] : undefined
+      if (entry?.type !== 'section' || !side) return extension
+      listed.add(entry.alias as string)
+      return { ...entry, meta: { ...entry.meta, cromboloSide: side } }
+    })
+  const rest = Object.entries(sides).filter(([alias]) => !listed.has(alias))
+  if (rest.length === 0) return []
+  return [
+    {
+      name: 'Crombolo section sides',
+      id: SECTION_SIDES_MANIFEST_ID,
+      extensions: rest.map(([alias, side]) => ({
+        type: 'cromboloSectionSide',
+        alias: `Crombolo.SectionSide.${alias}`,
+        name: `The side ${alias} is on`,
+        forSection: alias,
+        meta: { cromboloSide: side },
+      })),
+    },
+  ]
 }
 
 /** The framework's own package, its element paths rewritten to wherever the backoffice is mounted. */
