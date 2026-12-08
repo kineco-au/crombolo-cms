@@ -6,6 +6,8 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.95.3 — 2026-12-08
+
 ### Changes
 
 - **Member types are the site's settings** (story 540). They are kept in

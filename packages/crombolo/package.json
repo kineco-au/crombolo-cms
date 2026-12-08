@@ -1,6 +1,6 @@
 {
   "name": "@crombolo/crombolo",
-  "version": "0.95.2",
+  "version": "0.95.3",
   "crombolo": {
     "migrations": "compatible"
   },

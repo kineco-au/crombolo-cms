@@ -1,6 +1,6 @@
 {
   "name": "@crombolo/remote-conformance",
-  "version": "0.95.2",
+  "version": "0.95.3",
   "description": "Checks a server against the Crombolo remote protocol: discovery, sign-in, environments, pulls, pushes and media by reference.",
   "license": "Apache-2.0",
   "author": "Crombolo",
