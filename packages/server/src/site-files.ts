@@ -9,11 +9,15 @@ import {
   ChangeRepository,
   type Db,
   isListedSiteFile,
+  isSettingsFile,
   Locks,
-  SITE_DICTIONARY_FILE,
+  readKeyValue,
+  SETTINGS_LEVELLING,
   SiteFileRepository,
+  writeKeyValue,
 } from '@crombolo/data'
 import { fileClass } from './adapters/change-recording.ts'
+import { databaseFilesNow } from './database-files.ts'
 
 /** What reads Shared's files as they are: the workspace schema does. */
 export interface SiteFileSource {
@@ -37,16 +41,18 @@ export interface Reconciled {
   changeId?: string
 }
 
-/** Every listed file as the site holds it now, the dictionary among them. */
-export async function siteFilesNow(source: SiteFileSource): Promise<Map<string, string>> {
+/** Every listed file as the site holds it now, the dictionary and the settings among them. */
+export async function siteFilesNow(source: SiteFileSource, db: Db): Promise<Map<string, string>> {
   const files = new Map<string, string>()
   for (const [path, text] of await source.copiedNow())
     if (isListedSiteFile(path, text)) files.set(path, text)
-  const dictionary = await source.textNow(SITE_DICTIONARY_FILE)
-  if (dictionary !== null && isListedSiteFile(SITE_DICTIONARY_FILE, dictionary))
-    files.set(SITE_DICTIONARY_FILE, dictionary)
+  for (const [path, text] of await databaseFilesNow(db))
+    if (isListedSiteFile(path, text)) files.set(path, text)
   return files
 }
+
+/** Set once a site has listed its settings files (story 544). */
+const SETTINGS_TAKEN = 'Crombolo.SiteFiles.SettingsTaken'
 
 const itemOf = (d: SiteFileDifference): ChangeItemInput => ({
   path: d.path,
@@ -77,7 +83,7 @@ async function differencesFrom(
 
 /** What differs between the list and the files now. Reads only. */
 export const siteFileDifferences = async (db: Db, source: SiteFileSource) =>
-  differencesFrom(db, await siteFilesNow(source))
+  differencesFrom(db, await siteFilesNow(source, db))
 
 /**
  * Brings the list to the files as they are. `run` is the change that wrote them, which
@@ -90,7 +96,7 @@ export async function reconcileSiteFiles(
   how: { run?: string; by: string },
 ): Promise<Reconciled> {
   // Read before the transaction: the files and the dictionary are read on the site's own connection.
-  const now = await siteFilesNow(source)
+  const now = await siteFilesNow(source, db)
   return db.transaction(async (tx) => {
     const files = new SiteFileRepository(tx)
     // Story 541: a path an earlier release listed and this one does not (0.92's definitions) leaves the list unrecorded.
@@ -98,11 +104,21 @@ export async function reconcileSiteFiles(
       (path) => !isListedSiteFile(path, null),
     )
     await files.set(unlisted.map((path) => [path, null] as const))
-    const differences = await differencesFrom(tx, now)
+    let differences = await differencesFrom(tx, now)
     if (differences === undefined) {
       await files.take(now)
+      await writeKeyValue(tx, SETTINGS_TAKEN, '1')
       if (how.run) await files.stamp(how.run)
       return { taken: true, differences: [] }
+    }
+    // Story 544: a site listing its settings for the first time takes them as they are, so
+    // the upgrade is not a change nobody made; the next change carries them whole.
+    if ((await readKeyValue(tx, SETTINGS_TAKEN)) === undefined) {
+      const settings = differences.filter((d) => isSettingsFile(d.path))
+      await files.set(settings.map((d) => [d.path, d.after] as const))
+      await writeKeyValue(tx, SETTINGS_TAKEN, '1')
+      if (settings.some((d) => d.after !== null)) await writeKeyValue(tx, SETTINGS_LEVELLING, '1')
+      differences = differences.filter((d) => !isSettingsFile(d.path))
     }
     const changes = new ChangeRepository(tx)
     if (how.run) {

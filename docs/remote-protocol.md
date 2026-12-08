@@ -938,6 +938,7 @@ The bundles the environment depends on, managed as its Settings → Extensions d
 | `POST <api>/environments/{id}/installed` `{ name, version?, grant: [...], applyContent? }` | installs it; the answer carries `dependency`, `message` and `restartPending` |
 | `DELETE <api>/environments/{id}/installed/{name}` | removes it |
 | `POST <api>/environments/{id}/installed/{id}/disable` or `/enable` | turns its server features off or on, at once; `{ ok, on, message }` |
+| `PUT <api>/environments/{id}/installed/{name}/settings` `{ values: { key: value } }` | sets its settings, as the account, with the push permission and `Crombolo.Remote.InstallCode`; a locked site takes secret ones only, refusing any other with 409 naming where content is edited (story 544) |
 
 - **The level:** listing needs `read`, everything else `all` (403
   `access-level`).

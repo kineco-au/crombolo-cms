@@ -30,7 +30,6 @@ import {
   type Db,
   type MediaAccessGroup,
   type MediaAccessMember,
-  MediaAccessRepository,
   type MediaByUrl,
   NodeRepository,
   type NodeRow,
@@ -45,6 +44,7 @@ import {
   saveMediaAccess,
 } from './media-library.ts'
 import { any, type Gate, routeTable } from './route-table.ts'
+import { inSettingsPlace, type SettingsScope } from './settings-edits.ts'
 
 export interface MediaAccessDeps {
   db: Db
@@ -65,6 +65,8 @@ export interface MediaAccessDeps {
   memberName?(key: string): Promise<string | undefined>
   /** Story 543: asked before each write; refuses a content write on a locked site. */
   gate?: Gate
+  /** Story 544: where a request reads and sets rules, Shared or the workspace it names. */
+  settingsScope?: SettingsScope
 }
 
 interface Call {
@@ -129,7 +131,6 @@ export function parseRuleBody(raw: unknown): RuleBody | string {
 
 export function createMediaAccess(deps: MediaAccessDeps) {
   const { db } = deps
-  const repo = new MediaAccessRepository(db)
   const nodes = new NodeRepository(db)
   const context: MediaAccessContext = {
     db,
@@ -206,11 +207,19 @@ export function createMediaAccess(deps: MediaAccessDeps) {
       if (request.method !== 'GET') return new Response('Method Not Allowed', { status: 405 })
       return Response.json(await usedFolders())
     }),
-    any(':key', 'allowed', (call, { key }) => rulesOf(call, key as string)), // 544
+    any(':key', 'content', (call, { key }) =>
+      isUuid(key as string)
+        ? inSettingsPlace(
+            deps.settingsScope,
+            call.request,
+            call.principal as unknown as Parameters<SettingsScope>[1],
+            () => rulesOf(call, key as string),
+          )
+        : undefined,
+    ),
   ])
 
-  async function rulesOf({ request, principal }: Call, key: string): Promise<Response | undefined> {
-    if (!isUuid(key)) return undefined
+  async function rulesOf({ request, principal }: Call, key: string): Promise<Response> {
     if (!hasSection(principal, 'media')) return new Response('Forbidden', { status: 403 })
     const node = await nodes.byKey(key)
     if (!node || node.objectType !== ObjectTypes.Media)
@@ -224,7 +233,7 @@ export function createMediaAccess(deps: MediaAccessDeps) {
       return new Response('Forbidden', { status: 403 })
 
     if (request.method === 'DELETE') {
-      await repo.remove(key)
+      await saveMediaAccess(context, key, { rule: null }, principal.id)
     } else {
       const body = (await request.json().catch(() => undefined)) as
         | Record<string, unknown>
@@ -252,10 +261,9 @@ export function createMediaAccess(deps: MediaAccessDeps) {
         if (typeof parsed === 'string') return Response.json({ reason: parsed }, { status: 400 })
         rule = parsed
       }
-      await saveMediaAccess(context, key, { rule, item })
-      return Response.json(await describe(normaliseUuid(key)))
+      const refused = await saveMediaAccess(context, key, { rule, item }, principal.id)
+      if (refused) return Response.json({ reason: refused }, { status: 400 })
     }
-    await deps.onChange?.(normaliseUuid(key))
     return Response.json(await describe(normaliseUuid(key)))
   }
 

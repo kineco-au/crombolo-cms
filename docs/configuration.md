@@ -718,7 +718,10 @@ A content write is refused, saying where content is edited (`CROMBOLO_CONTENT_ED
 It takes from where content is made, by a change: pages, media, the Library, blueprints,
 types, data types, member types, user groups, languages, the dictionary, templates,
 components, stylesheets, scripts, form definitions, workflows, a page's public access,
-domains and notifications.
+domains and notifications; and since story 544 the settings that are content: search and
+sharing's site name, title suffix, default image and page-not-found page, each extension's
+settings but its secrets, media access rules and item policies, and the redirects added by
+hand ([`changes.md`](changes.md#settings-in-a-change-story-544)).
 
 It writes itself:
 
@@ -729,8 +732,10 @@ It writes itself:
 - emptying the recycle bin, and the redirects it records when a page moves;
 - its jobs, caches, indexes, notices, maintenance and logs;
 - applying a change, by the exchange it takes changes by;
-- until story 544: search and sharing, e-mail, extension settings, media access settings
-  and hand-made redirects.
+- the settings that are its own: e-mail, the sitemap, indexing and robots.txt, the policies
+  of media members uploaded, and an extension's secret settings, which a host may also set
+  through `bundle-manage`'s `PUT installed/{name}/settings` (`crombolo extension settings
+  --profile`).
 
 **Extensions** install, upgrade and are removed only as they are where content is made:
 the site reads that site's installed extensions over its remote protocol (`bundle-manage`)

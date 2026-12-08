@@ -91,7 +91,13 @@ import {
 import { workspaceLocalizationPort, writeLanguagesFile } from './adapters/workspace-languages.ts'
 import { backOfficeUrl } from './back-office-url.ts'
 import { COMPONENT_SNIPPETS } from './component-snippets.ts'
-import { type CromboloConfig, contentFilesLocked, type UserLinkSender, VERSION } from './config.ts'
+import {
+  type CromboloConfig,
+  contentFilesLocked,
+  contentLocked,
+  type UserLinkSender,
+  VERSION,
+} from './config.ts'
 import type { ContentNotifier } from './content-notifications.ts'
 import { type EmailPort, emailReady, resolveEmailPort } from './email.ts'
 import { createFileIntake } from './file-intake.ts'
@@ -114,7 +120,7 @@ import { serviceAccountUses } from './service-accounts.ts'
 import { TwoFactorService, USER_TWO_FACTOR_PROVIDER } from './two-factor.ts'
 import { createWebhookService, type WebhookService } from './webhooks.ts'
 import { createWorkspaceSchema } from './workspace-schema.ts'
-import { currentWorkspace, inWorkspaces } from './workspaces.ts'
+import { CONTENT_LOCKED, currentWorkspace, editedAtDetail, inWorkspaces } from './workspaces.ts'
 
 /** Re-exported for tests; the canonical list lives in @crombolo/core. */
 export const CORE_SECTIONS = CORE_SECTION_ALIASES
@@ -772,10 +778,19 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
           bundles: options.config.bundles,
         }),
     )
+    const config = options.config
     deps.redirects = createRedirectPort(options.db, options.cache, {
-      isTracking: options.config.trackRedirects,
+      isTracking: config.trackRedirects,
       onChange: () => options.cache?.invalidate(),
       nodeId: options.schema?.nodeId,
+      locked: () => {
+        if (!contentLocked(config)) return undefined
+        const at = config.contentEditedAt?.trim()
+        return {
+          title: CONTENT_LOCKED.title,
+          detail: at ? editedAtDetail(at) : CONTENT_LOCKED.detail,
+        }
+      },
     })
     deps.packages = createPackagePort(options.db, {
       siteName: options.config.siteName,

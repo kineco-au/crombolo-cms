@@ -30,6 +30,7 @@ import {
 } from './media-library.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { any, type Gate, type Params, routeTable } from './route-table.ts'
+import { inSettingsPlace, type SettingsScope } from './settings-edits.ts'
 import { pageShown } from './undo.ts'
 
 interface Problem {
@@ -53,6 +54,8 @@ export interface MediaLibraryRouteOptions {
   nodeId?: string
   /** Asked before a route that may write runs (story 543). */
   gate?: Gate
+  /** Story 544: where an item's permissions are read and set, Shared or the workspace named. */
+  settingsScope?: SettingsScope
 }
 
 /** The header a new file's name comes in, encoded as a URI component. */
@@ -224,7 +227,16 @@ export function createMediaLibraryRoutes(options: MediaLibraryRouteOptions) {
     }
   }
 
-  async function access(
+  /** An item's permissions, where the request works (story 544). */
+  const access = (remote: RemoteContext, actor: Actor, ref: string): Promise<Response> =>
+    inSettingsPlace(
+      options.settingsScope,
+      remote.request,
+      remote.principal as unknown as Parameters<SettingsScope>[1],
+      () => accessHere(remote, actor, ref),
+    )
+
+  async function accessHere(
     { request, principal }: RemoteContext,
     actor: Actor,
     ref: string,
@@ -296,8 +308,8 @@ export function createMediaLibraryRoutes(options: MediaLibraryRouteOptions) {
     any('media-items/folders', 'content', media(folders)),
     any('media-items/:ref', 'content', media(item)),
     any('media-items/:ref/file', 'content', media(file)),
-    // 544
-    any('media-items/:ref/access', 'allowed', media(access)),
+    // Every write sets the item's rule, which a change carries.
+    any('media-items/:ref/access', 'content', media(access)),
     any(
       'media-items/:ref/*rest',
       'allowed',

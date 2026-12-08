@@ -25,6 +25,7 @@ import {
   DocumentRepository,
   type DocumentRepositoryOptions,
   fromDbBool,
+  isDatabaseFile,
   LEFT_OUT_PREFIX,
   ORDER_PREFIX,
   type PageAccess,
@@ -34,7 +35,6 @@ import {
   pageAccess,
   SCHEDULE_PREFIX,
   SIBLINGS_PREFIX,
-  SITE_DICTIONARY_FILE,
   SiteFileRepository,
   TransferRunRepository,
   type Workspace,
@@ -65,6 +65,7 @@ import { isDefinitionKey } from './definition-tree.ts'
 import {
   checkVersions,
   extensionsNamed,
+  extensionsWithSettings,
   type InstalledExtension,
   itemsCarried,
 } from './extension-versions.ts'
@@ -291,6 +292,8 @@ export interface ChangeTransferOptions {
         /** Story 458: the files a workspace's merge finds in conflict, with each one's base. */
         plan?(workspaceId: number): Promise<{
           conflicts: ReadonlyArray<{ path: string; definition: boolean; base: string | null }>
+          /** Story 544: what the merge finds, settings a locked site would see replaced among them. */
+          items?: ReadonlyArray<{ kind: string; subject: string }>
         }>
       }
     | undefined
@@ -399,7 +402,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
   const installed = () => options.installed?.() ?? new Map<string, InstalledExtension>()
   /** Story 462: the extensions owning what a change carries, at the version it was made with. */
   const namedFor = (change: Pick<ChangeBundle, 'pages' | 'files'>, at?: Date) =>
-    extensionsNamed(db, installed(), itemsCarried(change).keys(), at)
+    extensionsNamed(
+      db,
+      installed(),
+      itemsCarried(change).keys(),
+      at,
+      extensionsWithSettings(change),
+    )
   const repo = (kind: PageKind, workspace?: number) =>
     new DocumentRepository(db, {
       ...options.repository,
@@ -954,7 +963,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         // A workspace holds the dictionary only once it changes it: until then it is Shared's.
         const now =
           (await store.files(workspace.id, file.path)).get(file.path) ??
-          (file.path === SITE_DICTIONARY_FILE ? await sharedText(file.path) : null)
+          (isDatabaseFile(file.path) ? await sharedText(file.path) : null)
         // Story 459: here already as the change leaves it, it is held, whatever the change found.
         if (now === file.after) continue
         const taken = options.schema()?.textNow && (await excused({ file: file.path }))
@@ -1771,7 +1780,26 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       })
     for (const [path, file] of files)
       await walk({ file: path }, async (c) => c.before === null || c.before === file.base)
-    if (behind.size === 0) {
+    // Story 544: settings a locked site holds differently go back as it holds them, from
+    // what the staged changes leave, as no change here may have made them.
+    const settings: ChangeBundleFile[] = []
+    for (const item of (await options.schema()?.plan?.(workspace.id))?.items ?? []) {
+      if (item.kind !== 'settings-overwritten') continue
+      const path = item.subject
+      const staged =
+        (await new WorkspaceFileRepository(db).files(workspace.id, path)).get(path) ?? null
+      const here = (await options.schema()?.textNow?.(path)) ?? null
+      if (here !== staged)
+        settings.push({
+          path,
+          kind: 'file-changed',
+          class: 'none',
+          before: staged,
+          after: here,
+          lastChange: null,
+        })
+    }
+    if (behind.size === 0 && settings.length === 0) {
       const named = [...holders.values()]
       return {
         ok: false,
@@ -1801,6 +1829,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       name: `Sent back over ${names || `"${workspace.name}"`}`,
       madeBy: principal.id,
     })
+    if (settings.length > 0)
+      change.files = [
+        ...change.files.filter((f) => !settings.some((s) => s.path === f.path)),
+        ...settings,
+      ]
     const sent = parts.map((p) => p.key)
     await changes.sentBack({ key: change.key, name: change.name }, sent)
     return {

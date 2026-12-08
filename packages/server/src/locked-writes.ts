@@ -8,7 +8,8 @@
  * serving site keeps itself; checks that only read (validate, compositions, queries);
  * operational calls (caches, indexes, health checks, telemetry, profiling, installing and
  * upgrading the site, temporary files, a preview's end); webhooks; emptying the recycle bin;
- * and, until 544 carries them, the redirects (544). Everything else is content: pages,
+ * and the redirects the site records as pages move, which stay with it (hand-made ones travel
+ * in a change, story 544, through the `redirects` capability). Everything else is content: pages,
  * Library items, media, blueprints, types, data types, member types, user groups, languages,
  * the dictionary, templates, partial views, scripts and stylesheets, and their folders.
  */

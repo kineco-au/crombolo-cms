@@ -164,9 +164,9 @@ export default page(contentPage, {
 <pre><code>crombolo extension root &lt;name&gt; [--check] [--remove]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The package name, or its bundle id. Required.</td></tr><tr><td><code>--check</code></td><td>Only say why it could not be placed.</td></tr><tr><td><code>--remove</code></td><td>Send the root of an extension no longer installed to the recycle bin.</td></tr></tbody></table>
 <h2 id="extension-settings"><code>crombolo extension settings</code></h2>
-<p>Read an installed extension's settings, or set them. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo extension settings &lt;name&gt;</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The package name, or its bundle id. Required.</td></tr></tbody></table>
+<p>Read an installed extension's settings, or set them, here or on another site. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo extension settings &lt;name&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The package name, or its bundle id. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <h2 id="extension-uninstall"><code>crombolo extension uninstall</code></h2>
 <p>Remove an installed extension, here or on another site. Each run acts again.</p>
 <pre><code>crombolo extension uninstall &lt;name&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--drop-data] [--drop-content] [--no-verify]</code></pre>
@@ -363,9 +363,9 @@ export default page(contentPage, {
 <pre><code>crombolo extension root &lt;name&gt; [--check] [--remove]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The package name, or its bundle id. Required.</td></tr><tr><td><code>--check</code></td><td>Only say why it could not be placed.</td></tr><tr><td><code>--remove</code></td><td>Send the root of an extension no longer installed to the recycle bin.</td></tr></tbody></table>
 <h2 id="extension-settings"><code>crombolo extension settings</code></h2>
-<p>Read an installed extension's settings, or set them. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo extension settings &lt;name&gt;</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The package name, or its bundle id. Required.</td></tr></tbody></table>
+<p>Read an installed extension's settings, or set them, here or on another site. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo extension settings &lt;name&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The package name, or its bundle id. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <h2 id="extension-uninstall"><code>crombolo extension uninstall</code></h2>
 <p>Remove an installed extension, here or on another site. Each run acts again.</p>
 <pre><code>crombolo extension uninstall &lt;name&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--drop-data] [--drop-content] [--no-verify]</code></pre>

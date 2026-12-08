@@ -103,6 +103,16 @@ export async function remoteBundles(remote: HostedSite) {
         `${base}/${encodeURIComponent(name)}/${enabled ? 'enable' : 'disable'}`,
         { method: 'POST' },
       ),
+    /** Sets its settings; a locked site takes secret ones only (story 544). */
+    setSettings: (name: string, values: Record<string, unknown>) =>
+      client.json<{ ok: boolean; message: string }>(
+        `${base}/${encodeURIComponent(name)}/settings`,
+        {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ values }),
+        },
+      ),
     grant: (name: string, grant: readonly string[], delegateTo: string | null) =>
       client.json<{ ok: boolean; message: string; on?: boolean }>(
         `${base}/${encodeURIComponent(name)}/grant`,

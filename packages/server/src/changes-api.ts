@@ -14,6 +14,7 @@ import {
   type Db,
   DocumentRepository,
   LEFT_OUT_PREFIX,
+  LEVELLED,
   type NodeSchemaState,
   TransferRunRepository,
   WorkspaceFileRepository,
@@ -97,7 +98,8 @@ export function createChangesApi(
         files: [...new Set(later.map((l) => l.path))],
         changes: [...new Set([...later.map((l) => l.changeId), ...laterPages])],
       })
-    const items = await changes.itemsOf(id)
+    // Story 544: a settings file carried whole to level another site is no edit to undo.
+    const items = (await changes.itemsOf(id)).filter((i) => i.kind !== LEVELLED)
     const schema = options.schema()
     const pages = await new TransferRunRepository(db).changes(id)
 
@@ -138,8 +140,8 @@ export function createChangesApi(
         writes[item.path] = item.before
         befores[item.path] = item.after
       }
-      const applied = await db.transaction((tx) =>
-        schema.apply(tx, {
+      const applied = await db.transaction(async (tx) => {
+        const done = await schema.apply(tx, {
           writes,
           befores,
           conflicts: [],
@@ -147,8 +149,10 @@ export function createChangesApi(
           refusals: [],
           change: 'breaking',
           items: [],
-        }),
-      )
+        })
+        await done.afterPages()
+        return done
+      })
       await applied.after()
       const recorded = new ChangeRepository(db)
       for (const item of items)

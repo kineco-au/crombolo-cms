@@ -46,6 +46,8 @@ export const CHANGE_CLASSES = {
   'workflow-requests-withdrawn': 'breaking',
   // Story 402: a dictionary item removed takes its translations with it.
   'dictionary-item-removed': 'breaking',
+  // Story 544: on a locked site, a setting it holds differently, which the change replaces.
+  'settings-overwritten': 'none',
 } as const satisfies Record<string, ChangeClass>
 
 export type ChangeKind = keyof typeof CHANGE_CLASSES
@@ -61,6 +63,7 @@ export const ACCEPTED_BY_NAME: ReadonlySet<ChangeKind> = new Set<ChangeKind>([
   'file-removed',
   'file-moved',
   'page-deleted',
+  'settings-overwritten',
 ])
 
 /** Whether a change must be accepted before it merges or applies: it loses data, removes or renames. */

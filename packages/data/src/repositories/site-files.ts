@@ -14,6 +14,38 @@ export const SITE_FILE_LIMIT = 1024 * 1024
 /** Where the dictionary is listed, as a workspace holds it. */
 export const SITE_DICTIONARY_FILE = 'content/dictionary.jsonl'
 
+/** Story 544: the settings and hand-made redirects a change carries, written from the database. */
+export const SETTINGS_SEO_FILE = 'settings/seo.jsonl'
+export const SETTINGS_MEDIA_ACCESS_FILE = 'settings/media-access.jsonl'
+export const SETTINGS_EXTENSIONS_PREFIX = 'settings/extensions/'
+export const SITE_REDIRECTS_FILE = 'content/redirects.jsonl'
+
+/** The largest file written from the database: a site's redirects outgrow a definition's limit. */
+export const DATABASE_FILE_LIMIT = 16 * 1024 * 1024
+
+const EXTENSION_FILE = /^settings\/extensions\/[A-Za-z0-9._@-]+\.jsonl$/
+
+/** Whether a path is one of an extension's settings files. Pure. */
+export const isExtensionSettingsFile = (path: string) => EXTENSION_FILE.test(path)
+
+/** The extension a settings file is for, or undefined. Pure. */
+export const extensionOfSettingsFile = (path: string) =>
+  isExtensionSettingsFile(path)
+    ? path.slice(SETTINGS_EXTENSIONS_PREFIX.length, -'.jsonl'.length)
+    : undefined
+
+/** Whether a path is a file the site writes from its database rather than keeps on disk. Pure. */
+export const isDatabaseFile = (path: string) =>
+  path === SITE_DICTIONARY_FILE ||
+  path === SETTINGS_SEO_FILE ||
+  path === SETTINGS_MEDIA_ACCESS_FILE ||
+  path === SITE_REDIRECTS_FILE ||
+  isExtensionSettingsFile(path)
+
+/** Whether a path is one of the settings files story 544 added. Pure. */
+export const isSettingsFile = (path: string) =>
+  isDatabaseFile(path) && path !== SITE_DICTIONARY_FILE
+
 const LISTED: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['schema/', ['.ts']],
   ['components/', ['.tsx', '.ts']],
@@ -23,8 +55,8 @@ const LISTED: ReadonlyArray<readonly [string, readonly string[]]> = [
 
 /** Whether a change's file is one the site lists: an area a workspace copies, and a file it takes. */
 export function isListedSiteFile(path: string, text: string | null): boolean {
+  if (isDatabaseFile(path)) return text === null || Buffer.byteLength(text) <= DATABASE_FILE_LIMIT
   if (text !== null && Buffer.byteLength(text) > SITE_FILE_LIMIT) return false
-  if (path === SITE_DICTIONARY_FILE) return true
   const lower = path.toLowerCase()
   return LISTED.some(
     ([prefix, extensions]) => path.startsWith(prefix) && extensions.some((e) => lower.endsWith(e)),

@@ -9,7 +9,14 @@
 import type { Principal } from '@crombolo/api-management/domain'
 import { hasSection } from '@crombolo/api-management/domain'
 import { SEO_MAPPING_FIELDS, type SeoMapping, SYSTEM_CONTENT_TYPE_KEYS } from '@crombolo/core'
-import { ContentTypeRepository, type Db, readKeyValue, writeKeyValue } from '@crombolo/data'
+import {
+  ContentTypeRepository,
+  type Db,
+  readKeyValue,
+  SETTINGS_SEO_FILE,
+  WorkspaceFileRepository,
+  writeKeyValue,
+} from '@crombolo/data'
 import {
   effectiveMeta,
   type PublishedCache,
@@ -23,8 +30,18 @@ import {
 } from '@crombolo/render'
 import { exportSchemaSet, seoMappingProblems, seoMappingProperties } from '@crombolo/schema'
 import { createSchemaFileWriter, schemaFiles } from './adapters/schema-files.ts'
-import type { CromboloConfig, NotFoundRule } from './config.ts'
+import { type CromboloConfig, contentLocked, type NotFoundRule } from './config.ts'
+import { type KeyedItem, readKeyedLines, writeKeyedLines } from './keyed-lines.ts'
 import { any, type Gate, type RouteTable, read, routeTable, write } from './route-table.ts'
+import {
+  inSettingsPlace,
+  recordSettingsEdit,
+  type SettingsScope,
+  settingsPlace,
+} from './settings-edits.ts'
+import { CARRIED_SEO_FIELDS } from './settings-files.ts'
+import { servingWorkspace } from './workspace-site-scope.ts'
+import { currentWorkspace, lockedRefusal } from './workspaces.ts'
 
 export const SEO_SETTINGS_KEY = 'Crombolo.Seo.Settings'
 
@@ -195,6 +212,8 @@ export interface SeoHostOptions {
   draft(key: string, culture: string | null, principal: Principal): Promise<DraftModel | undefined>
   /** Story 543: asked before each write; refuses a content write on a locked site. */
   gate?: Gate
+  /** Story 544: the workspace a settings request works in. */
+  settingsScope?: SettingsScope
 }
 
 export interface SeoHost {
@@ -309,15 +328,94 @@ export async function saveSeoSettings(
   return { ok: true, settings: resolveSettings(config, merged) }
 }
 
+const CARRIED = new Set<string>(CARRIED_SEO_FIELDS)
+
+/** Story 544: Shared's saved values with the carried ones the file holds in their place. Pure. */
+export function withSeoFile(
+  shared: SeoSettingsOverrides,
+  text: string | null,
+): SeoSettingsOverrides {
+  const out: SeoSettingsOverrides = { ...shared }
+  for (const field of CARRIED_SEO_FIELDS) delete out[field]
+  const values: Record<string, unknown> = {}
+  for (const item of readKeyedLines(text).values())
+    if (CARRIED.has(item.key)) values[item.key] = item.value
+  const parsed = parseSettingsBody(values)
+  return parsed.ok ? { ...out, ...parsed.overrides } : out
+}
+
+/** Story 544: the file with the carried values of `changes` set, a `null` taking one out. Pure. */
+export function seoFileWith(text: string | null, changes: SeoSettingsOverrides): string | null {
+  const items = readKeyedLines(text)
+  for (const field of CARRIED_SEO_FIELDS) {
+    if (!(field in changes)) continue
+    const value = changes[field]
+    if (value === null || value === undefined) items.delete(field)
+    else items.set(field, { key: field, value } as KeyedItem)
+  }
+  return items.size > 0 ? writeKeyedLines(items.values()) : null
+}
+
 export function createSeoHost(options: SeoHostOptions): SeoHost {
   const { db, config, cache } = options
   let memo: { at: number; state: SeoSettingsState } | undefined
 
-  const settings: SeoHost['settings'] = async () => {
+  const sharedSettings = async () => {
     if (memo && Date.now() - memo.at < SETTINGS_TTL_MS) return memo.state
     const state = await readSeoSettings(db, config)
     memo = { at: Date.now(), state }
     return state
+  }
+
+  /** In a workspace, or on its site, its own carried settings over Shared's (story 544). */
+  const settings: SeoHost['settings'] = async () => {
+    const shared = await sharedSettings()
+    const workspaceId = servingWorkspace()?.id ?? currentWorkspace()?.id
+    if (workspaceId === undefined) return shared
+    const own = await new WorkspaceFileRepository(db).held(workspaceId, SETTINGS_SEO_FILE)
+    return own ? resolveSettings(config, withSeoFile(shared.overrides, own.text)) : shared
+  }
+
+  /**
+   * `PUT seo/settings`: what stays with the site is saved to Shared; what a change carries is
+   * saved in the workspace's file, or in Shared as the person's edit, and refused when locked.
+   */
+  const saveSettings = async (request: Request, principal: Principal): Promise<Response> => {
+    const parsed = parseSettingsBody(await request.json().catch(() => undefined))
+    if (!parsed.ok) return Response.json({ message: parsed.message }, { status: 400 })
+    const carried: SeoSettingsOverrides = {}
+    const own: SeoSettingsOverrides = {}
+    for (const [field, value] of Object.entries(parsed.overrides))
+      (CARRIED.has(field) ? carried : own)[field as keyof SeoSettings] = value as never
+    const saveOwn = async () => {
+      if (Object.keys(own).length === 0) return
+      const saved = await saveSeoSettings(db, config, own)
+      if (saved.ok) memo = { at: Date.now(), state: saved.settings }
+    }
+    if (currentWorkspace()) {
+      if (Object.keys(carried).length > 0) {
+        const place = settingsPlace(db, SETTINGS_SEO_FILE)
+        const refused = await place.write(seoFileWith(await place.read(), carried), principal.id)
+        if (refused) return Response.json({ message: refused }, { status: 400 })
+      }
+      await saveOwn()
+      return Response.json(await settings())
+    }
+    if (contentLocked(config)) {
+      const saved = (await sharedSettings()).overrides
+      const same = (a: unknown, b: unknown) =>
+        JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+      if (CARRIED_SEO_FIELDS.some((f) => f in carried && !same(carried[f], saved[f])))
+        return lockedRefusal(config.contentEditedAt ?? null)
+      await saveOwn()
+      return Response.json(await settings())
+    }
+    const saved = await recordSettingsEdit(db, SETTINGS_SEO_FILE, principal.id, () =>
+      saveSeoSettings(db, config, parsed.overrides),
+    )
+    if (!saved.ok) return Response.json({ message: saved.message }, { status: 400 })
+    memo = { at: Date.now(), state: saved.settings }
+    return Response.json(saved.settings)
   }
 
   /** A media item's address when given its key, else the address as written. */
@@ -572,16 +670,21 @@ export function createSeoHost(options: SeoHostOptions): SeoHost {
     read('preview', ({ request, principal }) => preview(request, principal)),
     // A page type's SEO fields are part of its definition.
     write('PUT', 'type', 'content', ({ request, principal }) => saveType(request, principal)),
+    // The sitemap, indexing and robots.txt stay with each site, so a locked one still takes them.
     any('settings', 'allowed', async ({ request, principal }) => {
       if (!hasSection(principal, 'settings')) return new Response('Forbidden', { status: 403 })
-      if (request.method === 'GET') return Response.json(await settings())
-      if (request.method !== 'PUT')
+      if (request.method !== 'GET' && request.method !== 'PUT')
         return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, PUT' } })
-      const saved = await saveSeoSettings(db, config, await request.json().catch(() => undefined))
-      if (!saved.ok) return Response.json({ message: saved.message }, { status: 400 })
-      memo = { at: Date.now(), state: saved.settings }
-      return Response.json(saved.settings)
-    }), // 544
+      return inSettingsPlace(
+        options.settingsScope,
+        request,
+        principal as unknown as Parameters<SettingsScope>[1],
+        async () =>
+          request.method === 'GET'
+            ? Response.json(await settings())
+            : saveSettings(request, principal),
+      )
+    }),
   ])
 
   const handle: SeoHost['handle'] = (request, subpath, principal) =>

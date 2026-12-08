@@ -4657,7 +4657,7 @@
     },
     {
       "name": "extension settings",
-      "description": "read an installed extension's settings, or set them",
+      "description": "read an installed extension's settings, or set them, here or on another site",
       "effects": "idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -4675,9 +4675,19 @@
           "type": "string",
           "required": true,
           "description": "the package name, or its bundle id"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal", "refused", "not_found"]
+      "errors": ["usage", "internal", "refused", "not_found", "auth", "unavailable"]
     },
     {
       "name": "extension uninstall",

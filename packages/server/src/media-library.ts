@@ -27,6 +27,7 @@ import {
   mediaFileOf,
   normaliseUuid,
   ObjectTypes,
+  parseMediaPolicy,
   SystemNodes,
 } from '@crombolo/core'
 import {
@@ -48,10 +49,15 @@ import {
   ReferenceRepository,
   resolveNodeRef,
   ruleOf,
+  SETTINGS_MEDIA_ACCESS_FILE,
+  WorkspaceFileRepository,
 } from '@crombolo/data'
 import { createMediaPort } from './adapters/media.ts'
+import { type KeyedItem, readKeyedLines, writeKeyedLines } from './keyed-lines.ts'
 import type { MediaFileStore } from './media-files.ts'
+import { recordSettingsEdit, settingsPlace } from './settings-edits.ts'
 import { namedPath } from './undo.ts'
+import { currentWorkspace } from './workspaces.ts'
 
 export type MediaLibraryErrorKind = 'not_found' | 'usage' | 'refused' | 'forbidden'
 
@@ -719,13 +725,17 @@ export async function describeMediaAccess(context: MediaAccessContext, key: stri
   const repo = new MediaAccessRepository(db)
   const node = await nodes.byKey(key)
   if (!node || node.objectType !== ObjectTypes.Media) return undefined
-  const own = await repo.byNodeKey(key)
-  const inherited = await repo.ruleFor(key, { above: true })
-  const item = (await repo.itemAccess(key)) ?? {
+  const view = await workspaceView(db)
+  const own = view ? ruleInView(view, node) : await repo.byNodeKey(key)
+  const inherited = view
+    ? await inheritedInView(view, node, nodes)
+    : await repo.ruleFor(key, { above: true })
+  const held = (await repo.itemAccess(key)) ?? {
     readPolicy: 'inherit' as const,
     writePolicy: 'inherit' as const,
     creatorMemberKey: null,
   }
+  const item = view && !held.creatorMemberKey ? itemInView(view, node.key, held) : held
   const fileRows = await db.q
     .selectFrom('content')
     .select('file_url')
@@ -780,8 +790,57 @@ export async function mediaAccessRefusal(
   return undefined
 }
 
-/** A rule and an item's own policies saved as the dialog saves them; `rule` null takes the rule off. */
+/**
+ * A rule and an item's own policies saved as the dialog saves them; `rule` null takes the rule
+ * off. In a workspace they go to its copy of the media access file, but for the policies of an
+ * item a member uploaded, which are the site's own (story 544); in Shared, recorded as `by`'s
+ * edit. The refusal's words, or undefined once saved.
+ */
 export async function saveMediaAccess(
+  context: MediaAccessContext,
+  key: string,
+  body: {
+    rule?: RuleBody | null
+    item?: { readPolicy: MediaPolicy; writePolicy: MediaPolicy }
+  },
+  by?: string,
+): Promise<string | undefined> {
+  const { db } = context
+  if (!currentWorkspace()) {
+    await recordSettingsEdit(db, SETTINGS_MEDIA_ACCESS_FILE, by, () =>
+      saveShared(context, key, body),
+    )
+    return undefined
+  }
+  const nodeKey = normaliseUuid(key)
+  const { rule, item } = body
+  const memberUpload =
+    item !== undefined &&
+    Boolean((await new MediaAccessRepository(db).itemAccess(nodeKey))?.creatorMemberKey)
+  const fileItem = memberUpload ? undefined : item
+  if (rule !== undefined || fileItem) {
+    const place = settingsPlace(db, SETTINGS_MEDIA_ACCESS_FILE)
+    const lines = readKeyedLines(await place.read())
+    if (rule === null) lines.delete(`${RULE}${nodeKey}`)
+    else if (rule) lines.set(`${RULE}${nodeKey}`, ruleLine(nodeKey, rule))
+    if (fileItem) {
+      if (fileItem.readPolicy === 'inherit' && fileItem.writePolicy === 'inherit')
+        lines.delete(`${ITEM}${nodeKey}`)
+      else
+        lines.set(`${ITEM}${nodeKey}`, {
+          key: `${ITEM}${nodeKey}`,
+          read: fileItem.readPolicy,
+          write: fileItem.writePolicy,
+        })
+    }
+    const refused = await place.write(lines.size > 0 ? writeKeyedLines(lines.values()) : null, by)
+    if (refused) return refused
+  }
+  if (memberUpload && item) await saveShared(context, key, { item })
+  return undefined
+}
+
+async function saveShared(
   context: MediaAccessContext,
   key: string,
   body: {
@@ -804,6 +863,85 @@ export async function saveMediaAccess(
       })
   })
   await context.onChange?.(normaliseUuid(key))
+}
+
+const RULE = 'rule:'
+const ITEM = 'item:'
+
+/** A rule as the media access file holds it (settings-files.ts). Pure. */
+const ruleLine = (nodeKey: string, rule: RuleBody): KeyedItem => ({
+  key: `${RULE}${nodeKey}`,
+  publicRead: rule.publicRead,
+  groups: [...rule.groups]
+    .map((g) => ({ name: g.name, read: g.read, write: g.write }))
+    .sort((a, b) => a.name.localeCompare(b.name)),
+  members: [...(rule.members ?? [])]
+    .map((m) => ({ key: normaliseUuid(m.key), read: m.read, write: m.write }))
+    .sort((a, b) => (a.key < b.key ? -1 : 1)),
+  newRead: rule.newRead,
+  newWrite: rule.newWrite,
+  memberTypes: [...rule.memberTypes].sort(),
+  memberMaxBytes: rule.memberMaxBytes,
+})
+
+/** The workspace's own copy of the media access file, by key; undefined until it holds one. */
+async function workspaceView(db: Db): Promise<Map<string, KeyedItem> | undefined> {
+  const workspace = currentWorkspace()
+  if (!workspace) return undefined
+  const held = await new WorkspaceFileRepository(db).held(workspace.id, SETTINGS_MEDIA_ACCESS_FILE)
+  return held ? readKeyedLines(held.text) : undefined
+}
+
+const list = <T>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : [])
+
+/** The rule a node's line sets, as the repository gives one. Pure. */
+function ruleInView(view: Map<string, KeyedItem>, node: NodeRow): MediaAccessEntry | undefined {
+  const line = view.get(`${RULE}${normaliseUuid(node.key)}`)
+  if (!line) return undefined
+  const members = list<MediaAccessMember>(line.members)
+  return {
+    nodeKey: node.key,
+    nodeId: node.id,
+    publicRead: line.publicRead === true,
+    groups: list<MediaAccessGroup>(line.groups),
+    ...(members.length > 0 ? { members } : {}),
+    newRead: (line.newRead ?? null) as MediaAccessEntry['newRead'],
+    newWrite: (line.newWrite ?? null) as MediaAccessEntry['newWrite'],
+    memberTypes: list<string>(line.memberTypes),
+    memberMaxBytes: typeof line.memberMaxBytes === 'number' ? line.memberMaxBytes : null,
+  }
+}
+
+/** The nearest rule above a node in the workspace's file. */
+async function inheritedInView(
+  view: Map<string, KeyedItem>,
+  node: NodeRow,
+  nodes: NodeRepository,
+): Promise<MediaAccessEntry | undefined> {
+  const ids = node.path
+    .split(',')
+    .map(Number)
+    .filter((id) => id > 0 && id !== node.id)
+  const above = (await nodes.byIds(ids)).sort((a, b) => b.level - a.level)
+  for (const row of above) {
+    const rule = ruleInView(view, row)
+    if (rule) return rule
+  }
+  return undefined
+}
+
+/** An item's own policies as the workspace's file sets them; inherit where it has no line. Pure. */
+function itemInView(
+  view: Map<string, KeyedItem>,
+  key: string,
+  held: { creatorMemberKey: string | null },
+) {
+  const line = view.get(`${ITEM}${normaliseUuid(key)}`)
+  return {
+    readPolicy: parseMediaPolicy(line?.read),
+    writePolicy: parseMediaPolicy(line?.write),
+    creatorMemberKey: held.creatorMemberKey,
+  }
 }
 
 /** A folder's or item's permissions as `media access show` gives them. */
@@ -924,10 +1062,16 @@ export async function setMediaAccess(
   const state = await describeMediaAccess(context, node.key)
   if (!state) throw new MediaLibraryError('not_found', 'The media item could not be found.')
   const request = requestFor(changedForm(state, change), state.item)
-  await saveMediaAccess(context, node.key, {
-    rule: request.rule as RuleBody | null,
-    item: request.item as { readPolicy: MediaPolicy; writePolicy: MediaPolicy },
-  })
+  const refused = await saveMediaAccess(
+    context,
+    node.key,
+    {
+      rule: request.rule as RuleBody | null,
+      item: request.item as { readPolicy: MediaPolicy; writePolicy: MediaPolicy },
+    },
+    principalOf(actor)?.id,
+  )
+  if (refused) throw new MediaLibraryError('refused', refused)
   return accessView(context, node)
 }
 

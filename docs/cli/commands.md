@@ -5098,21 +5098,23 @@ crombolo extension root <name> [--check] [--remove]
 
 ### `crombolo extension settings`
 
-Read an installed extension's settings, or set them. Safe to run again: a second run changes nothing more.
+Read an installed extension's settings, or set them, here or on another site. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo extension settings <name>
+crombolo extension settings <name> [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `name` | string | The package name, or its bundle id. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
 
 **Output** (single, with `-o json`):
 
 - `settings` (array of object)
 
-**Fails with:** `usage`, `internal`, `refused`, `not_found`.
+**Fails with:** `usage`, `internal`, `refused`, `not_found`, `auth`, `unavailable`.
 
 ### `crombolo extension uninstall`
 

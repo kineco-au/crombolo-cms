@@ -2,6 +2,8 @@
  * Reads and drives the Bundles endpoints the server keeps at
  * <backoffice>/crombolo/api/extensions/*. The session cookie carries the auth.
  */
+import { workspaceHeaders } from './workspace-client.js'
+
 const base = () => {
   const href = document.querySelector('base')?.getAttribute('href') ?? '/umbraco/'
   return `${href.replace(/\/$/, '')}/crombolo/api/extensions`
@@ -13,10 +15,13 @@ const json = async (path, init) => {
     headers: {
       accept: 'application/json',
       ...(init?.body ? { 'content-type': 'application/json' } : {}),
+      ...(init?.inWorkspace ? workspaceHeaders() : {}),
     },
     ...init,
   })
   const body = await response.json().catch(() => ({}))
+  // Story 544: a locked site's or a workspace's refusal of a setting says why.
+  if (init?.inWorkspace && !response.ok && body.message) return body
   if (!response.ok && response.status !== 400)
     throw new Error(`bundles responded ${response.status}`)
   return body
@@ -25,7 +30,7 @@ const json = async (path, init) => {
 export const searchMarketplace = (query) =>
   json(`/marketplace${query ? `?q=${encodeURIComponent(query)}` : ''}`)
 
-export const listInstalled = () => json('/installed')
+export const listInstalled = () => json('/installed', { inWorkspace: true })
 
 /** Where a version was built, and whether this site would install it (story 060). */
 export const bundleSignature = (name, version) =>
@@ -59,7 +64,7 @@ export const grantBundle = (id, grant) =>
 
 /** Saves an extension's settings: `null` takes one back to its default (story 310). */
 export const saveSettings = (id, values) =>
-  json('/settings', { method: 'POST', body: JSON.stringify({ id, values }) })
+  json('/settings', { method: 'POST', body: JSON.stringify({ id, values }), inWorkspace: true })
 
 /** Turns a disabled bundle's server features back on. */
 export const enableBundle = (id) =>

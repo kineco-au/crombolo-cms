@@ -32,8 +32,8 @@ point at `docs/stories/`.
   groups, form definitions, workflows, domains and the rest of what a change carries are
   refused like pages, through the back office, the Management API and the remote, saying
   where content is edited. Members, form entries, users, sign-in, emptying the recycle bin
-  and applying a change are written as before; settings and hand-made redirects until
-  story 544. See docs/configuration.md, "What a locked site takes".
+  and applying a change are written as before. See docs/configuration.md, "What a locked
+  site takes".
 - **A locked site's site code reads and never writes** (story 543): `site().content`'s
   writes answer `forbidden`, saying where content is edited, and an extension's media
   capability refuses a back-office user's upload there, still taking a member's.
@@ -41,6 +41,16 @@ point at `docs/stories/`.
   installed or upgraded only at the version that site has, and removed only once that site
   no longer has it, read from its remote protocol by `content.client`
   (`CROMBOLO_CONTENT_CLIENT_ID`, `CROMBOLO_CONTENT_CLIENT_SECRET`) or `members.client`.
+- **Settings travel in a change** (story 544). Search and sharing's site name, title
+  suffix, default image and page-not-found page, each extension's settings, media access
+  rules and item policies, and the redirects added by hand are changed in a workspace or
+  in Shared, merged with the rest of a change item by item, and applied on the site it
+  reaches. E-mail, the sitemap, indexing, robots.txt, secrets and the policies of what
+  members uploaded stay with each site. A locked site refuses them, saying where they are
+  changed. See docs/changes.md, "Settings in a change".
+- **A host sets an extension's secret settings** on a locked site (story 544):
+  `PUT installed/{name}/settings` in the remote protocol's `bundle-manage`, and
+  `crombolo extension settings --profile`, take secret settings only there.
 
 ### Migrations
 
@@ -65,6 +75,12 @@ point at `docs/stories/`.
   is made on and send them in a change. To install or upgrade an extension on it, set
   `CROMBOLO_CONTENT_EDITED_AT` to that site's address and name an account there
   (`content.client`, or `members.client`); its remote needs access level `read` or above.
+- Settings now travel in changes (story 544). Nothing moves at the upgrade: the first change
+  someone makes on the site content is made on afterwards carries all its settings whole.
+  Where a locked site holds them differently, applying that change stops on a finding,
+  `settings-overwritten`: accept it to take the content site's settings, or send the change
+  back to settle them there. Set a locked site's extension secrets from its host with
+  `crombolo extension settings --profile`, or in its back office.
 
 ## v0.95.3 — 2026-12-08
 

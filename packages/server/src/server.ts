@@ -329,6 +329,7 @@ import {
   servedView,
   withoutUnserved,
 } from './served-schema.ts'
+import { SETTINGS_OPERATION, type SettingsScope } from './settings-edits.ts'
 import { SiteAssets } from './site-assets.ts'
 import { unknownHostProvided } from './site-file.ts'
 import { reconcileSiteFilesLocked } from './site-files.ts'
@@ -637,6 +638,8 @@ export async function createServer(
     )
   const pageStylesheet = () => tailwind?.current()?.address
   const core = await createCore(config, {
+    // Declared further down; read only as a request is answered.
+    settingsScope: () => settingsScope,
     onSiteFiles: (change) => siteFilesChanged?.(change),
     onCacheInvalidate: () => {
       drafts = undefined
@@ -1224,6 +1227,7 @@ export async function createServer(
     failed: () => core.failedExtensions,
     stopExtension: (id) => core.stopExtension(id),
     changed: (id) => core.extensionChanged(id),
+    settingsScope: (request, principal) => settingsScope(request, principal),
   })
   const actorOf = (principal: Principal, request: Request): BundleActor => ({
     id: principal.id,
@@ -1376,6 +1380,7 @@ export async function createServer(
     jobsWaitingSince: () => core.workerWatch.status().waitingSince,
     activity: { flush: () => core.activity.flush(), days: config.extensionActivityDays },
     onMediaAccessChange: (key) => mediaCache.drop([key]),
+    settingsScope: (request, principal) => settingsScope(request, principal),
     // Made further down, and asked only once a request comes.
     schema: () => schemaTransfer,
     workspaces: () => workspacesApi,
@@ -1639,6 +1644,7 @@ export async function createServer(
     onChange: (key) => mediaCache.drop([key]),
     nodeId: schema.nodeId,
     gate: pluginGate,
+    settingsScope: (request, principal) => settingsScope(request, principal),
     bundleFolders: () =>
       [...core.bundleMediaFolders()].flatMap(([id, folders]) =>
         folders.map((folder) => ({
@@ -1869,6 +1875,8 @@ export async function createServer(
     draft: draftModel,
     hasTemplate: (type) => renderer.templateOf(type) !== undefined,
     gate: pluginGate,
+    // Declared further down, with the workspace scope.
+    settingsScope: (request, principal) => settingsScope(request, principal),
   })
   const seoPath = `${paths.pluginPath}/api/seo`
 
@@ -2076,6 +2084,13 @@ export async function createServer(
     merge: () => core.operations.merge,
     schema: () => workspaceSchema,
   })
+  /** Story 544: a settings request, in the workspace it names; a locked site's are Shared's. */
+  const settingsScope: SettingsScope = (request, principal) =>
+    contentLocked(config)
+      ? Promise.resolve(undefined)
+      : workspaceScope(request, principal as unknown as Principal, {
+          operationId: SETTINGS_OPERATION,
+        })
   /** Story 392: a designer's request, in the workspace it names, against its `schema/`. */
   const inDesignerPlace = async (
     request: Request,
@@ -4316,7 +4331,10 @@ export async function createServer(
       // What this person may grant at each level here (story 324): the panel shows the button, the sentence or the snippet.
       const granting = mayGrant(principal.isAdmin)
       if (action === 'installed' && request.method === 'GET')
-        return Response.json({ ...(await bundleAdmin.installed()), mayGrant: granting })
+        return Response.json({
+          ...(await bundleAdmin.installed({ request, principal })),
+          mayGrant: granting,
+        })
       // Story 459: what an upgrade replaces that this site changed, before it runs.
       const upgrading = /^installed\/(.+)\/upgrade$/.exec(action)
       if (upgrading && request.method === 'GET') {
@@ -4411,6 +4429,7 @@ export async function createServer(
           actorOf(principal, request),
           typeof body.id === 'string' ? body.id : '',
           values,
+          { request, principal },
         )
         return Response.json(outcome, { status })
       }

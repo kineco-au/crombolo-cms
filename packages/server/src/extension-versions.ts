@@ -11,6 +11,7 @@ import {
   type Db,
   type ExtensionItem,
   ExtensionItemRepository,
+  extensionOfSettingsFile,
   type StagedChange,
   TransferRunRepository,
   type Workspace,
@@ -54,19 +55,40 @@ export function itemsCarried(change: Pick<ChangeBundle, 'pages' | 'files'>): Map
   return out
 }
 
+/** Story 544: the extensions whose settings a change carries, by id. Pure. */
+export function extensionsWithSettings(change: Pick<ChangeBundle, 'files'>): string[] {
+  return [
+    ...new Set(change.files.flatMap((file) => extensionOfSettingsFile(file.path) ?? [])),
+  ].sort()
+}
+
 /**
- * The extensions owning any of these items, each at its version: the one whose content stood
- * here at `at`, else the one installed now. Sorted by id.
+ * The extensions owning any of these items, or whose settings (`settingsOf`, by id) a change
+ * carries, each at its version: the one whose content stood here at `at`, else the one
+ * installed now. Sorted by id.
  */
 export async function extensionsNamed(
   db: Db,
   installed: ReadonlyMap<string, InstalledExtension>,
   keys: Iterable<string>,
   at?: Date,
+  settingsOf: Iterable<string> = [],
 ): Promise<ChangeExtension[]> {
-  const owners = new Map<string, ExtensionItem>()
+  const owners = new Map<
+    string,
+    Pick<ExtensionItem, 'extensionId' | 'extensionName' | 'packageName'>
+  >()
   for (const owner of (await new ExtensionItemRepository(db).ownersOf(keys)).values())
     if (!owners.has(owner.extensionId)) owners.set(owner.extensionId, owner)
+  for (const id of settingsOf) {
+    const here = installed.get(id)
+    if (here && !owners.has(id))
+      owners.set(id, {
+        extensionId: id,
+        extensionName: here.name,
+        packageName: here.packageName,
+      })
+  }
   const runs = new TransferRunRepository(db)
   const out: ChangeExtension[] = []
   for (const owner of owners.values()) {

@@ -26,8 +26,9 @@ by its hash (`file_blob`) and never shows them as files. Between the two is a li
 
 - **`site_file`** is each file Shared holds now, by path and hash: what a workspace
   copies (definitions, `.tsx` and `.ts` under components, `.css` under stylesheets,
-  `.js` under scripts, each up to 1 MB) and the dictionary as a workspace holds it
-  (`content/dictionary.jsonl`). Media, the site's own code and `public/` are not listed,
+  `.js` under scripts, each up to 1 MB), the dictionary as a workspace holds it
+  (`content/dictionary.jsonl`) and the settings a change carries (story 544, below), these
+  up to 16 MB. Media, the site's own code and `public/` are not listed,
   and neither is any other file in those folders.
 - **Every recorded change keeps it.** A file item recorded for a change (a merge's, a
   direct edit's, a revert's) sets the list to what the change wrote, in the same
@@ -64,6 +65,48 @@ server restarts midway, records the old files and the new server records them ba
 
 A workspace opens from the list: each file's base is the hash the site lists, and no
 file is read or kept again.
+
+## Settings in a change (story 544)
+
+The settings that are content travel as files the site writes from its rows, as the
+dictionary does (`packages/server/src/database-files.ts`, `settings-files.ts`): a JSON line
+per item with its `key`, in key order.
+
+| File | Its items |
+| --- | --- |
+| `settings/seo.jsonl` | search and sharing's `siteName`, `titleSuffix`, `defaultImage` and `notFoundPage`, as set in the back office |
+| `settings/extensions/<id>.jsonl` | each setting an extension keeps in the database, but those it declares `secret` |
+| `settings/media-access.jsonl` | `rule:<key>`, a folder's or item's rule; `item:<key>`, an item's own read and write policy, but for media a member uploaded |
+| `content/redirects.jsonl` | each redirect added by hand, under its key |
+
+- **What stays with each site:** e-mail (a stored key works only for the provider, address
+  and access key id it was entered for), the sitemap, indexing and robots.txt, every
+  secret, what the config or environment sets, and the policies of what members uploaded.
+- **Changed in a workspace** as the dictionary is: the workspace holds its own copy of a
+  file once it changes one, reading Shared's until then, and its site renders with its own
+  search and sharing and redirects. In Shared, each save by someone is their direct edit.
+  The settings screens and the `redirects` capability read and write where the request
+  works (`settings-edits.ts`).
+- **Merged by item:** an item changed on one side comes through; one changed on both is a
+  conflict, settled by choosing a side.
+- **Applied item by item:** an item the file names is written, one it drops is removed, and
+  one neither names is left. So media a site made itself, by a member or an extension,
+  keeps its policies, and a site keeps the redirects it recorded. A rule naming a member
+  names them by key; where the site holds no such member, it matches nobody.
+- **An extension's settings** name the extension's version (story 462), and take effect
+  when the site restarts, which applying them marks as pending.
+- **At the upgrade** a site lists its settings files as they are and records nothing
+  (`Crombolo.SiteFiles.SettingsTaken`). The first change a person makes after it, an edit or
+  a merge, carries each settings file whole, as items of kind `file-levelled` with nothing
+  before; a revert leaves those.
+- **On a locked site,** a setting that the change and the site hold differently is no
+  conflict but a finding, `settings-overwritten`, one for each file: accepted (by its kind,
+  for all), the change's items win and the site's other items stay; or the staged change is
+  sent back, carrying the site's own settings files from what the change left, so where
+  content is made settles them (story 458).
+- **A host sets an extension's secrets** on a locked site through `bundle-manage`'s
+  `PUT installed/{name}/settings` (`crombolo extension settings --profile`), which takes
+  secret settings only there.
 
 ## An applied bundle's change (story 492)
 

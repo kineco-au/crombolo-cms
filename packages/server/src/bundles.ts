@@ -60,6 +60,7 @@ import {
   type ExtensionSectionAlias,
   isExtensionSectionAlias,
   MEMBER_FILE_TYPES,
+  normaliseUuid,
   SECTION_ALIASES,
 } from '@crombolo/core'
 import {
@@ -67,11 +68,14 @@ import {
   bundleTablesCompatibility,
   compileTables,
   type Db,
+  matchHash,
+  type RedirectInput,
   type RedirectMatchKind,
   RedirectRepository,
   type RedirectRow,
   type RedirectTargetKind,
   SITE_OWNER,
+  SITE_REDIRECTS_FILE,
   type TablesDatabase,
 } from '@crombolo/data'
 import type { ScreenAnswer } from '@crombolo/extension/screens'
@@ -99,12 +103,21 @@ import { type ActivityRecorder, personOf } from './extension-activity.ts'
 import { normaliseScreenResult } from './extension-screens.ts'
 import type { BundleForms } from './form-types.ts'
 import type { BundleIdentityProviders } from './identity-provider-overrides.ts'
+import { type KeyedItem, readKeyedLines, writeKeyedLines } from './keyed-lines.ts'
 import { type JobInfo, type JobSchedule, jobProblems, type OwnerJobs } from './owner-jobs.ts'
 import { any, type Gate, type RouteTable, routeTable } from './route-table.ts'
 import type { DeclaredRoute } from './routes.ts'
+import {
+  recordSettingsEdit,
+  type SettingsPlace,
+  type SettingsScope,
+  settingsPlace,
+} from './settings-edits.ts'
+import { redirectOf } from './settings-files.ts'
 import type { BundleEvents } from './webhooks.ts'
-import { workspaceHeaderOf } from './workspace-header.ts'
+import { WORKSPACE_HEADER, workspaceHeaderOf } from './workspace-header.ts'
 import { servingWorkspace } from './workspace-site-scope.ts'
+import { currentWorkspace } from './workspaces.ts'
 
 /** The segment every bundle's routes hang below, inside the plugin API. */
 export const BUNDLE_API_SEGMENT = 'bundle'
@@ -148,6 +161,13 @@ export type BundleRedirectSaved =
   | { ok: true; rule: BundleRedirectRule }
   | { ok: false; message: string; reason?: 'notFound' | 'notEditable' }
 
+/** A removal's outcome; refused with words where the site or the place takes no change. */
+export type BundleRedirectRemoved =
+  | 'deleted'
+  | 'notFound'
+  | 'notEditable'
+  | { ok: false; message: string }
+
 /**
  * Redirect rules an administrator manages.
  *
@@ -164,14 +184,9 @@ export interface BundleRedirects {
   }>
   byKey(key: string): Promise<BundleRedirectRule | undefined>
   save(input: BundleRedirectInput): Promise<BundleRedirectSaved>
-  /**
-   * Changes an existing rule, pattern included. A rule is identified by what it
-   * matches, so editing the pattern is a different row — the host does the
-   * delete and the insert rather than leaving a bundle to discover that and
-   * leave the original behind.
-   */
+  /** Changes an existing rule, pattern included, keeping its key. */
   replace(key: string, input: BundleRedirectInput): Promise<BundleRedirectSaved>
-  remove(key: string): Promise<'deleted' | 'notFound' | 'notEditable'>
+  remove(key: string): Promise<BundleRedirectRemoved>
 }
 
 /** Reading where a document lives now, for a screen that shows a rule's target. */
@@ -706,12 +721,81 @@ export function validateRedirectInput(
   }
 }
 
-/** The manual-redirect capability over the repository core already owns. */
+/**
+ * Where a capability's call works for its caller (story 544): a workspace to run it in, a
+ * refusal's words, or undefined for Shared. `write` is whether the call changes anything.
+ */
+export type BundlePlace = (
+  write: boolean,
+) => Promise<{ run<T>(fn: () => Promise<T>): Promise<T> } | string | undefined>
+
+/**
+ * A back-office caller's place, in the workspace its request named, through the server's
+ * settings scope (story 544). Anyone else works in Shared.
+ */
+export function bundleSettingsPlace(
+  scope: () => SettingsScope | undefined,
+  caller: BundleCaller,
+): BundlePlace | undefined {
+  if (caller.kind !== 'backoffice') return undefined
+  return async (write) => {
+    const settings = scope()
+    if (!settings) return undefined
+    const request = new Request('http://localhost/', {
+      method: write ? 'PUT' : 'GET',
+      headers: caller.workspace ? { [WORKSPACE_HEADER]: caller.workspace } : {},
+    })
+    const place = await settings(
+      request,
+      caller.principal as unknown as Parameters<SettingsScope>[1],
+    )
+    if (!(place instanceof Response)) return place
+    const problem = (await place.json().catch(() => ({}))) as { title?: string; detail?: string }
+    return problem.detail ?? problem.title ?? 'That could not be done here.'
+  }
+}
+
+const NOT_EDITABLE = {
+  config: "That redirect is declared in the site's configuration, so the file owns it.",
+  tracked: 'That redirect was recorded by a rename, so it cannot be edited here.',
+}
+
+/** A hand-made rule as `content/redirects.jsonl` holds it. Pure. */
+const redirectLine = (row: { key: string } & Omit<RedirectInput, 'source'>): KeyedItem => ({
+  key: normaliseUuid(row.key),
+  matchKind: row.matchKind,
+  pattern: row.pattern,
+  rootKey: row.rootKey,
+  culture: row.culture,
+  targetKind: row.targetKind,
+  target: row.target,
+  statusCode: row.statusCode,
+  sortOrder: row.sortOrder,
+})
+
+/** By source, then the rule's own order, newest first: as the repository lists them. Pure. */
+const byPrecedence = (a: RedirectRow, b: RedirectRow) =>
+  a.source.localeCompare(b.source) ||
+  a.sortOrder - b.sortOrder ||
+  b.createDate.getTime() - a.createDate.getTime()
+
+/**
+ * The manual-redirect capability over the repository core already owns. In a workspace
+ * (story 544) the hand-made rules are the workspace's copy of `content/redirects.jsonl`;
+ * in Shared they are the rows, each write by a person recorded as their edit.
+ */
 export function createBundleRedirects(options: {
   db: Db
   cache?: PublishedCache
+  /** Story 544: why a hand-made rule is not changed, while the site's content is locked. */
+  locked?: () => string | undefined
+  /** The person the extension acts for, whose edit a write is recorded as. */
+  by?: string
+  /** Where each call works; Shared when absent. */
+  place?: BundlePlace
 }): BundleRedirects {
-  const redirects = new RedirectRepository(options.db)
+  const { db, by } = options
+  const redirects = new RedirectRepository(db)
   const report = (row: RedirectRow): BundleRedirectRule => ({
     ...row,
     editable: row.source === 'manual',
@@ -720,55 +804,157 @@ export function createBundleRedirects(options: {
   // drop it does not take effect until something else does. The capability does
   // this rather than the bundle, which cannot be relied on to remember.
   const invalidate = () => options.cache?.invalidate()
+  const recorded = <T>(write: () => Promise<T>) =>
+    recordSettingsEdit(db, SITE_REDIRECTS_FILE, by, write)
+
+  /** Runs `fn` where the call works; a refusal's words in its place. */
+  const within = async <T>(
+    write: boolean,
+    fn: (file: SettingsPlace | undefined) => Promise<T>,
+  ): Promise<T | { refused: string }> => {
+    const place = await options.place?.(write)
+    if (typeof place === 'string') return { refused: place }
+    const run = () => fn(currentWorkspace() ? settingsPlace(db, SITE_REDIRECTS_FILE) : undefined)
+    return place ? place.run(run) : run()
+  }
+  const refused = <T>(outcome: T | { refused: string }): outcome is { refused: string } =>
+    typeof outcome === 'object' && outcome !== null && 'refused' in outcome
+  const readRefused = (outcome: { refused: string }): never => {
+    throw new Error(outcome.refused)
+  }
+
+  /** A workspace's rules: Shared's configured and tracked ones, and its own hand-made ones. */
+  const rulesIn = async (file: SettingsPlace) => {
+    const shared = await redirects.all()
+    const created = new Map(shared.map((row) => [row.key, row.createDate]))
+    const now = new Date()
+    const manual = [...readKeyedLines(await file.read()).values()].map((item): RedirectRow => {
+      const key = normaliseUuid(item.key)
+      return { ...redirectOf(item), key, createDate: created.get(key) ?? now }
+    })
+    return [...shared.filter((row) => row.source !== 'manual'), ...manual].sort(byPrecedence)
+  }
+  const writeIn = (file: SettingsPlace, manual: RedirectRow[]) =>
+    file.write(manual.length > 0 ? writeKeyedLines(manual.map(redirectLine)) : null, by)
+  const sameMatch = (a: RedirectInput, b: RedirectInput) =>
+    matchHash({ ...a, source: 'manual' }) === matchHash({ ...b, source: 'manual' })
 
   return {
     async list(paging = {}) {
-      const result = await redirects.list(paging)
-      return { total: result.total, items: result.items.map(report) }
+      const outcome = await within(false, async (file) => {
+        if (!file) {
+          const result = await redirects.list(paging)
+          return { total: result.total, items: result.items.map(report) }
+        }
+        const filter = paging.filter?.trim().toLowerCase()
+        const rows = (await rulesIn(file)).filter(
+          (row) =>
+            !filter ||
+            row.pattern.toLowerCase().includes(filter) ||
+            row.target.toLowerCase().includes(filter),
+        )
+        const skip = paging.skip ?? 0
+        return {
+          total: rows.length,
+          items: rows.slice(skip, skip + (paging.take ?? 100)).map(report),
+        }
+      })
+      return refused(outcome) ? readRefused(outcome) : outcome
     },
     async byKey(key) {
-      const found = await redirects.byKey(key)
-      return found ? report(found) : undefined
+      const outcome = await within(false, async (file) => {
+        const id = normaliseUuid(key)
+        const found = file
+          ? (await rulesIn(file)).find((row) => row.key === id)
+          : await redirects.byKey(key)
+        return found ? report(found) : undefined
+      })
+      return refused(outcome) ? readRefused(outcome) : outcome
     },
     async save(input) {
       const checked = validateRedirectInput(input)
       if (!checked.ok) return { ok: false, message: checked.message }
-      const stored = await redirects.save({ ...checked.value, source: 'manual' })
-      invalidate()
-      return { ok: true, rule: report(stored) }
+      const locked = options.locked?.()
+      if (locked) return { ok: false, message: locked }
+      const rule: RedirectInput = { ...checked.value, source: 'manual' }
+      const outcome = await within(true, async (file): Promise<BundleRedirectSaved> => {
+        if (!file) {
+          const stored = await recorded(() => redirects.save(rule))
+          invalidate()
+          return { ok: true, rule: report(stored) }
+        }
+        const manual = (await rulesIn(file)).filter((row) => row.source === 'manual')
+        // As the repository does, a rule matching what one already matches replaces it.
+        const same = manual.find((row) => sameMatch(row, rule))
+        const stored: RedirectRow = {
+          ...rule,
+          key: same?.key ?? normaliseUuid(crypto.randomUUID()),
+          createDate: new Date(),
+        }
+        const words = await writeIn(file, [
+          ...manual.filter((row) => row.key !== stored.key),
+          stored,
+        ])
+        return words ? { ok: false, message: words } : { ok: true, rule: report(stored) }
+      })
+      return refused(outcome) ? { ok: false, message: outcome.refused } : outcome
     },
     async replace(key, input) {
-      // Validated before anything is deleted, so the ordinary failure — a
-      // malformed rule — cannot cost the rule being edited.
       const checked = validateRedirectInput(input)
       if (!checked.ok) return { ok: false, message: checked.message }
-      const found = await redirects.byKey(key)
-      if (!found)
-        return { ok: false, message: 'That redirect no longer exists.', reason: 'notFound' }
-      if (found.source !== 'manual')
-        return {
-          ok: false,
-          message:
-            found.source === 'config'
-              ? "That redirect is declared in the site's configuration, so the file owns it."
-              : 'That redirect was recorded by a rename, so it cannot be edited here.',
-          reason: 'notEditable',
+      const locked = options.locked?.()
+      if (locked) return { ok: false, message: locked }
+      const rule: RedirectInput = { ...checked.value, source: 'manual' }
+      const id = normaliseUuid(key)
+      const outcome = await within(true, async (file): Promise<BundleRedirectSaved> => {
+        const rules = file ? await rulesIn(file) : undefined
+        const found = rules ? rules.find((row) => row.key === id) : await redirects.byKey(id)
+        if (!found)
+          return { ok: false, message: 'That redirect no longer exists.', reason: 'notFound' }
+        if (found.source !== 'manual')
+          return { ok: false, message: NOT_EDITABLE[found.source], reason: 'notEditable' }
+        // The rule keeps its key, so a change carrying it changes it rather than replacing it.
+        if (!file || !rules) {
+          await recorded(() => redirects.putManual(id, rule))
+          invalidate()
+          const stored = await redirects.byKey(id)
+          return stored
+            ? { ok: true, rule: report(stored) }
+            : { ok: false, message: 'That redirect no longer exists.', reason: 'notFound' }
         }
-      await redirects.delete(key)
-      const stored = await redirects.save({ ...checked.value, source: 'manual' })
-      invalidate()
-      return { ok: true, rule: report(stored) }
+        const stored: RedirectRow = { ...rule, key: id, createDate: found.createDate }
+        const manual = rules.filter(
+          (row) => row.source === 'manual' && row.key !== id && !sameMatch(row, rule),
+        )
+        const words = await writeIn(file, [...manual, stored])
+        return words ? { ok: false, message: words } : { ok: true, rule: report(stored) }
+      })
+      return refused(outcome) ? { ok: false, message: outcome.refused } : outcome
     },
     async remove(key) {
-      const found = await redirects.byKey(key)
-      if (!found) return 'notFound'
-      // The file owns a configured rule and the tracker owns a tracked one; a
-      // bundle deleting either would be undone at the next boot or publish
-      // anyway, so it is refused rather than silently reverted.
-      if (found.source !== 'manual') return 'notEditable'
-      await redirects.delete(key)
-      invalidate()
-      return 'deleted'
+      const locked = options.locked?.()
+      if (locked) return { ok: false, message: locked }
+      const id = normaliseUuid(key)
+      const outcome = await within(true, async (file): Promise<BundleRedirectRemoved> => {
+        const rules = file ? await rulesIn(file) : undefined
+        const found = rules ? rules.find((row) => row.key === id) : await redirects.byKey(id)
+        if (!found) return 'notFound'
+        // The file owns a configured rule and the tracker owns a tracked one; a
+        // bundle deleting either would be undone at the next boot or publish
+        // anyway, so it is refused rather than silently reverted.
+        if (found.source !== 'manual') return 'notEditable'
+        if (!file || !rules) {
+          await recorded(() => redirects.delete(id))
+          invalidate()
+          return 'deleted'
+        }
+        const words = await writeIn(
+          file,
+          rules.filter((row) => row.source === 'manual' && row.key !== id),
+        )
+        return words ? { ok: false, message: words } : 'deleted'
+      })
+      return refused(outcome) ? { ok: false, message: outcome.refused } : outcome
     },
   }
 }

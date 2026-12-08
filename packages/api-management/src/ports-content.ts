@@ -637,8 +637,14 @@ export interface RedirectListing {
 export interface RedirectPort {
   list(filter: string | undefined, paging: SkipTake): Promise<Page<RedirectListing>>
   byDocument(key: string, paging: SkipTake): Promise<Page<RedirectListing>>
-  /** `'configured'` refuses a rule the site's config owns. */
-  remove(key: string): Promise<'deleted' | 'notFound' | 'configured'>
+  /**
+   * `'configured'` refuses a rule the site's config owns; `refused`, a hand-made one a locked
+   * site takes only in a change (story 544). `by` is who removes it.
+   */
+  remove(
+    key: string,
+    by?: string,
+  ): Promise<'deleted' | 'notFound' | 'configured' | { refused: { title: string; detail: string } }>
   /** Whether renaming a page records a redirect; from the site's config. */
   isTracking(): boolean
 }

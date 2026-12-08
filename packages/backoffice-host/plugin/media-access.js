@@ -6,6 +6,8 @@
  * in `media-access-rules.js`. docs/rendering.md, "Protected media".
  */
 
+import { workspaceHeaders } from './workspace-client.js'
+
 export const MEDIA_ACCESS_MODAL = 'Crombolo.Modal.MediaAccess'
 
 const base = () =>
@@ -15,7 +17,7 @@ const base = () =>
 export const readMediaAccess = async (key) => {
   const response = await fetch(`${base()}/${encodeURIComponent(key)}`, {
     credentials: 'include',
-    headers: { accept: 'application/json' },
+    headers: { accept: 'application/json', ...workspaceHeaders() },
   })
   if (!response.ok) throw new Error(problemFor(response.status))
   return response.json()
@@ -26,11 +28,16 @@ export const saveMediaAccess = async (key, body) => {
   const response = await fetch(`${base()}/${encodeURIComponent(key)}`, {
     method: 'PUT',
     credentials: 'include',
-    headers: { accept: 'application/json', 'content-type': 'application/json' },
+    headers: {
+      accept: 'application/json',
+      'content-type': 'application/json',
+      ...workspaceHeaders(),
+    },
     body: JSON.stringify(body),
   })
   const answer = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(answer.reason ?? problemFor(response.status))
+  if (!response.ok)
+    throw new Error(answer.reason ?? answer.detail ?? answer.title ?? problemFor(response.status))
   return answer
 }
 

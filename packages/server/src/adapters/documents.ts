@@ -37,6 +37,8 @@ import {
   PublishBlockedError,
   RedirectRepository,
   readUrlOptions,
+  SITE_REDIRECTS_FILE,
+  WorkspaceFileRepository,
   WriteRejectedError,
 } from '@crombolo/data'
 import type {
@@ -53,7 +55,9 @@ import {
   writeDomains,
 } from '../domains.ts'
 import { TemporaryFileMissingError } from '../file-intake.ts'
+import { readKeyedLines } from '../keyed-lines.ts'
 import { NO_REDIRECT_TRACKING, type RedirectTracker } from '../redirects.ts'
+import { redirectOf } from '../settings-files.ts'
 import { workspaceDictionary } from './workspace-dictionary.ts'
 import { workspaceLanguages } from './workspace-languages.ts'
 
@@ -667,7 +671,22 @@ export function createPublishedContentSource(
     loadUrlOptions: () => readUrlOptions(db),
 
     async loadRedirects() {
-      return (await new RedirectRepository(db).all()).map((row) => ({
+      const shared = await new RedirectRepository(db).all()
+      // Story 544: a workspace's site has the hand-made redirects it holds.
+      const own =
+        options.workspace !== undefined
+          ? await new WorkspaceFileRepository(db).held(options.workspace, SITE_REDIRECTS_FILE)
+          : undefined
+      const rows = own
+        ? [
+            ...shared.filter((row) => row.source !== 'manual'),
+            ...[...readKeyedLines(own.text).values()].map((item) => ({
+              ...redirectOf(item),
+              key: normaliseUuid(item.key),
+            })),
+          ].sort((a, b) => a.source.localeCompare(b.source) || a.sortOrder - b.sortOrder)
+        : shared
+      return rows.map((row) => ({
         key: row.key,
         matchKind: row.matchKind,
         pattern: row.pattern,

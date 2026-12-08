@@ -146,6 +146,22 @@ export class WorkspaceFileRepository {
         .execute()
   }
 
+  /**
+   * Story 544: the workspace's own copy of a file, removed (null) included, or undefined
+   * while it reads Shared's.
+   */
+  async held(workspaceId: number, path: string): Promise<{ text: string | null } | undefined> {
+    const row = await this.#db.q
+      .selectFrom('workspace_file')
+      .select('hash')
+      .where('workspace_id', '=', workspaceId)
+      .where('path', '=', path)
+      .executeTakeFirst()
+    if (!row) return undefined
+    if (row.hash === null) return { text: null }
+    return { text: (await this.#texts([String(row.hash)])).get(String(row.hash)) ?? null }
+  }
+
   /** A file brought up to Shared's (story 380's "update from Shared"): a new base, and its text. */
   async rebase(
     workspaceId: number,

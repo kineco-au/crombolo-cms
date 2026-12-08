@@ -49,7 +49,9 @@ export function registerRedirectHandlers(router: ManagementApiRouter, port: Redi
   })
 
   router.handle('DeleteRedirectManagementById', async (ctx) => {
-    const result = await port.remove(ctx.params.id as string)
+    const result = await port.remove(ctx.params.id as string, ctx.principal?.id)
+    if (typeof result === 'object')
+      return problemResponse(problemDetails({ ...result.refused, status: 409 }))
     if (result === 'notFound')
       return problemResponse(
         problemDetails({ title: 'The redirect could not be found', status: 404 }),

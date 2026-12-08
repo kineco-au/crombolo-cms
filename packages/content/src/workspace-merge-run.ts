@@ -92,7 +92,13 @@ export interface WorkspaceFileMerging {
   apply(
     tx: Db,
     ready: unknown,
-  ): Promise<{ restore(): void; after(): Promise<void>; items?: ChangeItemInput[] }>
+  ): Promise<{
+    restore(): void
+    after(): Promise<void>
+    items?: ChangeItemInput[]
+    /** On the same transaction, once the workspace's pages and media are in Shared. */
+    afterPages?(): Promise<void>
+  }>
 }
 
 export type WorkspaceMergeOutcome =
@@ -617,10 +623,12 @@ export async function runWorkspaceMerge(
         }
         for (const [n, workspace] of list.entries()) {
           // Its files first, so its pages are written against the types they need.
+          let afterPages: (() => Promise<void>) | undefined
           if (files) {
             const applied = await files.apply(tx, filePlans[n])
             written.push(applied)
             items.push(...(applied.items ?? []))
+            afterPages = applied.afterPages
           }
           // Each after the first is planned again against Shared as the ones before left it.
           const plan =
@@ -639,6 +647,8 @@ export async function runWorkspaceMerge(
               Boolean(workspace.stagedChanges?.length) &&
               (options.accepted ?? []).includes(MISPLACED_PAGES),
           })
+          // Story 544: settings name media the workspace made, so they follow its pages.
+          await afterPages?.()
           // Story 425: each page it made or moved, with its parent's children in order now.
           const placed = [
             ...plan.pages

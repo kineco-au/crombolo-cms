@@ -240,6 +240,41 @@ export class RedirectRepository {
     return { ...input, key: normaliseUuid(String(row?.key)), createDate: now }
   }
 
+  /**
+   * Story 544: a hand-made rule as a change carries it, under its own key: the rule it
+   * replaces, by key or by what it matches, goes first, unless the file or the tracker
+   * owns that one.
+   */
+  async putManual(key: string, input: RedirectInput): Promise<void> {
+    const id = normaliseUuid(key)
+    const hash = matchHash(input)
+    await this.#db.q.deleteFrom('redirect_url').where('key', '=', id).execute()
+    const taken = await this.#db.q
+      .selectFrom('redirect_url')
+      .select(['key', 'source'])
+      .where('match_hash', '=', hash)
+      .executeTakeFirst()
+    if (taken && taken.source !== 'manual') return
+    if (taken) await this.#db.q.deleteFrom('redirect_url').where('key', '=', taken.key).execute()
+    await this.#db.q
+      .insertInto('redirect_url')
+      .values({
+        key: id,
+        source: 'manual',
+        match_kind: input.matchKind,
+        pattern: input.pattern,
+        root_key: input.rootKey,
+        culture: input.culture,
+        target_kind: input.targetKind,
+        target: input.target,
+        status_code: input.statusCode,
+        sort_order: input.sortOrder,
+        match_hash: hash,
+        create_date: DbDate.toDb(new Date()),
+      })
+      .execute()
+  }
+
   /** Deletes one rule. `false` means there was nothing with that key. */
   async delete(key: string): Promise<boolean> {
     const found = await this.byKey(key)

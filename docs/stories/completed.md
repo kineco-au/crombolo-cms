@@ -133,6 +133,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `539` | An upgrade is not refused for a hash it changed itself | must | S | done | — |
 | `541` | A workspace opened after a conversion holds only the files there now | must | S | done | 529, 530, 539 |
 | `543` | A locked site refuses every write that isn't a change | must | XL | done | 388 |
+| `544` | A site's settings and manual redirects travel in a change | must | L | done | 543 |
 
 ### Epic F — Headless
 

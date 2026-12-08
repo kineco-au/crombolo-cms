@@ -9,12 +9,19 @@
 import { normaliseUuid } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
+import { readKeyValue } from '../migrations.ts'
 import { currentSchemaState } from '../schema-state.ts'
-import { isListedSiteFile, SiteFileRepository } from './site-files.ts'
+import { isListedSiteFile, isSettingsFile, SiteFileRepository } from './site-files.ts'
 import { fileHash } from './workspace-files.ts'
 
 /** `replace`: a whole site applied over one that held pages (story 383). */
 export type ChangeSource = 'bundle' | 'replace' | 'merge' | 'edit' | 'revert' | 'outside'
+
+/** Story 544: set while a site's settings wait to travel whole in its next change. */
+export const SETTINGS_LEVELLING = 'Crombolo.SiteFiles.SettingsLevelling'
+
+/** A settings file carried whole to level the site it reaches; a revert leaves it. */
+export const LEVELLED = 'file-levelled'
 
 /**
  * Runs that moved people rather than content (story 477's members files): recorded with the
@@ -168,7 +175,35 @@ export class ChangeRepository {
       .execute()
     // Story 493: it names the site's files as they are, until it changes one.
     await new SiteFileRepository(this.#db).stamp(id)
+    if (change.kind === 'edit' || change.kind === 'merge') await this.#level(id)
     return id
+  }
+
+  /**
+   * Story 544: the first change a person makes after the upgrade carries each settings file
+   * whole, so a site it reaches takes them all, or says where it differs.
+   */
+  async #level(id: string): Promise<void> {
+    if ((await readKeyValue(this.#db, SETTINGS_LEVELLING)) === undefined) return
+    await this.#db.q.deleteFrom('key_value').where('key', '=', SETTINGS_LEVELLING).execute()
+    const files = new SiteFileRepository(this.#db)
+    const listed = [...(await files.list())].filter(([path]) => isSettingsFile(path))
+    const texts = await files.texts(listed.map(([, hash]) => hash))
+    for (const [path, hash] of listed) {
+      const text = texts.get(hash)
+      if (text === undefined) continue
+      await this.#db.q
+        .insertInto('change_item')
+        .values({
+          run_id: id,
+          path,
+          kind: LEVELLED,
+          class: 'none',
+          before_hash: null,
+          after_hash: await this.#put(text),
+        })
+        .execute()
+    }
   }
 
   /** Records a change brought from another site as applied here, in run `runId` (story 383). */
@@ -412,14 +447,18 @@ export class ChangeRepository {
     const id = await this.#openEdit(madeBy, now)
     const found = await this.#db.q
       .selectFrom('change_item')
-      .select('id')
+      .select(['id', 'kind'])
       .where('run_id', '=', id)
       .where('path', '=', input.path)
       .execute()
     if (found[0])
       await this.#db.q
         .updateTable('change_item')
-        .set({ after_hash: await this.#put(input.after), kind: input.kind, class: input.class })
+        .set({
+          after_hash: await this.#put(input.after),
+          ...(found[0].kind === LEVELLED ? {} : { kind: input.kind }),
+          class: input.class,
+        })
         .where('id', '=', Number(found[0].id))
         .execute()
     else await this.item(id, input)

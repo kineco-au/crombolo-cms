@@ -241,6 +241,44 @@ export class MediaAccessRepository {
     }))
   }
 
+  /** Story 544: Shared's rules, each with the folder or item it is set on. */
+  async entries(): Promise<MediaAccessEntry[]> {
+    const rows = await entries(this.#db)
+      .where('n.workspace_id', 'is', null)
+      .orderBy('n.unique_id')
+      .execute()
+    return this.#hydrate(rows)
+  }
+
+  /**
+   * Story 544: Shared's items that set their own policies, but for those a member
+   * uploaded, which stay where they were made.
+   */
+  async carriedItemPolicies(): Promise<
+    Array<{ nodeKey: string; readPolicy: MediaPolicy; writePolicy: MediaPolicy }>
+  > {
+    const rows = await this.#db.q
+      .selectFrom('content as c')
+      .innerJoin('node as n', 'n.id', 'c.node_id')
+      .select(['n.unique_id', 'c.read_policy', 'c.write_policy', 'c.creator_member_key'])
+      .where('n.node_object_type', '=', ObjectTypes.Media)
+      .where('n.workspace_id', 'is', null)
+      .where('c.creator_member_key', 'is', null)
+      .where((eb) =>
+        eb.or([eb('c.read_policy', 'is not', null), eb('c.write_policy', 'is not', null)]),
+      )
+      .orderBy('n.unique_id')
+      .execute()
+    return rows.map((row) => {
+      const access = itemAccessOf(row)
+      return {
+        nodeKey: normaliseUuid(String(row.unique_id)),
+        readPolicy: access.readPolicy,
+        writePolicy: access.writePolicy,
+      }
+    })
+  }
+
   /** Every rule, in three queries: what a request deciding over many items reads. */
   async allRules(): Promise<MediaRule[]> {
     const rows = await entries(this.#db).execute()

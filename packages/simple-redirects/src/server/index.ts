@@ -337,6 +337,8 @@ const rulesScreenHandlers = {
       const bundle = context.bundle as Host
       const outcome = await bundle.redirects.remove(String(context.input.key ?? ''))
       const state = { query: stateOf(context).query }
+      if (typeof outcome === 'object')
+        return answer(context, { ...state, problem: outcome.message })
       if (outcome === 'notFound')
         return answer(context, { ...state, problem: 'That redirect no longer exists.' })
       if (outcome === 'notEditable')
@@ -419,6 +421,7 @@ export function redirects(options: RedirectsBundleOptions = {}): ServerBundle<Ca
           },
           async DELETE(_request, { params, principal, bundle }) {
             const outcome = await bundle.redirects.remove(params.key as string)
+            if (typeof outcome === 'object') return json(outcome, 409)
             if (outcome === 'notFound')
               return json({ ok: false, message: 'That redirect no longer exists.' }, 404)
             if (outcome === 'notEditable')

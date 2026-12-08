@@ -14,13 +14,21 @@ import {
   type Db,
   RedirectRepository,
   type RedirectRow,
+  SITE_REDIRECTS_FILE,
 } from '@crombolo/data'
 import type { PublishedCache } from '@crombolo/render'
+import { recordSettingsEdit } from '../settings-edits.ts'
 
 export function createRedirectPort(
   db: Db,
   cache: PublishedCache | undefined,
-  options: { isTracking: boolean; onChange?: () => void; nodeId?: string },
+  options: {
+    isTracking: boolean
+    onChange?: () => void
+    nodeId?: string
+    /** Story 544: why a hand-made rule is not removed here, while content is locked. */
+    locked?: () => { title: string; detail: string } | undefined
+  },
 ): RedirectPort {
   const redirects = new RedirectRepository(db)
 
@@ -63,20 +71,27 @@ export function createRedirectPort(
   return {
     list: async (filter, paging) => page(await redirects.list({ filter, ...paging })),
     byDocument: async (key, paging) => page(await redirects.byDocument(key, paging)),
-    async remove(key) {
+    async remove(key, by) {
       const found = await redirects.byKey(key)
       if (!found) return 'notFound'
       if (found.source === 'config') return 'configured'
+      const manual = found.source === 'manual'
+      const refused = manual ? options.locked?.() : undefined
+      if (refused) return { refused }
       // The rules live in the published cache's snapshot: every node is told in
       // the delete's own transaction (story 174), and this one drops its copy.
-      await db.transaction(async (tx) => {
-        await new RedirectRepository(tx).delete(key)
-        await appendCacheInstruction(tx, {
-          kind: 'content',
-          payload: { redirects: true },
-          by: options.nodeId,
+      const remove = () =>
+        db.transaction(async (tx) => {
+          await new RedirectRepository(tx).delete(key)
+          await appendCacheInstruction(tx, {
+            kind: 'content',
+            payload: { redirects: true },
+            by: options.nodeId,
+          })
         })
-      })
+      // Story 544: a hand-made rule is content, its removal someone's edit.
+      if (manual) await recordSettingsEdit(db, SITE_REDIRECTS_FILE, by, remove)
+      else await remove()
       options.onChange?.()
       return 'deleted'
     },

@@ -28,6 +28,9 @@ import {
   type ChangeItemInput,
   type Db,
   ensureFormLibraryTypes,
+  extensionOfSettingsFile,
+  isDatabaseFile,
+  isSettingsFile,
   type NodeSchemaState,
   SiteFileRepository,
   WorkspaceFileRepository,
@@ -51,15 +54,18 @@ import {
 import { isPlainFilePath } from '@crombolo/transfer'
 import { merge as mergeLines } from 'node-diff3'
 import { WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
-import {
-  applyDictionaryLines,
-  mergeDictionaryLines,
-  sharedDictionaryLines,
-  WORKSPACE_DICTIONARY,
-} from './adapters/workspace-dictionary.ts'
+import { applyDictionaryLines, WORKSPACE_DICTIONARY } from './adapters/workspace-dictionary.ts'
 import { WORKSPACE_FILE_LIMIT } from './adapters/workspace-file-port.ts'
 import { aliasOf, checkComponents } from './components.ts'
-import type { CromboloConfig } from './config.ts'
+import { type CromboloConfig, contentLocked } from './config.ts'
+import {
+  afterDatabaseFile,
+  applyDatabaseFile,
+  databaseFileText,
+  keyedConflicts,
+  mergeDatabaseFile,
+  mergeKeyedLines,
+} from './database-files.ts'
 import {
   componentDefinitionFiles,
   type DefinitionTree,
@@ -74,9 +80,11 @@ import {
   withSharedMemberTypes,
 } from './definition-tree.ts'
 import { formTypesFor } from './form-types.ts'
+import { markRestartPending } from './restart-pending.ts'
 import { componentAliasesIn, syncOptionsFor } from './schema.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { schemaFilesIn, schemaPathOf } from './schema-transfer.ts'
+import { settingsLabel } from './settings-files.ts'
 import { reconcileSiteFiles } from './site-files.ts'
 import { withLosses } from './workspace-losses.ts'
 
@@ -163,7 +171,7 @@ export function changeFileProblem(key: string): string | undefined {
   if (!isPlainFilePath(key)) return 'is not written as one place inside the site'
   if (oldLayoutFolder(key)) return OLD_LAYOUT_PLACE
   if (isMemberTypeBefore(key) || isMemberTypeKey(key)) return MEMBER_TYPE_PLACE
-  if (key === WORKSPACE_DICTIONARY) return undefined
+  if (isDatabaseFile(key)) return undefined
   if (key.startsWith(WORKSPACE_SCHEMA_PREFIX)) {
     const rest = key.slice(WORKSPACE_SCHEMA_PREFIX.length)
     return schemaPathOf(rest) === rest ? undefined : 'has no place among the definitions'
@@ -243,7 +251,7 @@ export function createWorkspaceSchema(
     key.startsWith(WORKSPACE_SCHEMA_PREFIX) ? key.slice(WORKSPACE_SCHEMA_PREFIX.length) : key
   /** A path as a person names it, back to its key in the workspace's list. */
   const keyFor = (path: string) =>
-    areaOf(path) || path.startsWith(WORKSPACE_SCHEMA_PREFIX) || path === WORKSPACE_DICTIONARY
+    areaOf(path) || path.startsWith(WORKSPACE_SCHEMA_PREFIX) || isDatabaseFile(path)
       ? path
       : `${WORKSPACE_SCHEMA_PREFIX}${path}`
 
@@ -322,7 +330,8 @@ export function createWorkspaceSchema(
     direction: 'merge' | 'update' = 'merge',
     shared?: DefinitionTree,
   ): { text: string | null } | undefined => {
-    if (key === WORKSPACE_DICTIONARY) return mergeDictionaryLines(base, mine, now) ?? undefined
+    const kept = mergeDatabaseFile(key, base, mine, now)
+    if (kept !== undefined) return kept ?? undefined
     const typedKind = definedKindOfKey(key)
     if (
       shared &&
@@ -601,8 +610,8 @@ export function createWorkspaceSchema(
   }
 
   const sharedTextNow = async (key: string): Promise<string | null> => {
-    // Story 392: Shared's dictionary is rows, read as the workspace's file holds it.
-    if (key === WORKSPACE_DICTIONARY) return sharedDictionaryLines(db)
+    // Stories 392, 544: the dictionary and the settings are rows, read as a workspace's file holds them.
+    if (isDatabaseFile(key)) return databaseFileText(db, key)
     return sharedText(key, await sharedFiles())
   }
   /** Whether the site keeps its list of files; when it does, it is brought to the disk first. */
@@ -637,7 +646,7 @@ export function createWorkspaceSchema(
     async snapshot(workspaceId: number): Promise<void> {
       if (await reconcile()) {
         const listed = await new SiteFileRepository(db).list()
-        listed.delete(WORKSPACE_DICTIONARY)
+        for (const path of [...listed.keys()]) if (isDatabaseFile(path)) listed.delete(path)
         await new WorkspaceFileRepository(db).snapshotListed(workspaceId, listed)
         return
       }
@@ -667,14 +676,16 @@ export function createWorkspaceSchema(
     async plan(workspaceId: number, handle: Db = db): Promise<FileMergePlan> {
       const changes = await new WorkspaceFileRepository(handle).changes(workspaceId)
       const schema = await sharedFiles(handle)
-      // Story 392: Shared's dictionary is rows, read as the workspace's file holds it.
-      const dictionary = changes.some((c) => c.path === WORKSPACE_DICTIONARY)
-        ? await sharedDictionaryLines(handle)
-        : null
+      // Stories 392, 544: the dictionary and the settings are rows, read as the workspace's file holds them.
+      const rows = new Map<string, string | null>()
+      for (const c of changes)
+        if (isDatabaseFile(c.path)) rows.set(c.path, await databaseFileText(handle, c.path))
       const nowOf = (key: string) =>
-        key === WORKSPACE_DICTIONARY ? dictionary : sharedText(key, schema)
+        isDatabaseFile(key) ? (rows.get(key) ?? null) : sharedText(key, schema)
       const writes: Record<string, string | null> = {}
       const conflicts: FileConflict[] = []
+      const locked = contentLocked(config)
+      const overwritten: Array<{ path: string; count: number }> = []
       // Story 481: a key that names no one place inside the site is never read or written.
       const misplaced = changes.filter((c) => !isPlainFilePath(c.path)).map((c) => c.path)
       let change: ChangeClass = 'none'
@@ -685,7 +696,19 @@ export function createWorkspaceSchema(
           const now = nowOf(c.path)
           const definition = isDefinitionKey(c.path)
           const tree = definedKindOfKey(c.path) ? await shared.get() : undefined
-          const merged = mergeOf(c.path, c.base, c.now, now, 'merge', tree)
+          let merged = mergeOf(c.path, c.base, c.now, now, 'merge', tree)
+          // Story 544: a locked site takes its settings whole from where content is made,
+          // once someone accepts it; otherwise the change goes back.
+          if (!merged && locked && isSettingsFile(c.path)) {
+            const taken = mergeKeyedLines(c.base, c.now, now, { prefer: 'mine' })
+            if (taken) {
+              merged = taken
+              overwritten.push({
+                path: c.path,
+                count: keyedConflicts(c.base, c.now, now).length,
+              })
+            }
+          }
           if (!merged) {
             conflicts.push({
               path: shown(c.path),
@@ -716,6 +739,15 @@ export function createWorkspaceSchema(
       const befores: Record<string, string | null> = {}
       for (const key of Object.keys(writes)) befores[key] = nowOf(key)
       const costed = await withLosses(handle, items)
+      for (const { path, count } of overwritten)
+        costed.push({
+          id: `settings-overwritten:${path}`,
+          kind: 'settings-overwritten',
+          class: 'none',
+          subject: path,
+          accept: true,
+          says: `${settingsLabel(path)}: ${count} setting(s) here differ from the change's, which replace them.`,
+        })
       for (const found of costed)
         if (RANK[found.class as ChangeClass] > RANK[change]) change = found.class as ChangeClass
       // What Shared's definitions would refuse of the merged ones, found before anything is written.
@@ -775,7 +807,12 @@ export function createWorkspaceSchema(
     async apply(
       tx: Db,
       plan: FileMergePlan,
-    ): Promise<{ restore(): void; after(): Promise<void>; items: ChangeItemInput[] }> {
+    ): Promise<{
+      restore(): void
+      after(): Promise<void>
+      afterPages(): Promise<void>
+      items: ChangeItemInput[]
+    }> {
       const restores: Array<() => void> = []
       const misplaced = Object.keys(plan.writes).find((key) => !isPlainFilePath(key))
       if (misplaced !== undefined)
@@ -856,16 +893,27 @@ export function createWorkspaceSchema(
           : []
       })
       if (others.length > 0) restores.push(writeOut(others))
-      // Story 392: the dictionary goes into Shared's rows, with the merge.
+      // Story 392: the dictionary goes into Shared's rows, with the merge; story 544: the
+      // settings once the pages are in, as they name media the workspace made.
       const dictionary = plan.writes[WORKSPACE_DICTIONARY]
       if (typeof dictionary === 'string') await applyDictionaryLines(tx, dictionary)
+      const settings = Object.entries(plan.writes).filter(([key]) => isSettingsFile(key))
       const views = Object.keys(plan.writes).some((key) => key.startsWith('components/'))
       return {
         items,
         restore() {
           for (const undo of restores.reverse()) undo()
         },
+        async afterPages() {
+          for (const [key, text] of settings)
+            await applyDatabaseFile(tx, key, text, plan.befores[key] ?? null)
+        },
         async after() {
+          for (const [key] of settings) await afterDatabaseFile(db, key)
+          // An extension reads its settings as it starts.
+          const extensions = settings.flatMap(([key]) => extensionOfSettingsFile(key) ?? [])
+          if (extensions.length > 0)
+            markRestartPending(config.siteDir, `Settings of ${extensions.join(', ')} changed`)
           if (publish && config.schemaStore)
             await publishSchema(config.schemaStore as SchemaStore, config.schemaDir)
           // Every node, this one included, takes a new generation of the views.
@@ -892,8 +940,11 @@ export function createWorkspaceSchema(
       const store = new WorkspaceFileRepository(db)
       const theirs = await sharedCopied()
       const all = await store.files(workspace.id)
-      if (all.has(WORKSPACE_DICTIONARY))
-        theirs.set(WORKSPACE_DICTIONARY, await sharedDictionaryLines(db))
+      for (const key of all.keys())
+        if (isDatabaseFile(key)) {
+          const text = await databaseFileText(db, key)
+          if (text !== null) theirs.set(key, text)
+        }
       const own = new Map([...all].filter(([key]) => !key.startsWith('site/')))
       const bases = new Map<string, string | null>()
       for (const c of await store.changes(workspace.id)) bases.set(c.path, c.base)
@@ -941,10 +992,9 @@ export function createWorkspaceSchema(
     ): Promise<boolean> {
       const key = keyFor(path)
       const store = new WorkspaceFileRepository(db)
-      const theirs =
-        key === WORKSPACE_DICTIONARY
-          ? await sharedDictionaryLines(db)
-          : sharedText(key, await sharedFiles())
+      const theirs = isDatabaseFile(key)
+        ? await databaseFileText(db, key)
+        : sharedText(key, await sharedFiles())
       const mine = (await store.files(workspace.id)).get(key) ?? null
       const text = 'text' in answer ? answer.text : answer.side === 'mine' ? mine : theirs
       if ('text' in answer && /^(<{7}|={7}|>{7})/m.test(answer.text)) return false

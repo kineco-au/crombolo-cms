@@ -4,6 +4,8 @@
  * endpoints; the base comes from `<base href>` because the backoffice path is
  * configurable.
  */
+import { workspaceHeaders } from '../workspace-client.js'
+
 const base = () => {
   const href = document.querySelector('base')?.getAttribute('href') ?? '/umbraco/'
   return `${href.replace(/\/$/, '')}/crombolo/api/seo`
@@ -14,12 +16,16 @@ const json = async (path, init) => {
     credentials: 'include',
     headers: {
       accept: 'application/json',
+      ...workspaceHeaders(),
       ...(init?.body ? { 'content-type': 'application/json' } : {}),
     },
     ...init,
   })
   const body = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(body.message ?? 'Search and sharing could not be loaded.')
+  if (!response.ok)
+    throw new Error(
+      body.message ?? body.detail ?? body.title ?? 'Search and sharing could not be loaded.',
+    )
   return body
 }
 

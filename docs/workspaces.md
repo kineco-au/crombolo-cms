@@ -330,6 +330,16 @@ not at all where the code is locked.
   name before the merge goes ahead. Without data at stake they merge as they are.
 - **The workspace's site** renders with its own languages and dictionary.
 
+## Settings (story 544)
+
+Search and sharing's content settings, each extension's settings but its secrets, media
+access rules and item policies, and the redirects added by hand are held as the dictionary
+is: a file of the workspace's own once it changes one (`settings/…`,
+`content/redirects.jsonl`), merged with its other changes by item. Its site renders with
+its own search and sharing and redirects; media access and an extension's settings take
+effect once merged. Secrets, e-mail, the sitemap, indexing and robots.txt are Shared's,
+written there from any workspace. [`changes.md`](changes.md#settings-in-a-change-story-544).
+
 ## Looking at a workspace (story 379)
 
 - **Its own host.** With `CROMBOLO_WORKSPACES_HOST` set, such as

@@ -76,6 +76,8 @@ export const ELEMENT_WRITE_OPERATIONS: ReadonlySet<string> = new Set([
  * header is honoured on these.
  */
 export const WORKSPACE_OPERATIONS: ReadonlySet<string> = new Set([
+  // Story 544: Crombolo's settings screens, held as the dictionary is.
+  'CromboloSettings',
   // Story 392: blueprints, held as pages are; their folders are Shared's.
   'PostDocumentBlueprint',
   'GetDocumentBlueprintById',

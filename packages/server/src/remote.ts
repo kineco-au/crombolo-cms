@@ -113,6 +113,7 @@ import { createUserRoutes } from './remote-users.ts'
 import { createWorkspaceRoutes, type WorkspaceRouteOptions } from './remote-workspaces.ts'
 import { any, lockGate, mount, type RouteTable, read, routeTable, write } from './route-table.ts'
 import { openSecret, sealSecret, usableSecretKey } from './secrets.ts'
+import type { SettingsScope } from './settings-edits.ts'
 import { exportSite } from './site-file.ts'
 import { REMOTE_DISCOVERY_PATH } from './site-public.ts'
 import { replaceSummary } from './site-replace.ts'
@@ -172,6 +173,8 @@ export interface RemoteOptions {
   activity?: { flush(): Promise<void>; days: number }
   /** Told after a media item's permissions change here (story 355), for this node's media cache. */
   onMediaAccessChange?(key: string): void | Promise<void>
+  /** Story 544: where a settings request works. */
+  settingsScope?: SettingsScope
   /** The site's schema files, read and changed by the definition (story 374); absent, those routes are not offered. */
   schema?: SchemaRouteOptions['transfer']
   /** The workspace routes, for a host to merge one (story 380); absent, that route is not offered. */
@@ -506,6 +509,7 @@ export function createRemote(options: RemoteOptions): Remote {
           atLeast('content') ? undefined : notAtLevel('content', 'changes to media'),
         receive: (request, path) => receive(request, path),
         onAccessChange: options.onMediaAccessChange,
+        settingsScope: options.settingsScope,
         nodeId: config.nodeId,
       })
     : undefined
@@ -1236,6 +1240,31 @@ export function createRemote(options: RemoteOptions): Remote {
         ? Response.json(outcome)
         : problem(status, { code: 'grant-mismatch', title: outcome.message })
     }
+    // Story 544: a host sets an extension's settings; a locked site takes its secrets only.
+    const setting = /^installed\/(.+)\/settings$/.exec(what)
+    if (setting && request.method === 'PUT') {
+      if (!mayChange(principal))
+        return problem(403, { code: 'forbidden', title: 'You may not change this environment' })
+      if (!may(principal, RemotePermissions.InstallCode))
+        return problem(403, {
+          code: 'forbidden-code',
+          title: "You may not set an extension's settings on this site",
+          detail: 'Setting them needs Crombolo.Remote.InstallCode, given by a group.',
+        })
+      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+      const { status, locked, ...outcome } = await bundles.setSettings(
+        actor,
+        decodeURIComponent(setting[1] as string),
+        settingsIn(body.values) ?? {},
+      )
+      if (locked) return lockedRefusal(config.contentEditedAt ?? null)
+      return status === 200
+        ? Response.json(outcome)
+        : problem(status, {
+            code: status === 404 ? 'not-found' : 'settings-refused',
+            title: outcome.message,
+          })
+    }
     const switched = /^installed\/(.+)\/(disable|enable)$/.exec(what)
     if (switched && request.method === 'POST') {
       if (principal.ci ? !may(principal, RemotePermissions.ApplyStructure) : !principal.isAdmin)
@@ -1820,7 +1849,7 @@ export function createRemote(options: RemoteOptions): Remote {
       restartSite(request, principal),
     ),
     ...(activityRoutes ? [mount('', activityRoutes.routes)] : []),
-    // 543: version check
+    // 543: version check; 544: settings take only secrets on a locked site, refused inside
     any('installed/*rest', 'allowed', ({ request, principal }, { rest }) =>
       manageBundles(request, principal, rest ? `installed/${rest}` : 'installed'),
     ),

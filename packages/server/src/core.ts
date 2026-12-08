@@ -63,6 +63,7 @@ import {
   resolveBundleMediaFolders,
 } from './bundle-media.ts'
 import {
+  bundleSettingsPlace,
   createBundleRedirects,
   createServerBundles,
   type ServerBundle,
@@ -129,6 +130,7 @@ import { withRemoteMedia } from './remote-media.ts'
 import { lockGate } from './route-table.ts'
 import { bootSchema, CacheInstructionPoller } from './schema.ts'
 import { publishSchema, type SchemaStore, useSchemaStore } from './schema-store.ts'
+import type { SettingsScope } from './settings-edits.ts'
 import { siteBackOfficeProblems } from './site-backoffice.ts'
 import { apiUserPrincipal, createSiteContent, userPrincipalByKey } from './site-content.ts'
 import { SITE_EVENT_JOB, siteEventJob, siteEventProblems } from './site-events.ts'
@@ -147,6 +149,8 @@ import { CONTENT_LOCKED, editedAtDetail, lockedRefusal } from './workspaces.ts'
 
 /** What only the serving half of a node supplies; a worker leaves each out. */
 export interface CoreHooks {
+  /** Story 544: where a settings request works, for an extension's redirects. */
+  settingsScope?: () => SettingsScope
   /** A site's stylesheets and scripts, or its `public/` folder, changed elsewhere (story 285). */
   onSiteFiles?: (change: 'assets' | 'public') => void
   /** The published cache was dropped: a server drops its drafts and reloads open pages. */
@@ -710,7 +714,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     jobs: (bundleId, queuedBy) => jobRunner.jobsFor(bundleId, queuedBy),
     pluginApiPath: `${paths.pluginPath}/api`,
     host: {
-      redirects: createBundleRedirects({ db, cache }),
+      redirects: createBundleRedirects({ db, cache, locked: () => siteContentLocked() }),
       documents: {
         url: async (key, culture) => {
           const content = await cache.byKey(key, culture ?? null)
@@ -723,6 +727,15 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     log: (id) => bundleLog(id),
     files: (id) => createBundleFiles(extensionDataDir(config.siteDir, id)),
     callerHost: {
+      // Story 544: hand-made redirects in the caller's workspace, each write the person's edit.
+      redirects: (caller) =>
+        createBundleRedirects({
+          db,
+          cache,
+          locked: () => siteContentLocked(),
+          by: caller.kind === 'backoffice' ? caller.principal.id : undefined,
+          place: bundleSettingsPlace(() => hooks.settingsScope?.(), caller),
+        }),
       // Story 305: each change audited as the person, by the extension.
       identityProviders: (caller, bundle) =>
         identityProvidersFor(async (action, provider, detail) => {
