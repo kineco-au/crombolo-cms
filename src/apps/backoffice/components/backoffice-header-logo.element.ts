@@ -1,4 +1,4 @@
-import { css, html, customElement } from '@umbraco-cms/backoffice/external/lit';
+import { css, html, customElement, state } from '@umbraco-cms/backoffice/external/lit';
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element';
 import { UmbTextStyles } from '@umbraco-cms/backoffice/style';
 
@@ -12,10 +12,35 @@ import { UmbTextStyles } from '@umbraco-cms/backoffice/style';
  */
 @customElement('umb-backoffice-header-logo')
 export class UmbBackofficeHeaderLogoElement extends UmbLitElement {
+	// Crombolo: the live side's header is dark in every theme (story 545), so the lettering is cream there.
+	@state()
+	private _live = false;
+
+	#side = new MutationObserver(() => this.#readSide());
+
+	#readSide() {
+		this._live = document.documentElement.dataset.cromboloSide === 'live';
+	}
+
+	override connectedCallback() {
+		super.connectedCallback();
+		this.#readSide();
+		this.#side.observe(document.documentElement, { attributes: true, attributeFilter: ['data-crombolo-side'] });
+	}
+
+	override disconnectedCallback() {
+		super.disconnectedCallback();
+		this.#side.disconnect();
+	}
+
 	override render() {
 		return html`
 			<uui-button id="header-logo-button" look="primary" label="Home" compact href=${document.baseURI}>
-				<umb-app-logo id="header-logo" loading="eager" override-theme="umb-dark-theme"></umb-app-logo>
+				<umb-app-logo
+					id="header-logo"
+					loading="eager"
+					override-theme="umb-dark-theme"
+					?on-dark=${this._live}></umb-app-logo>
 			</uui-button>
 		`;
 	}
