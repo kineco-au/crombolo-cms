@@ -94,6 +94,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `333` | How far Windows is from running the suite | could | S | ready | — |
 | `363` | Crombolo development tried on a Windows machine | could | S | on hold (needs a Windows 11 machine) | 334 |
 | `373` | TypeScript 7.1 | could | S | backlog (waits for TypeScript 7.1's stable release) | — |
+| `552` | [A locked site takes its groups from whoever defines them](03_ready/552-a-locked-site-takes-its-groups-from-whoever-defines-them.md) | must | M | ready | 405, 482, 543 |
 
 ### Epic F — Headless
 
