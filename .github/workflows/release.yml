@@ -102,8 +102,10 @@ jobs:
             # Large runs weekly instead (bench-large.yml).
             - if: matrix.shards == 1
               run: bun run test:bench
+            # On the last shard: on Postgres that is the concurrency load test's, done in
+            # under a minute, so the small site no longer waits behind the large one.
             - name: Benchmark the small site
-              if: matrix.shard == 1
+              if: matrix.shard == matrix.shards
               env:
                   CROMBOLO_BENCH_SIZE: small
               run: bun run test:ci --timeout 600000 ./tests/load/large-site.bench.ts
