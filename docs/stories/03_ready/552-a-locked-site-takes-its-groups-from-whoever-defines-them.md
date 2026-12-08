@@ -59,10 +59,14 @@ not content.
 
 ## Decided in planning (2026-12-09)
 
-- **Workflows name approver groups by alias:** `approvers: ['legal', 'brand']`. An imported
-  group is still read, so existing workflow files load. The designer and the command line
-  always write aliases, on every site; an existing workflow's group imports become aliases
-  the next time it is saved. Saving a workflow still refuses a group the site doesn't have.
+- **Workflows name approver groups by alias, and only by alias:** `approvers: ['legal',
+  'brand']`, on every site. A hard cutover: a workflow whose approvers import a group file is
+  refused where workflows are read (at sync, in a change, a schema edit or a bundle), saying
+  which workflow and to name its groups by alias instead; the `workflow()` helper's type takes
+  strings only. The designer and the command line write aliases. The repo's own workflows,
+  templates, demo and docs are converted. Saving a workflow still refuses a group the site
+  doesn't have. The release's upgrade notes say a site must convert its workflows before
+  upgrading.
 - **Group files stay out of a managed site.** With `groups.managedBy`, 405 and 482 go on
   refusing a change, schema edit or bundle carrying a group file, and a managing client's
   save never writes, creates or checks one: `DeclaredInFiles` does not apply there. A
@@ -84,8 +88,9 @@ not content.
 - [ ] A group saved by a managing client on the site where content is made is in no
       workspace and no change; the next change from it is applied on a locked, managed copy.
 - [ ] A workflow naming approvers by alias loads, is approved through, and is written by the
-      designer and the command line; one importing groups still loads, and is written with
-      aliases when saved.
+      designer and the command line.
+- [ ] A workflow importing a group file is refused, naming the workflow and saying to name
+      its groups by alias, at sync and when a change, schema edit or bundle brings one.
 - [ ] A workflow naming a group not on a managed site: the status check says "Group <alias>:
       missing in this site", and sending is refused naming it.
 - [ ] `tests/locked-writes.test.ts` holds the rule; docs/configuration.md ("What a locked
