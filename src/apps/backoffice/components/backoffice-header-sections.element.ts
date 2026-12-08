@@ -3,6 +3,8 @@ import type { UmbBackofficeContext } from '../backoffice.context.js';
 import { css, customElement, html, ifDefined, repeat, state } from '@umbraco-cms/backoffice/external/lit';
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element';
 import type { ManifestSection } from '@umbraco-cms/backoffice/section';
+import { umbCromboloHooks } from '@umbraco-cms/backoffice/extension-registry';
+import type { UmbCromboloSide } from '@umbraco-cms/backoffice/extension-registry';
 
 /**
  * Crombolo: the places under Content (stories 385, 419), reached from the row under it,
@@ -49,14 +51,36 @@ export class UmbBackofficeHeaderSectionsElement extends UmbLitElement {
 		this._markedSection = (event as CustomEvent<string | undefined>).detail;
 	};
 
+	// Crombolo: each side lists its own sections (story 545), the side read from the address.
+	@state()
+	private _side: UmbCromboloSide = 'here';
+
+	#allowed: Array<ManifestSection> = [];
+
+	#onNavigation = () => {
+		this._side = umbCromboloHooks.sides?.sideOf(window.location.pathname) ?? 'here';
+		this.#list();
+	};
+
 	override connectedCallback() {
 		super.connectedCallback();
 		window.addEventListener('crombolo:mark-section', this.#onMarkSection);
+		window.addEventListener('navigationend', this.#onNavigation);
+		window.addEventListener('popstate', this.#onNavigation);
 	}
 
 	override disconnectedCallback() {
 		super.disconnectedCallback();
 		window.removeEventListener('crombolo:mark-section', this.#onMarkSection);
+		window.removeEventListener('navigationend', this.#onNavigation);
+		window.removeEventListener('popstate', this.#onNavigation);
+	}
+
+	#list() {
+		const oldValue = this._sections;
+		const sides = umbCromboloHooks.sides;
+		this._sections = this.#allowed.filter((section) => (sides?.sidesOf(section) ?? ['here']).includes(this._side));
+		this.requestUpdate('_sections', oldValue);
 	}
 
 	private _observeSections() {
@@ -65,8 +89,7 @@ export class UmbBackofficeHeaderSectionsElement extends UmbLitElement {
 		this.observe(
 			this._backofficeContext.allowedSections,
 			(allowedSections) => {
-				const oldValue = this._sections;
-				this._sections = allowedSections
+				this.#allowed = allowedSections
 					.map((section) => section.manifest)
 					// Settings opens from the header's gear (`Crombolo.HeaderApp.Settings`), and
 					// the places under Content from the row beneath it.
@@ -76,7 +99,7 @@ export class UmbBackofficeHeaderSectionsElement extends UmbLitElement {
 							section.alias !== 'Umb.Section.Settings' &&
 							!CROMBOLO_NO_TAB.includes(section.alias),
 					);
-				this.requestUpdate('_sections', oldValue);
+				this.#list();
 			},
 			'observeSections',
 		);
@@ -95,7 +118,14 @@ export class UmbBackofficeHeaderSectionsElement extends UmbLitElement {
 	}
 
 	#getSectionPath(manifest: ManifestSection | undefined) {
+		const sides = umbCromboloHooks.sides;
+		if (sides && manifest) return sides.pathOf(manifest, this._side);
 		return `section/${manifest?.meta.pathname}`;
+	}
+
+	// Crombolo: a section on both sides keeps where it was on each.
+	#retained(alias: string) {
+		return `${this._side}:${alias}`;
 	}
 
 	#onSectionClick(event: PointerEvent, manifest: ManifestSection | undefined) {
@@ -110,7 +140,7 @@ export class UmbBackofficeHeaderSectionsElement extends UmbLitElement {
 		// Store the current path for the section so we can redirect to it next time the section is visited
 		if (this._currentSectionAlias) {
 			const currentPath = window.location.pathname;
-			this.#sectionPathMap.set(this._currentSectionAlias, currentPath);
+			this.#sectionPathMap.set(this.#retained(this._currentSectionAlias), currentPath);
 		}
 
 		if (!manifest) {
@@ -128,8 +158,8 @@ export class UmbBackofficeHeaderSectionsElement extends UmbLitElement {
 		}
 
 		// Check if we have a stored path for the clicked section
-		if (this.#sectionPathMap.has(clickedSectionAlias)) {
-			const storedPath = this.#sectionPathMap.get(clickedSectionAlias);
+		if (this.#sectionPathMap.has(this.#retained(clickedSectionAlias))) {
+			const storedPath = this.#sectionPathMap.get(this.#retained(clickedSectionAlias));
 			history.pushState(null, '', storedPath);
 		} else {
 			// Nothing stored, so we navigate to the regular section path

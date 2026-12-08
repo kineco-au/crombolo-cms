@@ -7,6 +7,8 @@
  * Settings (story 429).
  */
 
+import { umbCromboloHooks } from '@umbraco-cms/backoffice/extension-registry';
+
 /** Each section that moved: its old pathname, and its new one. */
 export const UMB_MOVED_UNDER_CONTENT: Record<string, string> = {
 	media: 'content/media',
@@ -22,7 +24,10 @@ const MOVED = /^(.*\/)?section\/packages(?:\/view\/([^/]+)(\/.*)?)?\/?$/;
 
 /** Where an address in a moved section now is, or undefined when it did not move. */
 export function umbMovedSectionPath(pathname: string, search = ''): string | undefined {
-	const under = /^(.*\/)?section\/(media|forms|workflow|library|translation|user-management|content\/approvals)(\/.*)?$/.exec(pathname);
+	const under =
+		/^(.*\/)?section\/(media|forms|workflow|library|translation|user-management|content\/approvals)(\/.*)?$/.exec(
+			pathname,
+		);
 	if (under) return `${under[1] ?? ''}section/${UMB_MOVED_UNDER_CONTENT[under[2]]}${under[3] ?? ''}${search}`;
 	const match = MOVED.exec(pathname);
 	if (!match) return undefined;
@@ -38,5 +43,16 @@ export class UmbMovedSectionElement extends HTMLElement {
 		if (to) window.history.replaceState(null, '', to);
 	}
 }
+
+/** Sends an address of a section now on the live side there (story 545). */
+export class UmbCromboloSideForwardElement extends HTMLElement {
+	override connectedCallback() {
+		const to = umbCromboloHooks.sides?.forward(window.location.pathname, window.location.search);
+		if (to) window.history.replaceState(null, '', to);
+	}
+}
+
+if (!customElements.get('umb-crombolo-side-forward'))
+	customElements.define('umb-crombolo-side-forward', UmbCromboloSideForwardElement);
 
 if (!customElements.get('umb-moved-section')) customElements.define('umb-moved-section', UmbMovedSectionElement);

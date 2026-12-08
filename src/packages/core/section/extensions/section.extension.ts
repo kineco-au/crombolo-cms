@@ -14,4 +14,6 @@ export interface MetaSection {
 	label: string;
 	pathname: string;
 	preventUrlRetention?: boolean;
+	/** Crombolo: the side the section is on, this site's (the default), the live site's, or both (story 545). */
+	cromboloSide?: 'here' | 'live' | 'both';
 }
