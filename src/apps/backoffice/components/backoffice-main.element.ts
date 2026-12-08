@@ -5,7 +5,8 @@ import type { ManifestElement } from '@umbraco-cms/backoffice/extension-api';
 import { css, customElement, html, state } from '@umbraco-cms/backoffice/external/lit';
 import { UmbDefaultSectionContext, UMB_SECTION_PATH_PATTERN } from '@umbraco-cms/backoffice/section';
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element';
-import { umbExtensionsRegistry } from '@umbraco-cms/backoffice/extension-registry';
+import { umbCromboloHooks, umbExtensionsRegistry } from '@umbraco-cms/backoffice/extension-registry';
+import type { UmbCromboloSide } from '@umbraco-cms/backoffice/extension-registry';
 import type { ManifestSection, ManifestSectionLayout, UmbSectionElement } from '@umbraco-cms/backoffice/section';
 import type { PageComponent, UmbRoute } from '@umbraco-cms/backoffice/router';
 
@@ -60,30 +61,59 @@ export class UmbBackofficeMainElement extends UmbLitElement {
 			.find((ext): ext is ManifestElement => (ext.type as string) === 'homeView');
 	}
 
+	#sectionRoute(manifest: ManifestSection, side: UmbCromboloSide): UmbRoute {
+		const sides = umbCromboloHooks.sides;
+		const section = () => createExtensionElement(this.#layoutOf(manifest), 'umb-section-default');
+		return {
+			path:
+				sides?.pathOf(manifest, side) ??
+				UMB_SECTION_PATH_PATTERN.generateLocal({ sectionName: manifest.meta.pathname }),
+			// Crombolo: the plugin's page in place of a live-side section while the live site does not answer.
+			component: side === 'live' ? async () => (await sides?.away(manifest)) ?? section() : section,
+			setup: async (component: PageComponent) => {
+				if (side === 'live') document.documentElement.dataset.cromboloSide = 'live';
+				else delete document.documentElement.dataset.cromboloSide;
+				if (component) {
+					const element = component as UmbSectionElement;
+
+					element.manifest = manifest;
+
+					const api = await createExtensionApi(element, manifest, [], UmbDefaultSectionContext);
+					if (api) {
+						api.manifest = manifest;
+					}
+				}
+
+				this.#backofficeContext?.setActiveSectionAlias(manifest.alias);
+			},
+		};
+	}
+
+	// Crombolo: a live-side section the plugin's page stood in for opens afresh once the live site answers.
+	#reopen = async () => {
+		this._routes = undefined;
+		await this.updateComplete;
+		this.#createRoutes();
+	};
+
+	override connectedCallback() {
+		super.connectedCallback();
+		window.addEventListener('crombolo:reopen-section', this.#reopen);
+	}
+
+	override disconnectedCallback() {
+		super.disconnectedCallback();
+		window.removeEventListener('crombolo:reopen-section', this.#reopen);
+	}
+
 	#createRoutes() {
 		if (!this._sections) return;
 
-		// TODO: Refactor this for re-use across the app where the routes are re-generated at any time.
-		const newRoutes: Array<UmbRoute> = this._sections.map((manifest) => {
-			return {
-				path: UMB_SECTION_PATH_PATTERN.generateLocal({ sectionName: manifest.meta.pathname }),
-				component: () => createExtensionElement(this.#layoutOf(manifest), 'umb-section-default'),
-				setup: async (component: PageComponent) => {
-					if (component) {
-						const element = component as UmbSectionElement;
-
-						element.manifest = manifest;
-
-						const api = await createExtensionApi(element, manifest, [], UmbDefaultSectionContext);
-						if (api) {
-							api.manifest = manifest;
-						}
-					}
-
-					this.#backofficeContext?.setActiveSectionAlias(manifest.alias);
-				},
-			};
-		});
+		// Crombolo: where a site names its live site, a section opens on its side or on both (story 545).
+		const sides = umbCromboloHooks.sides;
+		const newRoutes: Array<UmbRoute> = this._sections.flatMap((manifest) =>
+			(sides?.sidesOf(manifest) ?? ['here']).map((side) => this.#sectionRoute(manifest, side)),
+		);
 
 		// Crombolo: a section under another's address (`content/media`) is matched before it (story 385).
 		newRoutes.sort((a, b) => b.path.split('/').length - a.path.split('/').length);
@@ -98,7 +128,10 @@ export class UmbBackofficeMainElement extends UmbLitElement {
 			newRoutes.unshift({
 				path: 'home',
 				component: () => createExtensionElement(home),
-				setup: () => this.#backofficeContext?.setActiveSectionAlias(undefined),
+				setup: () => {
+					delete document.documentElement.dataset.cromboloSide;
+					this.#backofficeContext?.setActiveSectionAlias(undefined);
+				},
 			});
 		}
 
@@ -107,8 +140,17 @@ export class UmbBackofficeMainElement extends UmbLitElement {
 				path: '',
 				pathMatch: 'full',
 				awaitStability: true,
-				redirectTo: newRoutes[0].path,
+				// Crombolo: the back office opens on this site's side, never the live one's.
+				redirectTo: (newRoutes.find((route) => !route.path.startsWith('live/')) ?? newRoutes[0]).path,
 			});
+
+			// Crombolo: a section now on the live side alone keeps its address here (story 545).
+			for (const manifest of this._sections)
+				if (sides && !sides.sidesOf(manifest).includes('here'))
+					newRoutes.push({
+						path: UMB_SECTION_PATH_PATTERN.generateLocal({ sectionName: manifest.meta.pathname }),
+						component: async () => (await import('./moved-sections.js')).UmbCromboloSideForwardElement,
+					});
 
 			// Crombolo: the addresses of a section that moved still open its screens.
 			for (const moved of ['media', 'forms', 'workflow', 'library', 'translation', 'user-management'])

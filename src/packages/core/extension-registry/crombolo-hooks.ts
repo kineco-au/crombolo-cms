@@ -37,7 +37,32 @@ export interface UmbCromboloThemeOverride {
 /** What a document type is made as: it decides what its Settings tab shows. */
 export type UmbCromboloTypeKind = 'page' | 'block' | 'composition';
 
+/** Which of the two sites the back office shows: this one, or the live one (story 545). */
+export type UmbCromboloSide = 'here' | 'live';
+
+/** A section as the sides read it. */
+export interface UmbCromboloSideSection {
+	alias: string;
+	meta: { pathname: string; cromboloSide?: string };
+}
+
+/** Where a site names its live site, the sections each side lists and the addresses they open at. */
+export interface UmbCromboloSides {
+	/** The side an address is on. */
+	sideOf(pathname: string): UmbCromboloSide;
+	/** The sides a section opens on. */
+	sidesOf(section: UmbCromboloSideSection): Array<UmbCromboloSide>;
+	/** A section's address on a side, below the back office. */
+	pathOf(section: UmbCromboloSideSection, side: UmbCromboloSide): string;
+	/** Where an address of a section that moved sides opens now, or undefined. */
+	forward(pathname: string, search: string): string | undefined;
+	/** A section opening on the live side: the page shown in its place, or undefined to open it. */
+	away(section: UmbCromboloSideSection): Promise<HTMLElement | undefined>;
+}
+
 export interface UmbCromboloHooks {
+	/** The two sides, where the site names its live site. Unset, every section is this site's. */
+	sides?: UmbCromboloSides;
 	/** Additions to the code editor's themes, by name (`umb-light`, `umb-dark`), merged in when each is defined. */
 	codeEditorThemes?(): Record<string, UmbCromboloThemeOverride> | undefined;
 	/** For an item of this content type: its name typed without an ending, chosen from these. */
