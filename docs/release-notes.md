@@ -6,6 +6,8 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.96.0 — 2026-12-09
+
 ### Changes
 
 - **A table made here travels in a change** (story 549). A table the site or an extension
@@ -29,7 +31,7 @@ point at `docs/stories/`.
   site audits each read that shows them, naming the person. The live site needs this release
   (the remote protocol gains `site-tables`); on an earlier one Data on the live side says it
   needs a newer release.
-- **Files the live site received, added to the Library by hand** (story 548). With
+- **Files the live site received, added to Media by hand** (story 548). With
   `liveSite`, the live side's Approvals lists the files sent with the live site's form entries
   and the media members made there, newest first, filtered by where they came from, with
   Download and *Add to Media*: a copy made as a media item on this site, in a folder you
@@ -143,11 +145,19 @@ point at `docs/stories/`.
   (545): `liveSite.address`, `liveSite.client` and `liveSite.timeoutMs`, and in the
   environment `CROMBOLO_MEMBERS_SOURCE`, `CROMBOLO_MEMBERS_CLIENT_ID` and
   `CROMBOLO_MEMBERS_CLIENT_SECRET` by `CROMBOLO_LIVE_SITE`, `CROMBOLO_LIVE_SITE_CLIENT_ID`
-  and `CROMBOLO_LIVE_SITE_CLIENT_SECRET`. A site still setting one won't start until it is
-  renamed; the message names the setting to use.
+  and `CROMBOLO_LIVE_SITE_CLIENT_SECRET`. So are `forms.entriesSource`, `forms.client` and
+  `forms.timeoutMs` (`CROMBOLO_FORM_ENTRIES_SOURCE`, `CROMBOLO_FORMS_CLIENT_ID`,
+  `CROMBOLO_FORMS_CLIENT_SECRET`). A site still setting one won't start until it is
+  renamed; the message names the setting to use. `liveSite.client` is required.
 - A site with a live site: upgrade the live site first, and turn on its remote
   (`CROMBOLO_REMOTE_ACCESS`, at `content` or above). Until then the members screens say
   that site needs a newer release, or that its remote is off.
+- The live side reads with `liveSite.client`'s account on the live site: give it Content and
+  Media from the root (546), the Form entries permissions (547, 548) and Data (549) for what
+  the working copy should show. This site's own permissions then decide what each person sees.
+- Data is a section no group holds at the upgrade, administrators included: grant it to the
+  groups that should read the site's tables, and *See hidden columns* to those that may see
+  what the anonymise rules hide.
 - To show a live site's form entries on a working copy, give its `liveSite.client` account
   the Form entries permissions there; list it in that site's `forms.actorsFrom` to have
   each change audited as the person.
