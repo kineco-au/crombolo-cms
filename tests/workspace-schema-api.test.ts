@@ -687,9 +687,7 @@ describe(`a merge Shared's definitions refuse (${dialectUnderTest})`, () => {
     expect(outcome, await merged.clone().text()).toMatchObject({
       rehearsed: 409,
       merged: 409,
-      says: expect.stringContaining(
-        '`contentPage` comes from ./contentPage.type.ts, which is not a definition',
-      ),
+      says: expect.stringContaining('imports ./contentPage.type.ts, which this site does not have'),
     })
     expect(await readType(article)).toBeUndefined()
     expect(existsSync(join(root, 'components', 'content-types', 'article.type.ts'))).toBe(false)

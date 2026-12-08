@@ -61,7 +61,7 @@ import {
   WORKSPACE_DICTIONARY,
   writeDictionaryLines,
 } from './adapters/workspace-dictionary.ts'
-import { isDefinitionKey } from './definition-tree.ts'
+import { DefinitionsRefused, isDefinitionKey } from './definition-tree.ts'
 import {
   checkVersions,
   extensionsNamed,
@@ -70,12 +70,15 @@ import {
   itemsCarried,
 } from './extension-versions.ts'
 import { GROUPS_NEED_ADMINISTRATOR, mayChangeGroups } from './group-files.ts'
+import { logger } from './logging.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { groupLackingAt, groupsNotLookedUp } from './members-remote.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
 import { readUdt, type UdtItem } from './udt.ts'
 
 /** A content or media type's file, by its alias, at any depth in its folder (stories 509, 527). */
+const log = logger('Changes')
+
 const TYPE_FILE = /^components\/(?:content|media)-types\/(?:.+\/)?([^/]+)\.type\.ts$/
 
 type PageKind = ChangeBundlePage['kind']
@@ -249,6 +252,10 @@ export interface ChangeConflict {
   change: string
   item: string
   says: string
+  /** Story 550: a definition problem's file, the path in it, and what is wrong. */
+  file?: string
+  path?: string
+  message?: string
 }
 
 export interface StageOutcome {
@@ -910,6 +917,37 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       await options.schema()?.snapshot(workspace.id)
     }
     const store = new WorkspaceFileRepository(db)
+    /** Story 550: each file as `into` held it before this staging touched it, to put back. */
+    const before = new Map<
+      string,
+      { base: string | null; text: string | null; class: string | null } | undefined
+    >()
+    const keep = async (path: string) => {
+      if (!into || before.has(path)) return
+      const held = await store.held(workspace.id, path)
+      const changed = held
+        ? (await store.changes(workspace.id, path)).find((c) => c.path === path)
+        : undefined
+      before.set(
+        path,
+        held &&
+          (changed
+            ? { base: changed.base, text: changed.now, class: changed.class }
+            : { base: held.text, text: held.text, class: null }),
+      )
+    }
+    /** Story 550: a refused staging leaves nothing behind, as the other refusals do. */
+    const undo = async () => {
+      if (!into) {
+        await store.discard(workspace.id)
+        await workspaces.discard(workspace.id, principal.id, { quiet: true })
+        return
+      }
+      for (const [path, was] of before) {
+        await store.rebase(workspace.id, path, was?.base ?? null, was?.text ?? null)
+        if (was?.class) await store.write(workspace.id, path, was.text, was.class)
+      }
+    }
     // Story 458: what the changes staged here carry of this site's own, sent back and settled
     // where they were made. An item this site last changed by one of them is not a conflict.
     const included = new Set(
@@ -975,6 +1013,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           now === file.before
             ? (await store.changes(workspace.id, file.path)).find((c) => c.path === file.path)
             : undefined
+        await keep(file.path)
         await store.rebase(
           workspace.id,
           file.path,
@@ -984,7 +1023,31 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         if (isDefinitionKey(file.path)) typesChanged = true
       }
       // Story 434: the types a change makes are there before its pages, which may be of them.
-      if (typesChanged) await options.schema()?.build({ id: workspace.id, key: workspace.key })
+      if (typesChanged)
+        try {
+          await options.schema()?.build({ id: workspace.id, key: workspace.key })
+        } catch (error) {
+          if (!(error instanceof DefinitionsRefused)) throw error
+          // Story 550: definitions that do not hold together here are refused, naming why.
+          log.warning('The change {change} was refused: {problems}', {
+            change: change.key,
+            problems: error.message,
+          })
+          await undo()
+          return {
+            workspace: undefined,
+            skipped,
+            refused: true,
+            conflicts: error.problems.map((p) => ({
+              change: change.key,
+              item: p.file,
+              says: p.path ? `${p.path}: ${p.message}` : p.message,
+              file: p.file,
+              path: p.path,
+              message: p.message,
+            })),
+          }
+        }
       for (const [url, bytes] of media) {
         const key = carriedKey(options.media, url)
         if (key) await options.media.store.put(key, bytes)

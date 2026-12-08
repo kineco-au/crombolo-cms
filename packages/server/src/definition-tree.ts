@@ -216,6 +216,25 @@ export function withDefinitionTree<T>(
   }
 }
 
+/** One reason a set of definitions does not hold together: the file, the path in it, and what is wrong. */
+export interface DefinitionProblem {
+  file: string
+  path: string
+  message: string
+}
+
+/** A workspace's definitions the sync refuses, with each problem it found (story 550). */
+export class DefinitionsRefused extends Error {
+  constructor(readonly problems: readonly DefinitionProblem[]) {
+    super(
+      `The workspace's definitions cannot be used: ${problems
+        .map((p) => `${p.file ? `${p.file}: ` : ''}${p.path ? `${p.path}: ` : ''}${p.message}`)
+        .join('; ')}`,
+    )
+    this.name = 'DefinitionsRefused'
+  }
+}
+
 /** Problems of a loaded tree, each said with the site's own paths rather than the tree's. */
 export function shownProblems(tree: DefinitionTree, lines: readonly string[]): string[] {
   return lines.map((line) => line.replaceAll(`${tree.root}${sep}`, '').replaceAll(tree.root, ''))

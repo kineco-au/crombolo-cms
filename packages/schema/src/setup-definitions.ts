@@ -160,6 +160,10 @@ class SetupShaper extends TableShaper {
     return resolve(dirname(this.def.file), from)
   }
 
+  protected override absent(file: string): boolean {
+    return textOf(file, this.options) === undefined
+  }
+
   /**
    * A form's handler or validator: imported from a file under `handlers/`, which
    * exports it made with `helper`. Named as its file there and its export,
@@ -223,6 +227,10 @@ class SetupShaper extends TableShaper {
         )
         return undefined
       }
+      if (this.absent(this.target(from))) {
+        this.missing(node, shown, from)
+        return undefined
+      }
       const module = readModule(this.target(from), this.options)
       statement = module?.definitions.find((d) => d.name === name)
       if (!statement || statement.helper !== SETUP_HELPERS.languages) {
@@ -253,6 +261,10 @@ class SetupShaper extends TableShaper {
       this.problem(node, shown, `\`${name}\` is not a user group`)
       return undefined
     }
+    if (from.startsWith('.') && this.absent(this.target(from))) {
+      this.missing(node, shown, from)
+      return undefined
+    }
     const module = from.startsWith('.') ? readModule(this.target(from), this.options) : null
     const statement = module?.definitions[0]
     if (statement?.helper !== SETUP_HELPERS.userGroup || statement.name !== name) {
@@ -280,6 +292,10 @@ class SetupShaper extends TableShaper {
     let helper: string | undefined
     let exported: string | undefined
     const text = file ? textOf(file, this.options) : undefined
+    if (file && text === undefined) {
+      this.missing(node, shown, from)
+      return undefined
+    }
     if (text !== undefined)
       try {
         const syntax = parseDefinition(text)

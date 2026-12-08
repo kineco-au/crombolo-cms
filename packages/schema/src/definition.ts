@@ -2,6 +2,7 @@
  * A definition file's syntax → the tables the model is built from. A reference
  * is an imported name, followed to the file it names and checked by kind.
  */
+import { existsSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
 import {
   DEFINITION_EXTENSION,
@@ -268,6 +269,16 @@ export class TableShaper {
       for (const name of statement.names) this.imports.set(name.name, statement.from)
   }
 
+  /** Whether a file an import names is not on the site at all (story 550). */
+  protected absent(file: string): boolean {
+    return !existsSync(file)
+  }
+
+  /** The problem for an import of a file the site does not have. */
+  protected missing(node: ValueNode, shown: string, from: string): void {
+    this.problem(node, shown, `imports ${from}, which this site does not have`)
+  }
+
   problem(span: Span, shown: string, message: string): void {
     this.problems.push({
       file: this.def.shown,
@@ -448,6 +459,10 @@ class Shaper extends TableShaper {
     const target = resolve(dirname(this.def.file), from)
     if (this.index.unread.has(target)) return node.name
     const other = this.index.byFile.get(target)
+    if (!other && this.absent(target)) {
+      this.missing(node, shown, from)
+      return undefined
+    }
     if (!other) {
       this.problem(node, shown, `\`${node.name}\` comes from ${from}, which is not a definition`)
       return undefined

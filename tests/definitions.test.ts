@@ -327,7 +327,7 @@ describe('a definition is held to its folder, its name and its kind (496)', () =
       'components/content-types/home.type.ts:4 properties.title.type: `pageType` is not a data type',
     ])
     expect(using('compositions: [gone],', "import { gone } from './gone.type.ts'\n")).toEqual([
-      'components/content-types/home.type.ts:5 compositions[0]: `gone` comes from ./gone.type.ts, which is not a definition',
+      'components/content-types/home.type.ts:5 compositions[0]: imports ./gone.type.ts, which this site does not have',
     ])
     expect(using('compositions: [seo],', "import { seo } from 'some-package'\n")).toEqual([
       "components/content-types/home.type.ts:5 compositions[0]: `seo` comes from 'some-package': a definition is imported by its file's path, and a built-in from '@crombolo/crombolo/schema'",

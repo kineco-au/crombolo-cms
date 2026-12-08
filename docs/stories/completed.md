@@ -499,6 +499,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `472` | A change reverted where it was applied can be applied again | must | S | done | 439, 457 |
 | `473` | A merge names what Shared's definitions no longer fit | must | M | done | 439, 456, 457 |
 | `475` | The merge view names a page in languages | must | S | done | 470 |
+| `550` | A staged change whose definitions cannot be used is refused, saying why | must | S | done | 376, 399, 434 |
 
 ### Epic T — Types and templates
 

@@ -82,7 +82,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `275` | Crombolo's own back-office screens are accessible | should | M | ready | 235 |
 | `277` | The back office on Umbraco 19 | should | L | ready | 235 |
-| `545` | A working copy's back office switches to the live site | should | L | ready | 389, 444, 461, 542 |
+| `545` | A working copy's back office switches to the live site | should | L | in progress | 389, 444, 461, 542 |
 | `546` | The live site's pages and media, read-only, from its working copy | should | L | backlog | 545 |
 
 ### Epic D — Members and identity
@@ -264,6 +264,7 @@ it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
+| `551` | Types converted from an older layout are still served | must | M | in progress | 395, 520, 527, 529 |
 
 ### Epic T — Types and templates
 

@@ -54,10 +54,9 @@ change to be applied. Nothing on screen says which is which.
 ## Shape
 
 - **Naming the live site.** One setting names it and the client this site signs in as.
-  `members.source` and `forms.entriesSource` take their address and client from it where
-  they are not set themselves. Each side's name on the switcher is a setting too, with
-  "This site" and "Live site" as defaults. To be settled here: the setting's name, and
-  whether the two existing settings stay or become aliases.
+  It replaces `members.source` and `forms.entriesSource`, which only ever named this site.
+  Each side's name on the switcher is a setting too, with "This site" and "Live site" as
+  defaults.
 - **The switcher** is in the header beside the logo, a real navigation control: each
   entry is a link, the current one marked for assistive technology, and the live entry
   carries the live site's state as text beside a mark.
@@ -73,7 +72,38 @@ change to be applied. Nothing on screen says which is which.
   an action to offer beside Try again.
 - **Without a live site named** the back office is exactly as it is today.
 
-## Acceptance criteria
+## Decided in planning (2026-12-08)
+
+1. **The setting is `liveSite`:** `{ address, client, timeoutMs, names: { here, live } }`,
+   with `CROMBOLO_LIVE_SITE`, `CROMBOLO_LIVE_SITE_CLIENT_ID` / `_SECRET`,
+   `CROMBOLO_LIVE_SITE_TIMEOUT_MS` and `CROMBOLO_SIDE_NAMES`.
+2. **`members.source` and `forms.entriesSource` are removed,** with `members.client`,
+   `forms.client`, `members.timeoutMs`, `forms.timeoutMs` and their environment variables. A
+   site still setting one refuses to start, naming the `liveSite` setting to use. Everything
+   they turned on (444, 448, 461, 494, 542) keys off `liveSite`; 461's own not-answering
+   screens give way to the live side's one page.
+3. **One client for the live site,** built once and used by members, form entries, the
+   switcher and the stories after this one.
+4. **A section's side is `meta.cromboloSide`:** `here` (the default), `live` or `both`. `both`
+   makes a twin on the live side sharing the section's grant; a section whose live screens
+   differ (546) registers its own `live` section with `allowedWith`. An extension's
+   `crombolo.sections` entry takes `side`.
+5. **The live side is at `<backoffice>/live/section/<pathname>`** (`/crombolo/live/section/content`
+   by default), a route of its own beside `section/` in the fork's router.
+6. **Whether the live site answers** is a new authenticated `GET <api>/environments/{id}/status`
+   behind a `live-site` capability, which tests the account as well as the address; a live
+   site on an older release is checked through discovery.
+7. **Checked only on demand:** nothing calls the live site because the back office is open.
+   Opening a live-side section checks it, an extension asked first; the switcher shows the
+   state last learned from a real call, and none before one. Try again calls only when pressed.
+8. **An extension supplies the state and the label between the entries** with server
+   handlers, `liveSite: { state(ctx), between(ctx) }`, run under a short time limit and cleaned
+   as screens are. `state` answers a reason and an action, and is asked before any call, so a
+   host that says asleep is sent nothing. The first extension to answer is shown, in install
+   order; the site's own package may answer too.
+9. **An extension's section is told its side** (`ctx.side`); reading the live site's data is
+   549's.
+
 
 - [ ] With a live site named, the header shows the switcher; without one it does not.
 - [ ] Each side lists only its own sections, and the live side's frame is in its own

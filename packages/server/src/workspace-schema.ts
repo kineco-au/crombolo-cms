@@ -68,6 +68,7 @@ import {
 } from './database-files.ts'
 import {
   componentDefinitionFiles,
+  DefinitionsRefused,
   type DefinitionTree,
   definedKindOfKey,
   isDefinitionKey,
@@ -472,8 +473,8 @@ export function createWorkspaceSchema(
       new Map([...all].filter(([key]) => isDefinitionKey(key))),
       config.schemaDir,
     )
-    const report = await inTree(definitions, (tree) =>
-      syncSchema(
+    const refused = await inTree(definitions, async (tree) => {
+      const report = await syncSchema(
         handle,
         tree.loaded,
         {
@@ -486,10 +487,18 @@ export function createWorkspaceSchema(
           componentAliases: aliasesWith([...all].filter(([key]) => key.startsWith('components/'))),
           workspace,
         },
-      ),
-    )
-    if (report.action === 'refused')
-      throw new Error(`The workspace's definitions cannot be used: ${report.reason ?? ''}`)
+      )
+      if (report.action !== 'refused') return undefined
+      const shown = (text: string) => shownProblems(tree, [text])[0] ?? text
+      return report.problems.length > 0
+        ? report.problems.map((p) => ({
+            file: shown(p.file),
+            path: p.path,
+            message: shown(p.message),
+          }))
+        : [{ file: '', path: '', message: report.reason ?? 'the definitions cannot be used' }]
+    })
+    if (refused) throw new DefinitionsRefused(refused)
     await new WorkspaceRepository(handle).setSchemaBuilt(workspace.id, true)
   }
 

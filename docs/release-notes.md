@@ -51,6 +51,12 @@ point at `docs/stories/`.
 - **A host sets an extension's secret settings** on a locked site (story 544):
   `PUT installed/{name}/settings` in the remote protocol's `bundle-manage`, and
   `crombolo extension settings --profile`, take secret settings only there.
+- **A change whose definitions don't hold together on a site is refused, saying why**
+  (550). Staging, checking or applying it answers 409 with `refused: true` and each
+  problem, its file, the path in it and what is wrong, where it answered "Something went
+  wrong", and nothing of it is left in the workspace. A definition importing a file the
+  site lacks says so: "imports ../content-types/article.type.ts, which this site does not
+  have". `crombolo changes stage` prints the problems and fails as refused.
 
 ### Migrations
 

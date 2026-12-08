@@ -1078,6 +1078,11 @@ and a file removed, are no change to a group. A whole-site push is as it was: it
   `waiting`. A one-step apply is 409 with the same words in `conflicts`, staging nothing.
   One naming a version older than this site's, or an extension not installed here, or
   touching an item only this site's extension owns, is refused before anything is staged.
+- **Definitions that do not hold together here** (story 550, [changes](changes.md#between-sites)):
+  a change whose definitions the site's sync refuses, once staged into its workspace, is
+  409 with `refused: true`, staged, checked, applied or from a site, and nothing of it
+  stays. Each problem is a conflict `{ change, item, says, file, path, message }`, `item`
+  its file and `says` `<path>: <message>`.
 - **A change sent back** (`kind: "send-back"`, story 458) is staged into a workspace of its
   own, opened to work in: `into` is refused (409 `sent-back`), and applied, it merges only
   when nothing in it conflicts.

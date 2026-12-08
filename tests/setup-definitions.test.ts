@@ -326,7 +326,7 @@ describe('a webhook written in TypeScript', () => {
       'schema/webhooks/nextRevalidate.ts': WEBHOOK_TS,
     })
     expect(read(dir, 'nextRevalidate.ts').problems).toEqual([
-      'schema/webhooks/nextRevalidate.ts:9: contentTypes[0]: `blogPost` is not a page type, block type or composition ../../components/content-types/blogPost.type.ts exports',
+      'schema/webhooks/nextRevalidate.ts:9: contentTypes[0]: imports ../../components/content-types/blogPost.type.ts, which this site does not have',
     ])
   })
 })

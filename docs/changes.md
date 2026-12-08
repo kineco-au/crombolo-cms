@@ -317,6 +317,13 @@ Management API's (above, "Moving a change without the remote").
   before anything is staged (409), each named ("needs the document type "event", which
   this site does not have"). Staging, applying and `check` alike. A page whose type is
   here under its alias but another key is staged with this site's.
+- **Refused when its definitions do not hold together here** (story `550`): a change
+  bringing a definition is built into its workspace as it is staged, and where the site's
+  sync refuses the set, the change is refused (409, `refused: true`) and nothing of it
+  stays. Each problem is a conflict, `{ change, item, says, file, path, message }`: `item`
+  and `file` the definition's file, `says` its path and message. A file importing one the
+  workspace and Shared lack says so: "imports ../content-types/article.type.ts, which this
+  site does not have". Staging, applying, `check` and `changes/from-site` alike.
 - **A field the target changed since** (story `439`) is staged with the change's value all
   the same, and the staged change keeps what the change found as that field's base
   (`StagedChange.bases`), so the workspace's merge asks, as it does for a workspace's own

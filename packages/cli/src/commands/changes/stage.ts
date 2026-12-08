@@ -86,7 +86,8 @@ export default class ChangesStage extends BaseCommand {
         workspace?: string | null
         pages?: Array<{ name: string; action: string }>
         files?: Array<{ path: string; class: string }>
-        conflicts?: Array<{ says: string }>
+        conflicts?: Array<{ says: string; file?: string }>
+        refused?: boolean
         leftOut?: string[]
         title?: string
         message?: string
@@ -98,6 +99,14 @@ export default class ChangesStage extends BaseCommand {
           [body.title ?? body.message ?? `It answered ${answered.status}.`, body.detail]
             .filter(Boolean)
             .join(' '),
+        )
+      if (body.refused)
+        this.fail(
+          'refused',
+          [
+            'It was refused, and nothing was staged:',
+            ...(body.conflicts ?? []).map((c) => `  ${c.file ? `${c.file}: ` : ''}${c.says}`),
+          ].join('\n'),
         )
       for (const p of body.pages ?? []) this.say(`  page  ${p.action.padEnd(7)} ${p.name}`)
       for (const f of body.files ?? []) this.say(`  file  ${f.path} (${f.class})`)
