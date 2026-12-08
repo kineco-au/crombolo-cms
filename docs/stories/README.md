@@ -82,6 +82,8 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `275` | Crombolo's own back-office screens are accessible | should | M | ready | 235 |
 | `277` | The back office on Umbraco 19 | should | L | ready | 235 |
+| `545` | A working copy's back office switches to the live site | should | L | ready | 389, 444, 461, 542 |
+| `546` | The live site's pages and media, read-only, from its working copy | should | L | backlog | 545 |
 
 ### Epic D — Members and identity
 
@@ -94,7 +96,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `333` | How far Windows is from running the suite | could | S | ready | — |
 | `363` | Crombolo development tried on a Windows machine | could | S | on hold (needs a Windows 11 machine) | 334 |
 | `373` | TypeScript 7.1 | could | S | backlog (waits for TypeScript 7.1's stable release) | — |
-| `544` | A site's settings and manual redirects travel in a change | must | L | ready | 543 |
+| `544` | A site's settings and manual redirects travel in a change | must | L | in progress | 543 |
 
 ### Epic F — Headless
 
@@ -135,6 +137,8 @@ requests, only server-side and build-time front ends can call it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `092` | Form entries are deleted on a schedule | should | S | ready | — |
+| `547` | The inbox on each side | should | M | backlog | 542, 545 |
+| `548` | Files the live site received, added to the Library by hand | should | M | backlog | 545, 546, 547 |
 
 ### Epic K — Moving content
 
@@ -174,6 +178,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `265` | Deferred parts put together by the CDN | could | S | on hold | 263 |
 | `371` | Pages served as Markdown | could | M | abandoned | superseded by 450 |
 | `449` | A site's public files edited in the back office | could | M | abandoned | superseded by 450 |
+| `549` | A site's own tables seen on each side | should | L | backlog | 062, 189, 545 |
 
 ### Epic P — The command line
 
