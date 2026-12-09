@@ -363,6 +363,21 @@ describe('the site’s own live-site handlers (554)', () => {
     expect(payload.iat).toBe(Math.floor((start.getTime() + 241_000) / 1000))
   })
 
+  test('the same groups and sections in another order keep the token', async () => {
+    let issued = 0
+    const tokens = reusedHostTokens(async () => `token ${++issued}`)
+    const as = (groups: string[], sections: string[]) =>
+      ({
+        id: 'p',
+        name: 'P',
+        groups: groups.map((alias) => ({ alias })),
+        allowedSections: sections,
+      }) as unknown as Principal
+    expect(await tokens(as(['editor', 'admin'], ['content', 'media']))).toBe('token 1')
+    expect(await tokens(as(['admin', 'editor'], ['media', 'content']))).toBe('token 1')
+    expect(issued).toBe(1)
+  })
+
   test('CI and an API client are not people, and are given none', async () => {
     let issued = 0
     const tokens = reusedHostTokens(async () => {

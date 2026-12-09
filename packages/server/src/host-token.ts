@@ -120,8 +120,9 @@ export function reusedHostTokens(
     for (const [key, entry] of last) if (entry.until <= at) last.delete(key)
     const holds = JSON.stringify([
       principal.name,
-      principal.groups.map((group) => group.alias),
-      principal.allowedSections,
+      // Sorted: the database answers a person's groups in no set order.
+      principal.groups.map((group) => group.alias).sort(),
+      [...principal.allowedSections].sort(),
     ])
     const held = last.get(principal.id)
     if (held && held.holds === holds) return held.token
