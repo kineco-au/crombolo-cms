@@ -6,6 +6,8 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.97.0 — 2026-12-09
+
 ### Changes
 
 - **A locked site takes its groups from whoever defines them** (story 552). With

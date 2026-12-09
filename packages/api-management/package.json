@@ -1,6 +1,6 @@
 {
   "name": "@crombolo/api-management",
-  "version": "0.96.1",
+  "version": "0.97.0",
   "description": "Internal to crombolo, with no compatibility promise: use @crombolo/crombolo. Umbraco-compatible Management API handlers for crombolo.",
   "license": "Apache-2.0",
   "author": "Crombolo",

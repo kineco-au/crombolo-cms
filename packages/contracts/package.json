@@ -1,6 +1,6 @@
 {
   "name": "@crombolo/contracts",
-  "version": "0.96.1",
+  "version": "0.97.0",
   "description": "The Umbraco Management and Delivery API OpenAPI documents and the TypeScript types generated from them.",
   "license": "Apache-2.0",
   "author": "Crombolo",
