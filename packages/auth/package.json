@@ -1,6 +1,6 @@
 {
   "name": "@crombolo/auth",
-  "version": "0.97.0",
+  "version": "0.97.1",
   "description": "Internal to crombolo, with no compatibility promise: use @crombolo/crombolo. OAuth2 authorization server, password hashing, cookies and member tickets for crombolo.",
   "license": "Apache-2.0",
   "author": "Crombolo",

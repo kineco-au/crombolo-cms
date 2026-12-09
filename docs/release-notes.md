@@ -6,6 +6,8 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.97.1 — 2026-12-09
+
 ### Changes
 
 - **A live-side address opens on a reload** (story 556). Reloading, bookmarking or pasting a

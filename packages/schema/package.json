@@ -1,6 +1,6 @@
 {
   "name": "@crombolo/schema",
-  "version": "0.97.0",
+  "version": "0.97.1",
   "description": "Internal to crombolo, with no compatibility promise: use @crombolo/crombolo. Schema-as-code for crombolo: page, block, media and member type definitions in TypeScript.",
   "license": "Apache-2.0",
   "author": "Crombolo",
