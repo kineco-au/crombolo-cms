@@ -40,6 +40,7 @@ import {
   routeTable,
   write,
 } from '../packages/server/src/route-table.ts'
+import { onlyStaged } from '../packages/server/src/workspaces.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 
@@ -102,6 +103,16 @@ describe('a route table', () => {
       { method: 'GET', path: 'api/a', lock: undefined },
       { method: 'DELETE', path: 'api/pages/:id', lock: 'content' },
     ])
+  })
+})
+
+describe('a workspace a locked site throws away (story 557)', () => {
+  const change = [{ key: 'c', name: null }] as never
+  test('only one opened by staging, still only looked at and never merged', () => {
+    expect(onlyStaged({ state: 'open', stagedChanges: change, stagedReadOnly: true })).toBe(true)
+    expect(onlyStaged({ state: 'open', stagedChanges: change, stagedReadOnly: false })).toBe(false)
+    expect(onlyStaged({ state: 'merged', stagedChanges: change, stagedReadOnly: true })).toBe(false)
+    expect(onlyStaged({ state: 'open', stagedChanges: null, stagedReadOnly: false })).toBe(false)
   })
 })
 

@@ -200,12 +200,15 @@ export function subscribersFor(
 export function webhookStoreView(
   store: WebhookStore,
   available: { files: boolean; database: boolean },
+  locked?: WebhookFilesLocked,
 ) {
   return {
     store,
     available,
     unavailable: {
-      files: available.files ? null : "This server cannot change the site's files.",
+      files: available.files
+        ? null
+        : (locked?.reason ?? "This server cannot change the site's files."),
       database: available.database
         ? null
         : `Keeping it in this environment needs ${SECRET_KEY_VARIABLE} set on the server.`,
@@ -215,7 +218,13 @@ export function webhookStoreView(
 
 export type WebhookWriteResult =
   | { ok: true; key: string }
-  | { ok: false; status: 400 | 404 | 409; reason: string; problems?: string[] }
+  | { ok: false; status: 400 | 404 | 409; reason: string; detail?: string; problems?: string[] }
+
+/** Story 555: what a locked site says of its webhook files, which only a change writes. */
+export interface WebhookFilesLocked {
+  reason: string
+  detail: string
+}
 
 export interface WebhookServiceOptions {
   db: Db
@@ -224,6 +233,8 @@ export interface WebhookServiceOptions {
   componentsDir?: string
   /** Whether this node may write the site's files. */
   filesWritable: boolean
+  /** Story 555: set while the site's content is locked, when its webhook files are a change's. */
+  filesLocked?: () => WebhookFilesLocked | undefined
   secretKey?: string
   bundles?: readonly { id: string; events?: BundleEvents }[]
   fetch?: typeof fetch
@@ -424,11 +435,13 @@ export function webhookPayload(
 export interface WebhookService {
   /** Which stores a new or moved webhook may use on this node. */
   stores(): { files: boolean; database: boolean }
+  /** Why the files are not, while the site's content is locked (story 555). */
+  filesLocked(): WebhookFilesLocked | undefined
   list(): Promise<WebhookView[]>
   get(key: string): Promise<WebhookView | undefined>
   create(definition: WebhookDefinition, store?: WebhookStore): Promise<WebhookWriteResult>
   update(key: string, definition: WebhookDefinition): Promise<WebhookWriteResult>
-  remove(key: string): Promise<boolean>
+  remove(key: string): Promise<WebhookWriteResult>
   move(key: string, store: WebhookStore): Promise<WebhookWriteResult>
   /** What a delivery needs to know about the item, read on `db` — the change's transaction. */
   factsFor(db: Db, event: RaisedWebhookEvent): Promise<WebhookFacts>
@@ -460,7 +473,15 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
   const bundles = options.bundles ?? []
   const now = options.now ?? (() => new Date())
 
-  const stores = () => ({ files: options.filesWritable, database: secret !== undefined })
+  const filesLocked = () => options.filesLocked?.()
+  const stores = () => ({
+    files: options.filesWritable && !filesLocked(),
+    database: secret !== undefined,
+  })
+  const unavailableHere = (where: WebhookStore): WebhookWriteResult => {
+    const locked = where === 'files' ? filesLocked() : undefined
+    return locked ? { ok: false, status: 409, ...locked } : unavailable(where)
+  }
 
   /** Each webhook file, by its file name, as written: content types still aliases. */
   const filesOnDisk = (): Array<{ name: string; webhook: WebhookDefinition }> => {
@@ -580,7 +601,7 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
     webhook: WebhookDefinition,
     where: WebhookStore,
   ): Promise<WebhookWriteResult> => {
-    if (!stores()[where]) return unavailable(where)
+    if (!stores()[where]) return unavailableHere(where)
     const problems = [...webhookProblems(webhook, where), ...(await reachProblems(webhook))]
     if (problems.length > 0)
       return { ok: false, status: 400, reason: 'The webhook is not valid.', problems }
@@ -839,6 +860,7 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
 
   return {
     stores,
+    filesLocked,
     list: all,
     async get(key) {
       return (await all()).find((webhook) => webhook.key === key.toLowerCase())
@@ -878,17 +900,18 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
     },
     async remove(key) {
       const existing = await this.get(key)
-      if (!existing) return false
+      if (!existing) return { ok: false, status: 404, reason: 'The webhook could not be found.' }
       if (existing.store === 'files') {
-        if (!options.filesWritable) return false
+        if (!stores().files) return unavailableHere('files')
         await removeFile(existing.key)
       } else await rows.remove(existing.key)
-      return true
+      return { ok: true, key: existing.key }
     },
     async move(key, where) {
       const existing = await this.get(key)
       if (!existing) return { ok: false, status: 404, reason: 'The webhook could not be found.' }
       if (existing.store === where) return { ok: true, key: existing.key }
+      if (existing.store === 'files' && !stores().files) return unavailableHere('files')
       const { store: _, ...definition } = existing
       const written = await store(definition, where)
       if (!written.ok) return written

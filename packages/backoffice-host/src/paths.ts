@@ -127,6 +127,8 @@ export function isSpaRoute(backOfficePath: string, pathname: string): boolean {
   if (pathname === backOfficePath || pathname === `${backOfficePath}/`) return true
   if (!pathname.startsWith(`${backOfficePath}/`)) return false
   const rest = pathname.slice(backOfficePath.length + 1)
-  const first = rest.split('/')[0] ?? ''
+  const [first = '', second] = rest.split('/')
+  // Story 556: the live site's sections, beside this site's own (545).
+  if (first === 'live') return second === 'section'
   return SPA_ROUTES.includes(first as (typeof SPA_ROUTES)[number])
 }

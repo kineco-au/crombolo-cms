@@ -67,7 +67,10 @@ export function createWebhookPort(service: WebhookService): WebhookPort {
       const result = await service.update(id, { ...input, key: id })
       return result.ok ? { ok: true, id: result.key } : result
     },
-    remove: (id) => service.remove(id),
+    async remove(id) {
+      const result = await service.remove(id)
+      return result.ok ? { ok: true, id: result.key } : result
+    },
     async logs(id, paging) {
       const result = await service.logs(id?.toLowerCase(), paging)
       return { total: result.total, items: result.items.map(toLog) }

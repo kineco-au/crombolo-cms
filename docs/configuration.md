@@ -793,7 +793,10 @@ components, stylesheets, scripts, form definitions, workflows, a page's public a
 domains and notifications; and since story 544 the settings that are content: search and
 sharing's site name, title suffix, default image and page-not-found page, each extension's
 settings but its secrets, media access rules and item policies, and the redirects added by
-hand ([`changes.md`](changes.md#settings-in-a-change-story-544)).
+hand ([`changes.md`](changes.md#settings-in-a-change-story-544)). Webhooks kept in the
+site's files (`schema/webhooks/`) arrive by a change too: one there is not moved, edited,
+given workflows or deleted here, and none is moved into the files (story 555); its
+"Where it's kept" panel shows the files as unavailable, in the lock's words.
 
 It writes itself:
 
@@ -805,6 +808,10 @@ It writes itself:
   change and delete them, start nodes and per-item permissions included, and anyone else
   is refused as an unlocked site refuses them ("Managed outside this site"), not as
   content. Without it a user group is content, refused here;
+- webhooks kept in its database, made, changed and deleted as anywhere else (story 555);
+- throwing away a workspace a change was staged into and that is still only looked at:
+  never merged, never opened to work in, by whoever staged it or an administrator. It
+  sends nothing back; any other workspace's delete is content (story 557);
 - emptying the recycle bin, and the redirects it records when a page moves;
 - its jobs, caches, indexes, notices, maintenance and logs;
 - applying a change, by the exchange it takes changes by;

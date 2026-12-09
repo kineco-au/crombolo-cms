@@ -5049,7 +5049,11 @@ export async function createServer(
           )
         const { store: _, ...definition } = webhook
         const saved = await webhooks.update(webhook.key, { ...definition, workflows: asked })
-        if (!saved.ok) return Response.json({ reason: saved.reason }, { status: saved.status })
+        if (!saved.ok)
+          return Response.json(
+            { reason: saved.reason, detail: saved.detail },
+            { status: saved.status },
+          )
         return Response.json({ chosen: asked, available })
       }
       if (request.method !== 'GET') return new Response('Method Not Allowed', { status: 405 })
@@ -5075,14 +5079,16 @@ export async function createServer(
         return moved.ok
           ? Response.json({ ok: true })
           : Response.json(
-              { reason: moved.reason, problems: moved.problems ?? [] },
+              { reason: moved.reason, detail: moved.detail, problems: moved.problems ?? [] },
               { status: moved.status },
             )
       }
       if (request.method !== 'GET') return new Response('Method Not Allowed', { status: 405 })
       const webhook = await webhooks.get(key)
       if (!webhook) return new Response('Not Found', { status: 404 })
-      return Response.json(webhookStoreView(webhook.store, webhooks.stores()))
+      return Response.json(
+        webhookStoreView(webhook.store, webhooks.stores(), webhooks.filesLocked()),
+      )
     }
     return undefined
   }

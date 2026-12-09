@@ -63,7 +63,7 @@ function refused(result: Exclude<WebhookPortResult, { ok: true }>): Response {
     problemDetails({
       title: result.reason,
       status: result.status,
-      detail: result.problems?.join(' '),
+      detail: result.detail ?? result.problems?.join(' '),
       ...(result.problems ? { errors: { webhook: result.problems } } : {}),
     }),
   )
@@ -115,11 +115,10 @@ export function registerWebhookHandlers(router: ManagementApiRouter, port: Webho
     return result.ok ? new Response(null, { status: 200 }) : refused(result)
   })
 
-  router.handle('DeleteWebhookById', async (ctx) =>
-    (await port.remove(ctx.params.id as string))
-      ? new Response(null, { status: 200 })
-      : problemResponse(notFound('The webhook could not be found')),
-  )
+  router.handle('DeleteWebhookById', async (ctx) => {
+    const result = await port.remove(ctx.params.id as string)
+    return result.ok ? new Response(null, { status: 200 }) : refused(result)
+  })
 
   router.handle('GetWebhookEvents', (ctx) => {
     const page = parseSkipTake(ctx.url.searchParams)

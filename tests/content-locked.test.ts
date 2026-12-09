@@ -1498,3 +1498,36 @@ export const card = blockType({
     expect((await nodeOf(s, key))?.trashed).toBe(true)
   }, 60_000)
 })
+
+describe(`a staged change is thrown away on a locked site (${dialectUnderTest}, story 557)`, () => {
+  test('a workspace only staged is discarded; one opened to work in is refused in the lock’s words', async () => {
+    const source = await site()
+    await threePages(source)
+    const told = announcements(source)
+    await told.fresh()
+    const binned = await source.send('PUT', `${V1}/document/${GAMMA}/move-to-recycle-bin`, {})
+    expect(binned.status, await binned.clone().text()).toBe(200)
+    const [announced] = await told.fresh()
+    const id = (await source.changes()).find((c) => c.key === announced?.key)?.id
+    const bundle = await source.take(`changes/${id}/bundle`)
+    await source.close()
+
+    const served = await site(LOCKED)
+    await threePages(served)
+    const stage = async () => {
+      const staged = await served.put(bundle, '?stage=true')
+      expect(staged.status, await staged.clone().text()).toBe(200)
+      return ((await staged.json()) as { workspace: string }).workspace
+    }
+    const thrown = await stage()
+    expect((await served.send('DELETE', `${WORKSPACES}/${thrown}`)).status).toBe(204)
+    expect((await served.h.call(`${WORKSPACES}/${thrown}`)).status).toBe(404)
+
+    const opened = await stage()
+    const editable = await served.send('POST', `${WORKSPACES}/${opened}/editable`, {})
+    expect(editable.status, await editable.clone().text()).toBe(200)
+    const refused = await served.send('DELETE', `${WORKSPACES}/${opened}`)
+    expect(refused.status).toBe(409)
+    expect(((await refused.json()) as { editedAt?: string }).editedAt).toBe(LOCKED.contentEditedAt)
+  }, 60_000)
+})

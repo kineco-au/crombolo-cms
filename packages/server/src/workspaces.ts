@@ -605,6 +605,14 @@ export function lockedRefusal(editedAt: string | null | undefined, status = 409)
   } as ReturnType<typeof problemDetails>)
 }
 
+/** A workspace opened by staging a change, still only looked at and never merged. Pure. */
+export const onlyStaged = (
+  workspace: Pick<Workspace, 'state' | 'stagedChanges' | 'stagedReadOnly'>,
+) =>
+  workspace.state === 'open' &&
+  !!workspace.stagedChanges?.length &&
+  workspace.stagedReadOnly === true
+
 /** One open workspace as an administrator sees it among them all (story 383). */
 export interface PendingWorkspace {
   key: string
@@ -1516,6 +1524,25 @@ export function createWorkspacesApi(
       }),
     ),
 
+    // Story 557: a locked site throws away a change staged and never taken, and nothing else.
+    write(
+      'DELETE',
+      ':key',
+      'allowed',
+      inOne(async ({ principal, client }, { found, owner }) => {
+        if (options.locked?.() && !onlyStaged(found)) return lockedRefusal(options.editedAt?.())
+        if (!owner && !principal.isAdmin)
+          return refused('Only its owner discards a workspace.', 403)
+        const inUse = await workspaces.typesUsedElsewhere(found.id)
+        if (inUse.length > 0) return refused(usedElsewhereWords(found, inUse), 409)
+        const files = await filesNamedBy(db, found.id)
+        await workspaces.discard(found.id, principal.id)
+        options.onClosed?.(found.key)
+        options.onDiscardedFiles?.(files)
+        await audit(principal, 'Discard', found, `Discarded "${found.name}"`, client)
+        return new Response(null, { status: 204 })
+      }),
+    ),
     any(
       ':key',
       'content',
@@ -1554,18 +1581,6 @@ export function createWorkspacesApi(
           await workspaces.rename(found.id, name)
           await audit(principal, 'Rename', found, `Renamed "${found.name}" to "${name}"`, client)
           return json(await viewed((await workspaces.byKey(found.key)) as Workspace, principal))
-        }
-        if (request.method === 'DELETE') {
-          if (!owner && !principal.isAdmin)
-            return refused('Only its owner discards a workspace.', 403)
-          const inUse = await workspaces.typesUsedElsewhere(found.id)
-          if (inUse.length > 0) return refused(usedElsewhereWords(found, inUse), 409)
-          const files = await filesNamedBy(db, found.id)
-          await workspaces.discard(found.id, principal.id)
-          options.onClosed?.(found.key)
-          options.onDiscardedFiles?.(files)
-          await audit(principal, 'Discard', found, `Discarded "${found.name}"`, client)
-          return new Response(null, { status: 204 })
         }
         return new Response(null, { status: 405 })
       }),

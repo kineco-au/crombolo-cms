@@ -19,14 +19,14 @@ export interface WebhookPortView extends WebhookInput {
 
 export type WebhookPortResult =
   | { ok: true; id: string }
-  | { ok: false; status: 400 | 404 | 409; reason: string; problems?: string[] }
+  | { ok: false; status: 400 | 404 | 409; reason: string; detail?: string; problems?: string[] }
 
 export interface WebhookPort {
   list(): Promise<WebhookPortView[]>
   get(id: string): Promise<WebhookPortView | undefined>
   create(input: WebhookInput): Promise<WebhookPortResult>
   update(id: string, input: WebhookInput): Promise<WebhookPortResult>
-  remove(id: string): Promise<boolean>
+  remove(id: string): Promise<WebhookPortResult>
   /** Already in the wire's `WebhookLogResponseModel` shape; one webhook's when `id` is given. */
   logs(id: string | undefined, paging: SkipTake): Promise<Page<unknown>>
 }

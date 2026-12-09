@@ -523,6 +523,53 @@ describe('where a webhook is kept', () => {
     expect((await s.h.json<{ store: string }>(store(s, id))).store).toBe('files')
   })
 
+  test('on a locked site one in the files is a change’s: moved, edited, given workflows or deleted, it is refused; one in the database is the site’s (story 555)', async () => {
+    const s = await site()
+    const made = async () =>
+      (await create(s, { url: 'https://x.example/' })).headers.get(
+        'umb-generated-resource',
+      ) as string
+    const filed = await made()
+    expect((await s.h.put(store(s, filed), { store: 'files' })).status).toBe(200)
+    const own = await made()
+    Object.assign(s.h.server.config, {
+      contentEditing: 'locked',
+      contentEditedAt: 'https://edit.example.test/crombolo',
+    })
+    const words = 'This site takes its content by change'
+    const where = "This site's content is edited at https://edit.example.test/crombolo."
+    const refused = async (response: Response, name: string) => {
+      expect(response.status, name).toBe(409)
+      const said = JSON.stringify(await response.json())
+      expect(said, name).toContain(words)
+      expect(said, name).toContain(where)
+    }
+    const edit = (id: string) =>
+      s.h.put(`${V1}/webhook/${id}`, {
+        url: 'https://y.example/',
+        events: ['Crombolo.ContentPublish'],
+        enabled: true,
+        contentTypeKeys: [],
+        headers: {},
+      })
+    const view = await s.h.json<{ available: { files: boolean }; unavailable: { files: string } }>(
+      store(s, filed),
+    )
+    expect(view).toMatchObject({ available: { files: false }, unavailable: { files: words } })
+    await refused(await s.h.put(store(s, filed), { store: 'database' }), 'to the database')
+    await refused(await edit(filed), 'edited')
+    await refused(
+      await s.h.put(`${BACKOFFICE}/crombolo/api/webhooks/${filed}/workflows`, { workflows: [] }),
+      'workflows',
+    )
+    await refused(await s.h.call(`${V1}/webhook/${filed}`, { method: 'DELETE' }), 'deleted')
+    expect(readdirSync(join(s.root, 'schema', 'webhooks'))).toHaveLength(1)
+    await refused(await s.h.put(store(s, own), { store: 'files' }), 'to the files')
+
+    expect((await edit(own)).status).toBe(200)
+    expect((await s.h.call(`${V1}/webhook/${own}`, { method: 'DELETE' })).status).toBe(200)
+  })
+
   test('a node that can write neither refuses to add one, and says what to set', async () => {
     const s = await site({ secretKey: undefined, schemaWritable: false })
     const refused = await create(s, { url: 'https://x.example/' })

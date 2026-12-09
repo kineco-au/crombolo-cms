@@ -66,6 +66,21 @@ describe('SPA routes', () => {
     expect(isSpaRoute('/crombolo', '/')).toBe(false)
     expect(isSpaRoute('/crombolo', '/cromboloish')).toBe(false)
   })
+
+  test("serves the live side's sections, and nothing else under live (story 556)", () => {
+    expect(isSpaRoute('/crombolo', '/crombolo/live/section/member-management')).toBe(true)
+    expect(
+      isSpaRoute('/crombolo', '/crombolo/live/section/content/workspace/document/edit/x'),
+    ).toBe(true)
+    expect(isSpaRoute('/crombolo', '/crombolo/live/section')).toBe(true)
+    for (const path of [
+      '/crombolo/live',
+      '/crombolo/live/',
+      '/crombolo/live/home',
+      '/crombolo/live/x',
+    ])
+      expect(isSpaRoute('/crombolo', path)).toBe(false)
+  })
 })
 
 describe('manifests', () => {

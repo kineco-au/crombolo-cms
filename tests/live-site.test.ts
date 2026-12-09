@@ -215,6 +215,16 @@ describe('the status the back office reads', () => {
     expect((await plain.post(`${PLUGIN}/live-site/check`, {})).status).toBe(204)
   }, 30_000)
 
+  test('a live-side address opens on a reload, and nothing else under live does (story 556)', async () => {
+    const plain = await signedInServer({})
+    open.push(plain)
+    const page = (path: string) => plain.server.fetch(new Request(`${ORIGIN}${BACKOFFICE}${path}`))
+    const live = await page('/live/section/member-management')
+    expect(live.status).toBe(200)
+    expect(live.headers.get('content-type')).toContain('text/html')
+    expect((await page('/live/home')).status).toBe(404)
+  }, 30_000)
+
   test('a check is for someone who may open the live side; reading is for anyone signed in', async () => {
     const { copy, front, state } = await sites()
     // Story 546: Writers hold Content, which has a section there; this group holds none.

@@ -6,6 +6,27 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### Changes
+
+- **A live-side address opens on a reload** (story 556). Reloading, bookmarking or pasting a
+  back-office address on the live side (`<backoffice>/live/section/…`) opens it, where it
+  answered 404; anything else under `live/` is still a 404.
+- **A locked site throws away a staged change it isn't taking** (story 557). On a site with
+  `CROMBOLO_CONTENT=locked`, a workspace a change was staged into, never merged and never
+  opened to work in, is deleted by whoever staged it or an administrator, as on any other
+  site. Every other workspace's delete is still refused there.
+- **A locked site's webhook files are a change's** (story 555). Where content is locked, a
+  webhook kept in the site's files is not moved, edited, given workflows or deleted, and none
+  is moved into the files: each is refused in the lock's words, naming where content is
+  edited. Webhooks kept in the database are made, changed and deleted as before.
+- `DELETE /webhook/{id}` on a server that cannot change the site's files now answers why
+  (400), where it answered 404 for a webhook kept there.
+
+### Upgrade notes
+
+- On a locked site, a webhook kept in the files is changed where content is made and
+  arrives by a change. A webhook to change on the locked site itself belongs in its database.
+
 ## v0.97.0 — 2026-12-09
 
 ### Changes
