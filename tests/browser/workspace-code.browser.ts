@@ -11,7 +11,7 @@ import { expect, settle, signIn, test, workspaceSwitch } from './fixtures.ts'
 const API = '/umbraco/management/api/v1'
 
 async function openWorkspace(page: Page, name: string): Promise<string> {
-  const made = await page.request.post('/umbraco/crombolo/api/workspaces', { data: { name } })
+  const made = await page.request.post('/crombolo/crombolo/api/workspaces', { data: { name } })
   expect(made.ok()).toBe(true)
   return ((await made.json()) as { key: string }).key
 }
