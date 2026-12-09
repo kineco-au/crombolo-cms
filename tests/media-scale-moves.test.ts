@@ -291,10 +291,16 @@ describe(`a large branch is written by a background job (${dialectUnderTest})`, 
     expect(emptied.status).toBe(200)
     const job = emptied.headers.get('crombolo-job') as string
     expect(job).toBeTruthy()
-    while ((await h.server.backgroundJobs.runDue()) > 0) {}
-    const status = await h.json<{ state: string; progress: { done: number } | null }>(
-      `${BACKOFFICE}/crombolo/api/media-jobs/${job}`,
-    )
+    // The server's own runner may have claimed the job first: wait for it to finish either way.
+    const jobStatus = () =>
+      h.json<{ state: string; progress: { done: number } | null }>(
+        `${BACKOFFICE}/crombolo/api/media-jobs/${job}`,
+      )
+    let status = await jobStatus()
+    for (let i = 0; i < 100 && status.state !== 'succeeded' && status.state !== 'failed'; i++) {
+      if ((await h.server.backgroundJobs.runDue()) === 0) await Bun.sleep(100)
+      status = await jobStatus()
+    }
     expect(status.state).toBe('succeeded')
     expect(status.progress?.done).toBeGreaterThanOrEqual(6_000)
     expect(await countWhere('%', true)).toBe(0)
