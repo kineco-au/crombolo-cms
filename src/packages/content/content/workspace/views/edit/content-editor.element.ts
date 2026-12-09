@@ -195,6 +195,8 @@ export class UmbContentWorkspaceViewEditElement extends UmbLitElement implements
 
 	#provideViewContext(viewAlias: string | null, component: PageComponent) {
 		const view = this.#tabViewContexts.find((context) => context.viewAlias === viewAlias);
+		// A tab's route set up after the editor was torn down, its views destroyed, provides nothing (Crombolo).
+		if (view && typeof view.provideAt !== 'function') return;
 		if (this.#currentProvidedView === view) {
 			return;
 		}
