@@ -86,6 +86,11 @@ export interface SiteLiveSiteContext {
   principal: Principal
   /** Aborted when its time is up. */
   signal: AbortSignal
+  /**
+   * Story 554: a host token for the person, as the back office issues one to their browser;
+   * undefined without a `host`, for CI or an API client, or past the person's rate.
+   */
+  hostToken(): Promise<string | undefined>
 }
 
 export interface SiteLiveSite {

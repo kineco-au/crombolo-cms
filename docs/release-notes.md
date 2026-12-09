@@ -31,6 +31,12 @@ point at `docs/stories/`.
   `crombolo:workspace-chosen` fires on `window` with `{ key, name }` at each switch. A section
   marked `meta.cromboloFollowsWorkspace` (`followsWorkspace: true` in the site's config) is
   left open and follows it itself.
+- **The site's live-site handlers vouch for the person to the host** (story 554). The
+  `state` and `between` handlers in a site's `backoffice.liveSite` are given `hostToken()`,
+  the host token the back office would issue the person's browser, or `undefined` without
+  `host`, for CI or an API client, or past their rate. A person's token is reused until a
+  minute before it expires, so the handlers cost about one issue every four minutes.
+  An extension's handlers are not given it.
 
 ### Upgrade notes
 

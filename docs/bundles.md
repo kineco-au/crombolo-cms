@@ -1789,6 +1789,10 @@ export default defineConfig({
 - each one issued is a log line, not an audit entry;
 - without `host` the route is a `404`.
 
+The site's own `backoffice.liveSite` handlers get the same token on the server, from
+`hostToken()`, counted against the same rate and reused while fresh (story 554,
+docs/extensions.md, "The live site").
+
 **The host checks it with the key alone**, choosing the key by `kid`:
 
 ```ts

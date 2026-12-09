@@ -106,6 +106,30 @@ describe('an extension’s liveSite handlers', () => {
     expect(Date.now() - started).toBeLessThan(4000)
   }, 10_000)
 
+  test('is given no host token: only the site’s own handlers are (554)', async () => {
+    const keys: string[][] = []
+    const bundles = mount([
+      bundle('host', {
+        liveSite: {
+          state: (context) => {
+            keys.push(Object.keys(context))
+            return undefined
+          },
+          between: (context) => {
+            keys.push(Object.keys(context))
+            return undefined
+          },
+        },
+      }),
+    ])
+    await bundles.liveSiteAnswers(admin, request())
+    expect(keys).toHaveLength(2)
+    for (const seen of keys) {
+      expect(seen).toContain('principal')
+      expect(seen).not.toContain('hostToken')
+    }
+  })
+
   test('must be functions named state or between', () => {
     expect(liveSiteProblems(undefined)).toEqual([])
     expect(liveSiteProblems({ state: () => undefined })).toEqual([])

@@ -82,7 +82,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `275` | Crombolo's own back-office screens are accessible | should | M | ready | 235 |
 | `277` | The back office on Umbraco 19 | should | L | ready | 235 |
-| `554` | [A site's live-site handlers vouch for the person to the host](03_ready/554-a-sites-live-site-handlers-vouch-for-the-person-to-the-host.md) | should | S | ready | 178, 372, 545 |
 
 ### Epic D — Members and identity
 

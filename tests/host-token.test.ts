@@ -1,12 +1,22 @@
 /**
  * Story 178: the back office vouches for its user to the host's own service —
  * a short-lived token, signed with the host's key, that the host checks with
- * nothing but that key.
+ * nothing but that key. Story 554: the site's own live-site handlers are given one too.
  */
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, setSystemTime, test } from 'bun:test'
+import type { Principal } from '@crombolo/api-management'
 import { AuditLog, ExternalLoginRepository, externalLoginProvider } from '@crombolo/data'
-import { checkHost, entra, type HostConfig, loadConfig, oidc } from '@crombolo/server'
+import {
+  checkHost,
+  entra,
+  type HostConfig,
+  type LiveSiteStatus,
+  loadConfig,
+  oidc,
+  reusedHostTokens,
+} from '@crombolo/server'
 import { decodeProtectedHeader, jwtVerify } from 'jose'
+import type { SiteLiveSiteContext } from '../packages/server/src/site-backoffice.ts'
 import {
   BACKOFFICE,
   bootServer,
@@ -210,5 +220,184 @@ describe('the person at the host’s own provider (372)', () => {
     ).toThrow(/must be locked/)
     const tenant = entra({ tenantId: 't', clientId: 'c', locked: true })
     expect(() => checkHost({ ...HOST, provider: 'entra' }, [tenant])).not.toThrow()
+  })
+})
+
+describe('the site’s own live-site handlers (554)', () => {
+  const PLUGIN = `${BACKOFFICE}/crombolo/api`
+  type Context = SiteLiveSiteContext
+
+  async function handled(
+    options: {
+      host?: HostConfig | null
+      state?: (context: Context) => unknown
+      between?: (context: Context) => unknown
+      config?: Record<string, unknown>
+    } = {},
+  ) {
+    const h = await signedInServer({
+      config: {
+        ...(options.host === null ? {} : { host: options.host ?? HOST }),
+        liveSite: {
+          address: 'http://127.0.0.1:9',
+          client: { id: 'crombolo-back-office-working-copy', secret: 'a-working-copy-secret-1' },
+        },
+        backoffice: {
+          liveSite: {
+            ...(options.state ? { state: options.state as never } : {}),
+            ...(options.between ? { between: options.between as never } : {}),
+          },
+        },
+        ...options.config,
+      },
+    })
+    open.push(h.db)
+    return h
+  }
+  const status = (h: Harness) => h.json<LiveSiteStatus>(`${PLUGIN}/live-site`)
+
+  afterEach(() => setSystemTime())
+
+  test('between and state are given a token the host accepts as the person', async () => {
+    const given: Array<string | undefined> = []
+    const h = await handled({
+      between: async ({ hostToken }) => {
+        given.push(await hostToken())
+        return { label: '3 waiting', href: 'section/changes' }
+      },
+      state: async ({ hostToken }) => {
+        given.push(await hostToken())
+        return undefined
+      },
+    })
+    expect((await status(h)).between).toEqual({ label: '3 waiting', href: 'section/changes' })
+    expect(given).toHaveLength(2)
+    expect(given[0]).toBe(given[1] as string)
+    const { payload } = await jwtVerify(given[0] as string, key, { audience: HOST.origin })
+    const me = await h.json<{ id: string; name: string }>(`${V1}/user/current`)
+    expect(payload).toMatchObject({ sub: me.id, name: me.name })
+    expect(payload.groups).toContain('admin')
+  })
+
+  test('names the person’s account at the host, where their link recorded it (372)', async () => {
+    const ISSUER = 'https://login.corp.example'
+    const given: Array<string | undefined> = []
+    const h = await handled({
+      host: { ...HOST, provider: 'corp' },
+      config: {
+        backofficeIdentityProviders: [
+          oidc({ id: 'corp', name: 'Corp', issuer: ISSUER, clientId: 'app', locked: true }),
+        ],
+      },
+      between: async ({ hostToken }) => {
+        given.push(await hostToken())
+        return undefined
+      },
+    })
+    const me = await h.json<{ id: string }>(`${V1}/user/current`)
+    await new ExternalLoginRepository(h.server.db).link(
+      me.id,
+      externalLoginProvider('user', 'corp'),
+      'sign-in-sub',
+      { value: 'subject-1', issuer: ISSUER },
+    )
+    await status(h)
+    const { payload } = await jwtVerify(given[0] as string, key, { audience: HOST.origin })
+    expect(payload.host_sub).toBe('subject-1')
+    expect(payload.host_iss).toBe(ISSUER)
+  })
+
+  test('without a host there is none', async () => {
+    const given: Array<string | undefined> = ['unset']
+    const h = await handled({
+      host: null,
+      between: async ({ hostToken }) => {
+        given[0] = await hostToken()
+        return { label: 'Changes', href: 'section/changes' }
+      },
+    })
+    expect((await status(h)).between?.label).toBe('Changes')
+    expect(given[0]).toBeUndefined()
+  })
+
+  test('past the person’s rate there is none, and the handler’s answer is still shown', async () => {
+    const given: Array<string | undefined> = ['unset']
+    const h = await handled({
+      between: async ({ hostToken }) => {
+        given[0] = await hostToken()
+        return { label: 'Changes', href: 'section/changes' }
+      },
+    })
+    for (let i = 0; i < 10; i++) expect((await ask(h)).status).toBe(200)
+    expect((await status(h)).between?.label).toBe('Changes')
+    expect(given[0]).toBeUndefined()
+  })
+
+  test('the same token within four minutes, counting nothing; a new one after', async () => {
+    const start = new Date()
+    setSystemTime(start)
+    const given: Array<string | undefined> = []
+    const h = await handled({
+      between: async ({ hostToken }) => {
+        given.push(await hostToken())
+        return undefined
+      },
+    })
+    await status(h)
+    setSystemTime(new Date(start.getTime() + 30_000))
+    await status(h)
+    // One issue in all: the route has nine of the person's ten left in this minute.
+    for (let i = 0; i < 9; i++) expect((await ask(h)).status).toBe(200)
+    expect((await ask(h)).status).toBe(429)
+    setSystemTime(new Date(start.getTime() + 239_000))
+    await status(h)
+    expect(given).toHaveLength(3)
+    expect(new Set(given).size).toBe(1)
+
+    setSystemTime(new Date(start.getTime() + 241_000))
+    await status(h)
+    expect(given).toHaveLength(4)
+    expect(given[3]).toBeDefined()
+    expect(given[3]).not.toBe(given[0])
+    const { payload } = await jwtVerify(given[3] as string, key, { audience: HOST.origin })
+    expect(payload.iat).toBe(Math.floor((start.getTime() + 241_000) / 1000))
+  })
+
+  test('CI and an API client are not people, and are given none', async () => {
+    let issued = 0
+    const tokens = reusedHostTokens(async () => {
+      issued++
+      return 'a token'
+    })
+    const person = { id: 'p', name: 'P', groups: [], allowedSections: [] } as unknown as Principal
+    expect(await tokens({ ...person, ci: { rule: 'r', claims: {} } })).toBeUndefined()
+    expect(await tokens({ ...person, viaClient: 'directory' })).toBeUndefined()
+    expect(issued).toBe(0)
+    expect(await tokens(person)).toBe('a token')
+  })
+
+  test('a refused or failed issue is none, and the next call tries again', async () => {
+    const answers: Array<() => Promise<string | undefined>> = [
+      async () => undefined,
+      async () => {
+        throw new Error('it broke')
+      },
+      async () => 'a token',
+    ]
+    const tokens = reusedHostTokens(() => (answers.shift() as () => Promise<string>)())
+    const person = { id: 'p', name: 'P', groups: [], allowedSections: [] } as unknown as Principal
+    expect(await tokens(person)).toBeUndefined()
+    expect(await tokens(person)).toBeUndefined()
+    expect(await tokens(person)).toBe('a token')
+    expect(await tokens(person)).toBe('a token')
+  })
+
+  test('a person whose groups changed is issued a new one', async () => {
+    let issued = 0
+    const tokens = reusedHostTokens(async () => `token ${++issued}`)
+    const person = { id: 'p', name: 'P', groups: [], allowedSections: [] } as unknown as Principal
+    expect(await tokens(person)).toBe('token 1')
+    const promoted = { ...person, groups: [{ alias: 'editor' }] } as unknown as Principal
+    expect(await tokens(promoted)).toBe('token 2')
   })
 })

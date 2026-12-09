@@ -326,6 +326,41 @@ export function host() {
 - **The first to answer is shown,** in install order; the site's own code may answer too,
   as `backoffice.liveSite` in its config, and is asked first.
 
+**The site's own handlers vouch for the person to the host** (story 554). Those in the
+site's `backoffice.liveSite` are given `principal` and `signal`, and `hostToken()`: a promise
+of the host token the back office would issue that person's browser (docs/bundles.md, "Tools
+a host provides"), so what they say can come from the host as the person, with no credential
+of the site's own:
+
+```ts
+export default defineConfig({
+  host: { origin: 'https://tools.example.com', signingKey, keyId: 'installation-7' },
+  backoffice: {
+    liveSite: {
+      between: async ({ hostToken, signal }) => {
+        const token = await hostToken()
+        if (!token) return undefined
+        const response = await fetch('https://tools.example.com/api/waiting', {
+          headers: { authorization: `Bearer ${token}` },
+          signal,
+        })
+        const { count } = await response.json()
+        return { label: `${count} waiting`, href: 'section/changes' }
+      },
+    },
+  },
+})
+```
+
+- **It resolves `undefined`,** never throwing, without `host`, for CI or an API client, and
+  past the person's ten a minute: a handler answers without it.
+- **One token serves a while:** the last one issued to the handlers for a person, held in
+  memory on each server, is answered again until a minute before it expires, while their
+  groups and sections are unchanged; only a new one counts against their rate.
+- **An extension's handlers have no `hostToken()`:** they may be someone else's code, and run
+  in its own process. An extension calls the host from the browser with the back office's
+  token, as above.
+
 ## The person's workspace
 
 Story 553. Back-office code that runs in the browser, a site's own screens and entry points

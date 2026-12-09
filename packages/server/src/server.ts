@@ -280,7 +280,7 @@ import {
 import { describeFormTypes, formTypesFor } from './form-types.ts'
 import { formDetail, formSummary, formsByKey } from './forms.ts'
 import { mayGrant } from './grant-policy.ts'
-import { HOST_TOKEN_SECONDS, issueHostToken } from './host-token.ts'
+import { HOST_TOKEN_SECONDS, issueHostToken, reusedHostTokens } from './host-token.ts'
 import { canEncodeAvif, ImageProcessor, parseImagingQuery } from './imaging.ts'
 import type { BackgroundJobs } from './jobs.ts'
 import { createLivePublished } from './live-published.ts'
@@ -4502,6 +4502,29 @@ export async function createServer(
     }
     return undefined
   }
+  /** Story 178: a host token for the person, counted against their rate; undefined without a host or past it. */
+  async function hostTokenFor(principal: Principal): Promise<string | undefined> {
+    if (!config.host || hostTokens.blocked(principal.id)) return undefined
+    hostTokens.fail(principal.id)
+    const token = await issueHostToken(config.host, {
+      user: { key: principal.id, name: principal.name },
+      groups: principal.groups.map((group) => group.alias),
+      sections: principal.allowedSections,
+      site: {
+        name: config.siteName,
+        nodeId: schema.nodeId,
+        url: config.applicationUrl || undefined,
+      },
+      ...(await hostIdentityOf(principal.id)),
+    })
+    log.info('Issued a host token to {user} for {host}', {
+      user: principal.email,
+      host: config.host.origin,
+    })
+    return token
+  }
+  // Story 554: the site's own live-site handlers share one token per person while it is fresh.
+  const handlerHostToken = reusedHostTokens(hostTokenFor)
   const apiHostToken: PluginApiHandler = async ({ request, pathname }) => {
     /**
      * Non-contract: whether this site can send e-mail, and what is unavailable
@@ -4522,24 +4545,9 @@ export async function createServer(
       // disabled account resolves to nobody.
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
-      if (hostTokens.blocked(principal.id))
+      const token = await hostTokenFor(principal)
+      if (!token)
         return new Response('Too Many Requests', { status: 429, headers: { 'retry-after': '60' } })
-      hostTokens.fail(principal.id)
-      const token = await issueHostToken(config.host, {
-        user: { key: principal.id, name: principal.name },
-        groups: principal.groups.map((group) => group.alias),
-        sections: principal.allowedSections,
-        site: {
-          name: config.siteName,
-          nodeId: schema.nodeId,
-          url: config.applicationUrl || undefined,
-        },
-        ...(await hostIdentityOf(principal.id)),
-      })
-      log.info('Issued a host token to {user} for {host}', {
-        user: principal.email,
-        host: config.host.origin,
-      })
       return Response.json(
         { token, expiresIn: HOST_TOKEN_SECONDS },
         { headers: { 'cache-control': 'no-store' } },
@@ -4592,6 +4600,7 @@ export async function createServer(
             await liveSiteAnswersOf(config.backoffice.liveSite, (signal) => ({
               principal,
               signal,
+              hostToken: () => handlerHostToken(principal),
             })),
           ]
         : []),

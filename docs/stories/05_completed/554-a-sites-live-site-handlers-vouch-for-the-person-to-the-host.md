@@ -50,15 +50,32 @@ token's format into site code and gives site code the key's use.
 
 ## Acceptance criteria
 
-- [ ] A `between` handler on a site with a host gets a token that the host's check
+- [x] A `between` handler on a site with a host gets a token that the host's check
       (178's verification) accepts as the person, naming their account at the host where
       372 does.
-- [ ] Without a host, or for a principal that is not a person, `hostToken()` resolves
+- [x] Without a host, or for a principal that is not a person, `hostToken()` resolves
       `undefined`.
-- [ ] Past the person's rate, `hostToken()` resolves `undefined` and the handler's answer
+- [x] Past the person's rate, `hostToken()` resolves `undefined` and the handler's answer
       is still shown.
-- [ ] Called again within 4 minutes, `hostToken()` answers the same token and counts
+- [x] Called again within 4 minutes, `hostToken()` answers the same token and counts
       nothing against the rate; after that, a new one.
-- [ ] An extension's `liveSite` handler has no `hostToken()`.
-- [ ] docs/extensions.md, "The live site", and docs/configuration.md's host section
+- [x] An extension's `liveSite` handler has no `hostToken()`.
+- [x] docs/extensions.md, "The live site", and docs/configuration.md's host section
       describe it; a test covers both handlers using it.
+
+## Built
+
+- `server.ts` `hostTokenFor(principal)` is the one issue: the `hostTokens` limiter, `issueHostToken`
+  with the same claims (372's `hostIdentityOf` included) and the same log line. The route answers
+  429 when it resolves `undefined`; the site's own `liveSite` context's `hostToken()` calls it
+  through `reusedHostTokens` (`host-token.ts`).
+- `reusedHostTokens` keeps each person's last token, in memory per server, for
+  `HOST_TOKEN_REUSE_SECONDS` (240), shared by `state` and `between` asked at once. It issues
+  afresh when the person's name, groups or sections differ from the held token's, so a token
+  never says less or more than the route would. CI (`principal.ci`) and an API client
+  (`principal.viaClient`) get `undefined` without an issue; a refused or failed issue is
+  `undefined` and is not held.
+- `SiteLiveSiteContext` (`site-backoffice.ts`, the config's `backoffice.liveSite` type) gains
+  `hostToken()`; `bundles.ts`'s extension context is unchanged.
+- Tests: `tests/host-token.test.ts` "the site's own live-site handlers (554)";
+  `tests/live-site-extensions.test.ts` "is given no host token".

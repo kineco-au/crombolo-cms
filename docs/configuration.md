@@ -425,7 +425,7 @@ is code rather than a value:
 | --- | --- |
 | `redirects` | rules built with `redirect()`, synced into the database at boot ([`rendering.md`](rendering.md)) |
 | `bundles` | the server halves of the bundles this site runs ([`bundles.md`](bundles.md)) |
-| `host` | the host service the back office vouches for its user to: `{ origin, signingKey, keyId }`, so a host's tool can tell its own service who is signed in ([`bundles.md`](bundles.md#tools-a-host-provides)) |
+| `host` | the host service the back office vouches for its user to: `{ origin, signingKey, keyId }`, so a host's tool can tell its own service who is signed in ([`bundles.md`](bundles.md#tools-a-host-provides)); the site's own `backoffice.liveSite` handlers are given `hostToken()`, the same token for the person they are asked for, reused while fresh (story 554, [`extensions.md`](extensions.md#the-live-site)) |
 | `hostProvided` | package names the installation provides to every site it runs; a whole-site file leaves them out of what it requires ([`bundles.md`](bundles.md#bundles-a-host-provides)) |
 | `memberIdentityProviders` | identity providers members sign in with on the site: `entra()`, `awsIdentityCenter()`, `oidc()` ([`operations.md`](operations.md#signing-in-through-an-identity-provider)) |
 | `backofficeIdentityProviders` | the same, for backoffice users; a separate list, so staff and members can use different providers. A provider declared `locked: true` takes no change from the back office (story 305); `CROMBOLO_LOCKED_IDENTITY_PROVIDERS` locks by id from the server |

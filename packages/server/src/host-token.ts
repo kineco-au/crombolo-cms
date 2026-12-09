@@ -4,6 +4,7 @@
  * one host origin configured, and signed with a key the host holds.
  * docs/bundles.md, "Tools a host provides".
  */
+import type { Principal } from '@crombolo/api-management/domain'
 import { SignJWT } from 'jose'
 import {
   type IdentityProvider,
@@ -29,6 +30,9 @@ export interface HostConfig {
 
 /** How long a token lasts, in seconds. */
 export const HOST_TOKEN_SECONDS = 300
+
+/** How long a token issued to the site's own code is handed out again: until a minute before it expires. */
+export const HOST_TOKEN_REUSE_SECONDS = HOST_TOKEN_SECONDS - 60
 
 /** Refuses a `host` that could not be used, naming the field. */
 export function checkHost(
@@ -95,4 +99,40 @@ export async function issueHostToken(
     .setExpirationTime(issuedAt + HOST_TOKEN_SECONDS)
   if (subject.site.url) token.setIssuer(subject.site.url)
   return token.sign(new TextEncoder().encode(host.signingKey))
+}
+
+/**
+ * Story 554: host tokens for the site's own live-site handlers. Each person's last token is
+ * answered again while fresh and while what they hold is unchanged, so only a new issue counts
+ * against their rate. Undefined for a principal that is not a person, or when `issue` refuses.
+ */
+export function reusedHostTokens(
+  issue: (principal: Principal) => Promise<string | undefined>,
+  now: () => number = Date.now,
+): (principal: Principal) => Promise<string | undefined> {
+  const last = new Map<
+    string,
+    { holds: string; token: Promise<string | undefined>; until: number }
+  >()
+  return (principal) => {
+    if (principal.ci || principal.viaClient) return Promise.resolve(undefined)
+    const at = now()
+    for (const [key, entry] of last) if (entry.until <= at) last.delete(key)
+    const holds = JSON.stringify([
+      principal.name,
+      principal.groups.map((group) => group.alias),
+      principal.allowedSections,
+    ])
+    const held = last.get(principal.id)
+    if (held && held.holds === holds) return held.token
+    const token = Promise.resolve()
+      .then(() => issue(principal))
+      .catch(() => undefined)
+    const entry = { holds, token, until: at + HOST_TOKEN_REUSE_SECONDS * 1000 }
+    last.set(principal.id, entry)
+    void token.then((issued) => {
+      if (!issued && last.get(principal.id) === entry) last.delete(principal.id)
+    })
+    return token
+  }
 }
