@@ -30,7 +30,7 @@ function readWorkflow(definition: string) {
   dirs.push(root)
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
-    'components/workflows/check.ts': `import { editor, workflow } from '@crombolo/crombolo/schema'
+    'components/workflows/check.ts': `import { workflow } from '@crombolo/crombolo/schema'
 
 export const check = workflow(${definition})
 `,
@@ -43,8 +43,8 @@ export const check = workflow(${definition})
 }
 
 const STAGES = `[
-    { alias: 'legal', approvers: [editor], next: ['final'] },
-    { alias: 'final', approvers: [editor], next: [] },
+    { alias: 'legal', approvers: ['editor'], next: ['final'] },
+    { alias: 'final', approvers: ['editor'], next: [] },
   ]`
 
 const SIGN_OFF: SchemaWorkflow = {
@@ -194,7 +194,7 @@ describe('the file', () => {
   })
 
   test('defaults are the cautious ones', () => {
-    const parsed = readWorkflow("{ name: 'X', stages: [{ alias: 'a', approvers: [editor] }] }")
+    const parsed = readWorkflow("{ name: 'X', stages: [{ alias: 'a', approvers: ['editor'] }] }")
     expect(parsed.problems).toEqual([])
     expect(parsed.value).toMatchObject({
       publishersMaySkip: true,

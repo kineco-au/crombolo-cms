@@ -82,6 +82,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `275` | Crombolo's own back-office screens are accessible | should | M | ready | 235 |
 | `277` | The back office on Umbraco 19 | should | L | ready | 235 |
+| `554` | [A site's live-site handlers vouch for the person to the host](03_ready/554-a-sites-live-site-handlers-vouch-for-the-person-to-the-host.md) | should | S | ready | 178, 372, 545 |
 
 ### Epic D — Members and identity
 
@@ -94,7 +95,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `333` | How far Windows is from running the suite | could | S | ready | — |
 | `363` | Crombolo development tried on a Windows machine | could | S | on hold (needs a Windows 11 machine) | 334 |
 | `373` | TypeScript 7.1 | could | S | backlog (waits for TypeScript 7.1's stable release) | — |
-| `552` | [A locked site takes its groups from whoever defines them](03_ready/552-a-locked-site-takes-its-groups-from-whoever-defines-them.md) | must | M | ready | 405, 482, 543 |
 
 ### Epic F — Headless
 
@@ -260,6 +260,7 @@ it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
+| `553` | [Back-office code reads and chooses the person's workspace](03_ready/553-back-office-code-reads-and-chooses-the-persons-workspace.md) | should | L | ready | 545 |
 
 ### Epic T — Types and templates
 

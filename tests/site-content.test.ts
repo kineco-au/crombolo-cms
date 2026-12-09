@@ -80,14 +80,14 @@ async function site(
   })
   if (options.workflow)
     writeFiles(root, {
-      'components/workflows/gated.ts': `import { admin, workflow } from '@crombolo/crombolo/schema'
+      'components/workflows/gated.ts': `import { workflow } from '@crombolo/crombolo/schema'
 import { listing } from '../../components/content-types/listing.type.ts'
 
 export const gated = workflow({
   name: 'Gated',
   appliesTo: { branches: [], contentTypes: [listing] },
   publishersMaySkip: false,
-  stages: [{ alias: 'review', approvers: [admin] }],
+  stages: [{ alias: 'review', approvers: ['admin'] }],
 })
 `,
     })

@@ -280,6 +280,12 @@ export const searchIndex = webhook({
       approvers: ['admin', 'editor'],
       required: 'majority',
     })
+    // Story 552: groups are named by alias, never imported.
+    const text = readFileSync(join(site, 'components', 'workflows', 'signOff.ts'), 'utf8')
+    expect(text).toContain("approvers: ['admin', 'editor']")
+    expect(text).toContain("approvers: ['editor']")
+    expect(text).not.toContain('user-groups')
+    expect(text).toContain("import { workflow } from '@crombolo/crombolo/schema'")
     const removed = run('workflows', 'stage', 'remove', 'signOff', 'legal')
     expect(removed.code, removed.out).toBe(0)
     expect(stages().map((s) => s.alias)).toEqual([first])

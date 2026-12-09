@@ -46,7 +46,8 @@ import {
 import { recordAudit } from './adapters/audit.ts'
 import { vouchedWorkspaceOf } from './bundle-api.ts'
 import type { ChangeTransfer } from './change-transfer.ts'
-import { managementWriteLock } from './locked-writes.ts'
+import { lockedWrite } from './locked-writes.ts'
+import { GROUPS_DEFINED_OUTSIDE } from './managed-users.ts'
 import { groupLackingAt, groupsNotLookedUp } from './members-remote.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
 import { packChange } from './remote-changes.ts'
@@ -129,6 +130,8 @@ export interface WorkspaceScopeOptions {
   locked?: () => boolean
   /** Where a locked site's content is edited, to name in its refusals (story 412). */
   editedAt?: () => string | null
+  /** Story 552: the API clients that define the site's user groups, locked or not. */
+  groupsManagedBy?: () => readonly string[]
   /** The merge a publish in a person's own workspace makes, of that page alone. */
   merge?: () => WorkspaceMerging
   /** The workspace's copy of the schema files, taken as it opens (story 376). */
@@ -165,12 +168,19 @@ export function createWorkspaceScope(db: Db, settings: WorkspaceScopeOptions | (
     const key = workspaceHeaderOf(request)
     const pages = WORKSPACE_OPERATIONS.has(operation.operationId)
     // Story 543: on a locked site every content write is refused, not only a workspace's.
-    if (
-      options.locked?.() &&
-      writes(request.method) &&
-      managementWriteLock(operation.operationId) === 'content'
-    )
-      return lockedRefusal(options.editedAt?.())
+    if (options.locked?.() && writes(request.method)) {
+      const lock = lockedWrite(operation.operationId, principal, options.groupsManagedBy?.() ?? [])
+      if (lock === 'content') return lockedRefusal(options.editedAt?.())
+      if (lock === 'managed-outside')
+        return problemResponse(
+          problemDetails({
+            title: 'Managed outside this site',
+            detail: GROUPS_DEFINED_OUTSIDE,
+            status: 403,
+            operationStatus: 'DefinedOutside',
+          }),
+        )
+    }
     if (!key) {
       if (options.enabled() && options.required?.() && pages && request.method !== 'GET')
         return problem(

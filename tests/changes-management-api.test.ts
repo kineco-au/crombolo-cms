@@ -760,4 +760,87 @@ export const writer = userGroup({
     const answer = (await same.json()) as { refused?: boolean; conflicts: Array<{ says: string }> }
     expect(answer.conflicts.filter((c) => c.says.includes('administrator'))).toEqual([])
   }, 60_000)
+
+  test('story 552: a group defined outside the site travels in no change, and a locked copy takes the next one', async () => {
+    const DIRECTORY = { id: 'crombolo-back-office-directory', secret: 'a-directory-secret-1' }
+    const managed = { apiClient: DIRECTORY, groups: { managedBy: [DIRECTORY.id] } }
+    const source = await site(managed)
+    const sourceRoot = dirs.at(-1) as string
+    const granted = await source.h.server.fetch(
+      new Request(`${ORIGIN}${V1}/security/back-office/token`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          grant_type: 'client_credentials',
+          client_id: DIRECTORY.id,
+          client_secret: DIRECTORY.secret,
+        }).toString(),
+      }),
+    )
+    const { access_token } = (await granted.json()) as { access_token: string }
+    const group = (alias: string) => ({
+      name: alias,
+      alias,
+      sections: ['Umb.Section.Content'],
+      languages: [],
+      hasAccessToAllLanguages: true,
+      documentRootAccess: false,
+      documentStartNode: { id: HOME },
+      mediaRootAccess: false,
+      mediaStartNode: null,
+      elementRootAccess: false,
+      elementStartNode: null,
+      fallbackPermissions: ['Umb.Document.Read'],
+      permissions: [],
+    })
+    const asDirectory = (method: string, path: string, body: unknown) =>
+      source.bearer(access_token, path, {
+        method,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+    const changes = async () =>
+      ((await (await source.h.call(CHANGES)).json()) as { items: unknown[] }).items
+    const before = await changes()
+    const made = await asDirectory('POST', `${V1}/user-group`, group('campaigners'))
+    expect(made.status, await made.clone().text()).toBe(201)
+    const key = made.headers.get('umb-generated-resource') as string
+    const saved = await asDirectory('PUT', `${V1}/user-group/${key}`, {
+      ...group('campaigners'),
+      name: 'Campaigners',
+    })
+    expect(saved.status, await saved.clone().text()).toBe(200)
+    expect(existsSync(join(sourceRoot, 'schema', 'user-groups'))).toBe(false)
+    const workspaces = (await (await source.h.call(WORKSPACES)).json()) as {
+      items: Array<{ shared?: boolean }>
+    }
+    expect(workspaces.items.filter((w) => !w.shared)).toEqual([])
+    expect(await changes()).toEqual(before)
+
+    const change = await source.merged(await source.retitled('Spring sale'))
+    const bundle = await source.take(tokenOf(source.h), `${CHANGES}/${change}/bundle`)
+    const file = join(dirs[0] as string, `managed-${randomUUID()}.tgz`)
+    writeFileSync(file, bundle.bytes)
+    const { change: carried } = await unpackChange(file)
+    expect(carried.files.filter((f) => f.path.includes('user-groups'))).toEqual([])
+    await source.close()
+
+    // Locked once it holds Home as both copies began, which a locked site could not make.
+    const target = await site({
+      ...managed,
+      contentEditedAt: 'https://edit.example.test/crombolo',
+    } as Partial<CromboloConfig>)
+    Object.assign(target.h.server.config, { contentEditing: 'locked' })
+    expect((await target.send('POST', `${V1}/language`, { isoCode: 'da-DK' })).status).toBe(409)
+    const token = tokenOf(target.h)
+    const withGroup = await carrying(bundle, [added('schema/user-groups/writer.ts', GROUP)])
+    const refused = await target.put(token, withGroup, '?check=true')
+    expect(refused.status).toBe(409)
+    const body = (await refused.json()) as { conflicts: Array<{ says: string }> }
+    expect(body.conflicts[0]?.says).toContain("this site's user groups are defined outside it")
+
+    const applied = await target.put(token, bundle)
+    expect(applied.status, await applied.clone().text()).toBe(200)
+    expect(await target.title(HOME)).toBe('Spring sale')
+  }, 90_000)
 })

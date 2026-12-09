@@ -775,7 +775,8 @@ export function form<const D extends FormDefinition>(definition: Only<D, FormDef
 export interface WorkflowStageDefinition {
   alias: string
   name?: string
-  approvers: readonly UserGroup[]
+  /** The groups that approve it, by alias: `['legal', 'brand']`. */
+  approvers: readonly string[]
   /** `one`, `majority`, `all`, or how many. */
   required?: 'one' | 'majority' | 'all' | number
   /** The stages that follow it, by alias. */

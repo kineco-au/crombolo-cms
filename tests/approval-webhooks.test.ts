@@ -22,7 +22,6 @@ export const policy = pageType({ name: 'Policy', allowAtRoot: true })
 
 const WORKFLOW = `import { workflow } from '@crombolo/crombolo/schema'
 import { policy } from '../../components/content-types/policy.type.ts'
-import { legal } from '../../groups/legal.ts'
 
 export const signOff = workflow({
   name: 'Sign-off',
@@ -33,14 +32,8 @@ export const signOff = workflow({
   comments: 'optional',
   unpublish: false,
   onChange: 'restart',
-  stages: [{ alias: 'legal', name: 'Legal review', approvers: [legal] }],
+  stages: [{ alias: 'legal', name: 'Legal review', approvers: ['legal'] }],
 })
-`
-
-/** The group the workflow names, outside `schema/user-groups/`: the test makes it. */
-const LEGAL = `import { userGroup } from '@crombolo/crombolo/schema'
-
-export const legal = userGroup({ name: 'Legal', sections: ['content'] })
 `
 
 const open: Harness[] = []
@@ -80,7 +73,6 @@ async function site() {
     'components/content-types/policy.type.ts': POLICY,
     'components/content-types/policy.tsx': 'export default () => <main />\n',
     'components/workflows/signOff.ts': WORKFLOW,
-    'groups/legal.ts': LEGAL,
   })
   const admin = await signedInServer({
     config: {

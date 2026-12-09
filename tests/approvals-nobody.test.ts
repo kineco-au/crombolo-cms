@@ -28,15 +28,14 @@ export const policy = pageType({ name: 'Policy', allowAtRoot: true })
 `
 
 /**
- * A workflow whose one stage the group `approver` approves. The group's file sits
- * outside `schema/user-groups/`, so the site does not create it: the test does, or not.
+ * A workflow whose one stage the group `approver` approves, by alias. The site has no file
+ * for it, so does not create it: the test does, or not.
  */
 const WORKFLOW = (
   approver: string,
   self = 'refused',
 ) => `import { workflow } from '@crombolo/crombolo/schema'
 import { policy } from '../../components/content-types/policy.type.ts'
-import { ${approver} } from '../../groups/${approver}.ts'
 
 export const signOff = workflow({
   name: 'Sign-off',
@@ -47,13 +46,8 @@ export const signOff = workflow({
   comments: 'optional',
   unpublish: false,
   onChange: 'restart',
-  stages: [{ alias: 'legal', name: 'Legal review', approvers: [${approver}], required: 'all' }],
+  stages: [{ alias: 'legal', name: 'Legal review', approvers: ['${approver}'], required: 'all' }],
 })
-`
-
-const GROUP = (alias: string) => `import { userGroup } from '@crombolo/crombolo/schema'
-
-export const ${alias} = userGroup({ name: '${alias}', sections: ['content'] })
 `
 
 const open: Harness[] = []
@@ -80,7 +74,7 @@ function capturing(): EmailPort & { sent: EmailMessage[] } {
   }
 }
 
-async function site(workflow: string) {
+async function site(workflow: string, config: Record<string, unknown> = {}) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'approvals-nobody-'))
   dirs.push(root)
   writeFiles(root, {
@@ -88,12 +82,15 @@ async function site(workflow: string) {
     'components/content-types/policy.type.ts': POLICY,
     'components/content-types/policy.tsx': 'export default () => <main />\n',
     'components/workflows/signOff.ts': workflow,
-    'groups/legal.ts': GROUP('legal'),
-    'groups/compliance.ts': GROUP('compliance'),
   })
   const email = capturing()
   const admin = await signedInServer({
-    config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components'), email },
+    config: {
+      schemaDir: join(root, 'schema'),
+      componentsDir: join(root, 'components'),
+      email,
+      ...config,
+    },
   })
   open.push(admin)
   const groups = new UserGroupRepository(admin.server.db)
@@ -146,6 +143,28 @@ describe(`a stage nobody can approve (${dialectUnderTest})`, () => {
     const gone = await missing.send(other, await missing.page(other))
     expect(gone.status).toBe(409)
     expect(JSON.stringify(await gone.json())).toContain('\\"compliance\\" is not a group here')
+  })
+
+  test('where groups are defined outside, the status check names each one not here (story 552)', async () => {
+    const status = async (h: Harness) => {
+      const ran = await h.post(`${V1}/health-check-group/Content/check`, {})
+      expect(ran.status).toBe(200)
+      return JSON.stringify(await ran.json())
+    }
+    const managed = await site(WORKFLOW('compliance'), {
+      groups: { managedBy: ['crombolo-back-office-directory'] },
+    })
+    const said = await status(managed.admin)
+    expect(said).toContain('Group compliance: missing in this site')
+    expect(said).not.toContain('Group legal')
+    const writer = await signInAsGroup(managed.admin, 'writer')
+    open.push(writer)
+    const refused = await managed.send(writer, await managed.page(writer))
+    expect(refused.status).toBe(409)
+    expect(JSON.stringify(await refused.json())).toContain('\\"compliance\\" is not a group here')
+
+    const own = await site(WORKFLOW('compliance'))
+    expect(await status(own.admin)).not.toContain('missing in this site')
   })
 
   test('only enabled people count, never the sender where self-approval is refused', async () => {

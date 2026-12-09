@@ -625,7 +625,15 @@ export function readSetupDefinition(
                   ['alias', 'name', 'approvers', 'required', 'next', 'sendBack', 'position'],
                   path,
                   here,
-                  { approvers: (groups, at) => shaper.refs(groups, at, shaper.group) },
+                  {
+                    approvers: (groups, at) =>
+                      approversByAlias(
+                        shaper,
+                        groups,
+                        at,
+                        stringEntry(object(first), 'name') ?? first.name,
+                      ),
+                  },
                 ),
               )
               return undefined
@@ -652,6 +660,29 @@ export function readSetupDefinition(
     located: (problem) => shaper.located(problem),
     module,
   }
+}
+
+/**
+ * Story 552: a stage's approvers, by alias. A group imported here, from its file or the
+ * package, is refused, saying how to write it instead.
+ */
+function approversByAlias(
+  shaper: TableShaper,
+  node: ValueNode,
+  shown: string,
+  workflow: string,
+): unknown {
+  const items = shaper.list(node, shown)
+  if (!items.some((item) => item.kind === 'name')) return shaper.plain(node, shown)
+  const aliases = items.map((item) =>
+    item.kind === 'name' ? `'${item.name}'` : item.kind === 'string' ? `'${item.value}'` : '…',
+  )
+  shaper.problem(
+    node,
+    shown,
+    `"${workflow}" names its approvers by importing group files: name them by alias, approvers: [${aliases.join(', ')}]`,
+  )
+  return undefined
 }
 
 /** A set-up file's model, built from its tables. */

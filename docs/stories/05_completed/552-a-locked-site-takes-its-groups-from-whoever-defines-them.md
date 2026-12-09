@@ -78,25 +78,60 @@ not content.
 
 ## Acceptance criteria
 
-- [ ] On a locked site with `groups.managedBy`, a managing client creates, changes and
+- [x] On a locked site with `groups.managedBy`, a managing client creates, changes and
       deletes a user group through the Management API (and `remote-users.ts`), start nodes
       and per-item permissions included, with no group file written.
-- [ ] On the same site an administrator, a service account `managedBy` does not name, and a
+- [x] On the same site an administrator, a service account `managedBy` does not name, and a
       change carrying a group file are refused, in 405's words.
-- [ ] On a locked site without `groups.managedBy`, every user-group write is refused as 543
+- [x] On a locked site without `groups.managedBy`, every user-group write is refused as 543
       has it.
-- [ ] A group saved by a managing client on the site where content is made is in no
+- [x] A group saved by a managing client on the site where content is made is in no
       workspace and no change; the next change from it is applied on a locked, managed copy.
-- [ ] A workflow naming approvers by alias loads, is approved through, and is written by the
+- [x] A workflow naming approvers by alias loads, is approved through, and is written by the
       designer and the command line.
-- [ ] A workflow importing a group file is refused, naming the workflow and saying to name
+- [x] A workflow importing a group file is refused, naming the workflow and saying to name
       its groups by alias, at sync and when a change, schema edit or bundle brings one.
-- [ ] A workflow naming a group not on a managed site: the status check says "Group <alias>:
+- [x] A workflow naming a group not on a managed site: the status check says "Group <alias>:
       missing in this site", and sending is refused naming it.
-- [ ] `tests/locked-writes.test.ts` holds the rule; docs/configuration.md ("What a locked
+- [x] `tests/locked-writes.test.ts` holds the rule; docs/configuration.md ("What a locked
       site takes", "User groups defined outside the site") and docs/workflows.md say so.
 
-## Not in scope
+## Built
+
+- **The lock** (`locked-writes.ts`): `GROUP_DEFINITIONS` (`PostUserGroup`,
+  `PutUserGroupById`, `DeleteUserGroup`, `DeleteUserGroupById`) and `lockedWrite(operation,
+  principal, groupsManagedBy)`: with `groups.managedBy` a group definition is `allowed` for a
+  client it names and `managed-outside` for anyone else; otherwise the table's class. The
+  table stays as it was. `createWorkspaceScope` (`workspaces.ts`) asks it, given
+  `groupsManagedBy` from `server.ts`, and answers `managed-outside` with the 403 problem
+  "Managed outside this site", `GROUPS_DEFINED_OUTSIDE`, `operationStatus: DefinedOutside`.
+- **One refusal for a group's definition**: `UserGroupStatus` gains `DefinedOutside`, which
+  405's ports (`groupsDefinedBy` in `managed-users.ts`) now return, answered in the same
+  words (`GROUP_PROBLEMS`, and `user-admin.ts` for the remote and the command line).
+  `GROUPS_DEFINED_OUTSIDE` moved to `ports-users.ts`. `ManagedOutside` and its sentence
+  stay for who is in a group.
+  The remote's `user-groups/:alias` was already `allowed` and goes through 405's ports.
+- **No group file** (`adapters/users.ts`): with groups managed the group port gets no
+  `declared`, so create, update and delete read, write and check no file and
+  `DeclaredInFiles` never applies.
+- **Approvers by alias**: `WorkflowStageDefinition.approvers` is `readonly string[]`; the
+  loader (`setup-definitions.ts`, `approversByAlias`) takes strings and refuses a stage
+  whose approvers are imported names, from a file or the package, with `"<workflow name>"
+  names its approvers by importing group files: name them by alias, approvers: [...]`, the
+  list written with that stage's names quoted. Every place a workflow is read goes through
+  it. `setup-write.ts` writes `values(s.approvers)`; `groupName` stays for a group's owners.
+- **Group files not read** (product owner, 2026-12-09): `SyncOptions.groupsManaged`, set by
+  `syncOptionsFor` from `groups.managedBy`, skips `syncDeclared`, so no sync (start, a
+  change, an import, an upgrade) applies a group file. The *Database upgrades* status check
+  warns "Group files in schema/user-groups/ are not read on this site" where any is on disk.
+  The files are still loaded, validated and hashed with the rest of `schema/`.
+- **Status check** (`adapters/health.ts`): with groups managed, *Approval workflows* lists
+  `Group <alias>: missing in this site` (Warning) for each alias a workflow names that the
+  database lacks, before the stages nobody can approve.
+- **Converted**: `sites/plain-signal`'s workflow, every test fixture, and the examples in
+  `docs/workflows.md`.
+
+
 
 - Who is in a group, which a locked site already writes itself (543).
 - Defining groups from a change: 482 keeps that to an administrator in person, on a site

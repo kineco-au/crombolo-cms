@@ -2096,6 +2096,7 @@ export async function createServer(
     required: () => config.workspacesRequired,
     locked: () => contentLocked(config),
     editedAt: () => config.contentEditedAt ?? null,
+    groupsManagedBy: () => config.groups?.managedBy ?? [],
     merge: () => core.operations.merge,
     schema: () => workspaceSchema,
   })

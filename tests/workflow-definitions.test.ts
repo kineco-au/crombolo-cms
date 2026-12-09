@@ -45,8 +45,7 @@ export const subEditors = userGroup({
   languages: 'all',
 })
 `
-const DESK_TS = `import { editor, workflow } from '@crombolo/crombolo/schema'
-import { subEditors } from '../../../schema/user-groups/subEditors.ts'
+const DESK_TS = `import { workflow } from '@crombolo/crombolo/schema'
 import { article } from '../../content-types/article.type.ts'
 
 export const articleApproval = workflow({
@@ -62,14 +61,14 @@ export const articleApproval = workflow({
     {
       alias: 'subEdit',
       name: 'Sub-edit',
-      approvers: [subEditors],
+      approvers: ['subEditors'],
       next: ['edit'],
       position: { x: 0, y: 0 },
     },
     {
       alias: 'edit',
       name: "Editor's sign-off",
-      approvers: [editor],
+      approvers: ['editor'],
       sendBack: 'subEdit',
       position: { x: 280, y: 0 },
     },
@@ -77,10 +76,7 @@ export const articleApproval = workflow({
 })
 `
 /** The workflow at the top of `components/workflows/`, a folder nearer the site's root. */
-const WORKFLOW_TS = DESK_TS.replace('../../content-types', '../content-types').replace(
-  '../../../schema',
-  '../../schema',
-)
+const WORKFLOW_TS = DESK_TS.replace('../../content-types', '../content-types')
 const BASE = {
   'components/content-types/article.type.ts': ARTICLE,
   'schema/user-groups/subEditors.ts': SUB_EDITORS,
@@ -113,18 +109,21 @@ describe('an approval workflow written in TypeScript', () => {
     )
   })
 
-  test('refuses an approver that is not a group, and a type it does not import', () => {
+  test('refuses approvers named by importing their groups, and a type it does not import (story 552)', () => {
     const schemaDir = site({
       ...BASE,
       'components/workflows/desk/articleApproval.ts': DESK_TS.replace(
-        'approvers: [subEditors]',
-        "approvers: ['subEditors']",
-      ).replace("import { article } from '../../content-types/article.type.ts'\n", ''),
+        "import { workflow } from '@crombolo/crombolo/schema'",
+        "import { editor, workflow } from '@crombolo/crombolo/schema'\nimport { subEditors } from '../../../schema/user-groups/subEditors.ts'",
+      )
+        .replace("approvers: ['subEditors']", 'approvers: [subEditors]')
+        .replace("approvers: ['editor']", "approvers: ['writer', editor]")
+        .replace("import { article } from '../../content-types/article.type.ts'\n", ''),
     })
     expect(said(schemaDir)).toEqual([
       'components/workflows/desk/articleApproval.ts:6 appliesTo.contentTypes[0]: `article` is not imported',
-      'components/workflows/desk/articleApproval.ts:17 stages[0].approvers[0]: expected a user group by name, imported at the top of the file',
-      'components/workflows/desk/articleApproval.ts:17 stages[0].approvers: a stage needs an approver group',
+      `components/workflows/desk/articleApproval.ts:17 stages[0].approvers: "Article approval" names its approvers by importing group files: name them by alias, approvers: ['subEditors']`,
+      `components/workflows/desk/articleApproval.ts:24 stages[1].approvers: "Article approval" names its approvers by importing group files: name them by alias, approvers: ['writer', 'editor']`,
     ])
   })
 })
@@ -138,7 +137,7 @@ describe('a save', () => {
         : undefined,
   })
 
-  test('writes a new workflow importing its groups and types', () => {
+  test('writes a new workflow importing its types and naming its groups by alias', () => {
     const schemaDir = site(BASE)
     const workflow = desk()
     const file = join(schemaDir, '..', 'components', 'workflows', 'desk', 'articleApproval.ts')
@@ -169,7 +168,7 @@ describe('a save', () => {
     )
   })
 
-  test('refuses an approver group with no file of its own', () => {
+  test('names an approver group with no file of its own, by alias', () => {
     const schemaDir = site(BASE)
     const workflow = desk()
     const file = join(schemaDir, '..', 'components', 'workflows', 'articleApproval.ts')
@@ -177,9 +176,9 @@ describe('a save', () => {
       ...workflow,
       stages: workflow?.stages.map((s) => ({ ...s, approvers: ['legacyDesk'] })),
     } as never
-    expect(() =>
+    expect(
       setupText(file, undefined, { kind: 'workflow', workflow: legacy }, places(schemaDir)),
-    ).toThrow('"articleApproval" cannot name "legacyDesk" as an approver')
+    ).toContain("approvers: ['legacyDesk']")
   })
 })
 
@@ -312,7 +311,8 @@ describe('the command line', () => {
     expect(created.code, created.out + created.err).toBe(0)
     const file = join(local.dir, 'components', 'workflows', 'deskCheck.ts')
     const written = readFileSync(file, 'utf8')
-    expect(written).toContain("import { subEditors } from '../../schema/user-groups/subEditors.ts'")
+    expect(written).toContain("approvers: ['subEditors']")
+    expect(written).not.toContain('user-groups')
     expect(written).toContain('appliesTo: { contentTypes: [article] },')
     writeFileSync(file, `// Kept by the desk.\n${written}`)
     const changed = cli(local, ['workflows', 'update', 'deskCheck', '--name', 'Copy check'])

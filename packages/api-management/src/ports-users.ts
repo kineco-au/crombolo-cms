@@ -233,6 +233,12 @@ export type UserGroupStatus =
   | 'OwnerNotFound'
   /** Crombolo: whom a group holds comes from a directory outside the site (story 389). */
   | 'ManagedOutside'
+  /** Crombolo: a group's definition comes from outside the site (stories 405, 552). */
+  | 'DefinedOutside'
+
+/** What a refused change to a group's definition says (stories 405, 552). */
+export const GROUPS_DEFINED_OUTSIDE =
+  "This site's user groups are defined outside it: create, change or remove them there."
 
 export interface UserGroupPort {
   list(skip: number, take: number): Promise<Page<UserGroupResponse>>

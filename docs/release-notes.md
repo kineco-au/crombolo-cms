@@ -6,6 +6,36 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### Changes
+
+- **A locked site takes its groups from whoever defines them** (story 552). With
+  `groups.managedBy`, the clients it names create, change and delete user groups on a site
+  with `CROMBOLO_CONTENT=locked` as on any other, start nodes and per-item permissions
+  included; anyone else is refused ("Managed outside this site"), locked or not, in the same
+  words: "This site's user groups are defined outside it: create, change or remove them
+  there." Their saves write no group file, so a group made on the site where content is made
+  never travels in a change, and files in `schema/user-groups/` are no longer read on such a
+  site, at start or at any sync: the status check says so where some are on disk.
+- **Workflows name their approver groups by alias** (story 552): `approvers: ['legal',
+  'editor']`, in place of importing each group's file. The designer and `crombolo workflows`
+  write them so, and a group needs no file to approve. A workflow importing its groups is
+  refused wherever it is read, saying how to write it. Where groups are defined outside the
+  site, the *Approval workflows* status check lists each group a workflow names that is not
+  here yet: `Group <alias>: missing in this site`.
+
+### Upgrade notes
+
+- **Convert every workflow's approvers to aliases by hand before upgrading** (story 552):
+  in each file under `components/workflows/`, `approvers: [legal]` becomes
+  `approvers: ['legal']`, and the group imports go. A site that still imports them refuses
+  the workflow at sync, naming it.
+- **A client that reads why a group write was refused** (story 552): on a site with
+  `groups.managedBy`, refusing a group's definition now answers `operationStatus`
+  `DefinedOutside`, not `ManagedOutside`, which stays for who is in a group.
+- **Group files on a managed site are no longer read** (story 552): a group defined by a
+  file before the site was managed keeps its last synced definition until the host changes
+  it; delete the files, which the status check now names.
+
 ## v0.96.1 — 2026-12-09
 
 v0.96.0's packages are on npm, but its Docker image was not built: the image job started

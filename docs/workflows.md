@@ -29,9 +29,6 @@ kept as code, a file in `components/workflows/` (story 527).
 ```ts
 // components/workflows/policySignOff.ts
 import { workflow } from '@crombolo/crombolo/schema'
-import { brand } from '../../schema/user-groups/brand.ts'
-import { compliance } from '../../schema/user-groups/compliance.ts'
-import { legal } from '../../schema/user-groups/legal.ts'
 import { policy } from '../content-types/policy.type.ts'
 
 export const policySignOff = workflow({
@@ -47,14 +44,14 @@ export const policySignOff = workflow({
   stages: [
     {
       alias: 'legal',
-      approvers: [legal],
+      approvers: ['legal'], // user groups, by alias
       required: 'one', // one | majority | all | a number
       next: ['brand', 'compliance'],
       sendBack: 'editor',
       position: { x: 0, y: 0 }, // where the canvas drew it
     },
-    { alias: 'brand', approvers: [brand] },
-    { alias: 'compliance', approvers: [compliance] },
+    { alias: 'brand', approvers: ['brand'] },
+    { alias: 'compliance', approvers: ['compliance'] },
   ],
 })
 ```
@@ -288,10 +285,18 @@ Who may do what:
 A workflow is `components/workflows/**/<alias>.ts` (stories 503, 527), read and never run,
 its alias the export's name.
 
-- **It imports what it names:** the types it covers, and the groups that approve,
-  from `schema/user-groups/` or built in (`editor`, `admin`, …). A wrong one is an
-  error in the editor and in `crombolo types check`. Branch roots stay keys; `next`
-  and `sendBack` name stages.
+- **It imports the types it covers.** A wrong one is an error in the editor and in
+  `crombolo types check`. Branch roots stay keys; `next` and `sendBack` name stages.
+- **It names the groups that approve by alias** (story 552): `approvers: ['legal',
+  'editor']`, built in or the site's own, kept in a file or made in Users or by whoever
+  defines the site's groups (`groups.managedBy`). A workflow that imports its approver
+  groups instead is refused wherever it is read (a sync, a change, a schema edit, a
+  bundle), naming it: `"Policy sign-off" names its approvers by importing group files:
+  name them by alias, approvers: ['legal']`. Which groups exist is the site's: saving a
+  workflow refuses a group the site does not have, and where groups are defined outside
+  the site the *Approval workflows* status check lists each one a workflow names that
+  is not here yet, `Group legal: missing in this site`; a page sent through its stage
+  is refused until it is.
 - **The designer saves it in place,** changing what differs and keeping its comments;
   stages are matched by alias. The Source tab shows the file, and saves it when it
   still reads, still defines the workflow and every approver group exists.

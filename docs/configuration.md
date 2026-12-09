@@ -556,8 +556,9 @@ read at boot. Either setting may be on without the other.
 
 - **Only those clients** create, change or delete a group, every part of it: name,
   alias, icon, sections, each area's level and verbs, start nodes, languages and
-  per-item permissions. Everyone else is refused, administrators included ("Managed
-  outside this site"). Who is in a group stays `users`'.
+  per-item permissions. Everyone else is refused, administrators included: 403 "Managed
+  outside this site", "This site's user groups are defined outside it: create, change or
+  remove them there." (`DefinedOutside`, story 552). Who is in a group stays `users`'.
 - **User Groups is read-only** in the back office: no create, save or delete, and each
   group links to `managedAt`.
 - **An item not here yet:** a per-item permission names it by key and takes effect when
@@ -566,6 +567,21 @@ read at boot. Either setting may be on without the other.
   `<plugin>/api/users-managed?group=<key>` lists the trees still waiting.
 - **A users file is refused** (story 479), as a change carrying a group's definition is; a
   site file never carries people (story 478).
+- **No group file** (story 552): a save by those clients is a database write only. It
+  writes, creates and checks no file under `schema/user-groups/`, so it is in no workspace
+  and no change, and no other copy of the site refuses a change for it. A change, schema
+  edit or bundle carrying a group file is refused here, as above.
+- **Group files are not read** (story 552): the clients' definitions are the only ones, so
+  a file under `schema/user-groups/` is applied neither at start nor at any sync, and a
+  client's change to a group outlives both. Where such files are on disk, the *Database
+  upgrades* status check says "Group files in schema/user-groups/ are not read on this
+  site".
+- **Locked too** (story 552): a site with `CROMBOLO_CONTENT=locked` takes its groups from
+  those clients as an unlocked one does, and refuses everyone else in the same words. See
+  "What a locked site takes".
+- **Workflows name groups by alias,** so one can name a group made here by those clients;
+  the *Approval workflows* status check lists each group a workflow names that is not here
+  yet, `Group <alias>: missing in this site` ([`workflows.md`](workflows.md)).
 
 ## Members managed from outside the site
 
@@ -771,7 +787,8 @@ routes where they are declared, `site().content` and each extension capability t
 A content write is refused, saying where content is edited (`CROMBOLO_CONTENT_EDITED_AT`).
 
 It takes from where content is made, by a change: pages, media, the Library, blueprints,
-types, data types, member types, user groups, languages, the dictionary, templates,
+types, data types, member types, user groups (but those defined outside the site), languages,
+the dictionary, templates,
 components, stylesheets, scripts, form definitions, workflows, a page's public access,
 domains and notifications; and since story 544 the settings that are content: search and
 sharing's site name, title suffix, default image and page-not-found page, each extension's
@@ -784,6 +801,10 @@ It writes itself:
   extension's media capability;
 - form entries, their files and their review;
 - users, user groups' members, sign-in and service accounts;
+- with `groups.managedBy` (story 552), the user groups themselves: those clients create,
+  change and delete them, start nodes and per-item permissions included, and anyone else
+  is refused as an unlocked site refuses them ("Managed outside this site"), not as
+  content. Without it a user group is content, refused here;
 - emptying the recycle bin, and the redirects it records when a page moves;
 - its jobs, caches, indexes, notices, maintenance and logs;
 - applying a change, by the exchange it takes changes by;

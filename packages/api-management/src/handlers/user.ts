@@ -13,16 +13,17 @@ import {
   problemResponse,
 } from '@crombolo/core'
 import type { CurrentUserPort, UserItemPort } from '../ports.ts'
-import type {
-  UserDataPort,
-  UserFilter,
-  UserGroupInput,
-  UserGroupPort,
-  UserGroupStatus,
-  UserOrder,
-  UserPort,
-  UserStatus,
-  UserUpdateInput,
+import {
+  GROUPS_DEFINED_OUTSIDE,
+  type UserDataPort,
+  type UserFilter,
+  type UserGroupInput,
+  type UserGroupPort,
+  type UserGroupStatus,
+  type UserOrder,
+  type UserPort,
+  type UserStatus,
+  type UserUpdateInput,
 } from '../ports-users.ts'
 import type { ManagementApiRouter, Principal, RequestContext } from '../router.ts'
 import { created } from './content-type.ts'
@@ -198,6 +199,7 @@ const GROUP_PROBLEMS: Partial<Record<UserGroupStatus, [number, string, string]>>
     'Managed outside this site',
     'Whom this group holds comes from a directory outside the site: change it there.',
   ],
+  DefinedOutside: [403, 'Managed outside this site', GROUPS_DEFINED_OUTSIDE],
 }
 
 function groupStatusResponse(status: UserGroupStatus): Response | undefined {

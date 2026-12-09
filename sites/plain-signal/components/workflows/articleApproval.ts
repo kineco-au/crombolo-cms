@@ -1,6 +1,4 @@
 import { workflow } from '@crombolo/crombolo/schema'
-import { editors } from '../../schema/user-groups/editors.ts'
-import { subEditors } from '../../schema/user-groups/subEditors.ts'
 import { article } from '../content-types/article.type.ts'
 
 // Every article goes through the desk before it is published: a sub-editor
@@ -19,14 +17,14 @@ export const articleApproval = workflow({
     {
       alias: 'subEdit',
       name: 'Sub-edit',
-      approvers: [subEditors],
+      approvers: ['subEditors'],
       next: ['edit'],
       position: { x: 0, y: 0 },
     },
     {
       alias: 'edit',
       name: "Editor's sign-off",
-      approvers: [editors],
+      approvers: ['editors'],
       sendBack: 'subEdit',
       position: { x: 280, y: 0 },
     },

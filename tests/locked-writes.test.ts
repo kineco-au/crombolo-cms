@@ -19,7 +19,12 @@ import {
   stillThere,
   uninstallAnswer,
 } from '../packages/server/src/extension-lock.ts'
-import { MANAGEMENT_WRITES, managementWriteLock } from '../packages/server/src/locked-writes.ts'
+import {
+  GROUP_DEFINITIONS,
+  lockedWrite,
+  MANAGEMENT_WRITES,
+  managementWriteLock,
+} from '../packages/server/src/locked-writes.ts'
 import {
   type MembersClient,
   MembersSourceDown,
@@ -136,6 +141,27 @@ describe('the Management API on a locked site', () => {
     ])
       expect(managementWriteLock(id), id).toBe('allowed')
     expect(managementWriteLock('SomethingNew')).toBe('content')
+  })
+  test('a group defined outside the site is its clients’ to write, and refused to anyone else as theirs (story 552)', () => {
+    const directory = { viaClient: 'crombolo-back-office-directory' }
+    const other = { viaClient: 'crombolo-back-office-importer' }
+    const managedBy = [directory.viaClient]
+    for (const id of GROUP_DEFINITIONS) {
+      expect(managementWriteLock(id), id).toBe('content')
+      expect(lockedWrite(id, directory, managedBy), id).toBe('allowed')
+      expect(lockedWrite(id, other, managedBy), id).toBe('managed-outside')
+      expect(lockedWrite(id, {}, managedBy), id).toBe('managed-outside')
+      expect(lockedWrite(id, undefined, managedBy), id).toBe('managed-outside')
+      expect(lockedWrite(id, directory, []), id).toBe('content')
+    }
+    expect([...GROUP_DEFINITIONS].sort()).toEqual([
+      'DeleteUserGroup',
+      'DeleteUserGroupById',
+      'PostUserGroup',
+      'PutUserGroupById',
+    ])
+    expect(lockedWrite('PutDocumentById', directory, managedBy)).toBe('content')
+    expect(lockedWrite('PostUserGroupByIdUsers', other, managedBy)).toBe('allowed')
   })
 })
 
@@ -318,6 +344,30 @@ describe(`every route a locked site serves (${dialectUnderTest})`, () => {
       ),
       'schema edit',
     )
+  })
+
+  test('without groups defined outside the site, a user group is content (story 552)', async () => {
+    const h = await server(LOCKED)
+    await refusedSaying(
+      await send(h, 'POST', `${V1}/user-group`, {
+        name: 'Desk',
+        alias: 'desk',
+        sections: ['Umb.Section.Content'],
+        languages: [],
+        hasAccessToAllLanguages: true,
+        documentRootAccess: true,
+        documentStartNode: null,
+        mediaRootAccess: false,
+        mediaStartNode: null,
+        elementRootAccess: false,
+        elementStartNode: null,
+        fallbackPermissions: [],
+        permissions: [],
+      }),
+      'user group',
+    )
+    await refusedSaying(await send(h, 'PUT', `${V1}/user-group/${EDITOR_GROUP}`, {}), 'change')
+    await refusedSaying(await send(h, 'DELETE', `${V1}/user-group/${EDITOR_GROUP}`), 'delete')
   })
 
   test('emptying the recycle bin and a user are written as before; unlocked, a language is', async () => {

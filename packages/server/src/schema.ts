@@ -48,7 +48,7 @@ import {
   writeKeysBack,
 } from '@crombolo/schema'
 import { listComponents } from './components.ts'
-import { type CromboloConfig, VERSION } from './config.ts'
+import { type CromboloConfig, groupsManaged, VERSION } from './config.ts'
 import { formTypesFor } from './form-types.ts'
 import { logger } from './logging.ts'
 import { useSchemaStore } from './schema-store.ts'
@@ -156,6 +156,7 @@ export function syncOptionsFor(config: CromboloConfig): SyncOptions {
     mode: config.development ? 'development' : 'production',
     componentAliases: componentAliasesIn(config.componentsDir, config.siteDir),
     formTypes: formTypesFor(config),
+    groupsManaged: groupsManaged(config),
   }
 }
 

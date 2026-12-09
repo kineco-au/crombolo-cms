@@ -36,7 +36,7 @@ export const quote = blockType({
 })
 `
 
-const WORKFLOW = `import { admin, workflow } from '@crombolo/crombolo/schema'
+const WORKFLOW = `import { workflow } from '@crombolo/crombolo/schema'
 import { policy } from '../../components/content-types/policy.type.ts'
 
 export const policySignOff = workflow({
@@ -44,7 +44,7 @@ export const policySignOff = workflow({
   appliesTo: { contentTypes: [policy] },
   publishersMaySkip: false,
   unpublish: true,
-  stages: [{ alias: 'final', approvers: [admin] }],
+  stages: [{ alias: 'final', approvers: ['admin'] }],
 })
 `
 

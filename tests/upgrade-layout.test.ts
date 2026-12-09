@@ -78,12 +78,11 @@ export const contact = form({
 `
 const SIGN_OFF = `import { workflow } from '@crombolo/crombolo/schema'
 import { post } from '../../components/pages/blog/post.type.ts'
-import { editors } from '../user-groups/editors.ts'
 
 export const signOff = workflow({
   name: 'Sign-off',
   appliesTo: { contentTypes: [post] },
-  stages: [{ alias: 'review', approvers: [editors] }],
+  stages: [{ alias: 'review', approvers: ['editors'] }],
 })
 `
 const EDITORS = `import { userGroup } from '@crombolo/crombolo/schema'
@@ -191,7 +190,6 @@ describe('a site moved', () => {
     )
     const signOff = readFileSync(at('components/workflows/signOff.ts'), 'utf8')
     expect(signOff).toContain("from '../content-types/blog/post.type.ts'")
-    expect(signOff).toContain("from '../../schema/user-groups/editors.ts'")
     expect(readFileSync(at('components/data-types/Ratings/stars.type.ts'), 'utf8')).not.toContain(
       'folder',
     )

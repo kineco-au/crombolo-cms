@@ -41,13 +41,13 @@ export const contentPage = pageType({
 
 /** A workflow naming a page type whose file this site does not have. */
 const WORKFLOW_PATH = 'components/workflows/articleSignOff.ts'
-const WORKFLOW = `import { editor, workflow } from '@crombolo/crombolo/schema'
+const WORKFLOW = `import { workflow } from '@crombolo/crombolo/schema'
 import { article } from '../content-types/article.type.ts'
 
 export const articleSignOff = workflow({
   name: 'Article sign-off',
   appliesTo: { branches: [], contentTypes: [article] },
-  stages: [{ alias: 'review', name: 'Review', approvers: [editor] }],
+  stages: [{ alias: 'review', name: 'Review', approvers: ['editor'] }],
 })
 `
 
@@ -172,6 +172,35 @@ describe(`a staged change whose definitions cannot be used here (${dialectUnderT
       if (query) expect(refused.body.refused, query).toBe(true)
     }
     expect(await s.workspaces()).toEqual([])
+  }, 60_000)
+
+  test('a workflow importing its approver groups is refused, saying to name them by alias (story 552)', async () => {
+    const s = await site()
+    const importing = `import { editor, workflow } from '@crombolo/crombolo/schema'
+import { contentPage } from '../content-types/contentPage.type.ts'
+
+export const pageSignOff = workflow({
+  name: 'Page sign-off',
+  appliesTo: { branches: [], contentTypes: [contentPage] },
+  stages: [{ alias: 'review', name: 'Review', approvers: [editor] }],
+})
+`
+    const path = 'components/workflows/pageSignOff.ts'
+    const change = carrying([path, importing])
+    for (const query of ['stage=true', 'check=true', '']) {
+      const refused = await s.putChange(change, query)
+      expect(refused.status, `${query}: ${JSON.stringify(refused.body)}`).toBe(409)
+      expect(refused.body.conflicts.map((c) => c.says)).toContain(
+        `stages[0].approvers: "Page sign-off" names its approvers by importing group files: name them by alias, approvers: ['editor']`,
+      )
+    }
+    expect(await s.workspaces()).toEqual([])
+    const byAlias = carrying([
+      path,
+      importing.replace('editor, workflow', 'workflow').replace('[editor]', "['editor']"),
+    ])
+    const taken = await s.putChange(byAlias, 'check=true')
+    expect(taken.status, JSON.stringify(taken.body)).toBe(200)
   }, 60_000)
 
   test('a second type under one alias is refused naming both files', async () => {

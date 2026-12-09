@@ -5,7 +5,7 @@
  * a request that says when to publish, and the schedule job that does it.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   ChangeRepository,
@@ -40,7 +40,10 @@ const entries = (settings: Record<string, string>) =>
 
 /** A stage, its settings written as TypeScript. */
 const stage = (alias: string, approvers: string, settings: Record<string, string> = {}) =>
-  `    { alias: '${alias}', approvers: [${approvers}]${entries(settings).join('')} },\n`
+  `    { alias: '${alias}', approvers: [${approvers
+    .split(',')
+    .map((a) => `'${a.trim()}'`)
+    .join(', ')}]${entries(settings).join('')} },\n`
 
 /** A workflow over Policy, as the site's file says it. */
 const workflowFile = (
@@ -48,10 +51,8 @@ const workflowFile = (
   name: string,
   settings: Record<string, string>,
   stages: string,
-) => `import { admin, editor, workflow } from '@crombolo/crombolo/schema'
+) => `import { workflow } from '@crombolo/crombolo/schema'
 import { policy } from '../../components/content-types/policy.type.ts'
-import { brand } from '../../schema/user-groups/brand.ts'
-import { legal } from '../../schema/user-groups/legal.ts'
 
 export const ${alias} = workflow({
   name: '${name}',
@@ -1102,5 +1103,43 @@ describe(`an approved publish is passed on (${dialectUnderTest}, story 413)`, ()
     expect(await fresh()).toEqual([
       expect.objectContaining({ from: 'own-workspace', workflow: 'Timed sign-off' }),
     ])
+  })
+})
+
+describe(`approver groups named by alias (story 552, ${dialectUnderTest})`, () => {
+  test('the designer saves a group the site made with no file, by alias', async () => {
+    const { root, people } = await site()
+    const groups = new UserGroupRepository(people.admin.server.db)
+    const writer = (await groups.byAlias('writer')) as NonNullable<
+      Awaited<ReturnType<typeof groups.byAlias>>
+    >
+    expect(
+      await groups.save({ ...writer, key: crypto.randomUUID(), alias: 'desk', name: 'Desk' }),
+    ).toBe('saved')
+    const { items } = await people.admin.json<{
+      items: Array<{ alias: string; stages: Array<{ alias: string; approvers: string[] }> }>
+    }>(`${API}/workflows`)
+    const workflow = items[0] as NonNullable<(typeof items)[0]>
+    const saved = await people.admin.put(`${API}/workflows/${workflow.alias}`, {
+      workflow: {
+        ...workflow,
+        stages: workflow.stages.map((s) =>
+          s.alias === 'legal' ? { ...s, approvers: ['legal', 'desk'] } : s,
+        ),
+      },
+    })
+    expect(saved.status, await saved.clone().text()).toBe(200)
+    const text = readFileSync(join(root, 'components', 'workflows', `${workflow.alias}.ts`), 'utf8')
+    expect(text).toContain("approvers: ['legal', 'desk']")
+    expect(text).toContain("approvers: ['admin']")
+    expect(text).not.toContain('user-groups')
+
+    const unknown = await people.admin.put(`${API}/workflows/${workflow.alias}`, {
+      workflow: {
+        ...workflow,
+        stages: workflow.stages.map((s) => ({ ...s, approvers: ['nobody'] })),
+      },
+    })
+    expect(unknown.status).toBe(400)
   })
 })

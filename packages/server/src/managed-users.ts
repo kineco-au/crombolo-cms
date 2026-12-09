@@ -5,11 +5,12 @@
  * A person's own language, avatar, password and two-factor stay theirs, and API users
  * stay the administrator's. docs/configuration.md, "Users managed from outside".
  */
-import type {
-  Principal,
-  UserGroupPort,
-  UserGroupStatus,
-  UserPort,
+import {
+  GROUPS_DEFINED_OUTSIDE,
+  type Principal,
+  type UserGroupPort,
+  type UserGroupStatus,
+  type UserPort,
 } from '@crombolo/api-management/domain'
 import { normaliseUuid } from '@crombolo/core'
 import { type Db, UserRepository } from '@crombolo/data'
@@ -114,9 +115,7 @@ export function managedUserPorts(
   }
 }
 
-/** What a refused group change says (story 405). */
-export const GROUPS_DEFINED_OUTSIDE =
-  "This site's user groups are defined outside it: create, change or remove them there."
+export { GROUPS_DEFINED_OUTSIDE }
 
 /**
  * Story 405: a group's definition kept for the API clients that define groups; who is
@@ -136,15 +135,15 @@ function groupsDefinedBy(
     groups: {
       ...groups,
       async create(principal, input) {
-        if (!defines(principal)) return { status: 'ManagedOutside' as const }
+        if (!defines(principal)) return { status: 'DefinedOutside' as const }
         return groups.create(principal, input)
       },
       async update(principal, key, input): Promise<UserGroupStatus> {
-        if (!defines(principal)) return 'ManagedOutside'
+        if (!defines(principal)) return 'DefinedOutside'
         return groups.update(principal, key, input)
       },
       async delete(principal, keys): Promise<UserGroupStatus> {
-        if (!defines(principal)) return 'ManagedOutside'
+        if (!defines(principal)) return 'DefinedOutside'
         return groups.delete(principal, keys)
       },
     },

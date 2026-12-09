@@ -81,6 +81,8 @@ export interface SyncOptions {
   status?: 'prepared' | 'current'
   /** The form field and workflow types the site's wired bundles add. */
   formTypes?: FormTypes
+  /** Story 552: groups are defined outside the site, so its group files are not read. */
+  groupsManaged?: boolean
   /**
    * A workspace's sync (story 376): types and data types only, into its own copies.
    * No schema state, languages, URL options, workflows, user groups, folders,
@@ -422,8 +424,10 @@ export async function syncSchema(
           if (workflows.changed.length > 0) report.workflows = workflows
           // The user groups the files declare (story 228): what each is; where
           // it starts and who is in it stay this environment's.
-          const groups = await new UserGroupRepository(tx).syncDeclared(set.userGroups ?? [])
-          if (groups.created.length > 0 || groups.updated.length > 0) report.userGroups = groups
+          if (!options.groupsManaged) {
+            const groups = await new UserGroupRepository(tx).syncDeclared(set.userGroups ?? [])
+            if (groups.created.length > 0 || groups.updated.length > 0) report.userGroups = groups
+          }
         }
 
         // Umbraco's fixed keys for the built-in media types' groups, so a site's

@@ -99,7 +99,10 @@ own in the same format.
 ### User groups
 
 A group the site's code relies on, such as the approvers an approval workflow
-names, is declared beside it (story `228`):
+names, is declared beside it (story `228`). A workflow names its approvers by alias,
+`approvers: ['subEditors']`, never by importing the group's file (story `552`): so a
+site whose groups are defined outside it (`groups.managedBy`), which keeps no group
+files, names them the same way.
 
 ```ts
 // schema/user-groups/subEditors.ts

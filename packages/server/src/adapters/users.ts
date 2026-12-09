@@ -53,7 +53,7 @@ import {
 } from '@crombolo/data'
 import type { SchemaUserGroup } from '@crombolo/schema'
 import { loadAccess } from '../access.ts'
-import type { CromboloConfig, UsersSetting } from '../config.ts'
+import { type CromboloConfig, groupsManaged, type UsersSetting } from '../config.ts'
 import { managedUserPorts } from '../managed-users.ts'
 import type { MediaFileStore } from '../media-files.ts'
 import { accountUses, serviceAccountUses } from '../service-accounts.ts'
@@ -689,9 +689,10 @@ export function createUserPorts(
         adminKey,
         nodes,
         onPagePermissionsChanged: options.onPagePermissionsChanged,
-        declared: options.declaredGroups,
+        // Story 552: a group defined outside the site is a database write only, never a file.
+        declared: groupsManaged(config) ? undefined : options.declaredGroups,
         // Story 405: a start node not here yet is held by key until it arrives.
-        holdStartNodes: (config.groups?.managedBy.length ?? 0) > 0,
+        holdStartNodes: groupsManaged(config),
       }),
     },
     config.users?.managedBy ?? [],

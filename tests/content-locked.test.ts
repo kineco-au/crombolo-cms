@@ -1061,7 +1061,7 @@ describe(`a staged change’s schedule is set however it is merged (${dialectUnd
 
   test('a page a workflow covers is not scheduled: its time waits with its approval', async () => {
     const NOTICE = pageTypeFile('notice', 'Notice')
-    const WORKFLOW = `import { admin, workflow } from '@crombolo/crombolo/schema'
+    const WORKFLOW = `import { workflow } from '@crombolo/crombolo/schema'
 import { notice } from '../../components/content-types/notice.type.ts'
 
 export const notices = workflow({
@@ -1071,7 +1071,7 @@ export const notices = workflow({
   scheduling: true,
   // Story 229: the administrator sending is the stage's only approver.
   selfApproval: 'allowed',
-  stages: [{ alias: 'legal', approvers: [admin] }],
+  stages: [{ alias: 'legal', approvers: ['admin'] }],
 })
 `
     const source = await site({}, { 'components/content-types/notice.type.ts': NOTICE })

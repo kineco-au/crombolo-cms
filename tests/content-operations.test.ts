@@ -59,7 +59,7 @@ export const ${alias} = pageType({
 `
 
 /** Policies need an administrator's sign-off before they go live. */
-const WORKFLOW = `import { admin, workflow } from '@crombolo/crombolo/schema'
+const WORKFLOW = `import { workflow } from '@crombolo/crombolo/schema'
 import { policy } from '../../components/content-types/policy.type.ts'
 
 export const signOff = workflow({
@@ -71,7 +71,7 @@ export const signOff = workflow({
   comments: 'optional',
   unpublish: true,
   onChange: 'restart',
-  stages: [{ alias: 'final', approvers: [admin] }],
+  stages: [{ alias: 'final', approvers: ['admin'] }],
 })
 `
 

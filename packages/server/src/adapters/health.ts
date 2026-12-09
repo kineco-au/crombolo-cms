@@ -2,6 +2,8 @@
  * The diagnostics port: health checks for what actually goes wrong on a site,
  * the troubleshooting report and the upgrade check. docs/diagnostics.md.
  */
+import { existsSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
 import type {
   DiagnosticsPort,
   HealthCheckGroup,
@@ -31,7 +33,7 @@ import {
   WorkspaceFileRepository,
 } from '@crombolo/data'
 import { nobodyWords, stagesNobodyCanApprove } from '../approvals.ts'
-import { type CromboloConfig, describeDatabase, VERSION } from '../config.ts'
+import { type CromboloConfig, describeDatabase, groupsManaged, VERSION } from '../config.ts'
 import { BundleConfigurationError, pendingTablesSteps, tablesChainsFor } from '../custom-tables.ts'
 import { frameworkStanding } from '../database.ts'
 import { type EmailPort, emailAvailability } from '../email.ts'
@@ -235,6 +237,14 @@ export interface HealthCheckOptions {
   lostLayouts?: () => readonly { id: string; layout: string }[]
 }
 
+/** Whether `schema/user-groups/` holds any group file. */
+const groupFilesIn = (schemaDir: string): boolean => {
+  const dir = join(schemaDir, 'user-groups')
+  return (
+    existsSync(dir) && readdirSync(dir, { recursive: true }).some((f) => String(f).endsWith('.ts'))
+  )
+}
+
 const result = (
   resultType: HealthCheckResult['resultType'],
   message: string,
@@ -321,6 +331,11 @@ export function createDiagnosticsPort(options: HealthCheckOptions): DiagnosticsP
             ),
           )
       }
+      // Story 552: the host's definitions are the only ones, so these files are left unread.
+      if (groupsManaged(config) && groupFilesIn(config.schemaDir))
+        results.push(
+          result('Warning', 'Group files in schema/user-groups/ are not read on this site'),
+        )
     } catch (error) {
       results.push(
         result(
@@ -465,10 +480,19 @@ export function createDiagnosticsPort(options: HealthCheckOptions): DiagnosticsP
     [CHECKS.approvers.id]: async () => {
       const workflows = (await readWorkflows(options.db)).map((s) => s.workflow)
       const stuck = await stagesNobodyCanApprove(options.db, workflows)
-      if (stuck.length === 0)
+      // Story 552: a group defined outside the site that the host has yet to make here.
+      const here = new Set((await new UserGroupRepository(options.db).all()).map((g) => g.alias))
+      const missing = groupsManaged(options.config)
+        ? [...new Set(workflows.flatMap((w) => w.stages.flatMap((s) => s.approvers)))].filter(
+            (alias) => !here.has(alias),
+          )
+        : []
+      if (stuck.length === 0 && missing.length === 0)
         return [result('Success', 'Every workflow stage has someone who could approve it.')]
       const approvals = new ApprovalRepository(options.db)
-      const out: HealthCheckResult[] = []
+      const out: HealthCheckResult[] = missing.map((alias) =>
+        result('Warning', `Group ${alias}: missing in this site`),
+      )
       for (const stage of stuck) {
         let waiting = 0
         for (const request of await approvals.waitingUnder(stage.workflowKey))

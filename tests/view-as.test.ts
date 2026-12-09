@@ -46,9 +46,8 @@ const LEGAL = `import { userGroup } from '@crombolo/crombolo/schema'
 export const legal = userGroup({ name: 'Legal', sections: ['content'] })
 `
 
-const WORKFLOW = `import { admin, workflow } from '@crombolo/crombolo/schema'
+const WORKFLOW = `import { workflow } from '@crombolo/crombolo/schema'
 import { policy } from '../../components/content-types/policy.type.ts'
-import { legal } from '../../schema/user-groups/legal.ts'
 
 export const signOff = workflow({
   name: 'Sign-off',
@@ -60,8 +59,8 @@ export const signOff = workflow({
   unpublish: true,
   onChange: 'restart',
   stages: [
-    { alias: 'legal', approvers: [legal], next: ['final'] },
-    { alias: 'final', approvers: [admin] },
+    { alias: 'legal', approvers: ['legal'], next: ['final'] },
+    { alias: 'final', approvers: ['admin'] },
   ],
 })
 `

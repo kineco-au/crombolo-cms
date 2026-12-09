@@ -35,7 +35,7 @@ export const ${alias} = pageType({
 `
 
 // Story 229: the administrator is the stage's only approver, so may approve their own.
-const WORKFLOW = (onEdit: string) => `import { admin, workflow } from '@crombolo/crombolo/schema'
+const WORKFLOW = (onEdit: string) => `import { workflow } from '@crombolo/crombolo/schema'
 import { policy } from '../../components/content-types/policy.type.ts'
 
 export const policySignOff = workflow({
@@ -45,7 +45,7 @@ export const policySignOff = workflow({
   onEdit: '${onEdit}',
   unpublish: true,
   selfApproval: 'allowed',
-  stages: [{ alias: 'legal', approvers: [admin] }],
+  stages: [{ alias: 'legal', approvers: ['admin'] }],
 })
 `
 

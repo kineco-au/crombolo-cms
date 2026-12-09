@@ -10,8 +10,9 @@
  * upgrading the site, temporary files, a preview's end); webhooks; emptying the recycle bin;
  * and the redirects the site records as pages move, which stay with it (hand-made ones travel
  * in a change, story 544, through the `redirects` capability). Everything else is content: pages,
- * Library items, media, blueprints, types, data types, member types, user groups, languages,
- * the dictionary, templates, partial views, scripts and stylesheets, and their folders.
+ * Library items, media, blueprints, types, data types, member types, user groups (but those
+ * defined outside the site, `lockedWrite`), languages, the dictionary, templates, partial
+ * views, scripts and stylesheets, and their folders.
  */
 import type { Lock } from './route-table.ts'
 
@@ -236,3 +237,28 @@ export const MANAGEMENT_WRITES: Readonly<Record<string, Lock>> = {
 /** A write operation's class; an operation not listed is content, never let through. */
 export const managementWriteLock = (operationId: string): Lock =>
   MANAGEMENT_WRITES[operationId] ?? 'content'
+
+/** The writes that define a user group, rather than say who is in it. */
+export const GROUP_DEFINITIONS: ReadonlySet<string> = new Set([
+  'PostUserGroup',
+  'PutUserGroupById',
+  'DeleteUserGroup',
+  'DeleteUserGroupById',
+])
+
+/**
+ * Story 552: how a locked site answers a write. Where `groups.managedBy` names clients, a
+ * group's definition is theirs, not content: let through for them, and refused as 405 has it
+ * (`managed-outside`) for anyone else. Otherwise a content write is refused.
+ */
+export function lockedWrite(
+  operationId: string,
+  principal: { viaClient?: string | undefined } | undefined,
+  groupsManagedBy: readonly string[],
+): 'allowed' | 'content' | 'managed-outside' {
+  if (groupsManagedBy.length > 0 && GROUP_DEFINITIONS.has(operationId))
+    return principal?.viaClient !== undefined && groupsManagedBy.includes(principal.viaClient)
+      ? 'allowed'
+      : 'managed-outside'
+  return managementWriteLock(operationId)
+}

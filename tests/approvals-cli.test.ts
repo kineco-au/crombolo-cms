@@ -25,8 +25,6 @@ export const policy = pageType({ name: 'Policy', allowAtRoot: true })
 
 const WORKFLOW = `import { workflow } from '@crombolo/crombolo/schema'
 import { policy } from '../../components/content-types/policy.type.ts'
-import { brand } from '../../groups/brand.ts'
-import { legal } from '../../groups/legal.ts'
 
 export const policySignOff = workflow({
   name: 'Policy sign-off',
@@ -38,16 +36,10 @@ export const policySignOff = workflow({
   unpublish: true,
   onChange: 'restart',
   stages: [
-    { alias: 'legal', name: 'Legal', approvers: [legal], next: ['brand'], sendBack: 'editor' },
-    { alias: 'brand', name: 'Brand', approvers: [brand], next: [], sendBack: 'legal' },
+    { alias: 'legal', name: 'Legal', approvers: ['legal'], next: ['brand'], sendBack: 'editor' },
+    { alias: 'brand', name: 'Brand', approvers: ['brand'], next: [], sendBack: 'legal' },
   ],
 })
-`
-
-/** A group the workflow names, outside `schema/user-groups/`: the test makes it. */
-const GROUP = (alias: string) => `import { userGroup } from '@crombolo/crombolo/schema'
-
-export const ${alias} = userGroup({ name: '${alias}', sections: ['content'] })
 `
 
 type Run = { code: number | null; out: string; err: string }
@@ -74,8 +66,6 @@ describe('approvals in a site folder (story 240)', () => {
     writeFiles(here.dir, {
       'components/content-types/policy.type.ts': POLICY,
       'components/workflows/policySignOff.ts': WORKFLOW,
-      'groups/legal.ts': GROUP('legal'),
-      'groups/brand.ts': GROUP('brand'),
     })
     const synced = cli(here, ['types', 'sync'])
     expect(synced.code, synced.err).toBe(0)

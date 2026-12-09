@@ -265,10 +265,9 @@ function desiredWebhook(webhook: SetupWebhook, places: SetupPlaces, imports: Imp
 
 function desiredWorkflow(w: SchemaWorkflow, places: SetupPlaces, imports: Imports): Desired {
   const type = (alias: string) => typeName(alias, w.alias, places, imports)
-  const approver = (alias: string) => groupName(alias, w.alias, 'an approver', places, imports)
   const stage = (s: SchemaWorkflow['stages'][number]) => {
     const entries = new Entries().set('alias', s.alias).set('name', s.name)
-    entries.add('approvers', names(s.approvers.map(approver)))
+    entries.add('approvers', values(s.approvers))
     if (typeof s.required === 'number') entries.set('required', s.required)
     else entries.flag('required', s.required, 'one')
     return entries

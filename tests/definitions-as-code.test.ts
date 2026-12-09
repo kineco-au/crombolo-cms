@@ -39,13 +39,13 @@ export const enquiry = form({
   pages: [{ groups: [{ fields: [{ alias: 'email', type: 'email', caption: 'Email' }] }] }],
 })
 `
-const SIGN_OFF = `import { admin, workflow } from '@crombolo/crombolo/schema'
+const SIGN_OFF = `import { workflow } from '@crombolo/crombolo/schema'
 import { contentPage } from '../content-types/contentPage.type.ts'
 
 export const signOff = workflow({
   name: 'Sign-off',
   appliesTo: { contentTypes: [contentPage] },
-  stages: [{ alias: 'review', approvers: [admin] }],
+  stages: [{ alias: 'review', approvers: ['admin'] }],
 })
 `
 
