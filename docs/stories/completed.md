@@ -507,6 +507,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `475` | The merge view names a page in languages | must | S | done | 470 |
 | `550` | A staged change whose definitions cannot be used is refused, saying why | must | S | done | 376, 399, 434 |
 | `551` | Types converted from an older layout are still served | must | M | done | 395, 520, 527, 529 |
+| `553` | Back-office code reads and chooses the person's workspace | should | L | done | 545 |
 
 ### Epic T — Types and templates
 

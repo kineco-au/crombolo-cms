@@ -38,6 +38,7 @@
     "./transfer": "./src/transfer.ts",
     "./host": "./src/host.ts",
     "./branding": "./src/branding.ts",
+    "./workspace": "./src/workspace.ts",
     "./navigation": "./src/navigation.ts",
     "./headers": "./src/headers.ts",
     "./server": "./src/server.ts",

@@ -133,7 +133,8 @@ git push origin umbraco/crombolo   # before main: CI builds the pinned commit fr
     there (`UmbCromboloSideForwardElement`), `<html>` carries `data-crombolo-side="live"`
     there, and the logo has cream lettering on that side's dark header. A
     `crombolo:reopen-section` event rebuilds the routes, so a section the plugin's page stood
-    in for opens. Unset, every section is this side's, as Umbraco has it.
+    in for opens, and a section opens again in a workspace just switched to (story 553). Unset,
+    every section is this side's, as Umbraco has it.
   - **A place after the logo:** `<crombolo-side-switcher>`, which the plugin defines only where
     the site names its live site.
   - **`umbCromboloHooks`:** the seams Crombolo's plugin plugs into, exported
@@ -156,6 +157,23 @@ git push origin umbraco/crombolo   # before main: CI builds the pinned commit fr
   - **The two sides** (story 545): `sides` says which side an address is on, the sides a
     section opens on, its address on each, where an old address forwards, and the page shown
     in place of a live-side section while the live site does not answer (`live-site.js`).
+- **Switching in place** (story 553): choosing a workspace, in the switch, on the Workspaces
+  page or by back-office code's `chooseWorkspace` (`@crombolo/crombolo/workspace`,
+  [`extensions.md`](extensions.md), "The person's workspace"), reloads nothing. One place
+  switches, `workspace-choosing.js`, made by `workspaces.js`: it checks the choice as the
+  switch offers it, asks an editor with unsaved changes, keeps the choice in the tab, tells
+  `crombolo:workspaces-changed` (the strip, the switch and the trees' marks read again) and
+  `crombolo:workspace-chosen` with `{ key, name }`, and raises `crombolo:reopen-section`, so the
+  open section is built again at the same address and every later request carries the new
+  `Crombolo-Workspace`. A section whose manifest has `meta.cromboloFollowsWorkspace: true` is
+  left open and follows the event itself. The fork is unchanged.
+  - **Unsaved changes** are asked with Umbraco's own route-leave guard: the plugin dispatches the
+    router's `willchangestate`, as a navigation away would. An editor with unsaved changes
+    cancels it and opens its leave-without-saving prompt (`Umb.Modal.DiscardChanges`), which
+    the plugin watches through the modal manager context. Stay cancels the switch: nothing
+    kept, no event, and `chooseWorkspace` rejects. Discard switches; the guard's own
+    navigation after it, to the address the plugin named, is cancelled the same way, so the
+    address stays. A cancel with no prompt within three seconds counts as Stay.
 - **The plugin patches nothing at runtime.** `tests/plugin-boundary.test.ts`
   fails on a prototype rewritten, a property redefined, another element's
   shadow DOM touched, or a module Umbraco does not export imported. The plugin

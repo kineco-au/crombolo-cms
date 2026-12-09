@@ -598,6 +598,10 @@
     "names": ["brandPalette", "type BrandPalette", "faviconSvg", "logoSvg"],
     "deprecated": []
   },
+  "@crombolo/crombolo/workspace": {
+    "names": ["chooseWorkspace", "type ChosenWorkspace", "currentWorkspace", "WORKSPACE_CHOSEN"],
+    "deprecated": []
+  },
   "@crombolo/crombolo/navigation": {
     "names": [
       "badRequest",

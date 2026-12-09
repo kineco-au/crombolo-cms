@@ -260,7 +260,6 @@ it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
-| `553` | [Back-office code reads and chooses the person's workspace](03_ready/553-back-office-code-reads-and-chooses-the-persons-workspace.md) | should | L | ready | 545 |
 
 ### Epic T — Types and templates
 

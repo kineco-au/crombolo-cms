@@ -5,9 +5,9 @@
  */
 
 import { currentSide } from './sides.js'
+import { CHOSEN_KEY, readStored, writeStored } from './workspace-contract.js'
 
 export const WORKSPACE_HEADER = 'Crombolo-Workspace'
-const STORE = 'crombolo.workspace'
 
 const base = () =>
   (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')
@@ -123,23 +123,15 @@ export function mergeRows(workspaces, mayMerge = false) {
 }
 
 /** The workspace this tab is in, or null for Shared. */
-export function currentWorkspace(storage = globalThis.sessionStorage) {
-  try {
-    const raw = storage?.getItem(STORE)
-    return raw ? JSON.parse(raw) : null
-  } catch {
-    return null
-  }
-}
+export const currentWorkspace = (storage = globalThis.sessionStorage) =>
+  readStored(CHOSEN_KEY, storage) ?? null
 
-/** Puts this tab in a workspace, or in Shared with null. */
-export function chooseWorkspace(workspace, storage = globalThis.sessionStorage) {
-  try {
-    if (workspace)
-      storage?.setItem(STORE, JSON.stringify({ key: workspace.key, name: workspace.name }))
-    else storage?.removeItem(STORE)
-  } catch {}
-}
+/**
+ * Keeps the tab's choice, or none with null. Switching goes through `switchWorkspace`
+ * (`workspace-choosing.js`), which tells everything that follows it.
+ */
+export const chooseWorkspace = (workspace, storage = globalThis.sessionStorage) =>
+  writeStored(CHOSEN_KEY, workspace, storage)
 
 /**
  * The header a Management API call goes with: the tab's workspace, or with a workspace

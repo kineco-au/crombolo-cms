@@ -43,6 +43,7 @@ describe('the supported surface', () => {
         './transfer',
         './host',
         './branding',
+        './workspace',
         './navigation',
         './headers',
         './server',

@@ -10,8 +10,8 @@
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
+import { switchWorkspace } from './workspace-choosing.js'
 import {
-  chooseWorkspace,
   colourOf,
   filtered,
   groupedByColour,
@@ -143,10 +143,7 @@ export default class CromboloWorkspacesListElement extends UmbLitElement {
 
   /** Moves this tab into a workspace, or Shared, and shows the screen there again. */
   #switchTo(row) {
-    if (row.key === 'shared')
-      chooseWorkspace(this.#mine.required ? { key: 'shared', name: 'Shared' } : null)
-    else chooseWorkspace({ key: row.key, name: row.name })
-    location.reload()
+    switchWorkspace(row.key).catch(() => {})
   }
 
   #row(row) {

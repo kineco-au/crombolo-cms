@@ -44,6 +44,8 @@ export interface DeclaredSection {
   places: readonly DeclaredPlace[]
   /** `here` when left out. */
   side?: SectionSide
+  /** Story 553: left open as the workspace is switched, following it itself. */
+  followsWorkspace?: boolean
 }
 
 /** The element that lays out every declared section. */
@@ -64,6 +66,7 @@ export function sectionManifests(section: DeclaredSection, weight = 30): unknown
         label: section.label,
         pathname: section.pathname,
         ...(section.side && section.side !== 'here' ? { cromboloSide: section.side } : {}),
+        ...(section.followsWorkspace ? { cromboloFollowsWorkspace: true } : {}),
         cromboloPlaces: section.places.map((place) => ({
           alias: place.alias,
           label: place.label,

@@ -5,10 +5,16 @@
  * page's Info shows how it differs from Shared, and that another workspace changed it;
  * and where a workspace is
  * required, Shared is looked at only. The switch at the head of Content is
- * `workspace-switch.js`. With workspaces off, none of this shows.
+ * `workspace-switch.js`; every switch goes through `workspace-choosing.js`, made here. With
+ * workspaces off, none of this shows.
  */
 import { umbHttpClient } from '@umbraco-cms/backoffice/http-client'
+import { UMB_MODAL_MANAGER_CONTEXT } from '@umbraco-cms/backoffice/modal'
+import { reopenSection } from './live-site.js'
+import { backOfficeBase, below, currentSide } from './sides.js'
+import { installSwitcher, mayLeave, ownOf } from './workspace-choosing.js'
 import { onceKnown, tellWorkspacesChanged, workspacesApi } from './workspace-client.js'
+import { OWN_KEY, writeStored } from './workspace-contract.js'
 
 export const WORKSPACE_INFO = {
   type: 'workspaceInfoApp',
@@ -32,11 +38,63 @@ export const SHARED_READ_ONLY = {
   ],
 }
 
-export const onInit = async (_host, extensionRegistry) => {
+/** Umbraco's leave-without-saving prompt, as its modal manager opens it. */
+const DISCARD_PROMPT = 'Umb.Modal.DiscardChanges'
+
+/**
+ * The next leave-without-saving prompt the modal manager opens, and its answer: true for
+ * Discard, false for Stay. Those open as it is asked for are not it.
+ */
+const discardWatcher = (host) => async () => {
+  const manager = await host.getContext(UMB_MODAL_MANAGER_CONTEXT).catch(() => undefined)
+  let open = () => {}
+  let answer = () => {}
+  const opened = new Promise((resolve) => {
+    open = resolve
+  })
+  const answered = new Promise((resolve) => {
+    answer = resolve
+  })
+  let before
+  let found = false
+  const watching = manager?.modals.subscribe((modals) => {
+    if (!before) {
+      before = new Set(modals)
+      return
+    }
+    const prompt = modals.find((m) => !before.has(m) && String(m.alias) === DISCARD_PROMPT)
+    if (!prompt || found) return
+    found = true
+    open()
+    prompt.onSubmit().then(
+      () => answer(true),
+      () => answer(false),
+    )
+  })
+  return { opened, answer: answered, stop: () => watching?.unsubscribe() }
+}
+
+export const onInit = async (host, extensionRegistry) => {
   const asked = workspacesApi.mine().catch(() => undefined)
   umbHttpClient.interceptors.request.use(onceKnown(asked))
   const mine = await asked
+  writeStored(OWN_KEY, ownOf(mine))
   if (!mine?.enabled) return
+  // Story 553: the one place the tab's workspace is switched, in place.
+  installSwitcher({
+    mine: () => workspacesApi.mine(),
+    list: () => workspacesApi.list(),
+    side: () => currentSide(),
+    path: () => below(location.pathname, backOfficeBase()),
+    sections: () => extensionRegistry.getAllExtensions().filter((e) => e?.type === 'section'),
+    mayLeave: () =>
+      mayLeave({
+        target: window,
+        away: `${backOfficeBase()}crombolo-switching-workspace`,
+        watchDiscard: discardWatcher(host),
+      }),
+    reopen: reopenSection,
+  })
   // Whatever was just saved may be a change in the workspace: its controls count again.
   umbHttpClient.interceptors.response.use((response, request) => {
     if (response?.ok && request?.method && request.method !== 'GET') tellWorkspacesChanged()

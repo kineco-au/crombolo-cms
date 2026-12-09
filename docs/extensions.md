@@ -326,6 +326,47 @@ export function host() {
 - **The first to answer is shown,** in install order; the site's own code may answer too,
   as `backoffice.liveSite` in its config, and is asked first.
 
+## The person's workspace
+
+Story 553. Back-office code that runs in the browser, a site's own screens and entry points
+(docs/rendering.md, "Staff screens") or a section registered in code, reads which workspace
+the person works in, puts them in another, and hears each switch, through
+`@crombolo/crombolo/workspace`. A described screen has no code in the browser: its server half
+is told the workspace on each call (`Crombolo-Workspace`, above).
+
+```ts
+import { chooseWorkspace, currentWorkspace, WORKSPACE_CHOSEN } from '@crombolo/crombolo/workspace'
+
+currentWorkspace() // { key, name }, { key: 'shared', name: 'Shared' }, or undefined on the live side
+await chooseWorkspace(task.workspaceKey) // resolves { key, name } once switched
+window.addEventListener(WORKSPACE_CHOSEN, (event) => mark(event.detail.key))
+```
+
+- **`currentWorkspace()`** answers as the switch shows it: the workspace chosen in the tab,
+  Shared, or with none chosen where the site requires a workspace, the person's own. On the
+  live side (story 545), which is in no workspace, it answers nothing.
+- **`chooseWorkspace(key)`** does what choosing in the switch does, `'shared'` for Shared. It
+  resolves with `{ key, name }` once switched, and rejects with an `Error` in the switch's
+  words: "No open workspace has that key.", "You may look at it, not work in it.", "Stayed on
+  the page with unsaved changes.", "The live side has no workspaces." or "Workspaces are off
+  here."
+- **`crombolo:workspace-chosen`** (`WORKSPACE_CHOSEN`) fires on `window` with `{ key, name }`
+  each time the tab's workspace changes, by the switch, the Workspaces page or
+  `chooseWorkspace`; not when the person stays, nor for the workspace they are in already.
+- **Switching is in place:** no reload. The open section is opened again at the same address,
+  its tree and editor read again in the new workspace. A section that follows the workspace
+  itself says so with `meta.cromboloFollowsWorkspace: true` on its manifest, or
+  `followsWorkspace: true` on a section in the site's config: it is left open, keeping its
+  own state, and follows the event.
+- **A contract kept between releases.** The module is bundled into the site's code, a copy, so
+  it works through what the tab keeps and two events, never the back office's own state. The
+  tab keeps the choice in `sessionStorage`: `crombolo.workspace`, JSON `{ key, name }`, with
+  `{ "key": "shared", "name": "Shared" }` for Shared where one is required and nothing for none
+  chosen; and where one is required, the person's own as `crombolo.workspace.own`, the same
+  shape. `chooseWorkspace` dispatches `crombolo:choose-workspace` on `window`, cancelable, with
+  `{ key, resolve, reject }`; the back office cancels it to take it on. Uncancelled, nothing
+  took it, and it rejects as "Workspaces are off here."
+
 ## Watching one
 
 Story 327. Everything an extension does through the CMS is recorded, attributed to

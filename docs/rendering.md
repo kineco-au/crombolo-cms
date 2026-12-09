@@ -1138,6 +1138,11 @@ customElements.define('observations-review', Review)
 - **Refused at boot:** an alias that is not lowercase letters, digits and hyphens, one
   that takes a back office section's address, a place or screen named twice, a module
   that is not in the site, and a section an extension claims too, naming both.
+- **The person's workspace** (story 553): a screen reads it and chooses another with
+  `@crombolo/crombolo/workspace`, and hears `crombolo:workspace-chosen` as it changes
+  ([`extensions.md`](extensions.md), "The person's workspace"). A switch opens the section
+  again in the new workspace; with `followsWorkspace: true` it is left open, keeping its
+  screens' state, and they follow the event themselves.
 - **Panels of the site's own** (story 437): `backoffice.panels`, each an alias, a label,
   an icon and a module, is a side panel beside every section, opened from its toggle in the
   header and kept open as one moves about (story 182). Each is a grant of its own,

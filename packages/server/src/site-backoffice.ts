@@ -42,6 +42,12 @@ export interface SiteSection {
   places: readonly SitePlace[]
   /** Paths relative to the section's, as `records/:id`. */
   routes?: readonly SiteBackOfficeRoute[]
+  /**
+   * Story 553: its screens follow the person's workspace themselves, by the
+   * `crombolo:workspace-chosen` event, so switching leaves the section open rather than
+   * opening it again.
+   */
+  followsWorkspace?: boolean
 }
 
 /**
@@ -207,6 +213,8 @@ export function siteBackOfficeProblems(
     )
       problems.push(`${name} takes the address of one of the back office's own sections.`)
     if (!section.label?.trim()) problems.push(`${name} has no label.`)
+    if (section.followsWorkspace !== undefined && typeof section.followsWorkspace !== 'boolean')
+      problems.push(`${name}: followsWorkspace is true or false.`)
     if (!section.places?.length) problems.push(`${name} has no places.`)
     const places = new Set<string>()
     for (const place of section.places ?? []) {

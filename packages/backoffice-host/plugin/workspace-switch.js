@@ -1,8 +1,8 @@
 /**
  * The workspace switch at the end of the strip under Content (story 384): where this
  * tab is, Shared or a workspace with its colour beside its name, and a list to switch
- * from, see its changes, go to its merge and open it at its address. Switching reloads the
- * screen in that workspace. The controls before it (story 428) open a new one, and
+ * from, see its changes, go to its merge and open it at its address. Switching opens the
+ * screen again in that workspace, in place (`workspace-choosing.js`). The controls before it (story 428) open a new one, and
  * merge, share and delete the one the tab is in. Every workspace is on the Workspaces
  * page.
  */
@@ -11,6 +11,7 @@ import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { ask } from './ask.js'
 import { actionElement } from './dialog-actions.js'
 import { pageDialog } from './dialog-styles.js'
+import { switchWorkspace } from './workspace-choosing.js'
 import {
   chooseWorkspace,
   colourOf,
@@ -306,11 +307,8 @@ export const sharedFrom = (members) => ({
 /** The workspace a tab is in: the one chosen, or with one required, the person's own. */
 export const here = (mine) => tabWorkspace(mine)
 
-/** Switching reloads the screen in that workspace; none is Shared. */
-const enter = (workspace) => {
-  chooseWorkspace(workspace)
-  location.reload()
-}
+/** Switches the tab to a workspace, by key, or `'shared'`; staying on unsaved changes leaves it. */
+const enter = (key, options) => switchWorkspace(key, options).catch(() => {})
 
 /** The dialog a new workspace is named and described in; opened, the tab enters it. */
 export function newWorkspace() {
@@ -357,7 +355,7 @@ export function newWorkspace() {
           for (const key of draft.groups) await workspacesApi.shareGroup(opened.key, key)
           for (const key of draft.people) await workspacesApi.share(opened.key, key)
           box.close()
-          enter(opened)
+          enter(opened.key)
         } catch (error) {
           status.textContent = error.message
         }
@@ -516,9 +514,8 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
   async #act(item) {
     this._open = false
     const current = this.#current()
-    if (item.action === 'shared')
-      return enter(this.#mine.required ? { key: 'shared', name: 'Shared' } : null)
-    if (item.action === 'enter') return enter(item.workspace)
+    if (item.action === 'shared') return enter('shared')
+    if (item.action === 'enter') return enter(item.workspace.key)
     if (item.action === 'changes') return changesPanel(current)
     if (item.action === 'merge') return showWorkspace(current.key, 'merge')
     if (item.action === 'address') {
@@ -674,8 +671,7 @@ export async function deleteWorkspace(host, workspace, mine) {
     dialog(`Delete ${workspace.name}`, el('p', {}, error.message))
     return false
   }
-  if (here(mine)?.key === workspace.key)
-    enter(mine.required ? { key: 'shared', name: 'Shared' } : null)
+  if (here(mine)?.key === workspace.key) await enter('shared', { force: true })
   return true
 }
 

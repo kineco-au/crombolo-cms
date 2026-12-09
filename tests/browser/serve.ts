@@ -394,6 +394,52 @@ export default List
 `,
 )
 
+// A section that follows the person's workspace itself (story 553): it reads the workspace
+// through `@crombolo/crombolo/workspace`, chooses one by key, and counts the switches it hears.
+writeFileSync(
+  join(root, 'backoffice', 'tasks.ts'),
+  `import { chooseWorkspace, currentWorkspace, WORKSPACE_CHOSEN } from '@crombolo/crombolo/workspace'
+class Tasks extends HTMLElement {
+  heard = 0
+  connectedCallback() {
+    if (this.childElementCount > 0) return
+    const shown = document.createElement('p')
+    shown.dataset.mark = 'in'
+    const followed = document.createElement('p')
+    followed.dataset.mark = 'followed'
+    const said = document.createElement('p')
+    said.dataset.mark = 'said'
+    const key = document.createElement('input')
+    key.setAttribute('aria-label', 'Workspace key')
+    const choose = document.createElement('button')
+    choose.textContent = 'Choose'
+    const draw = () => {
+      shown.textContent = 'In ' + (currentWorkspace()?.name ?? 'no workspace')
+      followed.textContent = 'Followed ' + this.heard
+    }
+    window.addEventListener(WORKSPACE_CHOSEN, () => {
+      this.heard += 1
+      draw()
+    })
+    choose.addEventListener('click', () =>
+      chooseWorkspace(key.value).then(
+        (chosen) => {
+          said.textContent = 'Chose ' + chosen.name
+        },
+        (error) => {
+          said.textContent = error.message
+        },
+      ),
+    )
+    this.append(shown, followed, key, choose, said)
+    draw()
+  }
+}
+customElements.define('site-tasks', Tasks)
+export default Tasks
+`,
+)
+
 // Links the site "e-mails", for the invitation and password-reset tests to follow
 const LINKS = join(repo, 'output', 'browser-links.jsonl')
 writeFileSync(LINKS, '')
@@ -460,6 +506,18 @@ const server = await createServer(
               },
             ],
           },
+          {
+            alias: 'tasks',
+            label: 'Tasks',
+            followsWorkspace: true,
+            places: [
+              {
+                alias: 'board',
+                label: 'Board',
+                menu: [{ alias: 'mine', label: 'My tasks', module: './backoffice/tasks.ts' }],
+              },
+            ],
+          },
         ],
       },
       // The site's code grants what each asks for, so it runs (story 310).
@@ -488,7 +546,14 @@ const server = await createServer(
   if (admin)
     await groups.save({
       ...admin,
-      sections: [...new Set([...admin.sections, 'Site.Section.observations', 'Site.Panel.help'])],
+      sections: [
+        ...new Set([
+          ...admin.sections,
+          'Site.Section.observations',
+          'Site.Section.tasks',
+          'Site.Panel.help',
+        ]),
+      ],
     })
 }
 await seedBlockProblem(server.db, server.schema.nodeState)

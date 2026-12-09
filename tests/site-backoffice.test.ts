@@ -364,6 +364,35 @@ describe('the build', () => {
     expect(said).toHaveLength(1)
     expect(existsSync(join(dir, '.crombolo', 'site', 'backoffice'))).toBe(false)
   })
+
+  test('story 553: a screen reads the workspace through its subpath, bundled in; a section may follow it itself', async () => {
+    const dir = siteWithScreens({
+      'backoffice/words.ts':
+        "import { currentWorkspace } from '@crombolo/crombolo/workspace'\nexport const words: string = currentWorkspace()?.name ?? 'Awaiting review'\n",
+    })
+    const observing = observations().sections[0] as SiteSection
+    const follows = { sections: [{ ...observing, followsWorkspace: true }] }
+    expect(siteBackOfficeProblems(follows, dir)).toEqual([])
+    expect(
+      siteBackOfficeProblems(
+        { sections: [{ ...observing, followsWorkspace: 'yes' as never }] },
+        dir,
+      ).join(),
+    ).toContain('followsWorkspace is true or false')
+    const build = createSiteBackOfficeBuild(dir, follows, () => {})
+    const manifest = await build.manifest()
+    expect(build.failed()).toBeUndefined()
+    const section = ((manifest?.extensions ?? []) as Array<{ type: string; meta?: object }>).find(
+      (e) => e.type === 'section',
+    )
+    expect(section?.meta).toMatchObject({ cromboloFollowsWorkspace: true })
+    const built = (await build.ready()) as string
+    const code = await Promise.all(
+      [...new Bun.Glob('**/*.js').scanSync(built)].map((f) => Bun.file(join(built, f)).text()),
+    )
+    expect(code.join('\n')).toContain('crombolo.workspace')
+    expect(code.join('\n')).not.toContain('@crombolo/')
+  })
 })
 
 describe('the back office', () => {

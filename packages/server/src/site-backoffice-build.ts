@@ -205,6 +205,7 @@ export function createSiteBackOfficeBuild(
               alias: siteSectionAlias(section.alias),
               pathname: section.alias,
               label: section.label,
+              ...(section.followsWorkspace === true ? { followsWorkspace: true } : {}),
               places: section.places.map((place) => ({
                 alias: place.alias,
                 label: place.label,

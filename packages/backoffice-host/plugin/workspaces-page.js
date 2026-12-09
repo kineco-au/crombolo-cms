@@ -9,8 +9,8 @@ import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { ask } from './ask.js'
 import { actionButtons } from './dialog-actions.js'
+import { switchWorkspace } from './workspace-choosing.js'
 import {
-  chooseWorkspace,
   colourOf,
   controlsFor,
   fileLink,
@@ -274,7 +274,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
       this._merge = { ...this._merge, says: error.message }
       return
     }
-    if (here(this.#mine)?.key === view.key) chooseWorkspace(null)
+    if (here(this.#mine)?.key === view.key) await this.#leaveClosed()
     workspacesChanged()
     showWorkspace('shared')
   }
@@ -303,7 +303,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     link.download = sent.filename
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
-    if (here(this.#mine)?.key === view.key) chooseWorkspace(null)
+    if (here(this.#mine)?.key === view.key) await this.#leaveClosed()
     workspacesChanged()
     showWorkspace('shared')
   }
@@ -332,7 +332,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     try {
       const done = await workspacesApi.merge(view.key, [...this._merge.accepted])
       // The workspace is closed: a tab that was in it is in Shared from here.
-      if (here(this.#mine)?.key === view.key) chooseWorkspace(null)
+      if (here(this.#mine)?.key === view.key) await this.#leaveClosed()
       if (done.changeId) {
         // What went for approval is known only here: kept for the summary it reloads into.
         try {
@@ -490,8 +490,14 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
   }
 
   #enter(view) {
-    chooseWorkspace(view ?? (this.#mine.required ? { key: 'shared', name: 'Shared' } : null))
-    location.reload()
+    switchWorkspace(view?.key ?? 'shared').catch((error) => {
+      this._status = error.message
+    })
+  }
+
+  /** The tab's workspace is closed: it is in none chosen from here, left where it is. */
+  #leaveClosed() {
+    return switchWorkspace(null, { force: true, reopen: false }).catch(() => {})
   }
 
   async #delete(view) {
@@ -567,7 +573,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         waiting > 0
           ? `${row.name} merged into Shared; ${waiting} page${waiting === 1 ? '' : 's'} sent for approval.`
           : `${row.name} merged into Shared.`
-      if (here(this.#mine)?.key === row.key) chooseWorkspace(null)
+      if (here(this.#mine)?.key === row.key) await this.#leaveClosed()
       workspacesChanged()
     } catch (error) {
       // Something to accept or settle first: its own merge says what.

@@ -22,6 +22,15 @@ point at `docs/stories/`.
   refused wherever it is read, saying how to write it. Where groups are defined outside the
   site, the *Approval workflows* status check lists each group a workflow names that is not
   here yet: `Group <alias>: missing in this site`.
+- **Switching workspace no longer reloads the back office** (story 553). Choosing a workspace
+  in the switch or on the Workspaces page moves the strip and every later request at once,
+  and opens the open section again at the same address; an editor with unsaved changes asks
+  first, and staying leaves everything as it was.
+- **Back-office code reads and chooses the person's workspace** (story 553):
+  `@crombolo/crombolo/workspace` exports `currentWorkspace()` and `chooseWorkspace(key)`, and
+  `crombolo:workspace-chosen` fires on `window` with `{ key, name }` at each switch. A section
+  marked `meta.cromboloFollowsWorkspace` (`followsWorkspace: true` in the site's config) is
+  left open and follows it itself.
 
 ### Upgrade notes
 

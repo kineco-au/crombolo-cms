@@ -702,7 +702,8 @@ merged is checked together by `changes check --since <change>` (story `406`,
   (story 545), where no request carries a workspace.
 - **The switch at the head of Content** (`workspace-switch.js`, first in the strip of
   `content-strip.js`): where this tab is, Shared or a workspace in its colour (from its key,
-  `colourOf`), and from there: switch (the open screen reloads in that workspace), New
+  `colourOf`), and from there: switch (in place, story 553: the open section opens again in
+  that workspace, with no reload, after an editor with unsaved changes asks), New
   workspace, Changes, Merge into Shared (for who may merge, with the count), Share, Open at
   its address, and All workspaces, open and merged. The choice is kept per tab in
   `sessionStorage` and sent as `Crombolo-Workspace` with every Management API call
@@ -763,6 +764,9 @@ merged is checked together by `changes check --since <change>` (story `406`,
 - **The strip and the switch keep up:** a save through the Management API, or a workspace
   opened, renamed or deleted, is told on `window` (`crombolo:workspaces-changed`), and the
   switch's name and count and the icons' state are read again.
+- **Back-office code follows it** (story 553): `@crombolo/crombolo/workspace` reads the tab's
+  workspace and chooses another through the same switch, and `crombolo:workspace-chosen`
+  says each switch ([`extensions.md`](extensions.md), "The person's workspace").
 - **What an editor reads of one shown to editors** (story 416): everyone with the Content
   section reads it, its `changes`, `diff`, `merge` preview, `conflicts`, `members`,
   `pages`, `errors` and `files`, runs its `check`, `render`s a page and `open`s its site:
