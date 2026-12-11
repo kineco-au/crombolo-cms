@@ -18,11 +18,41 @@ point at `docs/stories/`.
   workspace, where it answered "Document saved" and dropped the value. Media saves the same.
 - A workspace opened on a server that hasn't yet taken a merge's files takes Shared's files
   as the database lists them, not as that server's disk has them.
+- **A merge that stalls does not stall the site** (story 559). A request that holds a
+  content lock for more than 2 minutes is undone: everything it wrote is rolled back,
+  files a merge wrote included, it answers 503 "This took too long, so nothing was
+  changed. Try again in a moment.", and the node logs a warning naming the route, the
+  lock and how long it held it. A request that waits more than 15s for a database
+  connection answers 503 busy, in the same words as a content lock's wait, instead of
+  waiting until its client gives up. On Postgres a merge holds two pooled connections,
+  where it held four of the five: a lock taken inside a transaction now uses that
+  transaction's connection. Fetching a CI issuer's discovery and keys gives up after 10s,
+  and each call to a schema store after 30s.
+- **A live item is "Newer here" only when it is** (story 560). After a release of several
+  changes staged on a locked live site, its working copy marks an item "Newer here" only
+  when it changed the item after the change the live site holds; the live site's published
+  items name the changes a merge took with it (`change.includes`).
+- **A pinned remote is read at its own address** (story 561). A profile pinned with
+  `--answers-as` reads the site's discovery at the site's own address, so a host serving
+  many sites' remote APIs from one origin works from the command line. Its addresses must
+  still all be on the pinned host. The conformance suite takes `answersAs` for such a remote.
+- **A workspace link reads its Delivery API on a closed site** (story 562), as on an open
+  one; without a link, or with one withdrawn, it is refused as before.
 
 ### Upgrade notes
 
 - A client that sends values for properties a type doesn't have now gets a 400 naming the
   first, and nothing is saved. Send only the type's properties.
+- New limits, none of them a setting: a request holds a content lock at most 2 minutes;
+  a wait for a pooled Postgres connection follows `CROMBOLO_LOCK_TIMEOUT_SECONDS` (15s by
+  default); every Postgres transaction crombolo opens sets `statement_timeout` 5 minutes and
+  `idle_in_transaction_session_timeout` 60s, which migrations lift for their own steps.
+  A request that legitimately runs longer than 2 minutes under a content lock, such as a
+  very large import, is now refused: split it, or run it from the command line, where
+  there is no bound.
+- The two Postgres limits are set per transaction, at the start of each one crombolo
+  opens, so they hold behind any connection pooler; a single statement outside a
+  transaction has no database-side limit.
 
 ## v0.97.1 — 2026-12-09
 

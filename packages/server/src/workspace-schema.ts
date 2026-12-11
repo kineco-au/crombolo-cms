@@ -22,6 +22,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
+import type { MergeUndo } from '@crombolo/content'
 import { costlier, isMemberTypeBefore, oldLayoutFolder } from '@crombolo/core'
 import {
   appendCacheInstruction,
@@ -910,19 +911,18 @@ export function createWorkspaceSchema(
 
     /**
      * Syncs the merged definitions into Shared on `tx`, the merge's transaction,
-     * then writes every merged file where it lives; what it returns puts them back,
-     * for when the merge is undone after.
+     * then writes every merged file where it lives, through `undo`, which puts
+     * them back when the merge is undone after.
      */
     async apply(
       tx: Db,
       plan: FileMergePlan,
+      undo: MergeUndo,
     ): Promise<{
-      restore(): void
       after(): Promise<void>
       afterPages(): Promise<void>
       items: ChangeItemInput[]
     }> {
-      const restores: Array<() => void> = []
       const misplaced = Object.keys(plan.writes).find((key) => !isPlainFilePath(key))
       if (misplaced !== undefined)
         throw new FileMergeRefused(
@@ -965,16 +965,18 @@ export function createWorkspaceSchema(
           )
         // This node runs the new state from here, or its own page writes are refused;
         // an undone merge puts it back.
-        const was = { version: boot.nodeState.version, revision: boot.nodeState.revision }
-        boot.nodeState.version = next
-        boot.nodeState.revision = config.schemaRevision
-        restores.push(() => {
-          boot.nodeState.version = was.version
-          boot.nodeState.revision = was.revision
+        undo.keep(() => {
+          const was = { version: boot.nodeState.version, revision: boot.nodeState.revision }
+          boot.nodeState.version = next
+          boot.nodeState.revision = config.schemaRevision
+          return () => {
+            boot.nodeState.version = was.version
+            boot.nodeState.revision = was.revision
+          }
         })
         if (existsSync(config.schemaDir) && config.schemaWritable) {
           // A type's file under `components/` is written with the other components.
-          restores.push(
+          undo.keep(() =>
             writeOut(
               [...definitions, [settings, files.get(settings) ?? null] as [string, string | null]]
                 .filter(([key]) => key.startsWith(WORKSPACE_SCHEMA_PREFIX))
@@ -1001,7 +1003,7 @@ export function createWorkspaceSchema(
             ]
           : []
       })
-      if (others.length > 0) restores.push(writeOut(others))
+      if (others.length > 0) undo.keep(() => writeOut(others))
       // Story 392: the dictionary goes into Shared's rows, with the merge; story 544: the
       // settings once the pages are in, as they name media the workspace made.
       const dictionary = plan.writes[WORKSPACE_DICTIONARY]
@@ -1013,9 +1015,6 @@ export function createWorkspaceSchema(
       const views = Object.keys(plan.writes).some((key) => key.startsWith('components/'))
       return {
         items,
-        restore() {
-          for (const undo of restores.reverse()) undo()
-        },
         async afterPages() {
           for (const [key, text] of settings)
             await applyDatabaseFile(tx, key, text, plan.befores[key] ?? null)

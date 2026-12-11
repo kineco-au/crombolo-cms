@@ -160,6 +160,21 @@ describe('publishing back', () => {
       )
     }
   })
+
+  test('a store that never answers is given up on in bounded time (story 559)', async () => {
+    const local = temp('cache')
+    writeFileSync(join(local, 'schema.ts'), schemaTs('2.1.0'))
+    const silent: SchemaStore = {
+      description: 'a store that never answers',
+      list: () => new Promise(() => {}),
+      read: () => new Promise(() => {}),
+      write: () => new Promise(() => {}),
+      remove: () => new Promise(() => {}),
+    }
+    const started = performance.now()
+    await expect(publishSchema(silent, local, 100)).rejects.toThrow('did not answer')
+    expect(performance.now() - started).toBeLessThan(2000)
+  })
 })
 
 describe('a node backed by a store', () => {

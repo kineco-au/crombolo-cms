@@ -201,6 +201,38 @@ operations per area — and fails CI if an implemented operation regresses.
   Contention that outlasts that (`data/busy`) is answered by the Management API
   as 503 with `Retry-After`, never a 500. Story `081`; the load test is
   described in `testing.md`.
+- **Bounded holds and waits** (story `559`). One stalled request must not stall a
+  node, so every wait and hold has a limit, and none is a setting:
+  - *A lock taken inside a transaction uses that transaction's connection.* The
+    first lock a chain takes opens a transaction for its advisory lock; locks it
+    nests take theirs on the same one. A merge (Schema, MediaTree, ContentTree,
+    then its own transaction) holds two pooled connections, where it held four
+    of the five.
+  - *Waiting for a pooled connection* is bounded as a content lock's wait is
+    (`CROMBOLO_LOCK_TIMEOUT_SECONDS`, 15s): every statement and transaction
+    outside a transaction reserves its connection with that bound, then answers
+    the same 503 `Busy`, words and all. Before, a full pool queued every request
+    until its client gave up, token routes included.
+  - *Holding a content lock in a request* is bounded at 2 minutes
+    (`DEFAULT_LOCK_HOLD_MS`). The server runs each request under `inRequest`, and
+    the first lock it takes starts the clock. Past it the request answers 503,
+    "This took too long, so nothing was changed", every transaction its chain
+    began is rolled back, the chain may take no further lock or transaction, and
+    the node logs a warning naming the route, the lock and how long it was held.
+    Work outside a request (jobs, commands, boot) and migrations' `KeyValues`
+    lock are not bounded.
+  - *In every Postgres transaction crombolo opens* `idle_in_transaction_session_timeout`
+    is 60s and `statement_timeout` 5 minutes (`POSTGRES_TRANSACTION_LIMITS`), set
+    by one `set_config` statement at its start (with the lock's `lock_timeout`
+    where a lock opens it), so a transaction left open or a statement stuck in
+    it cannot hold a connection for ever. Set per transaction, not on the
+    connection, they hold behind any pooler (PgBouncer, RDS Proxy); a single
+    statement outside a transaction has no database-side limit. A migration step
+    lifts both for its own transaction.
+  - *A merge's files* are written through its `MergeUndo`, which puts each back
+    when the merge is undone or cut off, and refuses any write after.
+  - *Outbound calls* a request waits on are bounded: a CI issuer's discovery and
+    key set 10s, each schema store call 30s.
 - **Background jobs** (`core/jobs`): interval scheduler for version cleanup,
   scheduled publishing, temporary-file cleanup, log scrubbing, keep-alive.
 - **Problem details**: RFC 7807 responses and the `Umb-Notifications` header

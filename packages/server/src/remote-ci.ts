@@ -59,22 +59,29 @@ export function usableIssuer(issuer: string): boolean {
   }
 }
 
+/** How long the issuer's discovery and its key set may take to answer (story 559). */
+export const ISSUER_TIMEOUT_MS = 10_000
+
 /**
  * An issuer's signing keys, from its OIDC discovery: cached per issuer, and
  * failing closed when the issuer or its key set is not one to fetch.
  */
-export function issuerKeys(): (issuer: string) => Promise<ReturnType<typeof createRemoteJWKSet>> {
+export function issuerKeys(
+  timeoutMs = ISSUER_TIMEOUT_MS,
+): (issuer: string) => Promise<ReturnType<typeof createRemoteJWKSet>> {
   const keySets = new Map<string, ReturnType<typeof createRemoteJWKSet>>()
   return async (issuer) => {
     const known = keySets.get(issuer)
     if (known) return known
     if (!usableIssuer(issuer)) throw new Error('the issuer is not reached over HTTPS')
-    const response = await fetch(`${issuer.replace(/\/+$/, '')}/.well-known/openid-configuration`)
+    const response = await fetch(`${issuer.replace(/\/+$/, '')}/.well-known/openid-configuration`, {
+      signal: AbortSignal.timeout(timeoutMs),
+    })
     if (!response.ok) throw new Error(`the issuer's discovery answered ${response.status}`)
     const { jwks_uri: jwksUri } = (await response.json()) as { jwks_uri?: string }
     if (!jwksUri || !usableIssuer(new URL(jwksUri).origin))
       throw new Error('the issuer names no usable key set')
-    const set = createRemoteJWKSet(new URL(jwksUri))
+    const set = createRemoteJWKSet(new URL(jwksUri), { timeoutDuration: timeoutMs })
     keySets.set(issuer, set)
     return set
   }

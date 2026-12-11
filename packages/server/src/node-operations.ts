@@ -331,8 +331,8 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         ready: planned,
       }
     },
-    async apply(tx, ready) {
-      const applied = await workspaceSchema.apply(tx, ready as FileMergePlan)
+    async apply(tx, ready, undo) {
+      const applied = await workspaceSchema.apply(tx, ready as FileMergePlan, undo)
       const written = Object.keys((ready as FileMergePlan).writes)
       return {
         ...applied,

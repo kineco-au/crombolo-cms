@@ -38,14 +38,14 @@ merge's client goes away.
 
 ## Acceptance criteria
 
-- [ ] The cause is found, or the conditions that could produce this are named (a lock-queue
+- [x] The cause is found, or the conditions that could produce this are named (a lock-queue
       holder that never settles, a pooled connection held by a request whose client is gone,
       an await without a bound inside a held lock), with a test reproducing it where possible.
-- [ ] A merge that can't finish fails within a bounded time with a problem saying so, and
+- [x] A merge that can't finish fails within a bounded time with a problem saying so, and
       releases every lock and connection it holds.
-- [ ] A request waiting for a pooled connection or an in-process lock gives up within a
+- [x] A request waiting for a pooled connection or an in-process lock gives up within a
       bounded time with a "busy" problem rather than waiting indefinitely.
-- [ ] The node logs, at warning, a request holding a content lock past its bound: which route,
+- [x] The node logs, at warning, a request holding a content lock past its bound: which route,
       which lock, for how long.
 
 ## Found in planning (likely cause, not reproduced)
@@ -74,3 +74,65 @@ merge's client goes away.
 - Tests: a lock held past its bound is refused and logged; a merge past its bound rolls back
   and frees its connections; with the pool exhausted, a request answers `busy` in bounded
   time (Postgres), and the token route still answers once the holder is gone.
+
+## Built
+
+**The conditions, as far as the code shows them** (not reproduced from the site itself): on
+Postgres every `withLock` opened a transaction of its own for its advisory lock, so a merge
+with files held four of the pool's five connections (Schema, MediaTree, ContentTree, its own
+transaction), and needed a fifth for any root-db read inside it (`publishRefusal`'s, the
+gate's). Nothing bounded waiting for a pooled connection: Bun's pool queues a statement for
+as long as the pool stays full, which matches the token routes' hang, with no lock wait in
+the database and nothing logged. Nothing bounded a hold either (`LockQueue` bounds only the
+wait), no route watches `request.signal`, so a client giving up released nothing, and
+Postgres would not end a connection left idle in a transaction. Which await the merge stalled
+on is not known; every one of these is now bounded, and the tests reproduce the full pool.
+
+- **One connection for a chain's locks** (`data/locks.ts`). Inside a transaction a lock is
+  taken on that transaction's connection, with the transaction's own `lock_timeout` put back
+  after. The first lock a chain takes opens the transaction the rest join, so a merge holds
+  two connections: its locks' and its own transaction's. A root-db transaction inside a lock
+  still opens its own, so commit-then-read code keeps seeing what it committed.
+- **Waiting for a connection** (`data/database.ts`). Outside a transaction, every Postgres
+  statement and transaction reserves its connection with `AbortSignal.timeout` at the content
+  lock's wait (`CROMBOLO_LOCK_TIMEOUT_SECONDS`, 15s), then throws `ContentBusyError('pool')`:
+  the same 503 `Busy` and words as a lock's wait. The server answers any busy error that
+  leaves a route that way (it did only for the Management API), and logs a pool wait given
+  up at warning with its route.
+- **Holding a lock** (`inRequest`, `heldAtMost`). The server runs each request under
+  `inRequest(route)`; the first content lock it takes may be held 2 minutes
+  (`DEFAULT_LOCK_HOLD_MS`, injectable per call for tests). Past it the request rejects with
+  `ContentBusyError('heldTooLong')`, the chain's cut-off signal aborts, every transaction the
+  chain began is rolled back (`untilCutOff`), and the chain may take no further lock or
+  transaction; a SQLite transaction's handle now refuses statements once it has ended, as
+  Postgres's already did. `db.locks.onHeldTooLong` tells the server, which logs the route,
+  the lock and the seconds held. Work outside a request, and the `KeyValues` lock
+  migrations hold, are not bounded.
+- **In every Postgres transaction crombolo opens** `statement_timeout` 5 minutes and
+  `idle_in_transaction_session_timeout` 60s (`POSTGRES_TRANSACTION_LIMITS`), set in one
+  `set_config(…, true)` statement at its start; a lock that opens the transaction sets its
+  `lock_timeout` in the same statement (`transactionWith`). Per transaction rather than as
+  connection startup parameters, so they hold behind any pooler (PgBouncer, RDS Proxy); a
+  single statement outside a transaction gets no database-side limit, which is accepted.
+  Five minutes is well beyond any query of ours; a migration step lifts both with
+  `SET LOCAL` for its own transaction, so a long migration is not cut.
+- **A merge's files** (`MergeUndo`). `WorkspaceFileMerging.apply` takes the merge's undo and
+  writes each file, and the node's schema state, through `undo.keep`, so what it wrote is
+  put back even when `apply` itself is the part that stalls or throws; once undone, any
+  later write is refused. A revert's file writes (`changes-api.ts`) use one too, and are put
+  back if their transaction fails, where they were left before.
+- **Outbound calls**: a CI issuer's discovery fetch and its JWKS 10s (`ISSUER_TIMEOUT_MS`;
+  jose's own default was already 5s), each schema store call in `publishSchema` 30s
+  (`SCHEMA_STORE_TIMEOUT_MS`).
+
+New copy: "This took too long, so nothing was changed. Try again in a moment." (503); log
+lines "{route} held the {lock} lock for {seconds}s, so its work was undone" and "{route}
+gave up waiting for a database connection"; "The schema store did not answer within
+{n}s."; "The merge was undone, so it writes nothing more."; "This transaction has ended."
+
+Tests: `tests/held-locks.test.ts` (a lock held past its bound is refused, logged and freed;
+not bounded outside a request or for migrations; what it did is rolled back and it can do no
+more; a merge past its bound is rolled back whole, files too, and frees its connections; on
+Postgres, a full pool answers busy in bounded time, the token route answers busy and then
+200 once the holder lets go, and a stalled merge holds at most two connections), plus a
+bound each in `remote-ci.test.ts` and `schema-store.test.ts`.

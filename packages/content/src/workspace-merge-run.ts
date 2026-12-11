@@ -88,17 +88,42 @@ export interface WorkspaceFileMerging {
     findings: Array<{ id: string; kind: string; says: string }>
     ready: unknown
   }>
-  /** Writes them; `items` are each file's text before and after, for the change it records. */
+  /**
+   * Writes them, each through `undo` so an undone merge puts it back; `items` are
+   * each file's text before and after, for the change it records.
+   */
   apply(
     tx: Db,
     ready: unknown,
+    undo: MergeUndo,
   ): Promise<{
-    restore(): void
     after(): Promise<void>
     items?: ChangeItemInput[]
     /** On the same transaction, once the workspace's pages and media are in Shared. */
     afterPages?(): Promise<void>
   }>
+}
+
+/**
+ * What a merge wrote outside its transaction, and how to put each back (story 559):
+ * an undone merge, or one cut off as it stalled, leaves no file behind, and one
+ * cut off writes nothing more.
+ */
+export class MergeUndo {
+  #restores: Array<() => void> = []
+  #undone = false
+
+  /** Runs `write`, which returns what puts it back; refused once the merge is undone. */
+  keep(write: () => () => void): void {
+    if (this.#undone) throw new Error('The merge was undone, so it writes nothing more.')
+    this.#restores.push(write())
+  }
+
+  undo(): void {
+    this.#undone = true
+    for (const restore of this.#restores.reverse()) restore()
+    this.#restores = []
+  }
 }
 
 export type WorkspaceMergeOutcome =
@@ -401,7 +426,8 @@ export async function runWorkspaceMerge(
   const documents = new DocumentRepository(options.db, options.repository)
   const events: DocumentEvent[] = []
   let outcome: WorkspaceMergeOutcome | undefined
-  const written: Array<{ restore(): void; after(): Promise<void> }> = []
+  const written: Array<{ after(): Promise<void> }> = []
+  const undo = new MergeUndo()
   // Files sync Shared's schema, which takes the schema lock: taken first, as every
   // schema write takes it before the content tree's.
   const files = options.only === undefined ? options.files : undefined
@@ -625,7 +651,7 @@ export async function runWorkspaceMerge(
           // Its files first, so its pages are written against the types they need.
           let afterPages: (() => Promise<void>) | undefined
           if (files) {
-            const applied = await files.apply(tx, filePlans[n])
+            const applied = await files.apply(tx, filePlans[n], undo)
             written.push(applied)
             items.push(...(applied.items ?? []))
             afterPages = applied.afterPages
@@ -771,7 +797,7 @@ export async function runWorkspaceMerge(
     )
   } catch (error) {
     // The database is as it was: so are the files.
-    for (const w of written.reverse()) w.restore()
+    undo.undo()
     if (!(error instanceof Rehearsed) && !(error instanceof Undone)) throw error
     return outcome as WorkspaceMergeOutcome
   }

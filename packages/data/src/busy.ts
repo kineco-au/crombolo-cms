@@ -1,6 +1,13 @@
 /** Lock contention: recognising it in driver errors, retrying it, and the error an editor sees. */
 
-export type Contention = 'deadlock' | 'lockTimeout' | 'busy'
+/**
+ * `pool`: no database connection came free in time; `heldTooLong`: a request held a
+ * content lock past its bound and was undone (story 559).
+ */
+export type Contention = 'deadlock' | 'lockTimeout' | 'busy' | 'pool' | 'heldTooLong'
+
+const BUSY = 'Someone else is changing this content right now. Try again in a moment.'
+const HELD_TOO_LONG = 'This took too long, so nothing was changed. Try again in a moment.'
 
 /** A write gave up waiting for another to finish. Answered as 503 with Retry-After. */
 export class ContentBusyError extends Error {
@@ -8,7 +15,7 @@ export class ContentBusyError extends Error {
     readonly contention: Contention,
     readonly retryAfterSeconds = 2,
   ) {
-    super('Someone else is changing this content right now. Try again in a moment.')
+    super(contention === 'heldTooLong' ? HELD_TOO_LONG : BUSY)
   }
 }
 

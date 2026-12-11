@@ -135,6 +135,29 @@ export interface PublishReport {
   removed: string[]
 }
 
+/** How long one call to the schema store may take before publishing gives up (story 559). */
+export const SCHEMA_STORE_TIMEOUT_MS = 30_000
+
+/** A store call given up on after `ms`, so a store that never answers does not hold its caller. */
+function answered<T>(call: Promise<T>, ms: number): Promise<T> {
+  const signal = AbortSignal.timeout(ms)
+  return new Promise<T>((resolve, reject) => {
+    const stop = () =>
+      reject(new Error(`The schema store did not answer within ${Math.round(ms / 1000)}s.`))
+    signal.addEventListener('abort', stop, { once: true })
+    call.then(
+      (value) => {
+        signal.removeEventListener('abort', stop)
+        resolve(value)
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', stop)
+        reject(error)
+      },
+    )
+  })
+}
+
 /**
  * Sends `dir` to the store, so a schema the backoffice just changed outlives this
  * container. A mirror in the same way: a file deleted locally is deleted there.
@@ -142,22 +165,26 @@ export interface PublishReport {
  * Unchanged files are skipped, which keeps a `rewriteAll` — every file, after a
  * move — from rewriting the whole bucket.
  */
-export async function publishSchema(store: SchemaStore, dir: string): Promise<PublishReport> {
+export async function publishSchema(
+  store: SchemaStore,
+  dir: string,
+  timeoutMs = SCHEMA_STORE_TIMEOUT_MS,
+): Promise<PublishReport> {
   const local = await localFiles(dir)
-  const remote = new Set(await store.list())
+  const remote = new Set(await answered(store.list(), timeoutMs))
   const report: PublishReport = { written: [], removed: [] }
 
   for (const key of local) {
     const contents = await readFile(join(dir, ...key.split('/')), 'utf8')
-    if (remote.has(key) && (await store.read(key)) === contents) continue
-    await store.write(key, contents)
+    if (remote.has(key) && (await answered(store.read(key), timeoutMs)) === contents) continue
+    await answered(store.write(key, contents), timeoutMs)
     report.written.push(key)
   }
 
   const wanted = new Set(local)
   for (const key of remote) {
     if (wanted.has(key)) continue
-    await store.remove(key)
+    await answered(store.remove(key), timeoutMs)
     report.removed.push(key)
   }
   return report

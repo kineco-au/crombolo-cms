@@ -11,6 +11,7 @@ import { AuditLog, DbDate, RemoteTrustRepository, type TrustRule } from '@crombo
 import {
   GITHUB_ISSUER,
   GITLAB_ISSUER,
+  issuerKeys,
   JWT_TOKEN_TYPE,
   REMOTE_API_PATH,
   REMOTE_DISCOVERY_PATH,
@@ -382,6 +383,17 @@ describe('signing in from CI', () => {
     )
     expect(response.status).toBe(400)
     expect((await response.json()).error_description).toContain('HTTPS')
+  })
+
+  test('an issuer that never answers its discovery is given up on in bounded time (story 559)', async () => {
+    const silent = Bun.serve({ port: 0, fetch: () => new Promise<Response>(() => {}) })
+    try {
+      const started = performance.now()
+      await expect(issuerKeys(100)(`http://127.0.0.1:${silent.port}`)).rejects.toThrow()
+      expect(performance.now() - started).toBeLessThan(2000)
+    } finally {
+      silent.stop(true)
+    }
   })
 })
 

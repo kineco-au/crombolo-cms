@@ -8,6 +8,7 @@
  * /check { since?, all? }` checks Shared as a whole since a change (story 406).
  */
 import type { Principal } from '@crombolo/api-management/domain'
+import { MergeUndo } from '@crombolo/content'
 import { normaliseUuid } from '@crombolo/core'
 import {
   ChangeRepository,
@@ -140,19 +141,29 @@ export function createChangesApi(
         writes[item.path] = item.before
         befores[item.path] = item.after
       }
-      const applied = await db.transaction(async (tx) => {
-        const done = await schema.apply(tx, {
-          writes,
-          befores,
-          conflicts: [],
-          problems: [],
-          refusals: [],
-          change: 'breaking',
-          items: [],
+      const undo = new MergeUndo()
+      const applied = await db
+        .transaction(async (tx) => {
+          const done = await schema.apply(
+            tx,
+            {
+              writes,
+              befores,
+              conflicts: [],
+              problems: [],
+              refusals: [],
+              change: 'breaking',
+              items: [],
+            },
+            undo,
+          )
+          await done.afterPages()
+          return done
         })
-        await done.afterPages()
-        return done
-      })
+        .catch((error: unknown) => {
+          undo.undo()
+          throw error
+        })
       await applied.after()
       const recorded = new ChangeRepository(db)
       for (const item of items)

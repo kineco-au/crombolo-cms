@@ -284,7 +284,7 @@ actually matter:
 | UUID | `TEXT` (upper-case, as Umbraco does) | `uuid` |
 | Timestamps / decimals | `TEXT` (`REAL` would be lossy for decimals) | `timestamptz` / `numeric` |
 | Write locking | WAL + a single-writer queue | advisory locks |
-| Transactions | one connection, so top-level transactions queue behind each other | one pooled connection each |
+| Transactions | one connection, so top-level transactions queue behind each other | one pooled connection each, waited for at most 15s (story 559) |
 | Full text | FTS5 table over `search_document`, kept in step by triggers | generated `tsvector` column with a GIN index |
 
 `lock` rows exist in both (Umbraco's `SqliteDistributedLockingMechanism` takes a
