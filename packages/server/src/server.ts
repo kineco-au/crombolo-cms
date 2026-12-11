@@ -99,6 +99,7 @@ import {
   appendCacheInstruction,
   byActor,
   ContentTypeRepository,
+  classifyContention,
   currentAuditContext,
   type Db,
   DomainRepository,
@@ -107,6 +108,7 @@ import {
   ensureKeyValue,
   externalLoginProvider,
   FormHandlerSecretRepository,
+  inRequest,
   isWorkspaceMember,
   JobRepository,
   latestContentVersionId,
@@ -711,6 +713,14 @@ export async function createServer(
     wake,
     urlChange,
   } = core
+  // Story 559: a request that held a content lock too long is undone, and said so here.
+  const stopHeldWarnings = db.locks.onHeldTooLong(({ route, lock, heldMs }) =>
+    log.warning('{route} held the {lock} lock for {seconds}s, so its work was undone', {
+      route,
+      lock,
+      seconds: Math.round(heldMs / 1000),
+    }),
+  )
   // Story 379: while a request is served from a workspace's site, the cache and the
   // renderer it reads are the workspace's; everything handed them follows.
   const viaWorkspaceSite = <T extends object>(
@@ -2637,7 +2647,18 @@ export async function createServer(
         'crombolo.node.role': config.role,
       },
       async (span) => {
-        const answered = await inWorkspaceSite(request, () => answer(request))
+        // Story 559: a content lock it holds is bounded, and a wait it gives up answers busy.
+        const answered = await inRequest(`${method} ${route}`, () =>
+          inWorkspaceSite(request, () => answer(request)),
+        ).catch((error: unknown) => {
+          const busy = busyResponse(error)
+          if (!busy) throw error
+          if (classifyContention(error) === 'pool')
+            log.warning('{route} gave up waiting for a database connection', {
+              route: `${method} ${route}`,
+            })
+          return busy
+        })
         // Story 446: a closed site's every answer is the browser's alone, and never indexed.
         const response = closed ? privateAnswer(answered) : answered
         // Readers are answered from the previous cache while it rebuilds (story
@@ -7173,6 +7194,7 @@ export async function createServer(
       websocket: combineHubs([events, previewHub]),
     },
     async close() {
+      stopHeldWarnings()
       diagnostics.stop()
       // A run already going finishes first, or goes back in the queue: closing
       // the database under a job left its locks behind for whatever used it next.

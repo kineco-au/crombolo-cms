@@ -84,7 +84,7 @@ rather than the running server. Secret ones are never printed or logged.
 | `CROMBOLO_SQLITE_FILE` | string | `crombolo.sqlite` | The SQLite file, relative to the site, or `:memory:`. Read by the server and the command line. |
 | `CROMBOLO_POSTGRES_URL` | string | — | The Postgres connection string. Required when the database is Postgres. Read by the server and the command line. Kept secret: never printed. |
 | `DATABASE_URL` | string | — | Used as the Postgres connection string when `CROMBOLO_POSTGRES_URL` is unset. Read by the server and the command line. Kept secret: never printed. |
-| `CROMBOLO_LOCK_TIMEOUT_SECONDS` | number | `15` | How long a content write waits for another before it gives up and answers 503. Read by the server and the command line. |
+| `CROMBOLO_LOCK_TIMEOUT_SECONDS` | number | `15` | How long a content write waits for another, or a request for a database connection, before it gives up and answers 503. Read by the server and the command line. |
 | `CROMBOLO_PG_DUMP` | string | — | A shell command that backs up Postgres before a repair, an upgrade or a purge. It is given `CROMBOLO_BACKUP_STAMP` and `CROMBOLO_BACKUP_REASON`; without it those commands need `--backup-taken`. Read by the server and the command line. |
 | `CROMBOLO_UPGRADE_POLICY` | `strict`, `pending-allowed` | strict in production, else pending-allowed | Whether findings that need a person stop an upgrade. Read by the server and the command line. |
 | `CROMBOLO_VERSION_CLEANUP` | `true` / `false` | `false` | Runs the hourly clean-up of old content versions. |

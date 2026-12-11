@@ -166,7 +166,8 @@ const DECLARED = [
     kind: 'number',
     default: '15',
     section: 'Database',
-    description: 'How long a content write waits for another before it gives up and answers 503.',
+    description:
+      'How long a content write waits for another, or a request for a database connection, before it gives up and answers 503.',
     appliesTo: 'both',
   },
   {

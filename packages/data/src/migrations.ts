@@ -547,6 +547,11 @@ export async function migrate(
         next.foreignKeysOff && db.withoutForeignKeys ? db.withoutForeignKeys(fn) : fn()
       await run(() =>
         db.transaction(async (tx) => {
+          // A step takes as long as it takes: the limits every connection has are lifted.
+          if (tx.dialect.name === 'postgres') {
+            await tx.exec('SET LOCAL statement_timeout = 0')
+            await tx.exec('SET LOCAL idle_in_transaction_session_timeout = 0')
+          }
           const step = async (db: Db) => {
             await next.up(db)
             await next.backfill?.(db)

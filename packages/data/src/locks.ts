@@ -4,11 +4,13 @@
  * and necessary, while Postgres uses advisory locks.
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { insideTransaction } from './ambient.ts'
+import { ambient, cutOffs, insideTransaction } from './ambient.ts'
 import { ContentBusyError, DEFAULT_RETRY, type RetryPolicy, retryContention } from './busy.ts'
 import type { Db } from './database.ts'
 
 export const DEFAULT_LOCK_TIMEOUT_MS = 15_000
+/** How long a request may hold a content lock before its work is undone (story 559). */
+export const DEFAULT_LOCK_HOLD_MS = 120_000
 
 /** Mirrors Umbraco's Constants.Locks. */
 export const Locks = {
@@ -29,9 +31,89 @@ export const Locks = {
 
 export type LockId = (typeof Locks)[keyof typeof Locks]
 
+const lockName = (id: number): string =>
+  Object.entries(Locks).find(([, value]) => value === id)?.[0] ?? String(id)
+
+/** A request that held a content lock past its bound, for the warning a node logs. */
+export interface HeldTooLong {
+  route: string
+  lock: string
+  heldMs: number
+}
+
 export interface LockManager {
   /** Runs `fn` while holding the named lock. Re-entrant within one chain. */
   withLock<T>(id: LockId, fn: () => Promise<T>): Promise<T>
+  /** Calls `listener` each time a request holds a lock past its bound; returns the way to stop. */
+  onHeldTooLong(listener: (held: HeldTooLong) => void): () => void
+}
+
+interface RequestHold {
+  route: string
+  holdMs: number
+}
+
+const requests = new AsyncLocalStorage<RequestHold>()
+
+/**
+ * Runs `fn` as the request `route` (story 559): the content locks it takes are
+ * held at most `holdMs`, after which its work is rolled back and it answers busy.
+ */
+export function inRequest<T>(route: string, fn: () => T, holdMs = DEFAULT_LOCK_HOLD_MS): T {
+  return requests.run({ route, holdMs }, fn)
+}
+
+/** The listeners on one lock manager's locks held too long. */
+class HeldWatch {
+  #listeners = new Set<(held: HeldTooLong) => void>()
+
+  on(listener: (held: HeldTooLong) => void): () => void {
+    this.#listeners.add(listener)
+    return () => {
+      this.#listeners.delete(listener)
+    }
+  }
+
+  tell(held: HeldTooLong): void {
+    for (const listener of this.#listeners) listener(held)
+  }
+}
+
+/**
+ * Runs `run`, cutting it off after the request's bound: it rejects at once, and
+ * the chain's signal aborts, which rolls back every transaction it began and
+ * refuses any lock or transaction it asks for after.
+ */
+function heldAtMost<T>(
+  request: RequestHold,
+  id: number,
+  watch: HeldWatch,
+  run: () => Promise<T>,
+): Promise<T> {
+  const controller = new AbortController()
+  const started = performance.now()
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      const error = new ContentBusyError('heldTooLong')
+      controller.abort(error)
+      watch.tell({
+        route: request.route,
+        lock: lockName(id),
+        heldMs: Math.round(performance.now() - started),
+      })
+      reject(error)
+    }, request.holdMs)
+    cutOffs.run(controller.signal, run).then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (error: unknown) => {
+        clearTimeout(timer)
+        reject(error)
+      },
+    )
+  })
 }
 
 /**
@@ -40,19 +122,29 @@ export interface LockManager {
  */
 const held = new AsyncLocalStorage<Set<LockId>>()
 
-/** Runs `fn` directly when this chain already holds `id`; otherwise takes it. */
+/**
+ * Runs `fn` directly when this chain already holds `id`; otherwise takes it. The
+ * first lock a request takes bounds how long it holds them all. Migrations' lock
+ * is not bounded: a migration takes as long as it takes.
+ */
 async function reentrant<T>(
   id: LockId,
   fn: () => Promise<T>,
   acquire: (run: () => Promise<T>) => Promise<T>,
+  watch: HeldWatch,
 ): Promise<T> {
   const current = held.getStore()
   if (current?.has(id)) return fn()
+  const signal = cutOffs.getStore()
+  if (signal?.aborted) throw signal.reason
+  const request = requests.getStore()
+  const bounded = request !== undefined && !current?.size && id !== Locks.KeyValues
   return acquire(async () => {
     const holding = new Set(current)
     holding.add(id)
     try {
-      return await held.run(holding, fn)
+      const run = () => held.run(holding, fn)
+      return await (bounded ? heldAtMost(request, id, watch, run) : run())
     } finally {
       holding.clear()
     }
@@ -117,6 +209,7 @@ class SqliteLockManager implements LockManager {
   #queue = new LockQueue()
   #timeoutMs: number
   #retry: RetryPolicy
+  #watch = new HeldWatch()
 
   constructor(options: LockOptions) {
     this.#timeoutMs = options.timeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS
@@ -124,9 +217,16 @@ class SqliteLockManager implements LockManager {
   }
 
   withLock<T>(id: LockId, fn: () => Promise<T>): Promise<T> {
-    return reentrant(id, fn, (run) =>
-      guarded(() => this.#queue.hold(id, this.#timeoutMs, run), this.#retry),
+    return reentrant(
+      id,
+      fn,
+      (run) => guarded(() => this.#queue.hold(id, this.#timeoutMs, run), this.#retry),
+      this.#watch,
     )
+  }
+
+  onHeldTooLong(listener: (held: HeldTooLong) => void): () => void {
+    return this.#watch.on(listener)
   }
 }
 
@@ -134,12 +234,17 @@ class SqliteLockManager implements LockManager {
  * The in-process queue first, then the advisory lock, which orders the nodes.
  * Without the queue every waiting request held a pooled connection blocked on
  * the advisory lock, and a pool full of waiters left the holder none to work on.
+ *
+ * Inside a transaction the lock is taken on that transaction's connection (story
+ * 559), so a chain nesting several locks holds one connection for them all, not
+ * one each; such a lock is held until that transaction ends.
  */
 class PostgresLockManager implements LockManager {
   #db: Db
   #queue = new LockQueue()
   #timeoutMs: number
   #retry: RetryPolicy
+  #watch = new HeldWatch()
 
   constructor(db: Db, options: LockOptions) {
     this.#db = db
@@ -147,21 +252,43 @@ class PostgresLockManager implements LockManager {
     this.#retry = options.retry ?? DEFAULT_RETRY
   }
 
+  /** The transaction this chain is inside on this manager's pool, if any. */
+  #joined(): Db | undefined {
+    const store = ambient.getStore()
+    if (!store?.tx || (store.owner as { locks?: unknown }).locks !== this) return undefined
+    return store.tx as Db
+  }
+
   withLock<T>(id: LockId, fn: () => Promise<T>): Promise<T> {
     const timeout = Math.max(1, Math.round(this.#timeoutMs))
-    return reentrant(id, fn, (run) =>
-      guarded(
-        () =>
-          this.#queue.hold(id, this.#timeoutMs, () =>
-            this.#db.transaction(async (tx) => {
-              await tx.exec(`SET LOCAL lock_timeout = ${timeout}`)
-              await tx.exec('SELECT pg_advisory_xact_lock(?)', [id])
-              return run()
-            }),
-          ),
-        this.#retry,
-      ),
-    )
+    const take = async (tx: Db) => {
+      await tx.exec(`SET LOCAL lock_timeout = ${timeout}`)
+      await tx.exec('SELECT pg_advisory_xact_lock(?)', [id])
+    }
+    const acquire = (run: () => Promise<T>) => {
+      const joined = this.#joined()
+      if (!joined)
+        return this.#queue.hold(id, this.#timeoutMs, () =>
+          this.#db.transaction(async (tx) => {
+            await take(tx)
+            return run()
+          }),
+        )
+      return this.#queue.hold(id, this.#timeoutMs, async () => {
+        // The enclosing transaction keeps its own lock timeout for the rest of its work.
+        const [was] = await joined.query<{ timeout: string }>(
+          "SELECT current_setting('lock_timeout') AS timeout",
+        )
+        await take(joined)
+        await joined.query("SELECT set_config('lock_timeout', ?, true)", [was?.timeout ?? '0'])
+        return run()
+      })
+    }
+    return reentrant(id, fn, (run) => guarded(() => acquire(run), this.#retry), this.#watch)
+  }
+
+  onHeldTooLong(listener: (held: HeldTooLong) => void): () => void {
+    return this.#watch.on(listener)
   }
 }
 

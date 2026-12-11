@@ -2,7 +2,8 @@
 
 import { Database as BunSqlite } from 'bun:sqlite'
 import { existsSync } from 'node:fs'
-import { ambient, ambientFor } from './ambient.ts'
+import { ambient, ambientFor, cutOffs, untilCutOff } from './ambient.ts'
+import { ContentBusyError } from './busy.ts'
 import { type Dialect, type DialectName, dialectFor } from './dialect.ts'
 import { createLockManager, DEFAULT_LOCK_TIMEOUT_MS, type LockManager } from './locks.ts'
 import { type Query, queryFor } from './query.ts'
@@ -63,6 +64,18 @@ export interface ConnectOptions {
   readOnly?: boolean
 }
 
+const TRANSACTION_ENDED = 'This transaction has ended.'
+
+/**
+ * Set on every Postgres connection (story 559). A transaction left idle is ended
+ * by Postgres after a minute; a statement after five, which no query or
+ * migration of ours comes near, and migrations lift it for their own steps.
+ */
+export const POSTGRES_SESSION_LIMITS = {
+  statement_timeout: 300_000,
+  idle_in_transaction_session_timeout: 60_000,
+} as const
+
 export function resolveLockTimeoutMs(options: ConnectOptions = {}): number {
   if (options.lockTimeoutMs !== undefined) return options.lockTimeoutMs
   const seconds = Number(Bun.env.CROMBOLO_LOCK_TIMEOUT_SECONDS)
@@ -87,6 +100,8 @@ class SqliteDb implements Db {
   /** The database file, for a read-only connection beside this one; absent in memory. */
   #file: string | undefined
   #reader: { db: BunSqlite; gate: { tail: Promise<void> } } | undefined
+  /** A transaction's handle refuses statements once it has ended (story 559). */
+  #ended: { ended: boolean } | undefined
 
   constructor(
     db: BunSqlite,
@@ -103,7 +118,12 @@ class SqliteDb implements Db {
     this.#file = file
   }
 
+  #open(): void {
+    if (this.#ended?.ended) throw new Error(TRANSACTION_ENDED)
+  }
+
   async query<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T[]> {
+    this.#open()
     return this.#db.query(this.dialect.render(sql)).all(...(params as never[])) as T[]
   }
 
@@ -148,17 +168,24 @@ class SqliteDb implements Db {
   }
 
   async exec(sql: string, params: unknown[] = []): Promise<void> {
+    this.#open()
     this.#db.query(this.dialect.render(sql)).run(...(params as never[]))
   }
 
   async run(sql: string, params: unknown[] = []): Promise<number> {
+    this.#open()
     return this.#db.query(this.dialect.render(sql)).run(...(params as never[])).changes
   }
 
   async transaction<T>(fn: (tx: Db) => Promise<T>): Promise<T> {
     if (this.#inTransaction) return fn(this)
+    const joined = ambientFor<Db>(this.#db)
+    if (joined) return fn(joined)
+    const signal = cutOffs.getStore()
+    if (signal?.aborted) throw signal.reason
     const tx = new SqliteDb(this.#db, this.locks, true, this.#gate)
-    if (ambientFor(this.#db)) return fn(tx)
+    const ended = { ended: false }
+    tx.#ended = ended
     const previous = this.#gate.tail
     let release!: () => void
     this.#gate.tail = new Promise<void>((resolve) => {
@@ -169,7 +196,7 @@ class SqliteDb implements Db {
       this.#db.exec('BEGIN')
       const store = { owner: this.#db, tx: tx as unknown }
       try {
-        const result = await ambient.run(store, () => fn(tx))
+        const result = await untilCutOff(() => ambient.run(store, () => fn(tx)), signal)
         this.#db.exec('COMMIT')
         return result
       } catch (error) {
@@ -177,6 +204,7 @@ class SqliteDb implements Db {
         throw error
       } finally {
         store.tx = undefined
+        ended.ended = true
       }
     } finally {
       release()
@@ -229,6 +257,7 @@ interface SqlTag {
     channel: string,
     onNotify: (payload: string) => void,
   ): Promise<{ unlisten(): Promise<void> }>
+  reserve(options?: { signal?: AbortSignal }): Promise<SqlTag & { release(): void }>
 }
 
 class PostgresDb implements Db {
@@ -245,6 +274,8 @@ class PostgresDb implements Db {
   #prelude: readonly string[]
   /** A confined handle borrows the pool, so closing it closes nothing. */
   #borrowed: boolean
+  /** How long to wait for a pooled connection before answering busy, as for a content lock. */
+  #waitMs: number
 
   constructor(
     sql: SqlTag,
@@ -255,6 +286,7 @@ class PostgresDb implements Db {
     prelude: readonly string[] = [],
   ) {
     this.#sql = sql
+    this.#waitMs = lockTimeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS
     this.locks = locks ?? createLockManager(this, { timeoutMs: lockTimeoutMs })
     this.#inTransaction = inTransaction
     this.#readOnly = readOnly
@@ -267,25 +299,49 @@ class PostgresDb implements Db {
     return !this.#inTransaction && (this.#readOnly || this.#prelude.length > 0)
   }
 
+  /**
+   * Runs `work` on a connection of the pool's own (story 559): one waited for at most
+   * `#waitMs`, then answered busy, rather than queued for as long as the pool stays full.
+   * Inside a transaction, on the transaction's.
+   */
+  async #connected<T>(work: (sql: SqlTag) => Promise<T>): Promise<T> {
+    if (this.#inTransaction) return work(this.#sql)
+    let connection: SqlTag & { release(): void }
+    try {
+      connection = await this.#sql.reserve({ signal: AbortSignal.timeout(this.#waitMs) })
+    } catch (error) {
+      if ((error as { name?: unknown } | null)?.name === 'TimeoutError')
+        throw new ContentBusyError('pool')
+      throw error
+    }
+    try {
+      return await work(connection)
+    } finally {
+      connection.release()
+    }
+  }
+
   async query<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T[]> {
     if (this.#wraps) return this.transaction((tx) => tx.query<T>(sql, params))
-    return (await this.#sql.unsafe(this.dialect.render(sql), params)) as T[]
+    return this.#connected(async (c) => (await c.unsafe(this.dialect.render(sql), params)) as T[])
   }
 
   async exec(sql: string, params: unknown[] = []): Promise<void> {
     if (this.#wraps) return this.transaction((tx) => tx.exec(sql, params))
-    await this.#sql.unsafe(this.dialect.render(sql), params)
+    await this.#connected((c) => c.unsafe(this.dialect.render(sql), params))
   }
 
   async run(sql: string, params: unknown[] = []): Promise<number> {
     if (this.#wraps) return this.transaction((tx) => tx.run(sql, params))
-    const result = (await this.#sql.unsafe(this.dialect.render(sql), params)) as { count?: number }
+    const result = (await this.#connected((c) => c.unsafe(this.dialect.render(sql), params))) as {
+      count?: number
+    }
     return Number(result.count ?? 0)
   }
 
   confine(role: string, schema: string): Db {
     const q = (id: string) => this.dialect.quote(id)
-    return new PostgresDb(this.#sql, this.locks, false, undefined, this.#readOnly, [
+    return new PostgresDb(this.#sql, this.locks, false, this.#waitMs, this.#readOnly, [
       `SET LOCAL ROLE ${q(role)}`,
       `SET LOCAL search_path TO ${q(schema)}`,
     ])
@@ -298,27 +354,33 @@ class PostgresDb implements Db {
    */
   async transaction<T>(fn: (tx: Db) => Promise<T>): Promise<T> {
     if (this.#inTransaction) return fn(this)
-    return this.#sql.begin(async (sql) => {
-      if (this.#readOnly) await sql.unsafe('SET TRANSACTION READ ONLY')
-      for (const statement of this.#prelude) await sql.unsafe(statement)
-      const tx = new PostgresDb(sql, this.locks, true)
-      const store = { owner: this, tx: tx as unknown }
-      try {
-        return await ambient.run(store, () => fn(tx))
-      } finally {
-        store.tx = undefined
-      }
-    })
+    const signal = cutOffs.getStore()
+    if (signal?.aborted) throw signal.reason
+    return this.#connected((connection) =>
+      connection.begin(async (sql) => {
+        if (this.#readOnly) await sql.unsafe('SET TRANSACTION READ ONLY')
+        for (const statement of this.#prelude) await sql.unsafe(statement)
+        const tx = new PostgresDb(sql, this.locks, true)
+        const store = { owner: this, tx: tx as unknown }
+        try {
+          return await untilCutOff(() => ambient.run(store, () => fn(tx)), signal)
+        } finally {
+          store.tx = undefined
+        }
+      }),
+    )
   }
 
   /** A `REPEATABLE READ, READ ONLY` transaction: one snapshot for every statement in it. */
   async readSnapshot<T>(fn: (reader: Db) => Promise<T>): Promise<T> {
     if (this.#inTransaction) return fn(this)
-    return this.#sql.begin(async (sql) => {
-      await sql.unsafe('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
-      for (const statement of this.#prelude) await sql.unsafe(statement)
-      return fn(new PostgresDb(sql, this.locks, true))
-    })
+    return this.#connected((connection) =>
+      connection.begin(async (sql) => {
+        await sql.unsafe('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
+        for (const statement of this.#prelude) await sql.unsafe(statement)
+        return fn(new PostgresDb(sql, this.locks, true))
+      }),
+    )
   }
 
   async close(): Promise<void> {
@@ -343,7 +405,11 @@ export async function connect(options: ConnectOptions = {}): Promise<Db> {
     const { SQL } = await import('bun')
     // A modest pool: many short-lived connections exhaust Postgres' client limit,
     // and a single process does not need more.
-    const sql = new SQL({ url, max: options.poolSize ?? 5 }) as unknown as SqlTag
+    const sql = new SQL({
+      url,
+      max: options.poolSize ?? 5,
+      connection: POSTGRES_SESSION_LIMITS,
+    }) as unknown as SqlTag
     const db = new PostgresDb(
       sql,
       undefined,

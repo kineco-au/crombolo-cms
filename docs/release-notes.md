@@ -6,6 +6,33 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### Changes
+
+- **A merge that stalls does not stall the site** (story 559). A request that holds a
+  content lock for more than 2 minutes is undone: everything it wrote is rolled back,
+  files a merge wrote included, it answers 503 "This took too long, so nothing was
+  changed. Try again in a moment.", and the node logs a warning naming the route, the
+  lock and how long it held it. A request that waits more than 15s for a database
+  connection answers 503 busy, in the same words as a content lock's wait, instead of
+  waiting until its client gives up. On Postgres a merge holds two pooled connections,
+  where it held four of the five: a lock taken inside a transaction now uses that
+  transaction's connection. Fetching a CI issuer's discovery and keys gives up after 10s,
+  and each call to a schema store after 30s.
+
+### Upgrade notes
+
+- New limits, none of them a setting: a request holds a content lock at most 2 minutes;
+  a wait for a pooled Postgres connection follows `CROMBOLO_LOCK_TIMEOUT_SECONDS` (15s by
+  default); every Postgres connection is opened with `statement_timeout` 5 minutes and
+  `idle_in_transaction_session_timeout` 60s, which migrations lift for their own steps.
+  A request that legitimately runs longer than 2 minutes under a content lock, such as a
+  very large import, is now refused: split it, or run it from the command line, where
+  there is no bound.
+- The two Postgres limits are sent as connection startup parameters. PgBouncer refuses
+  a startup parameter it does not know: name `statement_timeout` and
+  `idle_in_transaction_session_timeout` in its `track_extra_parameters` (1.20 and later),
+  or in `ignore_startup_parameters`, where they are accepted but not applied.
+
 ## v0.97.1 — 2026-12-09
 
 ### Changes

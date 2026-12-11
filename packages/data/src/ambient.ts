@@ -18,3 +18,29 @@ export function ambientFor<T>(owner: object): T | undefined {
 export function insideTransaction(): boolean {
   return ambient.getStore()?.tx !== undefined
 }
+
+/** Aborted when the lock this chain holds was held past its bound (story 559). */
+export const cutOffs = new AsyncLocalStorage<AbortSignal>()
+
+/**
+ * Runs `work`, giving up the moment the chain is cut off: a transaction it began
+ * is then rolled back rather than left open for whatever the work waits on.
+ */
+export function untilCutOff<T>(work: () => Promise<T>, signal = cutOffs.getStore()): Promise<T> {
+  if (!signal) return work()
+  if (signal.aborted) return Promise.reject(signal.reason)
+  return new Promise<T>((resolve, reject) => {
+    const stop = () => reject(signal.reason)
+    signal.addEventListener('abort', stop, { once: true })
+    work().then(
+      (value) => {
+        signal.removeEventListener('abort', stop)
+        resolve(value)
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', stop)
+        reject(error)
+      },
+    )
+  })
+}
