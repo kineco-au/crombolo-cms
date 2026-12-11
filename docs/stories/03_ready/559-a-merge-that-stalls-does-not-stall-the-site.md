@@ -108,10 +108,14 @@ on is not known; every one of these is now bounded, and the tests reproduce the 
   Postgres's already did. `db.locks.onHeldTooLong` tells the server, which logs the route,
   the lock and the seconds held. Work outside a request, and the `KeyValues` lock
   migrations hold, are not bounded.
-- **On every Postgres connection** `statement_timeout` 5 minutes and
-  `idle_in_transaction_session_timeout` 60s, as startup parameters
-  (`POSTGRES_SESSION_LIMITS`). Five minutes is well beyond any query of ours; a migration
-  step lifts both with `SET LOCAL` for its own transaction, so a long migration is not cut.
+- **In every Postgres transaction crombolo opens** `statement_timeout` 5 minutes and
+  `idle_in_transaction_session_timeout` 60s (`POSTGRES_TRANSACTION_LIMITS`), set in one
+  `set_config(…, true)` statement at its start; a lock that opens the transaction sets its
+  `lock_timeout` in the same statement (`transactionWith`). Per transaction rather than as
+  connection startup parameters, so they hold behind any pooler (PgBouncer, RDS Proxy); a
+  single statement outside a transaction gets no database-side limit, which is accepted.
+  Five minutes is well beyond any query of ours; a migration step lifts both with
+  `SET LOCAL` for its own transaction, so a long migration is not cut.
 - **A merge's files** (`MergeUndo`). `WorkspaceFileMerging.apply` takes the merge's undo and
   writes each file, and the node's schema state, through `undo.keep`, so what it wrote is
   put back even when `apply` itself is the part that stalls or throws; once undone, any

@@ -230,6 +230,11 @@ class SqliteLockManager implements LockManager {
   }
 }
 
+/** A Postgres handle's transaction that begins with settings of its own set. */
+interface PostgresTransactions {
+  transactionWith<T>(settings: Record<string, string>, fn: (tx: Db) => Promise<T>): Promise<T>
+}
+
 /**
  * The in-process queue first, then the advisory lock, which orders the nodes.
  * Without the queue every waiting request held a pooled connection blocked on
@@ -269,10 +274,14 @@ class PostgresLockManager implements LockManager {
       const joined = this.#joined()
       if (!joined)
         return this.#queue.hold(id, this.#timeoutMs, () =>
-          this.#db.transaction(async (tx) => {
-            await take(tx)
-            return run()
-          }),
+          // Its lock timeout is set with the transaction's limits, in one statement.
+          (this.#db as unknown as PostgresTransactions).transactionWith(
+            { lock_timeout: String(timeout) },
+            async (tx) => {
+              await tx.exec('SELECT pg_advisory_xact_lock(?)', [id])
+              return run()
+            },
+          ),
         )
       return this.#queue.hold(id, this.#timeoutMs, async () => {
         // The enclosing transaction keeps its own lock timeout for the rest of its work.

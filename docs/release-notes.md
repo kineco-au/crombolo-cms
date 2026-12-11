@@ -23,15 +23,14 @@ point at `docs/stories/`.
 
 - New limits, none of them a setting: a request holds a content lock at most 2 minutes;
   a wait for a pooled Postgres connection follows `CROMBOLO_LOCK_TIMEOUT_SECONDS` (15s by
-  default); every Postgres connection is opened with `statement_timeout` 5 minutes and
+  default); every Postgres transaction crombolo opens sets `statement_timeout` 5 minutes and
   `idle_in_transaction_session_timeout` 60s, which migrations lift for their own steps.
   A request that legitimately runs longer than 2 minutes under a content lock, such as a
   very large import, is now refused: split it, or run it from the command line, where
   there is no bound.
-- The two Postgres limits are sent as connection startup parameters. PgBouncer refuses
-  a startup parameter it does not know: name `statement_timeout` and
-  `idle_in_transaction_session_timeout` in its `track_extra_parameters` (1.20 and later),
-  or in `ignore_startup_parameters`, where they are accepted but not applied.
+- The two Postgres limits are set per transaction, at the start of each one crombolo
+  opens, so they hold behind any connection pooler; a single statement outside a
+  transaction has no database-side limit.
 
 ## v0.97.1 — 2026-12-09
 

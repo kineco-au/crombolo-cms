@@ -67,14 +67,23 @@ export interface ConnectOptions {
 const TRANSACTION_ENDED = 'This transaction has ended.'
 
 /**
- * Set on every Postgres connection (story 559). A transaction left idle is ended
- * by Postgres after a minute; a statement after five, which no query or
- * migration of ours comes near, and migrations lift it for their own steps.
+ * Set at the start of every Postgres transaction crombolo opens (story 559), not on
+ * the connection, so they hold behind any pooler. A transaction left idle is ended by
+ * Postgres after a minute; a statement after five, which no query or migration of ours
+ * comes near, and migrations lift both for their own steps.
  */
-export const POSTGRES_SESSION_LIMITS = {
-  statement_timeout: 300_000,
-  idle_in_transaction_session_timeout: 60_000,
-} as const
+export const POSTGRES_TRANSACTION_LIMITS: Readonly<Record<string, string>> = {
+  statement_timeout: '5min',
+  idle_in_transaction_session_timeout: '60s',
+}
+
+/** One statement setting each of `settings` for the rest of the transaction. */
+function setLocal(settings: Readonly<Record<string, string>>): string {
+  const quoted = (text: string) => `'${text.replaceAll("'", "''")}'`
+  return `SELECT ${Object.entries(settings)
+    .map(([name, value]) => `set_config(${quoted(name)}, ${quoted(value)}, true)`)
+    .join(', ')}`
+}
 
 export function resolveLockTimeoutMs(options: ConnectOptions = {}): number {
   if (options.lockTimeoutMs !== undefined) return options.lockTimeoutMs
@@ -352,13 +361,22 @@ class PostgresDb implements Db {
    * chain is marked as inside one, so a deadlock is not retried into a
    * transaction Postgres has already aborted.
    */
-  async transaction<T>(fn: (tx: Db) => Promise<T>): Promise<T> {
+  transaction<T>(fn: (tx: Db) => Promise<T>): Promise<T> {
+    return this.transactionWith({}, fn)
+  }
+
+  /** A transaction that begins with `settings` set for it too, in the same statement as its limits. */
+  async transactionWith<T>(
+    settings: Readonly<Record<string, string>>,
+    fn: (tx: Db) => Promise<T>,
+  ): Promise<T> {
     if (this.#inTransaction) return fn(this)
     const signal = cutOffs.getStore()
     if (signal?.aborted) throw signal.reason
     return this.#connected((connection) =>
       connection.begin(async (sql) => {
         if (this.#readOnly) await sql.unsafe('SET TRANSACTION READ ONLY')
+        await sql.unsafe(setLocal({ ...POSTGRES_TRANSACTION_LIMITS, ...settings }))
         for (const statement of this.#prelude) await sql.unsafe(statement)
         const tx = new PostgresDb(sql, this.locks, true)
         const store = { owner: this, tx: tx as unknown }
@@ -377,6 +395,7 @@ class PostgresDb implements Db {
     return this.#connected((connection) =>
       connection.begin(async (sql) => {
         await sql.unsafe('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
+        await sql.unsafe(setLocal(POSTGRES_TRANSACTION_LIMITS))
         for (const statement of this.#prelude) await sql.unsafe(statement)
         return fn(new PostgresDb(sql, this.locks, true))
       }),
@@ -405,11 +424,7 @@ export async function connect(options: ConnectOptions = {}): Promise<Db> {
     const { SQL } = await import('bun')
     // A modest pool: many short-lived connections exhaust Postgres' client limit,
     // and a single process does not need more.
-    const sql = new SQL({
-      url,
-      max: options.poolSize ?? 5,
-      connection: POSTGRES_SESSION_LIMITS,
-    }) as unknown as SqlTag
+    const sql = new SQL({ url, max: options.poolSize ?? 5 }) as unknown as SqlTag
     const db = new PostgresDb(
       sql,
       undefined,

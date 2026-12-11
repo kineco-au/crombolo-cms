@@ -221,10 +221,14 @@ operations per area — and fails CI if an implemented operation regresses.
     the node logs a warning naming the route, the lock and how long it was held.
     Work outside a request (jobs, commands, boot) and migrations' `KeyValues`
     lock are not bounded.
-  - *On every Postgres connection* `idle_in_transaction_session_timeout` is 60s
-    and `statement_timeout` 5 minutes (`POSTGRES_SESSION_LIMITS`), so a
-    transaction left open or a statement stuck in the database cannot hold a
-    connection for ever. A migration step lifts both for its own transaction.
+  - *In every Postgres transaction crombolo opens* `idle_in_transaction_session_timeout`
+    is 60s and `statement_timeout` 5 minutes (`POSTGRES_TRANSACTION_LIMITS`), set
+    by one `set_config` statement at its start (with the lock's `lock_timeout`
+    where a lock opens it), so a transaction left open or a statement stuck in
+    it cannot hold a connection for ever. Set per transaction, not on the
+    connection, they hold behind any pooler (PgBouncer, RDS Proxy); a single
+    statement outside a transaction has no database-side limit. A migration step
+    lifts both for its own transaction.
   - *A merge's files* are written through its `MergeUndo`, which puts each back
     when the merge is undone or cut off, and refuses any write after.
   - *Outbound calls* a request waits on are bounded: a CI issuer's discovery and
