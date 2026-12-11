@@ -1,6 +1,6 @@
 {
   "name": "@crombolo/next-integration",
-  "version": "0.98.0",
+  "version": "0.98.1",
   "description": "A Next.js App Router front end for a crombolo site: pages, metadata, preview, revalidation, members, images and content components.",
   "license": "Apache-2.0",
   "author": "Crombolo",
