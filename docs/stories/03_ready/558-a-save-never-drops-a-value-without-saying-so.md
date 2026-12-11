@@ -102,7 +102,9 @@ the same way, and the fix should cover it: kept, or refused naming why.
   against the type the request sees; create, save, create-and-publish and save-and-publish
   (`operations.ts`) and media create and save (`media-operations.ts`) answer 400 with it.
   `#appendValues` throws `UnknownPropertyError` before writing anything; document, media and
-  Library operations turn it into a 400. `propertyTypeKeys` reads the workspace's copy.
+  Library operations turn it into a 400. `propertyTypeKeys` reads the workspace's copy. A
+  blueprint's create and save answer 400 with it too: their port (`adapters/blueprints.ts`)
+  answers any thrown error as a 400 with its words.
 - Words: `This document's type has no property "x".` (PATCH's), `This media item's type has no
   property "x".`, and `This document's type has no property "x" in this workspace. Update the
   workspace from Shared to use it.`

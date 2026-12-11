@@ -311,6 +311,46 @@ describe(`a value for a property the type has not (${dialectUnderTest})`, () => 
     expect(await detail(madeThere)).toBe(unknown)
   })
 
+  test('on a blueprint is refused naming it, made or saved, in Shared and in a workspace', async () => {
+    const { send, detail, typeKey, opened } = await site()
+    const unknown = 'This blueprint\'s type has no property "subtitle".'
+    const body = (values: Array<{ alias: string; value: string }>) => ({
+      documentType: { id: typeKey },
+      parent: null,
+      values: values.map((v) => ({ ...v, culture: null, segment: null })),
+      variants: [{ culture: null, segment: null, name: 'Starter' }],
+    })
+    const made = await send(
+      'POST',
+      `${V1}/document-blueprint`,
+      body([{ alias: 'title', value: 'Hi' }]),
+    )
+    expect(made.status, await made.clone().text()).toBe(201)
+    const key = made.headers.get('umb-generated-resource') as string
+
+    const refused = await send(
+      'POST',
+      `${V1}/document-blueprint`,
+      body([{ alias: 'subtitle', value: 'x' }]),
+    )
+    expect(refused.status).toBe(400)
+    expect(await detail(refused)).toBe(unknown)
+    const sale = await opened('Spring sale')
+    for (const workspace of [undefined, sale.key]) {
+      const saved = await send(
+        'PUT',
+        `${V1}/document-blueprint/${key}`,
+        body([
+          { alias: 'title', value: 'Hi' },
+          { alias: 'subtitle', value: 'x' },
+        ]),
+        workspace,
+      )
+      expect(saved.status).toBe(400)
+      expect(await detail(saved)).toBe(unknown)
+    }
+  })
+
   test('on a media item is refused naming it', async () => {
     const { send, detail } = await site()
     const created = await send('POST', `${V1}/media`, {
