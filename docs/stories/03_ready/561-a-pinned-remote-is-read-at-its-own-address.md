@@ -35,19 +35,19 @@ document is never read once pinned, and refused when not pinned.
 
 ## Acceptance criteria
 
-- [ ] With a pin, discovery is fetched at the profile's own address. A redirect is followed
+- [x] With a pin, discovery is fetched at the profile's own address. A redirect is followed
       only to the profile's origin or the pinned host, as now. Every address in the answer
       must be on the pinned host, as now; an answer mixing hosts is still refused outright.
-- [ ] A profile pinned for an address that redirects to the pinned host behaves as it does
+- [x] A profile pinned for an address that redirects to the pinned host behaves as it does
       today.
-- [ ] Without a pin nothing changes: an answer naming another host is refused, or put to a
+- [x] Without a pin nothing changes: an answer naming another host is refused, or put to a
       person at a terminal.
-- [ ] In CI, the audience is still the trusted origin (the pin's), never a value the remote
+- [x] In CI, the audience is still the trusted origin (the pin's), never a value the remote
       names.
-- [ ] A test serves a document at one host naming `api` and `auth` on a second, pins the
+- [x] A test serves a document at one host naming `api` and `auth` on a second, pins the
       second, and runs a remote command that reaches the second host's site address
       (`api`), not its own document.
-- [ ] The conformance suite runs a remote of that shape, pinned, as well as one serving
+- [x] The conformance suite runs a remote of that shape, pinned, as well as one serving
       everything on its own origin.
 
 ## Decided in planning
@@ -60,3 +60,13 @@ document is never read once pinned, and refused when not pinned.
   it reads today, by following the redirect.
 - Tests: `packages/cli` discovery tests with a two-host fake, and the conformance suite
   (`packages/remote-conformance`) run against a remote of that shape, pinned.
+
+## Built
+
+- `discover()` (`packages/cli/src/remote/client.ts`) reads the document at the profile's own
+  address when pinned, follows a redirect only to it or the pinned host, and requires both to
+  be HTTPS (bar this machine). Every address must be on the pinned host, as before.
+- `runConformance` takes `answersAs`, the host every address is on.
+- Tests: `tests/remote-hosts.test.ts` (the many-sites host pinned; redirect to a third host
+  refused; mixed refused), `tests/remote-conformance.test.ts` (the suite against a site whose
+  own address names the remote on another host, pinned; unpinned fails).

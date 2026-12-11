@@ -36,13 +36,13 @@ Two parts may be at fault, and the fix may need either or both:
 
 ## Acceptance criteria
 
-- [ ] An item whose newest change here is the live change, or is included in it (applied at
+- [x] An item whose newest change here is the live change, or is included in it (applied at
       or before it, in this side's order), is `same`, unless a workspace the person may see
       holds a newer version.
-- [ ] An item changed here after the live change is `newer-here`, naming that change.
-- [ ] The change the live site gives for an item is the one that last touched it, also when
+- [x] An item changed here after the live change is `newer-here`, naming that change.
+- [x] The change the live site gives for an item is the one that last touched it, also when
       a staged release carries several changes; or `hereMark` doesn't depend on it.
-- [ ] A test stages two changes touching different items, applies them on a locked site in
+- [x] A test stages two changes touching different items, applies them on a locked site in
       one release, and finds both items `same` from the working copy, on both dialects.
 
 ## Decided in planning
@@ -59,3 +59,17 @@ Two parts may be at fault, and the fix may need either or both:
   so the batch still costs one read of each kind.
 - Test as the story asks (two changes, one release, both items `same`), plus pure tests of
   `hereMark` for before, at and after.
+
+## Built
+
+- Found while building: on a locked live site, merging a staged workspace holding several
+  changes records one run with a key of its own, which the working copy never held (items
+  showed `changed-there`), and its included changes in `applied_change`.
+- `ChangeRepository.latestForPages` gives the run's other changes as `includes`; the live
+  side's published items pass them on (`change.includes`, `remote-protocol.md`).
+- `ChangeRepository.takenAt` gives when this site took each change it holds. `hereMark`
+  counts the item `same` when the newest change here is the live one or among its
+  `includes`, or was taken no later than the latest of them this site holds.
+- Tests: `tests/live-published.test.ts` (before, at, after, included), and
+  `tests/live-published-sites.test.ts` (two changes staged into one workspace on a locked
+  live site and merged; both `same`; one changed again here `newer-here`).

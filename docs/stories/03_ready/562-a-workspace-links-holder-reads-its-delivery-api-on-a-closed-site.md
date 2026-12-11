@@ -28,12 +28,12 @@ let into the workspace is refused at its Delivery API.
 
 ## Acceptance criteria
 
-- [ ] On a closed site, a request answered in a workspace's site, by its link header, its
+- [x] On a closed site, a request answered in a workspace's site, by its link header, its
       link's cookie or a member's, reads that workspace's Delivery API as on an open site.
-- [ ] A request that carries none, or a withdrawn or lapsed link, is still refused as now: 404
+- [x] A request that carries none, or a withdrawn or lapsed link, is still refused as now: 404
       on a workspace's host, 401 on the site's own.
-- [ ] Nothing changes for Shared or for the site's own Delivery API on a closed site.
-- [ ] A test on a closed site makes a link, reads an item through the Delivery API with only
+- [x] Nothing changes for Shared or for the site's own Delivery API on a closed site.
+- [x] A test on a closed site makes a link, reads an item through the Delivery API with only
       the header, then withdraws it and is refused.
 
 ## Decided in planning
@@ -44,3 +44,8 @@ let into the workspace is refused at its Delivery API.
   a stranger (404 on a workspace host, Shared on the site's own). Nothing else changes.
 - Test as the story asks: closed site, link made, an item read with only the header, the link
   withdrawn, refused.
+
+## Built
+
+- The Delivery API's closed-site gate (`server.ts`) stands aside inside `workspaceSiteScope`.
+- Test: `tests/site-access.test.ts`, a link read with only its header, then withdrawn (404).

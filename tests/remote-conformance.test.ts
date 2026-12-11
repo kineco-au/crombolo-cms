@@ -102,6 +102,30 @@ const fetchFrom = (h: Harness) =>
     h.server.fetch(new Request(input, init))) as unknown as typeof fetch
 
 describe(`the remote conformance suite (${dialectUnderTest})`, () => {
+  test('passes for a site whose own address names a remote on another host, pinned (story 561)', async () => {
+    const h = await remote()
+    const SITE = 'http://site.example'
+    const served = fetchFrom(h)
+    const http = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : String(input))
+      if (url.origin !== SITE) return served(input, init)
+      // The site's own address answers the remote's document, every address on the remote's host.
+      if (url.pathname !== '/.well-known/crombolo-remote')
+        return new Response(null, { status: 404 })
+      return served(`${ORIGIN}${url.pathname}`)
+    }) as typeof fetch
+    const report = await runConformance({
+      url: SITE,
+      answersAs: new URL(ORIGIN).host,
+      token: await token(h),
+      timeoutMs: 60_000,
+      fetch: http,
+    })
+    expect(report.checks.filter((c) => !c.ok)).toEqual([])
+    const unpinned = await runConformance({ url: SITE, token: await token(h), fetch: http })
+    expect(unpinned.checks[0]?.ok).toBe(false)
+  }, 120_000)
+
   test('passes read-only, and with a push', async () => {
     const h = await remote()
     // A waiting job, an hour off so nothing runs it, for background-jobs to refuse to run again.

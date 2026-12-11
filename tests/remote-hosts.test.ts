@@ -129,15 +129,44 @@ describe('story 484: a discovery answer is believed for one host', () => {
     expect(error.problem.code).toBe('insecure-remote')
   })
 
-  test('confirmed, only that host is asked and taken, and a third is refused', async () => {
+  test('confirmed, the redirect to that host is followed and taken, and a third is refused', async () => {
     const { http, asked } = web({ [A]: WWW, [WWW]: answer(WWW) })
     expect((await discover(A, http, 'www.a.example')).api).toBe(`${WWW}/crombolo/remote/v1`)
-    expect(asked).toEqual([`${WWW}/.well-known/crombolo-remote`])
+    expect(asked).toEqual([
+      `${A}/.well-known/crombolo-remote`,
+      `${WWW}/.well-known/crombolo-remote`,
+    ])
 
-    const moved = web({ [WWW]: answer(B) })
+    const moved = web({ [A]: WWW, [WWW]: answer(B) })
     expect(await refusalOf(discover(A, moved.http, 'www.a.example'))).toBeInstanceOf(
       RemoteAnswersAs,
     )
+    const away = web({ [A]: B, [B]: answer(WWW) })
+    expect(await refusalOf(discover(A, away.http, 'www.a.example'))).toBeInstanceOf(RemoteAnswersAs)
+    expect(away.asked).toEqual([`${A}/.well-known/crombolo-remote`])
+  })
+
+  test('story 561: pinned to a host serving many remotes, the site’s own answer is read and taken', async () => {
+    const site = answer(B, (body) => {
+      body.api = `${B}/v1/remote/sites/a-site`
+    })
+    const { http, asked } = web({ [A]: site, [B]: answer(B, (body) => (body.environments = [])) })
+    const found = await discover(A, http, 'b.example')
+    expect(found.api).toBe(`${B}/v1/remote/sites/a-site`)
+    expect(found.environments.map((e) => e.id)).toEqual(['production'])
+    expect(asked).toEqual([`${A}/.well-known/crombolo-remote`])
+
+    const mixed = answer(B, (body) => {
+      body.auth.token = `${WWW}/token`
+    })
+    const refused = (await refusalOf(
+      discover(A, web({ [A]: mixed }).http, 'b.example'),
+    )) as RemoteError
+    expect(refused.problem.code).toBe('remote-mixed-hosts')
+    const plain = (await refusalOf(
+      discover('http://a.example', web({}).http, 'b.example'),
+    )) as RemoteError
+    expect(plain.problem.code).toBe('insecure-remote')
   })
 })
 
@@ -182,7 +211,7 @@ describe('story 484: confirmed once, then kept in the profile', () => {
     expect(again.api).toBe(first.api)
 
     // A host it was not confirmed for is never offered again: the pin is the answer.
-    const moved = web({ [WWW]: B, [B]: answer(B) })
+    const moved = web({ [A]: WWW, [WWW]: B, [B]: answer(B) })
     const error = (await refusalOf(
       discoverSite(site(file), { http: moved.http, ask, file }),
     )) as CliError

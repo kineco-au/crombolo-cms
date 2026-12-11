@@ -2699,9 +2699,11 @@ export async function createServer(
     // Umbraco's Delivery API, below the backoffice path but served wherever the
     // site is, from the published cache: it scales with rendering.
     if (deliveryApi && pathname.startsWith(`${deliveryPrefix}/`)) {
-      // Story 446: on a closed site, its key or a signed-in user.
+      // Story 446: on a closed site, its key or a signed-in user; story 562: or a workspace's
+      // site, which its link or member access has already let the request into.
       if (
         closed &&
+        !workspaceSiteScope.getStore() &&
         !isPreflight(request) &&
         !hasValidApiKey(deliverySettings, request) &&
         !(await signedInToSite(request))

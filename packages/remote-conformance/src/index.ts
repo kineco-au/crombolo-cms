@@ -15,6 +15,12 @@ const SCHEMA_PATH =
 export interface ConformanceOptions {
   /** The site's origin, e.g. `https://example.com`. */
   url: string
+  /**
+   * The host every address is on, where the site's own address hands them all to another:
+   * a host serving many sites' remotes from one origin (story 561). Discovery is still read
+   * at `url`.
+   */
+  answersAs?: string
   /** A bearer token from the device grant, for someone allowed to pull. */
   token: string
   /** The environment to test; the first one discovery names, when not given. */
@@ -57,6 +63,9 @@ type Json = Record<string, unknown>
 export async function runConformance(options: ConformanceOptions): Promise<ConformanceReport> {
   const http = options.fetch ?? fetch
   const origin = options.url.replace(/\/+$/, '')
+  const trusted = options.answersAs
+    ? `${new URL(origin).protocol}//${options.answersAs}`
+    : new URL(origin).origin
   const passphrase = options.passphrase ?? 'conformance suite passphrase'
   const timeout = options.timeoutMs ?? 5 * 60 * 1000
   const checks: ConformanceCheck[] = []
@@ -128,11 +137,11 @@ export async function runConformance(options: ConformanceOptions): Promise<Confo
     ] as const) {
       if (address === undefined) continue
       assert(
-        new URL(String(address)).origin === new URL(origin).origin,
+        new URL(String(address)).origin === trusted,
         `${field} is on another origin than the remote's own`,
       )
     }
-    if (ci) assert(ci.audience === new URL(origin).origin, 'auth.ci.audience is not the origin')
+    if (ci) assert(ci.audience === trusted, 'auth.ci.audience is not the origin')
     const environments = body.environments as Json[] | undefined
     assert(Array.isArray(environments) && environments.length > 0, 'no environments')
     for (const env of environments ?? [])

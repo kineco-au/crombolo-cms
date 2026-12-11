@@ -425,6 +425,28 @@ describe(`a site open only to its back-office users (${dialectUnderTest})`, () =
     expect((await visit(h.server, `${host}/about`)).status).toBe(404)
   })
 
+  test("story 562: a workspace's link reads its Delivery API, until it is withdrawn", async () => {
+    const workspaces = `${BACKOFFICE}/crombolo/api/workspaces`
+    const opened = (await (await h.post(workspaces, { name: 'Autumn sale' })).json()) as {
+      key: string
+    }
+    const made = await h.post(`${workspaces}/${opened.key}/links`, { days: 2 })
+    expect(made.status, await made.clone().text()).toBe(201)
+    const link = (await made.json()) as { id: number; url: string }
+    const secret = new URL(link.url).searchParams.get('crombolo-workspace-link') as string
+    const host = new URL(link.url).origin
+    const item = `${host}${DELIVERY_API_PREFIX}/v2/content/item/${about}`
+    const read = () => visit(h.server, item, { headers: { 'crombolo-workspace-link': secret } })
+    const answered = await read()
+    expect(answered.status, await answered.clone().text()).toBe(200)
+    expect(((await answered.json()) as { id: string }).id).toBe(about)
+    expect((await visit(h.server, item)).status).toBe(404)
+    expect(
+      (await h.call(`${workspaces}/${opened.key}/links/${link.id}`, { method: 'DELETE' })).status,
+    ).toBe(204)
+    expect((await read()).status).toBe(404)
+  })
+
   test('story 486: an address that merely carries a preview link opens nothing', async () => {
     const asked = await h.post(`${BACKOFFICE}/crombolo/api/preview-link`, { document: about })
     const { url } = (await asked.json()) as { url: string }

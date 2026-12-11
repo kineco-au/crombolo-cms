@@ -257,15 +257,15 @@ async function sites() {
       access: 'all',
     },
   })
-  /** This site's newest change, sent to the live site and applied there. */
-  const send = async () => {
+  /** This site's newest change (or the one `back` before it), sent to the live site and applied there. */
+  const send = async (query = '', back = 0) => {
     const changes = (await (await copy.remote('production', 'changes')).json()) as {
       items: Array<{ id: string; key: string; name: string | null }>
     }
-    const made = changes.items[0] as { id: string; key: string; name: string | null }
+    const made = changes.items[back] as { id: string; key: string; name: string | null }
     const taken = await copy.remote('production', `changes/${made.id}/bundle`)
     expect(taken.status).toBe(200)
-    const applied = await live.remote('live', 'changes', {
+    const applied = await live.remote('live', `changes${query}`, {
       method: 'PUT',
       body: new Uint8Array(await taken.arrayBuffer()),
       headers: {
@@ -274,7 +274,7 @@ async function sites() {
       },
     })
     expect(applied.status, await applied.clone().text()).toBe(200)
-    return made
+    return { ...made, ...((await applied.json()) as { workspace?: string }) }
   }
   const read = <T>(h: Harness, path: string) => h.json<T>(`${PLUGIN}/live/${path}`)
   return { live, copy, front, send, read }
@@ -503,6 +503,41 @@ describe(`the live site's published items, read from its working copy (${dialect
     expect(there.every((route) => route.method === 'GET')).toBe(true)
     for (const method of ['POST', 'PUT', 'DELETE'])
       expect((await live.remote('live', 'published/content', { method })).status, method).toBe(405)
+  }, 120_000)
+})
+
+describe(`a release of several changes, staged on a locked live site (${dialectUnderTest}, story 560)`, () => {
+  test('each item it carried is the same from the working copy, and one changed since is newer here', async () => {
+    const { live, copy, send, read } = await sites()
+    Object.assign(live.h.server.config, { contentEditing: 'locked' })
+    const one = await copy.workspace('One')
+    const first = await copy.page('First', { parent: HOME, workspace: one })
+    await copy.merge(one)
+    const two = await copy.workspace('Two')
+    await copy.page('Second', { parent: HOME, workspace: two })
+    await copy.merge(two)
+
+    const staged = await send('?stage=true', 1)
+    expect(staged.workspace).toBeDefined()
+    await send(`?stage=true&into=${staged.workspace}`)
+    const merged = await live.h.post(`${PLUGIN}/workspaces/${staged.workspace}/merge`, {
+      accept: [],
+    })
+    expect(merged.status, await merged.clone().text()).toBe(200)
+
+    const marks = byName((await read<Level>(copy.h, `content?parent=${HOME}`)).items)
+    expect(marks.get('First')?.here?.mark).toBe('same')
+    expect(marks.get('Second')?.here?.mark).toBe('same')
+
+    const three = await copy.workspace('Three')
+    await copy.edit(first, 'First again', three)
+    await copy.merge(three)
+    const again = byName((await read<Level>(copy.h, `content?parent=${HOME}`)).items)
+    expect(again.get('First')?.here).toMatchObject({
+      mark: 'newer-here',
+      change: { name: 'Three' },
+    })
+    expect(again.get('Second')?.here?.mark).toBe('same')
   }, 120_000)
 })
 

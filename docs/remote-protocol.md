@@ -676,7 +676,10 @@ updatedAt, change, chain, madeThere? }`:
 - **`chain`** is its ancestors' keys, the top first, not its own: the asking site decides
   who may see it by its own start nodes and permissions.
 - **`change`** is `{ key, name, appliedAt }`, the change that last applied it here (its
-  travelling key, as `changes` names it), or null when none did.
+  travelling key, as `changes` names it), or null when none did. Where that change's run
+  applied others with it (a staged workspace holding several, merged as one), `includes`
+  lists their keys (story 560): the asking site counts an item the same when it holds any
+  of them and has changed the item no later than it took them.
 - **`published`** is false for a page with no published version; it is listed, and shown
   with no values. Media is always published. `cultures` are the published languages.
 - **`values`** are the published version's, as text: as `content show` gives them, and
@@ -1348,7 +1351,9 @@ names it, administrators included, and no group has it until someone gives it.
   `crombolo profile add <name> <url> --answers-as <host> --force`, or for
   `CROMBOLO_PROFILE_URL` the address to set instead. A profile that already has
   `answers-as` is taken without asking. A host other than the one saved is refused, not
-  offered again: change the profile to move it.
+  offered again: change the profile to move it. The discovery document is still read at
+  the profile's own address (story 561), following a redirect only to the saved host:
+  a host serving many sites' remotes answers there with that site's addresses, all on it.
 - **A checkout and a hosted site's schema** (story 374): `types check --against`
   lists where they differ, `types export --from` mirrors the site's definitions
   into `schema/`, and the type commands' `--to` changes the files and then the

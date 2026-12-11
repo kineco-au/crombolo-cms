@@ -105,6 +105,8 @@ export interface AppliedChange {
   key: string
   name: string | null
   appliedAt: Date
+  /** Story 560: the changes from elsewhere its run applied with it, as a staged release's merge does. */
+  includes?: string[]
 }
 
 const appliedChangeOf = (r: {
@@ -282,6 +284,35 @@ export class ChangeRepository {
     ])
   }
 
+  /**
+   * Story 560: when this site took each of these changes it holds, made here or applied here,
+   * by key; one it doesn't hold is absent. Ordered as `AppliedChange.appliedAt` is.
+   */
+  async takenAt(keys: readonly string[]): Promise<Map<string, Date>> {
+    const wanted = [...new Set(keys.map(normaliseUuid))]
+    const out = new Map<string, Date>()
+    if (wanted.length === 0) return out
+    const held = await this.held(wanted)
+    const when = (r: { started_at: unknown; finished_at: unknown }) =>
+      DbDate.fromDb(r.finished_at) ?? DbDate.fromDb(r.started_at) ?? new Date(0)
+    const applied = await this.#db.q
+      .selectFrom('applied_change as a')
+      .innerJoin('content_transfer_run as r', 'r.id', 'a.run_id')
+      .select(['a.change_key', 'r.started_at', 'r.finished_at'])
+      .where('a.change_key', 'in', wanted)
+      .execute()
+    const made = await this.#db.q
+      .selectFrom('content_transfer_run')
+      .select(['change_key', 'started_at', 'finished_at'])
+      .where('change_key', 'in', wanted)
+      .execute()
+    for (const r of [...made, ...applied]) {
+      const key = normaliseUuid(String(r.change_key))
+      if (held.has(key) && !out.has(key)) out.set(key, when(r))
+    }
+    return out
+  }
+
   /** Story 458: the changes a run applied besides itself, which its bundle names as `includes`. */
   async includedIn(runId: string, self: string): Promise<string[]> {
     const rows = await this.#db.q
@@ -421,6 +452,7 @@ export class ChangeRepository {
   async latestForPages(keys: readonly string[]): Promise<Map<string, AppliedChange>> {
     const out = new Map<string, AppliedChange>()
     const best = new Map<string, [number, number]>()
+    const runs = new Map<string, string>()
     for (const rows of await this.#touchingRows(keys))
       for (const r of rows) {
         const key = normaliseUuid(String(r.node_key))
@@ -429,7 +461,25 @@ export class ChangeRepository {
         if (held && (held[0] > rank[0] || (held[0] === rank[0] && held[1] > rank[1]))) continue
         best.set(key, rank)
         out.set(key, appliedChangeOf(r))
+        runs.set(key, String(r.id))
       }
+    const ids = [...new Set(runs.values())]
+    if (ids.length === 0) return out
+    const included = new Map<string, string[]>()
+    for (const r of await this.#db.q
+      .selectFrom('applied_change')
+      .select(['run_id', 'change_key'])
+      .where('run_id', 'in', ids)
+      .execute())
+      included.set(String(r.run_id), [
+        ...(included.get(String(r.run_id)) ?? []),
+        String(r.change_key),
+      ])
+    for (const [key, run] of runs) {
+      const change = out.get(key) as AppliedChange
+      const others = (included.get(run) ?? []).filter((k) => k !== change.key).sort()
+      if (others.length > 0) out.set(key, { ...change, includes: others })
+    }
     return out
   }
 

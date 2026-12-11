@@ -375,7 +375,8 @@ written there from any workspace. [`changes.md`](changes.md#settings-in-a-change
   workspace. Its secret travels once in the address, then as a cookie, or in
   `Crombolo-Workspace-Link` on a Delivery API call. A link is kept by the SHA-256 of its
   secret (`workspace_link`, migration 087). A stranger on a workspace's host is answered
-  404.
+  404. On a closed site (446) whoever is let into the workspace this way reads its Delivery
+  API too, with no other sign-in (story 562).
 - **The link is only ever on the workspace's own host** (story 410): `path` must start
   with exactly one `/` and hold no backslash or control character, or the answer is a
   400 ("Give a path on the workspace's site, such as /about."); and the address made

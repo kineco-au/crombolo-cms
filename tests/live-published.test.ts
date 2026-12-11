@@ -19,8 +19,17 @@ import {
 } from '@crombolo/server'
 
 const KEY = '5a1f0000-0000-4000-8000-000000000546'
-const C1 = { key: 'c1000000-0000-4000-8000-000000000546', name: 'Spring sale' }
-const C2 = { key: 'c2000000-0000-4000-8000-000000000546', name: 'Summer' }
+const C1 = {
+  key: 'c1000000-0000-4000-8000-000000000546',
+  name: 'Spring sale',
+  appliedAt: new Date('2026-12-01T10:00:00Z'),
+}
+const C2 = {
+  key: 'c2000000-0000-4000-8000-000000000546',
+  name: 'Summer',
+  appliedAt: new Date('2026-12-01T11:00:00Z'),
+}
+const named = ({ key, name }: { key: string; name: string }) => ({ key, name })
 const W = { key: 'b0000000-0000-4000-8000-000000000546', name: 'Autumn' }
 
 const facts = (more: Partial<HereFacts> = {}): HereFacts => ({
@@ -44,13 +53,36 @@ describe('how a live item stands here', () => {
   test('a newer change here is newer here, naming it', () => {
     expect(hereMark(facts({ latest: C2 }))).toEqual({
       mark: 'newer-here',
-      change: C2,
+      change: named(C2),
       link: `section/content/workspace/document/edit/${KEY}`,
     })
     // Changed here, never applied there.
     expect(hereMark(facts({ liveChange: null, latest: C2 }))).toMatchObject({
       mark: 'newer-here',
-      change: C2,
+      change: named(C2),
+    })
+  })
+
+  test('story 560: a newest change here taken no later than the live one is in it: the same', () => {
+    const live = { liveChange: { key: C2.key }, liveChangeTakenAt: C2.appliedAt }
+    expect(hereMark(facts({ ...live, latest: C1 }))).toEqual({
+      mark: 'same',
+      link: linkHere('content', KEY),
+    })
+    expect(hereMark(facts({ ...live, latest: C1, workspace: W }))).toMatchObject({
+      mark: 'newer-here',
+      workspace: W,
+    })
+    // A merge there that took several changes as one names them as its includes.
+    const merged = {
+      liveChange: { key: W.key, includes: [C1.key] },
+      liveChangeTakenAt: C1.appliedAt,
+    }
+    expect(hereMark(facts({ ...merged, latest: C1 }))).toMatchObject({ mark: 'same' })
+    const later = { ...C1, appliedAt: new Date('2026-12-01T12:00:00Z') }
+    expect(hereMark(facts({ ...live, latest: later }))).toMatchObject({
+      mark: 'newer-here',
+      change: named(later),
     })
   })
 
@@ -72,7 +104,7 @@ describe('how a live item stands here', () => {
   test('missing or binned here after a change here touched it is removed here; untouched, only there', () => {
     expect(hereMark(facts({ node: undefined, latest: C2 }))).toEqual({
       mark: 'removed-here',
-      change: C2,
+      change: named(C2),
     })
     expect(hereMark(facts({ node: { trashed: true }, latest: undefined }))).toEqual({
       mark: 'removed-here',

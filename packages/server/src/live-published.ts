@@ -47,14 +47,16 @@ export interface Here {
 export interface HereFacts {
   kind: LiveKind
   key: string
-  /** The change that last applied it on the live site; null when none did. */
-  liveChange: { key: string } | null
+  /** The change that last applied it on the live site, and those applied with it; null when none did. */
+  liveChange: { key: string; includes?: string[] } | null
   /** Whether this site holds the live site's change (made here or applied here). */
   liveChangeHeld: boolean
+  /** When this site took the live site's change, where it holds it (story 560). */
+  liveChangeTakenAt?: Date
   /** The item here: absent when there is none. */
   node?: { trashed: boolean }
   /** The newest change here that touched it. */
-  latest?: Pick<AppliedChange, 'key' | 'name'>
+  latest?: Pick<AppliedChange, 'key' | 'name' | 'appliedAt'>
   /** A workspace the person may see that holds a newer version of it. */
   workspace?: { key: string; name: string }
 }
@@ -82,7 +84,16 @@ export function hereMark(facts: HereFacts): Here {
       : { mark: 'only-there' }
   const link = { link: linkHere(facts.kind, facts.key) }
   const live = facts.liveChange?.key
-  const sameChange = live !== undefined && live === change?.key
+  // Story 560: a release names its last change for every item it carried, so the newest
+  // change here is in it when this site took that change no later than the live one.
+  const sameChange =
+    live !== undefined &&
+    (live === change?.key ||
+      (change !== undefined && (facts.liveChange?.includes ?? []).includes(change.key)) ||
+      (facts.liveChangeHeld &&
+        facts.liveChangeTakenAt !== undefined &&
+        facts.latest !== undefined &&
+        facts.latest.appliedAt <= facts.liveChangeTakenAt))
   if (sameChange || (live === undefined && !change) || (facts.liveChangeHeld && !change))
     return facts.workspace
       ? { mark: 'newer-here', ...workspace, ...link }
@@ -151,7 +162,7 @@ export function liveFailure(error: unknown, newerRelease: string): Response | un
 interface LiveItemShape {
   key: string
   chain: string[]
-  change: { key: string; name?: string | null } | null
+  change: { key: string; name?: string | null; includes?: string[] } | null
 }
 
 export interface LivePublishedOptions {
@@ -208,13 +219,15 @@ export function createLivePublished(options: LivePublishedOptions) {
   ): Promise<Array<T & { here: Here }>> {
     if (items.length === 0) return []
     const keys = items.map((item) => normaliseUuid(item.key))
-    const liveKeys = items.flatMap((item) => (item.change ? [item.change.key] : []))
+    const liveKeys = items.flatMap((item) =>
+      item.change ? [item.change.key, ...(item.change.includes ?? [])] : [],
+    )
     const changes = new ChangeRepository(db)
     const objectType = kind === 'content' ? ObjectTypes.Document : ObjectTypes.Media
     const [nodes, latest, held, holding] = await Promise.all([
       new NodeRepository(db).byKeys(keys),
       changes.latestForPages(keys),
-      changes.held(liveKeys),
+      changes.takenAt(liveKeys),
       new WorkspaceRepository(db).holdingPages(keys, {
         key: principal.id,
         groupKeys: principal.groupKeys,
@@ -228,14 +241,27 @@ export function createLivePublished(options: LivePublishedOptions) {
     return items.map((item) => {
       const key = normaliseUuid(item.key)
       const node = here.get(key)
-      const liveChange = item.change ? { key: normaliseUuid(item.change.key) } : null
+      const liveChange = item.change
+        ? {
+            key: normaliseUuid(item.change.key),
+            ...(item.change.includes?.length
+              ? { includes: item.change.includes.map(normaliseUuid) }
+              : {}),
+          }
+        : null
+      // Held when this site holds it or any change it was applied with; taken at the latest.
+      const taken = liveChange
+        ? [liveChange.key, ...(liveChange.includes ?? [])].flatMap((k) => held.get(k) ?? [])
+        : []
+      const takenAt = taken.length > 0 ? new Date(Math.max(...taken.map(Number))) : undefined
       return {
         ...item,
         here: hereMark({
           kind,
           key,
           liveChange,
-          liveChangeHeld: liveChange ? held.has(liveChange.key) : false,
+          liveChangeHeld: takenAt !== undefined,
+          ...(takenAt ? { liveChangeTakenAt: takenAt } : {}),
           ...(node ? { node: { trashed: node.trashed } } : {}),
           ...(latest.get(key) ? { latest: latest.get(key) } : {}),
           ...(holding.get(key) ? { workspace: holding.get(key) } : {}),

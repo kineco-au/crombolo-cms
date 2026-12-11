@@ -144,11 +144,12 @@ export async function discover(
   const origin = parsed.origin
   // A sign-in crosses this connection, so it is encrypted; a site on this machine is the exception.
   const insecure = (at: URL) => at.protocol !== 'https:' && !LOCAL.includes(at.hostname)
-  if (insecure(parsed))
+  const plain = [parsed, asked].find(insecure)
+  if (plain)
     throw new RemoteError({
       status: 0,
       code: 'insecure-remote',
-      title: `${origin} is not HTTPS: a remote is reached over HTTPS, so sign-ins are never sent in the clear.`,
+      title: `${plain.origin} is not HTTPS: a remote is reached over HTTPS, so sign-ins are never sent in the clear.`,
     })
   const notARemote = () =>
     new RemoteError({
@@ -166,7 +167,9 @@ export async function discover(
         })
       : new RemoteAnswersAs(asked.origin, at.host)
   let response: Response
-  let at = `${origin}/.well-known/crombolo-remote`
+  // Story 561: read at the address asked, even when pinned: a host serving many sites' remotes
+  // from one origin answers its own document there, naming no site.
+  let at = `${asked.origin}/.well-known/crombolo-remote`
   for (let hops = 0; ; hops++) {
     try {
       response = await http(at, { redirect: 'manual' })
@@ -181,7 +184,7 @@ export async function discover(
       response.status >= 300 && response.status < 400 && response.headers.get('location')
     if (!location) break
     const next = new URL(location, at)
-    if (next.origin !== origin) throw elsewhere(next)
+    if (next.origin !== origin && next.origin !== asked.origin) throw elsewhere(next)
     if (hops >= 3) throw notARemote()
     at = next.href
   }

@@ -64,6 +64,8 @@ export interface PublishedChange {
   key: string
   name: string | null
   appliedAt: string
+  /** Story 560: the changes from elsewhere applied with it, where a merge took several. */
+  includes?: string[]
 }
 
 export interface LiveItem {
@@ -88,7 +90,14 @@ export interface ShownValueText {
 }
 
 const changeOf = (change: AppliedChange | undefined): PublishedChange | null =>
-  change ? { key: change.key, name: change.name, appliedAt: change.appliedAt.toISOString() } : null
+  change
+    ? {
+        key: change.key,
+        name: change.name,
+        appliedAt: change.appliedAt.toISOString(),
+        ...(change.includes ? { includes: change.includes } : {}),
+      }
+    : null
 
 /** A value as text: text as it is, anything else as JSON. Pure. */
 export function valueText(value: unknown): string {
