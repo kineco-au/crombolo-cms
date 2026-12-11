@@ -381,7 +381,7 @@ skipped — and findings in three kinds:
 | `name-collision` | person | a sibling of the same name, so the two would share a URL |
 | `missing-blob` | person | the media file is not in this environment's store |
 | `unresolved-reference` | person | a value points at something that is neither here nor carried |
-| `missing-property` | auto | retired here, so that value is not imported |
+| `missing-property` | auto | the type here has no such property, retired or never had, so that value is left out and the rest of the page imported (story 563) |
 | `new-node` | auto | created — a draft for documents, live for media |
 | `misplaced` | auto | a new page placed where its type is not allowed, by the types as the import leaves them: it is placed as the bundle has it (story 492) |
 | `access-group-missing` | auto | a rule on who may see a page names a member group there is none of: the rule goes in, and nobody can see the page until the group exists. Where the live site holds the members (`liveSite`), the group is looked for there and the finding names that site (story 494) |

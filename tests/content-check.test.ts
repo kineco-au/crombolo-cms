@@ -19,6 +19,7 @@ import {
   type ContentSet,
   checkBundle,
   exportBundle,
+  importBundle,
   loadResolutions,
   resolutionsFor,
   writeResolutions,
@@ -321,6 +322,36 @@ describe(`checking a bundle (${dialectUnderTest})`, () => {
     const retired = check.findings.find((f) => f.code === 'missing-property')
     expect(retired?.kind).toBe('auto')
     expect(retired?.message).toContain('not imported')
+  })
+
+  test('a value for a property the type does not have is left out, and the rest imported (story 563)', async () => {
+    const key = crypto.randomUUID()
+    const stray = withNode((node) => ({
+      ...node,
+      key,
+      variants: node.variants.map((v) => ({ ...v, name: 'Stray' })),
+      values: [
+        {
+          property: 'title',
+          culture: null,
+          segment: null,
+          editor: 'Umbraco.TextBox',
+          value: 'Kept',
+        },
+        { property: 'gone', culture: null, segment: null, editor: 'Umbraco.TextBox', value: 'y' },
+      ],
+    }))
+    const result = await importBundle(h.server.db, {
+      ...stray,
+      nodes: stray.nodes.filter((n) => n.key === key),
+    })
+    expect(result.runId, JSON.stringify(result.check.findings.map((f) => f.code))).toBeDefined()
+    const state = await currentSchemaState(h.server.db)
+    const documents = new DocumentRepository(h.server.db, {
+      nodeState: { version: state.version, revision: state.revision },
+    })
+    const values = (await documents.byKey(key))?.values ?? []
+    expect(values.map((v) => [v.alias, v.value])).toEqual([['title', 'Kept']])
   })
 
   test('a node in the recycle bin here is blocking rather than silently revived', async () => {

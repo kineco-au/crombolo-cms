@@ -6,6 +6,13 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A bundle installs when a page carries a value its type does not have** (563). Since
+  0.98.0 such a value refused the whole install, though its check said it would be left
+  out. It is left out again, and named in the check's findings as before.
+- **A release can be published without the browser suite.** `--skip-browser-tests` beside
+  `--release` in the last commit's message skips it in CI, and lets the tag publish,
+  as `--skip-load-tests` does for the load tests.
+
 ## v0.98.0 — 2026-12-11
 
 ### Changes

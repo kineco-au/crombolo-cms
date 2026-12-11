@@ -386,17 +386,17 @@ async function applyBundle(tx: Db, set: ContentSet, options: ImportOptions): Pro
       const repo = repoFor(node.kind)
       const current = await repo.byKey(node.key)
       if (!current) continue
-      // The values kept here are left out of the overlay, so they stay as they
-      // are; the rest are the bundle's. One update, so one new version.
-      const taken =
-        kept.size > 0
-          ? {
-              ...node,
-              values: node.values.filter(
-                (value) => !kept.has(propertyHandle(value.property, value.culture)),
-              ),
-            }
-          : node
+      // A value for a property the type has no longer is dropped, as the check's
+      // `missing-property` says. The values kept here are left out of the overlay,
+      // so they stay as they are; the rest are the bundle's. One update, so one new version.
+      const has = new Set(await repo.propertyAliases(node.key))
+      const taken = {
+        ...node,
+        values: node.values.filter(
+          (value) =>
+            has.has(value.property) && !kept.has(propertyHandle(value.property, value.culture)),
+        ),
+      }
       // A node answered keep-local as a whole keeps its names too, and a name
       // changed only here since the last import stays.
       const keepNames = plan?.resolution === 'keep-local'
