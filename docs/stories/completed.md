@@ -512,6 +512,11 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `550` | A staged change whose definitions cannot be used is refused, saying why | must | S | done | 376, 399, 434 |
 | `551` | Types converted from an older layout are still served | must | M | done | 395, 520, 527, 529 |
 | `553` | Back-office code reads and chooses the person's workspace | should | L | done | 545 |
+| `558` | A save never drops a value without saying so | must | S | done | — |
+| `559` | A merge that stalls does not stall the site | must | M | done | — |
+| `560` | A live item is "Newer here" only when it is | must | S | done | 546 |
+| `561` | A pinned remote is read at its own address | must | S | done | 484 |
+| `562` | A workspace link's holder reads its Delivery API on a closed site | must | S | done | 379, 446 |
 
 ### Epic T — Types and templates
 

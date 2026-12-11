@@ -259,11 +259,6 @@ it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
-| `558` | A save never drops a value without saying so | must | S | in progress | — |
-| `559` | A merge that stalls does not stall the site | must | M | in progress | — |
-| `560` | A live item is "Newer here" only when it is | must | S | in progress | 546 |
-| `561` | A pinned remote is read at its own address | must | S | in progress | 484 |
-| `562` | A workspace link's holder reads its Delivery API on a closed site | must | S | in progress | 379, 446 |
 
 ### Epic T — Types and templates
 
