@@ -38,12 +38,12 @@ the same way, and the fix should cover it: kept, or refused naming why.
 
 ## Acceptance criteria
 
-- [ ] A save in a workspace naming a property the page's type has (in Shared, or in that
+- [x] A save in a workspace naming a property the page's type has (in Shared, or in that
       workspace) keeps the value, whenever the workspace was opened.
-- [ ] A save naming a property the page's type does not have is refused (400) with a problem
+- [x] A save naming a property the page's type does not have is refused (400) with a problem
       naming the property, never answered "Document saved" with the value dropped. This holds
       in Shared too.
-- [ ] A test opens a workspace, adds a property to a type in Shared, then saves a value for it
+- [x] A test opens a workspace, adds a property to a type in Shared, then saves a value for it
       in the workspace, on both dialects.
 
 ## To settle in planning
@@ -79,3 +79,35 @@ the same way, and the fix should cover it: kept, or refused naming why.
   type the request sees (workspace-aware) and answer 400 naming the property, in Shared and in
   workspaces; `#appendValues` throws rather than skips, as a backstop.
 - `propertyTypeKeys` reads the type the request sees, as `propertyAliases` does.
+
+## Built
+
+- **Follow on use.** Every request in a workspace (the scope's `run` in `workspaces.ts`) first
+  calls `follow` (`workspace-schema.ts`): each definition file the workspace has not changed
+  (its hash still its base) that Shared has since is brought to Shared's, text and base, and
+  the workspace's rows are built again if it has them, in one transaction under the schema
+  lock. A file it changed keeps its own until "update from Shared". Where Shared's would not
+  build with its changes, nothing moves (logged). Chosen over refreshing when Shared changes,
+  which needs a hook in every place Shared's types change (a merge, a sync, a back-office
+  save, an applied change, another node): following on use needs none, reads only the
+  database, and reuses the build update-from-Shared runs. Reading through to Shared per type
+  was not taken: compositions and data types a workspace changed would read inconsistently,
+  and the type API, renders and saves would disagree.
+- **Shared's definitions from the database:** the site's file list (story 493) where it is
+  kept, Shared's rows where the site has no schema folder. When nothing moved it is a hash
+  compare (about 3 ms a request on a small site with no schema folder, which exports its rows).
+- **Snapshot:** a node behind the database's schema state takes the list as it is, without
+  reconciling its older disk into it first.
+- **Refused, never dropped:** `DocumentRepository.unknownProperty` checks a save's aliases
+  against the type the request sees; create, save, create-and-publish and save-and-publish
+  (`operations.ts`) and media create and save (`media-operations.ts`) answer 400 with it.
+  `#appendValues` throws `UnknownPropertyError` before writing anything; document, media and
+  Library operations turn it into a 400. `propertyTypeKeys` reads the workspace's copy.
+- Words: `This document's type has no property "x".` (PATCH's), `This media item's type has no
+  property "x".`, and `This document's type has no property "x" in this workspace. Update the
+  workspace from Shared to use it.`
+- Tests: `tests/workspace-follows-shared.test.ts` (a named workspace and a person's own,
+  merged and Shared-saved properties, refusals in Shared, a workspace and media, a type changed
+  on both sides, the snapshot on a node behind a merge). In `tests/workspace-schema-api.test.ts`
+  the test that changed a type in a workspace after Shared deleted it now holds that a
+  workspace that never changed it follows the delete.

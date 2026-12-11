@@ -15,7 +15,7 @@ import {
 } from '@crombolo/api-management/domain'
 import { listOperations, loadSpec } from '@crombolo/contracts'
 import { typeTemplateKey } from '@crombolo/core'
-import { ContentTypeRepository } from '@crombolo/data'
+import { ContentTypeRepository, WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
@@ -734,9 +734,9 @@ describe(`a type deleted in a workspace (${dialectUnderTest})`, () => {
     expect(await readType(typeKey)).toBeDefined()
   })
 
-  test('a workspace that changes it after that merge meets a conflict on its definition', async () => {
-    const { send, opened, readType, withProperty, typeKey, blockers } = await site()
-    const sale = await opened('Spring sale')
+  test('a workspace that had not changed it follows the delete (story 558)', async () => {
+    const { db, send, opened, readType, typeKey } = await site()
+    const untouched = await opened('Untouched')
     const rebrand = await opened('Rebrand')
     expect(
       (await send('DELETE', `${V1}/document-type/${typeKey}`, undefined, rebrand.key)).status,
@@ -746,22 +746,11 @@ describe(`a type deleted in a workspace (${dialectUnderTest})`, () => {
     })
     expect(gone.status, await gone.clone().text()).toBe(200)
 
-    const own = (await readType(typeKey, sale.key)) as TypeModel
-    expect(
-      (
-        await send(
-          'PUT',
-          `${V1}/document-type/${typeKey}`,
-          withProperty(own, 'extra', 'Extra'),
-          sale.key,
-        )
-      ).status,
-    ).toBe(200)
-    const merged = await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})
-    expect(merged.status, await merged.clone().text()).toBe(409)
-    expect(await blockers(merged)).toEqual([
-      `The definition ${PAGE_FILE} was changed in both the workspace and Shared.`,
-    ])
+    // Before 558 its frozen copy kept the type, and a change to it there met a conflict.
+    await readType(typeKey, untouched.key)
+    const workspace = await new WorkspaceRepository(db).byKey(untouched.key)
+    const files = await new WorkspaceFileRepository(db).files(workspace?.id as number)
+    expect(files.has(PAGE_FILE)).toBe(false)
   })
 })
 

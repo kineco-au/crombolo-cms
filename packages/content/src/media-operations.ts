@@ -26,6 +26,7 @@ import {
   NodeRepository,
   type NodeRow,
   ruleOf,
+  UnknownPropertyError,
   WriteRejectedError,
 } from '@crombolo/data'
 import { actorName, actorUserKey, type MediaActor } from './actor.ts'
@@ -265,6 +266,7 @@ const refuse = (kind: Refusal['kind'], status: number, reason: string): Refusal 
 function refusalFrom(error: unknown, extra?: (error: unknown) => string | undefined): Refusal {
   if (error instanceof WriteRejectedError) return refuse('conflict', 409, error.message)
   if (error instanceof InvalidParentError) return refuse('invalid', 400, error.message)
+  if (error instanceof UnknownPropertyError) return refuse('invalid', 400, error.message)
   const reason = extra?.(error)
   if (reason) return refuse('invalid', 400, reason)
   throw error
@@ -580,6 +582,11 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       if (!(await permits(actor, input.parentKey ?? 'root'))) return forbidden()
       const misplaced = await placement(actor, input.contentTypeKey, input.parentKey)
       if (misplaced) return refuse('invalid', 400, misplaced)
+      const unknown = await repo.unknownProperty(
+        { typeKey: input.contentTypeKey },
+        input.values.map((v) => v.alias),
+      )
+      if (unknown) return refuse('invalid', 400, unknown.message)
       try {
         const userId = await userIdOf(actor)
         const { creatorMemberKey, stamp, ...fields } = input
@@ -611,6 +618,11 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       const before = await repo.byKey(key)
       if (!before) return refuse('notFound', 404, NOT_FOUND)
       if (!(await permits(actor, key))) return forbidden()
+      const unknown = await repo.unknownProperty(
+        { key },
+        input.values.map((v) => v.alias),
+      )
+      if (unknown) return refuse('invalid', 400, unknown.message)
       try {
         const userId = await userIdOf(actor)
         const updated = await commit(

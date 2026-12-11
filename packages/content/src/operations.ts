@@ -30,6 +30,7 @@ import {
   type SetDomainsResult,
   StaleRevisionError,
   sql,
+  UnknownPropertyError,
   WorkspaceRefusedError,
   WriteRejectedError,
 } from '@crombolo/data'
@@ -237,6 +238,7 @@ function refusalFrom(error: unknown, extra?: (error: unknown) => string | undefi
     }
   if (error instanceof StaleRevisionError) return refuse('stale', 412, STALE)
   if (error instanceof WorkspaceRefusedError) return refuse('conflict', 409, error.message)
+  if (error instanceof UnknownPropertyError) return refuse('invalid', 400, error.message)
   const reason = extra?.(error)
   if (reason) return refuse('invalid', 400, reason)
   throw error
@@ -620,11 +622,24 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     return result?.warnings && result.warnings.length > 0 ? { warnings: result.warnings } : {}
   }
   const isRefusal = (value: unknown): value is Refusal => (value as { ok?: unknown }).ok === false
+  /** Story 558: a value for a property the type has not, as the request sees it, is refused. */
+  const unknownRefusal = async (
+    of: { key: string } | { typeKey: string },
+    values: readonly DocumentValue[],
+  ): Promise<Refusal | undefined> => {
+    const unknown = await repo.unknownProperty(
+      of,
+      values.map((v) => v.alias),
+    )
+    return unknown ? refuse('invalid', 400, unknown.message) : undefined
+  }
 
   return {
     async create(actor: Actor, input: DocumentInput): Promise<Result<{ key: string }>> {
       if (!(await permits(actor, 'create', input.parentKey ?? 'root'))) return forbidden()
       if (!languagesAllowed(actor, culturesSaved(input))) return forbidden()
+      const unknown = await unknownRefusal({ typeKey: input.contentTypeKey }, input.values)
+      if (unknown) return unknown
       const denied = await propertyRefusal(
         actor,
         await propertiesOfType(input.contentTypeKey),
@@ -664,6 +679,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (!existing) return refuse('notFound', 404, NOT_FOUND)
       if (!(await permits(actor, 'save', key))) return forbidden()
       if (!languagesAllowed(actor, culturesSaved(input))) return forbidden()
+      const unknown = await unknownRefusal({ key }, input.values)
+      if (unknown) return unknown
       const denied = await propertyRefusal(
         actor,
         await repo.propertyTypeKeys(key),
@@ -717,6 +734,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (!(await permits(actor, 'publish', input.parentKey ?? 'root'))) return forbidden()
       if (!languagesAllowed(actor, cultures) || !languagesAllowed(actor, culturesSaved(input)))
         return forbidden()
+      const unknown = await unknownRefusal({ typeKey: input.contentTypeKey }, input.values)
+      if (unknown) return unknown
       const denied = await propertyRefusal(
         actor,
         await propertiesOfType(input.contentTypeKey),
@@ -770,6 +789,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (!(await permits(actor, 'publish', key))) return forbidden()
       if (!languagesAllowed(actor, cultures) || !languagesAllowed(actor, culturesSaved(input)))
         return forbidden()
+      const unknown = await unknownRefusal({ key }, input.values)
+      if (unknown) return unknown
       const denied = await propertyRefusal(
         actor,
         await repo.propertyTypeKeys(key),

@@ -26,12 +26,16 @@ import { costlier, isMemberTypeBefore, oldLayoutFolder } from '@crombolo/core'
 import {
   appendCacheInstruction,
   type ChangeItemInput,
+  compareStates,
+  currentSchemaState,
   type Db,
   ensureFormLibraryTypes,
   extensionOfSettingsFile,
+  fileHash,
   isDatabaseFile,
   isSettingsFile,
   isTableRowsFile,
+  Locks,
   type NodeSchemaState,
   SiteFileRepository,
   WorkspaceFileRepository,
@@ -83,6 +87,7 @@ import {
   withSharedMemberTypes,
 } from './definition-tree.ts'
 import { formTypesFor } from './form-types.ts'
+import { logger } from './logging.ts'
 import { markRestartPending } from './restart-pending.ts'
 import { componentAliasesIn, syncOptionsFor } from './schema.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
@@ -305,6 +310,45 @@ export function createWorkspaceSchema(
     for (const [path, text] of await sharedFiles(handle))
       out.set(`${WORKSPACE_SCHEMA_PREFIX}${path}`, text)
     for (const [key, text] of componentDefinitionFiles(config.componentsDir)) out.set(key, text)
+    return out
+  }
+
+  /**
+   * Story 558: Shared's definitions now, by key, from the database: the site's list where
+   * it is kept, its rows where it has no schema folder. Only a site whose list is not yet
+   * kept reads this node's disk. A text the list holds is named by its hash.
+   */
+  async function sharedDefinitionsNow(
+    handle: Db,
+  ): Promise<Map<string, { hash: string } | { text: string }>> {
+    const out = new Map<string, { hash: string } | { text: string }>()
+    const followed = (key: string) => isDefinitionKey(key) && !isMemberTypeKey(key)
+    const list = new SiteFileRepository(handle)
+    if (existsSync(config.schemaDir) && (await list.currentTree()) !== undefined) {
+      for (const [key, hash] of await list.list()) if (followed(key)) out.set(key, { hash })
+      return out
+    }
+    for (const [key, text] of await sharedDefinitions(handle))
+      if (followed(key)) out.set(key, { text })
+    return out
+  }
+
+  /** The definitions a workspace has not changed that Shared has since, each with Shared's now. */
+  async function behindShared(
+    handle: Db,
+    workspaceId: number,
+  ): Promise<Array<[string, { hash: string } | { text: string } | null]>> {
+    const own = await new WorkspaceFileRepository(handle).hashes(workspaceId)
+    const shared = await sharedDefinitionsNow(handle)
+    const out: Array<[string, { hash: string } | { text: string } | null]> = []
+    for (const key of new Set([...shared.keys(), ...own.keys()])) {
+      if (!isDefinitionKey(key) || isMemberTypeKey(key)) continue
+      const mine = own.get(key)
+      if (mine && mine.base !== mine.now) continue
+      const now = shared.get(key) ?? null
+      const hash = now === null ? null : 'hash' in now ? now.hash : fileHash(now.text)
+      if ((mine?.now ?? null) !== hash) out.push([key, now])
+    }
     return out
   }
 
@@ -654,9 +698,17 @@ export function createWorkspaceSchema(
      */
     reconcile,
 
-    /** Takes Shared's files as the workspace's copy, as it opens: from the list, once it is kept. */
+    /**
+     * Takes Shared's files as the workspace's copy, as it opens: from the list, once it is
+     * kept. A node behind the database has not taken the latest files yet, so its disk is
+     * not brought into the list first (story 558).
+     */
     async snapshot(workspaceId: number): Promise<void> {
-      if (await reconcile()) {
+      const behind = compareStates(boot.nodeState, await currentSchemaState(db)) < 0
+      const kept = behind
+        ? (await new SiteFileRepository(db).currentTree()) !== undefined
+        : await reconcile()
+      if (kept) {
         const listed = await new SiteFileRepository(db).list()
         for (const path of [...listed.keys()]) if (isDatabaseFile(path)) listed.delete(path)
         await new WorkspaceFileRepository(db).snapshotListed(workspaceId, listed)
@@ -672,6 +724,37 @@ export function createWorkspaceSchema(
     },
 
     build,
+
+    /**
+     * Story 558: a workspace follows Shared's types. Each definition it has not changed is
+     * brought to Shared's now, and its rows built again if it has them; one it changed keeps
+     * its own until it is updated from Shared. Answers whether anything moved. Where Shared's
+     * would not build with the workspace's changes, nothing moves and the workspace keeps
+     * its types as they were.
+     */
+    async follow(workspace: WorkspaceScope): Promise<boolean> {
+      if ((await behindShared(db, workspace.id)).length === 0) return false
+      try {
+        return await db.locks.withLock(Locks.Schema, () =>
+          db.transaction(async (tx) => {
+            const files = await behindShared(tx, workspace.id)
+            if (files.length === 0) return false
+            const store = new WorkspaceFileRepository(tx)
+            for (const [key, now] of files) await store.follow(workspace.id, key, now)
+            if (await new WorkspaceRepository(tx).schemaBuilt(workspace.id))
+              await build(workspace, tx)
+            return true
+          }),
+        )
+      } catch (error) {
+        if (!(error instanceof DefinitionsRefused)) throw error
+        logger('Workspaces').warning(
+          'The workspace {key} keeps its types: Shared’s do not build with its changes',
+          { key: workspace.key },
+        )
+        return false
+      }
+    },
 
     /** Carries a file the site reads only as it starts to the merge (story 377). */
     async carry(workspaceId: number, path: string, text: string | null): Promise<boolean> {

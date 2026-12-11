@@ -81,6 +81,48 @@ export class WorkspaceFileRepository {
         .execute()
   }
 
+  /** Each file's hash at open and now (null: not there), by path, with no text read. */
+  async hashes(
+    workspaceId: number,
+  ): Promise<Map<string, { base: string | null; now: string | null }>> {
+    const rows = await this.#db.q
+      .selectFrom('workspace_file')
+      .select(['path', 'base_hash', 'hash'])
+      .where('workspace_id', '=', workspaceId)
+      .execute()
+    return new Map(
+      rows.map((row) => [
+        String(row.path),
+        {
+          base: (row.base_hash as string | null) ?? null,
+          now: (row.hash as string | null) ?? null,
+        },
+      ]),
+    )
+  }
+
+  /**
+   * Story 558: a file the workspace has not changed, brought to Shared's (null: no longer
+   * there) by the hash of a text already kept, or by its text.
+   */
+  async follow(
+    workspaceId: number,
+    path: string,
+    now: { hash: string } | { text: string } | null,
+  ): Promise<void> {
+    const hash = now === null ? null : 'hash' in now ? now.hash : await this.#put(now.text)
+    await this.#db.q
+      .deleteFrom('workspace_file')
+      .where('workspace_id', '=', workspaceId)
+      .where('path', '=', path)
+      .execute()
+    if (hash !== null)
+      await this.#db.q
+        .insertInto('workspace_file')
+        .values({ workspace_id: workspaceId, path, base_hash: hash, hash, class: null })
+        .execute()
+  }
+
   /** The workspace's files now, by path; `prefix` keeps one folder's. */
   async files(workspaceId: number, prefix = ''): Promise<Map<string, string>> {
     const rows = await this.#db.q
