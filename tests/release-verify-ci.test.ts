@@ -55,4 +55,14 @@ describe('a tagged commit', () => {
   test('may go without the load tests where it says --skip-load-tests', () => {
     expect(ciProblem([run()], [BROWSER], `${RELEASE} --skip-load-tests`)).toBeUndefined()
   })
+
+  test('may go without the browser suite where it says --skip-browser-tests', () => {
+    expect(
+      ciProblem([run()], [], `${RELEASE} --skip-browser-tests --skip-load-tests`),
+    ).toBeUndefined()
+    expect(ciProblem([run()], [], `${RELEASE} --skip-browser-tests`)).toContain(
+      'without the load tests',
+    )
+    expect(ciProblem([run()], [], RELEASE)).toContain('without the browser suite')
+  })
 })

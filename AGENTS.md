@@ -76,6 +76,8 @@
   on any other commit is refused before anything is published
 - `--skip-load-tests` beside `--release` skips the load tests and benchmarks, and lets the
   tag publish without them, only when the maintainer asks for a release without them
+- `--skip-browser-tests` beside `--release` does the same for the browser suite, only when
+  the maintainer asks for a release without it
 - Locally before pushing `main`, run `check` and the SQLite suite, and the browser tests a
   change touches
 

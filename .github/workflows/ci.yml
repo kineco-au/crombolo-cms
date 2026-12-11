@@ -434,7 +434,8 @@ jobs:
     # The browser suite drives the real backoffice, so it is the slowest thing here
     # (~7 minutes at one worker) and the most sensitive to a busy runner. It is
     # therefore opt-in on main: `--browser-tests` in the commit message, or `--release`
-    # on a release commit.
+    # on a release commit. `--skip-browser-tests` beside `--release` skips it, for a
+    # release the maintainer has chosen to publish without it.
     #
     # Browsers are installed onto the runner rather than the job running inside
     # Playwright's image: every piece here is then one the jobs above already prove
@@ -449,6 +450,7 @@ jobs:
             inputs.browser_tests ||
             (github.event_name == 'push' &&
              github.ref == 'refs/heads/main' &&
+             !contains(github.event.head_commit.message, '--skip-browser-tests') &&
              (contains(github.event.head_commit.message, '--browser-tests') ||
               contains(github.event.head_commit.message, '--release')))
         runs-on: ubuntu-latest

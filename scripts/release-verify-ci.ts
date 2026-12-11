@@ -1,7 +1,8 @@
 /**
  * Before a release publishes, checks the tagged commit passed CI on `main` as a release
  * commit: the run green, with the browser suite and the load tests in it. A commit
- * whose message says `--skip-load-tests` is let through without the load tests.
+ * whose message says `--skip-load-tests` is let through without the load tests, and one
+ * saying `--skip-browser-tests` without the browser suite.
  *
  *   bun run release:verify-ci
  *
@@ -39,7 +40,7 @@ export function ciProblem(
     return `CI did not pass for this commit: ${run.conclusion} (${run.html_url}).`
   const passed = (job: CiJob) => job.conclusion === 'success'
   const browser = jobs.find((job) => job.name === BROWSER_JOB)
-  if (!browser || !passed(browser))
+  if (!message.includes('--skip-browser-tests') && (!browser || !passed(browser)))
     return `CI ran without the browser suite (${run.html_url}): the last commit needs --release.`
   if (message.includes('--skip-load-tests')) return undefined
   const load = jobs.filter((job) => isLoadJob(job.name))

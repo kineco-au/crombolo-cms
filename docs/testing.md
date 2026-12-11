@@ -660,7 +660,9 @@ The suite is a CI job of its own, and one of two things that do not run every ti
 it takes ~7 minutes at one worker and is the most runner-sensitive thing here. On
 `main` it runs when the commit message contains `--browser-tests` or `--release`. A
 tag publishes only a commit whose CI run passed with it (`release:verify-ci`), so
-nothing is published without it. Pull requests never run it.
+nothing is published without it, unless the commit says `--skip-browser-tests` beside
+`--release`, for a release the maintainer has chosen to publish without it. Pull requests
+never run it.
 
 The Postgres leg of the unit suite is the other. Each server boot and each query
 is a network round trip, which makes it about twice as slow as SQLite, so a

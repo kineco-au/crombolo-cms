@@ -58,7 +58,8 @@ pushed. A failed release is fixed by a **new** patch version.
    CI on `main` runs the browser suite and the load tests (about 30 minutes, beside
    the rest of CI) only when the **last** commit's message says `--release`.
    Postgres runs in CI on every push to `main`. **Only when the maintainer asks** to
-   skip the load tests, the message says `--skip-load-tests` beside `--release`.
+   skip the load tests, the message says `--skip-load-tests` beside `--release`; to skip
+   the browser suite, `--skip-browser-tests`.
 5. **Push `main` alone first:** `git push --no-verify origin main` (the code
    was tested in step 1). Watch its CI, as below, and fix anything it finds with
    a new commit.
