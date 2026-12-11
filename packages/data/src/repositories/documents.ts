@@ -326,6 +326,33 @@ export interface WorkspacePageMerge {
 /** Something a workspace cannot hold yet (story 375), said in the editor's words. */
 export class WorkspaceRefusedError extends Error {}
 
+const ITEM_NOUN: Record<ContentKind, string> = {
+  document: 'document',
+  media: 'media item',
+  member: 'member',
+  blueprint: 'blueprint',
+  element: 'element',
+}
+
+/**
+ * A save named a property its item's type has not (story 558): refused, never dropped.
+ * `inShared`: the workspace's own version of the type lacks it, and Shared's has it.
+ */
+export class UnknownPropertyError extends Error {
+  constructor(
+    readonly alias: string,
+    kind: ContentKind,
+    readonly inShared = false,
+  ) {
+    const noun = ITEM_NOUN[kind]
+    super(
+      inShared
+        ? `This ${noun}'s type has no property "${alias}" in this workspace. Update the workspace from Shared to use it.`
+        : `This ${noun}'s type has no property "${alias}".`,
+    )
+  }
+}
+
 /** A page a workspace has touched: where it started from, and where it stands there. */
 interface WorkspaceDocumentRow {
   baseEventId: number | null
@@ -3774,7 +3801,11 @@ export class DocumentRepository {
     return (await this.#propertyTypes(contentTypeNodeId)).map((p) => p.alias)
   }
 
-  /** A document's property types — alias, key and name — compositions included; undefined when there is no document. */
+  /**
+   * A document's property types — alias, key and name — compositions included, as the type
+   * it is read by has them (a workspace's copy, where it has one); undefined when there is
+   * no document. A copied property answers the key it stands for.
+   */
   async propertyTypeKeys(
     key: string,
   ): Promise<Array<{ alias: string; key: string; name: string }> | undefined> {
@@ -3782,17 +3813,53 @@ export class DocumentRepository {
     if (!node) return undefined
     const contentTypeNodeId = await this.#contentTypeNodeId(node.id)
     if (!contentTypeNodeId) return undefined
-    const rows = await this.#withAncestry(contentTypeNodeId)
+    const rows = await this.#withAncestry(await this.#readTypeNodeId(contentTypeNodeId))
       .selectFrom('property_type as p')
-      .select(['p.alias', 'p.unique_id', 'p.name'])
+      .select(['p.alias', 'p.unique_id', 'p.origin_key', 'p.name'])
       .where('p.content_type_id', 'in', (eb) => eb.selectFrom('ancestry').select('id'))
       .where('p.retired_at', 'is', null)
       .execute()
     return rows.map((row) => ({
       alias: String(row.alias),
-      key: normaliseUuid(String(row.unique_id)),
+      key: normaliseUuid(String(row.origin_key ?? row.unique_id)),
       name: String(row.name),
     }))
+  }
+
+  /**
+   * Story 558: why a save naming these aliases is refused, for the first its item's type
+   * has not, as the request sees the type; `of` is the item, or the type it is made of.
+   */
+  async unknownProperty(
+    of: { key: string } | { typeKey: string },
+    aliases: Iterable<string>,
+  ): Promise<UnknownPropertyError | undefined> {
+    const typeNodeId =
+      'key' in of
+        ? await this.#nodes.byKey(of.key).then((node) => node && this.#contentTypeNodeId(node.id))
+        : ((await this.#nodes.byKey(of.typeKey)) ?? (await this.#workspaceTypeNode(of.typeKey)))?.id
+    if (!typeNodeId) return undefined
+    const known = new Set((await this.#propertyTypes(typeNodeId)).map((p) => p.alias))
+    for (const alias of aliases)
+      if (!known.has(alias)) return this.#unknownProperty(typeNodeId, alias)
+    return undefined
+  }
+
+  /** The refusal for an alias a type lacks: in a workspace, saying so where Shared's version has it. */
+  async #unknownProperty(contentTypeNodeId: number, alias: string): Promise<UnknownPropertyError> {
+    if (
+      this.#workspace === undefined ||
+      (await this.#readTypeNodeId(contentTypeNodeId)) === contentTypeNodeId
+    )
+      return new UnknownPropertyError(alias, this.kind)
+    const shared = await this.#withAncestry(contentTypeNodeId)
+      .selectFrom('property_type as p')
+      .select('p.alias')
+      .where('p.content_type_id', 'in', (eb) => eb.selectFrom('ancestry').select('id'))
+      .where('p.alias', '=', alias)
+      .where('p.retired_at', 'is', null)
+      .execute()
+    return new UnknownPropertyError(alias, this.kind, shared.length > 0)
   }
 
   /** A content type and every type it composes, transitively, as the CTE `ancestry(id)`. */
@@ -4089,7 +4156,8 @@ export class DocumentRepository {
 
   /**
    * Appends a value version for every incoming value that differs from the
-   * current one, and a cleared version for every current value that is absent.
+   * current one, and a cleared version for every current value that is absent. A value
+   * for a property the type has not throws, never dropped (story 558).
    */
   async #appendValues(
     nodeId: number,
@@ -4105,6 +4173,9 @@ export class DocumentRepository {
     const writable = keepRetired
       ? await this.#propertyTypes(contentTypeNodeId, { retired: true })
       : propertyTypes
+    const byAlias = new Map(writable.map((p) => [p.alias, p]))
+    const unknown = incoming.find((value) => !byAlias.has(value.alias))
+    if (unknown) throw await this.#unknownProperty(contentTypeNodeId, unknown.alias)
     const values = this.#intake
       ? await this.#intake(
           incoming,
@@ -4112,7 +4183,6 @@ export class DocumentRepository {
           nodeKey ? { key: nodeKey, version: eventId } : undefined,
         )
       : incoming
-    const byAlias = new Map(writable.map((p) => [p.alias, p]))
     const byId = new Map(propertyTypes.map((p) => [p.id, p]))
     const languages = await this.#languages()
     const idByIso = new Map(languages.map((l) => [l.isoCode.toLowerCase(), l.id]))

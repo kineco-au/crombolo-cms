@@ -28,8 +28,9 @@ which.
 - **Moves, reorders and deletes of Shared pages** are recorded as pending and done at
   merge. The workspace's tree does not show them yet. A page made in the workspace moves
   and goes for real.
-- **Types and data types,** content and media types alike (`376`): a frozen copy
-  of the site's schema files, and the workspace's own rows built from it (below).
+- **Types and data types,** content and media types alike (`376`): a copy of the
+  site's schema files, each it has not changed following Shared's (story 558), and the
+  workspace's own rows built from it (below).
 - **Components, stylesheets and scripts** (`377`): a frozen copy of the site's, its
   changes rendered with its own views (below). Files the site reads only as it starts
   are carried to the merge.
@@ -114,16 +115,39 @@ wrote it.
 
 ## Types and data types (story 376)
 
-- **A copy of the schema files, frozen at open.** Opening a workspace lists Shared's
+- **A copy of the schema files, taken at open.** Opening a workspace lists Shared's
   schema files (the `schema/` folder, or, where a site has none, its definitions exported
   as files) in `workspace_file`, each by the SHA-256 of its text, the text kept once in
   `file_blob` however many workspaces hold it. The hash then is each file's merge base.
+  The copy is taken from the site's list of files in the database (story 493); a node
+  behind the database's schema state has not taken the latest files, so its disk is not
+  brought into the list first (story 558), and a workspace opened on it seconds after a
+  merge still holds the merged types.
 - **Rows of its own, built at its first schema save.** Until then a workspace reads
   Shared's types as they are now. Its first type or data-type save syncs its copy of the
   files into rows of its own (`syncSchema` with `workspace`: types and data types only,
   no schema state, languages, URL options, workflows, groups, folders, template rows or
-  cache instruction), and from then on its types are its copy's, untouched by Shared's
-  later changes until it is brought up to them.
+  cache instruction).
+- **It follows Shared's types (story 558).** Every request in a workspace first compares
+  its definitions with Shared's in the database (`follow` in `workspace-schema.ts`): the
+  site's list where it is kept, its rows where it has no schema folder. Each file the
+  workspace has not changed (its hash still its base) and Shared has since is brought to
+  Shared's, as its text and its base, and its rows are built again if it has them, under
+  the schema lock in one transaction. A file it changed keeps its own until it is updated
+  from Shared. So a type it has not changed reads as Shared has it now, and a property
+  Shared gained after it opened takes a value there. Where Shared's would not build with
+  the workspace's changes, nothing moves and it keeps its types as they were. This was
+  chosen over hooking every place Shared's types change (a merge, a sync, a back-office
+  save, an applied change, another node): following on use needs no hook, reads the
+  database every node shares, and reuses the build "update from Shared" runs.
+- **A value for a property the type has not is refused** (story 558), 400, naming it:
+  `This document's type has no property "x".`, as PATCH says it. A create, save and
+  save-and-publish check every value against the type as the request sees it (the
+  workspace's copy, where it has one), in Shared and in a workspace alike, and media
+  saves the same. Where the workspace changed the type itself and only Shared's has the
+  property, it says so: `… in this workspace. Update the workspace from Shared to use
+  it.` Writing the values throws rather than skipping one (`UnknownPropertyError`), so
+  nothing else that writes them drops a value either.
 - **A copy is a node and keys of its own.** Each copied type or data type has a node of
   its own object type (`WorkspaceDocumentType`, `WorkspaceMediaType`,
   `WorkspaceMemberType`, `WorkspaceDataType`), stored under a key derived from the

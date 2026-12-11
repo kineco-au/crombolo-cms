@@ -6,6 +6,24 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### Changes
+
+- **A save never drops a value without saying so** (story 558). A workspace reads each type
+  it hasn't changed as Shared has it now, so a property Shared gained after the workspace
+  opened (merged in from another, or saved in Shared) takes a value there and keeps it
+  through the merge. A type the workspace changed itself keeps its own version; a value for
+  a property only Shared's has is refused, saying to update the workspace from Shared.
+- A save, save-and-publish or create naming a property the page's type doesn't have is
+  refused (400) with `This document's type has no property "x".`, in Shared and in a
+  workspace, where it answered "Document saved" and dropped the value. Media saves the same.
+- A workspace opened on a server that hasn't yet taken a merge's files takes Shared's files
+  as the database lists them, not as that server's disk has them.
+
+### Upgrade notes
+
+- A client that sends values for properties a type doesn't have now gets a 400 naming the
+  first, and nothing is saved. Send only the type's properties.
+
 ## v0.97.1 — 2026-12-09
 
 ### Changes

@@ -242,6 +242,8 @@ export function createWorkspaceScope(db: Db, settings: WorkspaceScopeOptions | (
         : (inPath ?? null)
     return {
       run: async <T>(fn: () => Promise<T>): Promise<T> => {
+        // Story 558: the types it has not changed are read as Shared has them now.
+        await options.schema?.()?.follow({ id: workspace.id, key: workspace.key })
         const answered = await held.run(workspace, fn)
         const merging = options.merge?.()
         if (!workspace.personal || !kind || !merging || !(answered instanceof Response))

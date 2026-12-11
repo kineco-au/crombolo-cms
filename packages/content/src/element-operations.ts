@@ -10,7 +10,7 @@
  * nodes, so what is decided here is who may, and what is recorded.
  */
 import type { DocumentValidationError } from '@crombolo/core'
-import { type Db, Locks } from '@crombolo/data'
+import { type Db, Locks, UnknownPropertyError } from '@crombolo/data'
 import { type Actor, actorUserKey } from './actor.ts'
 import type { ElementEvent, ElementEventSink } from './events.ts'
 import type { DocumentInput, Refusal, Result, ScheduleEntry } from './operations.ts'
@@ -171,6 +171,8 @@ export function createElementOperations(options: ElementOperationsOptions) {
       return done as Result<T>
     } catch (error) {
       if (error instanceof Refused) return error.refusal
+      if (error instanceof UnknownPropertyError)
+        return { ok: false, kind: 'invalid', status: 400, reason: error.message }
       throw error
     }
   }
