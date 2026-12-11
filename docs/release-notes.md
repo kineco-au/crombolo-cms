@@ -6,6 +6,8 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.98.0 — 2026-12-11
+
 ### Changes
 
 - **A save never drops a value without saying so** (story 558). A workspace reads each type
