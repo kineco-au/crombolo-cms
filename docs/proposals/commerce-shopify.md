@@ -1,6 +1,10 @@
 # Commerce: products from a commerce platform, Shopify first
 
-**Status:** proposed · **Date:** 2026-12-13 (revised the same day, after review)
+**Status:** accepted 2026-12-13, as stories `565`–`576` (Epic V) · **Date:** 2026-12-13
+
+The work is in the stories from here on; where a story and this document differ, the
+story is right. Each open decision below is recorded in the story it belongs to, to be
+settled before that story starts.
 
 Let a site sell what a commerce platform holds. The platform keeps products, prices,
 stock, the cart, checkout, payments, tax and orders; Crombolo keeps the pages around them

@@ -292,3 +292,36 @@ locked where the code is locked. The stories record decisions to settle before e
 ### Epic U — The Components tab
 
 Every story in this epic is done: see [`completed.md`](completed.md).
+
+### Epic V — Commerce
+
+Planned on 2026-12-13, from the proposal [`commerce-shopify.md`](../proposals/commerce-shopify.md).
+A site sells what a commerce platform holds: the platform keeps products, prices, stock,
+the cart, checkout and orders, and Crombolo keeps the pages around them. Shopify is the
+first platform, through `@crombolo/shopify`, on a connector a second can implement.
+
+- `565` is the connector, and `569` is Shopify;
+- `566` and `567` are products in pages: picked, then read in a template;
+- `568` keeps prices and stock fresh, and the site answering when the shop does not;
+- `570` and `571` are the catalogue: a page for every product, and listings and search;
+- `572` and `573` are buying: the cart and checkout, and customer accounts;
+- `574`–`576` are the back office's screen, sites leaving Umbraco Commerce, and the guide
+  and demo.
+
+Stop after `570` to look at a real site before the cart. The stories record decisions to
+settle before each starts.
+
+| # | Story | Priority | Size | State | Depends on |
+|---|---|---|---|---|---|
+| `565` | A site names its commerce platform | should | M | ready | — |
+| `566` | An editor picks products and collections | should | L | backlog | 565 |
+| `567` | A template reads a page's products | should | L | backlog | 565, 566 |
+| `568` | Prices and stock are never long out of date | should | L | backlog | 565 |
+| `569` | Shopify as the first platform | should | L | backlog | 565, 568 |
+| `570` | Every product has a page | should | XL | backlog | 567, 568 |
+| `571` | Visitors browse and search the shop | should | L | backlog | 567 |
+| `572` | A visitor fills a cart and checks out | should | XL | backlog | 565 |
+| `573` | A customer signs in with their shop account | could | L | backlog | 569, 572 |
+| `574` | An administrator sees how the shop is connected | should | M | backlog | 566, 568 |
+| `575` | A site from Umbraco Commerce points at its products | could | M | backlog | 566 |
+| `576` | The shop is documented, and in the demo | should | M | backlog | 570, 571, 572 |
