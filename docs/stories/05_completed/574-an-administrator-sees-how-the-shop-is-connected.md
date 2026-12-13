@@ -74,9 +74,43 @@ Settled 2026-12-14:
 
 ## Acceptance criteria
 
-- [ ] Settings, Commerce is offered to those with the Settings section; where no shop is named it says how to name one, and nothing else of commerce shows.
-- [ ] It shows the connection, the version and its end of support, each webhook with its last arrival, and the hour's failures.
-- [ ] It lists every page, in Shared, holding a product or collection that is gone, a draft or not offered.
-- [ ] A product's "Used on" lists the pages referencing it, in the picker and by product in the screen.
-- [ ] Its words name the shop, never an API, a token or a status code.
-- [ ] Tests cover what the screen is answered with on both dialects.
+- [x] Settings, Commerce is offered to those with the Settings section; where no shop is named it says how to name one, and nothing else of commerce shows.
+- [x] It shows the connection, the version and its end of support, each webhook with its last arrival, and the hour's failures.
+- [x] It lists every page, in Shared, holding a product or collection that is gone, a draft or not offered.
+- [x] A product's "Used on" lists the pages referencing it, in the picker and by product in the screen.
+- [x] Its words name the shop, never an API, a token or a status code.
+- [x] Tests cover what the screen is answered with on both dialects.
+
+## Built
+
+- **The connector:** `about()` (from 569) and `webhooks()`, both optional and bounded
+  (`OPTIONAL_CALLS`). `webhooks()` answers `{ needed, subscribed }` rather than the planned
+  list alone, so a topic the site needs and the shop does not send can be named. The sample
+  answers both; Shopify's `webhooks()` reads the Admin API's subscriptions. Conformance
+  checks each when present.
+- **Failures:** `boundedCommerce(connector, { onFailure })` reports each failed or overrun
+  call once, never one its caller cancelled. `CommerceFailureRecorder`
+  (`packages/server/src/commerce-health.ts`) counts in memory and writes every five seconds
+  to `crombolo:commerce-failures:<minute>:<node>`, each node its own row so two never
+  write one; `commerceFailures` sums the hour and removes older minutes. Flushed when the
+  jobs stop.
+- **Arrivals:** the webhook route stamps `crombolo:commerce-webhook:<topic>` on each notice
+  whose signature holds.
+- **References:** `CommerceReferenceRepository` (`packages/data`) reads every page in
+  Shared, out of the recycle bin, whose current values hold a commerce picker's value, and
+  every block value naming a commerce editor, on both dialects. `commerceReferences` asks
+  the shop with `items()` in hundreds and keeps the answer five minutes
+  (`crombolo:commerce-kept:references`); `?fresh=true` asks now.
+- **Routes** under `<backoffice>/crombolo/api/commerce/`: `status` (answered on every
+  site; Settings section), `references`, `webhooks/subscribe` (Settings section), `used-on`
+  (whoever edits pages). The server always knows a public address (it defaults to
+  localhost), so subscribing is refused in words only for a shop set up by hand.
+- **The screen:** `Crombolo.Dashboard.Commerce` in the main manifest, on every site, a
+  card under Health; its words in `commerce-dashboard-words.js`. "Products in use" opens
+  each item's pages.
+- **The picker:** "Used on n other pages" on each picked row, the page being edited left
+  out, opening a list of links.
+- **Tests:** `tests/commerce-health.test.ts` on SQLite and Postgres; the Settings cards,
+  the manifest list and the conformance count updated; `tests/browser/settings-dashboards`
+  opens the screen and reads its no-shop words. **The browser test was not run locally.**
+

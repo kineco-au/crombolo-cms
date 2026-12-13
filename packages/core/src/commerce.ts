@@ -298,6 +298,25 @@ export interface CommerceConnector {
    * Optional: a platform without versions has none to report.
    */
   about?(call: Pick<CommerceCall, 'signal'>): Promise<CommerceAbout>
+  /**
+   * The change notices the platform sends, and where (story 574). Optional: without
+   * it, Settings shows when each topic last arrived, and no more.
+   */
+  webhooks?(call: Pick<CommerceCall, 'signal'>): Promise<CommerceWebhooks>
+}
+
+/** A change notice the platform is set to send. */
+export interface CommerceWebhookSubscription {
+  /** As a notice names it, `products/update`. */
+  topic: string
+  /** Where it is sent. */
+  address: string
+}
+
+/** The notices a site needs from its platform, and those the platform sends. */
+export interface CommerceWebhooks {
+  needed: string[]
+  subscribed: CommerceWebhookSubscription[]
 }
 
 /** The API version a connector asks for, and what the platform says of it. */
@@ -345,7 +364,7 @@ export function commerceBusy(platform: string, call: string, retryAfterMs = 1000
 export const COMMERCE_TIMEOUT_MS = 3000
 
 /** The calls a connector may leave out. */
-const OPTIONAL_CALLS = ['subscribeWebhooks', 'about'] as const
+const OPTIONAL_CALLS = ['subscribeWebhooks', 'about', 'webhooks'] as const
 
 const CALLS = [
   'search',
@@ -384,7 +403,15 @@ export function commerceConnectorProblems(connector: unknown): string[] {
  * then, whether or not the connector honours the signal. A call that throws,
  * rejects or runs over is a `CommerceError` naming the platform and the call.
  */
-export function boundedCommerce(connector: CommerceConnector): CommerceConnector {
+export interface BoundedCommerceOptions {
+  /** Told of each call that failed or ran over; not of one its caller cancelled (story 574). */
+  onFailure?: (failure: { call: string; message: string }) => void
+}
+
+export function boundedCommerce(
+  connector: CommerceConnector,
+  options: BoundedCommerceOptions = {},
+): CommerceConnector {
   const ms = connector.timeoutMs ?? COMMERCE_TIMEOUT_MS
   const bound =
     (name: (typeof CALLS)[number] | (typeof OPTIONAL_CALLS)[number]) =>
@@ -392,8 +419,17 @@ export function boundedCommerce(connector: CommerceConnector): CommerceConnector
       const call = args.at(-1) as Partial<CommerceCall> | undefined
       const signals = [AbortSignal.timeout(ms), ...(call?.signal ? [call.signal] : [])]
       const signal = AbortSignal.any(signals)
-      const fail = (message: string, cause?: unknown) =>
-        new CommerceError(connector.name, name, message, { cause })
+      let reported = false
+      const report = (error: CommerceError) => {
+        if (reported || call?.signal?.aborted) return
+        reported = true
+        options.onFailure?.({ call: name, message: error.message })
+      }
+      const fail = (message: string, cause?: unknown) => {
+        const error = new CommerceError(connector.name, name, message, { cause })
+        report(error)
+        return error
+      }
       const stopped = () =>
         call?.signal?.aborted
           ? fail('was cancelled', call.signal.reason)
@@ -412,6 +448,7 @@ export function boundedCommerce(connector: CommerceConnector): CommerceConnector
             },
             (error: unknown) => {
               if (signal.aborted) return reject(stopped())
+              if (error instanceof CommerceError) report(error)
               reject(
                 error instanceof CommerceError
                   ? error

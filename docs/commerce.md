@@ -13,7 +13,8 @@ the sample platform; [`566`](stories/05_completed/566-an-editor-picks-products-a
 the pickers; [`567`](stories/05_completed/567-a-template-reads-a-pages-products.md)
 templates; [`568`](stories/05_completed/568-prices-and-stock-are-never-long-out-of-date.md)
 freshness and webhooks; [`572`](stories/05_completed/572-a-visitor-fills-a-cart-and-checks-out.md)
-the cart; [`569`](stories/05_completed/569-shopify-as-the-first-platform.md) Shopify. Still
+the cart; [`569`](stories/05_completed/569-shopify-as-the-first-platform.md) Shopify;
+[`574`](stories/05_completed/574-an-administrator-sees-how-the-shop-is-connected.md) the back office. Still
 to come: a page for every product (`570`), listings and search (`571`) and customer
 accounts (`573`).
 
@@ -32,7 +33,8 @@ export default defineConfig({
 is refused at boot, saying what it lacks (`commerceConnectorProblems`).
 
 Commerce is an optional extra. With no connector named, nothing of it shows: no picker,
-page type, menu item or screen, except the item that sets it up (`574`).
+page type, menu item or screen, except Settings, Commerce, which says how to name one
+([In the back office](#in-the-back-office)).
 
 ## Connectors
 
@@ -51,6 +53,7 @@ page type, menu item or screen, except the item that sets it up (`574`).
 | `addLines`, `updateLines`, `removeLines`, `applyDiscountCodes` | the cart | the cart changed, or `null` when it is gone |
 | `subscribeWebhooks(address)`, optional | `crombolo commerce connect` | the topics subscribed |
 | `about()`, optional | the version check at start, and Settings, Commerce | the API version asked for, the one served, and its last supported day |
+| `webhooks()`, optional | Settings, Commerce | the topics the site needs, and each one the platform sends with where it goes |
 
 Every call but the webhook's takes a `context`: the page's `culture` and the visitor's
 `country`, as prices and availability vary by market. Every call takes a `signal`.
@@ -346,6 +349,9 @@ unless the site names its own. At start the server asks once: a version Shopify 
 serves answers with a newer one, and the log says so. Each Crombolo release moves the
 pinned version on at least once a year, said in its upgrade notes.
 
+Settings, Commerce lists the webhooks the Admin API knows of. Webhooks declared in an
+app's own configuration file are not among them, so they show as not sent.
+
 ### Its tests
 
 `tests/shopify.test.ts` runs the conformance suite against answers recorded under
@@ -357,6 +363,36 @@ conformance suite against it live, given `SHOPIFY_STORE`, `SHOPIFY_STOREFRONT_TO
 `SHOPIFY_WORD`, `SHOPIFY_VARIANT` and `SHOPIFY_INVENTORY_ITEM` (and optionally
 `SHOPIFY_DISCOUNT_CODE` and `SHOPIFY_METAFIELD`). `--documented` records from the
 documented shapes again.
+
+## In the back office
+
+**Settings, Commerce** (Health) shows on every site, the one part of commerce that does.
+With no shop named, it says so and how to name one. With one:
+
+- **The connection:** whether the shop answers, the version it is read with and the day
+  that version stops being supported, said as a warning in its last three months, and
+  plainly when the shop no longer offers it.
+- **Changes from the shop:** each topic the site needs, whether the shop sends it here,
+  elsewhere or not at all (from `webhooks()`, asked at most every five minutes), and when
+  it last arrived. A button asks the shop to send them to `CROMBOLO_APPLICATION_URL`, as
+  `crombolo commerce connect` does.
+- **The hour's failures:** every call that failed or ran over, on any server, and the
+  last one's words. `boundedCommerce` reports each to a recorder that writes at most every
+  five seconds, each server to its own row for the minute.
+- **Pages with missing products:** every page in Shared, out of the recycle bin, holding
+  a product or collection that is gone, a draft or not offered on the storefront, each
+  linking to its editor. The pages are read from their current values and blocks, and the
+  shop asked with `items()` in hundreds; the answer is kept five minutes, and "Check
+  again" asks now.
+- **Products in use,** each with the pages holding it.
+
+In the pickers, each picked row says **"Used on n other pages"** when other pages hold it,
+opening a list of them.
+
+All of it is kept in `key_value` (`crombolo:commerce-failures:`, `-webhook:`, `-kept:`), so
+every server answers alike; there is no migration. The routes are
+`<backoffice>/crombolo/api/commerce/status`, `references` (`?fresh=true`),
+`webhooks/subscribe` (Settings section), and `used-on` (whoever edits pages).
 
 ## The sample connector
 

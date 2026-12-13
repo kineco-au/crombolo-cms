@@ -5,7 +5,9 @@
       "country": "AU",
       "language": "EN",
       "cartId": "gid://shopify/Cart/c1?key=documented",
-      "lineIds": ["gid://shopify/CartLine/1"]
+      "lineIds": [
+        "gid://shopify/CartLine/1"
+      ]
     },
     "version": "2026-10",
     "answer": {

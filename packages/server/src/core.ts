@@ -73,6 +73,7 @@ import {
   validateServerBundles,
 } from './bundles.ts'
 import { CommerceCache, checkCommerceVersion, commerceItemsOf } from './commerce-cache.ts'
+import { CommerceFailureRecorder } from './commerce-health.ts'
 import { siteCarts, siteCommerce } from './commerce-site.ts'
 import { type CromboloConfig, contentLocked, VERSION } from './config.ts'
 import { createContentDispatcher } from './content-dispatch.ts'
@@ -1054,7 +1055,13 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   }
 
   // Story 568: every call bounded, and what pages read kept by this node.
-  const commerce = config.commerce ? boundedCommerce(config.commerce) : null
+  // Story 574: each failed call counted, for Settings, Commerce.
+  const commerceFailures = config.commerce ? new CommerceFailureRecorder(db, schema.nodeId) : null
+  const commerce = config.commerce
+    ? boundedCommerce(config.commerce, {
+        onFailure: (failure) => commerceFailures?.failed(failure),
+      })
+    : null
   if (commerce) void checkCommerceVersion(commerce, log)
   const commerceCache = commerce
     ? new CommerceCache(commerce, {
@@ -1401,6 +1408,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       await jobs.stop()
       await Promise.all(extensionProcesses.map((process) => process.stop()))
       await activity.stop()
+      await commerceFailures?.stop()
     },
     /** The extensions that are granted but could not start, and why (story 311). */
     failedExtensions,

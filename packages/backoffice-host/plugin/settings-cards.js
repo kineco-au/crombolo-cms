@@ -74,6 +74,12 @@ export const CARDS = {
     title: 'Caching',
     description: 'View or rebuild the content caches',
   },
+  // Story 574: on every site, the one part of commerce that is.
+  'Crombolo.Dashboard.Commerce': {
+    group: 'Health',
+    title: 'Commerce',
+    description: 'Whether the shop is connected and answering',
+  },
   'Crombolo.Dashboard.Changes': {
     group: 'History',
     title: 'Changes',

@@ -5,7 +5,9 @@
       "country": "AU",
       "language": "EN",
       "cartId": "gid://shopify/Cart/c2?key=documented",
-      "discountCodes": ["WELCOME10"]
+      "discountCodes": [
+        "WELCOME10"
+      ]
     },
     "version": "2026-10",
     "answer": {
@@ -78,7 +80,9 @@
       "country": "AU",
       "language": "EN",
       "cartId": "gid://shopify/Cart/c2?key=documented",
-      "discountCodes": ["crombolo-conformance-none-by-this-name"]
+      "discountCodes": [
+        "crombolo-conformance-none-by-this-name"
+      ]
     },
     "version": "2026-10",
     "answer": {

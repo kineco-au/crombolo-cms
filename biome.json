@@ -18,7 +18,8 @@
       "!apps/site/scripts",
       "!apps/site/logs",
       "!packages/cli/templates/**/bundle",
-      "!sites/*/bundles"
+      "!sites/*/bundles",
+      "!packages/shopify/test/recorded"
     ]
   },
   "formatter": {

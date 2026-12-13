@@ -300,6 +300,34 @@ export async function commerceConnectorConformance(
       })
   }
 
+  if (typeof raw.about === 'function')
+    await check('about: the version asked for, and when it ends', async () => {
+      const about = await platform.about?.({ signal: new AbortController().signal })
+      expect(typeof about?.version === 'string' && about.version !== '', 'no version')
+      expect(
+        about?.supportedUntil === undefined || /^\d{4}-\d{2}-\d{2}$/.test(about.supportedUntil),
+        `supportedUntil "${about?.supportedUntil}" is not a day`,
+      )
+    })
+
+  if (typeof raw.webhooks === 'function')
+    await check('webhooks: the topics needed, and those sent where', async () => {
+      const hooks = await platform.webhooks?.({ signal: new AbortController().signal })
+      expect(
+        Array.isArray(hooks?.needed) &&
+          hooks.needed.length > 0 &&
+          hooks.needed.every((t) => typeof t === 'string' && t !== ''),
+        'no topics needed',
+      )
+      expect(
+        Array.isArray(hooks?.subscribed) &&
+          hooks.subscribed.every(
+            (s) => typeof s.topic === 'string' && typeof s.address === 'string',
+          ),
+        'a subscription without its topic or address',
+      )
+    })
+
   const webhook = options.webhook
   if (webhook) {
     await check('webhooks: a signed notice is read, a forged one refused', async () => {

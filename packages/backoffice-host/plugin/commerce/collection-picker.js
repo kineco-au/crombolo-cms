@@ -3,19 +3,21 @@
  * shop, with the order and the number a page shows, which start from the data
  * type's and are stored only where the page changes them.
  */
+import { UMB_DOCUMENT_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/document'
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
-import { searchShop, shopItems } from './commerce-client.js'
+import { searchShop, shopItems, usedOn } from './commerce-client.js'
 import {
   collectionSettings,
   collectionValue,
+  otherPages,
   pickedRows,
   references,
   retryAfter,
   SORT_LABELS,
   SORTS,
 } from './picker-model.js'
-import { itemStyles, renderItem } from './picker-parts.js'
+import { itemStyles, renderItem, renderUsedOn } from './picker-parts.js'
 
 const TYPING_PAUSE_MS = 300
 
@@ -27,6 +29,8 @@ export default class CromboloCollectionPickerElement extends UmbLitElement {
     _results: { state: true },
     _query: { state: true },
     _problem: { state: true },
+    _usedOn: { state: true },
+    _page: { state: true },
   }
 
   #typing
@@ -40,6 +44,14 @@ export default class CromboloCollectionPickerElement extends UmbLitElement {
     this._results = undefined
     this._query = ''
     this._problem = undefined
+    this._usedOn = []
+    this._page = undefined
+    this.consumeContext(UMB_DOCUMENT_WORKSPACE_CONTEXT, (context) => {
+      if (!context) return
+      this.observe(context.unique, (unique) => {
+        this._page = unique ? String(unique) : undefined
+      })
+    })
   }
 
   disconnectedCallback() {
@@ -81,6 +93,7 @@ export default class CromboloCollectionPickerElement extends UmbLitElement {
       this.#loaded = key
       this._item = items[0]
       this._problem = undefined
+      this._usedOn = await usedOn('collection', [ref])
     } catch (error) {
       this.#failed(error, () => this.#load())
     }
@@ -143,6 +156,7 @@ export default class CromboloCollectionPickerElement extends UmbLitElement {
         row
           ? html`<div class="picked">
               ${renderItem(row.item, { missing: row.missing && this.#loaded !== undefined, ref })}
+              ${renderUsedOn(otherPages(ref, this._usedOn, this._page))}
               <uui-button compact label="Remove" @click=${() => this.#change(undefined)}
                 ><uui-icon name="icon-trash"></uui-icon
               ></uui-button>

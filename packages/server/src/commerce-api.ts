@@ -12,12 +12,24 @@ import {
   type CommerceKind,
   type CommerceRef,
 } from '@crombolo/core'
+import type { Db } from '@crombolo/data'
+import {
+  commerceReferences,
+  commerceStatus,
+  commerceUsedOn,
+  commerceWebhookAddress,
+  forgetCommerceAnswer,
+} from './commerce-health.ts'
 import { read, routeTable, write } from './route-table.ts'
 
 export interface CommerceApiOptions {
   commerce: CommerceConnector | null
   /** The culture the editor works in, for prices and titles. */
   culture?: string
+  /** For Settings, Commerce and "Used on" (story 574). */
+  db?: Db
+  /** The site's public address, which the shop's notices are sent to. */
+  applicationUrl?: string
 }
 
 interface Call {
@@ -105,7 +117,60 @@ const routes = routeTable<Call>([
       )
     return answered(async () => ({ items: await call.connector.items(refs, callFor(call)) }))
   }),
+  // Story 574: the pages holding each item, for the picker; it changes nothing.
+  write('POST', 'used-on', 'allowed', async (call) => {
+    const refs = refsOf(await call.request.json().catch(() => null))
+    if (!refs || !call.options.db)
+      return Response.json(
+        { message: 'items is a list of at most 100 { kind, id, handle }.' },
+        { status: 400 },
+      )
+    return Response.json({ items: await commerceUsedOn(call.options.db, refs) })
+  }),
 ])
+
+const settingsRoutes = routeTable<Call>([
+  read('references', async (call) => {
+    const again = new URL(call.request.url).searchParams.get('fresh') === 'true'
+    try {
+      return Response.json(
+        await commerceReferences(call.options.db as Db, call.connector, { again }),
+      )
+    } catch (error) {
+      return commerceProblem(error)
+    }
+  }),
+  write('POST', 'webhooks/subscribe', 'allowed', async (call) => {
+    const address = commerceWebhookAddress(call.options.applicationUrl)
+    if (!address)
+      return Response.json(
+        {
+          message:
+            "The site's public address is not set, so the shop cannot be told where to send its changes.",
+        },
+        { status: 409 },
+      )
+    if (!call.connector.subscribeWebhooks)
+      return Response.json(
+        {
+          message: `${call.connector.name} is set up in the shop: send its changes to ${address}.`,
+        },
+        { status: 409 },
+      )
+    try {
+      const topics = await call.connector.subscribeWebhooks(address, {
+        signal: call.request.signal,
+      })
+      await forgetCommerceAnswer(call.options.db as Db, 'webhooks')
+      return Response.json({ address, topics })
+    } catch (error) {
+      return commerceProblem(error)
+    }
+  }),
+])
+
+const mayUseSettings = (principal: Principal) =>
+  principal.isAdmin || hasSection(principal, 'settings')
 
 /** Answers a picker's call, or undefined for a path that is not one. */
 export async function handleCommerceApi(
@@ -114,6 +179,25 @@ export async function handleCommerceApi(
   principal: Principal,
   options: CommerceApiOptions,
 ): Promise<Response | undefined> {
+  const trimmed = path.replace(/^\/+/, '')
+  if (trimmed === 'status' || trimmed === 'references' || trimmed === 'webhooks/subscribe') {
+    if (!mayUseSettings(principal) || !options.db) return new Response('Forbidden', { status: 403 })
+    if (trimmed === 'status') {
+      if (request.method !== 'GET')
+        return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET' } })
+      return Response.json(
+        await commerceStatus(options.db, options.commerce, options.applicationUrl),
+      )
+    }
+    if (!options.commerce)
+      return Response.json({ message: 'This site sells through no shop.' }, { status: 404 })
+    return settingsRoutes.handle(request, path, {
+      request,
+      principal,
+      options,
+      connector: options.commerce,
+    })
+  }
   if (!principal.isAdmin && !hasSection(principal, 'pages'))
     return new Response('Forbidden', { status: 403 })
   if (!options.commerce)

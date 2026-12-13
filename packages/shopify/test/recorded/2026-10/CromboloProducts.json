@@ -17,7 +17,10 @@
           "title": "Linen shirt",
           "description": "Linen shirt, made to last.",
           "descriptionHtml": "<p>Linen shirt, made to last.</p>",
-          "tags": ["summer", "linen"],
+          "tags": [
+            "summer",
+            "linen"
+          ],
           "createdAt": "2026-01-10T00:00:00Z",
           "availableForSale": true,
           "images": {
@@ -116,7 +119,9 @@
     "variables": {
       "country": "AU",
       "language": "EN",
-      "ids": ["gid://shopify/Product/1"]
+      "ids": [
+        "gid://shopify/Product/1"
+      ]
     },
     "version": "2026-10",
     "answer": {
@@ -128,7 +133,10 @@
             "title": "Linen shirt",
             "description": "Linen shirt, made to last.",
             "descriptionHtml": "<p>Linen shirt, made to last.</p>",
-            "tags": ["summer", "linen"],
+            "tags": [
+              "summer",
+              "linen"
+            ],
             "createdAt": "2026-01-10T00:00:00Z",
             "availableForSale": true,
             "images": {
@@ -222,7 +230,9 @@
     "variables": {
       "country": "AU",
       "language": "EN",
-      "ids": ["gid://shopify/Product/2"],
+      "ids": [
+        "gid://shopify/Product/2"
+      ],
       "h0": "crombolo-conformance-none-by-this-name",
       "h1": "linen-shirt"
     },
@@ -236,7 +246,9 @@
             "title": "Oxford shirt",
             "description": "Oxford shirt, made to last.",
             "descriptionHtml": "<p>Oxford shirt, made to last.</p>",
-            "tags": ["cotton"],
+            "tags": [
+              "cotton"
+            ],
             "createdAt": "2026-02-10T00:00:00Z",
             "availableForSale": true,
             "images": {
@@ -291,7 +303,11 @@
                 }
               ]
             },
-            "metafields": [null, null, null]
+            "metafields": [
+              null,
+              null,
+              null
+            ]
           }
         ],
         "h0": null,
@@ -301,7 +317,10 @@
           "title": "Linen shirt",
           "description": "Linen shirt, made to last.",
           "descriptionHtml": "<p>Linen shirt, made to last.</p>",
-          "tags": ["summer", "linen"],
+          "tags": [
+            "summer",
+            "linen"
+          ],
           "createdAt": "2026-01-10T00:00:00Z",
           "availableForSale": true,
           "images": {

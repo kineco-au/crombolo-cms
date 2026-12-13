@@ -355,6 +355,17 @@ describe('Shopify, webhooks', () => {
     expect(requests).toHaveLength(1)
     expect(requests[0]?.url).toContain('/admin/api/')
   })
+
+  test('the notices it sends, and where, read back from the Admin API', async () => {
+    const { connector } = documented()
+    const address = 'https://shop.example/crombolo/commerce/webhooks'
+    expect((await connector.webhooks?.({ signal }))?.subscribed).toEqual([])
+    await connector.subscribeWebhooks?.(address, { signal })
+    const hooks = await connector.webhooks?.({ signal })
+    expect(hooks?.needed).toContain('inventory_levels/update')
+    expect(hooks?.subscribed).toContainEqual({ topic: 'inventory_levels/update', address })
+    expect(hooks?.subscribed).toHaveLength(5)
+  })
 })
 
 describe('Shopify, its version', () => {

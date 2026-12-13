@@ -4163,6 +4163,8 @@ export async function createServer(
     if (!principal) return new Response('Unauthorized', { status: 401 })
     return handleCommerceApi(request, pathname.slice(base.length), principal, {
       commerce: core.commerce,
+      db: core.db,
+      applicationUrl: config.applicationUrl,
     })
   }
   const apiSchemaImport: PluginApiHandler = async ({ request, pathname }) => {

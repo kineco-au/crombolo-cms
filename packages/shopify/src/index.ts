@@ -20,6 +20,7 @@ import type {
   CommerceSort,
   CommerceWebhook,
   CommerceWebhookRequest,
+  CommerceWebhooks,
   Product,
   ProductQuery,
 } from '@crombolo/core'
@@ -38,6 +39,7 @@ import {
 import {
   ADMIN_COLLECTION_ID,
   ADMIN_INVENTORY_ITEM,
+  ADMIN_WEBHOOKS,
   adminItemsQuery,
   adminSearchCollections,
   adminSearchProducts,
@@ -530,6 +532,23 @@ export function shopify(options: ShopifyOptions): CommerceConnector {
       })
     },
 
+    /** Those the Admin API lists: webhooks declared in an app's own configuration are not among them. */
+    async webhooks(call): Promise<CommerceWebhooks> {
+      const subscribed: CommerceWebhooks['subscribed'] = []
+      let after: string | undefined
+      for (let pages = 0; pages < 20; pages++) {
+        const data = await admin<{
+          webhookSubscriptions: Connection<{ topic: string; uri: string }>
+        }>('webhooks', ADMIN_WEBHOOKS, { first: 100, ...(after ? { after } : {}) }, call)
+        for (const node of data.webhookSubscriptions.nodes)
+          subscribed.push({ topic: topicOf(node.topic), address: node.uri })
+        const info = data.webhookSubscriptions.pageInfo
+        if (!info.hasNextPage || !info.endCursor) break
+        after = info.endCursor
+      }
+      return { needed: [...SHOPIFY_TOPICS], subscribed }
+    },
+
     async about(call): Promise<CommerceAbout> {
       await transport.storefront('about', SHOP_QUERY, {}, { signal: call.signal })
       const until = supportedUntil(apiVersion)
@@ -583,6 +602,9 @@ export function shopify(options: ShopifyOptions): CommerceConnector {
     return []
   }
 }
+
+/** `INVENTORY_LEVELS_UPDATE` as a notice names it: `inventory_levels/update`. */
+export const topicOf = (name: string): string => name.toLowerCase().replace(/_([a-z]+)$/, '/$1')
 
 const lineInput = (line: CartLineInput) => ({
   merchandiseId: line.variantId,

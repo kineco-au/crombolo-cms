@@ -92,7 +92,9 @@
           "cart": null,
           "userErrors": [
             {
-              "field": ["cartId"],
+              "field": [
+                "cartId"
+              ],
               "message": "The specified cart does not exist.",
               "code": "INVALID"
             }

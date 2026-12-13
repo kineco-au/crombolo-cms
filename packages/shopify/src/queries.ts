@@ -198,5 +198,11 @@ export const webhookSubscribe = (topics: readonly string[]) => `
   }
 `
 
+export const ADMIN_WEBHOOKS = `
+  query CromboloWebhooks($first: Int!, $after: String) {
+    webhookSubscriptions(first: $first, after: $after) { nodes { topic uri } pageInfo { hasNextPage endCursor } }
+  }
+`
+
 /** A cheap call made at start, to learn the version Shopify answers with. */
 export const SHOP_QUERY = 'query CromboloShop { shop { name } }'

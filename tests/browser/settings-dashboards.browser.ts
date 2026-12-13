@@ -9,6 +9,7 @@ const DASHBOARDS = {
   changes: 'crombolo-changes-dashboard',
   'audit-log': 'crombolo-audit-dashboard',
   'background-jobs': 'crombolo-jobs-dashboard',
+  commerce: 'crombolo-commerce-dashboard',
 }
 
 test('the Settings dashboards open without an error', async ({ page }) => {
@@ -20,6 +21,18 @@ test('the Settings dashboards open without an error', async ({ page }) => {
     await expect(page.locator(element)).toBeVisible({ timeout: 30_000 })
   }
   expect(errors.filter((message) => message.includes('provideContext'))).toEqual([])
+})
+
+test('Settings, Commerce says how to name a shop on a site that sells nothing (story 574)', async ({
+  page,
+}) => {
+  await signIn(page)
+  await page.goto('/crombolo/section/settings/dashboard/commerce')
+  const screen = page.locator('crombolo-commerce-dashboard')
+  await expect(screen.getByText("This site doesn't sell through a shop.")).toBeVisible({
+    timeout: 30_000,
+  })
+  await expect(screen.getByText('crombolo.config.ts')).toBeVisible()
 })
 
 test('a service account is made in Settings, its secret shown once (story 433)', async ({

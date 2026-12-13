@@ -2,7 +2,9 @@
   {
     "api": "admin",
     "variables": {
-      "ids": ["gid://shopify/Product/2"],
+      "ids": [
+        "gid://shopify/Product/2"
+      ],
       "h0": "crombolo-conformance-none-by-this-name",
       "h1": "linen-shirt"
     },
@@ -66,7 +68,9 @@
   {
     "api": "admin",
     "variables": {
-      "ids": ["gid://shopify/Product/1"],
+      "ids": [
+        "gid://shopify/Product/1"
+      ],
       "h0": "crombolo-conformance-none-by-this-name"
     },
     "version": "2026-10",

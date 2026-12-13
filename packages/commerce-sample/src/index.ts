@@ -69,6 +69,9 @@ export const SAMPLE_WEBHOOK_SECRET = 'sample-webhook-secret'
 export const SAMPLE_SIGNATURE_HEADER = 'x-sample-hmac-sha256'
 export const SAMPLE_TOPIC_HEADER = 'x-sample-topic'
 export const SAMPLE_DELIVERY_HEADER = 'x-sample-webhook-id'
+/** The version `about` answers: the sample has one, and it never ends. */
+export const SAMPLE_VERSION = '1'
+
 /** The topics `subscribeWebhooks` answers. */
 export const SAMPLE_TOPICS = ['products/update', 'collections/update'] as const
 
@@ -698,6 +701,21 @@ export function sampleCommerce(options: SampleCommerceOptions = {}): CommerceCon
       if (!/^https?:\/\//.test(address)) throw new Error(`"${address}" is not an address`)
       subscribed.add(address)
       return [...SAMPLE_TOPICS]
+    },
+
+    async about({ signal }) {
+      stopIfCancelled(signal)
+      return { version: SAMPLE_VERSION }
+    },
+
+    async webhooks({ signal }) {
+      stopIfCancelled(signal)
+      return {
+        needed: [...SAMPLE_TOPICS],
+        subscribed: [...subscribed].flatMap((address) =>
+          SAMPLE_TOPICS.map((topic) => ({ topic, address })),
+        ),
+      }
     },
   }
 }

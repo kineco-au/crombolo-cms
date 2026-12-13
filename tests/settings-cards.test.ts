@@ -32,6 +32,7 @@ const EVERYTHING = {
     dashboard('Crombolo.Dashboard.Changes', 'changes'),
     dashboard('Crombolo.Dashboard.AuditLog', 'audit-log'),
     dashboard('Crombolo.Dashboard.BackgroundJobs', 'background-jobs'),
+    dashboard('Crombolo.Dashboard.Commerce', 'commerce'),
     dashboard('Crombolo.Dashboard.Bundles', 'extensions'),
   ],
   advanced: [
@@ -51,7 +52,7 @@ describe('the Settings landing page', () => {
       // URLs, redirects and relations are tabs of Content settings, first in Site.
       Site: ['Content settings', 'Search', 'Webhooks', 'Logs', 'Background jobs'],
       Access: ['Users and groups'],
-      Health: ['Service status', 'Caching'],
+      Health: ['Service status', 'Caching', 'Commerce'],
       History: ['Changes', 'Audit log'],
       // Story 238: after History, a developer's tool, then installing extensions.
       Developers: ['Extension insights', 'Schema'],

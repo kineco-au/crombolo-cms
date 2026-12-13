@@ -136,3 +136,18 @@ export function collectionValue(item, { sort, pageSize }, defaults) {
 /** Seconds to wait before asking a busy shop again: what it said, within reason. */
 export const retryAfter = (seconds) =>
   Number.isFinite(seconds) ? Math.min(Math.max(1, seconds), 30) : 2
+
+/**
+ * The other pages holding a picked item (story 574): matched by id, else handle,
+ * the page being edited left out.
+ */
+export function otherPages(ref, usedOn, page) {
+  const found = (usedOn ?? []).find(
+    (entry) =>
+      (ref.id && entry.ref?.id === ref.id) || (!ref.id && entry.ref?.handle === ref.handle),
+  )
+  return (found?.pages ?? []).filter((p) => !page || p.key.toLowerCase() !== page.toLowerCase())
+}
+
+export const usedOnLabel = (count) =>
+  count === 1 ? 'Used on 1 other page' : `Used on ${count} other pages`

@@ -58,3 +58,17 @@ export async function shopItems(kind, refs) {
   })
   return body.items ?? []
 }
+
+/** The pages holding each reference (story 574); an empty answer when it cannot be asked. */
+export async function usedOn(kind, refs) {
+  if (refs.length === 0) return []
+  try {
+    const body = await call('/used-on', {
+      method: 'POST',
+      body: JSON.stringify({ items: refs.map((ref) => ({ kind, ...ref })) }),
+    })
+    return body.items ?? []
+  } catch {
+    return []
+  }
+}

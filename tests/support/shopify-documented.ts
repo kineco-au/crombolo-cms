@@ -160,6 +160,7 @@ export function documentedStore(apiVersion: string) {
     { lines: Array<{ id: string; variant: string; quantity: number }>; codes: string[] }
   >()
   let made = 0
+  const subscriptions: Array<{ topic: string; uri: string }> = []
   let lineIds = 0
   const live = products.filter((p) => p.status === 'ACTIVE')
   const byHandle = (h: string) => products.find((p) => p.handle === h)
@@ -506,7 +507,15 @@ export function documentedStore(apiVersion: string) {
             : null,
         }
       }
+      case 'CromboloWebhooks':
+        return { webhookSubscriptions: paged(subscriptions, Number(v.first), v.after) }
       case 'CromboloSubscribe': {
+        const created = [...query.matchAll(/webhookSubscriptionCreate\(topic: (\w+)/g)].map(
+          (m) => m[1] ?? '',
+        )
+        for (const topic of created)
+          if (!subscriptions.some((s) => s.topic === topic && s.uri === v.uri))
+            subscriptions.push({ topic, uri: String(v.uri) })
         const aliases = [...query.matchAll(/(t\d+): webhookSubscriptionCreate/g)].map(
           (m) => m[1] ?? '',
         )

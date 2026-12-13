@@ -138,6 +138,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'dashboard:Crombolo.Dashboard.ContentSettings',
       'dashboard:Crombolo.Dashboard.Addresses',
       'dashboard:Crombolo.Dashboard.Changes',
+      'dashboard:Crombolo.Dashboard.Commerce',
       'dashboard:Crombolo.Dashboard.BackgroundJobs',
       'dashboard:Crombolo.Dashboard.AuditLog',
       'homeView:Crombolo.HomeView.Overview',

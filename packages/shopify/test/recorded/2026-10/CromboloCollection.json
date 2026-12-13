@@ -24,7 +24,10 @@
                 "title": "Linen shirt",
                 "description": "Linen shirt, made to last.",
                 "descriptionHtml": "<p>Linen shirt, made to last.</p>",
-                "tags": ["summer", "linen"],
+                "tags": [
+                  "summer",
+                  "linen"
+                ],
                 "createdAt": "2026-01-10T00:00:00Z",
                 "availableForSale": true,
                 "images": {
@@ -145,7 +148,9 @@
                 "title": "Canvas tote",
                 "description": "Canvas tote, made to last.",
                 "descriptionHtml": "<p>Canvas tote, made to last.</p>",
-                "tags": ["summer"],
+                "tags": [
+                  "summer"
+                ],
                 "createdAt": "2026-03-10T00:00:00Z",
                 "availableForSale": true,
                 "images": {
@@ -200,7 +205,9 @@
                     }
                   ]
                 },
-                "metafields": [null]
+                "metafields": [
+                  null
+                ]
               }
             ],
             "pageInfo": {
@@ -237,7 +244,10 @@
                 "title": "Linen shirt",
                 "description": "Linen shirt, made to last.",
                 "descriptionHtml": "<p>Linen shirt, made to last.</p>",
-                "tags": ["summer", "linen"],
+                "tags": [
+                  "summer",
+                  "linen"
+                ],
                 "createdAt": "2026-01-10T00:00:00Z",
                 "availableForSale": true,
                 "images": {
@@ -328,7 +338,9 @@
                 "title": "Canvas tote",
                 "description": "Canvas tote, made to last.",
                 "descriptionHtml": "<p>Canvas tote, made to last.</p>",
-                "tags": ["summer"],
+                "tags": [
+                  "summer"
+                ],
                 "createdAt": "2026-03-10T00:00:00Z",
                 "availableForSale": true,
                 "images": {
@@ -383,7 +395,9 @@
                     }
                   ]
                 },
-                "metafields": [null]
+                "metafields": [
+                  null
+                ]
               }
             ],
             "pageInfo": {

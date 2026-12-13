@@ -7,7 +7,13 @@
  * takes it too: it changes caches, not content.
  */
 import type { CommerceConnector, CommerceRef } from '@crombolo/core'
-import { appendCacheInstruction, ContentEventRepository, type Db, DbDate } from '@crombolo/data'
+import {
+  appendCacheInstruction,
+  ContentEventRepository,
+  type Db,
+  DbDate,
+  stampCommerceArrival,
+} from '@crombolo/data'
 import type { CommerceCache } from './commerce-cache.ts'
 import { logger } from './logging.ts'
 
@@ -89,6 +95,10 @@ export async function handleCommerceWebhook(
     return answer(503, { message: 'The notice could not be checked. Send it again.' })
   }
   if (!notice) return answer(401, { message: 'The signature does not hold.' })
+  if (notice.topic)
+    await stampCommerceArrival(deps.db, notice.topic).catch((error: unknown) =>
+      log.warning('A webhook arrival could not be noted: {error}', { error }),
+    )
   const items = notice.items
   const tagsOf = new Map(items.map((item) => [item, deps.cache?.expire([item]) ?? []]))
   const repeat = await deps.db.transaction(async (tx) => {

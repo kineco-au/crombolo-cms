@@ -20,7 +20,10 @@
               "title": "Linen shirt",
               "description": "Linen shirt, made to last.",
               "descriptionHtml": "<p>Linen shirt, made to last.</p>",
-              "tags": ["summer", "linen"],
+              "tags": [
+                "summer",
+                "linen"
+              ],
               "createdAt": "2026-01-10T00:00:00Z",
               "availableForSale": true,
               "images": {
@@ -111,7 +114,9 @@
               "title": "Oxford shirt",
               "description": "Oxford shirt, made to last.",
               "descriptionHtml": "<p>Oxford shirt, made to last.</p>",
-              "tags": ["cotton"],
+              "tags": [
+                "cotton"
+              ],
               "createdAt": "2026-02-10T00:00:00Z",
               "availableForSale": true,
               "images": {
@@ -166,7 +171,9 @@
                   }
                 ]
               },
-              "metafields": [null]
+              "metafields": [
+                null
+              ]
             }
           ],
           "pageInfo": {
@@ -198,7 +205,10 @@
               "title": "Linen shirt",
               "description": "Linen shirt, made to last.",
               "descriptionHtml": "<p>Linen shirt, made to last.</p>",
-              "tags": ["summer", "linen"],
+              "tags": [
+                "summer",
+                "linen"
+              ],
               "createdAt": "2026-01-10T00:00:00Z",
               "availableForSale": true,
               "images": {
@@ -314,7 +324,9 @@
               "title": "Oxford shirt",
               "description": "Oxford shirt, made to last.",
               "descriptionHtml": "<p>Oxford shirt, made to last.</p>",
-              "tags": ["cotton"],
+              "tags": [
+                "cotton"
+              ],
               "createdAt": "2026-02-10T00:00:00Z",
               "availableForSale": true,
               "images": {
@@ -369,7 +381,9 @@
                   }
                 ]
               },
-              "metafields": [null]
+              "metafields": [
+                null
+              ]
             }
           ],
           "pageInfo": {

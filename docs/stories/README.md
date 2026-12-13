@@ -319,6 +319,5 @@ settle before each starts.
 | `570` | Every product has a page | should | XL | ready | 567, 568 |
 | `571` | Visitors browse and search the shop | should | L | ready | 567 |
 | `573` | A customer signs in with their shop account | could | L | ready | 569, 572 |
-| `574` | An administrator sees how the shop is connected | should | M | ready | 566, 568 |
 | `575` | A site from Umbraco Commerce points at its products | could | M | ready | 566 |
 | `576` | The shop is documented, and in the demo | should | M | backlog | 570, 571, 572 |

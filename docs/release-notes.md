@@ -47,6 +47,12 @@ point at `docs/stories/`.
   and its webhooks checked and mapped, a stock change to its product. A throttled call
   says the shop is busy; a version Shopify no longer serves is logged at start. The
   tokens stay on the server (569, [commerce.md](commerce.md#shopify)).
+- **An administrator sees how the shop is connected.** Settings, Commerce says whether the
+  shop answers, the version it is read with and when that ends, whether each change
+  notice is sent to the site and when it last arrived, and the hour's failed requests,
+  with a button to subscribe again. It lists the pages holding a product or collection
+  that is gone, a draft or not offered, and the products in use. A picked product says
+  which other pages use it. With no shop named, the card says how to name one (574).
 
 ### Upgrade notes
 
