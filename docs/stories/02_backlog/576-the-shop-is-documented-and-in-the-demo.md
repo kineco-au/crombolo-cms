@@ -25,6 +25,7 @@ From the proposal [`commerce-shopify.md`](../../proposals/commerce-shopify.md).
 
 - [ ] `docs/commerce.md` covers each of those, and every other doc touched by the epic points at it.
 - [ ] `demo/crombolo` has a catalogue, a collection's listing, a product with a page of its own, and a cart, in both its languages.
+- [ ] The demo uses a Shopify development store when its credentials are set, and the sample connector (565) otherwise (moved from 569: the demo is copied into new sites, so its shop comes with this story's pages).
 - [ ] The starter template offers the same, off until a connector is named.
 - [ ] The demo's bundle and seeds are rebuilt, and the suite's checks of them pass.
 - [ ] Release notes say what a site must set to use it, and that nothing changes for a site that does not.

@@ -13,8 +13,9 @@ the sample platform; [`566`](stories/05_completed/566-an-editor-picks-products-a
 the pickers; [`567`](stories/05_completed/567-a-template-reads-a-pages-products.md)
 templates; [`568`](stories/05_completed/568-prices-and-stock-are-never-long-out-of-date.md)
 freshness and webhooks; [`572`](stories/05_completed/572-a-visitor-fills-a-cart-and-checks-out.md)
-the cart. Still to come: Shopify (`569`), a page for every product
-(`570`), listings and search (`571`) and customer accounts (`573`).
+the cart; [`569`](stories/05_completed/569-shopify-as-the-first-platform.md) Shopify. Still
+to come: a page for every product (`570`), listings and search (`571`) and customer
+accounts (`573`).
 
 ## Naming a platform
 
@@ -48,13 +49,17 @@ page type, menu item or screen, except the item that sets it up (`574`).
 | `verifyWebhook({ headers, body })` | keeping prices fresh | what changed, or `null` when the signature does not hold |
 | `createCart(lines)`, `cart(id)` | the cart | a cart; `cart` answers `null` for one the platform no longer has |
 | `addLines`, `updateLines`, `removeLines`, `applyDiscountCodes` | the cart | the cart changed, or `null` when it is gone |
+| `subscribeWebhooks(address)`, optional | `crombolo commerce connect` | the topics subscribed |
+| `about()`, optional | the version check at start, and Settings, Commerce | the API version asked for, the one served, and its last supported day |
 
 Every call but the webhook's takes a `context`: the page's `culture` and the visitor's
 `country`, as prices and availability vary by market. Every call takes a `signal`.
 
 A reference (`CommerceRef`) names a product or collection by the platform's `id`, its
 `handle`, or both; the id wins when both are given, as a handle can be renamed. An item the
-platform no longer has is left out of an answer rather than failing it.
+platform no longer has is left out of an answer rather than failing it. A webhook's notice
+naming a kind but neither id nor handle stands for every item of that kind, for a platform
+that cannot say which one changed.
 
 `Product`, `Variant`, `Collection` and `Money` are Crombolo's own shapes, not a
 platform's. Money is a decimal string and a currency (`{ amount: '19.95', currency:
@@ -90,7 +95,8 @@ emptied, a missing cart answered `null`, and a wrong code kept but marked. It is
 told what the connector's catalogue holds (a product, its collection and a word in several
 titles) and answers a report, with no test framework, as the search providers' checks do
 ([search.md](search.md#providers)). Every connector in this repository passes it in
-`tests/commerce.test.ts`; a connector written elsewhere runs it in its own tests.
+`tests/commerce.test.ts`, and Shopify in `tests/shopify.test.ts`; a connector written
+elsewhere runs it in its own tests.
 
 ## In a template
 
@@ -209,8 +215,8 @@ shop on every visit, and a price change still shows within moments.
 import { site } from '@crombolo/crombolo/server'
 
 export default async function ShopPage({ model }) {
-  const products = await site().commerce.products(model.value('featured'))
-  const shelf = await site().commerce.collection(model.value('shelf'))
+  const products = await model.value('featured')
+  const more = await site().commerce.products(model.references('related'))
   // …
 }
 ```
@@ -278,6 +284,80 @@ cart's `checkoutUrl` sends the visitor there.
 - Browser code imports actions' types, and `reviveActions`, from
   `@crombolo/crombolo/client`, the one part of the package besides React's mount it may.
 
+## Shopify
+
+`@crombolo/shopify` is a connector over Shopify's Storefront and Admin APIs.
+
+```ts
+import { defineConfig } from '@crombolo/crombolo'
+import { shopify } from '@crombolo/shopify'
+
+export default defineConfig({
+  commerce: shopify({
+    store: 'my-shop', // or my-shop.myshopify.com
+    storefrontToken: process.env.SHOPIFY_STOREFRONT_TOKEN ?? '',
+    adminToken: process.env.SHOPIFY_ADMIN_TOKEN ?? '',
+    webhookSecret: process.env.SHOPIFY_WEBHOOK_SECRET ?? '',
+    publication: 'gid://shopify/Publication/123456789', // optional
+    metafields: ['custom.material'], // optional
+  }),
+})
+```
+
+### Setting a store up
+
+1. **The Headless channel** (Shopify's app of that name) gives the **private Storefront
+   token**. Publish the products the site sells to it. The token stays on the server: it is
+   sent from Crombolo's calls only, never to a browser.
+2. **A custom app** (Settings, Apps and sales channels, Develop apps) gives the **Admin API
+   token**, with the scopes `read_products`, `read_inventory` and `read_publications`. Its
+   **API secret** is the `webhookSecret`: Shopify signs the app's webhooks with it.
+3. **`publication`,** optional: the Headless channel's publication id. With it, the picker
+   marks a product not published there as not on the storefront.
+4. **`crombolo commerce connect`** subscribes the site to `products/update`,
+   `products/delete`, `collections/update`, `collections/delete` and
+   `inventory_levels/update`.
+
+### What it reads where
+
+- **Pages, collections and the cart** come from the Storefront API, in the page's market
+  and language (`@inContext`). The Storefront API answers only with what is published to
+  the Headless channel.
+- **The picker** searches the Admin API, which sees drafts and products not on the
+  storefront, so an editor can pick one before it goes on sale; the picker marks it.
+- **A product's id is Shopify's** (`gid://shopify/Product/…`). A reference whose id this
+  store does not know, as a page brought from another store holds, is found by its handle.
+- **Metafields** named in `metafields` (`namespace.key`) land in `extra` under that name,
+  parsed where Shopify stores JSON.
+- **The visitor's address** goes with a call made for one visitor, the cart's, as
+  `Shopify-Storefront-Buyer-IP`, as Shopify asks of a server calling for many visitors.
+  Calls for the shared product cache go without it.
+- **Throttling:** a throttled call is `busy`, for as long as Shopify's cost and restore
+  rate say, or its `Retry-After`; the picker says the shop is busy.
+- **A stock change** names an inventory item, not a product: the connector asks the Admin
+  API which product it belongs to, and only that product is dropped. If it cannot tell,
+  every product is.
+
+### The API version
+
+Shopify releases an API version a quarter and serves each for at least a year.
+`apiVersion` is the release of this package's pinned version (`SHOPIFY_API_VERSION`)
+unless the site names its own. At start the server asks once: a version Shopify no longer
+serves answers with a newer one, and the log says so. Each Crombolo release moves the
+pinned version on at least once a year, said in its upgrade notes.
+
+### Its tests
+
+`tests/shopify.test.ts` runs the conformance suite against answers recorded under
+`packages/shopify/test/recorded/<version>/`, with no store called. They were first written
+from Shopify's documented shapes (`tests/support/shopify-documented.ts`);
+`bun run shopify:record` records them again from a development store, running the
+conformance suite against it live, given `SHOPIFY_STORE`, `SHOPIFY_STOREFRONT_TOKEN`,
+`SHOPIFY_ADMIN_TOKEN` and the store's own `SHOPIFY_PRODUCT`, `SHOPIFY_COLLECTION`,
+`SHOPIFY_WORD`, `SHOPIFY_VARIANT` and `SHOPIFY_INVENTORY_ITEM` (and optionally
+`SHOPIFY_DISCOUNT_CODE` and `SHOPIFY_METAFIELD`). `--documented` records from the
+documented shapes again.
+
 ## The sample connector
 
 `@crombolo/commerce-sample` is a platform held in memory: fourteen products in a Coffee and
@@ -298,5 +378,5 @@ are plain squares carrying each product's name, so it needs nothing from the net
 
 The suite runs against it, so nothing needs a store's credentials. It is a package of its
 own rather than part of `@crombolo/crombolo`, so a site installs it only to try commerce
-out. The demo site names it once there is something to show (`576`), and a Shopify
-development store in its place when that store's credentials are set (`569`).
+out. The demo site names it once there is something to show, and a Shopify development
+store in its place when that store's credentials are set (`576`).

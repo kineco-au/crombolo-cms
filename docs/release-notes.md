@@ -41,12 +41,20 @@ point at `docs/stories/`.
   to. The shop's description markup is made safe. `model.references(alias)` gives the
   references as stored. The Delivery API expands them with `expand=properties[...]`.
   `crombolo commerce add` also writes `<Price>` and `<ProductJsonLd>` (567).
+- **Shopify.** `shopify({ store, storefrontToken, adminToken, webhookSecret })` from
+  `@crombolo/shopify` names a Shopify store: pages, collections and the cart from its
+  Storefront API, in the visitor's market, the picker from its Admin API, drafts included,
+  and its webhooks checked and mapped, a stock change to its product. A throttled call
+  says the shop is busy; a version Shopify no longer serves is logged at start. The
+  tokens stay on the server (569, [commerce.md](commerce.md#shopify)).
 
 ### Upgrade notes
 
 - A template that read a product or collection picker's references from `value()`
   reads them from `references()` now: `value()` is the products, awaited.
-- New package: `@crombolo/commerce-sample`, opt-in.
+- New packages: `@crombolo/commerce-sample` and `@crombolo/shopify`, opt-in.
+- `@crombolo/shopify` asks for Shopify's API version `2026-10` unless `apiVersion` is set.
+  Shopify serves a version for about a year: a release at least yearly moves it on.
 - No migrations. A page taken down before this release still asks once.
 
 ## v0.98.1 — 2026-12-11

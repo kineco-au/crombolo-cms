@@ -30,6 +30,7 @@ const OPT_IN = new Set([
   '@crombolo/entra',
   '@crombolo/next-integration',
   '@crombolo/remote-conformance',
+  '@crombolo/shopify',
   '@crombolo/simple-redirects',
 ])
 
@@ -89,6 +90,7 @@ describe('the published package set', () => {
       '@crombolo/render',
       '@crombolo/schema',
       '@crombolo/server',
+      '@crombolo/shopify',
       '@crombolo/simple-redirects',
       '@crombolo/transfer',
     ])

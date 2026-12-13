@@ -1,0 +1,73 @@
+/**
+ * `bun run shopify:record` (story 569): runs the Shopify session against a development
+ * store, the conformance suite included, and keeps its answers under
+ * packages/shopify/test/recorded/<version>/ for the tests to replay. Needs SHOPIFY_STORE,
+ * SHOPIFY_STOREFRONT_TOKEN and SHOPIFY_ADMIN_TOKEN, and the store's own names:
+ * SHOPIFY_PRODUCT, SHOPIFY_COLLECTION, SHOPIFY_WORD, SHOPIFY_VARIANT,
+ * SHOPIFY_INVENTORY_ITEM, and optionally SHOPIFY_DISCOUNT_CODE and SHOPIFY_METAFIELD.
+ * `--documented` records from the store answering Shopify's documented shapes instead.
+ */
+import { join } from 'node:path'
+import { SHOPIFY_API_VERSION } from '@crombolo/shopify'
+import { DOCUMENTED_CATALOGUE, documentedStore } from '../tests/support/shopify-documented.ts'
+import {
+  RECORDED,
+  recording,
+  type SessionNames,
+  shopifySession,
+} from '../tests/support/shopify-replay.ts'
+
+const env = process.env
+const version = env.SHOPIFY_API_VERSION || SHOPIFY_API_VERSION
+const documented = process.argv.includes('--documented')
+
+function names(): SessionNames {
+  if (documented)
+    return { ...DOCUMENTED_CATALOGUE, inventoryItem: '101', metafield: 'custom.material' }
+  const missing = [
+    'SHOPIFY_STORE',
+    'SHOPIFY_STOREFRONT_TOKEN',
+    'SHOPIFY_ADMIN_TOKEN',
+    'SHOPIFY_PRODUCT',
+    'SHOPIFY_COLLECTION',
+    'SHOPIFY_WORD',
+    'SHOPIFY_VARIANT',
+    'SHOPIFY_INVENTORY_ITEM',
+  ].filter((name) => !env[name])
+  if (missing.length > 0) {
+    console.error(`Set ${missing.join(', ')}, or pass --documented.`)
+    process.exit(1)
+  }
+  return {
+    product: env.SHOPIFY_PRODUCT ?? '',
+    collection: env.SHOPIFY_COLLECTION ?? '',
+    word: env.SHOPIFY_WORD ?? '',
+    variant: env.SHOPIFY_VARIANT ?? '',
+    inventoryItem: env.SHOPIFY_INVENTORY_ITEM ?? '',
+    ...(env.SHOPIFY_DISCOUNT_CODE ? { discountCode: env.SHOPIFY_DISCOUNT_CODE } : {}),
+    ...(env.SHOPIFY_METAFIELD ? { metafield: env.SHOPIFY_METAFIELD } : {}),
+  }
+}
+
+const chosen = names()
+const recorder = recording(documented ? documentedStore(version).fetch : fetch)
+const { conformance } = await shopifySession(
+  {
+    store: documented ? 'documented-shop' : (env.SHOPIFY_STORE ?? ''),
+    fetch: recorder.fetch,
+    apiVersion: version,
+    ...(documented
+      ? {}
+      : { storefrontToken: env.SHOPIFY_STOREFRONT_TOKEN, adminToken: env.SHOPIFY_ADMIN_TOKEN }),
+  },
+  chosen,
+)
+for (const check of conformance.checks)
+  console.log(`${check.ok ? '✓' : '✗'} ${check.name}${check.detail ? `: ${check.detail}` : ''}`)
+if (!conformance.passed) {
+  console.error('The store did not pass the conformance suite; nothing was recorded.')
+  process.exit(1)
+}
+const dir = join(RECORDED, version)
+recorder.save(dir, chosen)
+console.log(`Recorded under ${dir}`)

@@ -1,0 +1,89 @@
+[
+  {
+    "api": "admin",
+    "variables": {
+      "first": 47,
+      "query": "\"shirt\""
+    },
+    "version": "2026-10",
+    "answer": {
+      "data": {
+        "collections": {
+          "nodes": [
+            {
+              "id": "gid://shopify/Collection/10",
+              "handle": "summer",
+              "title": "Summer shirts and more",
+              "published": true,
+              "image": null
+            },
+            {
+              "id": "gid://shopify/Collection/11",
+              "handle": "shirts",
+              "title": "Every shirt",
+              "published": true,
+              "image": null
+            }
+          ],
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "Y3Vyc29yOjE="
+          }
+        }
+      }
+    }
+  },
+  {
+    "api": "admin",
+    "variables": {
+      "first": 50,
+      "query": "\"shirt\""
+    },
+    "version": "2026-10",
+    "answer": {
+      "data": {
+        "collections": {
+          "nodes": [
+            {
+              "id": "gid://shopify/Collection/10",
+              "handle": "summer",
+              "title": "Summer shirts and more",
+              "published": true,
+              "image": null
+            },
+            {
+              "id": "gid://shopify/Collection/11",
+              "handle": "shirts",
+              "title": "Every shirt",
+              "published": true,
+              "image": null
+            }
+          ],
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "Y3Vyc29yOjE="
+          }
+        }
+      }
+    }
+  },
+  {
+    "api": "admin",
+    "variables": {
+      "first": 10,
+      "query": "\"crombolo-conformance-none-by-this-name\""
+    },
+    "version": "2026-10",
+    "answer": {
+      "data": {
+        "collections": {
+          "nodes": [],
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+          }
+        }
+      }
+    }
+  }
+]

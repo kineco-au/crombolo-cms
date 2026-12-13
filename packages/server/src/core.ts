@@ -72,7 +72,7 @@ import {
   type ServerBundles,
   validateServerBundles,
 } from './bundles.ts'
-import { CommerceCache, commerceItemsOf } from './commerce-cache.ts'
+import { CommerceCache, checkCommerceVersion, commerceItemsOf } from './commerce-cache.ts'
 import { siteCarts, siteCommerce } from './commerce-site.ts'
 import { type CromboloConfig, contentLocked, VERSION } from './config.ts'
 import { createContentDispatcher } from './content-dispatch.ts'
@@ -1055,6 +1055,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
 
   // Story 568: every call bounded, and what pages read kept by this node.
   const commerce = config.commerce ? boundedCommerce(config.commerce) : null
+  if (commerce) void checkCommerceVersion(commerce, log)
   const commerceCache = commerce
     ? new CommerceCache(commerce, {
         freshMs: config.commerceCache.seconds * 1000,

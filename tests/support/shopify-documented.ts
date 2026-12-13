@@ -1,0 +1,543 @@
+/**
+ * A Shopify store answering in the shapes Shopify documents for the pinned API
+ * version (story 569): the source of the recordings until `bun run shopify:record`
+ * has been run against a development store. It reads only what the connector's
+ * operations ask: each by its name, its variables and its aliases.
+ */
+
+const VERSION_HEADER = 'x-shopify-api-version'
+
+interface FakeVariant {
+  id: string
+  sku: string
+  title: string
+  options: Record<string, string>
+  price: string
+  available: boolean
+  inventoryItem: string
+}
+
+interface FakeProduct {
+  id: string
+  handle: string
+  title: string
+  status: 'ACTIVE' | 'DRAFT'
+  tags: string[]
+  createdAt: string
+  variants: FakeVariant[]
+  metafields: Record<string, { value: string; type: string }>
+}
+
+interface FakeCollection {
+  id: string
+  handle: string
+  title: string
+  products: string[]
+}
+
+const variant = (
+  n: number,
+  product: string,
+  size: string,
+  price: string,
+  available = true,
+): FakeVariant => ({
+  id: `gid://shopify/ProductVariant/${n}`,
+  sku: `${product.toUpperCase()}-${size}`,
+  title: size,
+  options: { Size: size },
+  price,
+  available,
+  inventoryItem: `gid://shopify/InventoryItem/${n}`,
+})
+
+export const DOCUMENTED_CATALOGUE = {
+  product: 'linen-shirt',
+  collection: 'summer',
+  word: 'shirt',
+  variant: 'gid://shopify/ProductVariant/101',
+  discountCode: 'WELCOME10',
+}
+
+function catalogue(): { products: FakeProduct[]; collections: FakeCollection[] } {
+  return {
+    products: [
+      {
+        id: 'gid://shopify/Product/1',
+        handle: 'linen-shirt',
+        title: 'Linen shirt',
+        status: 'ACTIVE',
+        tags: ['summer', 'linen'],
+        createdAt: '2026-01-10T00:00:00Z',
+        variants: [variant(101, 'LS', 'S', '89.00'), variant(102, 'LS', 'M', '95.00', false)],
+        metafields: { 'custom.material': { value: 'Linen', type: 'single_line_text_field' } },
+      },
+      {
+        id: 'gid://shopify/Product/2',
+        handle: 'oxford-shirt',
+        title: 'Oxford shirt',
+        status: 'ACTIVE',
+        tags: ['cotton'],
+        createdAt: '2026-02-10T00:00:00Z',
+        variants: [variant(201, 'OS', 'M', '120.00')],
+        metafields: {},
+      },
+      {
+        id: 'gid://shopify/Product/3',
+        handle: 'canvas-tote',
+        title: 'Canvas tote',
+        status: 'ACTIVE',
+        tags: ['summer'],
+        createdAt: '2026-03-10T00:00:00Z',
+        variants: [variant(301, 'CT', 'One size', '45.00')],
+        metafields: {},
+      },
+      {
+        id: 'gid://shopify/Product/4',
+        handle: 'wool-shirt',
+        title: 'Wool shirt',
+        status: 'DRAFT',
+        tags: [],
+        createdAt: '2026-04-10T00:00:00Z',
+        variants: [variant(401, 'WS', 'L', '150.00')],
+        metafields: {},
+      },
+    ],
+    collections: [
+      {
+        id: 'gid://shopify/Collection/10',
+        handle: 'summer',
+        title: 'Summer shirts and more',
+        products: ['linen-shirt', 'canvas-tote'],
+      },
+      {
+        id: 'gid://shopify/Collection/11',
+        handle: 'shirts',
+        title: 'Every shirt',
+        products: ['linen-shirt', 'oxford-shirt'],
+      },
+    ],
+  }
+}
+
+const money = (amount: string) => ({ amount, currencyCode: 'AUD' })
+const imageOf = (handle: string) => ({
+  url: `https://cdn.shopify.com/s/files/1/0000/0001/files/${handle}.jpg`,
+  altText: null,
+  width: 1200,
+  height: 1500,
+})
+const cursor = (i: number) => Buffer.from(`cursor:${i}`).toString('base64')
+const indexOf = (after: unknown) =>
+  typeof after === 'string' ? Number(Buffer.from(after, 'base64').toString().split(':')[1]) + 1 : 0
+
+function paged<T>(all: T[], first: number, after: unknown) {
+  const start = indexOf(after)
+  const nodes = all.slice(start, start + first)
+  const last = start + nodes.length - 1
+  return {
+    nodes,
+    pageInfo: {
+      hasNextPage: start + nodes.length < all.length,
+      endCursor: nodes.length ? cursor(last) : null,
+    },
+  }
+}
+
+const words = (query: unknown) =>
+  typeof query === 'string'
+    ? [...query.matchAll(/(tag:)?"([^"]*)"|(\S+)/g)].map((m) => ({
+        tag: Boolean(m[1]),
+        text: (m[2] ?? m[3] ?? '').toLowerCase(),
+      }))
+    : []
+
+/** A fresh store, with its own carts; `fetch` answers both APIs. */
+export function documentedStore(apiVersion: string) {
+  const { products, collections } = catalogue()
+  const carts = new Map<
+    string,
+    { lines: Array<{ id: string; variant: string; quantity: number }>; codes: string[] }
+  >()
+  let made = 0
+  let lineIds = 0
+  const live = products.filter((p) => p.status === 'ACTIVE')
+  const byHandle = (h: string) => products.find((p) => p.handle === h)
+  const variantOf = (id: string) => {
+    for (const p of products) for (const v of p.variants) if (v.id === id) return { p, v }
+    return undefined
+  }
+
+  const storefrontProduct = (
+    p: FakeProduct,
+    metafieldIds: Array<{ namespace: string; key: string }>,
+  ) => {
+    const prices = p.variants.map((v) => Number(v.price))
+    const min = p.variants[prices.indexOf(Math.min(...prices))]?.price ?? '0.00'
+    const max = p.variants[prices.indexOf(Math.max(...prices))]?.price ?? '0.00'
+    return {
+      id: p.id,
+      handle: p.handle,
+      title: p.title,
+      description: `${p.title}, made to last.`,
+      descriptionHtml: `<p>${p.title}, made to last.</p>`,
+      tags: p.tags,
+      createdAt: p.createdAt,
+      availableForSale: p.variants.some((v) => v.available),
+      images: { nodes: [imageOf(p.handle)] },
+      options: [{ name: 'Size', optionValues: p.variants.map((v) => ({ name: v.title })) }],
+      priceRange: { minVariantPrice: money(min), maxVariantPrice: money(max) },
+      variants: {
+        nodes: p.variants.map((v) => ({
+          id: v.id,
+          sku: v.sku,
+          title: v.title,
+          availableForSale: v.available,
+          selectedOptions: Object.entries(v.options).map(([name, value]) => ({ name, value })),
+          price: money(v.price),
+          compareAtPrice: null,
+          image: null,
+        })),
+      },
+      metafields: metafieldIds.map(({ namespace, key }) => {
+        const field = p.metafields[`${namespace}.${key}`]
+        return field ? { namespace, key, ...field } : null
+      }),
+    }
+  }
+  const adminProduct = (p: FakeProduct, typename = false) => ({
+    ...(typename ? { __typename: 'Product' } : {}),
+    id: p.id,
+    handle: p.handle,
+    title: p.title,
+    status: p.status,
+    published: p.status === 'ACTIVE',
+    featuredMedia: { preview: { image: imageOf(p.handle) } },
+    priceRangeV2: { minVariantPrice: money(p.variants[0]?.price ?? '0.00') },
+  })
+  const storefrontCollection = (c: FakeCollection) => ({
+    id: c.id,
+    handle: c.handle,
+    title: c.title,
+    description: `${c.title}.`,
+    image: null,
+  })
+  const adminCollection = (c: FakeCollection, typename = false) => ({
+    ...(typename ? { __typename: 'Collection' } : {}),
+    id: c.id,
+    handle: c.handle,
+    title: c.title,
+    published: true,
+    image: null,
+  })
+
+  const cartAnswer = (id: string) => {
+    const cart = carts.get(id)
+    if (!cart) return null
+    const lines = cart.lines.map((line) => {
+      const found = variantOf(line.variant)
+      const price = found?.v.price ?? '0.00'
+      return {
+        id: line.id,
+        quantity: line.quantity,
+        cost: { totalAmount: money((Number(price) * line.quantity).toFixed(2)) },
+        merchandise: {
+          id: line.variant,
+          title: found?.v.title ?? '',
+          availableForSale: found?.v.available ?? false,
+          selectedOptions: Object.entries(found?.v.options ?? {}).map(([name, value]) => ({
+            name,
+            value,
+          })),
+          price: money(price),
+          image: null,
+          product: {
+            id: found?.p.id ?? '',
+            handle: found?.p.handle ?? '',
+            title: found?.p.title ?? '',
+          },
+        },
+      }
+    })
+    const subtotal = lines.reduce((sum, l) => sum + Number(l.cost.totalAmount.amount), 0)
+    const codes = cart.codes.map((code) => ({
+      code,
+      applicable: code === DOCUMENTED_CATALOGUE.discountCode,
+    }))
+    const off = codes.some((c) => c.applicable) ? 0.9 : 1
+    return {
+      id,
+      checkoutUrl: `https://checkout.example-shop.com/cart/c/${encodeURIComponent(id)}`,
+      totalQuantity: cart.lines.reduce((sum, l) => sum + l.quantity, 0),
+      cost: {
+        subtotalAmount: money(subtotal.toFixed(2)),
+        totalAmount: money((subtotal * off).toFixed(2)),
+      },
+      discountCodes: codes,
+      lines: { nodes: lines },
+    }
+  }
+  const mutation = (id: string) => ({
+    cart: cartAnswer(id),
+    userErrors: cartAnswer(id)
+      ? []
+      : [{ field: ['cartId'], message: 'The specified cart does not exist.', code: 'INVALID' }],
+  })
+  const addTo = (id: string, lines: Array<{ merchandiseId: string; quantity: number }>) => {
+    const cart = carts.get(id)
+    if (!cart) return
+    for (const line of lines) {
+      const held = cart.lines.find((l) => l.variant === line.merchandiseId)
+      if (held) held.quantity += line.quantity
+      else
+        cart.lines.push({
+          id: `gid://shopify/CartLine/${++lineIds}`,
+          variant: line.merchandiseId,
+          quantity: line.quantity,
+        })
+    }
+  }
+
+  const sortProducts = (list: FakeProduct[], key: unknown, reverse: unknown) => {
+    const sorted = [...list]
+    if (key === 'TITLE') sorted.sort((a, b) => a.title.localeCompare(b.title))
+    if (key === 'PRICE')
+      sorted.sort((a, b) => Number(a.variants[0]?.price) - Number(b.variants[0]?.price))
+    if (key === 'CREATED_AT' || key === 'CREATED')
+      sorted.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    return reverse === true ? sorted.reverse() : sorted
+  }
+  const matching = (list: FakeProduct[], query: unknown) =>
+    list.filter((p) =>
+      words(query).every((w) =>
+        w.tag
+          ? p.tags.map((t) => t.toLowerCase()).includes(w.text)
+          : w.text.startsWith('collection_id:')
+            ? true
+            : w.text.split(/\s+/).every((part) => p.title.toLowerCase().includes(part)),
+      ),
+    )
+  const inCollectionQuery = (query: unknown) => {
+    const id = words(query)
+      .find((w) => w.text.startsWith('collection_id:'))
+      ?.text.split(':')[1]
+    return id ? collections.find((c) => c.id.endsWith(`/${id}`)) : undefined
+  }
+  const metafieldIdsIn = (query: string) =>
+    [...query.matchAll(/\{namespace:"([^"]+)",key:"([^"]+)"\}/g)].map((m) => ({
+      namespace: m[1] ?? '',
+      key: m[2] ?? '',
+    }))
+
+  function answer(
+    operation: string,
+    query: string,
+    v: Record<string, unknown>,
+    admin: boolean,
+  ): unknown {
+    const fields = metafieldIdsIn(query)
+    const sf = (p: FakeProduct) => storefrontProduct(p, fields)
+    switch (operation) {
+      case 'CromboloShop':
+        return { shop: { name: 'Example shop' } }
+      case 'CromboloProducts': {
+        const handles = Object.keys(v).filter((k) => /^h\d+$/.test(k))
+        return {
+          nodes: (v.ids as string[]).map((id) => {
+            const p = live.find((x) => x.id === id)
+            return p ? sf(p) : null
+          }),
+          ...Object.fromEntries(
+            handles.map((k) => {
+              const p = live.find((x) => x.handle === v[k])
+              return [k, p ? sf(p) : null]
+            }),
+          ),
+        }
+      }
+      case 'CromboloCollection': {
+        const c = collections.find((x) => x.id === v.id || x.handle === v.handle)
+        if (!c) return { collection: null }
+        const list = sortProducts(
+          c.products.map(byHandle).filter((p): p is FakeProduct => p?.status === 'ACTIVE'),
+          v.sortKey,
+          v.reverse,
+        )
+        return {
+          collection: {
+            ...storefrontCollection(c),
+            products: paged(list.map(sf), Number(v.first), v.after),
+          },
+        }
+      }
+      case 'CromboloFind': {
+        const list = sortProducts(matching(live, v.query), v.sortKey, v.reverse)
+        return { products: paged(list.map(sf), Number(v.first), v.after) }
+      }
+      case 'CromboloFindInCollection': {
+        const c = collections.find((x) => x.handle === v.handle)
+        if (!c) return { collection: null }
+        const tags = ((v.filters as Array<{ tag: string }> | undefined) ?? []).map((f) =>
+          f.tag.toLowerCase(),
+        )
+        const list = c.products
+          .map(byHandle)
+          .filter(
+            (p): p is FakeProduct =>
+              p?.status === 'ACTIVE' && tags.every((t) => p.tags.includes(t)),
+          )
+        return {
+          collection: {
+            products: paged(
+              sortProducts(list, v.sortKey, v.reverse).map(sf),
+              Number(v.first),
+              v.after,
+            ),
+          },
+        }
+      }
+      case 'CromboloHandles':
+        return {
+          products: paged(
+            live.map((p) => ({ id: p.id, handle: p.handle })),
+            Number(v.first),
+            v.after,
+          ),
+        }
+      case 'CromboloCollectionHandles':
+        return {
+          collections: paged(
+            collections.map((c) => ({ id: c.id, handle: c.handle })),
+            Number(v.first),
+            v.after,
+          ),
+        }
+      case 'CromboloCart':
+        return { cart: cartAnswer(String(v.id)) }
+      case 'CromboloCartCreate': {
+        const id = `gid://shopify/Cart/c${++made}?key=documented`
+        carts.set(id, { lines: [], codes: [] })
+        addTo(id, (v.input as { lines: Array<{ merchandiseId: string; quantity: number }> }).lines)
+        return { cartCreate: mutation(id) }
+      }
+      case 'CromboloCartLinesAdd':
+        addTo(String(v.cartId), v.lines as Array<{ merchandiseId: string; quantity: number }>)
+        return { cartLinesAdd: mutation(String(v.cartId)) }
+      case 'CromboloCartLinesUpdate': {
+        const cart = carts.get(String(v.cartId))
+        for (const line of (v.lines as Array<{ id: string; quantity: number }>) ?? []) {
+          const held = cart?.lines.find((l) => l.id === line.id)
+          if (held) held.quantity = line.quantity
+        }
+        if (cart) cart.lines = cart.lines.filter((l) => l.quantity > 0)
+        return { cartLinesUpdate: mutation(String(v.cartId)) }
+      }
+      case 'CromboloCartLinesRemove': {
+        const cart = carts.get(String(v.cartId))
+        if (cart) cart.lines = cart.lines.filter((l) => !(v.lineIds as string[]).includes(l.id))
+        return { cartLinesRemove: mutation(String(v.cartId)) }
+      }
+      case 'CromboloCartDiscountCodes': {
+        const cart = carts.get(String(v.cartId))
+        if (cart) cart.codes = v.discountCodes as string[]
+        return { cartDiscountCodesUpdate: mutation(String(v.cartId)) }
+      }
+      case 'CromboloSearchProducts': {
+        const within = inCollectionQuery(v.query)
+        const list = matching(products, v.query).filter(
+          (p) => !within || within.products.includes(p.handle),
+        )
+        return {
+          products: paged(
+            sortProducts(list, 'TITLE', false).map((p) => adminProduct(p)),
+            Number(v.first),
+            v.after,
+          ),
+        }
+      }
+      case 'CromboloSearchCollections': {
+        const text = words(v.query)
+          .map((w) => w.text)
+          .join(' ')
+        const list = collections.filter((c) =>
+          text.split(/\s+/).every((part) => c.title.toLowerCase().includes(part)),
+        )
+        return {
+          collections: paged(
+            list.map((c) => adminCollection(c)),
+            Number(v.first),
+            v.after,
+          ),
+        }
+      }
+      case 'CromboloCollectionId': {
+        const c = collections.find((x) => x.handle === v.handle)
+        return { collectionByIdentifier: c ? { id: c.id } : null }
+      }
+      case 'CromboloItems': {
+        const aliases = [...query.matchAll(/(h\d+): (product|collection)ByIdentifier/g)]
+        return {
+          nodes: (v.ids as string[]).map((id) => {
+            const p = products.find((x) => x.id === id)
+            if (p) return adminProduct(p, true)
+            const c = collections.find((x) => x.id === id)
+            return c ? adminCollection(c, true) : null
+          }),
+          ...Object.fromEntries(
+            aliases.map((m) => {
+              const alias = m[1] ?? ''
+              if (m[2] === 'product') {
+                const p = byHandle(String(v[alias]))
+                return [alias, p ? adminProduct(p, true) : null]
+              }
+              const c = collections.find((x) => x.handle === v[alias])
+              return [alias, c ? adminCollection(c, true) : null]
+            }),
+          ),
+        }
+      }
+      case 'CromboloInventoryItem': {
+        const found = products
+          .flatMap((p) => p.variants.map((x) => ({ p, x })))
+          .find(({ x }) => x.inventoryItem === v.id)
+        return {
+          inventoryItem: found
+            ? { variant: { product: { id: found.p.id, handle: found.p.handle } } }
+            : null,
+        }
+      }
+      case 'CromboloSubscribe': {
+        const aliases = [...query.matchAll(/(t\d+): webhookSubscriptionCreate/g)].map(
+          (m) => m[1] ?? '',
+        )
+        return Object.fromEntries(
+          aliases.map((a, i) => [
+            a,
+            {
+              webhookSubscription: { id: `gid://shopify/WebhookSubscription/${i + 1}` },
+              userErrors: [],
+            },
+          ]),
+        )
+      }
+    }
+    void admin
+    throw new Error(`the documented store has no answer for ${operation}`)
+  }
+
+  const fetcher = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    if (init?.signal?.aborted) throw init.signal.reason ?? new Error('aborted')
+    const url = String(input instanceof Request ? input.url : input)
+    const admin = url.includes('/admin/api/')
+    const { query, variables } = JSON.parse(String(init?.body)) as {
+      query: string
+      variables: Record<string, unknown>
+    }
+    const operation = /(?:query|mutation)\s+(\w+)/.exec(query)?.[1] ?? ''
+    const data = answer(operation, query, variables, admin)
+    return new Response(JSON.stringify({ data }), {
+      headers: { 'content-type': 'application/json', [VERSION_HEADER]: apiVersion },
+    })
+  }
+  return { fetch: fetcher as typeof fetch }
+}

@@ -478,7 +478,7 @@ describe('the product cache', () => {
     expect(cache.size).toBe(2)
   })
 
-  test('reads a notice’s items from an instruction, anything else left out', () => {
+  test('reads a notice’s items from an instruction, a bare kind as all of it, anything else left out', () => {
     expect(
       commerceItemsOf({
         items: [
@@ -492,6 +492,7 @@ describe('the product cache', () => {
     ).toEqual([
       { kind: 'product', id: '1' },
       { kind: 'collection', handle: 'coffee' },
+      { kind: 'product' },
     ])
     expect(commerceItemsOf({})).toEqual([])
   })

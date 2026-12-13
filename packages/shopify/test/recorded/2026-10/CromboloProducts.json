@@ -1,0 +1,404 @@
+[
+  {
+    "api": "storefront",
+    "variables": {
+      "country": "AU",
+      "language": "EN",
+      "ids": [],
+      "h0": "linen-shirt"
+    },
+    "version": "2026-10",
+    "answer": {
+      "data": {
+        "nodes": [],
+        "h0": {
+          "id": "gid://shopify/Product/1",
+          "handle": "linen-shirt",
+          "title": "Linen shirt",
+          "description": "Linen shirt, made to last.",
+          "descriptionHtml": "<p>Linen shirt, made to last.</p>",
+          "tags": ["summer", "linen"],
+          "createdAt": "2026-01-10T00:00:00Z",
+          "availableForSale": true,
+          "images": {
+            "nodes": [
+              {
+                "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/linen-shirt.jpg",
+                "altText": null,
+                "width": 1200,
+                "height": 1500
+              }
+            ]
+          },
+          "options": [
+            {
+              "name": "Size",
+              "optionValues": [
+                {
+                  "name": "S"
+                },
+                {
+                  "name": "M"
+                }
+              ]
+            }
+          ],
+          "priceRange": {
+            "minVariantPrice": {
+              "amount": "89.00",
+              "currencyCode": "AUD"
+            },
+            "maxVariantPrice": {
+              "amount": "95.00",
+              "currencyCode": "AUD"
+            }
+          },
+          "variants": {
+            "nodes": [
+              {
+                "id": "gid://shopify/ProductVariant/101",
+                "sku": "LS-S",
+                "title": "S",
+                "availableForSale": true,
+                "selectedOptions": [
+                  {
+                    "name": "Size",
+                    "value": "S"
+                  }
+                ],
+                "price": {
+                  "amount": "89.00",
+                  "currencyCode": "AUD"
+                },
+                "compareAtPrice": null,
+                "image": null
+              },
+              {
+                "id": "gid://shopify/ProductVariant/102",
+                "sku": "LS-M",
+                "title": "M",
+                "availableForSale": false,
+                "selectedOptions": [
+                  {
+                    "name": "Size",
+                    "value": "M"
+                  }
+                ],
+                "price": {
+                  "amount": "95.00",
+                  "currencyCode": "AUD"
+                },
+                "compareAtPrice": null,
+                "image": null
+              }
+            ]
+          },
+          "metafields": [
+            {
+              "namespace": "custom",
+              "key": "material",
+              "value": "Linen",
+              "type": "single_line_text_field"
+            },
+            {
+              "namespace": "custom",
+              "key": "material",
+              "value": "Linen",
+              "type": "single_line_text_field"
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "api": "storefront",
+    "variables": {
+      "country": "AU",
+      "language": "EN",
+      "ids": ["gid://shopify/Product/1"]
+    },
+    "version": "2026-10",
+    "answer": {
+      "data": {
+        "nodes": [
+          {
+            "id": "gid://shopify/Product/1",
+            "handle": "linen-shirt",
+            "title": "Linen shirt",
+            "description": "Linen shirt, made to last.",
+            "descriptionHtml": "<p>Linen shirt, made to last.</p>",
+            "tags": ["summer", "linen"],
+            "createdAt": "2026-01-10T00:00:00Z",
+            "availableForSale": true,
+            "images": {
+              "nodes": [
+                {
+                  "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/linen-shirt.jpg",
+                  "altText": null,
+                  "width": 1200,
+                  "height": 1500
+                }
+              ]
+            },
+            "options": [
+              {
+                "name": "Size",
+                "optionValues": [
+                  {
+                    "name": "S"
+                  },
+                  {
+                    "name": "M"
+                  }
+                ]
+              }
+            ],
+            "priceRange": {
+              "minVariantPrice": {
+                "amount": "89.00",
+                "currencyCode": "AUD"
+              },
+              "maxVariantPrice": {
+                "amount": "95.00",
+                "currencyCode": "AUD"
+              }
+            },
+            "variants": {
+              "nodes": [
+                {
+                  "id": "gid://shopify/ProductVariant/101",
+                  "sku": "LS-S",
+                  "title": "S",
+                  "availableForSale": true,
+                  "selectedOptions": [
+                    {
+                      "name": "Size",
+                      "value": "S"
+                    }
+                  ],
+                  "price": {
+                    "amount": "89.00",
+                    "currencyCode": "AUD"
+                  },
+                  "compareAtPrice": null,
+                  "image": null
+                },
+                {
+                  "id": "gid://shopify/ProductVariant/102",
+                  "sku": "LS-M",
+                  "title": "M",
+                  "availableForSale": false,
+                  "selectedOptions": [
+                    {
+                      "name": "Size",
+                      "value": "M"
+                    }
+                  ],
+                  "price": {
+                    "amount": "95.00",
+                    "currencyCode": "AUD"
+                  },
+                  "compareAtPrice": null,
+                  "image": null
+                }
+              ]
+            },
+            "metafields": [
+              {
+                "namespace": "custom",
+                "key": "material",
+                "value": "Linen",
+                "type": "single_line_text_field"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "api": "storefront",
+    "variables": {
+      "country": "AU",
+      "language": "EN",
+      "ids": ["gid://shopify/Product/2"],
+      "h0": "crombolo-conformance-none-by-this-name",
+      "h1": "linen-shirt"
+    },
+    "version": "2026-10",
+    "answer": {
+      "data": {
+        "nodes": [
+          {
+            "id": "gid://shopify/Product/2",
+            "handle": "oxford-shirt",
+            "title": "Oxford shirt",
+            "description": "Oxford shirt, made to last.",
+            "descriptionHtml": "<p>Oxford shirt, made to last.</p>",
+            "tags": ["cotton"],
+            "createdAt": "2026-02-10T00:00:00Z",
+            "availableForSale": true,
+            "images": {
+              "nodes": [
+                {
+                  "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/oxford-shirt.jpg",
+                  "altText": null,
+                  "width": 1200,
+                  "height": 1500
+                }
+              ]
+            },
+            "options": [
+              {
+                "name": "Size",
+                "optionValues": [
+                  {
+                    "name": "M"
+                  }
+                ]
+              }
+            ],
+            "priceRange": {
+              "minVariantPrice": {
+                "amount": "120.00",
+                "currencyCode": "AUD"
+              },
+              "maxVariantPrice": {
+                "amount": "120.00",
+                "currencyCode": "AUD"
+              }
+            },
+            "variants": {
+              "nodes": [
+                {
+                  "id": "gid://shopify/ProductVariant/201",
+                  "sku": "OS-M",
+                  "title": "M",
+                  "availableForSale": true,
+                  "selectedOptions": [
+                    {
+                      "name": "Size",
+                      "value": "M"
+                    }
+                  ],
+                  "price": {
+                    "amount": "120.00",
+                    "currencyCode": "AUD"
+                  },
+                  "compareAtPrice": null,
+                  "image": null
+                }
+              ]
+            },
+            "metafields": [null, null, null]
+          }
+        ],
+        "h0": null,
+        "h1": {
+          "id": "gid://shopify/Product/1",
+          "handle": "linen-shirt",
+          "title": "Linen shirt",
+          "description": "Linen shirt, made to last.",
+          "descriptionHtml": "<p>Linen shirt, made to last.</p>",
+          "tags": ["summer", "linen"],
+          "createdAt": "2026-01-10T00:00:00Z",
+          "availableForSale": true,
+          "images": {
+            "nodes": [
+              {
+                "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/linen-shirt.jpg",
+                "altText": null,
+                "width": 1200,
+                "height": 1500
+              }
+            ]
+          },
+          "options": [
+            {
+              "name": "Size",
+              "optionValues": [
+                {
+                  "name": "S"
+                },
+                {
+                  "name": "M"
+                }
+              ]
+            }
+          ],
+          "priceRange": {
+            "minVariantPrice": {
+              "amount": "89.00",
+              "currencyCode": "AUD"
+            },
+            "maxVariantPrice": {
+              "amount": "95.00",
+              "currencyCode": "AUD"
+            }
+          },
+          "variants": {
+            "nodes": [
+              {
+                "id": "gid://shopify/ProductVariant/101",
+                "sku": "LS-S",
+                "title": "S",
+                "availableForSale": true,
+                "selectedOptions": [
+                  {
+                    "name": "Size",
+                    "value": "S"
+                  }
+                ],
+                "price": {
+                  "amount": "89.00",
+                  "currencyCode": "AUD"
+                },
+                "compareAtPrice": null,
+                "image": null
+              },
+              {
+                "id": "gid://shopify/ProductVariant/102",
+                "sku": "LS-M",
+                "title": "M",
+                "availableForSale": false,
+                "selectedOptions": [
+                  {
+                    "name": "Size",
+                    "value": "M"
+                  }
+                ],
+                "price": {
+                  "amount": "95.00",
+                  "currencyCode": "AUD"
+                },
+                "compareAtPrice": null,
+                "image": null
+              }
+            ]
+          },
+          "metafields": [
+            {
+              "namespace": "custom",
+              "key": "material",
+              "value": "Linen",
+              "type": "single_line_text_field"
+            },
+            {
+              "namespace": "custom",
+              "key": "material",
+              "value": "Linen",
+              "type": "single_line_text_field"
+            },
+            {
+              "namespace": "custom",
+              "key": "material",
+              "value": "Linen",
+              "type": "single_line_text_field"
+            }
+          ]
+        }
+      }
+    }
+  }
+]

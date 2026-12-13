@@ -1,0 +1,38 @@
+[
+  {
+    "api": "storefront",
+    "variables": {
+      "country": "AU",
+      "language": "EN",
+      "cartId": "gid://shopify/Cart/c1?key=documented",
+      "lineIds": ["gid://shopify/CartLine/1"]
+    },
+    "version": "2026-10",
+    "answer": {
+      "data": {
+        "cartLinesRemove": {
+          "cart": {
+            "id": "gid://shopify/Cart/c1?key=documented",
+            "checkoutUrl": "https://checkout.example-shop.com/cart/c/gid%3A%2F%2Fshopify%2FCart%2Fc1%3Fkey%3Ddocumented",
+            "totalQuantity": 0,
+            "cost": {
+              "subtotalAmount": {
+                "amount": "0.00",
+                "currencyCode": "AUD"
+              },
+              "totalAmount": {
+                "amount": "0.00",
+                "currencyCode": "AUD"
+              }
+            },
+            "discountCodes": [],
+            "lines": {
+              "nodes": []
+            }
+          },
+          "userErrors": []
+        }
+      }
+    }
+  }
+]

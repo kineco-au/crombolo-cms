@@ -6,6 +6,7 @@
  */
 import {
   type Collection,
+  type CommerceAbout,
   type CommerceConnector,
   type CommerceContext,
   type CommerceKind,
@@ -50,8 +51,11 @@ interface Entry {
 }
 
 const tagsOf = (items: Held[]) => items.map((item) => commercePurgeTag(item.kind, item.id))
+/** A reference naming neither id nor handle stands for every item of its kind (story 569). */
+const every = (ref: CommerceRef) => !ref.id && !ref.handle
 const holds = (held: Held, ref: CommerceRef) =>
-  held.kind === ref.kind && (ref.id ? held.id === ref.id : held.handle === ref.handle)
+  held.kind === ref.kind &&
+  (every(ref) || (ref.id ? held.id === ref.id : held.handle === ref.handle))
 const product = (p: Product): Held => ({ kind: 'product', id: p.id, handle: p.handle })
 
 /** A product with the shop's description markup made safe, before anything reads it (story 567). */
@@ -140,7 +144,8 @@ export class CommerceCache {
         const asked = entry.asked.some(
           (ref) =>
             ref.kind === item.kind &&
-            ((item.id !== undefined && ref.id === item.id) ||
+            (every(item) ||
+              (item.id !== undefined && ref.id === item.id) ||
               (item.handle !== undefined && ref.handle === item.handle)),
         )
         if (found.length === 0 && !asked) continue
@@ -219,6 +224,27 @@ export function commerceItemsOf(payload: Record<string, unknown>): CommerceRef[]
       ...(typeof id === 'string' && id ? { id } : {}),
       ...(typeof handle === 'string' && handle ? { handle } : {}),
     }
-    return ref.id || ref.handle ? [ref] : []
+    return [ref]
   })
+}
+
+/**
+ * Asks the platform once, at start, which API version it serves (story 569): one it no
+ * longer serves is logged, and answered for Settings, Commerce (574). Never throws.
+ */
+export async function checkCommerceVersion(
+  connector: CommerceConnector,
+  log: { warning(message: string, properties: Record<string, unknown>): void },
+): Promise<CommerceAbout | null> {
+  try {
+    const about = (await connector.about?.({ signal: AbortSignal.timeout(10_000) })) ?? null
+    if (about?.served && about.served !== about.version)
+      log.warning(
+        '{platform} no longer serves version {version}; it answered with {served}. Set the version the site asks for to a supported one.',
+        { platform: connector.name, version: about.version, served: about.served },
+      )
+    return about
+  } catch {
+    return null
+  }
 }

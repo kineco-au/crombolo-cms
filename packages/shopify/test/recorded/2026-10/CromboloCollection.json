@@ -1,0 +1,413 @@
+[
+  {
+    "api": "storefront",
+    "variables": {
+      "country": "AU",
+      "language": "EN",
+      "handle": "summer",
+      "first": 1
+    },
+    "version": "2026-10",
+    "answer": {
+      "data": {
+        "collection": {
+          "id": "gid://shopify/Collection/10",
+          "handle": "summer",
+          "title": "Summer shirts and more",
+          "description": "Summer shirts and more.",
+          "image": null,
+          "products": {
+            "nodes": [
+              {
+                "id": "gid://shopify/Product/1",
+                "handle": "linen-shirt",
+                "title": "Linen shirt",
+                "description": "Linen shirt, made to last.",
+                "descriptionHtml": "<p>Linen shirt, made to last.</p>",
+                "tags": ["summer", "linen"],
+                "createdAt": "2026-01-10T00:00:00Z",
+                "availableForSale": true,
+                "images": {
+                  "nodes": [
+                    {
+                      "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/linen-shirt.jpg",
+                      "altText": null,
+                      "width": 1200,
+                      "height": 1500
+                    }
+                  ]
+                },
+                "options": [
+                  {
+                    "name": "Size",
+                    "optionValues": [
+                      {
+                        "name": "S"
+                      },
+                      {
+                        "name": "M"
+                      }
+                    ]
+                  }
+                ],
+                "priceRange": {
+                  "minVariantPrice": {
+                    "amount": "89.00",
+                    "currencyCode": "AUD"
+                  },
+                  "maxVariantPrice": {
+                    "amount": "95.00",
+                    "currencyCode": "AUD"
+                  }
+                },
+                "variants": {
+                  "nodes": [
+                    {
+                      "id": "gid://shopify/ProductVariant/101",
+                      "sku": "LS-S",
+                      "title": "S",
+                      "availableForSale": true,
+                      "selectedOptions": [
+                        {
+                          "name": "Size",
+                          "value": "S"
+                        }
+                      ],
+                      "price": {
+                        "amount": "89.00",
+                        "currencyCode": "AUD"
+                      },
+                      "compareAtPrice": null,
+                      "image": null
+                    },
+                    {
+                      "id": "gid://shopify/ProductVariant/102",
+                      "sku": "LS-M",
+                      "title": "M",
+                      "availableForSale": false,
+                      "selectedOptions": [
+                        {
+                          "name": "Size",
+                          "value": "M"
+                        }
+                      ],
+                      "price": {
+                        "amount": "95.00",
+                        "currencyCode": "AUD"
+                      },
+                      "compareAtPrice": null,
+                      "image": null
+                    }
+                  ]
+                },
+                "metafields": [
+                  {
+                    "namespace": "custom",
+                    "key": "material",
+                    "value": "Linen",
+                    "type": "single_line_text_field"
+                  }
+                ]
+              }
+            ],
+            "pageInfo": {
+              "hasNextPage": true,
+              "endCursor": "Y3Vyc29yOjA="
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "api": "storefront",
+    "variables": {
+      "country": "AU",
+      "language": "EN",
+      "handle": "summer",
+      "first": 1,
+      "after": "Y3Vyc29yOjA="
+    },
+    "version": "2026-10",
+    "answer": {
+      "data": {
+        "collection": {
+          "id": "gid://shopify/Collection/10",
+          "handle": "summer",
+          "title": "Summer shirts and more",
+          "description": "Summer shirts and more.",
+          "image": null,
+          "products": {
+            "nodes": [
+              {
+                "id": "gid://shopify/Product/3",
+                "handle": "canvas-tote",
+                "title": "Canvas tote",
+                "description": "Canvas tote, made to last.",
+                "descriptionHtml": "<p>Canvas tote, made to last.</p>",
+                "tags": ["summer"],
+                "createdAt": "2026-03-10T00:00:00Z",
+                "availableForSale": true,
+                "images": {
+                  "nodes": [
+                    {
+                      "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/canvas-tote.jpg",
+                      "altText": null,
+                      "width": 1200,
+                      "height": 1500
+                    }
+                  ]
+                },
+                "options": [
+                  {
+                    "name": "Size",
+                    "optionValues": [
+                      {
+                        "name": "One size"
+                      }
+                    ]
+                  }
+                ],
+                "priceRange": {
+                  "minVariantPrice": {
+                    "amount": "45.00",
+                    "currencyCode": "AUD"
+                  },
+                  "maxVariantPrice": {
+                    "amount": "45.00",
+                    "currencyCode": "AUD"
+                  }
+                },
+                "variants": {
+                  "nodes": [
+                    {
+                      "id": "gid://shopify/ProductVariant/301",
+                      "sku": "CT-One size",
+                      "title": "One size",
+                      "availableForSale": true,
+                      "selectedOptions": [
+                        {
+                          "name": "Size",
+                          "value": "One size"
+                        }
+                      ],
+                      "price": {
+                        "amount": "45.00",
+                        "currencyCode": "AUD"
+                      },
+                      "compareAtPrice": null,
+                      "image": null
+                    }
+                  ]
+                },
+                "metafields": [null]
+              }
+            ],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": "Y3Vyc29yOjE="
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "api": "storefront",
+    "variables": {
+      "country": "AU",
+      "language": "EN",
+      "handle": "summer",
+      "first": 250
+    },
+    "version": "2026-10",
+    "answer": {
+      "data": {
+        "collection": {
+          "id": "gid://shopify/Collection/10",
+          "handle": "summer",
+          "title": "Summer shirts and more",
+          "description": "Summer shirts and more.",
+          "image": null,
+          "products": {
+            "nodes": [
+              {
+                "id": "gid://shopify/Product/1",
+                "handle": "linen-shirt",
+                "title": "Linen shirt",
+                "description": "Linen shirt, made to last.",
+                "descriptionHtml": "<p>Linen shirt, made to last.</p>",
+                "tags": ["summer", "linen"],
+                "createdAt": "2026-01-10T00:00:00Z",
+                "availableForSale": true,
+                "images": {
+                  "nodes": [
+                    {
+                      "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/linen-shirt.jpg",
+                      "altText": null,
+                      "width": 1200,
+                      "height": 1500
+                    }
+                  ]
+                },
+                "options": [
+                  {
+                    "name": "Size",
+                    "optionValues": [
+                      {
+                        "name": "S"
+                      },
+                      {
+                        "name": "M"
+                      }
+                    ]
+                  }
+                ],
+                "priceRange": {
+                  "minVariantPrice": {
+                    "amount": "89.00",
+                    "currencyCode": "AUD"
+                  },
+                  "maxVariantPrice": {
+                    "amount": "95.00",
+                    "currencyCode": "AUD"
+                  }
+                },
+                "variants": {
+                  "nodes": [
+                    {
+                      "id": "gid://shopify/ProductVariant/101",
+                      "sku": "LS-S",
+                      "title": "S",
+                      "availableForSale": true,
+                      "selectedOptions": [
+                        {
+                          "name": "Size",
+                          "value": "S"
+                        }
+                      ],
+                      "price": {
+                        "amount": "89.00",
+                        "currencyCode": "AUD"
+                      },
+                      "compareAtPrice": null,
+                      "image": null
+                    },
+                    {
+                      "id": "gid://shopify/ProductVariant/102",
+                      "sku": "LS-M",
+                      "title": "M",
+                      "availableForSale": false,
+                      "selectedOptions": [
+                        {
+                          "name": "Size",
+                          "value": "M"
+                        }
+                      ],
+                      "price": {
+                        "amount": "95.00",
+                        "currencyCode": "AUD"
+                      },
+                      "compareAtPrice": null,
+                      "image": null
+                    }
+                  ]
+                },
+                "metafields": [
+                  {
+                    "namespace": "custom",
+                    "key": "material",
+                    "value": "Linen",
+                    "type": "single_line_text_field"
+                  }
+                ]
+              },
+              {
+                "id": "gid://shopify/Product/3",
+                "handle": "canvas-tote",
+                "title": "Canvas tote",
+                "description": "Canvas tote, made to last.",
+                "descriptionHtml": "<p>Canvas tote, made to last.</p>",
+                "tags": ["summer"],
+                "createdAt": "2026-03-10T00:00:00Z",
+                "availableForSale": true,
+                "images": {
+                  "nodes": [
+                    {
+                      "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/canvas-tote.jpg",
+                      "altText": null,
+                      "width": 1200,
+                      "height": 1500
+                    }
+                  ]
+                },
+                "options": [
+                  {
+                    "name": "Size",
+                    "optionValues": [
+                      {
+                        "name": "One size"
+                      }
+                    ]
+                  }
+                ],
+                "priceRange": {
+                  "minVariantPrice": {
+                    "amount": "45.00",
+                    "currencyCode": "AUD"
+                  },
+                  "maxVariantPrice": {
+                    "amount": "45.00",
+                    "currencyCode": "AUD"
+                  }
+                },
+                "variants": {
+                  "nodes": [
+                    {
+                      "id": "gid://shopify/ProductVariant/301",
+                      "sku": "CT-One size",
+                      "title": "One size",
+                      "availableForSale": true,
+                      "selectedOptions": [
+                        {
+                          "name": "Size",
+                          "value": "One size"
+                        }
+                      ],
+                      "price": {
+                        "amount": "45.00",
+                        "currencyCode": "AUD"
+                      },
+                      "compareAtPrice": null,
+                      "image": null
+                    }
+                  ]
+                },
+                "metafields": [null]
+              }
+            ],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": "Y3Vyc29yOjE="
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "api": "storefront",
+    "variables": {
+      "country": "AU",
+      "language": "EN",
+      "handle": "crombolo-conformance-none-by-this-name",
+      "first": 1
+    },
+    "version": "2026-10",
+    "answer": {
+      "data": {
+        "collection": null
+      }
+    }
+  }
+]

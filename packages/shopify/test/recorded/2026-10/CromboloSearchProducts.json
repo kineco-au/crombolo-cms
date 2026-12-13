@@ -1,0 +1,263 @@
+[
+  {
+    "api": "admin",
+    "variables": {
+      "first": 50,
+      "query": "\"shirt\""
+    },
+    "version": "2026-10",
+    "answer": {
+      "data": {
+        "products": {
+          "nodes": [
+            {
+              "id": "gid://shopify/Product/1",
+              "handle": "linen-shirt",
+              "title": "Linen shirt",
+              "status": "ACTIVE",
+              "published": true,
+              "featuredMedia": {
+                "preview": {
+                  "image": {
+                    "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/linen-shirt.jpg",
+                    "altText": null,
+                    "width": 1200,
+                    "height": 1500
+                  }
+                }
+              },
+              "priceRangeV2": {
+                "minVariantPrice": {
+                  "amount": "89.00",
+                  "currencyCode": "AUD"
+                }
+              }
+            },
+            {
+              "id": "gid://shopify/Product/2",
+              "handle": "oxford-shirt",
+              "title": "Oxford shirt",
+              "status": "ACTIVE",
+              "published": true,
+              "featuredMedia": {
+                "preview": {
+                  "image": {
+                    "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/oxford-shirt.jpg",
+                    "altText": null,
+                    "width": 1200,
+                    "height": 1500
+                  }
+                }
+              },
+              "priceRangeV2": {
+                "minVariantPrice": {
+                  "amount": "120.00",
+                  "currencyCode": "AUD"
+                }
+              }
+            },
+            {
+              "id": "gid://shopify/Product/4",
+              "handle": "wool-shirt",
+              "title": "Wool shirt",
+              "status": "DRAFT",
+              "published": false,
+              "featuredMedia": {
+                "preview": {
+                  "image": {
+                    "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/wool-shirt.jpg",
+                    "altText": null,
+                    "width": 1200,
+                    "height": 1500
+                  }
+                }
+              },
+              "priceRangeV2": {
+                "minVariantPrice": {
+                  "amount": "150.00",
+                  "currencyCode": "AUD"
+                }
+              }
+            }
+          ],
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "Y3Vyc29yOjI="
+          }
+        }
+      }
+    }
+  },
+  {
+    "api": "admin",
+    "variables": {
+      "first": 1,
+      "query": "\"shirt\""
+    },
+    "version": "2026-10",
+    "answer": {
+      "data": {
+        "products": {
+          "nodes": [
+            {
+              "id": "gid://shopify/Product/1",
+              "handle": "linen-shirt",
+              "title": "Linen shirt",
+              "status": "ACTIVE",
+              "published": true,
+              "featuredMedia": {
+                "preview": {
+                  "image": {
+                    "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/linen-shirt.jpg",
+                    "altText": null,
+                    "width": 1200,
+                    "height": 1500
+                  }
+                }
+              },
+              "priceRangeV2": {
+                "minVariantPrice": {
+                  "amount": "89.00",
+                  "currencyCode": "AUD"
+                }
+              }
+            }
+          ],
+          "pageInfo": {
+            "hasNextPage": true,
+            "endCursor": "Y3Vyc29yOjA="
+          }
+        }
+      }
+    }
+  },
+  {
+    "api": "admin",
+    "variables": {
+      "first": 1,
+      "after": "Y3Vyc29yOjA=",
+      "query": "\"shirt\""
+    },
+    "version": "2026-10",
+    "answer": {
+      "data": {
+        "products": {
+          "nodes": [
+            {
+              "id": "gid://shopify/Product/2",
+              "handle": "oxford-shirt",
+              "title": "Oxford shirt",
+              "status": "ACTIVE",
+              "published": true,
+              "featuredMedia": {
+                "preview": {
+                  "image": {
+                    "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/oxford-shirt.jpg",
+                    "altText": null,
+                    "width": 1200,
+                    "height": 1500
+                  }
+                }
+              },
+              "priceRangeV2": {
+                "minVariantPrice": {
+                  "amount": "120.00",
+                  "currencyCode": "AUD"
+                }
+              }
+            }
+          ],
+          "pageInfo": {
+            "hasNextPage": true,
+            "endCursor": "Y3Vyc29yOjE="
+          }
+        }
+      }
+    }
+  },
+  {
+    "api": "admin",
+    "variables": {
+      "first": 10,
+      "query": "\"crombolo-conformance-none-by-this-name\""
+    },
+    "version": "2026-10",
+    "answer": {
+      "data": {
+        "products": {
+          "nodes": [],
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": null
+          }
+        }
+      }
+    }
+  },
+  {
+    "api": "admin",
+    "variables": {
+      "first": 2,
+      "query": "\"shirt\""
+    },
+    "version": "2026-10",
+    "answer": {
+      "data": {
+        "products": {
+          "nodes": [
+            {
+              "id": "gid://shopify/Product/1",
+              "handle": "linen-shirt",
+              "title": "Linen shirt",
+              "status": "ACTIVE",
+              "published": true,
+              "featuredMedia": {
+                "preview": {
+                  "image": {
+                    "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/linen-shirt.jpg",
+                    "altText": null,
+                    "width": 1200,
+                    "height": 1500
+                  }
+                }
+              },
+              "priceRangeV2": {
+                "minVariantPrice": {
+                  "amount": "89.00",
+                  "currencyCode": "AUD"
+                }
+              }
+            },
+            {
+              "id": "gid://shopify/Product/2",
+              "handle": "oxford-shirt",
+              "title": "Oxford shirt",
+              "status": "ACTIVE",
+              "published": true,
+              "featuredMedia": {
+                "preview": {
+                  "image": {
+                    "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/oxford-shirt.jpg",
+                    "altText": null,
+                    "width": 1200,
+                    "height": 1500
+                  }
+                }
+              },
+              "priceRangeV2": {
+                "minVariantPrice": {
+                  "amount": "120.00",
+                  "currencyCode": "AUD"
+                }
+              }
+            }
+          ],
+          "pageInfo": {
+            "hasNextPage": true,
+            "endCursor": "Y3Vyc29yOjE="
+          }
+        }
+      }
+    }
+  }
+]

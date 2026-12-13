@@ -1,0 +1,14 @@
+[
+  {
+    "api": "storefront",
+    "variables": {},
+    "version": "2026-10",
+    "answer": {
+      "data": {
+        "shop": {
+          "name": "Example shop"
+        }
+      }
+    }
+  }
+]

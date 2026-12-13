@@ -1,0 +1,9 @@
+{
+  "product": "linen-shirt",
+  "collection": "summer",
+  "word": "shirt",
+  "variant": "gid://shopify/ProductVariant/101",
+  "discountCode": "WELCOME10",
+  "inventoryItem": "101",
+  "metafield": "custom.material"
+}

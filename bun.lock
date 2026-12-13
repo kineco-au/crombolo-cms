@@ -66,6 +66,7 @@
         "@crombolo/render": "workspace:*",
         "@crombolo/schema": "workspace:*",
         "@crombolo/server": "workspace:*",
+        "@crombolo/shopify": "workspace:*",
         "@crombolo/simple-redirects": "workspace:*",
         "@crombolo/transfer": "workspace:*",
         "@playwright/test": "^1.63.0",
@@ -335,6 +336,13 @@
         "tailwindcss": "4.3.5",
       },
     },
+    "packages/shopify": {
+      "name": "@crombolo/shopify",
+      "version": "0.98.1",
+      "dependencies": {
+        "@crombolo/core": "workspace:*",
+      },
+    },
     "packages/simple-redirects": {
       "name": "@crombolo/simple-redirects",
       "version": "0.98.1",
@@ -511,6 +519,8 @@
     "@crombolo/schema": ["@crombolo/schema@workspace:packages/schema"],
 
     "@crombolo/server": ["@crombolo/server@workspace:packages/server"],
+
+    "@crombolo/shopify": ["@crombolo/shopify@workspace:packages/shopify"],
 
     "@crombolo/simple-redirects": ["@crombolo/simple-redirects@workspace:packages/simple-redirects"],
 

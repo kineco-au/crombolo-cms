@@ -1,0 +1,53 @@
+[
+  {
+    "api": "storefront",
+    "variables": {
+      "first": 2
+    },
+    "version": "2026-10",
+    "answer": {
+      "data": {
+        "products": {
+          "nodes": [
+            {
+              "id": "gid://shopify/Product/1",
+              "handle": "linen-shirt"
+            },
+            {
+              "id": "gid://shopify/Product/2",
+              "handle": "oxford-shirt"
+            }
+          ],
+          "pageInfo": {
+            "hasNextPage": true,
+            "endCursor": "Y3Vyc29yOjE="
+          }
+        }
+      }
+    }
+  },
+  {
+    "api": "storefront",
+    "variables": {
+      "first": 2,
+      "after": "Y3Vyc29yOjE="
+    },
+    "version": "2026-10",
+    "answer": {
+      "data": {
+        "products": {
+          "nodes": [
+            {
+              "id": "gid://shopify/Product/3",
+              "handle": "canvas-tote"
+            }
+          ],
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "Y3Vyc29yOjI="
+          }
+        }
+      }
+    }
+  }
+]

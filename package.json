@@ -80,6 +80,7 @@
     "vendor:backoffice": "bun run scripts/vendor-backoffice.ts",
     "vendor:refresh-static": "bun run scripts/vendor-backoffice.ts --refresh-static",
     "cli:manifest": "bun run scripts/cli-manifest.ts",
+    "shopify:record": "bun scripts/shopify-record.ts",
     "cli:spec": "bun run scripts/cli-spec.ts"
   },
   "devDependencies": {
@@ -91,6 +92,7 @@
     "@crombolo/backoffice-host": "workspace:*",
     "@crombolo/cli": "workspace:*",
     "@crombolo/commerce-sample": "workspace:*",
+    "@crombolo/shopify": "workspace:*",
     "@crombolo/common": "workspace:*",
     "@crombolo/content": "workspace:*",
     "@crombolo/contracts": "workspace:*",

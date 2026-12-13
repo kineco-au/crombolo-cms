@@ -1,0 +1,21 @@
+[
+  {
+    "api": "admin",
+    "variables": {
+      "id": "gid://shopify/InventoryItem/101"
+    },
+    "version": "2026-10",
+    "answer": {
+      "data": {
+        "inventoryItem": {
+          "variant": {
+            "product": {
+              "id": "gid://shopify/Product/1",
+              "handle": "linen-shirt"
+            }
+          }
+        }
+      }
+    }
+  }
+]

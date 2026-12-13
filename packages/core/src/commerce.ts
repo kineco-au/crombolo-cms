@@ -221,7 +221,10 @@ export interface Cart {
 /** A notice from the platform that something changed, once its signature is checked. */
 export interface CommerceWebhook {
   topic: string
-  /** What changed, as far as the notice says. */
+  /**
+   * What changed, as far as the notice says. An item naming neither id nor handle
+   * is every item of its kind, for a notice that cannot say which (story 569).
+   */
   items: CommerceRef[]
   /** The platform's id for this delivery, the same on a retry: a repeat is ignored. */
   deliveryId?: string
@@ -290,6 +293,21 @@ export interface CommerceConnector {
    * subscribed. Optional: a platform without it is subscribed by hand.
    */
   subscribeWebhooks?(address: string, call: Pick<CommerceCall, 'signal'>): Promise<string[]>
+  /**
+   * The platform's API version and when it stops being supported (stories 569, 574).
+   * Optional: a platform without versions has none to report.
+   */
+  about?(call: Pick<CommerceCall, 'signal'>): Promise<CommerceAbout>
+}
+
+/** The API version a connector asks for, and what the platform says of it. */
+export interface CommerceAbout {
+  /** The version asked for. */
+  version: string
+  /** The version the platform answered with, when it is not the one asked for: no longer served. */
+  served?: string
+  /** The day the version stops being supported, `YYYY-MM-DD`, where the platform says. */
+  supportedUntil?: string
 }
 
 export interface CommerceErrorOptions {
@@ -326,6 +344,9 @@ export function commerceBusy(platform: string, call: string, retryAfterMs = 1000
 
 export const COMMERCE_TIMEOUT_MS = 3000
 
+/** The calls a connector may leave out. */
+const OPTIONAL_CALLS = ['subscribeWebhooks', 'about'] as const
+
 const CALLS = [
   'search',
   'items',
@@ -349,8 +370,9 @@ export function commerceConnectorProblems(connector: unknown): string[] {
   const problems: string[] = []
   if (typeof c.name !== 'string' || c.name.trim() === '') problems.push('it has no name')
   for (const call of CALLS) if (typeof c[call] !== 'function') problems.push(`it has no ${call}()`)
-  if (c.subscribeWebhooks !== undefined && typeof c.subscribeWebhooks !== 'function')
-    problems.push('its subscribeWebhooks is not a function')
+  for (const name of OPTIONAL_CALLS)
+    if (c[name] !== undefined && typeof c[name] !== 'function')
+      problems.push(`its ${name} is not a function`)
   if (c.timeoutMs !== undefined && !(typeof c.timeoutMs === 'number' && c.timeoutMs > 0))
     problems.push('its timeoutMs is not a number of milliseconds')
   return problems
@@ -365,7 +387,7 @@ export function commerceConnectorProblems(connector: unknown): string[] {
 export function boundedCommerce(connector: CommerceConnector): CommerceConnector {
   const ms = connector.timeoutMs ?? COMMERCE_TIMEOUT_MS
   const bound =
-    (name: (typeof CALLS)[number] | 'subscribeWebhooks') =>
+    (name: (typeof CALLS)[number] | (typeof OPTIONAL_CALLS)[number]) =>
     (...args: unknown[]): Promise<unknown> => {
       const call = args.at(-1) as Partial<CommerceCall> | undefined
       const signals = [AbortSignal.timeout(ms), ...(call?.signal ? [call.signal] : [])]
@@ -405,7 +427,7 @@ export function boundedCommerce(connector: CommerceConnector): CommerceConnector
     }
   const wrapped: Record<string, unknown> = { name: connector.name, timeoutMs: ms }
   for (const name of CALLS) wrapped[name] = bound(name)
-  if (typeof connector.subscribeWebhooks === 'function')
-    wrapped.subscribeWebhooks = bound('subscribeWebhooks')
+  for (const name of OPTIONAL_CALLS)
+    if (typeof connector[name] === 'function') wrapped[name] = bound(name)
   return wrapped as unknown as CommerceConnector
 }

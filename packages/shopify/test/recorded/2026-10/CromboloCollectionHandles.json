@@ -1,0 +1,29 @@
+[
+  {
+    "api": "storefront",
+    "variables": {
+      "first": 250
+    },
+    "version": "2026-10",
+    "answer": {
+      "data": {
+        "collections": {
+          "nodes": [
+            {
+              "id": "gid://shopify/Collection/10",
+              "handle": "summer"
+            },
+            {
+              "id": "gid://shopify/Collection/11",
+              "handle": "shirts"
+            }
+          ],
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "Y3Vyc29yOjE="
+          }
+        }
+      }
+    }
+  }
+]

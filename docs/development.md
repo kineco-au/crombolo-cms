@@ -311,6 +311,7 @@ crombolo/
 │   ├── transfer/                  # content transfer: the bundle format, canonical writer, reader, exporter
 │   ├── remote-conformance/        # opt-in: checks a server against the remote protocol (docs/remote-protocol.md)
 │   ├── commerce-sample/           # opt-in: a commerce platform held in memory, for tests and trying a shop out (docs/commerce.md)
+│   ├── shopify/                   # opt-in: Shopify as a commerce platform; test/recorded/ holds its answers for the suite to replay
 │   ├── simple-redirects/          # opt-in bundle: manage redirects in Settings; the reference example
 │   │                              #    of a bundle with a server half (docs/bundles.md): its server half in
 │   │                              #    src/server/, its screen in src/backoffice/ (story 320)

@@ -1,0 +1,148 @@
+[
+  {
+    "api": "storefront",
+    "variables": {
+      "country": "AU",
+      "language": "EN",
+      "cartId": "gid://shopify/Cart/c2?key=documented",
+      "discountCodes": ["WELCOME10"]
+    },
+    "version": "2026-10",
+    "answer": {
+      "data": {
+        "cartDiscountCodesUpdate": {
+          "cart": {
+            "id": "gid://shopify/Cart/c2?key=documented",
+            "checkoutUrl": "https://checkout.example-shop.com/cart/c/gid%3A%2F%2Fshopify%2FCart%2Fc2%3Fkey%3Ddocumented",
+            "totalQuantity": 2,
+            "cost": {
+              "subtotalAmount": {
+                "amount": "178.00",
+                "currencyCode": "AUD"
+              },
+              "totalAmount": {
+                "amount": "160.20",
+                "currencyCode": "AUD"
+              }
+            },
+            "discountCodes": [
+              {
+                "code": "WELCOME10",
+                "applicable": true
+              }
+            ],
+            "lines": {
+              "nodes": [
+                {
+                  "id": "gid://shopify/CartLine/2",
+                  "quantity": 2,
+                  "cost": {
+                    "totalAmount": {
+                      "amount": "178.00",
+                      "currencyCode": "AUD"
+                    }
+                  },
+                  "merchandise": {
+                    "id": "gid://shopify/ProductVariant/101",
+                    "title": "S",
+                    "availableForSale": true,
+                    "selectedOptions": [
+                      {
+                        "name": "Size",
+                        "value": "S"
+                      }
+                    ],
+                    "price": {
+                      "amount": "89.00",
+                      "currencyCode": "AUD"
+                    },
+                    "image": null,
+                    "product": {
+                      "id": "gid://shopify/Product/1",
+                      "handle": "linen-shirt",
+                      "title": "Linen shirt"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "userErrors": []
+        }
+      }
+    }
+  },
+  {
+    "api": "storefront",
+    "variables": {
+      "country": "AU",
+      "language": "EN",
+      "cartId": "gid://shopify/Cart/c2?key=documented",
+      "discountCodes": ["crombolo-conformance-none-by-this-name"]
+    },
+    "version": "2026-10",
+    "answer": {
+      "data": {
+        "cartDiscountCodesUpdate": {
+          "cart": {
+            "id": "gid://shopify/Cart/c2?key=documented",
+            "checkoutUrl": "https://checkout.example-shop.com/cart/c/gid%3A%2F%2Fshopify%2FCart%2Fc2%3Fkey%3Ddocumented",
+            "totalQuantity": 2,
+            "cost": {
+              "subtotalAmount": {
+                "amount": "178.00",
+                "currencyCode": "AUD"
+              },
+              "totalAmount": {
+                "amount": "178.00",
+                "currencyCode": "AUD"
+              }
+            },
+            "discountCodes": [
+              {
+                "code": "crombolo-conformance-none-by-this-name",
+                "applicable": false
+              }
+            ],
+            "lines": {
+              "nodes": [
+                {
+                  "id": "gid://shopify/CartLine/2",
+                  "quantity": 2,
+                  "cost": {
+                    "totalAmount": {
+                      "amount": "178.00",
+                      "currencyCode": "AUD"
+                    }
+                  },
+                  "merchandise": {
+                    "id": "gid://shopify/ProductVariant/101",
+                    "title": "S",
+                    "availableForSale": true,
+                    "selectedOptions": [
+                      {
+                        "name": "Size",
+                        "value": "S"
+                      }
+                    ],
+                    "price": {
+                      "amount": "89.00",
+                      "currencyCode": "AUD"
+                    },
+                    "image": null,
+                    "product": {
+                      "id": "gid://shopify/Product/1",
+                      "handle": "linen-shirt",
+                      "title": "Linen shirt"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "userErrors": []
+        }
+      }
+    }
+  }
+]

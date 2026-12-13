@@ -1,0 +1,39 @@
+{
+  "name": "@crombolo/shopify",
+  "version": "0.98.1",
+  "description": "Shopify for Crombolo: a commerce connector over the Storefront and Admin APIs, for products, collections, the cart and webhooks.",
+  "license": "Apache-2.0",
+  "author": "Crombolo",
+  "homepage": "https://github.com/kineco-au/crombolo-cms#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kineco-au/crombolo-cms.git",
+    "directory": "packages/shopify"
+  },
+  "bugs": {
+    "url": "https://github.com/kineco-au/crombolo-cms/issues"
+  },
+  "keywords": [
+    "crombolo",
+    "commerce",
+    "shopify",
+    "cms"
+  ],
+  "engines": {
+    "bun": ">=1.3.0"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "NOTICE",
+    "src"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@crombolo/core": "workspace:*"
+  }
+}
