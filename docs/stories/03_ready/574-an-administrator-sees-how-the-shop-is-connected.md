@@ -18,9 +18,63 @@ From the proposal [`commerce-shopify.md`](../../proposals/commerce-shopify.md).
 - **"Used on":** a product's pages, from the references, so an editor sees what removing a
   product touches.
 
+## Decisions
+
+Settled 2026-12-14:
+
+- **The card shows on every site,** the one part of commerce that does: with no shop named,
+  the screen says the site sells nothing yet, and in one line how to name a shop in the
+  site's configuration. Nothing else of commerce shows without one.
+- **Failures and arrivals are kept in the database,** so the screen speaks for the whole
+  site whichever server answers: failures counted per minute in `key_value`, batched in
+  memory and written at most every few seconds, pruned after the hour; each webhook
+  topic's last arrival in one row. No migration.
+- **Pages whose products are gone are found when the screen opens,** the answer kept five
+  minutes in `key_value` with the time it was made, and "Check again" to run it now.
+- **The webhooks are asked of the shop:** an optional connector call `webhooks(call)`
+  answers each topic and the address it is sent to, read when the screen opens and kept
+  five minutes. A topic missing, or sent to another address, is said so. A connector
+  without it shows the arrivals alone. Shopify's (569) answers from the Admin API's
+  subscriptions, which leaves out webhooks declared in an app's own configuration: those
+  show as missing, and `docs/commerce.md` says so.
+- **"Used on" is on each picked row,** "Used on 3 pages" when other pages hold it, opening
+  a list of them, each linking to its editor. One request for every row when the editor
+  opens, scanning stored values as media's references do. Search results are unchanged.
+
+## Plan
+
+- **The connector:** optional `about(call)`, answering the platform's API `version` and the
+  date it stops being supported, and optional `webhooks(call)`, answering `{ topic,
+  address }[]`. The sample answers both; conformance checks each when present.
+- **Health** (`packages/server/src/commerce-health.ts`): `boundedCommerce` reports each
+  failure (call, when, a message in words) to a recorder that batches into per-minute
+  `key_value` rows (`crombolo:commerce-failures:<minute>`) and the last failure; the
+  webhook route stamps `crombolo:commerce-webhook:<topic>` on each delivery that verifies.
+- **The references** (`packages/data`): every page in Shared whose current values hold a
+  product or collection reference, from the properties whose data type is one of the two
+  commerce editors, read as `ReferenceRepository` reads, on both dialects; asked of the shop
+  with `items(refs)` in batches; a page is listed for each reference missing, `draft` or
+  `unlisted`. "Used on" is the same scan for given references.
+- **The Management API** (Settings section only): `GET /commerce/status` (named or not,
+  answering, version and end of support, webhooks with their last arrival and whether each
+  goes to this site, failures in the hour and the last one), `GET /commerce/references`
+  (`?fresh=true` for Check again), `GET /commerce/used-on?ref=…` (also open to editors of
+  the page asking, for the picker), `POST /commerce/webhooks/subscribe` (as `crombolo
+  commerce connect` does, for `CROMBOLO_APPLICATION_URL`; refused in words without one).
+- **The screen** (`Crombolo.Dashboard.Commerce`, Settings, under Health): the connection,
+  the version with its end date (said plainly when it is within three months), each
+  webhook, the hour's failures and the last, a button to subscribe again, the pages
+  holding a reference that does not resolve, each linking to its page, and the products in
+  use with their pages. Words name the shop ("Shopify"), never an API, token or status.
+- **The picker:** "Used on n pages" on each picked row, with the list in a popover.
+- **Tests:** `tests/commerce-health.test.ts` on both dialects: the failure counts across two
+  nodes, the arrival stamps, the references found and kept, Check again, Used on, the
+  subscribe button, the card's answer with no shop; one browser test of the screen.
+- `docs/commerce.md`, "In the back office".
+
 ## Acceptance criteria
 
-- [ ] Settings, Commerce is offered where a connector is named, to those with the Settings section.
+- [ ] Settings, Commerce is offered to those with the Settings section; where no shop is named it says how to name one, and nothing else of commerce shows.
 - [ ] It shows the connection, the version and its end of support, each webhook with its last arrival, and the hour's failures.
 - [ ] It lists every page, in Shared, holding a product or collection that is gone, a draft or not offered.
 - [ ] A product's "Used on" lists the pages referencing it, in the picker and by product in the screen.
