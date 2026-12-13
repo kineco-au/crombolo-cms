@@ -40,11 +40,16 @@ export interface SampleCommerceOptions {
   timeoutMs?: number
   /** Asked before every call: a number of milliseconds makes the call refused as busy. */
   busy?: () => number | undefined
+  /** Where `subscribeWebhooks` records each address it is given. */
+  subscribed?: Set<string>
 }
 
 export const SAMPLE_WEBHOOK_SECRET = 'sample-webhook-secret'
 export const SAMPLE_SIGNATURE_HEADER = 'x-sample-hmac-sha256'
 export const SAMPLE_TOPIC_HEADER = 'x-sample-topic'
+export const SAMPLE_DELIVERY_HEADER = 'x-sample-webhook-id'
+/** The topics `subscribeWebhooks` answers. */
+export const SAMPLE_TOPICS = ['products/update', 'collections/update'] as const
 
 interface SampleVariant {
   title: string
@@ -287,10 +292,12 @@ export async function signSampleWebhook(
   topic: string,
   body: string,
   secret: string = SAMPLE_WEBHOOK_SECRET,
+  deliveryId: string = crypto.randomUUID(),
 ): Promise<CommerceWebhookRequest> {
   const headers = new Headers({
     [SAMPLE_TOPIC_HEADER]: topic,
     [SAMPLE_SIGNATURE_HEADER]: await hmac(secret, body),
+    [SAMPLE_DELIVERY_HEADER]: deliveryId,
     'content-type': 'application/json',
   })
   return { headers, body }
@@ -321,6 +328,7 @@ function sameText(a: string, b: string): boolean {
 export function sampleCommerce(options: SampleCommerceOptions = {}): CommerceConnector {
   const currency = options.currency ?? 'AUD'
   const secret = options.webhookSecret ?? SAMPLE_WEBHOOK_SECRET
+  const subscribed = options.subscribed ?? new Set<string>()
 
   const money = (amount: number, context: CommerceContext): Money => {
     const market = context.country ? options.markets?.[context.country.toUpperCase()] : undefined
@@ -516,7 +524,19 @@ export function sampleCommerce(options: SampleCommerceOptions = {}): CommerceCon
         ...(body.id === undefined ? {} : { id: body.id }),
         ...(body.handle === undefined ? {} : { handle: body.handle }),
       }
-      return { topic, items: item.id || item.handle ? [item] : [] }
+      const deliveryId = request.headers.get(SAMPLE_DELIVERY_HEADER) ?? undefined
+      return {
+        topic,
+        items: item.id || item.handle ? [item] : [],
+        ...(deliveryId ? { deliveryId } : {}),
+      }
+    },
+
+    async subscribeWebhooks(address, { signal }) {
+      stopIfCancelled(signal)
+      if (!/^https?:\/\//.test(address)) throw new Error(`"${address}" is not an address`)
+      subscribed.add(address)
+      return [...SAMPLE_TOPICS]
     },
   }
 }

@@ -17,6 +17,7 @@ import type {
   UserItemPort,
   UserTwoFactorPort,
 } from '@crombolo/api-management'
+import { COMMERCE_EVENT_ALIASES, WEBHOOK_EVENTS } from '@crombolo/api-management'
 import { AuthStore, expireCookie, serializeCookie } from '@crombolo/auth'
 import {
   APP_PREVIEW_MANIFEST_ID,
@@ -792,6 +793,10 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
           bundles: options.config.bundles,
         }),
     )
+    // Story 568: a shop's events are offered only where a shop is named.
+    if (!options.config.commerce)
+      deps.webhooks.events = () =>
+        WEBHOOK_EVENTS.filter((event) => !COMMERCE_EVENT_ALIASES.has(event.alias))
     const config = options.config
     deps.redirects = createRedirectPort(options.db, options.cache, {
       isTracking: config.trackRedirects,

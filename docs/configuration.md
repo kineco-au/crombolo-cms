@@ -269,6 +269,7 @@ rather than the running server. Secret ones are never printed or logged.
 | `CROMBOLO_CACHE_MODE` | `lifetime`, `check` | `lifetime` | How a CDN keeps copies: for the lifetime set above, or, with check, kept and checked back with the site before each use, served at once while checking and while the site is down. Check suits a CDN with no purge set up. |
 | `CROMBOLO_CACHE_STALE_IF_ERROR` | number | `604800` | Seconds a kept copy may still be served while the site is answering with errors. Applies whenever copies are kept. |
 | `CROMBOLO_CACHE_CHECK_FLOOR` | number | `60` | With check, seconds a copy is kept before checking when checking means showing the page again, so each CDN location does so at most this often. |
+| `CROMBOLO_COMMERCE_CACHE_SECONDS` | number | `60` | Seconds a product read from the shop is used before the shop is asked again. A change the shop announces shows at once. |
 | `CROMBOLO_CACHE_VALIDATOR` | string | `body` | How a CDN checking a kept copy is answered: body renders the page and compares it; published answers from what was last published, without rendering. Use published only when no page shows the time or anything else that changes without a publish. |
 | `CROMBOLO_DELIVERY_API_PREVIEW_URL` | string | — | Where Preview opens a page in your app, such as https://app.example.com/preview?path={path}&token={token}. |
 | `CROMBOLO_DELIVERY_API_PREVIEW_TOKEN_MINUTES` | number | `60` | How long a preview opened in your app keeps working. |

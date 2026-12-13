@@ -72,6 +72,8 @@ import {
   type ServerBundles,
   validateServerBundles,
 } from './bundles.ts'
+import { CommerceCache, commerceItemsOf } from './commerce-cache.ts'
+import { siteCommerce } from './commerce-site.ts'
 import { type CromboloConfig, contentLocked, VERSION } from './config.ts'
 import { createContentDispatcher } from './content-dispatch.ts'
 import { createContentEventSink } from './content-events.ts'
@@ -1051,6 +1053,15 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     return next
   }
 
+  // Story 568: every call bounded, and what pages read kept by this node.
+  const commerce = config.commerce ? boundedCommerce(config.commerce) : null
+  const commerceCache = commerce
+    ? new CommerceCache(commerce, {
+        freshMs: config.commerceCache.seconds * 1000,
+        entries: config.commerceCache.entries,
+      })
+    : null
+
   const poller = new CacheInstructionPoller({
     db,
     nodeId: schema.nodeId,
@@ -1065,6 +1076,10 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
         return
       }
       if (kind === 'public-files') return hooks.onSiteFiles?.('public')
+      if (kind === 'commerce') {
+        commerceCache?.expire(commerceItemsOf(payload))
+        return
+      }
       if (kind !== 'components') return cache.invalidate()
       // The hash only says when to stop looking eagerly; the snapshot is always
       // of the bytes this node reads, so a superseded one is harmless.
@@ -1157,6 +1172,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   const siteServicesFor = createSiteServices({
     db,
     cache,
+    commerce: siteCommerce(commerceCache),
     members: siteMembersFor,
     content: createSiteContent({
       db,
@@ -1331,7 +1347,9 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     mediaStore,
     email,
     /** The site's commerce platform, every call bounded; null when it names none (story 565). */
-    commerce: config.commerce ? boundedCommerce(config.commerce) : null,
+    commerce,
+    /** What pages read from the shop, kept by this node; null with no shop (story 568). */
+    commerceCache,
     notifier,
     mediaFiles,
     webhooks,

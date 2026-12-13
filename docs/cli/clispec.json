@@ -1228,6 +1228,33 @@
       "outcomes": ["conflicts_found"]
     },
     {
+      "name": "commerce connect",
+      "description": "subscribe this site to its shop's changes",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "address",
+          "type": "string"
+        },
+        {
+          "name": "topics",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "--url",
+          "type": "string",
+          "description": "the site's public address, when not CROMBOLO_PUBLIC_URL"
+        }
+      ],
+      "errors": ["usage", "internal"]
+    },
+    {
       "name": "components check",
       "description": "compile every component, and report a template that draws no page type",
       "effects": "read_only",

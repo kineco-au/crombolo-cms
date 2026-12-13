@@ -22,6 +22,7 @@ import {
   type PublishedMedia,
   type QueryUser,
   type RequestMember,
+  type SiteCommerce,
   type SiteContent,
   type SiteJobs,
   type SiteMembers,
@@ -29,6 +30,7 @@ import {
   type SiteServices,
   unavailableServices,
 } from '@crombolo/render'
+import { siteCommerce } from './commerce-site.ts'
 import type { MembersCaller } from './site-members.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -36,6 +38,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export interface SiteServicesDeps {
   db: Db
   cache: PublishedCache
+  /** `site().commerce` (story 568); none when the site names no shop. */
+  commerce?: SiteCommerce
   /** `site().jobs`, recording who queued (story 187). */
   jobs?: (queuedBy: () => Promise<string>) => SiteJobs
   /** `site().queries` for a member or a visitor (story 189). */
@@ -67,6 +71,7 @@ export function createSiteServices(deps: SiteServicesDeps) {
     }
     const visitor = forMember(undefined)()
     const services: SiteServices = {
+      commerce: visitor.commerce,
       media: visitor.media,
       queries: deps.queries?.(undefined, user) ?? ({} as SiteQueries),
       jobs:
@@ -143,6 +148,7 @@ function memberServices(deps: SiteServicesDeps) {
     }
 
     const services: SiteServices = {
+      commerce: deps.commerce ?? siteCommerce(null),
       media,
       queries: deps.queries?.(member) ?? ({} as SiteQueries),
       jobs:

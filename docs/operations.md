@@ -1548,8 +1548,10 @@ compositions: [mediaCacheFields],
   `304` with no body.
 - **Purge tags**, with `tagHeader` set: a page lists its own key and its
   ancestors'; an API answer every page, element and media key in it, and a query
-  the page it fetched from; a media file its key. Space-separated for
-  `Surrogate-Key`, comma-separated otherwise.
+  the page it fetched from; a media file its key; a page that read the shop
+  `commerce-product:<id>` and `commerce-collection:<id>` for each item, purged through
+  `Crombolo.CommerceProductChanged` ([`commerce.md`](commerce.md), "Freshness").
+  Space-separated for `Surrogate-Key`, comma-separated otherwise.
 
 ### Keeping and checking: `check`
 

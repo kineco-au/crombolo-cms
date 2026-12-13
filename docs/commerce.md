@@ -10,8 +10,8 @@ This is the start of Epic V, from the proposal
 [`commerce-shopify.md`](proposals/commerce-shopify.md). Story
 [`565`](stories/05_completed/565-a-site-names-its-commerce-platform.md) is the connector and
 the sample platform; [`566`](stories/05_completed/566-an-editor-picks-products-and-collections.md)
-the pickers. Still to come: templates (`567`), freshness and
-webhooks (`568`), Shopify (`569`), a page for every product (`570`), listings and search
+the pickers; [`568`](stories/05_completed/568-prices-and-stock-are-never-long-out-of-date.md)
+freshness and webhooks. Still to come: templates (`567`), Shopify (`569`), a page for every product (`570`), listings and search
 (`571`), the cart (`572`) and customer accounts (`573`).
 
 ## Naming a platform
@@ -129,6 +129,47 @@ export const shelf = dataType({
 - A site whose data types use the pickers with no connector named says so in its log as it
   starts; the editor shows nothing for them.
 
+## Freshness
+
+What a page reads from the shop is kept by each node, so a busy page does not ask the
+shop on every visit, and a price change still shows within moments.
+
+```tsx
+import { site } from '@crombolo/crombolo/server'
+
+export default async function ShopPage({ model }) {
+  const products = await site().commerce.products(model.value('featured'))
+  const shelf = await site().commerce.collection(model.value('shelf'))
+  // …
+}
+```
+
+- **A minute fresh:** an answer is used for `commerceCache.seconds` (60;
+  `CROMBOLO_COMMERCE_CACHE_SECONDS`), by the call, the references and the culture, then
+  the shop is asked again. Reads at once share one call. Each node keeps at most
+  `commerceCache.entries` (10,000) answers, the least read dropped first.
+- **A webhook drops it at once,** on every node: the shop posts to
+  `/crombolo/commerce/webhooks`, the connector checks the signature over the raw body (a
+  wrong one is `401`), and each node is told through a `commerce` cache instruction, which
+  moves no content checkpoint, so no page snapshot is rebuilt. A notice says "look again",
+  never what changed, so order cannot matter; the same delivery within a day is answered
+  and ignored. A locked site takes webhooks too: they change caches, not content.
+- **A stale answer beats none:** when the shop fails or is slow, an answer up to a day old
+  is used, and the page is `no-store`. With nothing kept, the product is left out, and the
+  page is `no-store` too. A node restarted during an outage keeps nothing.
+- **Left out:** a draft, a product not on this storefront, and one the shop no longer has.
+- **Behind a CDN:** a page that read the shop lists `commerce-product:<id>` and
+  `commerce-collection:<id>` among its purge tags, and its ETag is over its body whatever
+  `validator` says, since it changes without a publish.
+- **Events:** `Crombolo.CommerceProductChanged` and `Crombolo.CommerceCollectionChanged`,
+  to webhooks and bundles, once per notice, with `{ Id, Commerce: { Kind, Id, Handle, Tags
+  } }`: `Tags` are the purge tags to purge ([`webhooks.md`](webhooks.md)). A notice naming
+  only a handle carries the tag when this node has read the item. They are offered only on
+  a site that names a shop.
+- **Subscribing:** `crombolo commerce connect` asks the shop to send its notices to
+  `CROMBOLO_APPLICATION_URL` (or `--url`), for a connector with `subscribeWebhooks`;
+  another is subscribed by hand. A site on a developer's machine relies on the minute.
+
 ## The sample connector
 
 `@crombolo/commerce-sample` is a platform held in memory: fourteen products in a Coffee and
@@ -138,6 +179,8 @@ are plain squares carrying each product's name, so it needs nothing from the net
 
 - `markets`: prices by country, for trying markets out:
   `sampleCommerce({ markets: { NZ: { currency: 'NZD', rate: 1.1 } } })`.
+- `subscribed`: a set `subscribeWebhooks` records each address in; it answers
+  `SAMPLE_TOPICS`. A signed notice carries `x-sample-webhook-id`, its delivery id.
 - `busy`: asked before each call; a number of milliseconds refuses it as busy.
 - `webhookSecret`, and `signSampleWebhook(topic, body)` to sign a notice as the platform
   would.

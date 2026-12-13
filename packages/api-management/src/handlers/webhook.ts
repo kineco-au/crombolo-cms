@@ -124,7 +124,8 @@ export function registerWebhookHandlers(router: ManagementApiRouter, port: Webho
     const page = parseSkipTake(ctx.url.searchParams)
     if (!page.ok) return problemResponse(invalidSkipTake())
     const { skip, take } = page.value
-    return Response.json(paged(WEBHOOK_EVENTS.slice(skip, skip + take), WEBHOOK_EVENTS.length))
+    const events = port.events?.() ?? WEBHOOK_EVENTS
+    return Response.json(paged(events.slice(skip, skip + take), events.length))
   })
 
   router.handle('GetWebhookLogs', async (ctx) => {

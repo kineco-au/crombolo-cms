@@ -212,6 +212,8 @@ import { BUNDLES_CHANGED_EVENT, type BundleReload, createBundleReloader } from '
 import { BUNDLE_API_SEGMENT, bundleRouteGroups } from './bundles.ts'
 import { busyResponse } from './busy.ts'
 import { handleCommerceApi } from './commerce-api.ts'
+import type { CommerceCache } from './commerce-cache.ts'
+import { COMMERCE_WEBHOOK_PATH, handleCommerceWebhook } from './commerce-webhooks.ts'
 import { checkComponents, checkTypes, listEmailTemplates, siteLayouts } from './components.ts'
 import {
   type CromboloConfig,
@@ -550,6 +552,8 @@ export interface ServerHandle {
   snapshots: ViewSnapshots
   /** The site's commerce platform, every call bounded; null when it names none (story 565). */
   commerce: CommerceConnector | null
+  /** What pages read from the shop, kept by this node; null with no shop (story 568). */
+  commerceCache: CommerceCache | null
   seededAdminPassword: string | undefined
   /** What each bundle may do, and whether it is on (story 222). */
   bundleGrants: BundleGrants
@@ -2848,6 +2852,16 @@ export async function createServer(
         ? withCors(formCors, request, await submitFormRoute(request, pathname))
         : new Response('Method Not Allowed', { status: 405, headers: { allow: 'POST' } })
     }
+
+    // Story 568: the shop saying something changed; a locked site takes it too.
+    if (pathname === COMMERCE_WEBHOOK_PATH)
+      return handleCommerceWebhook(request, {
+        db,
+        commerce: core.commerce,
+        cache: core.commerceCache,
+        nodeId: core.schema.nodeId,
+        dispatch: () => core.wake('events'),
+      })
 
     // The script that calls the site's routes as a member: on every node, as the
     // other site scripts are, so a proxy that sends `/crombolo/*` to the api node
@@ -6877,16 +6891,26 @@ export async function createServer(
           response.headers.set('cache-control', PRIVATE_NO_STORE)
           return response
         }
+        // Story 568: a product left out, or an old answer, is not kept anywhere.
+        if (result.commerceIncomplete) {
+          response.headers.set('cache-control', 'no-store')
+          return response
+        }
         const ancestors = (await cache.navigation(result.content.culture)).ancestors(result.content)
         const item = { typeAlias: result.content.contentType.alias }
         const search = new URL(request.url).search
+        // A page that read the shop changes without a publish, so its ETag is over its body.
+        const commerceTags = result.commerceTags ?? []
+        if (commerceTags.length > 0) rememberedPages.delete(`${host}${pathname}${search}`)
         const etag =
-          basis && validatorFor(caching, [item.typeAlias]) === 'published'
+          basis &&
+          commerceTags.length === 0 &&
+          validatorFor(caching, [item.typeAlias]) === 'published'
             ? pageEtag(basis, result.content, host, search)
             : undefined
         const answer = cacheable(request, response, result.html, {
           lifetime: pageLifetime(result),
-          tags: [result.content.key, ...ancestors.map((a) => a.key)],
+          tags: [result.content.key, ...ancestors.map((a) => a.key), ...commerceTags],
           tagHeader: caching.tagHeader,
           etag,
           checkFloor: caching.checkFloor,
@@ -7157,6 +7181,7 @@ export async function createServer(
     },
     snapshots,
     commerce: core.commerce,
+    commerceCache: core.commerceCache,
     seededAdminPassword,
     bundleGrants,
     backgroundJobs: jobRunner,

@@ -9,7 +9,7 @@ export default page(contentPage, {
     umbracoUrlName: 'operations',
     'en-US': {
       title: 'Operations',
-      intro: `Caches, the search index, background jobs, maintenance pauses, outgoing changes, upgrades and restarts.`,
+      intro: `Caches, the search index, background jobs, maintenance pauses, outgoing changes, the shop, upgrades and restarts.`,
       body: html`<h2 id="cache-rebuild"><code>crombolo cache rebuild</code></h2>
 <p>Rebuild the published cache on every node of the site. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo cache rebuild [--wait &lt;wait&gt;]</code></pre>
@@ -54,6 +54,10 @@ export default page(contentPage, {
 <h2 id="events-status"><code>crombolo events status</code></h2>
 <p>What is waiting to go out to webhooks and e-mail, and what failed. Changes nothing.</p>
 <pre><code>crombolo events status</code></pre>
+<h2 id="commerce-connect"><code>crombolo commerce connect</code></h2>
+<p>Subscribe this site to its shop's changes. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo commerce connect [--url &lt;url&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--url</code></td><td>The site's public address, when not CROMBOLO_PUBLIC_URL.</td></tr></tbody></table>
 <h2 id="upgrade"><code>crombolo upgrade</code></h2>
 <p>Back up, apply pending framework migrations, cut over, and record them. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo upgrade [--plan] [--force &lt;force&gt;] [--set &lt;set&gt;] [--backup-taken]</code></pre>
@@ -77,7 +81,7 @@ export default page(contentPage, {
     },
     'es-ES': {
       title: 'Operations',
-      intro: `Caches, the search index, background jobs, maintenance pauses, outgoing changes, upgrades and restarts.`,
+      intro: `Caches, the search index, background jobs, maintenance pauses, outgoing changes, the shop, upgrades and restarts.`,
       body: html`<h2 id="cache-rebuild"><code>crombolo cache rebuild</code></h2>
 <p>Rebuild the published cache on every node of the site. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo cache rebuild [--wait &lt;wait&gt;]</code></pre>
@@ -122,6 +126,10 @@ export default page(contentPage, {
 <h2 id="events-status"><code>crombolo events status</code></h2>
 <p>What is waiting to go out to webhooks and e-mail, and what failed. Changes nothing.</p>
 <pre><code>crombolo events status</code></pre>
+<h2 id="commerce-connect"><code>crombolo commerce connect</code></h2>
+<p>Subscribe this site to its shop's changes. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo commerce connect [--url &lt;url&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--url</code></td><td>The site's public address, when not CROMBOLO_PUBLIC_URL.</td></tr></tbody></table>
 <h2 id="upgrade"><code>crombolo upgrade</code></h2>
 <p>Back up, apply pending framework migrations, cut over, and record them. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo upgrade [--plan] [--force &lt;force&gt;] [--set &lt;set&gt;] [--backup-taken]</code></pre>

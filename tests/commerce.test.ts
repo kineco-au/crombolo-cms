@@ -283,6 +283,7 @@ describe('the sample connector', () => {
     expect(await sampleCommerce().verifyWebhook(request, call())).toEqual({
       topic: 'products/update',
       items: [{ kind: 'product', handle: 'ceramic-mug' }],
+      deliveryId: expect.any(String),
     })
     expect(
       await sampleCommerce({ webhookSecret: 'another' }).verifyWebhook(request, call()),

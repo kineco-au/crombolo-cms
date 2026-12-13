@@ -562,3 +562,4 @@ is frozen: new scope is a new story, listed in `README.md`.
 |---|---|---|---|---|---|
 | `565` | A site names its commerce platform | should | M | done | — |
 | `566` | An editor picks products and collections | should | L | done | 565 |
+| `568` | Prices and stock are never long out of date | should | L | done | 565 |

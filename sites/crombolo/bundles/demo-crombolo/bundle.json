@@ -1,18 +1,18 @@
 {
   "formatVersion": 10,
-  "id": "ba2544bf-9c55-5e48-8f61-ad00b8055c76",
+  "id": "d8fdb758-9015-58d7-a4b2-aa3d21539c9c",
   "bundleType": "site",
   "label": "Crombolo",
   "createdAt": "1970-01-01T00:00:00.000Z",
   "createdBy": "crombolo site build",
-  "integrity": "sha256-966635e8c979c44ee4e1c4faf72f8b8416a4195ace1c1d06e482a8f0c996876c",
+  "integrity": "sha256-99aea7550fc350b665c0edb7e71521801807b2dba6138f2c15fdd64a32eed0ae",
   "snapshot": "drafts",
   "provenance": {
     "siteName": "Crombolo",
     "schemaVersion": "1.0.0",
     "schemaRevision": "0",
     "schemaHash": "9b70c6854c1c817601b5b2fb281648f38dcba459c49789de8ec9f5f3b7c455f3",
-    "cmsVersion": "0.98.0"
+    "cmsVersion": "0.98.1"
   },
   "selector": {
     "roots": [

@@ -86,10 +86,48 @@ the same way (`docs/webhooks.md`).
 
 ## Acceptance criteria
 
-- [ ] A product read twice within its lifetime calls the connector once; a webhook for it makes the next read call again, on every node.
-- [ ] A page that read a product carries its purge tag and an ETag over its body; a webhook for the product raises the event carrying that tag, for a CDN's purge.
-- [ ] With the connector failing, a product cached within the day is still rendered; one never cached is left out and the page is not cached.
-- [ ] A webhook with a wrong signature is refused, and a repeated delivery changes nothing.
-- [ ] A product change raises `Crombolo.CommerceProductChanged` once, to webhooks and bundles.
-- [ ] A locked site takes a webhook; `crombolo commerce connect` subscribes this environment's address to the topics the connector names.
-- [ ] Tests cover the cache, the stale day, purging, the route and the events on both dialects.
+- [x] A product read twice within its lifetime calls the connector once; a webhook for it makes the next read call again, on every node.
+- [x] A page that read a product carries its purge tag and an ETag over its body; a webhook for the product raises the event carrying that tag, for a CDN's purge.
+- [x] With the connector failing, a product cached within the day is still rendered; one never cached is left out and the page is not cached.
+- [x] A webhook with a wrong signature is refused, and a repeated delivery changes nothing.
+- [x] A product change raises `Crombolo.CommerceProductChanged` once, to webhooks and bundles.
+- [x] A locked site takes a webhook; `crombolo commerce connect` subscribes this environment's address to the topics the connector names.
+- [x] Tests cover the cache, the stale day, purging, the route and the events on both dialects.
+
+## Built
+
+- **`site().commerce`** (`packages/server/src/commerce-site.ts`): `products(refs)` and
+  `collection(ref, options)`, in the page's culture, reading through the node's cache and
+  leaving out drafts and unlisted products. 567 builds typed values on it; until then a
+  template calls it. The market is the culture alone: countries are 567's.
+- **The product cache** (`packages/server/src/commerce-cache.ts`): by call, references and
+  culture; fresh for `commerceCache.seconds`; one call for reads at once; bounded by
+  `commerceCache.entries`, the least read dropped first. **One change from the plan:** past
+  its minute an answer is asked for again before the page is drawn, not served while
+  fetched behind: a page shows the shop's price unless the shop fails or runs past the
+  connector's three seconds, when the answer kept for a day is used. An answer fetched
+  while a webhook arrived is kept for that, never as fresh. A webhook marks answers rather
+  than deleting them, so the shop failing right after one still has something to show.
+- **The page:** what a render read is noted on the render scope (`noteCommerceRead`);
+  the page's purge tags gain `commerce-product:<id>` and `commerce-collection:<id>`
+  (`commercePurgeTag` in core), its ETag is over the body and it is not remembered for
+  `published` checks; an old or missing answer makes it `no-store`.
+- **The `commerce` cache instruction** moves no checkpoint; each node expires the items its
+  payload names. The node that took the webhook expires its own at once.
+- **The route** (`packages/server/src/commerce-webhooks.ts`), on every node and on a locked
+  site: `401` for a signature that does not hold, `503` when it could not be checked,
+  `404` with no shop. The delivery id is claimed in `key_value` (hashed, pruned after a
+  day) in the transaction that appends the instruction and records the events.
+- **Events:** `Crombolo.CommerceProductChanged` and `CommerceCollectionChanged` through the
+  outbox, payload `{ Id, Commerce: { Kind, Id, Handle, Tags } }`; event type `Commerce`,
+  left out of the back office's event list without a shop. A bundle hears them with
+  `events.content`, as every event.
+- **`crombolo commerce connect`**, on the Operations page of the CLI reference: the
+  connector's optional `subscribeWebhooks(address, call)`, for `CROMBOLO_APPLICATION_URL`
+  or `--url`. **Settings** are `commerceCache: { seconds, entries }` beside `commerce`,
+  not inside the connector, and `CROMBOLO_COMMERCE_CACHE_SECONDS`.
+- `tests/commerce-freshness.test.ts`, 13 tests, on both dialects: two nodes over one
+  database, the tags and the ETag, the stale day and a product never read, drafts left
+  out, the route (signature, repeat, locked, no shop), the events to a webhook and a
+  bundle once, the event list with and without a shop, `connect`, and the cache alone.
+

@@ -50,6 +50,17 @@ interface RenderScope {
   actions?: PageActions
   /** How `'use deferred'` parts render here (story 263). */
   deferred?: DeferredScope
+  /** What the page read from the shop (story 568). */
+  commerce?: CommerceReads
+}
+
+/**
+ * What a page read from the shop (story 568): the purge tags of every item, and
+ * whether any answer was older than it should be or missing, so the page is not kept.
+ */
+export interface CommerceReads {
+  tags: Set<string>
+  incomplete: boolean
 }
 
 /** A page's server actions: each one's id, and the result the visitor returned with. */
@@ -94,6 +105,7 @@ export interface RenderScopeOptions {
   islands?: { used: boolean }
   actions?: PageActions
   deferred?: DeferredScope
+  commerce?: CommerceReads
 }
 
 /**
@@ -305,6 +317,14 @@ export function formComponentLoader(): FormComponentLoader | undefined {
 /** Whether the page rendering is a back-office preview, which shows what visitors do not. */
 export function isPreview(): boolean {
   return store.getStore()?.preview === true
+}
+
+/** Records what the page read from the shop: its items' tags, and whether all of it was fresh. */
+export function noteCommerceRead(tags: readonly string[], complete: boolean): void {
+  const reads = store.getStore()?.commerce
+  if (!reads) return
+  for (const tag of tags) reads.tags.add(tag)
+  if (!complete) reads.incomplete = true
 }
 
 /** Records that the page depends on who is asking, so it is never shared. */

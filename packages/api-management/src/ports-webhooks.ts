@@ -1,5 +1,6 @@
 /** Webhooks, as the Management API's eight operations and the item lookup need them. */
 import type { Page, SkipTake } from '@crombolo/core'
+import type { WebhookEventInfo } from './webhook-events.ts'
 
 /** One webhook as the backoffice edits it; a typed-in secret comes back masked. */
 export interface WebhookInput {
@@ -29,4 +30,6 @@ export interface WebhookPort {
   remove(id: string): Promise<WebhookPortResult>
   /** Already in the wire's `WebhookLogResponseModel` shape; one webhook's when `id` is given. */
   logs(id: string | undefined, paging: SkipTake): Promise<Page<unknown>>
+  /** The events this site offers, when not every one (story 568: commerce only with a shop). */
+  events?: () => readonly WebhookEventInfo[]
 }

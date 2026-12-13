@@ -744,6 +744,12 @@ export interface CromboloConfig {
    */
   commerce: CommerceConnector | undefined
   /**
+   * How long a product read from the shop is used before it is asked again, and
+   * how many answers each node keeps (story 568). A change the shop announces
+   * drops it at once. `CROMBOLO_COMMERCE_CACHE_SECONDS`.
+   */
+  commerceCache: { seconds: number; entries: number }
+  /**
    * Whether `POST /umbraco/members/register` accepts a registration. Off by
    * default: an always-open endpoint that creates members is a decision a site
    * makes deliberately, not one a framework makes for it.
@@ -1375,6 +1381,10 @@ export function loadConfig(
     sendUserLink: undefined,
     email: undefined,
     commerce: undefined,
+    commerceCache: {
+      seconds: numberSetting('CROMBOLO_COMMERCE_CACHE_SECONDS') ?? 60,
+      entries: 10_000,
+    },
     allowMemberRegistration: setting('CROMBOLO_ALLOW_MEMBER_REGISTRATION') === 'true',
     memberRegistrationType:
       setting('CROMBOLO_MEMBER_REGISTRATION_TYPE') ?? DEFAULTS.memberRegistrationType,
@@ -1484,6 +1494,15 @@ export function loadConfig(
   const merged: CromboloConfig = { ...fromEnv, ...stripUndefined(overrides) }
   merged.links = { ...fromEnv.links, ...stripUndefined(overrides.links ?? {}) }
   merged.styles = { ...fromEnv.styles, ...stripUndefined(overrides.styles ?? {}) }
+  merged.commerceCache = {
+    ...fromEnv.commerceCache,
+    ...stripUndefined(overrides.commerceCache ?? {}),
+  }
+  for (const [name, value] of Object.entries(merged.commerceCache))
+    if (!(typeof value === 'number' && Number.isFinite(value) && value >= 0))
+      throw new Error(
+        `commerceCache.${name} is ${String(value)} in crombolo.config.ts: it is a number, 0 or more.`,
+      )
   if (typeof merged.styles.tailwind !== 'boolean')
     throw new Error(
       `styles.tailwind is ${String(merged.styles.tailwind)} in crombolo.config.ts: it is true or false.`,

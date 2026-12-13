@@ -3,7 +3,17 @@
  * (story 206). Each returns a `Result`; a component ends the chain with
  * `unwrap()`. Reading anything personal makes the page personal.
  */
-import { Outcome, type Result } from '@crombolo/core'
+import {
+  type Collection,
+  type CollectionReference,
+  type CommercePage,
+  type CommerceRef,
+  type CommerceSort,
+  Outcome,
+  type Product,
+  type ProductReference,
+  type Result,
+} from '@crombolo/core'
 import { currentSite } from './context.ts'
 import type { PublishedMedia } from './media.ts'
 import type { RequestMember } from './model.ts'
@@ -218,7 +228,23 @@ export interface SiteContentEvent {
   actor: { kind: string; name: string }
 }
 
+/**
+ * The site's shop (story 568), read through each node's product cache. A product
+ * not for sale, gone, or unreadable while the shop is down is left out, and a page
+ * missing one is not kept. With no shop named, there are none.
+ */
+export interface SiteCommerce {
+  /** The products named, in their order; a handle alone names one. */
+  products(refs: readonly (ProductReference | CommerceRef | string)[]): Promise<Product[]>
+  /** A collection and a page of its products, in the order and size its reference gives. */
+  collection(
+    ref: CollectionReference | CommerceRef | string | null | undefined,
+    options?: { first?: number; after?: string; sort?: CommerceSort },
+  ): Promise<{ collection: Collection; products: CommercePage<Product> } | null>
+}
+
 export interface SiteServices {
+  commerce: SiteCommerce
   media: SiteMedia
   queries: SiteQueries
   members: SiteMembers

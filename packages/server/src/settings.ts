@@ -1176,6 +1176,14 @@ const DECLARED = [
       'With check, seconds a copy is kept before checking when checking means showing the page again, so each CDN location does so at most this often.',
   },
   {
+    env: 'CROMBOLO_COMMERCE_CACHE_SECONDS',
+    kind: 'number',
+    default: '60',
+    section: 'Public site',
+    description:
+      'Seconds a product read from the shop is used before the shop is asked again. A change the shop announces shows at once.',
+  },
+  {
     env: 'CROMBOLO_CACHE_VALIDATOR',
     kind: 'string',
     default: 'body',

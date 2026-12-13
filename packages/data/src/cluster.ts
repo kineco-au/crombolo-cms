@@ -21,10 +21,12 @@ export type CacheInstructionKind =
   | 'components'
   | 'public-files'
   | 'extensions'
+  /** A shop's products changed (story 568): each node drops them from its product cache. */
+  | 'commerce'
 
-/** Kinds about a site's files or code, not published content: they move no checkpoint. */
+/** Kinds about a site's files, code or shop, not published content: they move no checkpoint. */
 const isFileChange = (kind: CacheInstructionKind) =>
-  kind === 'components' || kind === 'public-files' || kind === 'extensions'
+  kind === 'components' || kind === 'public-files' || kind === 'extensions' || kind === 'commerce'
 
 export interface CacheInstruction {
   id: number

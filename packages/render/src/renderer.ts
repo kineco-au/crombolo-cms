@@ -13,6 +13,7 @@ import { type FormSubmissionState, isOutcome, type Outcome } from '@crombolo/cor
 import { withPageStylesheet } from './assets.ts'
 import { componentStackOf, trackComponent } from './component-stack.ts'
 import {
+  type CommerceReads,
   emailScope,
   type FormComponentLoader,
   markPersonal,
@@ -106,6 +107,10 @@ export interface RenderedCaching {
    * depends on who is signed in, and is shared only with signed-out visitors.
    */
   memberFiles?: string[]
+  /** The purge tags of what it read from the shop (story 568). */
+  commerceTags?: string[]
+  /** Something it read from the shop was missing or old: the page is not kept. */
+  commerceIncomplete?: boolean
 }
 
 export type RenderResult =
@@ -589,6 +594,7 @@ export class Renderer {
 
     const metadata: { value?: Metadata } = {}
     const islands = { used: false }
+    const commerce: CommerceReads = { tags: new Set(), incomplete: false }
     const deferred: DeferredScope | undefined = request.signDeferred
       ? { inPart: request.part !== undefined, sign: request.signDeferred, used: false }
       : undefined
@@ -618,6 +624,7 @@ export class Renderer {
           islands,
           actions: request.actions,
           deferred,
+          commerce,
         },
       )
       if (html === undefined || request.part) return html
@@ -634,6 +641,8 @@ export class Renderer {
       const files = [...new Set([...used].flatMap((file) => this.#filesMentioningMember(file)))]
       if (files.length > 0) caching.memberFiles = files.map((file) => this.#shownPath(file))
       caching.personal = !shared && (personal.value || (member !== undefined && files.length > 0))
+      if (commerce.tags.size > 0) caching.commerceTags = [...commerce.tags]
+      if (commerce.incomplete) caching.commerceIncomplete = true
     }
   }
 

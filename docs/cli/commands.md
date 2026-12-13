@@ -7323,7 +7323,7 @@ crombolo audit stream [--since <since>] [--until <until>] [--user <user>] [--cat
 
 ## Operations
 
-Caches, the search index, background jobs, maintenance pauses, outgoing changes, upgrades and restarts.
+Caches, the search index, background jobs, maintenance pauses, outgoing changes, the shop, upgrades and restarts.
 
 ### `crombolo cache rebuild`
 
@@ -7607,6 +7607,25 @@ crombolo events status
   - `running` (integer)
   - `failed` (integer)
   - `oldestPending` (string)
+
+**Fails with:** `usage`, `internal`.
+
+### `crombolo commerce connect`
+
+Subscribe this site to its shop's changes. Safe to run again: a second run changes nothing more.
+
+```
+crombolo commerce connect [--url <url>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--url` | string | The site's public address, when not CROMBOLO_PUBLIC_URL. |
+
+**Output** (single, with `-o json`):
+
+- `address` (string)
+- `topics` (array of string)
 
 **Fails with:** `usage`, `internal`.
 

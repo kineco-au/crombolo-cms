@@ -149,7 +149,12 @@ export interface CommerceWebhook {
   topic: string
   /** What changed, as far as the notice says. */
   items: CommerceRef[]
+  /** The platform's id for this delivery, the same on a retry: a repeat is ignored. */
+  deliveryId?: string
 }
+
+/** The tag a page that read an item carries, for purging it from a CDN (story 568). */
+export const commercePurgeTag = (kind: CommerceKind, id: string): string => `commerce-${kind}:${id}`
 
 /** The request a webhook arrived in, as the connector needs it to check the signature. */
 export interface CommerceWebhookRequest {
@@ -196,6 +201,11 @@ export interface CommerceConnector {
     request: CommerceWebhookRequest,
     call: Pick<CommerceCall, 'signal'>,
   ): Promise<CommerceWebhook | null>
+  /**
+   * Subscribes `address` to the platform's change notices, answering the topics
+   * subscribed. Optional: a platform without it is subscribed by hand.
+   */
+  subscribeWebhooks?(address: string, call: Pick<CommerceCall, 'signal'>): Promise<string[]>
 }
 
 export interface CommerceErrorOptions {
@@ -249,6 +259,8 @@ export function commerceConnectorProblems(connector: unknown): string[] {
   const problems: string[] = []
   if (typeof c.name !== 'string' || c.name.trim() === '') problems.push('it has no name')
   for (const call of CALLS) if (typeof c[call] !== 'function') problems.push(`it has no ${call}()`)
+  if (c.subscribeWebhooks !== undefined && typeof c.subscribeWebhooks !== 'function')
+    problems.push('its subscribeWebhooks is not a function')
   if (c.timeoutMs !== undefined && !(typeof c.timeoutMs === 'number' && c.timeoutMs > 0))
     problems.push('its timeoutMs is not a number of milliseconds')
   return problems
@@ -263,7 +275,7 @@ export function commerceConnectorProblems(connector: unknown): string[] {
 export function boundedCommerce(connector: CommerceConnector): CommerceConnector {
   const ms = connector.timeoutMs ?? COMMERCE_TIMEOUT_MS
   const bound =
-    (name: (typeof CALLS)[number]) =>
+    (name: (typeof CALLS)[number] | 'subscribeWebhooks') =>
     (...args: unknown[]): Promise<unknown> => {
       const call = args.at(-1) as Partial<CommerceCall> | undefined
       const signals = [AbortSignal.timeout(ms), ...(call?.signal ? [call.signal] : [])]
@@ -303,5 +315,7 @@ export function boundedCommerce(connector: CommerceConnector): CommerceConnector
     }
   const wrapped: Record<string, unknown> = { name: connector.name, timeoutMs: ms }
   for (const name of CALLS) wrapped[name] = bound(name)
+  if (typeof connector.subscribeWebhooks === 'function')
+    wrapped.subscribeWebhooks = bound('subscribeWebhooks')
   return wrapped as unknown as CommerceConnector
 }

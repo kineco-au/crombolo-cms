@@ -24,6 +24,7 @@ import {
   setupText,
 } from '@crombolo/schema'
 import type { ApprovalWebhookFacts } from './approvals.ts'
+import type { CommerceEventFacts } from './commerce-webhooks.ts'
 import { type RunReport, retryAfter } from './form-handlers.ts'
 import { logger } from './logging.ts'
 import {
@@ -276,6 +277,8 @@ export interface WebhookFacts extends RaisedWebhookEvent {
   ancestors?: string[]
   /** Story 441: an approval step, facts only. */
   approval?: ApprovalWebhookFacts
+  /** Story 568: a shop's item that changed, and the purge tags a CDN knows it by. */
+  commerce?: CommerceEventFacts
   /** Story 440: a Library item's published pages, for Crombolo's payload, and how many more. */
   usedBy?: string[]
   usedByMore?: number
@@ -415,6 +418,16 @@ export function webhookPayload(
   payload: WebhookDefinition['payload'],
 ): Record<string, unknown> {
   if (facts.workspace) return { Id: facts.key, ...workspaceOf(facts) }
+  if (facts.commerce)
+    return {
+      Id: facts.key,
+      Commerce: {
+        Kind: facts.commerce.kind,
+        Id: facts.commerce.id,
+        Handle: facts.commerce.handle,
+        Tags: facts.commerce.tags,
+      },
+    }
   // Story 440: a bin emptied names every item it deleted.
   if (facts.keys) return { Keys: facts.keys }
   // Story 441: an approval step, whichever payload the webhook asks for.

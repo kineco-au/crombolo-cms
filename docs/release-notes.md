@@ -21,6 +21,13 @@ point at `docs/stories/`.
 - **Editors pick products and collections.** Two data types, `Crombolo.Commerce.Products`
   and `Crombolo.Commerce.Collection`, search the site's shop as the editor types and store
   references only. They are offered only on a site that names a shop (566).
+- **Prices and stock are never long out of date.** A template reads the shop with
+  `site().commerce`; each node keeps an answer for a minute (`commerceCache`,
+  `CROMBOLO_COMMERCE_CACHE_SECONDS`), drops it at once when the shop posts to
+  `/crombolo/commerce/webhooks`, and shows one up to a day old when the shop is down. A
+  page that read a product carries its purge tag, and `Crombolo.CommerceProductChanged`
+  and `CommerceCollectionChanged` say which tags to purge. `crombolo commerce connect`
+  subscribes the site (568).
 
 ### Upgrade notes
 

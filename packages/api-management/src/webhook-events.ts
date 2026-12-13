@@ -4,7 +4,7 @@
  * imported site's choices mean the same thing. docs/webhooks.md.
  */
 
-export type WebhookEventType = 'Content' | 'Media' | 'Element'
+export type WebhookEventType = 'Content' | 'Media' | 'Element' | 'Commerce'
 
 export interface WebhookEventInfo {
   alias: string
@@ -60,7 +60,15 @@ export const WEBHOOK_EVENTS: readonly WebhookEventInfo[] = [
   event('WorkspaceMerged', 'Workspace Merged', 'Content'),
   event('WorkspaceDiscarded', 'Workspace Discarded', 'Content'),
   event('WorkspaceConflicted', 'Workspace In Conflict With Shared', 'Content'),
+  event('CommerceProductChanged', 'Shop Product Changed', 'Commerce'),
+  event('CommerceCollectionChanged', 'Shop Collection Changed', 'Commerce'),
 ]
+
+/** Story 568: raised only by a site that names a shop, and offered only there. */
+export const COMMERCE_EVENT_ALIASES: ReadonlySet<string> = new Set([
+  'Crombolo.CommerceProductChanged',
+  'Crombolo.CommerceCollectionChanged',
+])
 
 /**
  * Story 440: each name an event had before, Umbraco's own among them, and its name now. An
