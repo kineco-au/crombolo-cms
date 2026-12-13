@@ -15,10 +15,52 @@ The importer brings a store's product pages as pages. It does not make the shop'
 catalogue, which is the platform's own import, and it moves no orders or customers. Once
 the products are in the shop, the pages are matched to them by the SKU they hold.
 
+## Decisions
+
+Settled 2026-12-14:
+
+- **A SKU is found by a connector call:** an optional `bySkus(skus, call)` answers, for
+  each SKU, the products holding a variant with it, so a SKU on two products is reported
+  rather than guessed. Shopify (569) answers from the Admin API's variant search, about 50
+  SKUs a call, so drafts and products not on the storefront are found too; the sample
+  implements it. With a connector that lacks it, the command refuses, saying the shop
+  cannot be matched by SKU.
+- **A page already holding a product is left as it is,** and listed, "kept, differs", when
+  its SKU now names another. `--replace` changes those that differ. Run again, only pages
+  holding nothing change.
+- **On a site requiring a workspace, each run opens one of its own,** "Products matched
+  <date>", owned by the person running it, so the matches are looked at and merged, or
+  discarded, as one change. `--workspace <name>` writes into an existing one instead. A
+  site that requires none is changed in Shared, as other commands change it.
+
+## Plan
+
+- **The connector:** `bySkus?(skus, call): Promise<Map<string, CommerceItem[]>>`, bounded
+  as every call; the conformance suite checks it when present (a known SKU, an unknown one,
+  order kept). The sample answers from its variants.
+- **`crombolo commerce match --by sku --property <alias> --into <alias> [--type <alias>]
+  [--replace] [--workspace <name>] [--dry-run]`** (`packages/cli/src/commands/commerce/
+  match.ts`): every page in Shared, published or not, whose type has both properties; the
+  SKU property read as text, several SKUs separated by commas or lines, each matched and
+  the products kept once, in order; `--into` must be a product picker, refused in words
+  otherwise. Writes through the CLI's page operations (story 253), so validation, the
+  audit and approval rules hold; a matched page is saved, not published.
+- **The report:** matched (page, SKUs, product), already set, kept but differs, no SKU,
+  not found, and a SKU on more than one product, with the counts; `-o json` gives the
+  same. `--dry-run` reports and writes nothing, and opens no workspace.
+- **The workspace:** opened only when something will change, through the operations
+  `crombolo workspace open` uses; its name in the report.
+- **Docs:** `docs/commerce.md`, "Coming from Umbraco Commerce"; the CLI reference
+  regenerated (`cli:spec`, the docs seeds).
+- **Tests:** `tests/commerce-match.test.ts` on both dialects, against the sample: a match,
+  several SKUs, a SKU on two products, not found, a page already set kept and replaced
+  with `--replace`, a second run changing nothing, `--dry-run`, the named workspace and
+  `--workspace`, a connector without `bySkus` refused, `--into` naming the wrong kind.
+
 ## Acceptance criteria
 
 - [ ] `crombolo commerce match --by sku --property <alias> --into <alias>` sets each page's product reference from the SKU in the property named.
 - [ ] It reports what it matched, each page it could not match, and each SKU found on more than one product, and changes nothing with `--dry-run`.
-- [ ] On a site requiring a workspace it writes into one, to be looked at and merged.
+- [ ] On a site requiring a workspace it opens one of its own, or writes into the one named, to be looked at and merged.
 - [ ] Run again, it changes only what is new.
 - [ ] Tests cover matching, the report and the workspace against the fake connector; `docs/cli/commands.md` lists the command.
