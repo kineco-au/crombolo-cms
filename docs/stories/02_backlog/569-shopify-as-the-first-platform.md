@@ -31,6 +31,8 @@ extension in its own process.
 
 ## Acceptance criteria
 
+- [ ] The demo site uses a Shopify development store when its credentials are set, and the sample connector (565) otherwise.
+
 - [ ] `shopify({ store, storefrontToken, adminToken, webhookSecret, apiVersion, markets })` is a connector passing the conformance suite of 565, against recorded answers, with no store called in the suite.
 - [ ] Products, variants, options, images, prices and metafields asked for by name map to Crombolo's `Product`; a collection to `Collection`.
 - [ ] A product is found by id, and by handle where the id is unknown in this store.

@@ -26,6 +26,8 @@ From the proposal [`commerce-shopify.md`](../../proposals/commerce-shopify.md).
 
 ## Acceptance criteria
 
+- [ ] `CommerceConnector` gains the cart's calls, the conformance suite checks them, and `@crombolo/commerce-sample` passes (565 left them to this story).
+
 - [ ] `crombolo commerce add` copies `<AddToCart>`, `<Cart>`, `<CartLink>` and their actions into the site, and says what it wrote; run again, it overwrites nothing changed.
 - [ ] Adding a variant makes a cart on the platform the first time and sets one host-only cookie; changing a quantity, removing a line and applying a discount code change that cart.
 - [ ] With JavaScript off, a product's form adds to the cart and returns to the page.

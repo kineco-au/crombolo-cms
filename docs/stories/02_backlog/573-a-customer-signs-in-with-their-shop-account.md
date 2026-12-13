@@ -24,6 +24,8 @@ stores none of them.
 
 ## Acceptance criteria
 
+- [ ] `CommerceConnector` gains `customerSignIn`, the conformance suite checks it, and `@crombolo/commerce-sample` passes (565 left it to this story).
+
 - [ ] A site names the shop's customer sign-in as a member provider in a line of config, and a customer signs in through the shop.
 - [ ] Signed in, the visitor's cart is tied to the customer, and a cart begun signed out is kept.
 - [ ] An account page lists the customer's orders and addresses from the platform; nothing of them is stored in Crombolo.
