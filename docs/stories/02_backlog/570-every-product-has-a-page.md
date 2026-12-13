@@ -25,13 +25,57 @@ From the proposal [`commerce-shopify.md`](../../proposals/commerce-shopify.md).
 - **One address a product:** a product shown in a listing links to its address under the
   catalogue.
 
-## Decisions before implementation
+## Decisions
 
-- **How a product gets its address.** Recommended: the catalogue page type, as above:
-  editors place the shop in the tree, and a product's own page overrides it; it is new
-  routing in core. Or a route the site writes (`routes/shop/[handle].tsx`) with a helper to
-  load the product: no new routing, but the shop is not in the tree, an editor cannot move
-  it, and a product's own page needs a rule of its own.
+Settled 2026-12-13:
+
+- **A built-in page type, "Product catalogue" (`productCatalogue`),** shipped as
+  `fileFolder` is and offered only where a connector is named. A site needs no type file;
+  it adds fields by overriding the type, as it may Image. Its templates are the site's:
+  `components/content-types/productCatalogue.tsx` for the page itself and
+  `components/content-types/productCatalogue/product.tsx` for each product.
+- **A handle index in the database, ids and handles only:** what lets a rename be
+  redirected after the shop has forgotten the old handle, and the sitemap list ten
+  thousand products without calling the shop. No titles, prices or stock: 568's cache stays
+  in each node's memory.
+
+## Plan
+
+- **Migration:** `commerce_handle` (`kind`, `id`, `handle`, `seen_at`), unique on kind and
+  id, indexed on kind and handle; both dialects; its `release` the version it ships in.
+  Filled from `handles()` at boot when empty, once a day by a job, and by every webhook
+  (568), which reads the item again and writes what it answers. A product the storefront
+  no longer offers is removed.
+- **The type:** `productCatalogue` among the built-in page types, with a shipped key,
+  allowed at the root and under any page, its children any page type. A schema that holds a
+  `productCatalogue` page on a site with no connector is told so at sync.
+- **Content finding:** after "by URL" finds nothing, a path whose parent is a published
+  Product catalogue and whose last segment is a handle in the index renders
+  `productCatalogue/product.tsx` with that product, read through 568's reader in the
+  page's market; the model's page is the catalogue's. A handle not in the index, or one
+  the connector no longer answers, falls through to the not-found page. Public access is
+  the catalogue's.
+- **A product's own page:** the product picker's data type gains `ownsAddress` (566's
+  config); a child of a catalogue whose picker so marked holds one product answers at that
+  product's handle, whatever its name, and renders its own template. Its URL segment is
+  computed from the index, so a rename in the shop moves it too.
+- **One address a product:** `productUrl(product)` in templates (567's helpers): the
+  address under the first published catalogue in tree order, per culture. Another catalogue
+  renders it with that address as canonical.
+- **The sitemap becomes an index** when a catalogue is published: `/sitemap.xml` lists
+  `/sitemap-pages.xml` (today's) and `/sitemap-products-<n>.xml`, ten thousand handles a
+  file, read from the index a page at a time, each with its culture alternates.
+- **Renames:** a webhook that finds a known id with another handle records a tracked
+  redirect from the old address under each catalogue to the new one. **A catalogue moved
+  or renamed** records one rule for its addresses beneath it, keeping the rest of the path,
+  as a page's descendants get; if the redirect engine has no such rule yet, this story adds
+  it.
+- **Tests:** `tests/commerce-catalogue.test.ts`, on both dialects: routing under one and
+  two catalogues, a handle not offered, a product's own page, culture, public access, the
+  sitemap index and its paging over ten thousand handles, a rename, a moved catalogue, the
+  migration's rewinds.
+- `docs/commerce.md`, "A page for every product"; `rendering.md`, content finding;
+  `seo.md`, the sitemap index; the migration in the release notes.
 
 ## Acceptance criteria
 
