@@ -21,6 +21,7 @@ import { AuthStore, expireCookie, serializeCookie } from '@crombolo/auth'
 import {
   APP_PREVIEW_MANIFEST_ID,
   type BackOfficePaths,
+  COMMERCE_MANIFEST_ID,
   collectManifests,
   type ExtensionRegistry,
   type InstalledExtension,
@@ -516,7 +517,11 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
     manifests: createManifestPort(
       options.paths,
       options.readyExtensions ?? (async () => options.extensions.list()),
-      options.previewInApp ? [] : [APP_PREVIEW_MANIFEST_ID],
+      [
+        ...(options.previewInApp ? [] : [APP_PREVIEW_MANIFEST_ID]),
+        // Story 566: with no shop named, nothing offers its pickers.
+        ...(options.config.commerce ? [] : [COMMERCE_MANIFEST_ID]),
+      ],
       options.siteManifest,
       // Story 545: with a live site named, its members are on the live side; 547: Approvals on both.
       options.config.liveSite ? LIVE_SITE_SECTIONS : undefined,

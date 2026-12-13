@@ -82,6 +82,16 @@ export async function commerceConnectorConformance(
       found.items.every((item) => item.id && item.handle && item.title),
       'an item without its id, handle or title',
     )
+    expect(
+      found.items.every((item) => ['active', 'draft', 'unlisted'].includes(item.status)),
+      'an item whose status is not active, draft or unlisted',
+    )
+    expect(
+      products.every(
+        (item) => item.price === undefined || /^-?\d+(\.\d+)?$/.test(item.price.amount),
+      ),
+      'a product whose price is not a decimal',
+    )
     const only = await platform.search(options.word, { first: 50, kinds: ['collection'] }, call())
     expect(
       only.items.every((item) => item.kind === 'collection'),
@@ -128,6 +138,7 @@ export async function commerceConnectorConformance(
       "available does not follow its variants'",
     )
     expect(typeof product.extra === 'object' && product.extra !== null, 'extra is not an object')
+    expect(['active', 'draft', 'unlisted'].includes(product.status), `status "${product.status}"`)
   })
 
   await check(

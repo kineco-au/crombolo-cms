@@ -211,6 +211,7 @@ import { CommandError, installBundleContent } from './bundle-install.ts'
 import { BUNDLES_CHANGED_EVENT, type BundleReload, createBundleReloader } from './bundle-reload.ts'
 import { BUNDLE_API_SEGMENT, bundleRouteGroups } from './bundles.ts'
 import { busyResponse } from './busy.ts'
+import { handleCommerceApi } from './commerce-api.ts'
 import { checkComponents, checkTypes, listEmailTemplates, siteLayouts } from './components.ts'
 import {
   type CromboloConfig,
@@ -4135,6 +4136,16 @@ export async function createServer(
     }
     return undefined
   }
+  const apiCommerce: PluginApiHandler = async ({ request, pathname }) => {
+    // Non-contract, signed-in: what the commerce pickers ask the site's platform (story 566).
+    const base = `${paths.pluginPath}/api/commerce`
+    if (pathname !== base && !pathname.startsWith(`${base}/`)) return undefined
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    return handleCommerceApi(request, pathname.slice(base.length), principal, {
+      commerce: core.commerce,
+    })
+  }
   const apiSchemaImport: PluginApiHandler = async ({ request, pathname }) => {
     // Non-contract, signed-in: import the schema files into this database. A GET
     // asks what would happen and changes nothing; a POST applies it. Never
@@ -5877,6 +5888,9 @@ export async function createServer(
     any('types/*rest', 'content', apiTypes),
     // classified inside dictionary-words-api
     any('dictionary/*rest', 'allowed', apiDictionary),
+    // classified inside commerce-api: it reads the platform and changes nothing
+    any('commerce', 'allowed', apiCommerce),
+    any('commerce/*rest', 'allowed', apiCommerce),
     read('schema-import', apiSchemaImport),
     any('schema-import', 'content', apiSchemaImport),
     any('tailwind-classes', 'allowed', apiTailwindClasses),

@@ -80,10 +80,45 @@ Settled 2026-12-13:
 
 ## Acceptance criteria
 
-- [ ] Both data types are offered where a connector is named, and not otherwise; a type file uses them as it uses any data type.
-- [ ] The product picker searches by text, shows image, title, price and status, keeps the order the editor gives, and holds its minimum and maximum.
-- [ ] A draft, and a product not offered to the storefront, are marked in the picker; a product deleted since is shown as missing.
-- [ ] When the platform is busy the picker says so and tries again; it does not lose what was already picked.
-- [ ] A reference is saved, versioned, held in a workspace and merged, approved, scheduled, exported in a bundle and carried by a change as any value is.
-- [ ] A reference made against one store resolves against another holding the same handle.
-- [ ] Tests cover the stored value, validation, workspaces and transfer on both dialects; the picker's screen is covered where the back office's others are.
+- [x] Both data types are offered where a connector is named, and not otherwise; a type file uses them as it uses any data type.
+- [x] The product picker searches by text, shows image, title, price and status, keeps the order the editor gives, and holds its minimum and maximum.
+- [x] A draft, and a product not offered to the storefront, are marked in the picker; a product deleted since is shown as missing.
+- [x] When the platform is busy the picker says so and tries again; it does not lose what was already picked.
+- [x] A reference is saved, versioned, held in a workspace and merged, approved, scheduled, exported in a bundle and carried by a change as any value is.
+- [x] A reference made against one store resolves against another holding the same handle.
+- [x] Tests cover the stored value, validation, workspaces and transfer on both dialects; the picker's screen is covered where the back office's others are.
+
+## Built
+
+- **The interface grew:** `CommerceItem.status` (`active`, `draft`, `unlisted`) and
+  `price`; `Product.status`; `search`'s `collection`; `CommerceError`'s `busy` and
+  `retryAfterMs`, and `commerceBusy()` for a connector to throw. The conformance checks
+  read the statuses and prices; the sample gained a draft and an unlisted product, offers
+  neither in `find`, `collection` or `handles`, and takes a `busy` option.
+- `packages/core/src/commerce-values.ts`: the editor aliases, `ProductReference` and
+  `CollectionReference`, the readers (a handle, a list, or as stored) and
+  `commerceValueMessages`, which `propertyMessages` calls, so a publish and the validate
+  endpoint both hold the fewest, the most, a product twice, and a collection's order and
+  page size. A reference that does not resolve is never a message.
+- Stored as JSON (`JSON_VALUE_EDITORS`), typed in the generated types and in
+  `@crombolo/crombolo/schema`'s editor maps, read from content files as handles, given to
+  templates and the Delivery API as stored.
+- **Offered only with a shop:** the pickers' manifest is `plugin/commerce`
+  (`Crombolo.Commerce`), which the server omits when `commerce` is unset, as it omits
+  Preview in app. **Not refused at sync,** as the plan said: schema sync knows no editor
+  aliases (Crombolo's own Form Picker is not checked either), and refusing would stop a site
+  booting the moment `commerce` is taken out. The boot logs the data types instead, and
+  the editor shows nothing for them.
+- `packages/server/src/commerce-api.ts`, mounted at `<backoffice>/crombolo/api/commerce`:
+  `search` and `items` for a signed-in user with Pages; 503 with `Retry-After` when busy,
+  502 naming the platform otherwise, 404 with no shop.
+- `plugin/commerce/`: `products-picker.js`, `collection-picker.js`, `picker-parts.js`,
+  `commerce-client.js`, and `picker-model.js`, the logic, tested without a browser.
+  Reordering is by Move up and Move down, which the keyboard reaches; no dragging.
+- `tests/commerce-pickers.test.ts`, 18 tests, on both dialects: offered with a shop only,
+  the API (search, statuses, prices, a collection, items by id and by handle, busy,
+  failing, signed out), saving, validation, a missing product publishing, a template and
+  the Delivery API, versions and a rollback, a workspace's conflict and merge, a bundle to
+  another site resolving by handle, the readers and the picker's model. **Approval and a
+  schedule are not tested on their own:** they carry the value as every JSON value.
+

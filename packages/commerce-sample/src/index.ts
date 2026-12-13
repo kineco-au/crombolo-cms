@@ -1,25 +1,27 @@
 /**
- * A sample commerce platform (story 565): a dozen products in two collections,
+ * A sample commerce platform (story 565): fourteen products in two collections,
  * held in memory, answering as a real connector does. A site names it as
  * `commerce` to build pickers and templates before it has a store; the suite
  * runs the conformance checks against it. docs/commerce.md, "The sample connector".
  */
-import type {
-  Collection,
-  CommerceCall,
-  CommerceConnector,
-  CommerceContext,
-  CommerceItem,
-  CommerceKind,
-  CommercePage,
-  CommercePaging,
-  CommerceRef,
-  CommerceWebhook,
-  CommerceWebhookRequest,
-  Money,
-  Product,
-  ProductQuery,
-  Variant,
+import {
+  type Collection,
+  type CommerceCall,
+  type CommerceConnector,
+  type CommerceContext,
+  type CommerceItem,
+  type CommerceKind,
+  type CommercePage,
+  type CommercePaging,
+  type CommerceRef,
+  type CommerceStatus,
+  type CommerceWebhook,
+  type CommerceWebhookRequest,
+  commerceBusy,
+  type Money,
+  type Product,
+  type ProductQuery,
+  type Variant,
 } from '@crombolo/core'
 
 export interface SampleMarket {
@@ -36,6 +38,8 @@ export interface SampleCommerceOptions {
   /** The secret webhooks are signed with; `signSampleWebhook` signs with the same. */
   webhookSecret?: string
   timeoutMs?: number
+  /** Asked before every call: a number of milliseconds makes the call refused as busy. */
+  busy?: () => number | undefined
 }
 
 export const SAMPLE_WEBHOOK_SECRET = 'sample-webhook-secret'
@@ -60,6 +64,7 @@ interface SampleProduct {
   variants: SampleVariant[]
   extra?: Record<string, unknown>
   created: number
+  status?: CommerceStatus
 }
 
 const COLLECTIONS = [
@@ -202,6 +207,27 @@ const CATALOGUE: SampleProduct[] = [
     created: 11,
   },
   {
+    handle: 'seasonal-blend-coffee',
+    title: 'Seasonal blend coffee',
+    description: 'Next season’s blend, still being cupped.',
+    collection: 'coffee',
+    tags: ['blend', 'filter'],
+    option: 'Size',
+    variants: bag('SEASON', 18, 60),
+    created: 13,
+    status: 'draft',
+  },
+  {
+    handle: 'wholesale-coffee',
+    title: 'Wholesale coffee, 5 kg',
+    description: 'For cafés with an account; not sold on the site.',
+    collection: 'coffee',
+    tags: ['blend', 'wholesale'],
+    variants: [{ title: 'Default', sku: 'WHOLE-5000', price: 210 }],
+    created: 14,
+    status: 'unlisted',
+  },
+  {
     handle: 'tea-towel',
     title: 'Linen tea towel',
     description: 'For the drying up afterwards.',
@@ -254,6 +280,8 @@ const stopIfCancelled = (signal: AbortSignal) => {
   if (signal.aborted) throw signal.reason ?? new Error('cancelled')
 }
 
+const offered = (p: SampleProduct) => (p.status ?? 'active') === 'active'
+
 /** A webhook body signed as the sample platform signs one, for tests and the demo. */
 export async function signSampleWebhook(
   topic: string,
@@ -289,7 +317,7 @@ function sameText(a: string, b: string): boolean {
   return difference === 0
 }
 
-/** The sample platform: a dozen products in a Coffee and a Kitchen collection. */
+/** The sample platform: fourteen products in a Coffee and a Kitchen collection. */
 export function sampleCommerce(options: SampleCommerceOptions = {}): CommerceConnector {
   const currency = options.currency ?? 'AUD'
   const secret = options.webhookSecret ?? SAMPLE_WEBHOOK_SECRET
@@ -326,6 +354,7 @@ export function sampleCommerce(options: SampleCommerceOptions = {}): CommerceCon
         max: money(Math.max(...prices), context),
       },
       available: variants.some((v) => v.available),
+      status: sample.status ?? 'active',
       tags: [...sample.tags],
       extra: { ...sample.extra },
     }
@@ -344,17 +373,26 @@ export function sampleCommerce(options: SampleCommerceOptions = {}): CommerceCon
     }
   }
 
-  const productItem = (p: SampleProduct): CommerceItem => ({
+  const productItem = (p: SampleProduct, context: CommerceContext): CommerceItem => ({
     kind: 'product',
     id: productId(p.handle),
     handle: p.handle,
     title: p.title,
+    status: p.status ?? 'active',
     image: imageOf(p.handle, p.title),
+    price: money(Math.min(...p.variants.map((v) => v.price)), context),
   })
 
   const collectionItem = (handle: string): CommerceItem => {
     const c = toCollection(handle)
-    return { kind: 'collection', id: c.id, handle: c.handle, title: c.title, image: c.image }
+    return {
+      kind: 'collection',
+      id: c.id,
+      handle: c.handle,
+      title: c.title,
+      status: 'active',
+      image: c.image,
+    }
   }
 
   /** The handle a reference names: by id first, as a handle can be renamed. */
@@ -379,37 +417,47 @@ export function sampleCommerce(options: SampleCommerceOptions = {}): CommerceCon
     return copy
   }
 
+  const ready = (call: string, signal: AbortSignal) => {
+    stopIfCancelled(signal)
+    const wait = options.busy?.()
+    if (wait !== undefined) throw commerceBusy('Sample', call, wait)
+  }
+
   return {
     name: 'Sample',
     ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
 
-    async search(query, paging, { signal }: CommerceCall) {
-      stopIfCancelled(signal)
+    async search(query, paging, { context, signal }: CommerceCall) {
+      ready('search', signal)
       const kinds: CommerceKind[] = paging.kinds ?? ['product', 'collection']
       const found: CommerceItem[] = [
-        ...(kinds.includes('collection')
+        ...(kinds.includes('collection') && paging.collection === undefined
           ? COLLECTIONS.filter((c) => matches(c.title, query)).map((c) => collectionItem(c.handle))
           : []),
         ...(kinds.includes('product')
-          ? CATALOGUE.filter((p) => matches(p.title, query)).map(productItem)
+          ? CATALOGUE.filter(
+              (p) =>
+                matches(p.title, query) &&
+                (paging.collection === undefined || p.collection === paging.collection),
+            ).map((p) => productItem(p, context))
           : []),
       ]
       return page(found, paging)
     },
 
-    async items(refs, { signal }) {
-      stopIfCancelled(signal)
+    async items(refs, { context, signal }) {
+      ready('items', signal)
       return refs.flatMap((ref) => {
         const handle = resolve(ref)
         if (handle === undefined) return []
         if (ref.kind === 'collection') return [collectionItem(handle)]
         const product = productByHandle(handle)
-        return product ? [productItem(product)] : []
+        return product ? [productItem(product, context)] : []
       })
     },
 
     async products(refs, { context, signal }) {
-      stopIfCancelled(signal)
+      ready('products', signal)
       return refs.flatMap((ref) => {
         if (ref.kind !== 'product') return []
         const handle = resolve(ref)
@@ -419,11 +467,11 @@ export function sampleCommerce(options: SampleCommerceOptions = {}): CommerceCon
     },
 
     async collection(ref, paging, { context, signal }) {
-      stopIfCancelled(signal)
+      ready('collection', signal)
       const handle = resolve({ ...ref, kind: 'collection' })
       if (handle === undefined) return null
       const inIt = sorted(
-        CATALOGUE.filter((p) => p.collection === handle),
+        CATALOGUE.filter((p) => p.collection === handle && offered(p)),
         paging.sort,
       )
       const products = page(inIt, paging)
@@ -434,9 +482,10 @@ export function sampleCommerce(options: SampleCommerceOptions = {}): CommerceCon
     },
 
     async find(query, { context, signal }) {
-      stopIfCancelled(signal)
+      ready('find', signal)
       const found = CATALOGUE.filter(
         (p) =>
+          offered(p) &&
           (query.text === undefined ||
             matches(`${p.title} ${p.description} ${p.tags.join(' ')}`, query.text)) &&
           (query.collection === undefined || p.collection === query.collection) &&
@@ -447,10 +496,10 @@ export function sampleCommerce(options: SampleCommerceOptions = {}): CommerceCon
     },
 
     async handles(kind, paging, { signal }) {
-      stopIfCancelled(signal)
+      ready('handles', signal)
       const all =
         kind === 'product'
-          ? CATALOGUE.map((p) => ({ id: productId(p.handle), handle: p.handle }))
+          ? CATALOGUE.filter(offered).map((p) => ({ id: productId(p.handle), handle: p.handle }))
           : COLLECTIONS.map((c) => ({ id: collectionId(c.handle), handle: c.handle }))
       return page(all, paging)
     },

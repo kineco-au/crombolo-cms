@@ -120,6 +120,11 @@ function tsTypeFor(set: SchemaSet, dataTypeAlias: string): string {
       return 'string'
     case 'Crombolo.FormPicker':
       return 'SchemaForm | null'
+    // Story 566: the references as stored; 567 reads the products they name.
+    case 'Crombolo.Commerce.Products':
+      return 'ProductReference[]'
+    case 'Crombolo.Commerce.Collection':
+      return 'CollectionReference | null'
     case 'Umbraco.Decimal':
       return 'number'
     // Both ends, the same when the slider picks no range.
@@ -217,12 +222,14 @@ export function generateTypes(set: SchemaSet, options: GenerateTypesOptions = {}
     'BlockGridItem',
     'BlockItem',
     'BlockListValue',
+    'CollectionReference',
     'ImageCropperValue',
     'Link',
     'MediaWithCrops',
     'PublishedContent',
     'PublishedElement',
     'PublishedMedia',
+    'ProductReference',
     'SchemaForm',
     'TypedElement',
   ].filter((name) => new RegExp(`\\b${name}\\b`).test(body.split('\n').slice(2).join('\n')))

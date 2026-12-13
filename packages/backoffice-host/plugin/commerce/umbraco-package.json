@@ -1,0 +1,98 @@
+{
+  "$schema": "../../../backoffice-dist/dist/umbraco-package-schema.json",
+  "name": "Crombolo Commerce",
+  "id": "Crombolo.Commerce",
+  "version": "0.98.1",
+  "allowPublicAccess": false,
+  "extensions": [
+    {
+      "type": "propertyEditorSchema",
+      "name": "Products",
+      "alias": "Crombolo.Commerce.Products",
+      "meta": {
+        "defaultPropertyEditorUiAlias": "Crombolo.PropertyEditorUi.CommerceProducts",
+        "settings": {
+          "properties": [
+            {
+              "alias": "min",
+              "label": "Fewest products",
+              "propertyEditorUiAlias": "Umb.PropertyEditorUi.Integer",
+              "config": [{ "alias": "min", "value": 0 }]
+            },
+            {
+              "alias": "max",
+              "label": "Most products",
+              "description": "0 for no limit.",
+              "propertyEditorUiAlias": "Umb.PropertyEditorUi.Integer",
+              "config": [{ "alias": "min", "value": 0 }]
+            },
+            {
+              "alias": "collection",
+              "label": "Only from the collection",
+              "description": "Its handle, as the shop shows it.",
+              "propertyEditorUiAlias": "Umb.PropertyEditorUi.TextBox"
+            }
+          ],
+          "defaultData": [{ "alias": "min", "value": 0 }, { "alias": "max", "value": 0 }]
+        }
+      }
+    },
+    {
+      "type": "propertyEditorUi",
+      "alias": "Crombolo.PropertyEditorUi.CommerceProducts",
+      "name": "Products",
+      "element": "/crombolo-plugin/commerce/products-picker.js",
+      "meta": {
+        "label": "Products",
+        "icon": "icon-shopping-basket-alt",
+        "group": "pickers",
+        "propertyEditorSchemaAlias": "Crombolo.Commerce.Products"
+      }
+    },
+    {
+      "type": "propertyEditorSchema",
+      "name": "Collection",
+      "alias": "Crombolo.Commerce.Collection",
+      "meta": {
+        "defaultPropertyEditorUiAlias": "Crombolo.PropertyEditorUi.CommerceCollection",
+        "settings": {
+          "properties": [
+            {
+              "alias": "sort",
+              "label": "Order",
+              "propertyEditorUiAlias": "Umb.PropertyEditorUi.Dropdown",
+              "config": [
+                {
+                  "alias": "items",
+                  "value": ["relevance", "title", "price-ascending", "price-descending", "newest"]
+                }
+              ]
+            },
+            {
+              "alias": "pageSize",
+              "label": "Products a page",
+              "propertyEditorUiAlias": "Umb.PropertyEditorUi.Integer",
+              "config": [{ "alias": "min", "value": 1 }, { "alias": "max", "value": 250 }]
+            }
+          ],
+          "defaultData": [
+            { "alias": "sort", "value": ["relevance"] },
+            { "alias": "pageSize", "value": 24 }
+          ]
+        }
+      }
+    },
+    {
+      "type": "propertyEditorUi",
+      "alias": "Crombolo.PropertyEditorUi.CommerceCollection",
+      "name": "Collection",
+      "element": "/crombolo-plugin/commerce/collection-picker.js",
+      "meta": {
+        "label": "Collection",
+        "icon": "icon-shopping-basket-alt-2",
+        "group": "pickers",
+        "propertyEditorSchemaAlias": "Crombolo.Commerce.Collection"
+      }
+    }
+  ]
+}

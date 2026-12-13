@@ -6,6 +6,7 @@
 
 import { marked } from 'marked'
 import { BLOCK_EDITORS, readBlocks } from './blocks.ts'
+import { COMMERCE_EDITORS } from './commerce-values.ts'
 import { FILE_BODY_EDITOR_ALIAS, fileUploadOf } from './files.ts'
 
 export const RICH_TEXT_EDITOR_ALIAS = 'Umbraco.RichText'
@@ -22,6 +23,8 @@ export const FILE_VALUE_EDITORS: ReadonlySet<string> = new Set([
 /** Editors whose values are objects or arrays, stored as JSON. */
 export const JSON_VALUE_EDITORS: ReadonlySet<string> = new Set([
   ...BLOCK_EDITORS,
+  // Story 566: references to a commerce platform's products and collections.
+  ...COMMERCE_EDITORS,
   'Umbraco.CheckBoxList',
   'Umbraco.ColorPicker',
   // The date and time pickers send `{ date, timeZone }`, the entity data picker `{ ids }`.

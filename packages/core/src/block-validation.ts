@@ -5,6 +5,7 @@
  * looked up through the caller. `docs/content-validation.md` explains the rules.
  */
 import { BLOCK_EDITORS, type Block, type BlockData, blockValueOf, readBlocks } from './blocks.ts'
+import { commerceValueMessages } from './commerce-values.ts'
 
 const RICH_TEXT_EDITOR_ALIAS = 'Umbraco.RichText'
 const BLOCK_GRID_EDITOR_ALIAS = 'Umbraco.BlockGrid'
@@ -85,6 +86,7 @@ export function propertyMessages(property: ValidatedProperty, value: unknown): s
     }
     if (!matches) messages.push(property.regExMessage || blockMessages.pattern)
   }
+  messages.push(...commerceValueMessages(property.editorAlias, property.config, value))
   return messages
 }
 

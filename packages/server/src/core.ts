@@ -15,11 +15,12 @@ import {
   USER_DELEGATE,
 } from '@crombolo/backoffice-host/registry'
 import { mediaJobHandlers } from '@crombolo/content'
-import { boundedCommerce, ObjectTypes } from '@crombolo/core'
+import { boundedCommerce, COMMERCE_EDITORS, ObjectTypes } from '@crombolo/core'
 import {
   appendCacheInstruction,
   beforeEditBegins,
   ContentTypeRepository,
+  DataTypeRepository,
   ExtensionSettingRepository,
   type JobWake,
   notifyJobs,
@@ -389,6 +390,17 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
         bundle: bundle.id,
         missing: state.missing.join(', '),
       })
+  }
+  // Story 566: pickers declared for a shop the config does not name show nothing; say so once.
+  if (!config.commerce) {
+    const pickers = (await new DataTypeRepository(db).all()).filter((dataType) =>
+      COMMERCE_EDITORS.has(dataType.editorAlias),
+    )
+    if (pickers.length > 0)
+      log.warning(
+        'The data types {dataTypes} pick from a shop, but crombolo.config.ts names none (docs/commerce.md).',
+        { dataTypes: pickers.map((dataType) => dataType.name).join(', ') },
+      )
   }
   // Story 309: a version that asks for less than was granted keeps running, its
   // grant narrowed to what it asks for, audited.

@@ -9,7 +9,8 @@ commerce, and runs as it always has.
 This is the start of Epic V, from the proposal
 [`commerce-shopify.md`](proposals/commerce-shopify.md). Story
 [`565`](stories/05_completed/565-a-site-names-its-commerce-platform.md) is the connector and
-the sample platform. Still to come: pickers (`566`), templates (`567`), freshness and
+the sample platform; [`566`](stories/05_completed/566-an-editor-picks-products-and-collections.md)
+the pickers. Still to come: templates (`567`), freshness and
 webhooks (`568`), Shopify (`569`), a page for every product (`570`), listings and search
 (`571`), the cart (`572`) and customer accounts (`573`).
 
@@ -26,6 +27,9 @@ export default defineConfig({
 
 `commerce` takes one connector: one store for a site. Something that is not a connector
 is refused at boot, saying what it lacks (`commerceConnectorProblems`).
+
+Commerce is an optional extra. With no connector named, nothing of it shows: no picker,
+page type, menu item or screen, except the item that sets it up (`574`).
 
 ## Connectors
 
@@ -53,6 +57,11 @@ platform's. Money is a decimal string and a currency (`{ amount: '19.95', curren
 'AUD' }`), never a float. `extra` holds fields of the platform's own that a site asks its
 connector for by name.
 
+A picker's item carries a `status`: `active`, `draft` (not yet published by the shop) or
+`unlisted` (published, but not on this site's storefront), and a product its lowest
+`price`. A connector whose platform throttles it throws `commerceBusy(platform, call,
+retryAfterMs)`, a `CommerceError` with `busy`, so a caller can say so and ask again.
+
 The cart is added to the interface by `572`, and customer sign-in by `573`.
 
 ### Every call is bounded
@@ -75,14 +84,61 @@ titles) and answers a report, with no test framework, as the search providers' c
 ([search.md](search.md#providers)). Every connector in this repository passes it in
 `tests/commerce.test.ts`; a connector written elsewhere runs it in its own tests.
 
+## Pickers
+
+Two data types, drawn by the back office for whichever connector the site names, and
+offered only when it names one:
+
+```ts
+// components/data-types/featured.type.ts
+export const featured = dataType({
+  name: 'Featured products',
+  editor: 'Crombolo.Commerce.Products',
+  editorUi: 'Crombolo.PropertyEditorUi.CommerceProducts',
+  config: { min: 1, max: 4, collection: 'coffee' }, // all optional; max 0 for no limit
+})
+
+// components/data-types/shelf.type.ts
+export const shelf = dataType({
+  name: 'Shelf',
+  editor: 'Crombolo.Commerce.Collection',
+  editorUi: 'Crombolo.PropertyEditorUi.CommerceCollection',
+  config: { sort: ['newest'], pageSize: 24 },
+})
+```
+
+- **A page stores references only,** never a title or a price: `{ handle, id }[]` for
+  products, `{ handle, id, sort?, pageSize? } | null` for a collection, holding the order
+  and page size only where the page changed them from the data type's. A reference is found
+  by id in this store, and by handle where the id is unknown here, so content moved between
+  a production store and a development store's staging site needs nothing rewritten.
+- **The picker** searches the shop as the editor types, shows each product's image, title,
+  price and status ("Draft", "Not on this storefront"), keeps the editor's order, and holds
+  the data type's fewest and most. A product the shop no longer has is shown as "Missing".
+  A busy shop: "The shop is busy. Trying again…", asked again when it says, with nothing
+  picked lost.
+- **Validation:** fewest and most, a product picked twice, a collection's order and page
+  size (1 to 250). A product that has gone never refuses a publish.
+- **In a template** the value is the references as stored (`ProductReference[]`,
+  `CollectionReference | null`) until `567` reads the products they name; the Delivery API
+  gives them as stored too.
+- **In content files,** a handle or a list of handles is enough: `featured: ['ceramic-mug']`.
+- **The API** the pickers call, for a signed-in user with Pages: `GET
+  <backoffice>/crombolo/api/commerce/search?q&kind&collection&after` and `POST
+  …/commerce/items`; a busy shop is a `503` with `Retry-After`, another failure a `502`.
+- A site whose data types use the pickers with no connector named says so in its log as it
+  starts; the editor shows nothing for them.
+
 ## The sample connector
 
-`@crombolo/commerce-sample` is a platform held in memory: twelve products in a Coffee and
-a Kitchen collection, with sizes and colours, sale prices, and variants sold out. Its images
+`@crombolo/commerce-sample` is a platform held in memory: fourteen products in a Coffee and
+a Kitchen collection, with sizes and colours, sale prices, variants sold out, one product a
+draft and one not on the storefront. Its images
 are plain squares carrying each product's name, so it needs nothing from the network.
 
 - `markets`: prices by country, for trying markets out:
   `sampleCommerce({ markets: { NZ: { currency: 'NZD', rate: 1.1 } } })`.
+- `busy`: asked before each call; a number of milliseconds refuses it as busy.
 - `webhookSecret`, and `signSampleWebhook(topic, body)` to sign a notice as the platform
   would.
 

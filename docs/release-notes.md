@@ -18,6 +18,9 @@ point at `docs/stories/`.
   it is cut off after three seconds. `@crombolo/commerce-sample` is a platform held in
   memory to try it with, and `commerceConnectorConformance` checks a connector of your own.
   Nothing on a page uses it yet (565, [commerce.md](commerce.md)).
+- **Editors pick products and collections.** Two data types, `Crombolo.Commerce.Products`
+  and `Crombolo.Commerce.Collection`, search the site's shop as the editor types and store
+  references only. They are offered only on a site that names a shop (566).
 
 ### Upgrade notes
 

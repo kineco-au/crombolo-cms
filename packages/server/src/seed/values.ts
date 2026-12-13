@@ -7,12 +7,16 @@
  */
 import {
   type Block,
+  COMMERCE_COLLECTION_EDITOR,
+  COMMERCE_PRODUCTS_EDITOR,
   type ContentTypeAggregate,
   dateFromText,
   isBlockValue,
   normaliseUuid,
   ObjectTypes,
   readBlocks,
+  readCollectionReference,
+  readProductReferences,
   SINGLE_BLOCK_EDITOR_ALIAS,
 } from '@crombolo/core'
 import {
@@ -405,6 +409,18 @@ export function valueWriter(lookup: SchemaLookup, refs: ValueRefs) {
           keys.push(key)
         }
         return { ok: true, value: keys }
+      }
+      // Story 566: a handle, a list of them, or references as stored.
+      case COMMERCE_PRODUCTS_EDITOR: {
+        const items = list(raw)
+        const picks = readProductReferences(items)
+        return picks.length === items.length
+          ? { ok: true, value: picks }
+          : fail('a product picker takes handles, or { handle, id }')
+      }
+      case COMMERCE_COLLECTION_EDITOR: {
+        const pick = readCollectionReference(raw)
+        return pick ? { ok: true, value: pick } : fail('a collection picker takes a handle')
       }
       case 'Crombolo.FormPicker': {
         if (typeof raw !== 'string')

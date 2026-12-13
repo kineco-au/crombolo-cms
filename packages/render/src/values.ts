@@ -7,10 +7,14 @@
 import {
   type Block,
   type BlockData,
+  COMMERCE_COLLECTION_EDITOR,
+  COMMERCE_PRODUCTS_EDITOR,
   keyFromReference,
   MARKDOWN_EDITOR_ALIAS,
   markdownToHtml,
   readBlocks,
+  readCollectionReference,
+  readProductReferences,
   resolveDictionaryWords,
   resolveDictionaryWordsInMarkup,
   type SchemaForm,
@@ -510,6 +514,11 @@ export function convertValue(
       if (!key) return null
       return context?.form?.(key) ?? null
     }
+    // Story 566: the references as stored. 567 reads the products they name.
+    case COMMERCE_PRODUCTS_EDITOR:
+      return readProductReferences(value)
+    case COMMERCE_COLLECTION_EDITOR:
+      return readCollectionReference(value)
     case 'Umbraco.ContentPicker': {
       const key = keyFromReference(value)
       return (key && context?.content(key)) ?? null

@@ -73,6 +73,7 @@ export interface Product {
   priceRange: { min: Money; max: Money }
   /** Whether any variant can be bought. */
   available: boolean
+  status: CommerceStatus
   tags: string[]
   /** Fields of the platform's own a site asks its connector for by name. */
   extra: Record<string, unknown>
@@ -87,13 +88,23 @@ export interface Collection {
   extra: Record<string, unknown>
 }
 
+/**
+ * Whether an item is for sale: `draft` is not yet published by the shop, and
+ * `unlisted` is published but not offered on this site's storefront. A picker
+ * marks both, and a page leaves them out.
+ */
+export type CommerceStatus = 'active' | 'draft' | 'unlisted'
+
 /** What a picker lists: enough to name and show an item, no more. */
 export interface CommerceItem {
   kind: CommerceKind
   id: string
   handle: string
   title: string
+  status: CommerceStatus
   image?: CommerceImage
+  /** A product's lowest price. */
+  price?: Money
 }
 
 /** One page of a longer list; `next` is the cursor for the following one. */
@@ -109,7 +120,15 @@ export interface CommercePaging {
   after?: string
 }
 
-export type CommerceSort = 'relevance' | 'title' | 'price-ascending' | 'price-descending' | 'newest'
+export const COMMERCE_SORTS = [
+  'relevance',
+  'title',
+  'price-ascending',
+  'price-descending',
+  'newest',
+] as const
+
+export type CommerceSort = (typeof COMMERCE_SORTS)[number]
 
 export interface ProductQuery extends CommercePaging {
   /** Words to match, as the platform's search matches them. */
@@ -147,7 +166,11 @@ export interface CommerceConnector {
   /** Products and collections whose title matches, for a picker. */
   search(
     query: string,
-    options: CommercePaging & { kinds?: CommerceKind[] },
+    options: CommercePaging & {
+      kinds?: CommerceKind[]
+      /** Only products in the collection of this handle. */
+      collection?: string
+    },
     call: CommerceCall,
   ): Promise<CommercePage<CommerceItem>>
   /** The items named, in the order asked; one the platform no longer has is left out. */
@@ -175,17 +198,36 @@ export interface CommerceConnector {
   ): Promise<CommerceWebhook | null>
 }
 
+export interface CommerceErrorOptions {
+  cause?: unknown
+  /** The platform is throttling: asked again after `retryAfterMs`, the call may answer. */
+  busy?: boolean
+  retryAfterMs?: number
+}
+
 /** A call to the platform that failed or ran over: never a hung request. */
 export class CommerceError extends Error {
+  readonly busy: boolean
+  readonly retryAfterMs: number | undefined
   constructor(
     readonly platform: string,
     readonly call: string,
     message: string,
-    options?: { cause?: unknown },
+    options: CommerceErrorOptions = {},
   ) {
-    super(`${platform}: ${call} ${message}`, options)
+    super(`${platform}: ${call} ${message}`, { cause: options.cause })
     this.name = 'CommerceError'
+    this.busy = options.busy ?? false
+    this.retryAfterMs = options.retryAfterMs
   }
+}
+
+/** What a connector throws when its platform throttles it, for the caller to try again. */
+export function commerceBusy(platform: string, call: string, retryAfterMs = 1000): CommerceError {
+  return new CommerceError(platform, call, 'was refused: the shop is busy', {
+    busy: true,
+    retryAfterMs,
+  })
 }
 
 export const COMMERCE_TIMEOUT_MS = 3000

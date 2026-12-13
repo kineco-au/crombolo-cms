@@ -308,13 +308,15 @@ first platform, through `@crombolo/shopify`, on a connector a second can impleme
 - `574`–`576` are the back office's screen, sites leaving Umbraco Commerce, and the guide
   and demo.
 
+Commerce is an optional extra: with no connector named, nothing of it shows, no menu
+item, data type, page type or screen, except the item that sets it up (`574`).
+
 Stop after `570` to look at a real site before the cart. The stories record decisions to
 settle before each starts.
 
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
-| `566` | An editor picks products and collections | should | L | ready | 565 |
-| `567` | A template reads a page's products | should | L | backlog | 565, 566 |
+| `567` | A template reads a page's products | should | L | ready | 565, 566 |
 | `568` | Prices and stock are never long out of date | should | L | ready | 565 |
 | `569` | Shopify as the first platform | should | L | backlog | 565, 568 |
 | `570` | Every product has a page | should | XL | backlog | 567, 568 |
@@ -322,5 +324,5 @@ settle before each starts.
 | `572` | A visitor fills a cart and checks out | should | XL | ready | 565 |
 | `573` | A customer signs in with their shop account | could | L | backlog | 569, 572 |
 | `574` | An administrator sees how the shop is connected | should | M | backlog | 566, 568 |
-| `575` | A site from Umbraco Commerce points at its products | could | M | backlog | 566 |
+| `575` | A site from Umbraco Commerce points at its products | could | M | ready | 566 |
 | `576` | The shop is documented, and in the demo | should | M | backlog | 570, 571, 572 |

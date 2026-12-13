@@ -21,6 +21,9 @@ export const MANIFEST_FILE_NAME = 'umbraco-package.json'
  */
 export const APP_PREVIEW_MANIFEST_ID = 'Crombolo.AppPreview'
 
+/** The commerce pickers (story 566), which the server omits unless the site names a shop. */
+export const COMMERCE_MANIFEST_ID = 'Crombolo.Commerce'
+
 export interface PackageManifestImportmap {
   imports: Record<string, string>
   scopes?: Record<string, Record<string, string>>

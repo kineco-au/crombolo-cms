@@ -5,7 +5,7 @@
  * what they are given. See docs/schema-as-code.md, "Definitions in TypeScript".
  */
 
-import type { SchemaForm } from '@crombolo/core'
+import type { CollectionReference, ProductReference, SchemaForm } from '@crombolo/core'
 import type {
   BlockGridItem,
   BlockItem,
@@ -338,6 +338,8 @@ export interface EditorValues {
   'Umbraco.Integer': number
   'Umbraco.DateTime': string
   'Crombolo.FormPicker': SchemaForm | null
+  'Crombolo.Commerce.Products': ProductReference[]
+  'Crombolo.Commerce.Collection': CollectionReference | null
 }
 
 /** The value a data type holds, worked out from its editor and what it is set to. */
@@ -397,6 +399,9 @@ export interface WrittenEditors {
   'Umbraco.MediaPicker3': string | readonly string[] | Stored | readonly Stored[]
   'Umbraco.ElementPicker': string | readonly string[]
   'Crombolo.FormPicker': string
+  /** Handles, or `{ handle, id }` as stored. */
+  'Crombolo.Commerce.Products': string | readonly (string | Stored)[]
+  'Crombolo.Commerce.Collection': string | Stored
   'Umbraco.MultiUrlPicker': WrittenLink | readonly (WrittenLink | Stored)[]
 }
 
