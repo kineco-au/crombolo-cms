@@ -1,7 +1,7 @@
 {
   "name": "@crombolo/api-management",
   "version": "0.98.1",
-  "description": "Internal to crombolo, with no compatibility promise: use @crombolo/crombolo. Umbraco-compatible Management API handlers for crombolo.",
+  "description": "Internal to crombolo, with no compatibility promise: use @crombolo/crombolo. Management API handlers for crombolo, modelled on Umbraco's.",
   "license": "Apache-2.0",
   "author": "Crombolo",
   "homepage": "https://github.com/kineco-au/crombolo-cms#readme",
