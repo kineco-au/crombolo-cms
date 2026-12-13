@@ -303,6 +303,12 @@ export interface CommerceConnector {
    * it, Settings shows when each topic last arrived, and no more.
    */
   webhooks?(call: Pick<CommerceCall, 'signal'>): Promise<CommerceWebhooks>
+  /**
+   * For each SKU, the products holding a variant with it, drafts and products not on
+   * the storefront included (story 575); an unknown SKU answers an empty list. Optional:
+   * without it, pages cannot be matched to products by SKU.
+   */
+  bySkus?(skus: string[], call: CommerceCall): Promise<Map<string, CommerceItem[]>>
 }
 
 /** A change notice the platform is set to send. */
@@ -364,7 +370,7 @@ export function commerceBusy(platform: string, call: string, retryAfterMs = 1000
 export const COMMERCE_TIMEOUT_MS = 3000
 
 /** The calls a connector may leave out. */
-const OPTIONAL_CALLS = ['subscribeWebhooks', 'about', 'webhooks'] as const
+const OPTIONAL_CALLS = ['subscribeWebhooks', 'about', 'webhooks', 'bySkus'] as const
 
 const CALLS = [
   'search',

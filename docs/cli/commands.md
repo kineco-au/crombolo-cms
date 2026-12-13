@@ -7650,6 +7650,36 @@ crombolo commerce connect [--url <url>]
 
 **Fails with:** `usage`, `internal`.
 
+### `crombolo commerce match`
+
+Set each page's products from the SKUs it holds. Safe to run again: a second run changes nothing more.
+
+```
+crombolo commerce match --by <by> --property <property> --into <into> [--type <type>] [--replace] [--workspace <workspace>] [--dry-run]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--by` | string | What pages and products are matched by. One of `sku`. Required. |
+| `--property` | string | The property holding the SKUs. Required. |
+| `--into` | string | The product picker to set. Required. |
+| `--type` | string | Only pages of this type. |
+| `--replace` | boolean | Set a picker already holding other products too. |
+| `--workspace` | string | Write into this workspace, by its name. |
+| `--dry-run` | boolean | Say what would change, and change nothing. |
+
+**Output** (bounded, with `-o json`):
+
+- `key` (string)
+- `name` (string)
+- `outcome` (string)
+- `skus` (array of string)
+- `products` (array of object)
+- `missing` (array of string)
+- `ambiguous` (array of object)
+
+**Fails with:** `usage`, `internal`, `refused`, `not_found`, `unavailable`.
+
 ### `crombolo upgrade`
 
 Back up, apply pending framework migrations, cut over, and record them. Safe to run again: a second run changes nothing more.

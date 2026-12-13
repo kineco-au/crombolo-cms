@@ -1294,6 +1294,96 @@
       "errors": ["usage", "internal"]
     },
     {
+      "name": "commerce match",
+      "description": "set each page's products from the SKUs it holds",
+      "effects": "idempotent",
+      "cardinality": "bounded",
+      "output_fields": [
+        {
+          "name": "key",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "outcome",
+          "type": "string"
+        },
+        {
+          "name": "skus",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "products",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "missing",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "ambiguous",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "--by",
+          "type": "string",
+          "required": true,
+          "enum": ["sku"],
+          "description": "what pages and products are matched by"
+        },
+        {
+          "name": "--property",
+          "type": "string",
+          "required": true,
+          "description": "the property holding the SKUs"
+        },
+        {
+          "name": "--into",
+          "type": "string",
+          "required": true,
+          "description": "the product picker to set"
+        },
+        {
+          "name": "--type",
+          "type": "string",
+          "description": "only pages of this type"
+        },
+        {
+          "name": "--replace",
+          "type": "boolean",
+          "description": "set a picker already holding other products too"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "write into this workspace, by its name"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what would change, and change nothing"
+        }
+      ],
+      "errors": ["usage", "internal", "refused", "not_found", "unavailable"]
+    },
+    {
       "name": "components check",
       "description": "compile every component, and report a template that draws no page type",
       "effects": "read_only",

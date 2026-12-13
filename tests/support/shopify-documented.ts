@@ -507,6 +507,18 @@ export function documentedStore(apiVersion: string) {
             : null,
         }
       }
+      case 'CromboloVariantsBySku': {
+        const wanted = [...String(v.query).matchAll(/sku:"([^"]*)"/g)].map((m) => m[1])
+        return {
+          productVariants: {
+            nodes: products.flatMap((p) =>
+              p.variants
+                .filter((x) => wanted.includes(x.sku))
+                .map((x) => ({ sku: x.sku, product: adminProduct(p) })),
+            ),
+          },
+        }
+      }
       case 'CromboloWebhooks':
         return { webhookSubscriptions: paged(subscriptions, Number(v.first), v.after) }
       case 'CromboloSubscribe': {

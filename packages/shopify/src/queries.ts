@@ -198,6 +198,15 @@ export const webhookSubscribe = (topics: readonly string[]) => `
   }
 `
 
+/** Variants by SKU, with their products, drafts included (story 575). */
+export const adminVariantsBySku = (publication?: string) => `
+  query CromboloVariantsBySku($first: Int!, $query: String!) {
+    productVariants(first: $first, query: $query) {
+      nodes { sku product { ${adminProduct(publication)} } }
+    }
+  }
+`
+
 export const ADMIN_WEBHOOKS = `
   query CromboloWebhooks($first: Int!, $after: String) {
     webhookSubscriptions(first: $first, after: $after) { nodes { topic uri } pageInfo { hasNextPage endCursor } }

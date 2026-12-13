@@ -10,6 +10,7 @@ import {
   COMMERCE_PRODUCTS_EDITOR,
   type CommerceRef,
   commerceRefOf,
+  normaliseUuid,
   ObjectTypes,
   readCollectionReference,
   readProductReferences,
@@ -114,6 +115,22 @@ export class CommerceReferenceRepository {
       holders.set(key, holder)
     }
     return [...holders.values()]
+  }
+
+  /** The keys of every page in Shared, out of the recycle bin, of these types (story 575). */
+  async pagesOfTypes(typeKeys: readonly string[]): Promise<string[]> {
+    if (typeKeys.length === 0) return []
+    const rows = await this.#db.q
+      .selectFrom('content as c')
+      .innerJoin('node as n', 'n.id', 'c.node_id')
+      .innerJoin('node as tn', 'tn.id', 'c.content_type_id')
+      .select('n.unique_id as key')
+      .where('tn.unique_id', 'in', typeKeys.map(normaliseUuid))
+      .where('n.trashed', '=', this.#db.dialect.boolValue(false))
+      .where('n.node_object_type', '=', ObjectTypes.Document)
+      .orderBy('n.path')
+      .execute()
+    return rows.map((row) => String(row.key).toLowerCase())
   }
 
   /** The pages holding each of `refs`, by `commerceRefKey`; an id or a handle matches. */

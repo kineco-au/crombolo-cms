@@ -58,7 +58,7 @@ export interface PageSite {
 
 /** The site's database and the page operations, for one command. */
 /** Whose own workspace a change made here goes into: the person signed in, or the site's administrator. */
-async function ownerHere(db: Db): Promise<{ key: string; name: string } | undefined> {
+export async function ownerHere(db: Db): Promise<{ key: string; name: string } | undefined> {
   const person = signedInPerson()
   if (person) return { key: person.id, name: person.name }
   const admin = await db.q

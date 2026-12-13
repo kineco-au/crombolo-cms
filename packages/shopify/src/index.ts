@@ -43,6 +43,7 @@ import {
   adminItemsQuery,
   adminSearchCollections,
   adminSearchProducts,
+  adminVariantsBySku,
   CART_CREATE,
   CART_DISCOUNT_CODES,
   CART_LINES_ADD,
@@ -110,6 +111,8 @@ const pageOf = <T, U>(connection: Connection<T>, map: (node: T) => U): CommerceP
     ? { next: connection.pageInfo.endCursor }
     : {}),
 })
+
+const SKU_BATCH = 50
 
 const REGIONAL_LANGUAGES = new Set(['PT_BR', 'PT_PT', 'ZH_CN', 'ZH_TW'])
 
@@ -530,6 +533,28 @@ export function shopify(options: ShopifyOptions): CommerceConnector {
           answer?.userErrors.some((e) => /already|taken/i.test(e.message)) === true
         )
       })
+    },
+
+    /** About 50 SKUs a call, so a catalogue of thousands is a few dozen calls. */
+    async bySkus(skus, call) {
+      const found = new Map<string, CommerceItem[]>(skus.map((sku) => [sku, []]))
+      for (let i = 0; i < skus.length; i += SKU_BATCH) {
+        const batch = skus.slice(i, i + SKU_BATCH)
+        const data = await admin<{
+          productVariants: { nodes: Array<{ sku: string | null; product: AdminProduct }> }
+        }>(
+          'bySkus',
+          adminVariantsBySku(publication),
+          { first: 250, query: batch.map((sku) => `sku:${quoted(sku)}`).join(' OR ') },
+          call,
+        )
+        for (const node of data.productVariants.nodes) {
+          const held = node.sku ? found.get(node.sku) : undefined
+          if (held && !held.some((item) => item.id === node.product.id))
+            held.push(adminItem(node.product, 'product'))
+        }
+      }
+      return found
     },
 
     /** Those the Admin API lists: webhooks declared in an app's own configuration are not among them. */

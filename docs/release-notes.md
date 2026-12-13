@@ -53,6 +53,11 @@ point at `docs/stories/`.
   with a button to subscribe again. It lists the pages holding a product or collection
   that is gone, a draft or not offered, and the products in use. A picked product says
   which other pages use it. With no shop named, the card says how to name one (574).
+- **A site from Umbraco Commerce points at its products.** `crombolo commerce match --by
+  sku --property <alias> --into <alias>` sets each page's product picker from the SKUs it
+  holds, reporting pages it could not match and SKUs on more than one product. It keeps a
+  page already holding other products unless `--replace` is given, and on a site requiring
+  a workspace writes into one of its own (575).
 
 ### Upgrade notes
 

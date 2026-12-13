@@ -4,7 +4,8 @@
  * packages/shopify/test/recorded/<version>/ for the tests to replay. Needs SHOPIFY_STORE,
  * SHOPIFY_STOREFRONT_TOKEN and SHOPIFY_ADMIN_TOKEN, and the store's own names:
  * SHOPIFY_PRODUCT, SHOPIFY_COLLECTION, SHOPIFY_WORD, SHOPIFY_VARIANT,
- * SHOPIFY_INVENTORY_ITEM, and optionally SHOPIFY_DISCOUNT_CODE and SHOPIFY_METAFIELD.
+ * SHOPIFY_INVENTORY_ITEM, and optionally SHOPIFY_DISCOUNT_CODE, SHOPIFY_METAFIELD and
+ * SHOPIFY_SKU.
  * `--documented` records from the store answering Shopify's documented shapes instead.
  */
 import { join } from 'node:path'
@@ -23,7 +24,12 @@ const documented = process.argv.includes('--documented')
 
 function names(): SessionNames {
   if (documented)
-    return { ...DOCUMENTED_CATALOGUE, inventoryItem: '101', metafield: 'custom.material' }
+    return {
+      ...DOCUMENTED_CATALOGUE,
+      inventoryItem: '101',
+      metafield: 'custom.material',
+      sku: 'LS-S',
+    }
   const missing = [
     'SHOPIFY_STORE',
     'SHOPIFY_STOREFRONT_TOKEN',
@@ -46,6 +52,7 @@ function names(): SessionNames {
     inventoryItem: env.SHOPIFY_INVENTORY_ITEM ?? '',
     ...(env.SHOPIFY_DISCOUNT_CODE ? { discountCode: env.SHOPIFY_DISCOUNT_CODE } : {}),
     ...(env.SHOPIFY_METAFIELD ? { metafield: env.SHOPIFY_METAFIELD } : {}),
+    ...(env.SHOPIFY_SKU ? { sku: env.SHOPIFY_SKU } : {}),
   }
 }
 

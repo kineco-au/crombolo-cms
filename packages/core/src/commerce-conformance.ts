@@ -41,6 +41,8 @@ export interface CommerceConformanceOptions {
    * cart's checks (story 572); skipped without them.
    */
   cart?: { variant: string; discountCode?: string }
+  /** A SKU of `product`'s, for the SKU check (story 575); skipped without it. */
+  sku?: string
   /** A notice the platform signed, and one it did not; the webhook checks are skipped without them. */
   webhook?: { signed: CommerceWebhookRequest; forged: CommerceWebhookRequest }
 }
@@ -299,6 +301,19 @@ export async function commerceConnectorConformance(
         )
       })
   }
+
+  const sku = options.sku
+  if (sku && typeof raw.bySkus === 'function')
+    await check('bySkus: a SKU names its product; one nothing holds names none', async () => {
+      const found = await platform.bySkus?.([sku, MISSING], call())
+      expect(
+        found
+          ?.get(sku)
+          ?.some((item) => item.kind === 'product' && item.handle === options.product) === true,
+        `"${sku}" does not name "${options.product}"`,
+      )
+      expect(found?.get(MISSING)?.length === 0, 'a SKU nothing holds named a product')
+    })
 
   if (typeof raw.about === 'function')
     await check('about: the version asked for, and when it ends', async () => {

@@ -12,7 +12,7 @@ import type {
   EventSink,
   MediaOperations,
 } from '@crombolo/content'
-import { currentSchemaState, type Db, WorkspaceRepository } from '@crombolo/data'
+import { currentSchemaState, type Db, type Workspace, WorkspaceRepository } from '@crombolo/data'
 import { PublishedCache } from '@crombolo/render'
 import { createPublishedContentSource } from './adapters/documents.ts'
 import { backOfficeUrl } from './back-office-url.ts'
@@ -40,6 +40,8 @@ export async function siteDocumentOperations(
      * own workspace, opened for them and named when it is pushed or merged.
      */
     ownWorkspaceOf?: { key: string; name: string }
+    /** Story 575: the change goes into this workspace, whoever's it is. */
+    workspace?: Workspace
   } = {},
 ): Promise<SiteOperations> {
   const state = await currentSchemaState(db)
@@ -73,6 +75,8 @@ export async function siteDocumentOperations(
     webhooks,
     backOfficeUrl: backOfficeUrl(config),
   })
+  if (options.workspace && config.workspaces)
+    return { operations: nodeOperations.documentsIn(options.workspace), events }
   const owner = options.ownWorkspaceOf
   if (owner && config.workspaces) {
     const workspaces = new WorkspaceRepository(db)

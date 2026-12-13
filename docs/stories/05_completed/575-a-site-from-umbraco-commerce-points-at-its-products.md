@@ -59,8 +59,31 @@ Settled 2026-12-14:
 
 ## Acceptance criteria
 
-- [ ] `crombolo commerce match --by sku --property <alias> --into <alias>` sets each page's product reference from the SKU in the property named.
-- [ ] It reports what it matched, each page it could not match, and each SKU found on more than one product, and changes nothing with `--dry-run`.
-- [ ] On a site requiring a workspace it opens one of its own, or writes into the one named, to be looked at and merged.
-- [ ] Run again, it changes only what is new.
-- [ ] Tests cover matching, the report and the workspace against the fake connector; `docs/cli/commands.md` lists the command.
+- [x] `crombolo commerce match --by sku --property <alias> --into <alias>` sets each page's product reference from the SKU in the property named.
+- [x] It reports what it matched, each page it could not match, and each SKU found on more than one product, and changes nothing with `--dry-run`.
+- [x] On a site requiring a workspace it opens one of its own, or writes into the one named, to be looked at and merged.
+- [x] Run again, it changes only what is new.
+- [x] Tests cover matching, the report and the workspace against the fake connector; `docs/cli/commands.md` lists the command.
+
+## Built
+
+- **The connector:** optional `bySkus(skus, call)` answering a `Map` of each SKU to the
+  products holding it. The sample answers from its variants; Shopify from the Admin API's
+  `productVariants` (`sku:"…" OR …`, 50 a call, drafts included). Conformance checks it
+  given `sku` (`HOUSE-250` for the sample, `LS-S` in Shopify's recordings, re-recorded).
+- **`crombolo commerce match`** (`packages/cli/src/commands/commerce/match.ts`, the logic
+  in `support/commerce-match.ts`): page types holding both properties (`--type` for one),
+  `--into` refused in words unless a product picker; pages in Shared from
+  `CommerceReferenceRepository.pagesOfTypes`; the SKUs asked fifty a call, each call bounded
+  as every call is. Outcomes: matched, replaced, already set, kept (differs), no SKU, not
+  found, with the SKUs no product holds and those on more than one. `-o json` answers the
+  rows. Saved as drafts through the CLI's page operations.
+- **Workspaces:** `siteDocumentOperations` takes a `workspace`. On a site requiring one, a
+  run that changes something opens "Products matched <date>", owned by the person signed
+  in (or the administrator); `--workspace <name>` writes into an open one by name.
+- **Changes from the plan:** the command's tests start the command line on a SQLite site,
+  as `commerce connect`'s do; the queries it uses are also run on Postgres by
+  `tests/commerce-health.test.ts`. Its key query is reviewed in
+  `tests/keys-per-workspace.test.ts`.
+- **Tests:** `tests/commerce-match.test.ts`; the conformance count; `docs/cli` regenerated.
+

@@ -1,0 +1,44 @@
+[
+  {
+    "api": "admin",
+    "variables": {
+      "first": 250,
+      "query": "sku:\"LS-S\" OR sku:\"crombolo-conformance-none-by-this-name\""
+    },
+    "version": "2026-10",
+    "answer": {
+      "data": {
+        "productVariants": {
+          "nodes": [
+            {
+              "sku": "LS-S",
+              "product": {
+                "id": "gid://shopify/Product/1",
+                "handle": "linen-shirt",
+                "title": "Linen shirt",
+                "status": "ACTIVE",
+                "published": true,
+                "featuredMedia": {
+                  "preview": {
+                    "image": {
+                      "url": "https://cdn.shopify.com/s/files/1/0000/0001/files/linen-shirt.jpg",
+                      "altText": null,
+                      "width": 1200,
+                      "height": 1500
+                    }
+                  }
+                },
+                "priceRangeV2": {
+                  "minVariantPrice": {
+                    "amount": "89.00",
+                    "currencyCode": "AUD"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+]

@@ -567,3 +567,4 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `569` | Shopify as the first platform | should | L | done | 565, 568 |
 | `572` | A visitor fills a cart and checks out | should | XL | done | 565 |
 | `574` | An administrator sees how the shop is connected | should | M | done | 566, 568 |
+| `575` | A site from Umbraco Commerce points at its products | could | M | done | 566 |

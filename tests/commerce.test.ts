@@ -220,6 +220,7 @@ describe('the conformance checks', () => {
     product: 'house-blend-coffee',
     collection: 'coffee',
     word: 'coffee',
+    sku: 'HOUSE-250',
     cart: { variant: 'sample:variant:MUG-S', discountCode: 'SAMPLE10' },
     webhook: await webhook(),
   })
@@ -228,7 +229,7 @@ describe('the conformance checks', () => {
     const report = await commerceConnectorConformance(await options(sampleCommerce()))
     expect(report.checks.filter((c) => !c.ok)).toEqual([])
     expect(report.passed).toBe(true)
-    expect(report.checks.length).toBe(14)
+    expect(report.checks.length).toBe(15)
   })
 
   test('a connector that pages wrongly, ignores order or reads forged notices fails, saying where', async () => {

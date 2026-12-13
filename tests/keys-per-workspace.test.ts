@@ -35,6 +35,10 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
   'packages/data/src/content-query.ts': { count: 1, why: "Shared's object types only" },
   'packages/data/src/overview.ts': { count: 1, why: "Shared's document type only" },
   'packages/data/src/repositories/changes.ts': { count: 1, why: 'filters workspace_id IS NULL' },
+  'packages/data/src/repositories/commerce-references.ts': {
+    count: 1,
+    why: "the types of Shared's pages: the document object type only, whose type is Shared's",
+  },
   'packages/data/src/repositories/workspaces.ts': {
     count: 1,
     why: 'holdingPages: every copy, since a page held in any workspace counts',

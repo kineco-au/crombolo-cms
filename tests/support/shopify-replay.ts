@@ -33,6 +33,8 @@ export interface SessionNames {
   discountCode?: string
   /** A numeric inventory item id of a variant of `product`. */
   inventoryItem: string
+  /** A SKU of `product`'s. */
+  sku?: string
   /** A metafield `product` has, `namespace.key`. */
   metafield?: string
 }
@@ -175,6 +177,7 @@ export async function shopifySession(
     collection: names.collection,
     word: names.word,
     context: { culture: 'en-AU', country: 'AU' },
+    ...(names.sku ? { sku: names.sku } : {}),
     cart: {
       variant: names.variant,
       ...(names.discountCode ? { discountCode: names.discountCode } : {}),

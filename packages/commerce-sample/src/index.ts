@@ -588,6 +588,18 @@ export function sampleCommerce(options: SampleCommerceOptions = {}): CommerceCon
       })
     },
 
+    async bySkus(skus, { context, signal }) {
+      ready('bySkus', signal)
+      return new Map(
+        skus.map((sku) => [
+          sku,
+          CATALOGUE.filter((p) => p.variants.some((v) => v.sku === sku)).map((p) =>
+            productItem(p, context),
+          ),
+        ]),
+      )
+    },
+
     async products(refs, { context, signal }) {
       ready('products', signal)
       return refs.flatMap((ref) => {

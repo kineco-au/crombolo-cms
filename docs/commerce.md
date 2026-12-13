@@ -54,6 +54,7 @@ page type, menu item or screen, except Settings, Commerce, which says how to nam
 | `subscribeWebhooks(address)`, optional | `crombolo commerce connect` | the topics subscribed |
 | `about()`, optional | the version check at start, and Settings, Commerce | the API version asked for, the one served, and its last supported day |
 | `webhooks()`, optional | Settings, Commerce | the topics the site needs, and each one the platform sends with where it goes |
+| `bySkus(skus)`, optional | `crombolo commerce match` | for each SKU, the products holding it, drafts included |
 
 Every call but the webhook's takes a `context`: the page's `culture` and the visitor's
 `country`, as prices and availability vary by market. Every call takes a `signal`.
@@ -393,6 +394,32 @@ All of it is kept in `key_value` (`crombolo:commerce-failures:`, `-webhook:`, `-
 every server answers alike; there is no migration. The routes are
 `<backoffice>/crombolo/api/commerce/status`, `references` (`?fresh=true`),
 `webhooks/subscribe` (Settings section), and `used-on` (whoever edits pages).
+
+## Coming from Umbraco Commerce
+
+The importer brings a store's product pages as pages; it does not make the shop's
+catalogue, which is the platform's own import, and no orders or customers move. Once the
+products are in the shop, each page is pointed at its products by the SKUs it holds:
+
+```sh
+crombolo commerce match --by sku --property sku --into products --dry-run
+crombolo commerce match --by sku --property sku --into products
+```
+
+- **Which pages:** every page in Shared, published or not, whose type has both properties
+  (`--type` for one type only). `--into` must be a product picker.
+- **The SKUs:** the `--property` value as text, several separated by commas or lines; each
+  product once, in order. The shop is asked fifty SKUs a call through `bySkus()`, which
+  sees drafts and products not on the storefront. A platform without it is refused.
+- **The report:** each page matched, already set, kept because it holds other products,
+  without a SKU, or not found, with each SKU no product holds and each SKU on more than one
+  product, which is never guessed. `-o json` gives the same.
+- **Run again,** it changes only pages whose picker is empty. A page holding other
+  products is kept and reported; `--replace` sets those too.
+- **Where it writes:** a matched page is saved, not published. On a site requiring a
+  workspace, each run that changes something opens one of its own, "Products matched
+  <date>", to be looked at and merged; `--workspace <name>` writes into one already open.
+  `--dry-run` writes nothing and opens nothing.
 
 ## The sample connector
 
