@@ -28,6 +28,12 @@ point at `docs/stories/`.
   page that read a product carries its purge tag, and `Crombolo.CommerceProductChanged`
   and `CommerceCollectionChanged` say which tags to purge. `crombolo commerce connect`
   subscribes the site (568).
+- **A visitor fills a cart and checks out.** `crombolo commerce add` writes `<AddToCart>`,
+  `<Cart>`, `<CartLink>` and the cart's actions into the site, with their browser parts
+  plain or as React (`--react`), each working without JavaScript. The cart stays on the
+  platform; Crombolo keeps its id in one cookie, `__Host-crombolo-cart`. A built-in Cart
+  page type, offered only on a site that names a shop, is always private. Browser code
+  imports `reviveActions` and action types from `@crombolo/crombolo/client` (572).
 
 ### Upgrade notes
 

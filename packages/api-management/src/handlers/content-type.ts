@@ -4,6 +4,7 @@
 
 import type { ResponseOf } from '@crombolo/contracts'
 import {
+  COMMERCE_CART_TYPE_KEY,
   type ContentTypeAggregate,
   FILE_CONTENT_TYPE_KEY,
   FILE_FOLDER_CONTENT_TYPE_KEY,
@@ -607,6 +608,7 @@ export function registerContentTypeHandlers(
   const withFile = async (
     load: (paging: SkipTake) => Promise<{ total: number; items: ContentTypeAggregate[] }>,
     page: SkipTake,
+    underFiles = false,
   ) => {
     if (kind !== 'document') return load(page)
     const fileTypes = (
@@ -615,10 +617,12 @@ export function registerContentTypeHandlers(
         port.byKey(FILE_FOLDER_CONTENT_TYPE_KEY),
       ])
     ).filter((type): type is ContentTypeAggregate => Boolean(type))
+    // Story 572: the Cart exists only on a site that names a shop, and goes where a page may.
+    const cart = await port.byKey(COMMERCE_CART_TYPE_KEY)
     const all = (await load({ skip: 0, take: 10_000 })).items.filter(
-      (item) => !isFileTreeType(item.key),
+      (item) => !isFileTreeType(item.key) && item.key.toLowerCase() !== COMMERCE_CART_TYPE_KEY,
     )
-    const items = [...all, ...fileTypes]
+    const items = [...all, ...(cart && !underFiles ? [cart] : []), ...fileTypes]
     return { total: items.length, items: items.slice(page.skip, page.skip + page.take) }
   }
 
@@ -634,7 +638,7 @@ export function registerContentTypeHandlers(
   handle(`Get${T}ByIdAllowedChildren`, (ctx) =>
     pagedAggregates(ctx, (page) =>
       kind === 'document' && isFileTreeType(ctx.params.id)
-        ? withFile(async () => ({ total: 0, items: [] }), page)
+        ? withFile(async () => ({ total: 0, items: [] }), page, true)
         : withFile((paging) => port.allowedChildren(ctx.params.id as string, paging), page),
     ),
   )

@@ -569,6 +569,8 @@ export const menuItem =
 export const fileItem = shipped<PageType<{ body?: unknown }>>('page')
 /** A folder of content files. */
 export const fileFolder = shipped<PageType>('page')
+/** The visitor's cart (story 572), made only on a site that names a shop. */
+export const commerceCart = shipped<PageType>('page')
 
 export const Folder = shipped<MediaType>('media')
 export const Image = shipped<MediaType>('media')

@@ -7610,6 +7610,27 @@ crombolo events status
 
 **Fails with:** `usage`, `internal`.
 
+### `crombolo commerce add`
+
+Copy the cart's components and actions into this site. Safe to run again: a second run changes nothing more.
+
+```
+crombolo commerce add [--react]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--react` | boolean | Write the browser parts as React 'use client' components. |
+
+**Output** (single, with `-o json`):
+
+- `files` (array of object)
+  - `path` (string)
+  - `state` (string)
+- `config` (string)
+
+**Fails with:** `usage`, `internal`.
+
 ### `crombolo commerce connect`
 
 Subscribe this site to its shop's changes. Safe to run again: a second run changes nothing more.
@@ -7620,7 +7641,7 @@ crombolo commerce connect [--url <url>]
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `--url` | string | The site's public address, when not CROMBOLO_PUBLIC_URL. |
+| `--url` | string | The site's public address, when not CROMBOLO_APPLICATION_URL. |
 
 **Output** (single, with `-o json`):
 

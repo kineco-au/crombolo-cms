@@ -5,6 +5,8 @@
  * runs the conformance checks against it. docs/commerce.md, "The sample connector".
  */
 import {
+  type Cart,
+  type CartLineInput,
   type Collection,
   type CommerceCall,
   type CommerceConnector,
@@ -42,7 +44,26 @@ export interface SampleCommerceOptions {
   busy?: () => number | undefined
   /** Where `subscribeWebhooks` records each address it is given. */
   subscribed?: Set<string>
+  /** The carts, by id: a test deletes one to stand for a cart paid for. */
+  carts?: Map<string, SampleCart>
+  /** SKUs sold out since the catalogue was written, checked as each cart is read. */
+  soldOut?: Set<string>
+  /** How long a cart lasts after its last change: ten days by default. */
+  cartTtlMs?: number
+  now?: () => number
 }
+
+/** A cart as the sample keeps it. */
+export interface SampleCart {
+  id: string
+  lines: { id: string; sku: string; quantity: number }[]
+  codes: string[]
+  changedAt: number
+}
+
+/** The discount code the sample takes: ten per cent off. */
+export const SAMPLE_DISCOUNT_CODE = 'SAMPLE10'
+export const SAMPLE_CHECKOUT = 'https://checkout.sample.invalid/cart/'
 
 export const SAMPLE_WEBHOOK_SECRET = 'sample-webhook-secret'
 export const SAMPLE_SIGNATURE_HEADER = 'x-sample-hmac-sha256'
@@ -368,6 +389,102 @@ export function sampleCommerce(options: SampleCommerceOptions = {}): CommerceCon
     }
   }
 
+  const carts = options.carts ?? new Map<string, SampleCart>()
+  const soldOut = options.soldOut ?? new Set<string>()
+  const ttl = options.cartTtlMs ?? 10 * 24 * 60 * 60_000
+  const now = options.now ?? Date.now
+  const variantOf = (variantId: string) => {
+    const sku = variantId.startsWith('sample:variant:') ? variantId.slice(15) : ''
+    for (const product of CATALOGUE) {
+      const variant = product.variants.find((v) => v.sku === sku)
+      if (variant) return { product, variant }
+    }
+    return undefined
+  }
+  const buyable = (sku: string) => {
+    const found = variantOf(`sample:variant:${sku}`)
+    return (
+      found !== undefined &&
+      offered(found.product) &&
+      (found.variant.available ?? true) &&
+      !soldOut.has(sku)
+    )
+  }
+  const liveCart = (id: string) => {
+    const kept = carts.get(id)
+    if (kept && now() - kept.changedAt > ttl) carts.delete(id)
+    return carts.get(id)
+  }
+  const toCart = (kept: SampleCart, context: CommerceContext): Cart => {
+    const discounted = kept.codes.some((code) => code.toUpperCase() === SAMPLE_DISCOUNT_CODE)
+    const rate = discounted ? 0.9 : 1
+    let subtotal = 0
+    let total = 0
+    const lines = kept.lines.flatMap((line) => {
+      const found = variantOf(`sample:variant:${line.sku}`)
+      if (!found) return []
+      const { product, variant } = found
+      const price = money(variant.price, context)
+      const cost = Number(price.amount) * line.quantity
+      subtotal += cost
+      total += Math.round(cost * rate * 100) / 100
+      return [
+        {
+          id: line.id,
+          quantity: line.quantity,
+          product: { id: productId(product.handle), handle: product.handle, title: product.title },
+          variant: {
+            id: `sample:variant:${variant.sku}`,
+            title: variant.title,
+            options: product.option ? { [product.option]: variant.title } : {},
+            price,
+            image: imageOf(product.handle, product.title),
+          },
+          cost: {
+            amount: (Math.round(cost * rate * 100) / 100).toFixed(2),
+            currency: price.currency,
+          },
+          available: buyable(line.sku),
+        },
+      ]
+    })
+    const currencyOf = money(0, context).currency
+    return {
+      id: kept.id,
+      lines,
+      quantity: lines.reduce((sum, line) => sum + line.quantity, 0),
+      subtotal: { amount: subtotal.toFixed(2), currency: currencyOf },
+      total: { amount: total.toFixed(2), currency: currencyOf },
+      discountCodes: kept.codes.map((code) => ({
+        code,
+        applicable: code.toUpperCase() === SAMPLE_DISCOUNT_CODE,
+      })),
+      checkoutUrl: `${SAMPLE_CHECKOUT}${kept.id}`,
+    }
+  }
+  /** Adds what can be bought; a variant sold out, or not sold here, is left out. */
+  const addTo = (kept: SampleCart, lines: CartLineInput[]) => {
+    for (const input of lines) {
+      const sku = input.variantId.startsWith('sample:variant:') ? input.variantId.slice(15) : ''
+      const quantity = Math.floor(input.quantity)
+      if (!buyable(sku) || !(quantity > 0)) continue
+      const line = kept.lines.find((l) => l.sku === sku)
+      if (line) line.quantity += quantity
+      else kept.lines.push({ id: `sample:line:${crypto.randomUUID()}`, sku, quantity })
+    }
+    kept.changedAt = now()
+  }
+  const changing =
+    (call: string, change: (kept: SampleCart) => void) =>
+    async (id: string, { context, signal }: CommerceCall): Promise<Cart | null> => {
+      ready(call, signal)
+      const kept = liveCart(id)
+      if (!kept) return null
+      change(kept)
+      kept.changedAt = now()
+      return toCart(kept, context)
+    }
+
   const toCollection = (handle: string): Collection => {
     const found = COLLECTIONS.find((c) => c.handle === handle)
     if (!found) throw new Error(`no collection ${handle}`)
@@ -511,6 +628,46 @@ export function sampleCommerce(options: SampleCommerceOptions = {}): CommerceCon
           : COLLECTIONS.map((c) => ({ id: collectionId(c.handle), handle: c.handle }))
       return page(all, paging)
     },
+
+    async createCart(lines, { context, signal }) {
+      ready('createCart', signal)
+      const kept: SampleCart = {
+        id: `sample:cart:${crypto.randomUUID()}`,
+        lines: [],
+        codes: [],
+        changedAt: now(),
+      }
+      addTo(kept, lines)
+      carts.set(kept.id, kept)
+      return toCart(kept, context)
+    },
+
+    async cart(id, { context, signal }) {
+      ready('cart', signal)
+      const kept = liveCart(id)
+      return kept ? toCart(kept, context) : null
+    },
+
+    addLines: (id, lines, call) => changing('addLines', (kept) => addTo(kept, lines))(id, call),
+
+    updateLines: (id, updates, call) =>
+      changing('updateLines', (kept) => {
+        for (const update of updates) {
+          const line = kept.lines.find((l) => l.id === update.id)
+          if (line) line.quantity = Math.max(0, Math.floor(update.quantity))
+        }
+        kept.lines = kept.lines.filter((line) => line.quantity > 0)
+      })(id, call),
+
+    removeLines: (id, lineIds, call) =>
+      changing('removeLines', (kept) => {
+        kept.lines = kept.lines.filter((line) => !lineIds.includes(line.id))
+      })(id, call),
+
+    applyDiscountCodes: (id, codes, call) =>
+      changing('applyDiscountCodes', (kept) => {
+        kept.codes = [...new Set(codes.map((code) => code.trim()).filter(Boolean))]
+      })(id, call),
 
     async verifyWebhook(request, { signal }): Promise<CommerceWebhook | null> {
       stopIfCancelled(signal)

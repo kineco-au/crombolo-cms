@@ -73,7 +73,7 @@ import {
   validateServerBundles,
 } from './bundles.ts'
 import { CommerceCache, commerceItemsOf } from './commerce-cache.ts'
-import { siteCommerce } from './commerce-site.ts'
+import { siteCarts, siteCommerce } from './commerce-site.ts'
 import { type CromboloConfig, contentLocked, VERSION } from './config.ts'
 import { createContentDispatcher } from './content-dispatch.ts'
 import { createContentEventSink } from './content-events.ts'
@@ -1172,7 +1172,11 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   const siteServicesFor = createSiteServices({
     db,
     cache,
-    commerce: siteCommerce(commerceCache),
+    commerce: siteCommerce(
+      commerceCache,
+      commerce ? siteCarts(commerce, config.secureCookies) : null,
+      cache,
+    ),
     members: siteMembersFor,
     content: createSiteContent({
       db,

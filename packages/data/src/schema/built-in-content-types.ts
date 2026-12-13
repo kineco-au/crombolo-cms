@@ -31,6 +31,8 @@ export interface BuiltInContentType {
   isElement?: boolean
   /** Offered for creating in the Library section. */
   allowedInLibrary?: boolean
+  /** Made only on a site that names a shop, and offered only there (story 572). */
+  commerce?: boolean
   /** The tab its fields sit on; none for a type with no fields. */
   tab?: { key: string; name: string; alias: string }
   properties: readonly SystemPropertyModel[]
@@ -111,6 +113,20 @@ export const FILE_FOLDER_TYPE: BuiltInContentType = {
   properties: [],
 }
 
+/**
+ * The cart (story 572): placed and named by an editor, offered where a File is,
+ * always private. The first published one is where `<CartLink>` points.
+ */
+export const COMMERCE_CART_TYPE: BuiltInContentType = {
+  key: SYSTEM_CONTENT_TYPE_KEYS.CommerceCart,
+  alias: 'commerceCart',
+  name: 'Cart',
+  description: "The visitor's cart, and the way to the shop's checkout",
+  icon: 'icon-shopping-basket',
+  commerce: true,
+  properties: [],
+}
+
 export const SYSTEM_CONTENT_TYPES: readonly BuiltInContentType[] = [
   SEO_FIELDS_TYPE,
   CACHE_FIELDS_TYPE,
@@ -118,6 +134,7 @@ export const SYSTEM_CONTENT_TYPES: readonly BuiltInContentType[] = [
   MENU_ITEM_TYPE,
   FILE_TYPE,
   FILE_FOLDER_TYPE,
+  COMMERCE_CART_TYPE,
 ]
 
 export function systemContentTypeAggregate(def: BuiltInContentType): ContentTypeAggregate {
@@ -174,12 +191,16 @@ export function systemContentTypeAggregate(def: BuiltInContentType): ContentType
 
 /**
  * Creates any missing system content type by its fixed key; never changes one
- * that exists. Idempotent; runs at every boot.
+ * that exists. The cart only with a shop. Idempotent; runs at every boot.
  */
-export async function ensureSystemContentTypes(db: Db): Promise<string[]> {
+export async function ensureSystemContentTypes(
+  db: Db,
+  options: { commerce?: boolean } = {},
+): Promise<string[]> {
   const repo = new ContentTypeRepository(db, { kind: 'document' })
   const created: string[] = []
   for (const def of SYSTEM_CONTENT_TYPES) {
+    if (def.commerce && !options.commerce) continue
     if (await repo.byKey(def.key)) continue
     await repo.save(systemContentTypeAggregate(def))
     created.push(def.alias)

@@ -22,6 +22,7 @@
     "packages/*/src/**/*",
     "packages/*/bin/**/*",
     "packages/cli/templates/*/files/components/**/*",
+    "packages/cli/commerce/**/*",
     "sites/*/components/**/*",
     "apps/*/**/*",
     "scripts/**/*",

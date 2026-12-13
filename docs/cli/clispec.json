@@ -1228,6 +1228,45 @@
       "outcomes": ["conflicts_found"]
     },
     {
+      "name": "commerce add",
+      "description": "copy the cart's components and actions into this site",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "files",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "path",
+                "type": "string"
+              },
+              {
+                "name": "state",
+                "type": "string",
+                "description": "written, refreshed, unchanged or kept"
+              }
+            ]
+          }
+        },
+        {
+          "name": "config",
+          "type": "string",
+          "description": "updated, unchanged, or by hand"
+        }
+      ],
+      "args": [
+        {
+          "name": "--react",
+          "type": "boolean",
+          "description": "write the browser parts as React 'use client' components"
+        }
+      ],
+      "errors": ["usage", "internal"]
+    },
+    {
       "name": "commerce connect",
       "description": "subscribe this site to its shop's changes",
       "effects": "idempotent",
@@ -1249,7 +1288,7 @@
         {
           "name": "--url",
           "type": "string",
-          "description": "the site's public address, when not CROMBOLO_PUBLIC_URL"
+          "description": "the site's public address, when not CROMBOLO_APPLICATION_URL"
         }
       ],
       "errors": ["usage", "internal"]

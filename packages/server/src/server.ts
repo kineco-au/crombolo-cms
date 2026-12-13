@@ -74,6 +74,7 @@ import {
   CACHE_KEEP_FOR_ALIAS,
   CHOICE_SOURCE_KINDS,
   type ChoiceSourceKind,
+  COMMERCE_CART_TYPE_ALIAS,
   type CommerceConnector,
   contractPathFor,
   DEFAULT_UPLOAD_SETTINGS,
@@ -6887,7 +6888,12 @@ export async function createServer(
           response.headers.append('vary', MEMBER_VARY)
           if (config.development && member) noteMemberFiles(result.content, result.memberFiles)
         }
-        if (personal || result.personal) {
+        // Story 572: a cart page is the visitor's own, whatever it read.
+        if (
+          personal ||
+          result.personal ||
+          result.content.contentType.alias === COMMERCE_CART_TYPE_ALIAS
+        ) {
           response.headers.set('cache-control', PRIVATE_NO_STORE)
           return response
         }

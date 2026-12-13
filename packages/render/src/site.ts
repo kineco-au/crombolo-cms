@@ -4,6 +4,9 @@
  * `unwrap()`. Reading anything personal makes the page personal.
  */
 import {
+  type Cart,
+  type CartLineInput,
+  type CartLineUpdate,
   type Collection,
   type CollectionReference,
   type CommercePage,
@@ -241,6 +244,22 @@ export interface SiteCommerce {
     ref: CollectionReference | CommerceRef | string | null | undefined,
     options?: { first?: number; after?: string; sort?: CommerceSort },
   ): Promise<{ collection: Collection; products: CommercePage<Product> } | null>
+  /** The shop's carts, for `cart()` (story 572); null with no shop. */
+  carts: SiteCarts | null
+  /** The address of the first published Cart page in the page's language, or null. */
+  cartPath(): Promise<string | null>
+}
+
+/** The connector's cart calls, in the page's culture and for the visitor asking. */
+export interface SiteCarts {
+  /** The one cookie the cart's id is kept in. */
+  cookie: { name: string; secure: boolean }
+  create(lines: CartLineInput[]): Promise<Cart>
+  get(id: string): Promise<Cart | null>
+  add(id: string, lines: CartLineInput[]): Promise<Cart | null>
+  update(id: string, lines: CartLineUpdate[]): Promise<Cart | null>
+  remove(id: string, lineIds: string[]): Promise<Cart | null>
+  discount(id: string, codes: string[]): Promise<Cart | null>
 }
 
 export interface SiteServices {

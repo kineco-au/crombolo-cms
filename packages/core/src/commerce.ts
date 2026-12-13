@@ -12,6 +12,8 @@ export interface CommerceContext {
   culture: string
   /** ISO 3166 country, for markets: prices and availability where the visitor is. */
   country?: string
+  /** The visitor's address, on a call made for one visitor only, such as the cart's (story 572). */
+  buyerIp?: string
 }
 
 /** What every call is given besides its own arguments. */
@@ -144,6 +146,51 @@ export interface CommerceHandle {
   handle: string
 }
 
+/** A variant to put in a cart, and how many. */
+export interface CartLineInput {
+  variantId: string
+  quantity: number
+}
+
+/** A line's new quantity; 0 takes it out. */
+export interface CartLineUpdate {
+  id: string
+  quantity: number
+}
+
+export interface CartLine {
+  id: string
+  quantity: number
+  product: { id: string; handle: string; title: string }
+  variant: {
+    id: string
+    title: string
+    options: Record<string, string>
+    price: Money
+    image?: CommerceImage
+  }
+  /** What the line costs, its quantity times its price less any discount. */
+  cost: Money
+  /** Whether it can still be bought: a line sold out since it was added stays, saying so. */
+  available: boolean
+}
+
+/**
+ * The platform's cart (story 572): Crombolo holds its id in a cookie, and asks
+ * for the rest. Payment, tax and shipping are the checkout's.
+ */
+export interface Cart {
+  id: string
+  lines: CartLine[]
+  /** How many items, the lines' quantities summed. */
+  quantity: number
+  subtotal: Money
+  total: Money
+  discountCodes: { code: string; applicable: boolean }[]
+  /** The platform's checkout for this cart. */
+  checkoutUrl: string
+}
+
 /** A notice from the platform that something changed, once its signature is checked. */
 export interface CommerceWebhook {
   topic: string
@@ -196,6 +243,16 @@ export interface CommerceConnector {
     options: CommercePaging,
     call: CommerceCall,
   ): Promise<CommercePage<CommerceHandle>>
+  /** A new cart holding `lines`. */
+  createCart(lines: CartLineInput[], call: CommerceCall): Promise<Cart>
+  /** The cart by its id, or null for one the platform no longer has (expired, or paid for). */
+  cart(id: string, call: CommerceCall): Promise<Cart | null>
+  /** Each of these calls answers the cart, or null for one the platform no longer has. */
+  addLines(id: string, lines: CartLineInput[], call: CommerceCall): Promise<Cart | null>
+  updateLines(id: string, lines: CartLineUpdate[], call: CommerceCall): Promise<Cart | null>
+  removeLines(id: string, lineIds: string[], call: CommerceCall): Promise<Cart | null>
+  /** Replaces the cart's codes; one that does not apply is kept, marked. */
+  applyDiscountCodes(id: string, codes: string[], call: CommerceCall): Promise<Cart | null>
   /** The notice a webhook carries, or null when its signature does not hold. */
   verifyWebhook(
     request: CommerceWebhookRequest,
@@ -249,6 +306,12 @@ const CALLS = [
   'collection',
   'find',
   'handles',
+  'createCart',
+  'cart',
+  'addLines',
+  'updateLines',
+  'removeLines',
+  'applyDiscountCodes',
   'verifyWebhook',
 ] as const satisfies readonly (keyof CommerceConnector)[]
 

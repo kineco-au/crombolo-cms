@@ -72,6 +72,10 @@ export interface PageActions {
 /** What `cookies()` and `headers()` read: the request's, or nothing for a static page. */
 export interface RequestValues {
   headers: Headers
+  /** The caller's address, as the site's trusted proxies give it; on a route or an action only. */
+  address?: string
+  /** The host the request was made to, when no Host header says so; on a route or an action only. */
+  host?: string
 }
 
 /** Loads the default export of a block type's template, or nothing when there is none. */
@@ -339,6 +343,11 @@ export function currentRequest(caller: string): RequestValues {
   if (scope.email) throw new Error(`${caller} was called while ${NO_PAGE_IN_EMAIL}`)
   markPersonal()
   return scope.request ?? { headers: new Headers() }
+}
+
+/** The request's values without making the page personal, for code that already has. */
+export function requestValues(): RequestValues | undefined {
+  return store.getStore()?.request
 }
 
 /** The language of the page rendering, or null outside a page. */

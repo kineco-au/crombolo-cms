@@ -45,6 +45,7 @@
     "./middleware": "./src/middleware.ts",
     "./routes": "./src/routes.ts",
     "./islands-react": "./src/islands-react.ts",
+    "./client": "./src/client.ts",
     "./jsx-runtime": "./src/jsx-runtime.ts",
     "./jsx-dev-runtime": "./src/jsx-runtime.ts",
     "./loose/jsx-runtime": "./src/loose/jsx-runtime.ts",

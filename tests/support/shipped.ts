@@ -5,8 +5,9 @@
  */
 import { SYSTEM_CONTENT_TYPES } from '@crombolo/data'
 
+/** The ones every site has; a commerce type is made only on a site that names a shop (572). */
 export const SHIPPED_TYPE_KEYS: ReadonlySet<string> = new Set(
-  SYSTEM_CONTENT_TYPES.map((t) => t.key),
+  SYSTEM_CONTENT_TYPES.filter((t) => !t.commerce).map((t) => t.key),
 )
 
 /** How many shipped types the Library offers to create. */

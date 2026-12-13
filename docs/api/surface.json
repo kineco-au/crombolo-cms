@@ -338,6 +338,7 @@
       "type BlockTypeDefinition",
       "cacheFields",
       "checkboxList",
+      "commerceCart",
       "composition",
       "type Composition",
       "type CompositionDefinition",
@@ -661,6 +662,9 @@
   "@crombolo/crombolo/server": {
     "names": [
       "assertSafeLocation",
+      "cart",
+      "type CartContext",
+      "type CartResult",
       "type FieldError",
       "type FormEntry",
       "formHandler",
@@ -688,7 +692,10 @@
       "type RefusalStatus",
       "type Register",
       "Result",
+      "SHOP_NOT_ANSWERING",
       "site",
+      "type SiteCarts",
+      "type SiteCommerce",
       "type SiteContent",
       "type SiteContentEvent",
       "type SiteDocument",
@@ -704,7 +711,8 @@
       "type SiteMemberQuery",
       "type SiteMembers",
       "type SiteQueries",
-      "type SiteServices"
+      "type SiteServices",
+      "type VisitorCart"
     ],
     "deprecated": []
   },
@@ -749,6 +757,10 @@
   },
   "@crombolo/crombolo/islands-react": {
     "names": ["mount"],
+    "deprecated": []
+  },
+  "@crombolo/crombolo/client": {
+    "names": ["clientAction", "type ClientAction", "reviveActions"],
     "deprecated": []
   }
 }

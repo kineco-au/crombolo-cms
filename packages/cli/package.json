@@ -29,6 +29,7 @@
     "src",
     "bin",
     "templates",
+    "commerce",
     "next-app",
     "oclif.manifest.json",
     "NOTICE"

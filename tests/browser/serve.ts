@@ -18,7 +18,14 @@ import {
   prepareRoot,
   recordExtension,
 } from '@crombolo/backoffice-host'
-import { ContentTypeRepository, DEFAULT_DATA_TYPES, UserGroupRepository } from '@crombolo/data'
+import { sampleCommerce } from '@crombolo/commerce-sample'
+import { COMMERCE_CART_TYPE_KEY } from '@crombolo/core'
+import {
+  ContentTypeRepository,
+  DEFAULT_DATA_TYPES,
+  DocumentRepository,
+  UserGroupRepository,
+} from '@crombolo/data'
 import {
   createServer,
   extensionRootKey,
@@ -27,6 +34,7 @@ import {
   type PackageInstaller,
   VERSION,
 } from '@crombolo/server'
+import { writeKit } from '../../packages/cli/src/support/commerce-kit.ts'
 import { packDirectory } from '../support/bundles.ts'
 import { signIn, V1 } from '../support/harness.ts'
 import { seedBlockProblem } from './blocks/seed.ts'
@@ -825,7 +833,86 @@ const shopWeb = await createServer(shopConfig('web'))
 Bun.serve(shopWeb.serveOptions)
 console.log(`its web node on http://127.0.0.1:${port + 4}`)
 
+// Story 572: a site with the sample shop and the cart's parts; cart.browser.ts.
+const cartRoot = mkdtempSync(join(repo, 'output', 'browser-site-'))
+writeFileSync(
+  join(cartRoot, 'package.json'),
+  JSON.stringify({ name: 'cart-site', type: 'module', imports: { '#actions/*': './actions/*' } }),
+)
+cpSync(join(repo, 'apps/site/schema'), join(cartRoot, 'schema'), { recursive: true })
+writeKit(cartRoot, 'plain')
+mkdirSync(join(cartRoot, 'components', 'content-types'), { recursive: true })
+writeFileSync(
+  join(cartRoot, 'components', 'content-types', 'shopPage.type.ts'),
+  `import { pageType } from '${SCHEMA}'
+
+export const shopPage = pageType({ name: 'Shop page', allowAtRoot: true })
+`,
+)
+writeFileSync(
+  join(cartRoot, 'components', 'content-types', 'shopPage.tsx'),
+  `import { site } from '@crombolo/crombolo/server'
+import AddToCart from '../shared/AddToCart.tsx'
+import CartLink from '../shared/CartLink.tsx'
+
+export default async function ShopPage() {
+  const [mug] = await site().commerce.products([{ handle: 'ceramic-mug' }])
+  return (
+    <html>
+      <body>
+        <CartLink />
+        {mug ? <AddToCart product={mug} /> : null}
+      </body>
+    </html>
+  )
+}
+`,
+)
+const cartSite = await createServer(
+  loadConfig(
+    {
+      port: port + 6,
+      siteName: 'Cart',
+      siteDir: cartRoot,
+      sqliteFile: join(cartRoot, 'site.sqlite'),
+      schemaDir: join(cartRoot, 'schema'),
+      componentsDir: join(cartRoot, 'components'),
+      componentsCacheDir: join(cartRoot, '.crombolo'),
+      mediaDir: join(cartRoot, 'media'),
+      adminLogin: BROWSER_ADMIN.login,
+      adminPassword: BROWSER_ADMIN.password,
+      development: true,
+      secureCookies: false,
+      commerce: sampleCommerce(),
+      actions: { cart: await import(join(cartRoot, 'actions', 'cart.ts')) },
+    },
+    cartRoot,
+  ),
+)
+{
+  const docs = new DocumentRepository(cartSite.db, { nodeState: cartSite.schema.nodeState })
+  const shopType = (await new ContentTypeRepository(cartSite.db).byAlias('shopPage'))?.key
+  const pages: Array<[string, string]> = [
+    [shopType as string, 'Shop'],
+    [COMMERCE_CART_TYPE_KEY, 'Cart'],
+  ]
+  for (const [type, name] of pages) {
+    const made = await docs.create({
+      key: crypto.randomUUID(),
+      contentTypeKey: type,
+      parentKey: null,
+      variants: [{ culture: null, segment: null, name }],
+      values: [],
+    })
+    await docs.publish(made.key, null)
+  }
+  cartSite.cache.invalidate()
+}
+Bun.serve(cartSite.serveOptions)
+console.log(`its cart site on http://127.0.0.1:${port + 6} (site ${cartRoot})`)
+
 const stop = async () => {
+  await cartSite.close()
   await shopWeb.close()
   await shopSite.close()
   await closedSite.close()
@@ -834,6 +921,7 @@ const stop = async () => {
   rmSync(contentRoot, { recursive: true, force: true })
   rmSync(closedRoot, { recursive: true, force: true })
   rmSync(shopRoot, { recursive: true, force: true })
+  rmSync(cartRoot, { recursive: true, force: true })
   rmSync(root, { recursive: true, force: true })
   process.exit(0)
 }

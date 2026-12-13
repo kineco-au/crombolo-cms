@@ -13,10 +13,11 @@ const SERVER_ONLY =
   /^(@crombolo\/(crombolo|render|server|core|data|content|auth|schema|transfer|api-delivery|api-management)(\/.*)?|#actions\/.*|node:.*|bun(:.*)?)$/
 /** Whether a client module importing this would pull server code into the browser. */
 export const isServerOnly = (specifier: string): boolean =>
-  SERVER_ONLY.test(specifier) && specifier !== BROWSER_ENTRY
+  SERVER_ONLY.test(specifier) && !BROWSER_ENTRIES.has(specifier)
 
-/** The one part of `@crombolo/crombolo` a browser runs: React's mount. */
+/** The parts of `@crombolo/crombolo` a browser runs: React's mount, and revived actions. */
 const BROWSER_ENTRY = '@crombolo/crombolo/islands-react'
+const BROWSER_ENTRIES = new Set([BROWSER_ENTRY, '@crombolo/crombolo/client'])
 
 const toKey = (path: string) => path.split(sep).join('/')
 const scanner = new Bun.Transpiler({ loader: 'tsx' })
@@ -105,7 +106,7 @@ export async function buildIslands(generation: {
             return { contents: `${pragma}${source}`, loader: key.endsWith('x') ? 'tsx' : 'ts' }
           })
           build.onResolve({ filter: SERVER_ONLY }, (args) => {
-            if (args.path === BROWSER_ENTRY) return undefined
+            if (BROWSER_ENTRIES.has(args.path)) return undefined
             const from = keyOf(args.importer)
             refused.push(
               `components/${from} imports ${args.path}, which only runs on the server. A 'use client' component cannot use it.`,

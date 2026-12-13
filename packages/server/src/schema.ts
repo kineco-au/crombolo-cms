@@ -204,7 +204,7 @@ export async function bootSchema(db: Db, config: CromboloConfig): Promise<Schema
     const nodeState = { version: '0', revision: config.schemaRevision }
     await touchServer(db, { nodeId, ...nodeState, role: config.role, cromboloVersion: VERSION })
     await ensureSystemMemberTypes(db)
-    await ensureSystemContentTypes(db)
+    await ensureSystemContentTypes(db, { commerce: Boolean(config.commerce) })
     await ensureFormLibraryTypes(db, [])
     return { nodeState, nodeId, report: undefined, compatibilityMode: false }
   }
@@ -227,7 +227,7 @@ export async function bootSchema(db: Db, config: CromboloConfig): Promise<Schema
   const report = await syncSchemaDirectory(db, config, node)
   if (report.action === 'refused') throw new SchemaBootError(report)
   await ensureSystemMemberTypes(db)
-  await ensureSystemContentTypes(db)
+  await ensureSystemContentTypes(db, { commerce: Boolean(config.commerce) })
   const boot: SchemaBoot = {
     nodeState,
     nodeId,

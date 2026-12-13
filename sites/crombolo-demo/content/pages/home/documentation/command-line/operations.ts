@@ -54,10 +54,14 @@ export default page(contentPage, {
 <h2 id="events-status"><code>crombolo events status</code></h2>
 <p>What is waiting to go out to webhooks and e-mail, and what failed. Changes nothing.</p>
 <pre><code>crombolo events status</code></pre>
+<h2 id="commerce-add"><code>crombolo commerce add</code></h2>
+<p>Copy the cart's components and actions into this site. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo commerce add [--react]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--react</code></td><td>Write the browser parts as React 'use client' components.</td></tr></tbody></table>
 <h2 id="commerce-connect"><code>crombolo commerce connect</code></h2>
 <p>Subscribe this site to its shop's changes. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo commerce connect [--url &lt;url&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--url</code></td><td>The site's public address, when not CROMBOLO_PUBLIC_URL.</td></tr></tbody></table>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--url</code></td><td>The site's public address, when not CROMBOLO_APPLICATION_URL.</td></tr></tbody></table>
 <h2 id="upgrade"><code>crombolo upgrade</code></h2>
 <p>Back up, apply pending framework migrations, cut over, and record them. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo upgrade [--plan] [--force &lt;force&gt;] [--set &lt;set&gt;] [--backup-taken]</code></pre>
@@ -126,10 +130,14 @@ export default page(contentPage, {
 <h2 id="events-status"><code>crombolo events status</code></h2>
 <p>What is waiting to go out to webhooks and e-mail, and what failed. Changes nothing.</p>
 <pre><code>crombolo events status</code></pre>
+<h2 id="commerce-add"><code>crombolo commerce add</code></h2>
+<p>Copy the cart's components and actions into this site. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo commerce add [--react]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--react</code></td><td>Write the browser parts as React 'use client' components.</td></tr></tbody></table>
 <h2 id="commerce-connect"><code>crombolo commerce connect</code></h2>
 <p>Subscribe this site to its shop's changes. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo commerce connect [--url &lt;url&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--url</code></td><td>The site's public address, when not CROMBOLO_PUBLIC_URL.</td></tr></tbody></table>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--url</code></td><td>The site's public address, when not CROMBOLO_APPLICATION_URL.</td></tr></tbody></table>
 <h2 id="upgrade"><code>crombolo upgrade</code></h2>
 <p>Back up, apply pending framework migrations, cut over, and record them. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo upgrade [--plan] [--force &lt;force&gt;] [--set &lt;set&gt;] [--backup-taken]</code></pre>

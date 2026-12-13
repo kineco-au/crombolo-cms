@@ -71,14 +71,45 @@ Settled 2026-12-13:
 
 ## Acceptance criteria
 
-- [ ] `CommerceConnector` gains the cart's calls, the conformance suite checks them, and `@crombolo/commerce-sample` passes (565 left them to this story).
+- [x] `CommerceConnector` gains the cart's calls, the conformance suite checks them, and `@crombolo/commerce-sample` passes (565 left them to this story).
 
-- [ ] `crombolo commerce add` copies `<AddToCart>`, `<Cart>`, `<CartLink>` and their actions into the site, and says what it wrote; run again, it overwrites nothing changed.
-- [ ] Adding a variant makes a cart on the platform the first time and sets one host-only cookie; changing a quantity, removing a line and applying a discount code change that cart.
-- [ ] With JavaScript off, a product's form adds to the cart and returns to the page.
-- [ ] A page showing `<CartLink>` stays cacheable, and carries nothing of the visitor's cart in its HTML.
-- [ ] The cart page is never cached, and its button goes to the platform's checkout address.
-- [ ] A variant no longer available says so in the cart, in words, and the rest of the cart stands.
-- [ ] A cart the platform no longer has (expired, or paid for) is forgotten, and the next add starts another.
-- [ ] The actions refuse a post from another origin, and are rate-limited as form posts are.
-- [ ] Tests cover the actions and the cookie against the fake connector; a browser test adds to a cart and reaches the checkout address.
+- [x] `crombolo commerce add` copies `<AddToCart>`, `<Cart>`, `<CartLink>` and their actions into the site, and says what it wrote; run again, it overwrites nothing changed.
+- [x] Adding a variant makes a cart on the platform the first time and sets one host-only cookie; changing a quantity, removing a line and applying a discount code change that cart.
+- [x] With JavaScript off, a product's form adds to the cart and returns to the page.
+- [x] A page showing `<CartLink>` stays cacheable, and carries nothing of the visitor's cart in its HTML.
+- [x] The cart page is never cached, and its button goes to the platform's checkout address.
+- [x] A variant no longer available says so in the cart, in words, and the rest of the cart stands.
+- [x] A cart the platform no longer has (expired, or paid for) is forgotten, and the next add starts another.
+- [x] The actions refuse a post from another origin, and are rate-limited as form posts are.
+- [x] Tests cover the actions and the cookie against the fake connector; a browser test adds to a cart and reaches the checkout address.
+
+## Built
+
+- **The connector's cart** (`packages/core/src/commerce.ts`): `createCart`, `cart`,
+  `addLines`, `updateLines`, `removeLines`, `applyDiscountCodes`, bounded as every call;
+  `CommerceContext.buyerIp` on calls made for a visitor. Three conformance checks, given
+  `cart: { variant, discountCode }`. The sample keeps carts in `carts`, expires them after
+  ten days, skips a sold-out variant, and takes `SAMPLE10`.
+- **`cart(context?)`** (`packages/render/src/cart.ts`, exported from
+  `@crombolo/crombolo/server`) over `site().commerce.carts` (`siteCarts` in
+  `packages/server/src/commerce-site.ts`). A change answers `{ ok, cart }` or
+  `{ ok: false, status, message }`: `403` when `Sec-Fetch-Site` or `Origin` says another
+  site, `503` with "The shop is not answering. Try again in a moment.". Actions' scope now
+  carries the caller's address and the host asked for (`RequestValues.address`, `.host`).
+- **The cookie:** `__Host-crombolo-cart`, or `crombolo-cart` without `secureCookies`.
+- **The Cart type** (`commerceCart`, a `SYSTEM_CONTENT_TYPES` entry marked `commerce`):
+  ensured only with a connector, offered at the root and under any page but not among
+  files, exported as `commerceCart` from `@crombolo/crombolo/schema`. Its page is always
+  `private, no-store`. `site().commerce.cartPath()` finds the first published one.
+- **The kit** (`packages/cli/commerce/`, `common`, `plain` and `react`), typechecked with
+  the repository; `crombolo commerce add [--react]` (`support/commerce-kit.ts`) records
+  what it wrote in `.crombolo/commerce-files.json` and edits the config's `actions` where
+  it can. **One change from the plan:** without JavaScript, `<AddToCart>` returns to the
+  product page, as the criterion says, rather than going on to the cart.
+- **`@crombolo/crombolo/client`:** `reviveActions`, `clientAction` and `ClientAction`, the
+  second entry point browser code may import; a client file may `import type` from
+  `#actions/…`.
+- **Tests:** `tests/commerce-cart.test.ts` (11, SQLite); the rate limit and CSRF are the
+  actions' pipeline's, tested there. `tests/browser/cart.browser.ts` on a sixth site in
+  `serve.ts` (port + 6), not run locally.
+

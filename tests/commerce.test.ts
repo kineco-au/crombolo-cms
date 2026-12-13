@@ -161,6 +161,12 @@ describe('the bound on every call', () => {
       collection: never,
       find: never,
       handles: never,
+      createCart: never,
+      cart: never,
+      addLines: never,
+      updateLines: never,
+      removeLines: never,
+      applyDiscountCodes: never,
       verifyWebhook: never,
     })
     const errors = await Promise.all([
@@ -170,6 +176,12 @@ describe('the bound on every call', () => {
       failure(platform.collection({ kind: 'collection', handle: 'x' }, { first: 1 }, call())),
       failure(platform.find({ first: 1 }, call())),
       failure(platform.handles('product', { first: 1 }, call())),
+      failure(platform.createCart([], call())),
+      failure(platform.cart('x', call())),
+      failure(platform.addLines('x', [], call())),
+      failure(platform.updateLines('x', [], call())),
+      failure(platform.removeLines('x', [], call())),
+      failure(platform.applyDiscountCodes('x', [], call())),
       failure(
         platform.verifyWebhook(
           { headers: new Headers(), body: '' },
@@ -184,6 +196,12 @@ describe('the bound on every call', () => {
       'collection',
       'find',
       'handles',
+      'createCart',
+      'cart',
+      'addLines',
+      'updateLines',
+      'removeLines',
+      'applyDiscountCodes',
       'verifyWebhook',
     ])
   })
@@ -202,6 +220,7 @@ describe('the conformance checks', () => {
     product: 'house-blend-coffee',
     collection: 'coffee',
     word: 'coffee',
+    cart: { variant: 'sample:variant:MUG-S', discountCode: 'SAMPLE10' },
     webhook: await webhook(),
   })
 
@@ -209,7 +228,7 @@ describe('the conformance checks', () => {
     const report = await commerceConnectorConformance(await options(sampleCommerce()))
     expect(report.checks.filter((c) => !c.ok)).toEqual([])
     expect(report.passed).toBe(true)
-    expect(report.checks.length).toBe(9)
+    expect(report.checks.length).toBe(12)
   })
 
   test('a connector that pages wrongly, ignores order or reads forged notices fails, saying where', async () => {

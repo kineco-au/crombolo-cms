@@ -2321,9 +2321,12 @@ export default function ProfilePage() {
   posts the form (or an object of fields) asking for JSON, sends the member's
   token, and resolves to a `Result`; a redirect navigates. It works with React
   19's `<form action>` and `useActionState`. Type the prop as
-  `ClientAction<typeof profile.save>`, from `@crombolo/common`, which a client
-  module may import; it may not import `#actions/…` itself. An `<Island>` mount
-  module calls `reviveActions(props)` from `@crombolo/common` to get the same.
+  `ClientAction<typeof profile.save>`, from `@crombolo/crombolo/client` (or
+  `@crombolo/common`), which a client module may import; it may import
+  `#actions/…` for its types alone (`import type`), never its code. An
+  `<Island>` mount module calls `reviveActions(props)` from the same to get the
+  same. An action taking its `context` as well is passed as
+  `clientAction(profile.save)`, which types it as the browser calls it.
 - **Nothing to revalidate.** The server keeps no copy of a page, and a post waits
   for the published cache to rebuild, so the page an action returns to is
   current on the node that answered; another behind the load balancer has it

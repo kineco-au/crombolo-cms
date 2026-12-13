@@ -234,7 +234,7 @@ export async function installDatabase(
   await ensureBuiltInDataTypes(db)
   await linkMediaFolders(db, config.componentsDir)
   await ensureSystemMemberTypes(db)
-  await ensureSystemContentTypes(db)
+  await ensureSystemContentTypes(db, { commerce: Boolean(config.commerce) })
   // Story 465: each template on the key its alias gives it.
   await deriveTemplateKeys(db)
 

@@ -43,6 +43,12 @@ export const MEMBERS_SOURCE_SWITCH = '/__browser-suite/members-source'
  */
 export const CLOSED_SITE_URL = `http://127.0.0.1:${Number(process.env.CROMBOLO_BROWSER_PORT ?? 3210) + 2}`
 
+/**
+ * Story 572: a sixth site `serve.ts` boots, naming the sample shop, with the cart's
+ * parts as `crombolo commerce add` writes them; its home page sells the mug.
+ */
+export const CART_SITE_URL = `http://127.0.0.1:${Number(process.env.CROMBOLO_BROWSER_PORT ?? 3210) + 6}`
+
 /** The closed site's published home page, which `serve.ts` makes. */
 export const CLOSED_SITE_HOME = 'Closed home'
 

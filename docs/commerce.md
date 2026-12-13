@@ -11,8 +11,9 @@ This is the start of Epic V, from the proposal
 [`565`](stories/05_completed/565-a-site-names-its-commerce-platform.md) is the connector and
 the sample platform; [`566`](stories/05_completed/566-an-editor-picks-products-and-collections.md)
 the pickers; [`568`](stories/05_completed/568-prices-and-stock-are-never-long-out-of-date.md)
-freshness and webhooks. Still to come: templates (`567`), Shopify (`569`), a page for every product (`570`), listings and search
-(`571`), the cart (`572`) and customer accounts (`573`).
+freshness and webhooks; [`572`](stories/05_completed/572-a-visitor-fills-a-cart-and-checks-out.md)
+the cart. Still to come: templates (`567`), Shopify (`569`), a page for every product
+(`570`), listings and search (`571`) and customer accounts (`573`).
 
 ## Naming a platform
 
@@ -44,6 +45,8 @@ page type, menu item or screen, except the item that sets it up (`574`).
 | `find({ text, tags, collection, sort, first, after })` | listings and search | products matching, paged |
 | `handles(kind, { first, after })` | addresses and the sitemap | every handle of one kind, paged |
 | `verifyWebhook({ headers, body })` | keeping prices fresh | what changed, or `null` when the signature does not hold |
+| `createCart(lines)`, `cart(id)` | the cart | a cart; `cart` answers `null` for one the platform no longer has |
+| `addLines`, `updateLines`, `removeLines`, `applyDiscountCodes` | the cart | the cart changed, or `null` when it is gone |
 
 Every call but the webhook's takes a `context`: the page's `culture` and the visitor's
 `country`, as prices and availability vary by market. Every call takes a `signal`.
@@ -62,7 +65,8 @@ A picker's item carries a `status`: `active`, `draft` (not yet published by the 
 `price`. A connector whose platform throttles it throws `commerceBusy(platform, call,
 retryAfterMs)`, a `CommerceError` with `busy`, so a caller can say so and ask again.
 
-The cart is added to the interface by `572`, and customer sign-in by `573`.
+A cart call made for a visitor carries their address as `buyerIp`, for a platform that
+limits carts by buyer. Customer sign-in is added by `573`.
 
 ### Every call is bounded
 
@@ -78,7 +82,9 @@ a `CommerceError` naming the platform and the call ("Shopify: products took long
 `commerceConnectorConformance` holds a connector to what the rest of Crombolo relies on:
 search by title and kind, paging with cursors, order kept, missing items left out, an id
 outranking a stale handle, a collection's products, finding by words and collection,
-handles paged to the end, a cancelled signal honoured, and a forged webhook refused. It is
+handles paged to the end, a cancelled signal honoured, a forged webhook refused, and,
+given a variant to buy and a discount code, a cart made, read, added to, changed and
+emptied, a missing cart answered `null`, and a wrong code kept but marked. It is
 told what the connector's catalogue holds (a product, its collection and a word in several
 titles) and answers a report, with no test framework, as the search providers' checks do
 ([search.md](search.md#providers)). Every connector in this repository passes it in
@@ -170,6 +176,42 @@ export default async function ShopPage({ model }) {
   `CROMBOLO_APPLICATION_URL` (or `--url`), for a connector with `subscribeWebhooks`;
   another is subscribed by hand. A site on a developer's machine relies on the minute.
 
+## The cart
+
+The cart is the platform's: Crombolo holds only its id, in one cookie, and asks the
+platform for the rest each time, never caching it. The checkout is the platform's too: the
+cart's `checkoutUrl` sends the visitor there.
+
+- **The cookie:** `__Host-crombolo-cart`, HttpOnly, Secure, SameSite=Lax, for thirty days.
+  Without `secureCookies` (a developer's machine over http) it is `crombolo-cart`, not
+  Secure. A cart the platform has forgotten (paid for, or expired) is dropped, and the next
+  add starts another.
+- **`cart(context?)`,** from `@crombolo/crombolo/server`: `read()`, `count()`, and in an
+  action, given its `context`, `add`, `update`, `remove` and `discount`. A change answers
+  `{ ok, cart }`, or `{ ok: false, status, message }`: 403 for a post from another site
+  (its `Origin` or `Sec-Fetch-Site` says so; the cart is changed by anyone who has the
+  cookie, signed in or not, so it checks this itself), 503 with "The shop is not answering.
+  Try again in a moment." when the platform fails. Reading it on a page makes the page
+  private.
+- **The Cart page type:** a built-in `commerceCart`, made and offered (at the root and
+  under any page) only on a site that names a shop. An editor places and names it. Its page
+  is always `private, no-store`. `site().commerce.cartPath()` answers the first published
+  one's address in the page's language. A site that later drops its shop keeps the type,
+  unused.
+- **`crombolo commerce add`** writes the parts into the site, the site's to change:
+  `actions/cart.ts`, `<AddToCart>`, `<Cart>`, `<CartLink>` and the Cart page's template,
+  with their browser parts as plain modules (`components/client/`), or as React `'use
+  client'` components with `--react`. Run again, it refreshes a file it wrote that has not
+  been changed, and names, and leaves, one that has (`.crombolo/commerce-files.json` holds
+  what it wrote). It adds `cart` to the config's actions where it can find them, and
+  otherwise says what to add.
+- **Every part works without JavaScript:** each is a form posting to an action and coming
+  back. With it, `<AddToCart>` adds without leaving the page and says "Added", and
+  `<CartLink>` asks for its count after the page has loaded, so neither makes a product
+  page private. They tell each other through a `crombolo:cart` event on `document`.
+- Browser code imports actions' types, and `reviveActions`, from
+  `@crombolo/crombolo/client`, the one part of the package besides React's mount it may.
+
 ## The sample connector
 
 `@crombolo/commerce-sample` is a platform held in memory: fourteen products in a Coffee and
@@ -182,6 +224,9 @@ are plain squares carrying each product's name, so it needs nothing from the net
 - `subscribed`: a set `subscribeWebhooks` records each address in; it answers
   `SAMPLE_TOPICS`. A signed notice carries `x-sample-webhook-id`, its delivery id.
 - `busy`: asked before each call; a number of milliseconds refuses it as busy.
+- `carts`: the map its carts are kept in, for a test to forget one. A cart expires ten days
+  after its last change. `SAMPLE10` takes 10% off; its checkout is `SAMPLE_CHECKOUT` and the
+  cart's id. `soldOut` names SKUs that cannot be added.
 - `webhookSecret`, and `signSampleWebhook(topic, body)` to sign a notice as the platform
   would.
 

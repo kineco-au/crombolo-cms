@@ -1,7 +1,7 @@
 /**
  * The checks every commerce connector is held to (story 565), run against a
  * connector by its own tests: search, items, products, collections, finding,
- * handles, cancellation and webhooks. It needs no test framework and answers a
+ * handles, cancellation, the cart (story 572) and webhooks. It needs no test framework and answers a
  * report, as the search providers' suite does. docs/commerce.md, "Connectors".
  */
 import {
@@ -36,6 +36,11 @@ export interface CommerceConformanceOptions {
   word: string
   /** The context every call is made in; '' culture and no country when unset. */
   context?: CommerceContext
+  /**
+   * A variant that can be bought, and a discount code that applies to it, for the
+   * cart's checks (story 572); skipped without them.
+   */
+  cart?: { variant: string; discountCode?: string }
   /** A notice the platform signed, and one it did not; the webhook checks are skipped without them. */
   webhook?: { signed: CommerceWebhookRequest; forged: CommerceWebhookRequest }
 }
@@ -238,6 +243,62 @@ export async function commerceConnectorConformance(
     clearTimeout(timer)
     expect(outcome === 'rejected', `a search with a cancelled signal ${outcome}`)
   })
+
+  const cart = options.cart
+  if (cart) {
+    await check('cart: made with a line, read back, added to, changed and emptied', async () => {
+      const made = await platform.createCart([{ variantId: cart.variant, quantity: 1 }], call())
+      expect(made.id !== '' && made.quantity === 1, `a new cart holds ${made.quantity} items`)
+      expect(/^https:\/\//.test(made.checkoutUrl), `the checkout is "${made.checkoutUrl}"`)
+      const read = await platform.cart(made.id, call())
+      expect(read?.id === made.id && read.quantity === 1, 'the cart read back is not the one made')
+      const added = await platform.addLines(
+        made.id,
+        [{ variantId: cart.variant, quantity: 2 }],
+        call(),
+      )
+      expect(added?.quantity === 3, `after adding two, it holds ${added?.quantity}`)
+      const line = added?.lines[0]
+      expect(line?.available === true, 'its line is not available')
+      const changed = await platform.updateLines(
+        made.id,
+        [{ id: line?.id ?? '', quantity: 1 }],
+        call(),
+      )
+      expect(changed?.quantity === 1, `after setting one, it holds ${changed?.quantity}`)
+      const emptied = await platform.removeLines(made.id, [line?.id ?? ''], call())
+      expect(emptied?.lines.length === 0, 'a removed line is still there')
+    })
+
+    await check('cart: one it does not have is null', async () => {
+      expect((await platform.cart(MISSING, call())) === null, 'a cart was read by a made-up id')
+      expect(
+        (await platform.addLines(MISSING, [{ variantId: cart.variant, quantity: 1 }], call())) ===
+          null,
+        'a made-up cart was added to',
+      )
+    })
+
+    const code = cart.discountCode
+    if (code)
+      await check('cart: a discount code applies; one that does not is kept, marked', async () => {
+        const made = await platform.createCart([{ variantId: cart.variant, quantity: 2 }], call())
+        const applied = await platform.applyDiscountCodes(made.id, [code], call())
+        expect(
+          applied?.discountCodes.some((c) => c.code === code && c.applicable) === true,
+          `${code} did not apply`,
+        )
+        expect(
+          Number(applied?.total.amount) < Number(applied?.subtotal.amount),
+          'the total is not less than the subtotal',
+        )
+        const wrong = await platform.applyDiscountCodes(made.id, [MISSING], call())
+        expect(
+          wrong?.discountCodes.some((c) => c.code === MISSING && !c.applicable) === true,
+          'a code that does not apply was not kept as not applying',
+        )
+      })
+  }
 
   const webhook = options.webhook
   if (webhook) {

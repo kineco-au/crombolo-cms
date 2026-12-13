@@ -358,17 +358,20 @@ export function createRoutes<Member extends RouteMember>(
     let response: Response
     try {
       const work = Promise.resolve().then(() =>
-        requestScope({ headers: request.headers }, site, () =>
-          // The site's own routes may change content (story 298), named for the audit.
-          entry.owner === SITE_ROUTE_OWNER || entry.owner === SITE_BACKOFFICE_OWNER
-            ? withSiteWrites(
-                {
-                  via: `${entry.owner === SITE_ROUTE_OWNER ? 'route' : 'back-office route'} ${method} ${route.path}`,
-                  source: 'request',
-                },
-                () => handler(request, context as never),
-              )
-            : handler(request, context as never),
+        requestScope(
+          { headers: request.headers, address: deps.callerAddress(request), host: url.host },
+          site,
+          () =>
+            // The site's own routes may change content (story 298), named for the audit.
+            entry.owner === SITE_ROUTE_OWNER || entry.owner === SITE_BACKOFFICE_OWNER
+              ? withSiteWrites(
+                  {
+                    via: `${entry.owner === SITE_ROUTE_OWNER ? 'route' : 'back-office route'} ${method} ${route.path}`,
+                    source: 'request',
+                  },
+                  () => handler(request, context as never),
+                )
+              : handler(request, context as never),
         ),
       )
       work.catch(() => {})
