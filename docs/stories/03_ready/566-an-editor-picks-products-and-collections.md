@@ -25,14 +25,58 @@ admin, which also holds drafts and products not offered to the storefront: each 
 may still be chosen, and is left out when the page renders (567). Page validation has no
 warning level, so a publish is not refused for a product that is gone; 574 lists such pages.
 
-## Decisions before implementation
+## Decisions
 
-- **What a reference stores.** Recommended: `{ handle, id }`, found by id in this store and,
-  where the id is unknown here, by handle. A production store and a staging site's
-  development store give one product different ids and the same handle, so content moves
-  between environments with nothing rewritten; the risk is a handle meaning another product
-  in a store whose catalogue was not copied. Or the id only, with a value per environment
-  (`docs/environments.md`): exact, but every reference is set again in each environment.
+Settled 2026-12-13:
+
+- **A reference stores `{ handle, id }`,** found by id in this store and, where the id is
+  unknown here, by handle: content moves between a production store and a development
+  store's staging site with nothing rewritten, and a product renamed in the shop keeps its
+  id.
+- **A collection's sort and page size are the data type's, and a page may change them:**
+  the value is `{ handle, id, sort?, pageSize? }`, holding only what differs from the data
+  type's defaults.
+
+## Plan
+
+- **The 565 interface grows what a picker shows:** `CommerceItem` gains `status`
+  (`active`, `draft`, `unlisted`) and `price` (the lowest, for a product); a connector
+  throttled by its platform throws `CommerceError` with `busy` and `retryAfterMs`, which
+  the bound keeps. The conformance checks and `@crombolo/commerce-sample` follow (the
+  sample gets a draft and an unlisted product, and a way to be busy).
+- **Two data types,** wired wherever `Crombolo.FormPicker` is: the seeded data types and
+  their storage (JSON in `Ntext`), the generated value type, `@crombolo/crombolo`'s
+  editor value maps and `builtIn` helpers, the content files' reader (a handle, or a list
+  of them, as shorthand), the value converter (the references, as stored: 567 resolves
+  them) and the Delivery API's output.
+  - `Crombolo.Commerce.Products`: config `min`, `max`, `collection?`; value
+    `{ handle, id }[]`.
+  - `Crombolo.Commerce.Collection`: config `sort`, `pageSize`; value
+    `{ handle, id, sort?, pageSize? } | null`.
+- **Offered only with a connector:** their back-office manifests are their own,
+  `Crombolo.Commerce`, left out by the server when `commerce` is unset, as
+  `Crombolo.AppPreview` is without an app address. A schema using them on a site with no
+  connector is refused at sync, saying why.
+- **The picker's API,** in the management API, for a signed-in user who may edit
+  content: `GET …/commerce/search?q&kind&collection&after` and `POST …/commerce/items`,
+  through the bounded connector. Busy is a 503 with `Retry-After`; another failure a
+  problem naming the platform.
+- **The picker,** `commerce-picker.js` and `commerce-collection-picker.js` in
+  `backoffice-host/plugin`: search as the editor types (debounced), each row with image,
+  title, price and status ("Draft", "Not on this storefront"); picked items reordered by
+  drag and by keyboard; the minimum and maximum held; an item the platform no longer has
+  shown as "Missing", and removable. Busy: "The shop is busy" and a retry, what was picked
+  kept.
+- **Validation:** the stored shape, a handle or an id in each, the minimum and maximum,
+  `sort` and `pageSize` in range. A reference that does not resolve never refuses a publish
+  (574 lists them).
+- **Tests:** `tests/commerce-pickers.test.ts`, on both dialects: the data types with and
+  without a connector, the API (search, items, busy, failure, permission), saving and
+  versions, validation, a workspace's merge (both sides changing the list is a conflict),
+  approval, a schedule, a bundle export and import, a change carrying the value, and a
+  reference resolving against another store by handle. The pickers' logic in a plain
+  module tested as `form-picker-options.js` is.
+- `docs/commerce.md`, "Pickers"; the data types in `schema-as-code.md`.
 
 ## Acceptance criteria
 
