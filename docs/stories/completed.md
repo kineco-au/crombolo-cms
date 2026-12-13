@@ -518,6 +518,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `561` | A pinned remote is read at its own address | must | S | done | 484 |
 | `562` | A workspace link's holder reads its Delivery API on a closed site | must | S | done | 379, 446 |
 | `563` | A bundle installs the values of the types it brings | must | S | done | 558 |
+| `564` | Two workspaces merged into one Shared | should | M | done | — |
 
 ### Epic T — Types and templates
 

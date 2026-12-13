@@ -635,6 +635,13 @@ tree's lock:
 - **Several at once** (`POST /merge`) are all merged or none: a field two of them
   change differently is named before anything is written, and each is planned against
   Shared as the ones before it left it.
+- **One after another** (story 564): a workspace merged after another meets the first's
+  merge as it meets a change made in Shared directly, its pages having begun from a Shared
+  older than that merge. Fields each changed apart both go in; one both changed differently
+  is a conflict for the second; pages of one name made in each both arrive, as two made in
+  Shared would; a page the first deleted, moved, edited or put in the recycle bin is named
+  in the second's merge as above. Two merges sent at the same moment run one after the
+  other under the content tree's lock, the second planned against the first's result.
 - **A host** merges through the remote protocol's `workspaces/{key}/merge`
   ([remote-protocol](remote-protocol.md#workspaces-workspace-merge-optional)).
 

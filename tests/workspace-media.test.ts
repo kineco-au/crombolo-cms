@@ -229,6 +229,33 @@ describe(`a workspace's media (${dialectUnderTest})`, () => {
     ])
   })
 
+  test('a file replaced in two workspaces: the second, after the first merged, is a conflict settled by choosing one (story 564)', async () => {
+    for (const side of ['mine', 'theirs'] as const) {
+      const { send, opened, image, replace, srcOf } = await site()
+      const logo = await image('Logo')
+      const sale = await opened('Spring sale')
+      const rebrand = await opened('Rebrand')
+      const first = await replace(logo.key, sale.key)
+      const second = await replace(logo.key, rebrand.key)
+      expect((await send('POST', `${WORKSPACES}/${sale.key}/merge`, {})).status).toBe(200)
+      expect(await srcOf(logo.key)).toBe(first)
+
+      const refused = await send('POST', `${WORKSPACES}/${rebrand.key}/merge`, {})
+      expect(refused.status).toBe(409)
+      expect(((await refused.json()) as { conflicts: unknown[] }).conflicts).toEqual([
+        expect.objectContaining({ key: logo.key, field: 'umbracoFile||' }),
+      ])
+      const answered = await send('POST', `${WORKSPACES}/${rebrand.key}/conflicts`, {
+        page: logo.key,
+        answers: { 'umbracoFile||': side },
+      })
+      expect(answered.status, await answered.clone().text()).toBe(200)
+      const merged = await send('POST', `${WORKSPACES}/${rebrand.key}/merge`, {})
+      expect(merged.status, await merged.clone().text()).toBe(200)
+      expect(await srcOf(logo.key)).toBe(side === 'mine' ? second : first)
+    }
+  }, 30_000)
+
   test('moving and renaming a Shared media item there changes nothing in Shared until the merge', async () => {
     const { send, opened, image, srcOf } = await site()
     const logo = await image('Logo')
