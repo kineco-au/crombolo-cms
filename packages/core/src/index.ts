@@ -16,6 +16,8 @@ export {
 export * from './api-paths.ts'
 export * from './block-validation.ts'
 export * from './blocks.ts'
+export * from './commerce.ts'
+export * from './commerce-conformance.ts'
 export * from './content-types.ts'
 export * from './dictionary-words.ts'
 export * from './documents.ts'

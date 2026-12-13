@@ -1,0 +1,473 @@
+/**
+ * A sample commerce platform (story 565): a dozen products in two collections,
+ * held in memory, answering as a real connector does. A site names it as
+ * `commerce` to build pickers and templates before it has a store; the suite
+ * runs the conformance checks against it. docs/commerce.md, "The sample connector".
+ */
+import type {
+  Collection,
+  CommerceCall,
+  CommerceConnector,
+  CommerceContext,
+  CommerceItem,
+  CommerceKind,
+  CommercePage,
+  CommercePaging,
+  CommerceRef,
+  CommerceWebhook,
+  CommerceWebhookRequest,
+  Money,
+  Product,
+  ProductQuery,
+  Variant,
+} from '@crombolo/core'
+
+export interface SampleMarket {
+  currency: string
+  /** Prices in this market are the catalogue's times this, to the cent. */
+  rate: number
+}
+
+export interface SampleCommerceOptions {
+  /** The catalogue's currency. AUD by default. */
+  currency?: string
+  /** Prices by the visitor's country (ISO 3166), for trying markets out. */
+  markets?: Record<string, SampleMarket>
+  /** The secret webhooks are signed with; `signSampleWebhook` signs with the same. */
+  webhookSecret?: string
+  timeoutMs?: number
+}
+
+export const SAMPLE_WEBHOOK_SECRET = 'sample-webhook-secret'
+export const SAMPLE_SIGNATURE_HEADER = 'x-sample-hmac-sha256'
+export const SAMPLE_TOPIC_HEADER = 'x-sample-topic'
+
+interface SampleVariant {
+  title: string
+  sku: string
+  price: number
+  compareAt?: number
+  available?: boolean
+}
+
+interface SampleProduct {
+  handle: string
+  title: string
+  description: string
+  collection: 'coffee' | 'kitchen'
+  tags: string[]
+  option?: string
+  variants: SampleVariant[]
+  extra?: Record<string, unknown>
+  created: number
+}
+
+const COLLECTIONS = [
+  {
+    handle: 'coffee',
+    title: 'Coffee',
+    description: 'Beans roasted each week, whole or ground.',
+  },
+  {
+    handle: 'kitchen',
+    title: 'Kitchen',
+    description: 'What to brew it with, and drink it from.',
+  },
+] as const
+
+const bag = (sku: string, small: number, large: number, available = true): SampleVariant[] => [
+  { title: '250 g', sku: `${sku}-250`, price: small, available },
+  { title: '1 kg', sku: `${sku}-1000`, price: large, available },
+]
+
+const CATALOGUE: SampleProduct[] = [
+  {
+    handle: 'house-blend-coffee',
+    title: 'House blend coffee',
+    description: 'Chocolate and toasted nuts: the blend we drink ourselves.',
+    collection: 'coffee',
+    tags: ['blend', 'espresso', 'filter'],
+    option: 'Size',
+    variants: bag('HOUSE', 16, 52),
+    extra: { origin: 'Brazil and Colombia' },
+    created: 1,
+  },
+  {
+    handle: 'colombia-coffee',
+    title: 'Colombia single origin coffee',
+    description: 'Red apple and caramel, from a cooperative in Huila.',
+    collection: 'coffee',
+    tags: ['single-origin', 'filter'],
+    option: 'Size',
+    variants: bag('COL', 19, 64),
+    extra: { origin: 'Colombia' },
+    created: 2,
+  },
+  {
+    handle: 'ethiopia-coffee',
+    title: 'Ethiopia single origin coffee',
+    description: 'Jasmine and bergamot, washed, from Yirgacheffe.',
+    collection: 'coffee',
+    tags: ['single-origin', 'filter'],
+    option: 'Size',
+    variants: [
+      { title: '250 g', sku: 'ETH-250', price: 21, compareAt: 24 },
+      { title: '1 kg', sku: 'ETH-1000', price: 70, available: false },
+    ],
+    extra: { origin: 'Ethiopia' },
+    created: 3,
+  },
+  {
+    handle: 'decaf-coffee',
+    title: 'Decaf coffee',
+    description: 'Decaffeinated with water alone, and still sweet.',
+    collection: 'coffee',
+    tags: ['decaf', 'espresso'],
+    option: 'Size',
+    variants: bag('DECAF', 17, 56),
+    extra: { origin: 'Peru' },
+    created: 4,
+  },
+  {
+    handle: 'espresso-blend-coffee',
+    title: 'Espresso blend coffee',
+    description: 'Dark chocolate and molasses, roasted for milk.',
+    collection: 'coffee',
+    tags: ['blend', 'espresso'],
+    option: 'Size',
+    variants: bag('ESP', 16, 50),
+    extra: { origin: 'Brazil, Guatemala and India' },
+    created: 5,
+  },
+  {
+    handle: 'cold-brew-coffee',
+    title: 'Cold brew coffee pack',
+    description: 'Coarse ground, in bags that steep overnight.',
+    collection: 'coffee',
+    tags: ['cold-brew'],
+    variants: [{ title: 'Default', sku: 'COLD-6', price: 18, available: false }],
+    created: 6,
+  },
+  {
+    handle: 'pour-over-dripper',
+    title: 'Pour-over dripper',
+    description: 'Porcelain, for one or two cups.',
+    collection: 'kitchen',
+    tags: ['brewing', 'filter'],
+    option: 'Colour',
+    variants: [
+      { title: 'White', sku: 'DRIP-W', price: 38 },
+      { title: 'Black', sku: 'DRIP-B', price: 38 },
+    ],
+    created: 7,
+  },
+  {
+    handle: 'ceramic-mug',
+    title: 'Ceramic mug',
+    description: 'Thrown by hand; each one a little different.',
+    collection: 'kitchen',
+    tags: ['cups'],
+    option: 'Colour',
+    variants: [
+      { title: 'Sand', sku: 'MUG-S', price: 32 },
+      { title: 'Slate', sku: 'MUG-G', price: 32, available: false },
+    ],
+    created: 8,
+  },
+  {
+    handle: 'glass-carafe',
+    title: 'Glass carafe',
+    description: 'Holds 600 ml, and goes in the dishwasher.',
+    collection: 'kitchen',
+    tags: ['brewing', 'filter'],
+    variants: [{ title: 'Default', sku: 'CARAFE', price: 45, available: false }],
+    created: 9,
+  },
+  {
+    handle: 'burr-grinder',
+    title: 'Burr coffee grinder',
+    description: 'Steel burrs, forty settings, from espresso to French press.',
+    collection: 'kitchen',
+    tags: ['brewing', 'espresso', 'filter'],
+    variants: [{ title: 'Default', sku: 'GRIND', price: 249, compareAt: 299 }],
+    created: 10,
+  },
+  {
+    handle: 'gooseneck-kettle',
+    title: 'Gooseneck kettle',
+    description: 'A slow, steady pour, and a thermometer in the lid.',
+    collection: 'kitchen',
+    tags: ['brewing', 'filter'],
+    variants: [{ title: 'Default', sku: 'KETTLE', price: 89 }],
+    created: 11,
+  },
+  {
+    handle: 'tea-towel',
+    title: 'Linen tea towel',
+    description: 'For the drying up afterwards.',
+    collection: 'kitchen',
+    tags: ['kitchen'],
+    variants: [{ title: 'Default', sku: 'TOWEL', price: 14 }],
+    created: 12,
+  },
+]
+
+const productId = (handle: string) => `sample:product:${handle}`
+const collectionId = (handle: string) => `sample:collection:${handle}`
+/** A plain square with the product's name on it, so the sample needs no image host. */
+const imageOf = (handle: string, title: string) => {
+  const hue = [...handle].reduce((sum, c) => sum + c.charCodeAt(0), 0) % 360
+  const name = title.replace(/[&<>"]/g, '')
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200"><rect width="1200" height="1200" fill="hsl(${hue} 35% 82%)"/><text x="600" y="620" font-family="sans-serif" font-size="64" text-anchor="middle" fill="hsl(${hue} 40% 25%)">${name}</text></svg>`
+  return {
+    url: `data:image/svg+xml,${encodeURIComponent(svg)}`,
+    alt: title,
+    width: 1200,
+    height: 1200,
+  }
+}
+
+const words = (text: string) =>
+  text
+    .normalize('NFKD')
+    .replace(/\p{M}+/gu, '')
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+
+/** Every word of the query is the start of a word of the text. */
+const matches = (text: string, query: string) => {
+  const have = words(text)
+  const want = words(query)
+  return want.length > 0 && want.every((w) => have.some((h) => h.startsWith(w)))
+}
+
+const page = <T>(all: T[], { first, after }: CommercePaging): CommercePage<T> => {
+  const start = after === undefined ? 0 : Number(after)
+  if (!Number.isInteger(start) || start < 0) throw new Error(`"${after}" is not a cursor`)
+  const end = start + Math.max(0, first)
+  const items = all.slice(start, end)
+  return end < all.length ? { items, next: String(end) } : { items }
+}
+
+const stopIfCancelled = (signal: AbortSignal) => {
+  if (signal.aborted) throw signal.reason ?? new Error('cancelled')
+}
+
+/** A webhook body signed as the sample platform signs one, for tests and the demo. */
+export async function signSampleWebhook(
+  topic: string,
+  body: string,
+  secret: string = SAMPLE_WEBHOOK_SECRET,
+): Promise<CommerceWebhookRequest> {
+  const headers = new Headers({
+    [SAMPLE_TOPIC_HEADER]: topic,
+    [SAMPLE_SIGNATURE_HEADER]: await hmac(secret, body),
+    'content-type': 'application/json',
+  })
+  return { headers, body }
+}
+
+async function hmac(secret: string, body: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  )
+  const signature = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(body))
+  return Buffer.from(signature).toString('base64')
+}
+
+function sameText(a: string, b: string): boolean {
+  const left = new TextEncoder().encode(a)
+  const right = new TextEncoder().encode(b)
+  if (left.length !== right.length) return false
+  let difference = 0
+  for (let i = 0; i < left.length; i++) difference |= (left[i] ?? 0) ^ (right[i] ?? 0)
+  return difference === 0
+}
+
+/** The sample platform: a dozen products in a Coffee and a Kitchen collection. */
+export function sampleCommerce(options: SampleCommerceOptions = {}): CommerceConnector {
+  const currency = options.currency ?? 'AUD'
+  const secret = options.webhookSecret ?? SAMPLE_WEBHOOK_SECRET
+
+  const money = (amount: number, context: CommerceContext): Money => {
+    const market = context.country ? options.markets?.[context.country.toUpperCase()] : undefined
+    const value = market ? Math.round(amount * market.rate * 100) / 100 : amount
+    return { amount: value.toFixed(2), currency: market?.currency ?? currency }
+  }
+
+  const toProduct = (sample: SampleProduct, context: CommerceContext): Product => {
+    const variants: Variant[] = sample.variants.map((v) => ({
+      id: `sample:variant:${v.sku}`,
+      sku: v.sku,
+      title: v.title,
+      options: sample.option ? { [sample.option]: v.title } : {},
+      price: money(v.price, context),
+      ...(v.compareAt === undefined ? {} : { compareAtPrice: money(v.compareAt, context) }),
+      available: v.available ?? true,
+    }))
+    const prices = sample.variants.map((v) => v.price)
+    return {
+      id: productId(sample.handle),
+      handle: sample.handle,
+      title: sample.title,
+      description: sample.description,
+      images: [imageOf(sample.handle, sample.title)],
+      options: sample.option
+        ? [{ name: sample.option, values: sample.variants.map((v) => v.title) }]
+        : [],
+      variants,
+      priceRange: {
+        min: money(Math.min(...prices), context),
+        max: money(Math.max(...prices), context),
+      },
+      available: variants.some((v) => v.available),
+      tags: [...sample.tags],
+      extra: { ...sample.extra },
+    }
+  }
+
+  const toCollection = (handle: string): Collection => {
+    const found = COLLECTIONS.find((c) => c.handle === handle)
+    if (!found) throw new Error(`no collection ${handle}`)
+    return {
+      id: collectionId(found.handle),
+      handle: found.handle,
+      title: found.title,
+      description: found.description,
+      image: imageOf(found.handle, found.title),
+      extra: {},
+    }
+  }
+
+  const productItem = (p: SampleProduct): CommerceItem => ({
+    kind: 'product',
+    id: productId(p.handle),
+    handle: p.handle,
+    title: p.title,
+    image: imageOf(p.handle, p.title),
+  })
+
+  const collectionItem = (handle: string): CommerceItem => {
+    const c = toCollection(handle)
+    return { kind: 'collection', id: c.id, handle: c.handle, title: c.title, image: c.image }
+  }
+
+  /** The handle a reference names: by id first, as a handle can be renamed. */
+  const resolve = (ref: CommerceRef): string | undefined => {
+    const handles: readonly string[] =
+      ref.kind === 'product' ? CATALOGUE.map((p) => p.handle) : COLLECTIONS.map((c) => c.handle)
+    const id = ref.kind === 'product' ? productId : collectionId
+    const byId = ref.id === undefined ? undefined : handles.find((h) => id(h) === ref.id)
+    if (byId) return byId
+    return ref.handle !== undefined && handles.includes(ref.handle) ? ref.handle : undefined
+  }
+
+  const productByHandle = (handle: string) => CATALOGUE.find((p) => p.handle === handle)
+
+  const sorted = (list: SampleProduct[], sort: ProductQuery['sort']) => {
+    const copy = [...list]
+    const low = (p: SampleProduct) => Math.min(...p.variants.map((v) => v.price))
+    if (sort === 'title') copy.sort((a, b) => a.title.localeCompare(b.title))
+    if (sort === 'price-ascending') copy.sort((a, b) => low(a) - low(b))
+    if (sort === 'price-descending') copy.sort((a, b) => low(b) - low(a))
+    if (sort === 'newest') copy.sort((a, b) => b.created - a.created)
+    return copy
+  }
+
+  return {
+    name: 'Sample',
+    ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
+
+    async search(query, paging, { signal }: CommerceCall) {
+      stopIfCancelled(signal)
+      const kinds: CommerceKind[] = paging.kinds ?? ['product', 'collection']
+      const found: CommerceItem[] = [
+        ...(kinds.includes('collection')
+          ? COLLECTIONS.filter((c) => matches(c.title, query)).map((c) => collectionItem(c.handle))
+          : []),
+        ...(kinds.includes('product')
+          ? CATALOGUE.filter((p) => matches(p.title, query)).map(productItem)
+          : []),
+      ]
+      return page(found, paging)
+    },
+
+    async items(refs, { signal }) {
+      stopIfCancelled(signal)
+      return refs.flatMap((ref) => {
+        const handle = resolve(ref)
+        if (handle === undefined) return []
+        if (ref.kind === 'collection') return [collectionItem(handle)]
+        const product = productByHandle(handle)
+        return product ? [productItem(product)] : []
+      })
+    },
+
+    async products(refs, { context, signal }) {
+      stopIfCancelled(signal)
+      return refs.flatMap((ref) => {
+        if (ref.kind !== 'product') return []
+        const handle = resolve(ref)
+        const product = handle === undefined ? undefined : productByHandle(handle)
+        return product ? [toProduct(product, context)] : []
+      })
+    },
+
+    async collection(ref, paging, { context, signal }) {
+      stopIfCancelled(signal)
+      const handle = resolve({ ...ref, kind: 'collection' })
+      if (handle === undefined) return null
+      const inIt = sorted(
+        CATALOGUE.filter((p) => p.collection === handle),
+        paging.sort,
+      )
+      const products = page(inIt, paging)
+      return {
+        collection: toCollection(handle),
+        products: { ...products, items: products.items.map((p) => toProduct(p, context)) },
+      }
+    },
+
+    async find(query, { context, signal }) {
+      stopIfCancelled(signal)
+      const found = CATALOGUE.filter(
+        (p) =>
+          (query.text === undefined ||
+            matches(`${p.title} ${p.description} ${p.tags.join(' ')}`, query.text)) &&
+          (query.collection === undefined || p.collection === query.collection) &&
+          (query.tags === undefined || query.tags.every((tag) => p.tags.includes(tag))),
+      )
+      const result = page(sorted(found, query.sort), query)
+      return { ...result, items: result.items.map((p) => toProduct(p, context)) }
+    },
+
+    async handles(kind, paging, { signal }) {
+      stopIfCancelled(signal)
+      const all =
+        kind === 'product'
+          ? CATALOGUE.map((p) => ({ id: productId(p.handle), handle: p.handle }))
+          : COLLECTIONS.map((c) => ({ id: collectionId(c.handle), handle: c.handle }))
+      return page(all, paging)
+    },
+
+    async verifyWebhook(request, { signal }): Promise<CommerceWebhook | null> {
+      stopIfCancelled(signal)
+      const given = request.headers.get(SAMPLE_SIGNATURE_HEADER)
+      const topic = request.headers.get(SAMPLE_TOPIC_HEADER)
+      if (!given || !topic || !sameText(given, await hmac(secret, request.body))) return null
+      const body = JSON.parse(request.body) as { kind?: CommerceKind; handle?: string; id?: string }
+      const kind: CommerceKind = body.kind === 'collection' ? 'collection' : 'product'
+      const item: CommerceRef = {
+        kind,
+        ...(body.id === undefined ? {} : { id: body.id }),
+        ...(body.handle === undefined ? {} : { handle: body.handle }),
+      }
+      return { topic, items: item.id || item.handle ? [item] : [] }
+    },
+  }
+}

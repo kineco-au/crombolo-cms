@@ -13,9 +13,15 @@ point at `docs/stories/`.
   publishing changes made in Shared that were never published, even when Shared had none.
   It is now named only when there are some. Merging two workspaces one after the other is
   tested case by case (564).
+- **A site can name its commerce platform.** `commerce` in `crombolo.config.ts` takes a
+  connector, the interface pickers, templates and the cart will be built on; every call to
+  it is cut off after three seconds. `@crombolo/commerce-sample` is a platform held in
+  memory to try it with, and `commerceConnectorConformance` checks a connector of your own.
+  Nothing on a page uses it yet (565, [commerce.md](commerce.md)).
 
 ### Upgrade notes
 
+- New package: `@crombolo/commerce-sample`, opt-in.
 - No migrations, and nothing to do. A page taken down before this release still asks once.
 
 ## v0.98.1 — 2026-12-11

@@ -429,6 +429,7 @@ is code rather than a value:
 | `hostProvided` | package names the installation provides to every site it runs; a whole-site file leaves them out of what it requires ([`bundles.md`](bundles.md#bundles-a-host-provides)) |
 | `memberIdentityProviders` | identity providers members sign in with on the site: `entra()`, `awsIdentityCenter()`, `oidc()` ([`operations.md`](operations.md#signing-in-through-an-identity-provider)) |
 | `backofficeIdentityProviders` | the same, for backoffice users; a separate list, so staff and members can use different providers. A provider declared `locked: true` takes no change from the back office (story 305); `CROMBOLO_LOCKED_IDENTITY_PROVIDERS` locks by id from the server |
+| `commerce` | the commerce platform the site sells through, as a connector: `sampleCommerce()` today; unset, nothing of commerce is offered, and every call is bounded ([`commerce.md`](commerce.md)) |
 | `islands` | where `'use client'` islands' browser code comes from: built with each generation of views by default, or `{ manifest, devServer }` for a site's own Vite build ([`rendering.md`](rendering.md#islands)) |
 | `middleware` | the site's middleware by stage, `{ request, route, page }`, each run in the order listed; its time limit is `CROMBOLO_MIDDLEWARE_TIMEOUT_MS` ([`rendering.md`](rendering.md#middleware)) |
 | `database` | the site's own tables, `{ tables: defineSiteTables(steps), anonymise }`: migrated with crombolo's, and what an anonymised export may carry of each ([`data-model.md`](data-model.md#custom-tables)) |

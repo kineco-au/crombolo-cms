@@ -56,7 +56,7 @@ Settled 2026-12-13:
 - `packages/commerce-sample`: `sampleCommerce()`, a dozen products in two collections,
   in memory, with a webhook secret; added to the release's package list and the npm
   checks.
-- The demo site names `sampleCommerce()` as its `commerce`; nothing renders it until 567.
+- The demo site names `sampleCommerce()` once there is something to show: see Built.
 - `tests/commerce.test.ts`: the config, the bound (slow, failing, cancelled) and the
   sample connector against the conformance suite. SQLite only: no data layer.
 - `docs/commerce.md`; the key in `docs/configuration.md`; the package in
@@ -64,8 +64,34 @@ Settled 2026-12-13:
 
 ## Acceptance criteria
 
-- [ ] A site's config names a connector as `commerce`; with none named, nothing of commerce is offered, and the site boots as before.
-- [ ] The interface, and the `Product` and `Collection` shapes, are exported from `@crombolo/crombolo` and documented in `docs/commerce.md`.
-- [ ] Every call is bounded (three seconds by default) and cancelled with the caller's `signal`; one that fails or runs over is an error naming the platform, never a hung request.
-- [ ] `@crombolo/commerce-sample`, a connector with a small catalogue, passes a conformance suite every connector must pass (as `remote-conformance` is for remotes).
-- [ ] Unit tests cover the config, the bound and the conformance suite.
+- [x] A site's config names a connector as `commerce`; with none named, nothing of commerce is offered, and the site boots as before.
+- [x] The interface, and the `Product` and `Collection` shapes, are exported from `@crombolo/crombolo` and documented in `docs/commerce.md`.
+- [x] Every call is bounded (three seconds by default) and cancelled with the caller's `signal`; one that fails or runs over is an error naming the platform, never a hung request.
+- [x] `@crombolo/commerce-sample`, a connector with a small catalogue, passes a conformance suite every connector must pass (as `remote-conformance` is for remotes).
+- [x] Unit tests cover the config, the bound and the conformance suite.
+
+## Built
+
+- `packages/core/src/commerce.ts`: `CommerceConnector`, the shapes, `CommerceError`,
+  `boundedCommerce` and `commerceConnectorProblems`; `commerce-conformance.ts`:
+  `commerceConnectorConformance`, nine checks. Both exported from `@crombolo/crombolo`
+  (the API snapshot updated).
+- `commerce` in `CromboloConfig`; a value that is not a connector is refused at boot,
+  saying what it lacks. The server holds it bounded as `commerce` on the core and on the
+  server handle, `null` when none is named.
+- The bound settles a call by its time even when the connector ignores the signal, and
+  tells a cancelled call from one that ran over.
+- `packages/commerce-sample`: `sampleCommerce({ currency, markets, webhookSecret,
+  timeoutMs })` and `signSampleWebhook`; twelve products in two collections, with sale
+  prices, sold-out variants and images drawn inline. Opt-in, like `remote-conformance`:
+  not a dependency of `@crombolo/crombolo`.
+- **Not wired into the demo yet.** `demo/crombolo` ships as a template `crombolo init`
+  copies, and naming the connector there would give every new site a dependency that does
+  nothing until 567 renders a product. The story that first shows one wires it.
+- `tests/commerce.test.ts`: the config (none named, named, refused), the bound (over time
+  and cancelled, ignoring its signal, failing, throwing, every call), the conformance
+  checks (the sample passes; a broken connector and a hanging one fail, saying where), and
+  the sample's markets, finding and webhooks. SQLite only: no data layer.
+- `docs/commerce.md`; `commerce` in `configuration.md` and in the full example config;
+  the package and the doc in `development.md`.
+

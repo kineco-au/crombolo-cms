@@ -255,6 +255,7 @@ Design documents, in reading order; planned work is in the stories:
 | [extensions](extensions.md) | each installed extension in a Deno process of its own: what it may read and reach, the channel, its tables, failures |
 | [forms](forms.md) | form building in core: the definition file, entries, workflows, and the e-mail port; approval before publishing, as graphs of stages, in [workflows](workflows.md) |
 | [audit-log](audit-log.md) | who did what, when and from where: what writes an entry, the Info tab and the dashboard, retention |
+| [commerce](commerce.md) | selling through a commerce platform: the connector a site names, the bound on every call, the conformance checks and the sample platform |
 | [search](search.md) | backoffice and site search: the indexes on both dialects, the queue that keeps them current, who sees a result |
 | [seo](seo.md) | search & sharing in core: the `seoFields` type, `<SeoHead>`, sitemap, robots, the not-found page |
 | [adding-a-page](adding-a-page.md) | a walkthrough: the content type, its component (with an async example), the content, shipping it |
@@ -309,6 +310,7 @@ crombolo/
 │   ├── schema/                    # schema-as-code: the model, the reader and writer of definitions in TypeScript, validator, sync, export, generate, check/fix/upgrade
 │   ├── transfer/                  # content transfer: the bundle format, canonical writer, reader, exporter
 │   ├── remote-conformance/        # opt-in: checks a server against the remote protocol (docs/remote-protocol.md)
+│   ├── commerce-sample/           # opt-in: a commerce platform held in memory, for tests and trying a shop out (docs/commerce.md)
 │   ├── simple-redirects/          # opt-in bundle: manage redirects in Settings; the reference example
 │   │                              #    of a bundle with a server half (docs/bundles.md): its server half in
 │   │                              #    src/server/, its screen in src/backoffice/ (story 320)

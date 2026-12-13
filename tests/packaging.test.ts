@@ -25,6 +25,7 @@ const packages = publishablePackages()
 
 /** Published, but installed only by a site that wants it. */
 const OPT_IN = new Set([
+  '@crombolo/commerce-sample',
   '@crombolo/delivery-client',
   '@crombolo/entra',
   '@crombolo/next-integration',
@@ -73,6 +74,7 @@ describe('the published package set', () => {
       '@crombolo/backoffice-dist',
       '@crombolo/backoffice-host',
       '@crombolo/cli',
+      '@crombolo/commerce-sample',
       '@crombolo/common',
       '@crombolo/content',
       '@crombolo/contracts',

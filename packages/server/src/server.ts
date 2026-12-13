@@ -74,6 +74,7 @@ import {
   CACHE_KEEP_FOR_ALIAS,
   CHOICE_SOURCE_KINDS,
   type ChoiceSourceKind,
+  type CommerceConnector,
   contractPathFor,
   DEFAULT_UPLOAD_SETTINGS,
   DELIVERY_API_PREFIX,
@@ -546,6 +547,8 @@ export interface ServerHandle {
   renderer: Renderer
   /** The views generations this node has taken; `status()` is what /health reports. */
   snapshots: ViewSnapshots
+  /** The site's commerce platform, every call bounded; null when it names none (story 565). */
+  commerce: CommerceConnector | null
   seededAdminPassword: string | undefined
   /** What each bundle may do, and whether it is on (story 222). */
   bundleGrants: BundleGrants
@@ -7139,6 +7142,7 @@ export async function createServer(
       )
     },
     snapshots,
+    commerce: core.commerce,
     seededAdminPassword,
     bundleGrants,
     backgroundJobs: jobRunner,

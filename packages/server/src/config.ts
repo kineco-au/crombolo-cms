@@ -4,6 +4,8 @@ import type { DeliveryApiOptions } from '@crombolo/api-delivery'
 import type { MiddlewareChain, SiteRoute } from '@crombolo/common'
 import {
   type BackofficeSearchProvider,
+  type CommerceConnector,
+  commerceConnectorProblems,
   DEFAULT_BACKOFFICE_PATH,
   DEFAULT_PASSWORD_CONFIGURATION,
   isValidPassword,
@@ -736,6 +738,12 @@ export interface CromboloConfig {
    */
   email: EmailPort | null | undefined
   /**
+   * The commerce platform the site sells through (story 565). Unset, nothing of
+   * commerce is offered. Every call to it is bounded: see `boundedCommerce`
+   * and docs/commerce.md.
+   */
+  commerce: CommerceConnector | undefined
+  /**
    * Whether `POST /umbraco/members/register` accepts a registration. Off by
    * default: an always-open endpoint that creates members is a decision a site
    * makes deliberately, not one a framework makes for it.
@@ -1366,6 +1374,7 @@ export function loadConfig(
     applicationUrl: setting('CROMBOLO_APPLICATION_URL') ?? '',
     sendUserLink: undefined,
     email: undefined,
+    commerce: undefined,
     allowMemberRegistration: setting('CROMBOLO_ALLOW_MEMBER_REGISTRATION') === 'true',
     memberRegistrationType:
       setting('CROMBOLO_MEMBER_REGISTRATION_TYPE') ?? DEFAULTS.memberRegistrationType,
@@ -1496,6 +1505,13 @@ export function loadConfig(
     throw new Error(
       `code is "${String(merged.code)}" in crombolo.config.ts: it is editable or locked.`,
     )
+  if (merged.commerce !== undefined) {
+    const problems = commerceConnectorProblems(merged.commerce)
+    if (problems.length > 0)
+      throw new Error(
+        `commerce in crombolo.config.ts is not a commerce connector: ${problems.join(', ')} (docs/commerce.md).`,
+      )
+  }
   merged.cliAccess ??= merged.development ? 'open' : 'sign-in'
   if (merged.cliAccess !== 'open' && merged.cliAccess !== 'sign-in')
     throw new Error(

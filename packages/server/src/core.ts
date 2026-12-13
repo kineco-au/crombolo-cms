@@ -15,7 +15,7 @@ import {
   USER_DELEGATE,
 } from '@crombolo/backoffice-host/registry'
 import { mediaJobHandlers } from '@crombolo/content'
-import { ObjectTypes } from '@crombolo/core'
+import { boundedCommerce, ObjectTypes } from '@crombolo/core'
 import {
   appendCacheInstruction,
   beforeEditBegins,
@@ -1318,6 +1318,8 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     renderer,
     mediaStore,
     email,
+    /** The site's commerce platform, every call bounded; null when it names none (story 565). */
+    commerce: config.commerce ? boundedCommerce(config.commerce) : null,
     notifier,
     mediaFiles,
     webhooks,

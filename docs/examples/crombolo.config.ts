@@ -4,6 +4,7 @@
  * set only what differs from the defaults. Type-checked with the repository, so
  * it stays true to the config (docs/configuration.md).
  */
+import { sampleCommerce } from '@crombolo/commerce-sample'
 import {
   awsIdentityCenter,
   defineConfig,
@@ -160,6 +161,9 @@ export default defineConfig({
     from: { email: 'hello@riverside-bakery.example', name: 'Riverside Bakery' },
   }), // CROMBOLO_EMAIL_*; null turns e-mail off
   sendUserLink: undefined, // how invitations and resets are sent; from `email` unless set
+
+  // ── Commerce ────────────────────────────────────────────────────────────────
+  commerce: sampleCommerce(), // the platform the site sells through; unset, none (docs/commerce.md)
 
   // ── Back office ─────────────────────────────────────────────────────────────
   backOfficePath: '/crombolo', // CROMBOLO_BACKOFFICE_PATH

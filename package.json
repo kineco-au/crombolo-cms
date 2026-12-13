@@ -90,6 +90,7 @@
     "@crombolo/backoffice-dist": "workspace:*",
     "@crombolo/backoffice-host": "workspace:*",
     "@crombolo/cli": "workspace:*",
+    "@crombolo/commerce-sample": "workspace:*",
     "@crombolo/common": "workspace:*",
     "@crombolo/content": "workspace:*",
     "@crombolo/contracts": "workspace:*",

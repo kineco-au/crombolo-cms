@@ -30,14 +30,38 @@ export type {
   SubmittedValues,
 } from '@crombolo/core'
 // Story 273: what a site's own search provider implements, and the checks it is held to.
+// Story 565: what a commerce platform's connector implements, and the checks it is held to.
 export {
   allFormFields,
   type BackofficeIndexName,
   type BackofficeSearchEntry,
   type BackofficeSearchHit,
   type BackofficeSearchProvider,
+  boundedCommerce,
+  type Collection,
+  type CommerceCall,
+  type CommerceConformanceReport,
+  type CommerceConnector,
+  type CommerceContext,
+  CommerceError,
+  type CommerceHandle,
+  type CommerceImage,
+  type CommerceItem,
+  type CommerceKind,
+  type CommercePage,
+  type CommercePaging,
+  type CommerceRef,
+  type CommerceSort,
+  type CommerceWebhook,
+  type CommerceWebhookRequest,
+  commerceConnectorConformance,
+  commerceConnectorProblems,
   formFieldType,
+  type Money,
   openTo,
+  type Product,
+  type ProductOption,
+  type ProductQuery,
   type SearchAccess,
   type SearchConformanceReport,
   type SearchItem,
@@ -53,6 +77,7 @@ export {
   searchTerms,
   searchWords,
   storingFormFields,
+  type Variant,
 } from '@crombolo/core'
 // Story 189: the site's own tables, declared in its config.
 export {
