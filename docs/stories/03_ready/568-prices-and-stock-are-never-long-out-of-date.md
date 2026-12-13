@@ -28,16 +28,66 @@ From the proposal [`commerce-shopify.md`](../../proposals/commerce-shopify.md).
 - A site that takes no edits (`CROMBOLO_CONTENT=locked`) still takes webhooks: they change
   caches, not content. A site on a developer's machine relies on the minute.
 
-## Decisions before implementation
+## Decisions
 
-- **The cache's default lifetime, and whether a page reading a product is cached.**
-  Recommended: a minute, and the page cached, purged by webhook. Or the page never cached
-  by default, with `<Price>` a deferred part.
+Settled 2026-12-13:
+
+- **A product is fresh for a minute** (`commerce.cacheSeconds`), and dropped at once on
+  every node by a webhook. **A page that read one may be kept by a CDN** for the site's
+  lifetime, carrying the product's purge tag, with its ETag over its body.
+- **The stale copy is each node's own,** in memory and bounded by size: no migration, no
+  copy of the catalogue in the database. A node restarted during an outage has none, and
+  leaves those products out.
+
+## What "purged" means here
+
+Crombolo keeps no finished pages: the published cache holds content, and pages are kept
+only by browsers and CDNs. So a product's webhook drops the product from every node's
+product cache, and raises `Crombolo.CommerceProductChanged` carrying the product's purge
+tag, which the outgoing webhook a site already purges its CDN with on a publish acts on
+the same way (`docs/webhooks.md`).
+
+## Plan
+
+- **A cache instruction of its own,** `commerce`, that moves no content checkpoint (as
+  `components` does not): a product's change must not rebuild every node's content
+  snapshot. Its payload names the items; each node drops them from its product cache.
+- **The product cache** (`packages/server/src/commerce-cache.ts`), over the bounded
+  connector: entries by call, references and market (culture, country); fresh for
+  `cacheSeconds` (60), then served stale for a day while one fetch behind refreshes it;
+  concurrent reads of one entry share one call; bounded by entries, the least recently
+  read dropped first. A connector failure with nothing cached is the error, which 567
+  turns into the component's fallback.
+- **What a render read:** the reader records, on the render, the purge tag of every
+  product and collection it answered (`commerce-product:<id>`,
+  `commerce-collection:<id>`), and whether any answer was stale or missing. The page's
+  tags then carry them; a page that read commerce is validated over its body whatever
+  `validator` says; a page with a product left out is `no-store`. 567 calls the reader
+  from templates.
+- **The webhook route,** `POST /crombolo/commerce/webhooks`, served on a locked site too:
+  the raw body to `verifyWebhook`, a wrong signature `401`; the delivery id (from the
+  connector's notice) recorded in `key_value` for a day, a repeat `200` and nothing more;
+  otherwise the `commerce` instruction and the event, then `200`. The connector's notice
+  gains `deliveryId`.
+- **Events:** `Crombolo.CommerceProductChanged` and `Crombolo.CommerceCollectionChanged`,
+  through the event outbox to webhooks and bundles, each with the item's id, handle and
+  purge tag; listed in `docs/webhooks.md`.
+- **`crombolo commerce connect`:** the connector gains an optional
+  `subscribeWebhooks(address, call)`, answering the topics subscribed; the command calls
+  it through the site, for this environment's address. The sample records the address.
+- **Settings:** `commerce: { cacheSeconds, cacheEntries }` beside the connector;
+  `CROMBOLO_COMMERCE_CACHE_SECONDS`.
+- **Tests:** `tests/commerce-freshness.test.ts`, on both dialects: one call within the
+  minute, a webhook making the next read call again on two nodes sharing a database, the
+  stale day with the connector failing, nothing cached leaving the product out and the
+  page `no-store`, the tags and the body ETag on a page that read a product, the route
+  (signature, repeat, locked site), the events once, and `connect`.
+- `docs/commerce.md`, "Freshness"; `operations.md`, "Behind a CDN", for the commerce tags.
 
 ## Acceptance criteria
 
 - [ ] A product read twice within its lifetime calls the connector once; a webhook for it makes the next read call again, on every node.
-- [ ] A webhook for a product purges the pages that read it from the published cache, with the purge tag a CDN is sent.
+- [ ] A page that read a product carries its purge tag and an ETag over its body; a webhook for the product raises the event carrying that tag, for a CDN's purge.
 - [ ] With the connector failing, a product cached within the day is still rendered; one never cached is left out and the page is not cached.
 - [ ] A webhook with a wrong signature is refused, and a repeated delivery changes nothing.
 - [ ] A product change raises `Crombolo.CommerceProductChanged` once, to webhooks and bundles.
