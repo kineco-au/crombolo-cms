@@ -5,13 +5,18 @@
  */
 import {
   COMMERCE_CART_TYPE_ALIAS,
+  type CollectionReference,
   type CommerceConnector,
+  type CommerceContext,
   commerceRefOf,
+  marketOf,
   type Product,
+  type ProductReference,
   readCollectionReference,
   readProductReferences,
 } from '@crombolo/core'
 import {
+  commerceReads,
   currentCulture,
   noteCommerceRead,
   type PublishedCache,
@@ -28,6 +33,7 @@ export const DEFAULT_COLLECTION_PAGE = 24
 
 const NO_SHOP: SiteCommerce = {
   products: async () => [],
+  prime: async () => {},
   collection: async () => null,
   carts: null,
   cartPath: async () => null,
@@ -38,11 +44,18 @@ export const cartCookieName = (secure: boolean) =>
   secure ? '__Host-crombolo-cart' : 'crombolo-cart'
 
 /** The connector's cart calls, never cached, made for the visitor asking (story 572). */
-export function siteCarts(connector: CommerceConnector, secure: boolean): SiteCarts {
+export function siteCarts(
+  connector: CommerceConnector,
+  secure: boolean,
+  markets: Readonly<Record<string, string>> = {},
+): SiteCarts {
   const call = () => {
     const address = requestValues()?.address
     return {
-      context: { culture: currentCulture() ?? '', ...(address ? { buyerIp: address } : {}) },
+      context: {
+        ...marketContext(markets),
+        ...(address ? { buyerIp: address } : {}),
+      },
       signal: new AbortController().signal,
     }
   }
@@ -59,13 +72,43 @@ export function siteCarts(connector: CommerceConnector, secure: boolean): SiteCa
 
 const forSale = (product: Product) => product.status === 'active'
 
+/** The page's culture, and the country its prices are in (story 567). */
+function marketContext(
+  markets: Readonly<Record<string, string>>,
+  culture = currentCulture() ?? '',
+): CommerceContext {
+  const country = marketOf(culture, markets)
+  return { culture, ...(country ? { country } : {}) }
+}
+
+/** How a fetched product is found again by a reference: its id wins, as the shop's does. */
+const primedKey = (ref: { id?: string; handle?: string }) =>
+  ref.id ? `id:${ref.id}` : `handle:${ref.handle ?? ''}`
+
+/**
+ * The shop for the Delivery API (story 567): a product or collection property
+ * named in `expand`, in the request's culture and its market.
+ */
+export function deliveryCommerce(cache: CommerceCache, markets: Readonly<Record<string, string>>) {
+  const shop = (culture: string | null) =>
+    siteCommerce(cache, null, undefined, markets, async () => marketContext(markets, culture ?? ''))
+  return {
+    products: (refs: readonly ProductReference[], culture: string | null) =>
+      shop(culture).products(refs),
+    collection: (ref: CollectionReference, culture: string | null) => shop(culture).collection(ref),
+  }
+}
+
 export function siteCommerce(
   cache: CommerceCache | null,
   carts: SiteCarts | null = null,
-  published?: Pick<PublishedCache, 'contentIn'>,
+  published?: Pick<PublishedCache, 'contentIn' | 'defaultCulture'>,
+  markets: Readonly<Record<string, string>> = {},
+  // A page that does not vary by language is in the site's default one, and its market.
+  context: () => Promise<CommerceContext> = async () =>
+    marketContext(markets, currentCulture() || ((await published?.defaultCulture()) ?? '')),
 ): SiteCommerce {
   if (!cache) return NO_SHOP
-  const context = () => ({ culture: currentCulture() ?? '' })
   const unread = (error: unknown) => {
     noteCommerceRead([], false)
     log.warning('The shop could not be read, and nothing was kept: {error}', { error })
@@ -79,11 +122,38 @@ export function siteCommerce(
       )
       return found?.url ?? null
     },
+    async prime(refs) {
+      const reads = commerceReads()
+      if (!reads) return
+      const seen = new Set<string>()
+      const wanted = readProductReferences(refs)
+        .map((ref) => commerceRefOf('product', ref))
+        .filter((ref) => !seen.has(primedKey(ref)) && seen.add(primedKey(ref)))
+      if (wanted.length === 0) return
+      const primed = new Map<string, Product | null>()
+      try {
+        const read = await cache.products(wanted, await context())
+        noteCommerceRead(read.tags, !read.stale)
+        for (const product of read.value) {
+          primed.set(`id:${product.id}`, product)
+          primed.set(`handle:${product.handle}`, product)
+        }
+      } catch (error) {
+        unread(error)
+      }
+      for (const ref of wanted) if (!primed.has(primedKey(ref))) primed.set(primedKey(ref), null)
+      reads.products = primed
+    },
     async products(refs) {
       const wanted = readProductReferences(refs).map((ref) => commerceRefOf('product', ref))
       if (wanted.length === 0) return []
+      const primed = commerceReads()?.products
+      if (primed && wanted.every((ref) => primed.has(primedKey(ref))))
+        return wanted
+          .map((ref) => primed.get(primedKey(ref)))
+          .filter((product): product is Product => product != null && forSale(product))
       try {
-        const read = await cache.products(wanted, context())
+        const read = await cache.products(wanted, await context())
         noteCommerceRead(read.tags, !read.stale)
         return read.value.filter(forSale)
       } catch (error) {
@@ -103,7 +173,7 @@ export function siteCommerce(
             ...(options.after ? { after: options.after } : {}),
             ...(sort ? { sort } : {}),
           },
-          context(),
+          await context(),
         )
         noteCommerceRead(read.tags, !read.stale)
         if (!read.value) return null

@@ -750,6 +750,11 @@ export interface CromboloConfig {
    */
   commerceCache: { seconds: number; entries: number }
   /**
+   * The country each culture's prices are in, where its name has no region
+   * (story 567): `{ en: 'AU' }`. A culture with a region (`es-ES`) is that country.
+   */
+  commerceMarkets: Record<string, string>
+  /**
    * Whether `POST /umbraco/members/register` accepts a registration. Off by
    * default: an always-open endpoint that creates members is a decision a site
    * makes deliberately, not one a framework makes for it.
@@ -1385,6 +1390,7 @@ export function loadConfig(
       seconds: numberSetting('CROMBOLO_COMMERCE_CACHE_SECONDS') ?? 60,
       entries: 10_000,
     },
+    commerceMarkets: {},
     allowMemberRegistration: setting('CROMBOLO_ALLOW_MEMBER_REGISTRATION') === 'true',
     memberRegistrationType:
       setting('CROMBOLO_MEMBER_REGISTRATION_TYPE') ?? DEFAULTS.memberRegistrationType,
@@ -1498,6 +1504,11 @@ export function loadConfig(
     ...fromEnv.commerceCache,
     ...stripUndefined(overrides.commerceCache ?? {}),
   }
+  for (const [culture, country] of Object.entries(merged.commerceMarkets ?? {}))
+    if (typeof country !== 'string' || !/^[A-Za-z]{2}$/.test(country))
+      throw new Error(
+        `commerceMarkets.${culture} is ${String(country)} in crombolo.config.ts: it is a two-letter country code, such as AU.`,
+      )
   for (const [name, value] of Object.entries(merged.commerceCache))
     if (!(typeof value === 'number' && Number.isFinite(value) && value >= 0))
       throw new Error(

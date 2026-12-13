@@ -17,9 +17,10 @@ import {
   type ProductReference,
   type Result,
 } from '@crombolo/core'
-import { currentSite } from './context.ts'
+import { currentSite, siteInScope } from './context.ts'
 import type { PublishedMedia } from './media.ts'
 import type { RequestMember } from './model.ts'
+import type { CommerceLookup } from './values.ts'
 
 /** Media this visitor may read; anything else answers `notFound`, as `/media/` does. */
 export interface SiteMedia {
@@ -239,6 +240,11 @@ export interface SiteContentEvent {
 export interface SiteCommerce {
   /** The products named, in their order; a handle alone names one. */
   products(refs: readonly (ProductReference | CommerceRef | string)[]): Promise<Product[]>
+  /**
+   * Asks the shop once for every product named, for the page being drawn, so
+   * `products()` answers from that (story 567). The renderer calls it.
+   */
+  prime(refs: readonly ProductReference[]): Promise<void>
   /** A collection and a page of its products, in the order and size its reference gives. */
   collection(
     ref: CollectionReference | CommerceRef | string | null | undefined,
@@ -285,3 +291,14 @@ export function unavailableServices<T extends object>(name: string): T {
         : undefined,
   })
 }
+
+/**
+ * The shop as a value reads it (story 567): the site's in the page being drawn,
+ * none outside one, so a value context shared by every render reads each render's own.
+ */
+export const SCOPE_COMMERCE: CommerceLookup = {
+  products: (refs) => scopeCommerce()?.products(refs) ?? Promise.resolve([]),
+  collection: (ref) => scopeCommerce()?.collection(ref) ?? Promise.resolve(null),
+}
+
+const scopeCommerce = () => (siteInScope() as SiteServices | undefined)?.commerce

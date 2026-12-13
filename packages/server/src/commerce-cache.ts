@@ -16,6 +16,7 @@ import {
   commercePurgeTag,
   type Product,
 } from '@crombolo/core'
+import { sanitiseHtml } from '@crombolo/render'
 
 export const COMMERCE_STALE_MS = 24 * 60 * 60_000
 
@@ -53,6 +54,12 @@ const holds = (held: Held, ref: CommerceRef) =>
   held.kind === ref.kind && (ref.id ? held.id === ref.id : held.handle === ref.handle)
 const product = (p: Product): Held => ({ kind: 'product', id: p.id, handle: p.handle })
 
+/** A product with the shop's description markup made safe, before anything reads it (story 567). */
+const cleaned = (product: Product): Product =>
+  product.descriptionHtml === undefined
+    ? product
+    : { ...product, descriptionHtml: sanitiseHtml(product.descriptionHtml) }
+
 export class CommerceCache {
   readonly #connector: CommerceConnector
   readonly #freshMs: number
@@ -80,7 +87,8 @@ export class CommerceCache {
     const key = JSON.stringify(['products', refs, context.culture, context.country ?? ''])
     return this.#read(
       key,
-      (signal) => this.#connector.products(refs, { context, signal }),
+      (signal) =>
+        this.#connector.products(refs, { context, signal }).then((found) => found.map(cleaned)),
       (products) => ({ items: products.map(product), asked: refs }),
     )
   }
@@ -94,7 +102,15 @@ export class CommerceCache {
     const key = JSON.stringify(['collection', ref, options, context.culture, context.country ?? ''])
     return this.#read(
       key,
-      (signal) => this.#connector.collection(ref, options, { context, signal }),
+      (signal) =>
+        this.#connector.collection(ref, options, { context, signal }).then((answer) =>
+          answer
+            ? {
+                ...answer,
+                products: { ...answer.products, items: answer.products.items.map(cleaned) },
+              }
+            : answer,
+        ),
       (answer) =>
         answer
           ? {

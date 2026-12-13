@@ -11,6 +11,7 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { ActionState } from '@crombolo/common'
+import type { Product } from '@crombolo/core'
 import type { DeferredScope } from './deferred.ts'
 import type { Child } from './jsx-runtime.ts'
 import type { PageProps } from './model.ts'
@@ -61,6 +62,16 @@ interface RenderScope {
 export interface CommerceReads {
   tags: Set<string>
   incomplete: boolean
+  /**
+   * The page's products, fetched in one call before it is drawn (story 567), by id
+   * and by handle; null for one the shop does not have.
+   */
+  products?: Map<string, Product | null>
+}
+
+/** What the page being drawn has read from the shop; undefined outside a page. */
+export function commerceReads(): CommerceReads | undefined {
+  return store.getStore()?.commerce
 }
 
 /** A page's server actions: each one's id, and the result the visitor returned with. */
@@ -356,6 +367,11 @@ export function currentCulture(): string | null {
 }
 
 /** The site's services for this render, built by the server for whoever is asking. */
+/** The site's services in this render, or undefined where there are none. */
+export function siteInScope(): unknown {
+  return store.getStore()?.site?.()
+}
+
 export function currentSite(caller: string): unknown {
   const scope = within(caller)
   if (scope.email) throw new Error(`${caller} was called while ${NO_PAGE_IN_EMAIL}`)

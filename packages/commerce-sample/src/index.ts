@@ -345,6 +345,9 @@ function sameText(a: string, b: string): boolean {
   return difference === 0
 }
 
+const escapeHtml = (text: string) =>
+  text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+
 /** The sample platform: fourteen products in a Coffee and a Kitchen collection. */
 export function sampleCommerce(options: SampleCommerceOptions = {}): CommerceConnector {
   const currency = options.currency ?? 'AUD'
@@ -373,6 +376,7 @@ export function sampleCommerce(options: SampleCommerceOptions = {}): CommerceCon
       handle: sample.handle,
       title: sample.title,
       description: sample.description,
+      descriptionHtml: `<p>${escapeHtml(sample.description)}</p>`,
       images: [imageOf(sample.handle, sample.title)],
       options: sample.option
         ? [{ name: sample.option, values: sample.variants.map((v) => v.title) }]

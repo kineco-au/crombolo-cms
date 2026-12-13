@@ -10,9 +10,10 @@ This is the start of Epic V, from the proposal
 [`commerce-shopify.md`](proposals/commerce-shopify.md). Story
 [`565`](stories/05_completed/565-a-site-names-its-commerce-platform.md) is the connector and
 the sample platform; [`566`](stories/05_completed/566-an-editor-picks-products-and-collections.md)
-the pickers; [`568`](stories/05_completed/568-prices-and-stock-are-never-long-out-of-date.md)
+the pickers; [`567`](stories/05_completed/567-a-template-reads-a-pages-products.md)
+templates; [`568`](stories/05_completed/568-prices-and-stock-are-never-long-out-of-date.md)
 freshness and webhooks; [`572`](stories/05_completed/572-a-visitor-fills-a-cart-and-checks-out.md)
-the cart. Still to come: templates (`567`), Shopify (`569`), a page for every product
+the cart. Still to come: Shopify (`569`), a page for every product
 (`570`), listings and search (`571`) and customer accounts (`573`).
 
 ## Naming a platform
@@ -75,7 +76,8 @@ with a signal that fires when the caller's does or when the connector's time run
 three seconds unless the connector names its own `timeoutMs`. The call settles by then
 whether or not the connector honours the signal. One that throws, rejects or runs over is
 a `CommerceError` naming the platform and the call ("Shopify: products took longer than
-3000 ms"), never a hung request; what a page does with that error is `567`'s.
+3000 ms"), never a hung request; a page leaves out what it could not read, and is not
+kept ([In a template](#in-a-template)).
 
 ### The conformance checks
 
@@ -89,6 +91,69 @@ told what the connector's catalogue holds (a product, its collection and a word 
 titles) and answers a report, with no test framework, as the search providers' checks do
 ([search.md](search.md#providers)). Every connector in this repository passes it in
 `tests/commerce.test.ts`; a connector written elsewhere runs it in its own tests.
+
+## In a template
+
+A product picker's value is the products it names, and a collection picker's the
+collection with a page of its products, typed from the type's file as every value is:
+
+```tsx
+import type { PageProps } from '@crombolo/crombolo'
+import Price from '../shared/Price.tsx'
+import type { shopPage } from './shopPage.type.ts'
+
+export default async function ShopPage({ model }: PageProps<typeof shopPage>) {
+  const products = (await model.value('featured')) ?? []
+  const shelf = await model.value('shelf')
+  return (
+    <main>
+      {products.map((p) => <p>{p.title} <Price product={p} /></p>)}
+      {shelf?.products.items.map((p) => <p>{p.title}</p>)}
+    </main>
+  )
+}
+```
+
+- **One call a page:** before a page is drawn, every product its values and its blocks
+  name, at any depth, is asked of the shop in one call, and each `value()` answers from
+  it. A collection is one call of its own. Both go through the product cache
+  ([Freshness](#freshness)), so purge tags and the stale day hold.
+- **Left out:** a product that is a draft, not on the storefront, or gone, and the page
+  still renders. A shop that does not answer leaves them all out and the page is not kept.
+- **References:** `model.references('featured')` (and a block's
+  `content.references(...)`) is what was stored, `ProductReference[]` or
+  `CollectionReference | null`, without asking the shop. `site().commerce` reads
+  references from anywhere else.
+- **The shop's markup:** `descriptionHtml`, the description as the shop formats it, has
+  been through `sanitiseHtml` before a template sees it; `description` is plain text.
+- **The Delivery API** answers a product or collection property as its references, and
+  as the products and collection where `expand` names it
+  (`?expand=properties[featured]`); an answer holding the shop's is never kept, as
+  prices change without a publish. `crombolo generate --delivery` types it as
+  `ApiProducts` and `ApiCollection`, either form.
+- **`<Price>` and `<ProductJsonLd>`** are written by `crombolo commerce add` with the
+  cart's parts: the price in the page's culture, with "From" and the price it was on
+  sale; and schema.org's Product with an offer per variant, for the page's head beside
+  `<SeoHead>`.
+
+### Markets
+
+Prices differ by country, and a page kept by a CDN is one answer for everyone, so the
+country comes from the address: a culture's region is its country (`es-ES` is Spain),
+and a culture without one takes what `commerceMarkets` maps it to, or the shop's
+default. A page that does not vary by language is in the site's default language's.
+
+```ts
+export default defineConfig({
+  commerce: sampleCommerce(),
+  commerceMarkets: { en: 'AU' },
+})
+```
+
+No visitor is sent elsewhere by where they are. A site that wants to suggest a
+visitor's own address shows a link to it in a deferred part
+([rendering.md](rendering.md#deferred-parts)), which can read the visitor's country from a header the
+CDN adds, while the page itself stays the same for everyone.
 
 ## Pickers
 
@@ -125,9 +190,9 @@ export const shelf = dataType({
   picked lost.
 - **Validation:** fewest and most, a product picked twice, a collection's order and page
   size (1 to 250). A product that has gone never refuses a publish.
-- **In a template** the value is the references as stored (`ProductReference[]`,
-  `CollectionReference | null`) until `567` reads the products they name; the Delivery API
-  gives them as stored too.
+- **In a template** the value is the products the references name, and `references()`
+  the references as stored ([In a template](#in-a-template)); the Delivery API gives them
+  as stored unless `expand` names the property.
 - **In content files,** a handle or a list of handles is enough: `featured: ['ceramic-mug']`.
 - **The API** the pickers call, for a signed-in user with Pages: `GET
   <backoffice>/crombolo/api/commerce/search?q&kind&collection&after` and `POST
@@ -199,7 +264,8 @@ cart's `checkoutUrl` sends the visitor there.
   one's address in the page's language. A site that later drops its shop keeps the type,
   unused.
 - **`crombolo commerce add`** writes the parts into the site, the site's to change:
-  `actions/cart.ts`, `<AddToCart>`, `<Cart>`, `<CartLink>` and the Cart page's template,
+  `actions/cart.ts`, `<AddToCart>`, `<Cart>`, `<CartLink>`, `<Price>`, `<ProductJsonLd>`
+  and the Cart page's template,
   with their browser parts as plain modules (`components/client/`), or as React `'use
   client'` components with `--react`. Run again, it refreshes a file it wrote that has not
   been changed, and names, and leaves, one that has (`.crombolo/commerce-files.json` holds
@@ -232,5 +298,5 @@ are plain squares carrying each product's name, so it needs nothing from the net
 
 The suite runs against it, so nothing needs a store's credentials. It is a package of its
 own rather than part of `@crombolo/crombolo`, so a site installs it only to try commerce
-out. The demo site names it once there is something to show (`567`), and a Shopify
+out. The demo site names it once there is something to show (`576`), and a Shopify
 development store in its place when that store's credentials are set (`569`).

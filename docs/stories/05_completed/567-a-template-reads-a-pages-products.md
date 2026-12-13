@@ -70,11 +70,44 @@ Settled 2026-12-14:
 
 ## Acceptance criteria
 
-- [ ] A product picker's value is `Product[]` in a template, typed with no generated file, in the page's culture and its culture's country.
-- [ ] A page and its blocks referencing twenty products make one call to the connector in a render.
-- [ ] A product's description cannot carry script into the page.
-- [ ] A product that is a draft, not offered, or gone is left out, and the page still renders.
-- [ ] The Delivery API returns the reference expanded to the product, or left as the reference, by a parameter; `crombolo generate --delivery` types both.
-- [ ] `<ProductJsonLd>` puts a product's structured data in the page's head.
-- [ ] A visitor in another country is not redirected; `docs/commerce.md` says how a site suggests their own address.
-- [ ] Unit tests cover typing, gathering, markets, sanitising and the Delivery API.
+- [x] A product picker's value is `Product[]` in a template, typed with no generated file, in the page's culture and its culture's country.
+- [x] A page and its blocks referencing twenty products make one call to the connector in a render.
+- [x] A product's description cannot carry script into the page.
+- [x] A product that is a draft, not offered, or gone is left out, and the page still renders.
+- [x] The Delivery API returns the reference expanded to the product, or left as the reference, by a parameter; `crombolo generate --delivery` types both.
+- [x] `<ProductJsonLd>` puts a product's structured data in the page's head.
+- [x] A visitor in another country is not redirected; `docs/commerce.md` says how a site suggests their own address.
+- [x] Unit tests cover typing, gathering, markets, sanitising and the Delivery API.
+
+## Built
+
+- **`value()`** (`packages/render/src/values.ts`): a product picker reads `Promise<Product[]>`
+  and a collection picker `Promise<CollectionWithProducts | null>`, through
+  `ValueContext.commerce`, which every value context sets to `SCOPE_COMMERCE`: the shop
+  of the render reading it, so one context shared by every render reads each render's
+  own. Outside a render there is none, and the value is empty. As a media picker's, an
+  empty value is `null`.
+- **Gathering:** `productReferencesIn()` walks a page's values and every block in them
+  (`everyBlock`), and the renderer calls `site().commerce.prime()` with them before
+  drawing: one `products` call, kept on the render's `CommerceReads.products` by id and by
+  handle. `products()` answers from it when every reference is there. A reference named
+  by handle alone is asked for as written. Collections are a call each, through the cache.
+- **`references(alias)`** on pages and blocks, typed by `ReferencesOf<Value>` from the
+  value's type.
+- **Markets:** `marketOf(culture, commerceMarkets)` in core; a page that does not vary by
+  language takes its site's default language's market. `commerceMarkets` in the config,
+  checked at boot.
+- **Sanitising:** `Product.descriptionHtml`, through `sanitiseHtml` in the product cache's
+  fetch. The sample gives one.
+- **The Delivery API:** a commerce property is its references unless `expand` names it,
+  then the products through `deliveryCommerce` (the request's culture and market); such
+  an answer is `no-store`. `ApiProducts` and `ApiCollection` in `@crombolo/delivery-client`,
+  emitted by `crombolo generate --delivery`; `crombolo generate` types the promises.
+- **Changes from the plan:** `<Price>` and `<ProductJsonLd>` are in the kit `crombolo
+  commerce add` writes (572), as `components new` only scaffolds blank files.
+  `<ProductJsonLd>` renders the script tag and the site places it in its head beside
+  `<SeoHead>`, since no API lets a page add to the head.
+- **Tests:** `tests/commerce-templates.test.ts` (SQLite: the data layer is unchanged),
+  with the typing checked by the compiler; the 566 and 568 templates read
+  `references()` and awaited `value()`.
+

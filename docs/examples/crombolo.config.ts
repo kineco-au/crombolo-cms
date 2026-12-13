@@ -165,6 +165,7 @@ export default defineConfig({
   // ── Commerce ────────────────────────────────────────────────────────────────
   commerce: sampleCommerce(), // the platform the site sells through; unset, none (docs/commerce.md)
   commerceCache: { seconds: 60, entries: 10_000 }, // how long a product is used before the shop is asked again
+  commerceMarkets: { en: 'AU' }, // the country a culture without a region prices in (docs/commerce.md, Markets)
 
   // ── Back office ─────────────────────────────────────────────────────────────
   backOfficePath: '/crombolo', // CROMBOLO_BACKOFFICE_PATH

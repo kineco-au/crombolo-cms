@@ -69,6 +69,8 @@ export interface Product {
   title: string
   /** Plain text. */
   description: string
+  /** The description as the shop formats it; sanitised before a template sees it (story 567). */
+  descriptionHtml?: string
   images: CommerceImage[]
   options: ProductOption[]
   variants: Variant[]
@@ -79,6 +81,31 @@ export interface Product {
   tags: string[]
   /** Fields of the platform's own a site asks its connector for by name. */
   extra: Record<string, unknown>
+}
+
+/** A collection picker's value in a template: the collection and a page of its products. */
+export interface CollectionWithProducts {
+  collection: Collection
+  products: CommercePage<Product>
+}
+
+/**
+ * The country a culture's prices are in (story 567): its region (`es-ES` is Spain),
+ * else what the site maps it, or its language, to; undefined for the shop's default.
+ */
+export function marketOf(
+  culture: string | null | undefined,
+  markets: Readonly<Record<string, string>> = {},
+): string | undefined {
+  if (!culture) return undefined
+  const mapped =
+    Object.entries(markets).find(([c]) => c.toLowerCase() === culture.toLowerCase())?.[1] ??
+    Object.entries(markets).find(
+      ([c]) => c.toLowerCase() === culture.split('-')[0]?.toLowerCase(),
+    )?.[1]
+  if (mapped) return mapped.toUpperCase()
+  const region = culture.split('-')[1]
+  return region && /^[A-Za-z]{2}$/.test(region) ? region.toUpperCase() : undefined
 }
 
 export interface Collection {

@@ -112,6 +112,11 @@ export function generateDeliveryTypes(set: SchemaSet, options: DeliveryTypesOpti
         return 'string'
       case 'Umbraco.ColorPicker':
         return 'ApiColor'
+      // Story 567: the references, or what they name where `expand` names the property.
+      case 'Crombolo.Commerce.Products':
+        return 'ApiProducts'
+      case 'Crombolo.Commerce.Collection':
+        return 'ApiCollection'
       case 'Umbraco.ImageCropper':
         return 'ApiImageCropper'
       case 'Umbraco.UploadField':
@@ -223,6 +228,7 @@ export function generateDeliveryTypes(set: SchemaSet, options: DeliveryTypesOpti
     'ApiBlockGrid',
     'ApiBlockList',
     'ApiBlockListItem',
+    'ApiCollection',
     'ApiColor',
     'ApiContentReference',
     'ApiElement',
@@ -230,6 +236,7 @@ export function generateDeliveryTypes(set: SchemaSet, options: DeliveryTypesOpti
     'ApiLink',
     'ApiMediaReference',
     'ApiMediaWithCrops',
+    'ApiProducts',
     'ContentItem',
     'MediaItem',
     'RichTextValue',

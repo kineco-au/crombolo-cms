@@ -7612,7 +7612,7 @@ crombolo events status
 
 ### `crombolo commerce add`
 
-Copy the cart's components and actions into this site. Safe to run again: a second run changes nothing more.
+Copy the shop's components and the cart's actions into this site. Safe to run again: a second run changes nothing more.
 
 ```
 crombolo commerce add [--react]

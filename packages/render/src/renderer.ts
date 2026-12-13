@@ -19,6 +19,7 @@ import {
   markPersonal,
   type PageActions,
   renderScope,
+  siteInScope,
 } from './context.ts'
 import {
   DEFERRED_TAGS,
@@ -40,8 +41,10 @@ import type {
 import { type PublishedCache, translate, urlsIn } from './published-cache.ts'
 import type { SiteSearchPort } from './search.ts'
 import { absoluteUrl, type Metadata, type SeoSiteDefaults } from './seo.ts'
+import type { SiteServices } from './site.ts'
 import type { ViewSnapshots } from './snapshots.ts'
 import { type TemplateKind, templatesIn } from './templates.ts'
+import { productReferencesIn } from './values.ts'
 
 export interface ComponentModule {
   default: (props: PageProps) => Child | Promise<Child>
@@ -604,6 +607,10 @@ export class Renderer {
         props,
         async () => {
           if (request.part) return this.#renderPart(request.part)
+          // Story 567: every product the page and its blocks name, in one call to the shop.
+          const products = productReferencesIn(content.properties)
+          if (products.length > 0)
+            await (siteInScope() as SiteServices | undefined)?.commerce.prime(products)
           if (page.generateMetadata) metadata.value = await page.generateMetadata(props)
           return this.#renderLayouts(alias, props, rendering, used)
         },

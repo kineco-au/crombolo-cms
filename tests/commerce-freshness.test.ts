@@ -57,10 +57,8 @@ export const shopPage = pageType({
 })
 `
 
-const TEMPLATE = `import { site } from '@crombolo/crombolo/server'
-
-export default async function ShopPage({ model }) {
-  const products = await site().commerce.products(model.value('featured') ?? [])
+const TEMPLATE = `export default async function ShopPage({ model }) {
+  const products = (await model.value('featured')) ?? []
   return (
     <main>
       <ul>{products.map((p) => <li class="product">{p.handle} {p.priceRange.min.amount}</li>)}</ul>

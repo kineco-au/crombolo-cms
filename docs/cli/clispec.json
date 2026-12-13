@@ -1229,7 +1229,7 @@
     },
     {
       "name": "commerce add",
-      "description": "copy the cart's components and actions into this site",
+      "description": "copy the shop's components and the cart's actions into this site",
       "effects": "idempotent",
       "cardinality": "single",
       "output_fields": [

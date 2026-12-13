@@ -7,11 +7,17 @@
 import {
   type Block,
   type BlockData,
+  blockValueOf,
   COMMERCE_COLLECTION_EDITOR,
   COMMERCE_PRODUCTS_EDITOR,
+  type CollectionReference,
+  type CollectionWithProducts,
+  everyBlock,
   keyFromReference,
   MARKDOWN_EDITOR_ALIAS,
   markdownToHtml,
+  type Product,
+  type ProductReference,
   readBlocks,
   readCollectionReference,
   readProductReferences,
@@ -52,11 +58,45 @@ export interface ValueContext<Content = unknown, Media = unknown> {
   element?(key: string): PublishedElement | undefined
   /** A content type's alias by key, which is all a block records of its element type. */
   contentTypeAlias?(key: string): string | undefined
+  /**
+   * The shop (story 567): a product picker's references read as the products they
+   * name, a collection picker's as the collection. Absent, there are none.
+   */
+  commerce?: CommerceLookup
   /** When the item whose values these are last changed: an Image Cropper's cache buster. */
   updated?: Date
   /** A content URL, for links. */
   urlOf(content: Content): string
   mediaUrlOf?(media: Media): string
+}
+
+/**
+ * A commerce property's stored references, by what its value reads as (story 567):
+ * a product picker's `ProductReference[]`, a collection picker's `CollectionReference | null`.
+ */
+export type ReferencesOf<Value> = 0 extends 1 & Value
+  ? ProductReference[] | CollectionReference | null
+  : [NonNullable<Awaited<Value>>] extends [Product[]]
+    ? ProductReference[]
+    : [NonNullable<Awaited<Value>>] extends [CollectionWithProducts]
+      ? CollectionReference | null
+      : never
+
+/** A commerce property's references as stored, read without asking the shop; null for any other. */
+export function referencesOf(
+  property: { editorAlias: string; value: unknown } | undefined,
+): ProductReference[] | CollectionReference | null {
+  if (property?.editorAlias === COMMERCE_PRODUCTS_EDITOR)
+    return readProductReferences(property.value)
+  if (property?.editorAlias === COMMERCE_COLLECTION_EDITOR)
+    return readCollectionReference(property.value)
+  return null
+}
+
+/** What a value reads from the shop: the products and collections its references name. */
+export interface CommerceLookup {
+  products(refs: readonly ProductReference[]): Promise<Product[]>
+  collection(ref: CollectionReference): Promise<CollectionWithProducts | null>
 }
 
 export interface Link {
@@ -155,6 +195,11 @@ export class PublishedElement {
     return convertValue(property.editorAlias, property.value, this.#context, property.config)
   }
 
+  /** A product or collection picker's references as stored, without asking the shop (story 567). */
+  references(alias: string): ProductReference[] | CollectionReference | null {
+    return referencesOf(this.properties.find((p) => p.alias === alias))
+  }
+
   /** A media picker's picks as a list, whether the picker allows one or many. */
   async media(alias: string): Promise<MediaWithCrops[]> {
     return picksOf(await this.value(alias))
@@ -225,6 +270,9 @@ export function picksOf(value: unknown): MediaWithCrops[] {
 /** An element whose `value()` knows its properties, from its definition or an interface of them. */
 export interface TypedElement<Type> extends PublishedElement {
   value<Alias extends keyof PropertiesFor<Type> & string>(alias: Alias): PropertiesFor<Type>[Alias]
+  references<Alias extends keyof PropertiesFor<Type> & string>(
+    alias: Alias,
+  ): ReferencesOf<PropertiesFor<Type>[Alias]>
 }
 
 const sameCulture = (a: string | null | undefined, b: string | null | undefined) =>
@@ -456,7 +504,31 @@ export const ASYNC_EDITORS: ReadonlySet<string> = new Set([
   'Umbraco.MediaPicker3',
   'Umbraco.MultiNodeTreePicker',
   'Umbraco.MultiUrlPicker',
+  COMMERCE_PRODUCTS_EDITOR,
+  COMMERCE_COLLECTION_EDITOR,
 ])
+
+/**
+ * Every product reference in a page's values and the blocks they hold, at any
+ * depth (story 567): what the renderer asks the shop for in one call.
+ */
+export function productReferencesIn(
+  properties: readonly { editorAlias?: string; value: unknown }[],
+): ProductReference[] {
+  const out: ProductReference[] = []
+  const visit = (values: readonly { editorAlias?: string; value: unknown }[]) => {
+    for (const { editorAlias = '', value } of values) {
+      if (editorAlias === COMMERCE_PRODUCTS_EDITOR) out.push(...readProductReferences(value))
+      const blocks = blockValueOf(editorAlias, value)
+      if (blocks === undefined) continue
+      for (const block of everyBlock(blocks))
+        for (const data of [block.content, block.settings])
+          visit((data?.values ?? []).map((v) => ({ editorAlias: v.editorAlias, value: v.value })))
+    }
+  }
+  visit(properties)
+  return out
+}
 
 /** A stored (editor-shaped) value as a template receives it. */
 export function convertValue(
@@ -514,11 +586,17 @@ export function convertValue(
       if (!key) return null
       return context?.form?.(key) ?? null
     }
-    // Story 566: the references as stored. 567 reads the products they name.
-    case COMMERCE_PRODUCTS_EDITOR:
-      return readProductReferences(value)
-    case COMMERCE_COLLECTION_EDITOR:
-      return readCollectionReference(value)
+    // Story 567: the products and collection the references name, in the page's market.
+    case COMMERCE_PRODUCTS_EDITOR: {
+      const refs = readProductReferences(value)
+      return refs.length > 0 && context?.commerce
+        ? context.commerce.products(refs)
+        : Promise.resolve([])
+    }
+    case COMMERCE_COLLECTION_EDITOR: {
+      const ref = readCollectionReference(value)
+      return ref && context?.commerce ? context.commerce.collection(ref) : Promise.resolve(null)
+    }
     case 'Umbraco.ContentPicker': {
       const key = keyFromReference(value)
       return (key && context?.content(key)) ?? null

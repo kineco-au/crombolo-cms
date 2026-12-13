@@ -307,6 +307,77 @@ export function walkRichText<Result, Content = ApiElement, Settings = ApiElement
   return tree.elements.map(visit)
 }
 
+/** A decimal amount as the shop gives it ("19.95") and its currency (story 567). */
+export interface ApiMoney {
+  amount: string
+  currency: string
+}
+
+export interface ApiCommerceImage {
+  url: string
+  alt: string
+  width?: number
+  height?: number
+}
+
+/** A product as an expanded product picker answers it, in the request's market. */
+export interface ApiProduct {
+  id: string
+  handle: string
+  title: string
+  description: string
+  /** The shop's formatting, made safe. */
+  descriptionHtml?: string
+  images: ApiCommerceImage[]
+  options: Array<{ name: string; values: string[] }>
+  variants: Array<{
+    id: string
+    sku?: string
+    title: string
+    options: Record<string, string>
+    price: ApiMoney
+    compareAtPrice?: ApiMoney
+    available: boolean
+    image?: ApiCommerceImage
+  }>
+  priceRange: { min: ApiMoney; max: ApiMoney }
+  available: boolean
+  status: 'active' | 'draft' | 'unlisted'
+  tags: string[]
+  extra: Record<string, unknown>
+}
+
+export interface ApiProductReference {
+  handle: string
+  id?: string
+}
+
+export interface ApiCollectionReference {
+  handle: string
+  id?: string
+  sort?: string
+  pageSize?: number
+}
+
+/** An expanded collection picker: the collection and a page of its products. */
+export interface ApiCollectionWithProducts {
+  collection: {
+    id: string
+    handle: string
+    title: string
+    description: string
+    image?: ApiCommerceImage
+    extra: Record<string, unknown>
+  }
+  products: { items: ApiProduct[]; next?: string }
+}
+
+/** A product picker: its references, or the products when `expand` names it. */
+export type ApiProducts = ApiProductReference[] | ApiProduct[]
+
+/** A collection picker: its reference, or the collection when `expand` names it. */
+export type ApiCollection = ApiCollectionReference | ApiCollectionWithProducts
+
 export interface ApiColor {
   value: string
   label: string

@@ -5,7 +5,7 @@
  * what they are given. See docs/schema-as-code.md, "Definitions in TypeScript".
  */
 
-import type { CollectionReference, ProductReference, SchemaForm } from '@crombolo/core'
+import type { CollectionWithProducts, Product, SchemaForm } from '@crombolo/core'
 import type {
   BlockGridItem,
   BlockItem,
@@ -338,8 +338,8 @@ export interface EditorValues {
   'Umbraco.Integer': number
   'Umbraco.DateTime': string
   'Crombolo.FormPicker': SchemaForm | null
-  'Crombolo.Commerce.Products': ProductReference[]
-  'Crombolo.Commerce.Collection': CollectionReference | null
+  'Crombolo.Commerce.Products': Promise<Product[]>
+  'Crombolo.Commerce.Collection': Promise<CollectionWithProducts | null>
 }
 
 /** The value a data type holds, worked out from its editor and what it is set to. */

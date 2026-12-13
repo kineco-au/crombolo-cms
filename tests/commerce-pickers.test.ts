@@ -77,8 +77,8 @@ export const shopPage = pageType({
 `
 
 const TEMPLATE = `export default function ShopPage({ model }) {
-  const featured = model.value('featured') ?? []
-  const shelf = model.value('shelf')
+  const featured = model.references('featured') ?? []
+  const shelf = model.references('shelf')
   return (
     <main>
       <ul>{featured.map((ref) => <li class="product">{ref.handle}</li>)}</ul>

@@ -1174,8 +1174,9 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     cache,
     commerce: siteCommerce(
       commerceCache,
-      commerce ? siteCarts(commerce, config.secureCookies) : null,
+      commerce ? siteCarts(commerce, config.secureCookies, config.commerceMarkets) : null,
       cache,
+      config.commerceMarkets,
     ),
     members: siteMembersFor,
     content: createSiteContent({

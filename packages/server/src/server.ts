@@ -214,6 +214,7 @@ import { BUNDLE_API_SEGMENT, bundleRouteGroups } from './bundles.ts'
 import { busyResponse } from './busy.ts'
 import { handleCommerceApi } from './commerce-api.ts'
 import type { CommerceCache } from './commerce-cache.ts'
+import { deliveryCommerce } from './commerce-site.ts'
 import { COMMERCE_WEBHOOK_PATH, handleCommerceWebhook } from './commerce-webhooks.ts'
 import { checkComponents, checkTypes, listEmailTemplates, siteLayouts } from './components.ts'
 import {
@@ -1806,6 +1807,9 @@ export async function createServer(
           caching,
           validatorBasis: () => validatorBasis(false),
           prefix: deliveryPrefix,
+          ...(core.commerceCache
+            ? { commerce: deliveryCommerce(core.commerceCache, config.commerceMarkets) }
+            : {}),
           // Asked only at request time, by which point the SEO host below exists.
           seo: async (content, request) => ({ ...(await seo.details(content, request)) }),
           forms: {

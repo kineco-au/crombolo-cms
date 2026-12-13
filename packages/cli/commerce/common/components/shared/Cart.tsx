@@ -4,20 +4,10 @@
  * Written by `crombolo commerce add`: yours to change.
  */
 
-import { actionState, type Money, usePage } from '@crombolo/crombolo'
+import { actionState, usePage } from '@crombolo/crombolo'
 import { cart, SHOP_NOT_ANSWERING } from '@crombolo/crombolo/server'
 import * as cartActions from '#actions/cart.ts'
-
-function money(value: Money, culture: string) {
-  try {
-    return new Intl.NumberFormat(culture || 'en', {
-      style: 'currency',
-      currency: value.currency,
-    }).format(Number(value.amount))
-  } catch {
-    return `${value.amount} ${value.currency}`
-  }
-}
+import { money } from './Price.tsx'
 
 export default async function Cart() {
   const culture = usePage().culture ?? ''

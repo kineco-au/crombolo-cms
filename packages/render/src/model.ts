@@ -19,6 +19,8 @@ import {
   convertValueNow,
   htmlOf,
   picksOf,
+  type ReferencesOf,
+  referencesOf,
   textOf,
   type ValueContext,
 } from './values.ts'
@@ -171,6 +173,17 @@ export class PublishedContent<Properties = any> {
   withAncestors(ancestors: PublishedContent[]): this {
     this.#ancestors = ancestors
     return this
+  }
+
+  /**
+   * A product or collection picker's references as stored, without asking the shop
+   * (story 567); `value()` reads the products they name.
+   */
+  references<Alias extends AliasOf<Properties>>(
+    alias: Alias,
+    options: ValueOptions = {},
+  ): ReferencesOf<ValueOf<Properties, Alias>> {
+    return referencesOf(this.#find(alias, options)) as ReferencesOf<ValueOf<Properties, Alias>>
   }
 
   getProperty(alias: AliasOf<Properties>): PublishedProperty | undefined {

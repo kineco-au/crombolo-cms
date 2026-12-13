@@ -6,10 +6,14 @@
  */
 import {
   branchAccess,
+  type CollectionReference,
+  type CollectionWithProducts,
   FILE_CONTENT_TYPE_ALIAS,
   isFileTreeAlias,
   type MediaMember,
   type MediaRule,
+  type Product,
+  type ProductReference,
   type SchemaForm,
 } from '@crombolo/core'
 import type {
@@ -121,6 +125,17 @@ export interface DeliveryApiPorts {
       culture: string | null,
       request: Request,
     ): Promise<(form: SchemaForm) => Record<string, unknown>>
+  }
+  /**
+   * The shop, for a product or collection property named in `expand` (story 567):
+   * what its references name, in a culture's market. Absent, it stays references.
+   */
+  commerce?: {
+    products(refs: readonly ProductReference[], culture: string | null): Promise<Product[]>
+    collection(
+      ref: CollectionReference,
+      culture: string | null,
+    ): Promise<CollectionWithProducts | null>
   }
   /** The page the site shows for an address nothing answers, if it has one (story 054). */
   notFound?(
@@ -497,6 +512,8 @@ export function createDeliveryApi(ports: DeliveryApiPorts): DeliveryApi {
     // A form carries a token signed for when it was drawn, so an answer holding one
     // is never kept: a stale draw time would let a bot past the timing guard.
     let formDrawn = false
+    // Prices change without a publish: an answer holding the shop's is never kept.
+    let shopRead = false
     const shapeForm = ports.forms ? await ports.forms.shaper(culture, request) : undefined
 
     const ctx: OutputContext = {
@@ -514,6 +531,18 @@ export function createDeliveryApi(ports: DeliveryApiPorts): DeliveryApi {
         readable(content) ? accessTo(content.path, loadedRules, member) : 'forbidden',
       mediaAccess: (media) => mediaAccessTo(media, mediaRules, member),
       media: async (keys) => (ports.media ? ports.media.byKeys(keys) : []),
+      commerce: ports.commerce
+        ? {
+            products: (refs) => {
+              shopRead = true
+              return ports.commerce?.products(refs, culture ?? null) ?? Promise.resolve([])
+            },
+            collection: (ref) => {
+              shopRead = true
+              return ports.commerce?.collection(ref, culture ?? null) ?? Promise.resolve(null)
+            },
+          }
+        : undefined,
       fileUrl: (path) => `${prefix}/v2/file?path=${encodeURIComponent(path)}`,
     }
 
@@ -592,7 +621,7 @@ export function createDeliveryApi(ports: DeliveryApiPorts): DeliveryApi {
     return {
       source,
       shapeForm,
-      formDrawn: () => formDrawn,
+      formDrawn: () => formDrawn || shopRead,
       culture,
       known,
       nav,

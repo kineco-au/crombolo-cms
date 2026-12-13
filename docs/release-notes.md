@@ -34,11 +34,20 @@ point at `docs/stories/`.
   platform; Crombolo keeps its id in one cookie, `__Host-crombolo-cart`. A built-in Cart
   page type, offered only on a site that names a shop, is always private. Browser code
   imports `reviveActions` and action types from `@crombolo/crombolo/client` (572).
+- **A template reads a page's products.** A product picker's value is the products it
+  names, `await model.value('featured')`, and a collection picker's the collection with a
+  page of its products, typed from the type's file. A page and its blocks make one call
+  to the shop. Prices are in the culture's country, or the one `commerceMarkets` maps it
+  to. The shop's description markup is made safe. `model.references(alias)` gives the
+  references as stored. The Delivery API expands them with `expand=properties[...]`.
+  `crombolo commerce add` also writes `<Price>` and `<ProductJsonLd>` (567).
 
 ### Upgrade notes
 
+- A template that read a product or collection picker's references from `value()`
+  reads them from `references()` now: `value()` is the products, awaited.
 - New package: `@crombolo/commerce-sample`, opt-in.
-- No migrations, and nothing to do. A page taken down before this release still asks once.
+- No migrations. A page taken down before this release still asks once.
 
 ## v0.98.1 — 2026-12-11
 

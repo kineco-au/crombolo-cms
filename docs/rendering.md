@@ -594,6 +594,11 @@ read, and their values are promises:
 | `model.value(alias)` for a Multi URL Picker | `Promise<Link[]>` | `const links = await model.value('links')` |
 | `model.html(alias)` | `RawHtml`, or `Promise<RawHtml>` when it links to media | `{model.html('body')}`, unchanged |
 | `model.value(alias)` for rich text | the markup, or a promise of it when it links to media | prefer `html()` |
+| `model.value(alias)` for a product picker | `Promise<Product[]>`, asked of the shop | `const products = await model.value('featured')` |
+| `model.value(alias)` for a collection picker | `Promise<CollectionWithProducts \| null>` | `const shelf = await model.value('shelf')` |
+
+A product or collection picker's references as stored are `model.references(alias)`,
+read without asking the shop ([`commerce.md`](commerce.md#in-a-template), story 567).
 
 Elements have the same: a block's `content.media('image')`, read in the block's
 own async component. Every other editor is read synchronously as before, and

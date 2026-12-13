@@ -35,6 +35,7 @@ import type { MediaCache } from './media-cache.ts'
 import { buildMenu, type Menu, type MenuItem, menuMediaKeys } from './menus.ts'
 import { type Navigation, PublishedContent, type PublishedProperty } from './model.ts'
 import { matchRedirect, type RedirectRule } from './redirects.ts'
+import { SCOPE_COMMERCE } from './site.ts'
 import {
   joinPath,
   REDIRECT_ALIAS,
@@ -803,6 +804,7 @@ export class PublishedCache {
       culture: culture ?? snapshot.defaultCulture ?? null,
       content: (key) => view?.byKey.get(key.toLowerCase()),
       media: this.#mediaLookup(),
+      commerce: SCOPE_COMMERCE,
       form: this.#formsIn(snapshot, view, culture ?? null),
       word: dictionaryWordIn(snapshot, culture ?? null),
       contentTypeAlias: (key) => snapshot.contentTypeAliases.get(key.toLowerCase()),
@@ -1245,6 +1247,7 @@ export class PublishedCache {
           culture,
         ),
         contentTypeAlias: (key) => contentTypeAliases.get(key.toLowerCase()),
+        commerce: SCOPE_COMMERCE,
         urlOf: (content) => content.url,
         mediaUrlOf: (item) => item.url,
       }

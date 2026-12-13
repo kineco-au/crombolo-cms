@@ -20,9 +20,9 @@ const WORDS: Record<KitFileState, string> = {
 
 /** Story 572: copies the cart's actions and components into the site. */
 export default class CommerceAdd extends BaseCommand {
-  static override summary = "copy the cart's components and actions into this site"
+  static override summary = "copy the shop's components and the cart's actions into this site"
   static override description =
-    'Writes actions/cart.ts, <AddToCart>, <Cart>, <CartLink> and the Cart page template, with their browser parts: plain modules by default, React components with --react. Run again, it refreshes what you have not changed and names what you have.'
+    'Writes actions/cart.ts, <AddToCart>, <Cart>, <CartLink>, <Price>, <ProductJsonLd> and the Cart page template, with the browser parts: plain modules by default, React components with --react. Run again, it refreshes what you have not changed and names what you have.'
   static override flags = {
     react: Flags.boolean({ summary: "write the browser parts as React 'use client' components" }),
   }

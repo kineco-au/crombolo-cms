@@ -54,7 +54,7 @@ export default page(docsPage, {
 <p>What is waiting to go out to webhooks and e-mail, and what failed. Changes nothing.</p>
 <pre><code>crombolo events status</code></pre>
 <h2 id="commerce-add"><code>crombolo commerce add</code></h2>
-<p>Copy the cart's components and actions into this site. Safe to run again: a second run changes nothing more.</p>
+<p>Copy the shop's components and the cart's actions into this site. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo commerce add [--react]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--react</code></td><td>Write the browser parts as React 'use client' components.</td></tr></tbody></table>
 <h2 id="commerce-connect"><code>crombolo commerce connect</code></h2>

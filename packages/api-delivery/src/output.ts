@@ -5,6 +5,8 @@
  */
 
 import {
+  COMMERCE_COLLECTION_EDITOR,
+  COMMERCE_PRODUCTS_EDITOR,
   FILE_BODY_EDITOR_ALIAS,
   fileKindOf,
   fileTextOf,
@@ -14,6 +16,7 @@ import {
 import {
   type BlockGridItem,
   type BlockItem,
+  type CommerceLookup,
   convertValue,
   ImageCropperValue,
   type Link,
@@ -24,6 +27,7 @@ import {
   type PublishedProperty,
   RawHtml,
   RichTextValue,
+  referencesOf,
   richTextSource,
 } from '@crombolo/render'
 import { type ExpansionNode, keeps, nextNode } from './expansion.ts'
@@ -54,6 +58,8 @@ export interface OutputContext {
   media?(keys: readonly string[]): Promise<PublishedMedia[]>
   /** Where a File's bytes are, by its path (story 450). */
   fileUrl?(path: string): string
+  /** The shop, for an expanded product or collection property (story 567). */
+  commerce?: CommerceLookup
 }
 
 const iso = (date: Date): string => date.toISOString()
@@ -111,8 +117,15 @@ async function properties(
   const aliases = [...new Set(item.properties.map((p) => p.alias))].filter((alias) =>
     keeps(include, alias),
   )
-  // Values that name media are looked up in the media cache together (story 197).
-  const values = await Promise.all(aliases.map((alias) => item.value(alias)))
+  // Values that name media are looked up in the media cache together (story 197); the
+  // shop's are read below, only where `expand` names them (story 567).
+  const values = await Promise.all(
+    aliases.map((alias) =>
+      COMMERCE_EDITORS.has(propertyOf(item.properties, alias, culture)?.editorAlias ?? '')
+        ? null
+        : item.value(alias),
+    ),
+  )
   for (const [index, alias] of aliases.entries()) {
     const property = propertyOf(item.properties, alias, culture) as PublishedProperty
     const converted = values[index]
@@ -345,6 +358,23 @@ function plain(value: unknown): unknown {
 const list = <T>(value: unknown): T[] =>
   Array.isArray(value) ? (value as T[]) : value === null || value === undefined ? [] : [value as T]
 
+const COMMERCE_EDITORS = new Set([COMMERCE_PRODUCTS_EDITOR, COMMERCE_COLLECTION_EDITOR])
+
+/**
+ * A product or collection property (story 567): its references as stored, or,
+ * where `expand` names it, the products and collection they name.
+ */
+async function commerceValue(
+  property: PublishedProperty,
+  ctx: OutputContext,
+  expand: ExpansionNode | undefined,
+): Promise<unknown> {
+  const refs = referencesOf(property)
+  if (refs === null || (Array.isArray(refs) && refs.length === 0)) return null
+  if (expand === undefined || !ctx.commerce) return refs
+  return Array.isArray(refs) ? ctx.commerce.products(refs) : ctx.commerce.collection(refs)
+}
+
 /** One property's Delivery API value. Empty is `null`, as in Umbraco. */
 export async function deliveryValue(
   property: PublishedProperty,
@@ -353,6 +383,7 @@ export async function deliveryValue(
   expand: ExpansionNode | undefined,
   include: ExpansionNode | undefined,
 ): Promise<unknown> {
+  if (COMMERCE_EDITORS.has(property.editorAlias)) return commerceValue(property, ctx, expand)
   if (empty(property.value) || empty(converted)) return null
   const config = property.config ?? {}
   switch (property.editorAlias) {
