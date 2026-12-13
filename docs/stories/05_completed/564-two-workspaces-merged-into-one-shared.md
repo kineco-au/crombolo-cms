@@ -42,8 +42,9 @@ Each is a test on both dialects, through the Management API and the workspaces A
 - [x] **Two merges at the same moment:** sent together, of different pages, both merge; of
       the same field, one merges and the other is refused, and nothing is half-written.
 - [x] **Publish state:** the first takes a page down, the second changes and publishes it;
-      the second's merge names the publish as one Shared took down since (and as publishing
-      Shared's unpublished changes, below), and accepted, the page is published with its change.
+      the second's merge names the publish as one Shared took down since, and accepted, the
+      page is published with its change. Taken down with changes it never published, the
+      publish names those too.
 - [x] **Media:** the same image's file replaced in both; the first merges, the second is a
       conflict on the file, settled by choosing one, and merges.
 
@@ -54,14 +55,15 @@ Each is a test on both dialects, through the Management API and the workspaces A
 
 ## Built
 
-- `tests/workspace-merge-two.test.ts`: twelve tests over HTTP, on both dialects, one for each
+- `tests/workspace-merge-two.test.ts`: thirteen tests over HTTP, on both dialects, one for each
   case above (the same field answered both mine and theirs). The media case is in
   `tests/workspace-media.test.ts`, beside the other media merges.
-- Every case already held: no change to the merge was needed.
+- Every case but one already held. **Fixed:** an unpublish in Shared marked the page
+  `edited`, so a merge publishing it again also named `publishes-shared-draft` ("also
+  publishes changes made to it in Shared that were not published") when Shared's draft was
+  what it last published. The unpublish (`DocumentRepository`) now leaves `edited` as it
+  was, saying whether the draft changed since its last publish; everything else reads
+  `edited` only while a page is published. A page taken down before this release keeps the
+  flag it was given, and names the finding once more.
 - [`workspaces.md`](../../workspaces.md), "Merging", says how a workspace merged after another
   meets it.
-
-**Found, left as it is:** a page taken down in Shared, by a merge or directly, is marked
-`edited` (`DocumentRepository`, the unpublish), so a later merge publishing it also names
-`publishes-shared-draft` ("also publishes changes made to it in Shared that were not
-published"), though Shared's draft is what it last published. The test records both findings.

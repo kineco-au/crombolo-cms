@@ -6,6 +6,18 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### Changes
+
+- **A merge no longer asks to accept unpublished Shared changes that aren't there.** A page
+  taken down in Shared, then published again by a workspace's merge, was named as also
+  publishing changes made in Shared that were never published, even when Shared had none.
+  It is now named only when there are some. Merging two workspaces one after the other is
+  tested case by case (564).
+
+### Upgrade notes
+
+- No migrations, and nothing to do. A page taken down before this release still asks once.
+
 ## v0.98.1 — 2026-12-11
 
 ### Changes

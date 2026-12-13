@@ -2729,12 +2729,11 @@ export class DocumentRepository {
               .where('workspace_id', 'is', null),
           )
           .execute()
+        // `edited` is left as it was: whether the draft changed since it was last published,
+        // which a merge publishing the page again reads (story 564).
         await tx.q
           .updateTable('document')
-          .set({
-            published: tx.dialect.boolValue(false) as boolean,
-            edited: tx.dialect.boolValue(true) as boolean,
-          })
+          .set({ published: tx.dialect.boolValue(false) as boolean })
           .where('node_id', '=', node.id)
           .execute()
       }

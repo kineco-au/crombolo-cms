@@ -434,12 +434,9 @@ describe(`publish state across two workspaces (${dialectUnderTest})`, () => {
     await s.ok(await s.merge(sale))
     expect((await s.read(about))?.state).toBe('Draft')
 
-    // An unpublish leaves Shared's draft marked edited, so its publish is named for that too.
+    // Shared's draft is what it last published, so only the unpublish is named.
     const plan = await s.preview(rebrand)
-    expect(plan.findings.map((f) => f.id)).toEqual([
-      `publishes-shared-draft:${about}`,
-      `unpublished-since:${about}`,
-    ])
+    expect(plan.findings.map((f) => f.id)).toEqual([`unpublished-since:${about}`])
     await s.refused(await s.merge(rebrand))
     await s.ok(
       await s.merge(
@@ -451,5 +448,19 @@ describe(`publish state across two workspaces (${dialectUnderTest})`, () => {
       state: 'Published',
       values: { title: 'About the new us' },
     })
+  })
+
+  test('taken down after a change it never published, its publish names that change too', async () => {
+    const s = await site()
+    const about = await s.page('About', { title: 'About us' })
+    await s.put(about, { summary: 'Not yet live' })
+    const rebrand = await s.opened('Rebrand')
+    await s.ok(await s.send('PUT', `${V1}/document/${about}/unpublish`, {}))
+    await s.put(about, { title: 'About the new us' }, rebrand)
+    await s.publish(about, rebrand)
+    // Begun after the unpublish, so only the change Shared never published is named.
+    expect((await s.preview(rebrand)).findings.map((f) => f.id)).toEqual([
+      `publishes-shared-draft:${about}`,
+    ])
   })
 })
