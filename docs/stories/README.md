@@ -73,6 +73,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `227` | A site's bundle carries its server actions | should | S | ready | 192, 219 |
+| `589` | A site started on a host in one click | could | M | ready | 087 |
 
 ### Epic C — The backoffice, end to end
 
@@ -82,16 +83,24 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `274` | Who else is editing a page | could | L | ready | 172 |
 | `275` | Crombolo's own back-office screens are accessible | should | M | ready | 235 |
 | `277` | The back office on Umbraco 19 | should | L | ready | 235 |
+| `581` | Media that varies by language | should | L | backlog | 277 |
+| `582` | Click a part of the preview to edit it | should | L | ready | 466 |
+| `583` | Editors leave comments on a page | could | M | ready | — |
+| `585` | A page sent for translation | should | L | ready | 345, 375 |
 
 ### Epic D — Members and identity
 
-Every story in this epic is done: see [`completed.md`](completed.md).
+| # | Story | Priority | Size | State | Depends on |
+|---|---|---|---|---|---|
+| `590` | SAML sign-in and SCIM provisioning | could | L | ready | 031 |
 
 ### Epic E — Cross-cutting
 
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `333` | How far Windows is from running the suite | could | S | ready | — |
+| `587` | A/B tests and segments for visitors | could | L | ready | 263 |
+| `588` | Search that forgives typos and filters by facet | could | M | ready | 273 |
 | `363` | Crombolo development tried on a Windows machine | could | S | on hold (needs a Windows 11 machine) | 334 |
 | `373` | TypeScript 7.1 | could | S | backlog (waits for TypeScript 7.1's stable release) | — |
 
@@ -104,6 +113,7 @@ requests, only server-side and build-time front ends can call it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `217` | Pages only an app renders | could | S | ready | 208 |
+| `584` | A GraphQL API for reading content | could | L | ready | — |
 
 ### Epic G — Trusting and extending bundles
 
@@ -111,6 +121,7 @@ requests, only server-side and build-time front ends can call it.
 |---|---|---|---|---|---|
 | `061` | Reviewed publishers | could | M | ready | 060 |
 | `188` | File storage for server bundles | should | M | ready | 063, 246 |
+| `586` | An assistant for editors, as an extension | could | L | ready | 178, 179 |
 
 ### Epic H — Importing a site
 
