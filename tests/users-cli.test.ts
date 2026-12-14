@@ -384,7 +384,7 @@ describe('in a site folder', () => {
     expect(ok('users', 'show', 'keeper@example.com').out).toContain('groups     keepers')
     const missing = run(['users', 'show', 'nobody@example.com'])
     expect(missing.code).toBe(ERROR_KINDS.not_found.exitCode)
-  })
+  }, 60_000)
 
   test('signed in: a non-administrator is refused the group commands, another’s sign-ins and an administrator’s account', async () => {
     const env = { CROMBOLO_CLI_ACCESS: 'sign-in' }

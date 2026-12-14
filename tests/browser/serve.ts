@@ -840,6 +840,8 @@ writeFileSync(
   JSON.stringify({ name: 'cart-site', type: 'module', imports: { '#actions/*': './actions/*' } }),
 )
 cpSync(join(repo, 'apps/site/schema'), join(cartRoot, 'schema'), { recursive: true })
+// The schema's types import their data types from components/, as the other sites copy it.
+cpSync(join(repo, 'apps/site/components'), join(cartRoot, 'components'), { recursive: true })
 writeKit(cartRoot, 'plain')
 mkdirSync(join(cartRoot, 'components', 'content-types'), { recursive: true })
 writeFileSync(
