@@ -271,7 +271,7 @@ it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
-| `593` | An approved page from a person's own workspace arrives published | must | S | ready | 397, 413 |
+| `593` | An approved page from a person's own workspace arrives published | must | M | in progress | 397, 413 |
 
 ### Epic T — Types and templates
 
