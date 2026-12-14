@@ -185,5 +185,5 @@ This is the second of three tracks; `104` holds the format they share, and
 
 ## Note (2026-11-05)
 
-`074` was deleted, not built: moving from Umbraco is a Crombolo Cloud feature,
-and the importer left this repository with `279`.
+`074` was deleted, not built: moving from Umbraco is not part of this repository,
+and the importer left it with `279`.

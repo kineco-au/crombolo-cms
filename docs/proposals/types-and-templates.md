@@ -498,7 +498,7 @@ On the format:
 - Noisier to edit by hand for a non-developer, content files most of all.
 - A line-by-line merge can leave a file that does not parse.
 - Breaking for everything outside the repository: sites convert, old bundles and
-  changes stop applying, and the Umbraco converter in Crombolo Cloud moves in step.
+  changes stop applying, and an importer that moves Umbraco sites moves in step.
 
 ## Recommendation
 

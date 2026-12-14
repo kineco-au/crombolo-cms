@@ -80,7 +80,7 @@ the story should say so, and decide whether more is needed.
    - **A text body** is the item's property value, in the database, so versions,
      workspaces and changes carry it as any text.
    - **An upload** is in the site's file store, the media store's local folder, S3 or
-     Azure (the site's bucket on Crombolo Cloud), under a private prefix,
+     Azure (a hosted site's bucket), under a private prefix,
      `files/<item key>/<version>/<name>`.
    - **The only way in** is the File's own address and the Delivery API's file route,
      with their checks: `/media/` never serves that prefix, and a store's public address

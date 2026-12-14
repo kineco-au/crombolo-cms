@@ -59,7 +59,6 @@ footer and a two-column layout to restyle), `next` and
 - To move a site between machines or environments, `crombolo site export`
   and `crombolo site import`, or `crombolo pull` and `push` against a running
   site ([content transfer](content-transfer.md)).
-- To move an existing Umbraco site, Crombolo Cloud does that.
 
 ---
 
@@ -352,7 +351,7 @@ MIT-licensed and neither .NET-specific:
 
 That is the extent of it. Crombolo does not run Umbraco packages or plugins, does
 not render Razor, and does not open an Umbraco database, so it is not a drop-in
-replacement for an Umbraco install. Crombolo Cloud moves existing sites.
+replacement for an Umbraco install.
 
 For contributors: `Umbraco.Web.UI.Client/mocks/` in the Umbraco repository is an
 MSW mock server covering ~45 endpoint groups — the best reference for exact

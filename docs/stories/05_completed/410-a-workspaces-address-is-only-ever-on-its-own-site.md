@@ -11,7 +11,7 @@ another site.
 
 ## Context
 
-Reported by Crombolo Cloud on 2026-11-24 (found building its story 295) and
+Reported by a host on 2026-11-24 and
 confirmed here.
 
 `POST <plugin>/api/workspaces/{key}/open { path }` (`379`) answers the address of the
@@ -34,7 +34,7 @@ receives a value that signs in as the person on the workspace's site while it la
 
 The request needs a signed-in member of the workspace, so nobody outside can make it
 themselves. It is reached through a caller that passes on a path it was given, such as
-a "return to" address on a sign-in screen, and then follows the answer. Crombolo Cloud
+a "return to" address on a sign-in screen, and then follows the answer. The host that reported it
 now refuses such paths before calling and follows only an answer on the expected host.
 The back office's own caller and the address made for a page being edited
 (`workspaceOpenUrl(…, shown?.url ?? '/')`) should be read for the same thing.

@@ -15,7 +15,7 @@ never told there is nothing because it reached another node.
 last 200 per workspace (`ERRORS_KEPT` in `packages/server/src/workspace-checks.ts`). An
 error noted on one node is unknown to the others, and all are lost at a restart.
 `processes` already answers for the whole site from any node, from rows each node
-writes (`396`). Asked for by Crombolo Cloud (its story 300).
+writes (`396`). Asked for by a host.
 
 ## The design
 

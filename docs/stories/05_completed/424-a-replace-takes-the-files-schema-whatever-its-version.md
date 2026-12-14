@@ -11,7 +11,7 @@ whose types moved on can be levelled back to the one it is copied from.
 
 ## Context
 
-Asked for by Crombolo Cloud on 2026-11-25, seen on 0.79.0, and the cause confirmed here
+Asked for by a host on 2026-11-25, seen on 0.79.0, and the cause confirmed here
 by reading. Not built.
 
 `contentImport` with `replace` from site A's export into site B, where B has types made
@@ -93,7 +93,7 @@ Going back has consequences the rules were hiding:
   so it is held to the version rules as before 424: taken where the site has no schema
   files either (a site whose types are only in its database is exported and replaced from
   its own file), and refused where the site is at a version of its own, the reason now
-  `NO_SCHEMA` (`site-replace.ts`). Reported by Crombolo Cloud on 2026-11-25 against an
+  `NO_SCHEMA` (`site-replace.ts`). Reported by a host on 2026-11-25 against an
   earlier cut that refused every such file. An export that carries the database's schema
   where the site has no files is not built: a story of its own if wanted.
 - **The check:** `replaceSchema` (`site-replace.ts`) stages the file's sections apart,

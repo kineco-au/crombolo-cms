@@ -12,7 +12,7 @@ turn remote access on only to send it.
 
 ## Context
 
-Asked for by Crombolo Cloud on 2026-11-24, on 0.79.0. Decided below; it reverses a choice made while building `420`.
+Asked for by a host on 2026-11-24, on 0.79.0. Decided below; it reverses a choice made while building `420`.
 
 A change bundle carries the media it added under `media/`. Until 0.79.0 a site
 listened with the larger limit (`CROMBOLO_REMOTE_MAX_UPLOAD_GB`, 50 GB unless set)
@@ -22,7 +22,7 @@ access alone (`listeningBodyLimit`, `packages/server/src/config.ts`). A site wit
 workspaces on and `CROMBOLO_REMOTE_ACCESS` off therefore refuses any change over
 `CROMBOLO_MAX_REQUEST_BODY_MB` (32 MB): Bun closes the request before a route sees it.
 
-Crombolo Cloud's hosted sites are exactly that: remote access off, every change
+A hosting platform's sites are exactly that: remote access off, every change
 through the Management API (`PUT <back office>/crombolo/api/changes?stage=true[&into=]`).
 Turning the remote on for the limit alone would also let anyone with Pull copy the
 site from the command line.

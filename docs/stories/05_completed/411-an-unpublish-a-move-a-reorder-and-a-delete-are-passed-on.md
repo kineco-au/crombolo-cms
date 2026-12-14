@@ -11,7 +11,7 @@ publish, so that those changes do not wait for the next promotion.
 
 ## Context
 
-Asked for by Crombolo Cloud on 2026-11-24 (its story 306).
+Asked for by a host on 2026-11-24.
 
 On the site where content is made, a person's publish, or setting or clearing a
 schedule, closes their change and raises `Crombolo.ChangePublished` naming it (`388`,

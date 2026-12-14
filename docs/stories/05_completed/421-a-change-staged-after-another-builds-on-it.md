@@ -11,7 +11,7 @@ builds on an earlier one in the same promotion is not refused or broken.
 
 ## Context
 
-Reported by Crombolo Cloud on 2026-11-24, on 0.78.0, and confirmed here by reading. A
+Reported by a host on 2026-11-24, on 0.78.0, and confirmed here by reading. A
 host takes each change in order (`GET changes/{id}/bundle`) and stages it
 (`PUT changes?stage=true`), the first into a new workspace and each later one with
 `&into=<that workspace>`. Two faults in `stage` and `stagePage`

@@ -11,7 +11,7 @@ scheduled where content is made is published at its time everywhere the change g
 
 ## Context
 
-Reported by Crombolo Cloud on 2026-11-24, on 0.78.0, and confirmed here by reading; not
+Reported by a host on 2026-11-24, on 0.78.0, and confirmed here by reading; not
 run. A page made in a person's own workspace with a publish time and no publish now is
 merged, and `Crombolo.ChangePublished` says `Kind: schedule` with the time. The host
 takes the change (`GET changes/{id}/bundle`), stages it on Production

@@ -14,8 +14,7 @@ is right without a merge preview per workspace or having caught every event.
 A workspace that comes into conflict raises an event once per item until it is settled,
 and the items raised are kept in `workspace_conflict_raised` (`400`, migration 093).
 `GET workspaces` says nothing of it, so a host that missed the event, or started
-after it, has to ask each workspace for its merge preview. Asked for by Crombolo Cloud
-(its story 300).
+after it, has to ask each workspace for its merge preview. Asked for by a host.
 
 ## The design
 

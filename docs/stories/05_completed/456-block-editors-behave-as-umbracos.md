@@ -201,5 +201,5 @@ What is not:
 
 ## Out of scope
 
-- The Umbraco importer's handling of block values, in crombolo-cloud (story 235's
-  importer); its own coverage is a story there if it needs one.
+- The Umbraco importer's handling of block values, outside this repository; its own
+  coverage is a story there if it needs one.

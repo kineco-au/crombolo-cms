@@ -12,7 +12,7 @@ conflict on a site where nobody reordered anything.
 
 ## Context
 
-Reported by Crombolo Cloud on 2026-11-25, on 0.79.0, and confirmed here by reading; not
+Reported by a host on 2026-11-25, on 0.79.0, and confirmed here by reading; not
 run. Studio's top level holds A, B, C, D. B reached Production after C and D, having
 waited for a type that came in a later change, so Production holds A, C, D, B. Production
 is locked (`CROMBOLO_CONTENT=locked`); nobody sorted anything there. An editor reorders

@@ -157,9 +157,8 @@ A docs section needs more than that page can give:
   the sections sit under the bundle's `content/`, which `files` already lists.
 - A test installs the built bundle onto a fresh site and finds the docs pages
   rendered, and installs it again over a changed view with `replaceFiles`.
-- crombolo-cloud: the product site's import already passes `replaceFiles: true`
-  (`src/ops/control-plane/bundles.ts`, `transferArgs` in `listener.ts`); that
-  its files land where every node reads them is cloud story 044.
+- The host's import of the product site already passes `replaceFiles: true`;
+  that its files land where every node reads them is the host's work.
 
 ### Tests
 
@@ -208,8 +207,7 @@ asked.
   `/docs/reference/command-line`.
 - **The bundle** carries `schema/`, `components/` and `styles/` for
   `demo/crombolo` only (`CARRIES_SITE`); the templates stay content-only.
-- **The platform**: crombolo-cloud's import already passes `replaceFiles: true`
-  (its story 044 work). Two behaviours of an install, found while testing:
+- **The host**: its import already passes `replaceFiles: true`. Two behaviours of an install, found while testing:
   views written by an install are picked up by a running server on its next
   view check (within `CROMBOLO_COMPONENTS_GATE_MS`, 5 s by default), and new
   pages reach site search on the indexer's next round (5 s).

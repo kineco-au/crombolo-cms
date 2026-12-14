@@ -11,7 +11,7 @@ replaced from and the copy has the same types as its source.
 
 ## Context
 
-Suggested by Crombolo Cloud on 2026-11-25, on finding `424`'s first cut refused a
+Suggested by a host on 2026-11-25, on finding `424`'s first cut refused a
 replace from a file with no schema. 
 
 A whole-site export takes the schema as every `.toml` under the site's schema folder as

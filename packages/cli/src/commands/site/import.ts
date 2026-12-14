@@ -81,7 +81,7 @@ export default class SiteImport extends BaseCommand {
       this.fail(
         'usage',
         'The Umbraco importer has left the CMS.',
-        'Crombolo Cloud moves Umbraco sites. Older releases keep `crombolo import umbraco`.',
+        'Older releases keep `crombolo import umbraco`.',
       )
     const config = await siteConfig()
     const replace: ops.ReplaceMode | undefined = flags['replace-all']

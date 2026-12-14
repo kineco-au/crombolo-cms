@@ -10,7 +10,7 @@ import { loadCli } from './load.ts'
 
 /** The topic each optional plugin brings, and how to add it. */
 const PLUGIN_TOPICS: Record<string, { topic: string; what: string }> = {
-  '@crombolo/cloud': { topic: 'cloud', what: 'Crombolo Cloud' },
+  '@crombolo/cloud': { topic: 'cloud', what: 'hosting' },
 }
 
 /**

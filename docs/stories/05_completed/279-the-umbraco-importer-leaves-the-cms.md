@@ -7,7 +7,7 @@
 
 As a maintainer of the CMS, I want `crombolo import umbraco` and its package
 gone from this repository, so that moving from Umbraco has one home,
-in Crombolo Cloud, and the CMS carries no code it does not use.
+outside this repository, and the CMS carries no code it does not use.
 
 The command carried a deprecation notice from `105`. It now refuses, saying
 where a move from Umbraco is offered.
@@ -26,7 +26,7 @@ where a move from Umbraco is offered.
 - [x] `docs/umbraco-import.md` is removed; the README, `docs/architecture.md`,
       `docs/bundles.md`, `docs/testing.md`, `docs/operations.md`,
       `docs/overview.md`, the CLI's reference and the site's documentation
-      pages say that a move from Umbraco is offered by Crombolo Cloud.
+      pages say that a move from Umbraco is not part of the CMS.
 - [x] `072` and `190` leave this board with the importer.
 - [ ] The release notes name the removed command. Published versions of
       `@crombolo/import-umbraco` stay on the registry, deprecated.

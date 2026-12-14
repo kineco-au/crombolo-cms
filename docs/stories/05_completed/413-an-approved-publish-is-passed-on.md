@@ -11,7 +11,7 @@ page under a workflow does not wait for the next promotion.
 
 ## Context
 
-Asked for by Crombolo Cloud on 2026-11-24 (its story 306), from reading the code.
+Asked for by a host on 2026-11-24, from reading the code.
 Confirmed here by reading, not by a run.
 
 A page under a workflow (`028`) is not published by its editor. When the request is

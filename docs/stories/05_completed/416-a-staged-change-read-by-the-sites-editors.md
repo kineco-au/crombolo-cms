@@ -11,7 +11,7 @@ so that the person who staged it is not the only one who can say it is right.
 
 ## Context
 
-Asked for by Crombolo Cloud on 2026-11-24 (its story 300), against 0.76.0.
+Asked for by a host on 2026-11-24, against 0.76.0.
 
 A change from another site is staged in a workspace that is looked at and applied,
 never edited there (`383`, `399`; `stagedReadOnly`). That workspace belongs to whoever

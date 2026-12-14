@@ -21,7 +21,7 @@ of records.
 environment's database, a role confined to it, and full SQL through a
 capability; an attached database is a later hosting add-on. Bundle tables stay
 for small state. This story is the CMS half; the hosting half (roles, backups,
-copies, restores) is `crombolo-cloud` 216.
+copies, restores) is the host's.
 
 ## Decisions (2026-10-29)
 

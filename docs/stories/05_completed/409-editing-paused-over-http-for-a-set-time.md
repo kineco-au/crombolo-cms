@@ -12,7 +12,7 @@ cannot leave the site refusing saves.
 
 ## Context
 
-Asked for by Crombolo Cloud on 2026-11-24 (its story 318). It pauses Production's
+Asked for by a host on 2026-11-24. It pauses Production's
 editing around a promotion whose code changes tables: before the backup, and again
 before the servers are replaced.
 

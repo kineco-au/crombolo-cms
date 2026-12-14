@@ -15,8 +15,8 @@ A workspace's `POST check` (`386`) renders the pages that workspace affects and 
 its files' problems (`packages/server/src/workspace-checks.ts`). Once work is merged,
 nothing checks Shared: two workspaces that each passed can break a page between them.
 A host promoting Shared from one site to another knows the change it last promoted
-(`383`'s base) and wants the check from there. Asked for by Crombolo Cloud (its story
-300, agents working in workspaces).
+(`383`'s base) and wants the check from there. Asked for by a host, for agents
+working in workspaces.
 
 ## The design
 

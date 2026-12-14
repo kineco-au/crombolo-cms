@@ -1334,8 +1334,8 @@ site it pulled, does not supervise, so nothing restarts it.
 
 ### Plugins
 
-One plugin extends the CLI: `@crombolo/cloud`, for a site hosted on Crombolo
-Cloud (story 158). Add it to the site — `bun add -d @crombolo/cloud` — or
+One plugin extends the CLI: `@crombolo/cloud`, a hosting plugin for a site on a
+hosting platform that offers one (story 158). Add it to the site — `bun add -d @crombolo/cloud` — or
 install it globally beside the CLI, and its commands appear as `crombolo cloud
 …`, in `crombolo --help`, in `crombolo schema` and on the reference page.
 Without it nothing changes; `crombolo cloud` alone says how to add it, and

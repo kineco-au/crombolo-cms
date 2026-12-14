@@ -6,6 +6,47 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.99.3 — 2026-12-14
+
+### Fixes
+
+- **S3 media: a refused request is an error, not missing media.** Wrong credentials, a
+  bucket that does not exist or a denied read made every file look absent; now it is
+  reported as the failure it is. Only S3's "no such key" reads as missing.
+- **An extension installs from the registry it was read from.** With
+  `CROMBOLO_NPM_REGISTRY` set, an install from the Marketplace or the command line read the
+  package's details there but downloaded it from npm's own registry, so a private registry's
+  package failed to install, or its integrity check did.
+- **`crombolo extension upgrade` says what a refused version asks for:** each permission
+  the installed one was not granted, and the `extension install --grant` line that installs
+  it.
+- **`crombolo workspace sync` lists each file left in conflict** by its path; `-o json` gives
+  the paths as its spec says, not the site's own conflict records.
+- **A bad flag value is a usage error.** `--limit abc`, or any number flag given something
+  that is not one, exited 1 as an internal error; it exits 2 now.
+- **`crombolo workspace unshare`** of someone not in the workspace exits 5 (not found), not 1.
+- **`crombolo media fetch -o json`** declares the `problems` it gives: why each file could
+  not be fetched.
+- **A form saving submissions as pages always goes through the site's own operations,**
+  recorded and announced as a page made in the back office is; the direct write that
+  bypassed them is gone.
+
+### Testing
+
+- Tests now cover Azure and S3 media storage against stand-ins of each service, a
+  bundle's content sets merged, reading a repository from GitHub, crops in the Delivery
+  API, a page's publish schedule carried through content transfer, block settings, grid
+  sizes and areas in content files, key-signed tarballs, and the release scripts' checks;
+  and the 33 commands no test ran: `remote trust`, `remote approve|decline|job`, every
+  `extension` command, `workspace unshare|sync|pages|address`, `keys list|trusted|untrust`,
+  `agents link|unlink`, `events status|failed`, `users runs|revert`, `members runs`,
+  `media fetch`, `maintenance resume`, `domains list` and `site check-code`.
+
+### Upgrade notes
+
+- Nothing to do. A site on S3 that was quietly answering "missing" for a refused read now
+  shows the error: check its credentials if media stops loading after the upgrade.
+
 ## v0.99.2 — 2026-12-14
 
 ### Changes
@@ -4458,8 +4499,8 @@ opening. Its notes and v0.52.0's apply to this release.
 ### Removed
 
 - **`crombolo import umbraco` (279).** The `report` and `apply` commands and
-  `@crombolo/import-umbraco` have left the CMS. The command now says that
-  Crombolo Cloud moves Umbraco sites. `crombolo import <file>` stays.
+  `@crombolo/import-umbraco` have left the CMS. The command now says the
+  importer has left the CMS. `crombolo import <file>` stays.
 
 ### Upgrade notes
 

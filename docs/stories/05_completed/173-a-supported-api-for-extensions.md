@@ -35,7 +35,7 @@ draws: `cromboloServer()` and the `ServerHandle` it returns (with
 |---|---|
 | Sites (`sites/*`, and sites built outside this repository) | `@crombolo/crombolo` only. It already has explicit named exports and no `export *`. |
 | First-party bundles (`simple-redirects`, `entra`) | Types only, from the internal `@crombolo/server`: `ServerBundle`, `BundleRequest`, `BundleSection`, `BundleRedirectInput`, `ProviderOverrideInput`. |
-| Crombolo Cloud | `@crombolo/crombolo` 33 times (`createServer`, `loadConfig`, `CromboloConfig`, `ServerHandle`, the media stores, `liveNodes`, `VERSION`, `validateBundlePackage`, `peerRangeProblem`, `defineConfig`, `oidc`, `Html`), and `@crombolo/crombolo/branding`. Also `@crombolo/cli` 17 times (`upgradePlan`, `upgradeFix`, `contentImport`, `siteExport`, `findTemplate`), `@crombolo/contracts` and `@crombolo/remote-conformance`. |
+| A hosting platform | `@crombolo/crombolo` 33 times (`createServer`, `loadConfig`, `CromboloConfig`, `ServerHandle`, the media stores, `liveNodes`, `VERSION`, `validateBundlePackage`, `peerRangeProblem`, `defineConfig`, `oidc`, `Html`), and `@crombolo/crombolo/branding`. Also `@crombolo/cli` 17 times (`upgradePlan`, `upgradeFix`, `contentImport`, `siteExport`, `findTemplate`), `@crombolo/contracts` and `@crombolo/remote-conformance`. |
 | Every internal package | Published, with `exports: "."` exposing all of it. `@crombolo/server` and `@crombolo/data` each have about 105 export lines. |
 
 ## Decided (2026-10-28)
@@ -100,11 +100,11 @@ draws: `cromboloServer()` and the `ServerHandle` it returns (with
 5. **Internal packages labelled.** Each internal package's `description` says
    "Internal to crombolo: use @crombolo/crombolo", and a short README points at
    the supported API. `release:version` keeps them in step as now.
-6. **Crombolo Cloud.** A migration note lists each import it has today and its
+6. **A hosting platform.** A migration note lists each import it has today and its
    new place: root to `./host`, and `@crombolo/cli` to `./host`.
    `@crombolo/contracts` and `@crombolo/remote-conformance` are the
    remote-protocol packages (story 107), and stay supported in their own right.
-   The Cloud repo moves in its own change, after the release.
+   The hosting platform moves in its own change, after the release.
 7. **Docs.**
    - `docs/api.md` (new): the three audiences, each entry point's contents,
      the compatibility promise, the deprecation process, and that this is a
@@ -170,5 +170,5 @@ redesigning storage to hide its implementation from extensions.
   @crombolo/crombolo", and a README pointing at the entry points. Supported in
   their own right: `cli` (the command), `delivery-client`, `contracts`,
   `remote-conformance`, and the two bundles.
-- **Crombolo Cloud** moves in its own change after the release. Its imports
+- **A hosting platform** moves in its own change after the release. Its imports
   are mapped in `docs/api.md`, "Moving to the entry points".

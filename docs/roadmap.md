@@ -14,8 +14,9 @@ December 2026, release 0.99. Some 460 stories are done, across epics A to V
 [`features.md`](features.md), and how it fits together in
 [`overview.md`](overview.md) and [`architecture.md`](architecture.md). In short:
 
-- **Umbraco's back office, served whole,** against 508 of the Management API's 513
-  operations ([`api-coverage.md`](api-coverage.md)), on Bun with SQLite or Postgres.
+- **An Umbraco-like back office,** built from Umbraco's client and served whole, against
+  508 of the Management API's 513 operations ([`api-coverage.md`](api-coverage.md)), on
+  Bun with SQLite or Postgres.
 - **A site is code.** Types, data types, templates and settings are TypeScript files in
   the site's repo, promoted dev → test → production as code is, with value migrations
   and an upgrade check that refuses until the data is ready

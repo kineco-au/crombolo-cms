@@ -1,82 +1,91 @@
 # Crombolo — Overview
 
-A CMS with a Bun + TypeScript backend and React-style TSX templates, edited
-through the Umbraco backoffice.
+A full CMS on Bun and TypeScript, edited in an Umbraco-like back office, with SQLite by
+default and Postgres when a site needs it.
 
-## Mission
+## What it is
 
-A working core CMS on Bun + TypeScript, with SQLite as the default store and
-Postgres as an option. Editors work in the Umbraco backoffice, unmodified, so the
-server implements that backoffice's API contract over a relational model shaped
-like Umbraco's. Everything else — rendering, schema as code, upgrades, content
-transfer — is this project's own.
+Crombolo is a CMS a site runs on, not a framework to build one with. Out of the box it
+has:
 
-It is not a compatible replacement for Umbraco: plugins, packages and Razor do
-not run here and never will. Crombolo Cloud moves existing sites.
+- **Editing:** pages, media and a Library of shared elements in an Umbraco-like back
+  office, with block editors, rich text, pickers, versions and rollback, a recycle bin,
+  scheduled publishing, and content in several languages.
+- **People:** users and user groups with granular permissions, members who sign in on
+  the site or through an identity provider, and protected pages.
+- **Work in progress:** workspaces that carry changes to pages, types and code apart from
+  what is live, approvals before a change is published, and forms with their entries
+  and handlers.
+- **Delivery:** pages rendered by Crombolo from TypeScript templates with islands, or
+  served headless through the Delivery API to a Next.js site or a single-page app; search,
+  SEO, redirects and image crops built in.
+- **A site as code:** types, data types, templates and settings are TypeScript files in
+  the site's repository, promoted from development to test to production as code is, with
+  value migrations and an upgrade check that refuses until the data is ready.
+- **Running it:** one `crombolo` command line that builds, moves and runs a site, here or
+  on another one; media on disk, S3 or Azure; webhooks, an audit log, and background jobs,
+  on the server or on a worker of their own.
+- **Extending it:** extensions and bundles that name their publisher and ask for the
+  permissions they use, and an opt-in shop backed by a commerce platform, Shopify first.
 
-Reference implementation: `/Users/adam/dev/Umbraco-CMS` at
-`release-18.2.0-99-ge81538b0400` (`version.json`: `18.3.0-rc`).
+[`features.md`](features.md) lists it in full, [`architecture.md`](architecture.md) says
+how it fits together, and [`roadmap.md`](roadmap.md) says where it is going.
 
-## Why this is tractable
+## The back office
 
-1. **The editor is already a standalone SPA.** The Umbraco 18 backoffice is a Lit
-   web-component app published to npm as `@umbraco-cms/backoffice@18.2.0`
-   (23 MB unpacked, 15,396 files; ships built runtime JS under `dist-cms/`, with
-   third-party runtime dependencies supplied via an **importmap** rather than npm
-   dependencies). It talks to the server over REST + OAuth. Nothing in it is
-   .NET-specific. The server's only HTML responsibility is a ~60-line shell.
-2. **The API contract is a committed artefact.**
-   `src/Umbraco.Cms.Api.Management/OpenApi.json` (1.5 MB) is the byte-for-byte
-   source of truth, and the backoffice's own HTTP client is generated from it with
-   `@hey-api/openapi-ts`. It holds **428 paths / 513 operations / 507 schemas**,
-   and has drifted only 27 lines since the `release-18.2.0` tag — so npm `18.2.0`
-   paired with `git show release-18.2.0:src/Umbraco.Cms.Api.Management/OpenApi.json`
-   is a consistent set.
+Editors work in a back office built from Umbraco's open-source client, so it looks and
+behaves as Umbraco's does. Crombolo builds it from its own fork (story 235), serves it
+whole, and answers the same Management API contract (508 of its 513 operations,
+[`api-coverage.md`](api-coverage.md)). The screens Umbraco does not have, such as
+workspaces, approvals, the Library and the shop, are Crombolo's own, in the same style.
+The sign-in page is Crombolo's too ([`backoffice-hosting.md`](backoffice-hosting.md)).
 
-The work is therefore: implement that OpenAPI document in Bun over an
-Umbraco-shaped relational model, plus a front-end rendering layer.
+It is Umbraco-like, not Umbraco: no Umbraco package, Razor view or .NET code runs here,
+and an Umbraco database is not opened in place.
 
 ## Decisions
 
 | Area | Decision |
 | --- | --- |
-| Backoffice UI | Build Umbraco's 18.2.0 client from Crombolo's fork, its changes kept as commits on Umbraco's (story 235); serve it at `<backOfficePath>/backoffice/*`. The sign-in page is Crombolo's own, as Umbraco's is not published ([`backoffice-hosting.md`](backoffice-hosting.md)). |
-| DB schema | Umbraco's relational model and semantics, **snake_case naming** (`content_version`, `property_data`). No drop-in compatibility with existing Umbraco databases. |
-| DB dialects | **SQLite and Postgres from day one**, both exercised in CI, behind a single dialect seam. |
-| Templating | **Bun-native TSX server rendering** with an Umbraco-shaped model API (`model.value('alias')`, layouts, sections). |
-| Search | Database-native full text: **SQLite FTS5 / Postgres `tsvector`**, exposed through Umbraco's `searcher`/`indexer` endpoints. See `search.md`. |
-| Federated members | **External identity providers** (OIDC/OAuth) linked to locally-stored members, mirroring Umbraco's external-login model. |
-| Sequencing | **Deep vertical slice first**: login → content type → edit → save → publish → render; then widen. |
-| Schema definitions | **Code first, in TypeScript files** beside the templates and under `schema/` — content types, data types, languages. The database's schema tables are a cache synced at boot. The backoffice type editor writes the files. See `schema-as-code.md`. |
-| Packaging | A site installs `@crombolo/crombolo`; the built backoffice ships as `@crombolo/backoffice-dist`; the composition root is framework code. One Umbraco backoffice major per crombolo major. See `packaging-and-upgrades.md`. |
-| Promotion and upgrades | Metadata promotes development → test → production as files; site-authored value migrations run once per environment; a framework release is the same process with one more source of change. Expand/contract schema migrations with a ledger and `--plan`. **A pre-upgrade check proves and prepares the data while the current version is live**: findings are auto-fixable, need a person, or blocking; `check --fix` applies the additive part early so new required fields appear in the live backoffice to be filled in, gated by a `since` version so they are not enforced or rendered until their release deploys; `upgrade` is gated on a clean check. Values are append-only and tagged with the schema state that wrote them, and only a node at the current state may write — so a rolling deploy of even a breaking change never interrupts readers. Production never auto-upgrades. |
+| Runtime | Bun and TypeScript throughout. No .NET. |
+| Back office | Built from Crombolo's fork of Umbraco's client, its changes kept as commits on Umbraco's; served at `<backOfficePath>/backoffice/*` and shipped as `@crombolo/backoffice-dist`. One back office major per Crombolo major. |
+| Database | Umbraco's relational model and semantics in Crombolo's own snake_case schema (`content_version`, `property_data`). **SQLite and Postgres**, both run in CI, behind one dialect seam. Every save is a version. |
+| Rendering | Bun-native TSX server rendering with an Umbraco-shaped model API (`model.value('alias')`, layouts, sections), islands for what runs in the browser, and the Delivery API for a headless front end ([`rendering.md`](rendering.md)). |
+| Schema | **Code first, in TypeScript files** under `components/` and `schema/`: content types, data types, languages and settings. The database's schema tables are a cache synced at boot; the back office's type editor writes the files ([`schema-as-code.md`](schema-as-code.md)). |
+| Search | Database-native full text, **SQLite FTS5 / Postgres `tsvector`**, behind Umbraco's searcher and indexer endpoints ([`search.md`](search.md)). |
+| Members | Stored locally, and linked to external identity providers (OIDC and OAuth) as Umbraco links external logins. |
+| Packaging | A site installs `@crombolo/crombolo`; the composition root is framework code ([`packaging-and-upgrades.md`](packaging-and-upgrades.md)). |
+| Promotion and upgrades | Metadata moves from development to test to production as files; a site's value migrations run once per environment; a Crombolo release is the same process with one more source of change. A pre-upgrade check proves and prepares the data while the current version is live, and `upgrade` waits for a clean check. Values are append-only and tagged with the schema state that wrote them, so a rolling deploy never interrupts readers. Production never upgrades itself. |
 
-**Status:** what is built and what is not is tracked as stories in
-[`stories/README.md`](stories/README.md); [`api-coverage.md`](api-coverage.md)
-measures the contract.
+What is built and what is not is tracked as stories in
+[`stories/README.md`](stories/README.md).
 
-## Non-goals
+## Not part of it
 
-- Compatibility with Umbraco's own package ecosystem; Razor and AngularJS-era
-  compatibility. Backoffice extensions of our own are npm dependencies
-  ([`bundles.md`](bundles.md)); an Umbraco package does not install here
-- .NET-specific machinery: ModelsBuilder DLL generation, Examine/Lucene, ImageSharp
-- Umbraco Cloud/Deploy, Forms and other commercial add-ons. Commerce is a connected
-  platform's ([`commerce.md`](commerce.md)); subscriptions, business price lists, a store
-  per region and point of sale are not built
-- SQL Server support
-- Opening an existing Umbraco database in place (excluded by the snake_case decision)
+- Umbraco's package ecosystem, Razor and AngularJS-era extensions. Crombolo's own
+  extensions are npm packages ([`extensions.md`](extensions.md),
+  [`bundles.md`](bundles.md)).
+- .NET machinery: ModelsBuilder, Examine and Lucene, ImageSharp.
+- Umbraco Cloud and Deploy, and Umbraco's commercial add-ons. Crombolo has its own forms,
+  workflows and content transfer; its shop is a connected platform's
+  ([`commerce.md`](commerce.md)).
+- SQL Server.
+- Moving an existing Umbraco site: its database is not opened in place, and no importer is
+  part of this repository.
 
-## Glossary — Umbraco term → crombolo module
+## Glossary — Umbraco term → Crombolo package
 
 | Umbraco | Crombolo |
 | --- | --- |
 | `Umbraco.Core` (domain, notifications) | `packages/core` |
 | `Umbraco.Infrastructure` + `Persistence.Sqlite` | `packages/data` |
+| Content and media services | `packages/content` |
 | `Umbraco.Cms.Api.Management` | `packages/api-management` |
 | `Umbraco.Cms.Api.Delivery` | `packages/api-delivery` |
 | `Umbraco.Cms.Api.Common` (OpenIddict auth) | `packages/auth` |
-| `Umbraco.Cms.StaticAssets` + backoffice shell views | `packages/backoffice-host` |
+| `Umbraco.Cms.StaticAssets` + back office shell views | `packages/backoffice-host` |
 | `Umbraco.Web.Website` + `PublishedCache.HybridCache` | `packages/render` |
-| `Umbraco.Web.UI` (host app), `Views/` | `apps/site`; a site's `components/` |
-| `App_Plugins/` | npm dependencies, and a site's own `bundles/` |
+| Document types and data types, as code | `packages/schema` |
+| Deploy (content transfer) | `packages/transfer` |
+| `Umbraco.Web.UI` (host app), `Views/` | `packages/server`, `apps/site`; a site's `components/` |
+| `App_Plugins/` | npm packages, and a site's own `bundles/` |

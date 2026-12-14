@@ -640,8 +640,8 @@ every server answers alike; there is no migration. The routes are
 
 ## Coming from Umbraco Commerce
 
-Crombolo Cloud's Umbraco importer brings a store's product pages as pages; it does not make
-the shop's catalogue, and no orders or customers move. The catalogue goes into the new
+Moving an Umbraco site brings a store's product pages as pages; it does not make the
+shop's catalogue, and no orders or customers move. The catalogue goes into the new
 shop with the platform's own import, or `crombolo commerce stock` from a catalogue file
 ([Stocking the shop](#stocking-the-shop)). Once the
 products are in the shop, each page is pointed at its products by the SKUs it holds:

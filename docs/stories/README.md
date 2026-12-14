@@ -308,7 +308,7 @@ first platform, through `@crombolo/shopify`, on a connector a second can impleme
 - `574`–`576` are the back office's screen, sites leaving Umbraco Commerce, and the guide
   and demo.
 - `578` stocks a shop from the CLI and runs the demo against a real Shopify store. Exporting
-  an Umbraco Commerce catalogue belongs with the Umbraco importer, in Crombolo Cloud (279).
+  an Umbraco Commerce catalogue belongs with the Umbraco importer, outside this repository (279).
 
 Commerce is an optional extra: with no connector named, nothing of it shows, no menu
 item, data type, page type or screen, except the item that sets it up (`574`).

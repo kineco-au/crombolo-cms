@@ -33,8 +33,8 @@ not only its recordings, and a site can fill its shop without re-entering its ca
 - **A connector capability:** an optional `stock(catalogue, options)` on the connector,
   beside `bySkus()`. Shopify writes through its Admin API, the sample connector fills its
   memory, and the command refuses a connector without it, as `commerce match` does without
-  `bySkus()`. An export from Umbraco Commerce, Crombolo Cloud's with its importer (279),
-  writes a catalogue file for it.
+  `bySkus()`. An export from Umbraco Commerce, made by the Umbraco importer outside this
+  repository (279), writes a catalogue file for it.
 - **The file is a TypeScript module:** it exports a catalogue made with
   `defineCatalogue({ collections, products })` from `@crombolo/crombolo`, in the shape the
   sample connector takes. Harbourstone's `shop.ts` holds one, so the sample and Shopify sell

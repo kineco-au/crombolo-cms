@@ -5,7 +5,7 @@
 
 ## Story
 
-As a developer whose site is hosted on Crombolo Cloud, I want its commands
+As a developer whose site is on a host with a CLI plugin, I want its commands
 inside the `crombolo` I already use, as `crombolo cloud …`, so that I install
 one extra package rather than learning a second tool.
 

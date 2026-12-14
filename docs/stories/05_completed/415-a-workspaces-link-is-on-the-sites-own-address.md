@@ -10,7 +10,7 @@ real address, so that whoever I send it to can open it.
 
 ## Context
 
-Reported by Crombolo Cloud on 2026-11-24, in 0.76.0 (its story 295), and confirmed
+Reported by a host on 2026-11-24, in 0.76.0, and confirmed
 here by reading.
 
 `workspaceLinks.make` (`packages/server/src/server.ts`) builds the link's address from

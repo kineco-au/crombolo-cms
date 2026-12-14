@@ -11,7 +11,7 @@ render, so that the check does not fail for something that is not a fault.
 
 ## Context
 
-Reported by Crombolo Cloud on 2026-11-24, in 0.77.0. A page of a type that allows no
+Reported by a host on 2026-11-24, in 0.77.0. A page of a type that allows no
 template was renamed in a workspace; `POST workspaces/{key}/check` answered
 `ok: false` with `{ kind: 'page', says: 'It answered noTemplate.' }`. A host that
 refuses to finish work while the check fails can then never finish any on a headless

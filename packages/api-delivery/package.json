@@ -1,6 +1,6 @@
 {
   "name": "@crombolo/api-delivery",
-  "version": "0.99.2",
+  "version": "0.99.3",
   "description": "Internal to crombolo, with no compatibility promise: use @crombolo/crombolo. A content delivery API for crombolo, modelled on Umbraco's: published content and media as JSON, served from the published cache.",
   "license": "Apache-2.0",
   "author": "Crombolo",

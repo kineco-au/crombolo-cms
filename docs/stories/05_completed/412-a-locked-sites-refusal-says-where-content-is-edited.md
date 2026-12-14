@@ -11,7 +11,7 @@ that I am not left with "changed where they are made" and no idea where that is.
 
 ## Context
 
-Asked for by Crombolo Cloud on 2026-11-24 (its story 307).
+Asked for by a host on 2026-11-24.
 
 With `CROMBOLO_CONTENT=locked` a write is refused with one fixed text, `CONTENT_LOCKED`
 (`packages/server/src/workspaces.ts`): "Its pages, media, types and code are changed

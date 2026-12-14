@@ -11,7 +11,7 @@ at that time, whether or not the site I work on is running.
 
 ## Context
 
-Asked for by Crombolo Cloud on 2026-11-24 (its story 306), from reading the code.
+Asked for by a host on 2026-11-24, from reading the code.
 Confirmed here by reading, not by a run.
 
 Set straight in Shared, a schedule is already carried: setting or clearing one closes

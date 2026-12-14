@@ -11,7 +11,7 @@ before the page's time has come.
 
 ## Context
 
-Asked for by Crombolo Cloud on 2026-11-24, after 0.77.0.
+Asked for by a host on 2026-11-24, after 0.77.0.
 
 `Crombolo.ChangePublished` carries `Change.Kind` for an unpublish, a move, a reorder
 and a delete (`411`; `ChangeKind` in `packages/server/src/content-events.ts`), and none
