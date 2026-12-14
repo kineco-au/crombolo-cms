@@ -173,7 +173,11 @@ async function renderIsland(options: IslandOptions): Promise<RawHtml> {
       carried = `<template data-children>${childrenHtml}</template>`
       childrenMode = 'template'
     }
-  } else if (fallback === undefined || fallback === null) shown = childrenHtml
+  } else if (fallback === undefined || fallback === null) {
+    // A plain module's children stay for it to enhance; a fallback is replaced.
+    shown = childrenHtml
+    if (childrenHtml) childrenMode = 'inline'
+  }
   const attributes = [
     `data-kind="${options.kind}"`,
     `data-module="${escapeHtml(options.module)}"`,

@@ -87,6 +87,10 @@ platform's (Epic V, [commerce.md](commerce.md)). A site that names no shop is un
   `site().commerce.customer()` reads their orders and addresses from the shop.
   `@crombolo/shopify` takes `customerAccount` for the Customer Account API, and
   `crombolo commerce add` writes `<Account>`, `<Orders>` and `<Addresses>` (573).
+- **A plain island keeps its children.** `<Island name>` given children rather than a
+  `fallback` leaves them in place for `mount(element, props)` to enhance; a fallback is
+  still cleared first. `crombolo commerce add`'s plain cart parts rely on it, and showed
+  nothing in a browser without it (572).
 - **The shop in the Harbourstone demos, and a cart for a front end built apart.** The three
   Harbourstone demos sell their bottlings, on the sample shop or a Shopify store named in
   `.env`: a price and Add to cart on each bottling, a Shop page with filters, products in
@@ -109,6 +113,9 @@ platform's (Epic V, [commerce.md](commerce.md)). A site that names no shop is un
 - Migration 121 (`AddCommerceCustomerSignIns`) adds `commerce_customer_sign_in`, the shop's
   sealed tokens for customers signed in through it.
 - A page taken down before this release still asks once.
+- A plain `<Island name>` written with children, rather than a `fallback`, now keeps them
+  when it mounts: a module that drew into an empty element clears it first, or takes its
+  placeholder as `fallback`.
 - A site that names no shop has nothing of commerce, and nothing changes for it, unless it
   imports a bundle with a Cart or Product catalogue page, which adds those two types. To sell,
   a site sets `commerce` in `crombolo.config.ts` and runs `crombolo commerce add`

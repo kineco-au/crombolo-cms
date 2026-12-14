@@ -91,7 +91,8 @@ export function islandLoader(env: LoaderEnvironment): void {
       const module = await load(url)
       if (element.dataset.kind === 'mount') {
         const mountIt = module.default as (target: unknown, props: unknown) => unknown
-        element.replaceChildren()
+        // Children the server rendered stay for the module to enhance; a fallback goes.
+        if (mode !== 'inline') element.replaceChildren()
         await mountIt(element, props)
         return
       }

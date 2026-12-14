@@ -699,7 +699,10 @@ export default function Page() {
 **Other frameworks.** `<Island name="species-map" props={{ speciesId }} />`
 mounts `components/client/species-map.ts`, whose default export is
 `mount(element, props)`, returning an optional unmount. That is how a Vue or
-Lit component, or plain TypeScript, joins a page.
+Lit component, or plain TypeScript, joins a page. A `fallback` is cleared before
+`mount` runs, for the module to draw its own; children are kept, for it to
+enhance what the server rendered, so a form still works without JavaScript
+(`crombolo commerce add`'s plain parts do this).
 
 **By hand**, as a last resort: render an element with its props, and add your
 own bundled script with `<script type="module" src="/scripts/…">`. A page that

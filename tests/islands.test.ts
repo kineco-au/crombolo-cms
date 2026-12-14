@@ -194,6 +194,32 @@ describe('the loader', () => {
     expect(imported.filter((url) => url === '/a.js')).toHaveLength(1)
   })
 
+  test('a plain module mounts over the markup its children rendered, kept for it to enhance', async () => {
+    const mounted: unknown[] = []
+    const kept = fakeIsland(
+      { kind: 'mount', module: 'client/form', export: 'default', load: 'load', children: 'inline' },
+      { n: 1 },
+    )
+    const replaced = fakeIsland(
+      { kind: 'mount', module: 'client/form', export: 'default', load: 'load', children: 'none' },
+      { n: 2 },
+    )
+    islandLoader({
+      document: {
+        querySelector: () => ({ getAttribute: () => '/manifest.json' }),
+        querySelectorAll: () => [kept, replaced] as unknown as IslandElement[],
+      },
+      importModule: async () => ({ default: (_e: unknown, p: unknown) => mounted.push(p) }),
+      fetchJson: async () => ({ modules: { 'client/form': '/form.js' } }),
+      setTimeout: () => 0,
+      console: { error: () => {} },
+    })
+    await Bun.sleep(5)
+    expect(mounted).toEqual([{ n: 1 }, { n: 2 }])
+    expect(kept.cleared).toBe(false)
+    expect(replaced.cleared).toBe(true)
+  })
+
   test('an island whose code is missing keeps its fallback and says why, alone', async () => {
     const errors: unknown[][] = []
     const broken = fakeIsland(
@@ -252,6 +278,7 @@ export default function Page({ model }) {
           <Counter start={2} load="idle"><p>server child</p></Counter>
           <Nested />
           <Island name="map" props={{ zoom: 3 }} fallback={<p>Loading the map</p>} />
+          <Island name="map" props={{ zoom: 4 }}><form><button>Go</button></form></Island>
         </main>
       </body>
     </html>
@@ -323,6 +350,10 @@ describe('islands on a page', () => {
     )
     expect(html).toContain(
       '<crombolo-island data-kind="mount" data-module="client/map" data-export="default" data-load="visible" data-children="none"><script type="application/json">{"zoom":3}</script><p>Loading the map</p></crombolo-island>',
+    )
+    // Children, rather than a fallback, stay for the module to enhance.
+    expect(html).toContain(
+      '<crombolo-island data-kind="mount" data-module="client/map" data-export="default" data-load="visible" data-children="inline"><script type="application/json">{"zoom":4}</script><form><button>Go</button></form></crombolo-island>',
     )
     expect(html.split(`src="${ISLAND_LOADER_ADDRESS}"`)).toHaveLength(2)
     expect(html).toMatch(
