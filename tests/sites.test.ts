@@ -135,6 +135,7 @@ describe('staging a site as a template', () => {
     expect(readdirSync(join(dir, 'files')).sort()).toEqual([
       'README.md',
       'actions',
+      'catalogue.ts',
       'components',
       'content',
       'css',

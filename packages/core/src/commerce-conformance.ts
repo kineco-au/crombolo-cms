@@ -13,6 +13,7 @@ import {
   type CommerceWebhookRequest,
   type Product,
 } from './commerce.ts'
+import type { Catalogue } from './commerce-catalogue.ts'
 
 export interface CommerceConformanceCheck {
   name: string
@@ -50,6 +51,11 @@ export interface CommerceConformanceOptions {
   sku?: string
   /** A notice the platform signed, and one it did not; the webhook checks are skipped without them. */
   webhook?: { signed: CommerceWebhookRequest; forged: CommerceWebhookRequest }
+  /**
+   * Story 578: a catalogue of products the platform does not have yet, for the stock
+   * checks; skipped without it. It is written into the platform.
+   */
+  stock?: Catalogue
 }
 
 class Failed extends Error {}
@@ -378,6 +384,41 @@ export async function commerceConnectorConformance(
         )
       })
   }
+
+  const stocked = options.stock
+  if (stocked && typeof raw.stock === 'function')
+    await check(
+      'stock: a catalogue written reads back, and writing it again changes nothing',
+      async () => {
+        const signal = new AbortController().signal
+        const first = await platform.stock?.(stocked, {}, { signal })
+        expect(
+          first?.products.every((p) => p.outcome === 'created') === true,
+          'a product new to the platform was not reported created',
+        )
+        const [wanted] = stocked.products
+        if (wanted) {
+          const [read] = await platform.products(
+            [{ kind: 'product', handle: wanted.handle }],
+            call(),
+          )
+          expect(read?.title === wanted.title, `"${wanted.handle}" did not read back by its handle`)
+          const price = wanted.variants[0]?.price
+          expect(
+            read?.variants.some((v) => Number(v.price.amount) === price) === true,
+            `"${wanted.handle}" did not read back at its price`,
+          )
+        }
+        const again = await platform.stock?.(stocked, {}, { signal })
+        expect(
+          again?.products.every((p) => p.outcome === 'unchanged') === true,
+          `writing the same catalogue again changed ${again?.products
+            .filter((p) => p.outcome !== 'unchanged')
+            .map((p) => `"${p.handle}" (${p.changed.join(', ')})`)
+            .join(', ')}`,
+        )
+      },
+    )
 
   const sku = options.sku
   if (sku && typeof raw.bySkus === 'function')

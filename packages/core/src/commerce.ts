@@ -6,6 +6,8 @@
  * docs/commerce.md.
  */
 
+import type { Catalogue, StockOptions, StockReport } from './commerce-catalogue.ts'
+
 /** Who is asking: prices, availability and language follow them. */
 export interface CommerceContext {
   /** The page's culture, '' when the site has one language. */
@@ -400,6 +402,17 @@ export interface CommerceConnector {
    * without it, pages cannot be matched to products by SKU.
    */
   bySkus?(skus: string[], call: CommerceCall): Promise<Map<string, CommerceItem[]>>
+  /**
+   * Writes a catalogue into the platform (story 578): products by handle created or
+   * updated to it, a new variant's stock set, and nothing the catalogue does not name
+   * changed. Optional: without it, `crombolo commerce stock` is refused. Not bound by
+   * `timeoutMs`: a catalogue takes as long as it takes.
+   */
+  stock?(
+    catalogue: Catalogue,
+    options: StockOptions,
+    call: Pick<CommerceCall, 'signal'>,
+  ): Promise<StockReport>
 }
 
 /** A change notice the platform is set to send. */
@@ -461,7 +474,10 @@ export function commerceBusy(platform: string, call: string, retryAfterMs = 1000
 export const COMMERCE_TIMEOUT_MS = 3000
 
 /** The calls a connector may leave out. */
-const OPTIONAL_CALLS = ['subscribeWebhooks', 'about', 'webhooks', 'bySkus'] as const
+const OPTIONAL_CALLS = ['subscribeWebhooks', 'about', 'webhooks', 'bySkus', 'stock'] as const
+
+/** Calls given no time limit: the caller's signal alone ends them. */
+const UNTIMED_CALLS = new Set<string>(['stock'])
 
 const CALLS = [
   'search',
@@ -514,7 +530,10 @@ export function boundedCommerce(
     (name: string, target: object = connector) =>
     (...args: unknown[]): Promise<unknown> => {
       const call = args.at(-1) as Partial<CommerceCall> | undefined
-      const signals = [AbortSignal.timeout(ms), ...(call?.signal ? [call.signal] : [])]
+      const signals = [
+        ...(UNTIMED_CALLS.has(name) ? [] : [AbortSignal.timeout(ms)]),
+        ...(call?.signal ? [call.signal] : []),
+      ]
       const signal = AbortSignal.any(signals)
       let reported = false
       const report = (error: CommerceError) => {

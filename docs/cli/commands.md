@@ -7713,6 +7713,29 @@ crombolo commerce match --by <by> --property <property> --into <into> [--type <t
 
 **Fails with:** `usage`, `internal`, `refused`, `not_found`, `unavailable`.
 
+### `crombolo commerce stock`
+
+Write a catalogue file's products into the shop. Safe to run again: a second run changes nothing more.
+
+```
+crombolo commerce stock <file> [--dry-run] [--reset-stock] [--token <token>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `file` | string | The catalogue file. Required. |
+| `--dry-run` | boolean | Say what would change, and change nothing. |
+| `--reset-stock` | boolean | Set every variant's stock to the file's, not only a new one's. |
+| `--token` | string | The token to write with. |
+
+**Output** (bounded, with `-o json`):
+
+- `products` (array of object)
+- `collections` (array of object)
+- `untouched` (array of object)
+
+**Fails with:** `usage`, `internal`, `refused`, `not_found`, `unavailable`.
+
 ### `crombolo upgrade`
 
 Back up, apply pending framework migrations, cut over, and record them. Safe to run again: a second run changes nothing more.

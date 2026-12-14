@@ -7,26 +7,34 @@
 import {
   type Cart,
   type CartLineInput,
+  type Catalogue,
+  type CatalogueCollection,
+  type CatalogueProduct,
+  type CatalogueVariant,
   type Collection,
   type CommerceCall,
   type CommerceChoice,
   type CommerceConnector,
   type CommerceContext,
+  CommerceError,
   type CommerceFilter,
   type CommerceItem,
   type CommerceKind,
   type CommercePage,
   type CommercePaging,
   type CommerceRef,
-  type CommerceStatus,
   type CommerceWebhook,
   type CommerceWebhookRequest,
   type CustomerSignIn,
+  catalogueProblems,
   commerceBusy,
   commerceRange,
   type Money,
   type Product,
   type ProductQuery,
+  type StockedProduct,
+  type StockedVariant,
+  type StockReport,
   type Variant,
 } from '@crombolo/core'
 
@@ -95,42 +103,24 @@ export const SAMPLE_VERSION = '1'
 export const SAMPLE_TOPICS = ['products/update', 'collections/update'] as const
 
 /** A variant as the sample keeps it: its SKU is its id. */
-export interface SampleVariant {
-  title: string
-  sku: string
-  price: number
-  compareAt?: number
-  available?: boolean
-}
+/** A variant as the sample keeps it: a catalogue's (story 578). */
+export type SampleVariant = CatalogueVariant
 
-/** A product as the sample keeps it, in one collection, by handle. */
-export interface SampleProduct {
-  handle: string
-  title: string
-  description: string
-  collection: string
-  tags: string[]
-  /** Its picture's address; a plain square with its name on it otherwise. */
-  image?: string
-  option?: string
-  variants: SampleVariant[]
-  extra?: Record<string, unknown>
+/**
+ * A product as the sample keeps it, in one collection, by handle. Its `image` is shown
+ * when it is an address (`https:`, `/`, `data:`); a path, for stocking a real shop, and
+ * none draw a plain square with its name on it.
+ */
+export interface SampleProduct extends CatalogueProduct {
+  tags: readonly string[]
   created: number
-  status?: CommerceStatus
 }
 
 /** A collection as the sample keeps it. */
-export interface SampleCollection {
-  handle: string
-  title: string
-  description: string
-}
+export type SampleCollection = CatalogueCollection
 
-/** Story 576: what a sample shop sells, in place of its coffee. */
-export interface SampleCatalogue {
-  collections: readonly SampleCollection[]
-  products: readonly SampleProduct[]
-}
+/** Story 576: what a sample shop sells, in place of its coffee; a catalogue (story 578). */
+export type SampleCatalogue = Catalogue
 
 const COFFEE_COLLECTIONS: readonly SampleCollection[] = [
   {
@@ -307,7 +297,8 @@ const productId = (handle: string) => `sample:product:${handle}`
 const collectionId = (handle: string) => `sample:collection:${handle}`
 /** A plain square with the product's name on it, so the sample needs no image host. */
 const imageOf = (handle: string, title: string, src?: string) => {
-  if (src) return { url: src, alt: title, width: 1200, height: 1200 }
+  if (src && /^(https?:|\/|data:)/.test(src))
+    return { url: src, alt: title, width: 1200, height: 1200 }
   const hue = [...handle].reduce((sum, c) => sum + c.charCodeAt(0), 0) % 360
   const name = title.replace(/[&<>"]/g, '')
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200"><rect width="1200" height="1200" fill="hsl(${hue} 35% 82%)"/><text x="600" y="620" font-family="sans-serif" font-size="64" text-anchor="middle" fill="hsl(${hue} 40% 25%)">${name}</text></svg>`
@@ -357,7 +348,10 @@ const slug = (text: string) =>
     .replace(/^-|-$/g, '')
 
 const lowest = (p: SampleProduct) => Math.min(...p.variants.map((v) => v.price))
-const inStock = (p: SampleProduct) => p.variants.some((v) => v.available ?? true)
+/** Sold out when marked so, or when it keeps a stock of none. */
+const variantAvailable = (v: CatalogueVariant) =>
+  v.available ?? (v.stock === undefined || v.stock > 0)
+const inStock = (p: SampleProduct) => p.variants.some(variantAvailable)
 const stockValue = (p: SampleProduct) => (inStock(p) ? 'in-stock' : 'out-of-stock')
 
 /** Story 571: availability, each option and a price range, counted over a listing's products. */
@@ -482,8 +476,16 @@ const escapeHtml = (text: string) =>
 
 /** The sample platform: fourteen products in a Coffee and a Kitchen collection. */
 export function sampleCommerce(options: SampleCommerceOptions = {}): CommerceConnector {
-  const CATALOGUE = options.catalogue?.products ?? COFFEE
-  const COLLECTIONS = options.catalogue?.collections ?? COFFEE_COLLECTIONS
+  // Kept as the shop's own, so `stock` can change them (story 578).
+  const given = options.catalogue?.products ?? COFFEE
+  const CATALOGUE: SampleProduct[] = given.map((p, i) => ({
+    ...p,
+    tags: [...(p.tags ?? [])],
+    created: p.created ?? given.length - i,
+  }))
+  const COLLECTIONS: CatalogueCollection[] = [
+    ...(options.catalogue?.collections ?? COFFEE_COLLECTIONS),
+  ]
   const currency = options.currency ?? 'AUD'
   const secret = options.webhookSecret ?? SAMPLE_WEBHOOK_SECRET
   const subscribed = options.subscribed ?? new Set<string>()
@@ -502,7 +504,7 @@ export function sampleCommerce(options: SampleCommerceOptions = {}): CommerceCon
       options: sample.option ? { [sample.option]: v.title } : {},
       price: money(v.price, context),
       ...(v.compareAt === undefined ? {} : { compareAtPrice: money(v.compareAt, context) }),
-      available: v.available ?? true,
+      available: variantAvailable(v),
     }))
     const prices = sample.variants.map((v) => v.price)
     return {
@@ -544,7 +546,7 @@ export function sampleCommerce(options: SampleCommerceOptions = {}): CommerceCon
     return (
       found !== undefined &&
       offered(found.product) &&
-      (found.variant.available ?? true) &&
+      variantAvailable(found.variant) &&
       !soldOut.has(sku)
     )
   }
@@ -792,6 +794,11 @@ export function sampleCommerce(options: SampleCommerceOptions = {}): CommerceCon
       })
     },
 
+    async stock(catalogue, stockOptions, { signal }) {
+      ready('stock', signal)
+      return stockInto(CATALOGUE, COLLECTIONS, catalogue, stockOptions, now)
+    },
+
     async bySkus(skus, { context, signal }) {
       ready('bySkus', signal)
       return new Map(
@@ -940,4 +947,109 @@ export function sampleCommerce(options: SampleCommerceOptions = {}): CommerceCon
       }
     },
   }
+}
+
+const sameList = (a: readonly string[] = [], b: readonly string[] = []) =>
+  [...a].sort().join('\n') === [...b].sort().join('\n')
+
+/** What differs between a product the sample keeps and the catalogue's, stock aside. */
+function productChanges(kept: SampleProduct, wanted: CatalogueProduct): string[] {
+  const changed: string[] = []
+  if (kept.title !== wanted.title) changed.push('title')
+  if (kept.description !== wanted.description) changed.push('description')
+  if (kept.collection !== wanted.collection) changed.push('collection')
+  if (!sameList(kept.tags, wanted.tags)) changed.push('tags')
+  if ((kept.status ?? 'active') !== (wanted.status ?? 'active')) changed.push('status')
+  if ((kept.option ?? '') !== (wanted.option ?? '')) changed.push('option')
+  if ((kept.image ?? '') !== (wanted.image ?? '')) changed.push('image')
+  const variant = (v: CatalogueVariant) => `${v.sku}|${v.title}`
+  if (!sameList(kept.variants.map(variant), wanted.variants.map(variant))) changed.push('variants')
+  const price = (v: CatalogueVariant) => `${v.sku}|${v.price}|${v.compareAt ?? ''}`
+  if (!sameList(kept.variants.map(price), wanted.variants.map(price))) changed.push('price')
+  return changed
+}
+
+/**
+ * Story 578: a catalogue written into the sample's own, as a platform's \`stock\` writes:
+ * by handle, a new variant's stock set and an existing one's kept unless reset.
+ */
+function stockInto(
+  products: SampleProduct[],
+  collections: CatalogueCollection[],
+  catalogue: Catalogue,
+  options: { dryRun?: boolean; resetStock?: boolean },
+  now: () => number,
+): StockReport {
+  const problems = catalogueProblems(catalogue)
+  if (problems.length > 0)
+    throw new CommerceError('Sample', 'stock', `was refused: ${problems.join('; ')}`)
+  const write = !options.dryRun
+  const report: StockReport = { products: [], collections: [], untouched: [] }
+  for (const wanted of catalogue.collections) {
+    const at = collections.findIndex((c) => c.handle === wanted.handle)
+    const kept = collections[at]
+    const outcome = !kept
+      ? 'created'
+      : kept.title === wanted.title && kept.description === wanted.description
+        ? 'unchanged'
+        : 'updated'
+    if (write && outcome !== 'unchanged') {
+      const copy = { handle: wanted.handle, title: wanted.title, description: wanted.description }
+      if (kept) collections[at] = copy
+      else collections.push(copy)
+    }
+    report.collections.push({ handle: wanted.handle, outcome })
+  }
+  for (const wanted of catalogue.products) {
+    const at = products.findIndex((p) => p.handle === wanted.handle)
+    const kept = products[at]
+    const changed = kept ? productChanges(kept, wanted) : []
+    const variants: StockedVariant[] = wanted.variants.map((v) => {
+      const was = kept?.variants.find((x) => x.sku === v.sku)
+      const file = v.stock
+      if (!was || options.resetStock)
+        return file === undefined
+          ? { sku: v.sku, stock: 'kept' }
+          : { sku: v.sku, stock: 'set', file }
+      const shop = was.stock
+      if (file === undefined || file === shop)
+        return { sku: v.sku, stock: 'kept', ...(shop === undefined ? {} : { shop }) }
+      return { sku: v.sku, stock: 'differs', file, ...(shop === undefined ? {} : { shop }) }
+    })
+    const outcome: StockedProduct['outcome'] = !kept
+      ? 'created'
+      : changed.length > 0
+        ? 'updated'
+        : 'unchanged'
+    if (write && (outcome !== 'unchanged' || variants.some((v) => v.stock === 'set'))) {
+      const next: SampleProduct = {
+        ...wanted,
+        tags: [...(wanted.tags ?? [])],
+        created: kept?.created ?? wanted.created ?? now(),
+        variants: wanted.variants.map((v, i) => {
+          const set = variants[i]?.stock === 'set'
+          const was = kept?.variants.find((x) => x.sku === v.sku)
+          const stock = set ? v.stock : was?.stock
+          const { stock: _file, ...rest } = v
+          return stock === undefined ? rest : { ...rest, stock }
+        }),
+      }
+      if (kept) products[at] = next
+      else products.push(next)
+    }
+    report.products.push({
+      handle: wanted.handle,
+      title: wanted.title,
+      outcome,
+      changed,
+      variants,
+      ...(wanted.image
+        ? { image: kept?.image === wanted.image ? ('kept' as const) : ('uploaded' as const) }
+        : {}),
+    })
+  }
+  const named = new Set(catalogue.products.map((p) => p.handle))
+  for (const p of products)
+    if (!named.has(p.handle)) report.untouched.push({ handle: p.handle, title: p.title })
+  return report
 }

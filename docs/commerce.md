@@ -20,7 +20,9 @@ the cart; [`569`](stories/05_completed/569-shopify-as-the-first-platform.md) Sho
 [`573`](stories/05_completed/573-a-customer-signs-in-with-their-shop-account.md) customer accounts;
 and [`576`](stories/05_completed/576-the-shop-is-documented-and-in-the-demo.md) the cart for a
 front end built apart, and the shop in the Harbourstone demos, the worked example
-([Harbourstone's shop](#harbourstones-shop)).
+([Harbourstone's shop](#harbourstones-shop)). [`578`](stories/04_in_progress/578-harbourstone-sells-from-a-real-shopify-store.md),
+in progress, stocks a shop from a catalogue file ([Stocking the shop](#stocking-the-shop))
+and runs the demos against a real Shopify store.
 
 What it does not do: subscriptions, business price lists, a store per region, and point of
 sale are the platform's, and Crombolo has nothing of them.
@@ -62,6 +64,7 @@ page type, menu item or screen, except Settings, Commerce, which says how to nam
 | `about()`, optional | the version check at start, and Settings, Commerce | the API version asked for, the one served, and its last supported day |
 | `webhooks()`, optional | Settings, Commerce | the topics the site needs, and each one the platform sends with where it goes |
 | `bySkus(skus)`, optional | `crombolo commerce match` | for each SKU, the products holding it, drafts included |
+| `stock(catalogue, options)`, optional | `crombolo commerce stock` | each collection and product added, updated or unchanged, and each variant's stock ([Stocking the shop](#stocking-the-shop)) |
 
 Every call but the webhook's takes a `context`: the page's `culture` and the visitor's
 `country`, as prices and availability vary by market. Every call takes a `signal`.
@@ -89,7 +92,8 @@ limits carts by buyer. Customer sign-in is added by `573`.
 
 Crombolo never calls a connector directly: `boundedCommerce` wraps it, and each call runs
 with a signal that fires when the caller's does or when the connector's time runs out,
-three seconds unless the connector names its own `timeoutMs`. The call settles by then
+three seconds unless the connector names its own `timeoutMs`; `stock`, which writes a
+whole catalogue, has no time limit but the caller's signal. The call settles by then
 whether or not the connector honours the signal. One that throws, rejects or runs over is
 a `CommerceError` naming the platform and the call ("Shopify: products took longer than
 3000 ms"), never a hung request; a page leaves out what it could not read, and is not
@@ -450,10 +454,66 @@ and the starter have no commerce.
   each linking to its bottling's page, then the gifts, which have pages beneath it.
 - **Search** lists the shop's products apart from the site's pages. **The Cart** is the
   header's link, with its count.
+- **`catalogue.ts`** is what it sells, the same file in each demo: the sample sells it,
+  and `crombolo commerce stock catalogue.ts` writes it into a store, with the photographs
+  of the four bottlings that have one.
 - **`demo/harbourstone`** draws all of it in templates, with the parts
   `crombolo commerce add` writes. **`-next`** reads it through the Delivery API and changes
   the cart in server actions, keeping its id in its own cookie. **`-spa`** does the same in
   the browser.
+
+## Stocking the shop
+
+Story 578. A catalogue file is a module whose default export is `defineCatalogue(...)`,
+from `@crombolo/crombolo`: collections, and products in them, each matched by its handle
+and each variant by its SKU.
+
+```ts
+import { defineCatalogue } from '@crombolo/crombolo'
+
+export default defineCatalogue({
+  collections: [{ handle: 'single-malts', title: 'Single malts', description: '' }],
+  products: [
+    {
+      handle: 'haar',
+      title: 'Haar',
+      description: 'Ten years, peated at 12 ppm.',
+      collection: 'single-malts',
+      tags: ['peated'],
+      image: 'content/media/bottle-haar.jpg', // a path beside the file, or an https address
+      option: 'Size', // what the variants differ by; left out for one variant
+      variants: [
+        { title: '700 ml', sku: 'HAAR-700', price: 89, stock: 24 },
+        { title: '200 ml', sku: 'HAAR-200', price: 34, compareAt: 38 },
+      ],
+    },
+  ],
+})
+```
+
+```sh
+crombolo commerce stock catalogue.ts --dry-run
+crombolo commerce stock catalogue.ts
+```
+
+- **What it writes:** a collection or product the shop does not have is added; one that
+  differs in title, description, tags, status, variants, prices, collection or image is
+  updated; one that agrees is left alone, so a second run changes nothing. Nothing the file
+  does not name is changed or removed: the report counts those.
+- **Stock** is set from the file when a variant is added. One the shop already has keeps
+  its stock, as orders move it, and the report says where the file's differs;
+  `--reset-stock` sets every variant's stock to the file's. A variant with no `stock` is
+  not counted by the shop.
+- **Images** from a path are uploaded once; one already on the product, by its file name,
+  is not sent again. An `https` address is fetched by the shop itself.
+- **A catalogue with mistakes** (a handle not in lower-case words, a SKU used twice, a
+  product in a collection not in the file, several variants with no `option`) is refused
+  before anything is written, each mistake named by its product.
+- **The platform's own:** the command calls the connector's optional `stock()`; a platform
+  without it is refused. The sample connector writes into its memory, for trying a
+  catalogue out; it sells a catalogue file given as `catalogue`. A store brought from
+  elsewhere writes its products into a catalogue file, and `crombolo commerce match` then
+  points its pages at them ([Coming from Umbraco Commerce](#coming-from-umbraco-commerce)).
 
 ## Shopify
 
@@ -488,6 +548,15 @@ export default defineConfig({
 4. **`crombolo commerce connect`** subscribes the site to `products/update`,
    `products/delete`, `collections/update`, `collections/delete` and
    `inventory_levels/update`.
+5. **Stocking it** from a catalogue file (story 578) takes a second custom app, whose
+   Admin API token has `write_products`, `write_inventory` and `write_publications`. It is
+   given to `crombolo commerce stock` as `SHOPIFY_ADMIN_WRITE_TOKEN` or `--token`, never to
+   the site: the site's own token only reads. The command checks the scopes before writing,
+   writes each product with `productSet`, publishes what it adds to the Headless channel
+   (`publication`, or the channel named Headless), stocks a new variant at the store's
+   first location, uploads images through staged uploads, and waits out throttling.
+   It has been tested against Shopify's documented shapes only, not yet against a store
+   (story 578).
 
 ### What it reads where
 
@@ -532,6 +601,10 @@ conformance suite against it live, given `SHOPIFY_STORE`, `SHOPIFY_STOREFRONT_TO
 `SHOPIFY_DISCOUNT_CODE` and `SHOPIFY_METAFIELD`). `--documented` records from the
 documented shapes again.
 
+`tests/commerce-stock.test.ts` writes a catalogue into the documented store, which keeps
+what it is sent and answers the Storefront API from it, so what was written is read back;
+it is not among the recordings, as recording it would write into the store.
+
 ## In the back office
 
 **Settings, Commerce** (Health) shows on every site, the one part of commerce that does.
@@ -564,8 +637,10 @@ every server answers alike; there is no migration. The routes are
 
 ## Coming from Umbraco Commerce
 
-The importer brings a store's product pages as pages; it does not make the shop's
-catalogue, which is the platform's own import, and no orders or customers move. Once the
+Crombolo Cloud's Umbraco importer brings a store's product pages as pages; it does not make
+the shop's catalogue, and no orders or customers move. The catalogue goes into the new
+shop with the platform's own import, or `crombolo commerce stock` from a catalogue file
+([Stocking the shop](#stocking-the-shop)). Once the
 products are in the shop, each page is pointed at its products by the SKUs it holds:
 
 ```sh

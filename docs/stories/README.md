@@ -307,8 +307,8 @@ first platform, through `@crombolo/shopify`, on a connector a second can impleme
 - `572` and `573` are buying: the cart and checkout, and customer accounts;
 - `574`–`576` are the back office's screen, sites leaving Umbraco Commerce, and the guide
   and demo.
-- `578` stocks a shop from the CLI and runs the demo against a real Shopify store, and `579` exports an
-  Umbraco Commerce catalogue into the new shop.
+- `578` stocks a shop from the CLI and runs the demo against a real Shopify store. Exporting
+  an Umbraco Commerce catalogue belongs with the Umbraco importer, in Crombolo Cloud (279).
 
 Commerce is an optional extra: with no connector named, nothing of it shows, no menu
 item, data type, page type or screen, except the item that sets it up (`574`).
@@ -318,5 +318,4 @@ settle before each starts.
 
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
-| `578` | Harbourstone sells from a real Shopify store | should | L | ready | 576 |
-| `579` | An Umbraco Commerce catalogue moves to the new shop | could | L | backlog | 575, 578 |
+| `578` | Harbourstone sells from a real Shopify store | should | L | in progress | 576 |

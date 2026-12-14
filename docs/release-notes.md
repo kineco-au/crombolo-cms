@@ -6,6 +6,27 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.99.1 — 2026-12-14
+
+### Changes
+
+- **A shop stocked from a catalogue file.** `crombolo commerce stock catalogue.ts` writes a
+  file's collections and products (`defineCatalogue`, from `@crombolo/crombolo`) into the
+  site's shop, matched by handle: what is new is added, what differs is updated, and nothing
+  the file does not name is touched. A new variant's stock is set from the file;
+  `--reset-stock` sets the rest; `--dry-run` writes nothing. It is an optional connector call,
+  `stock()`; the sample connector and Shopify have it. **Shopify's has not yet been run
+  against a real store,** only against Shopify's documented answers: try it on a development
+  store first. It needs its own Admin API token with `write_products`, `write_inventory` and
+  `write_publications`, as `SHOPIFY_ADMIN_WRITE_TOKEN` (578, [commerce.md](commerce.md#stocking-the-shop)).
+- **The Harbourstone demos' catalogue is a file,** `catalogue.ts` beside `shop.ts`, ready to
+  stock a store with (578).
+
+### Upgrade notes
+
+- `SampleCatalogue`, `SampleVariant` and `SampleCollection` are now the catalogue's types. A
+  sample variant with `stock: 0` is sold out.
+
 ## v0.99.0 — 2026-12-14
 
 Commerce: a site sells what a platform such as Shopify holds, with the checkout the

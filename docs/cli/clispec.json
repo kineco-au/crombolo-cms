@@ -1384,6 +1384,59 @@
       "errors": ["usage", "internal", "refused", "not_found", "unavailable"]
     },
     {
+      "name": "commerce stock",
+      "description": "write a catalogue file's products into the shop",
+      "effects": "idempotent",
+      "cardinality": "bounded",
+      "output_fields": [
+        {
+          "name": "products",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "collections",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "untouched",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "file",
+          "type": "string",
+          "required": true,
+          "description": "the catalogue file"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what would change, and change nothing"
+        },
+        {
+          "name": "--reset-stock",
+          "type": "boolean",
+          "description": "set every variant's stock to the file's, not only a new one's"
+        },
+        {
+          "name": "--token",
+          "type": "string",
+          "description": "the token to write with"
+        }
+      ],
+      "errors": ["usage", "internal", "refused", "not_found", "unavailable"]
+    },
+    {
       "name": "components check",
       "description": "compile every component, and report a template that draws no page type",
       "effects": "read_only",

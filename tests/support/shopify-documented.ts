@@ -15,6 +15,9 @@ interface FakeVariant {
   price: string
   available: boolean
   inventoryItem: string
+  compareAt?: string | null
+  /** Story 578: the stock a written variant keeps, where it is tracked. */
+  quantity?: number
 }
 
 interface FakeProduct {
@@ -26,6 +29,10 @@ interface FakeProduct {
   createdAt: string
   variants: FakeVariant[]
   metafields: Record<string, { value: string; type: string }>
+  /** Story 578: a written product's own; the made-up ones say their title. */
+  descriptionHtml?: string
+  option?: string
+  images?: string[]
 }
 
 interface FakeCollection {
@@ -168,7 +175,13 @@ export function documentedStore(apiVersion: string) {
   let made = 0
   const subscriptions: Array<{ topic: string; uri: string }> = []
   let lineIds = 0
-  const live = products.filter((p) => p.status === 'ACTIVE')
+  const live = () => products.filter((p) => p.status === 'ACTIVE')
+  /** Story 578: what the stock operations were sent, and with which token. */
+  const writes: Array<{ operation: string; token: string | null }> = []
+  let written = 0
+  const nextId = () => 9000 + ++written
+  const collectionDescriptions = new Map<string, string>()
+  const uploads: string[] = []
   const byHandle = (h: string) => products.find((p) => p.handle === h)
   const variantOf = (id: string) => {
     for (const p of products) for (const v of p.variants) if (v.id === id) return { p, v }
@@ -186,13 +199,24 @@ export function documentedStore(apiVersion: string) {
       id: p.id,
       handle: p.handle,
       title: p.title,
-      description: `${p.title}, made to last.`,
-      descriptionHtml: `<p>${p.title}, made to last.</p>`,
+      description: (p.descriptionHtml ?? `<p>${p.title}, made to last.</p>`)
+        .replace(/<[^>]+>/g, '')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&amp;/g, '&'),
+      descriptionHtml: p.descriptionHtml ?? `<p>${p.title}, made to last.</p>`,
       tags: p.tags,
       createdAt: p.createdAt,
       availableForSale: p.variants.some((v) => v.available),
-      images: { nodes: [imageOf(p.handle)] },
-      options: [{ name: 'Size', optionValues: p.variants.map((v) => ({ name: v.title })) }],
+      images: {
+        nodes: p.images
+          ? p.images.map((url) => ({ ...imageOf(p.handle), url }))
+          : [imageOf(p.handle)],
+      },
+      options: [
+        { name: p.option ?? 'Size', optionValues: p.variants.map((v) => ({ name: v.title })) },
+      ],
       priceRange: { minVariantPrice: money(min), maxVariantPrice: money(max) },
       variants: {
         nodes: p.variants.map((v) => ({
@@ -202,7 +226,7 @@ export function documentedStore(apiVersion: string) {
           availableForSale: v.available,
           selectedOptions: Object.entries(v.options).map(([name, value]) => ({ name, value })),
           price: money(v.price),
-          compareAtPrice: null,
+          compareAtPrice: v.compareAt ? money(v.compareAt) : null,
           image: null,
         })),
       },
@@ -442,12 +466,12 @@ export function documentedStore(apiVersion: string) {
         const handles = Object.keys(v).filter((k) => /^h\d+$/.test(k))
         return {
           nodes: (v.ids as string[]).map((id) => {
-            const p = live.find((x) => x.id === id)
+            const p = live().find((x) => x.id === id)
             return p ? sf(p) : null
           }),
           ...Object.fromEntries(
             handles.map((k) => {
-              const p = live.find((x) => x.handle === v[k])
+              const p = live().find((x) => x.handle === v[k])
               return [k, p ? sf(p) : null]
             }),
           ),
@@ -469,7 +493,7 @@ export function documentedStore(apiVersion: string) {
         }
       }
       case 'CromboloSearch': {
-        const all = matching(live, v.query)
+        const all = matching(live(), v.query)
         const list = sortProducts(filtered(all, v.productFilters), v.sortKey, v.reverse)
         return {
           search: {
@@ -479,7 +503,7 @@ export function documentedStore(apiVersion: string) {
         }
       }
       case 'CromboloFind': {
-        const list = sortProducts(matching(live, v.query), v.sortKey, v.reverse)
+        const list = sortProducts(matching(live(), v.query), v.sortKey, v.reverse)
         return { products: paged(list.map(sf), Number(v.first), v.after) }
       }
       case 'CromboloFindInCollection': {
@@ -502,7 +526,7 @@ export function documentedStore(apiVersion: string) {
       case 'CromboloHandles':
         return {
           products: paged(
-            live.map((p) => ({ id: p.id, handle: p.handle })),
+            live().map((p) => ({ id: p.id, handle: p.handle })),
             Number(v.first),
             v.after,
           ),
@@ -678,6 +702,214 @@ export function documentedStore(apiVersion: string) {
           },
         }
       }
+      case 'CromboloStockScopes':
+        return {
+          currentAppInstallation: {
+            accessScopes: [
+              'read_products',
+              'write_products',
+              'write_inventory',
+              'write_publications',
+            ].map((handle) => ({ handle })),
+          },
+        }
+      case 'CromboloStockSetup':
+        return {
+          locations: { nodes: [{ id: 'gid://shopify/Location/1' }] },
+          publications: {
+            nodes: [
+              { id: 'gid://shopify/Publication/1', name: 'Online Store' },
+              { id: 'gid://shopify/Publication/2', name: 'Headless' },
+            ],
+          },
+        }
+      case 'CromboloStockCollection': {
+        const c = collections.find((x) => x.handle === v.handle)
+        return {
+          collectionByIdentifier: c
+            ? {
+                id: c.id,
+                handle: c.handle,
+                title: c.title,
+                descriptionHtml: collectionDescriptions.get(c.id) ?? '',
+              }
+            : null,
+        }
+      }
+      case 'CromboloStockCollectionCreate':
+      case 'CromboloStockCollectionUpdate': {
+        const input = v.input as {
+          id?: string
+          handle?: string
+          title: string
+          descriptionHtml: string
+        }
+        let c = collections.find((x) => x.id === input.id)
+        if (!c) {
+          c = {
+            id: `gid://shopify/Collection/${nextId()}`,
+            handle: String(input.handle),
+            title: input.title,
+            products: [],
+          }
+          collections.push(c)
+        }
+        c.title = input.title
+        collectionDescriptions.set(c.id, input.descriptionHtml)
+        const key =
+          operation === 'CromboloStockCollectionCreate' ? 'collectionCreate' : 'collectionUpdate'
+        return { [key]: { collection: { id: c.id }, userErrors: [] } }
+      }
+      case 'CromboloStockCollectionAdd': {
+        const c = collections.find((x) => x.id === v.id)
+        for (const id of v.productIds as string[]) {
+          const p = products.find((x) => x.id === id)
+          if (c && p && !c.products.includes(p.handle)) c.products.push(p.handle)
+        }
+        return { collectionAddProducts: { userErrors: [] } }
+      }
+      case 'CromboloStockProduct': {
+        const p = byHandle(String(v.handle))
+        return {
+          productByIdentifier: p
+            ? {
+                id: p.id,
+                handle: p.handle,
+                title: p.title,
+                descriptionHtml: p.descriptionHtml ?? `<p>${p.title}, made to last.</p>`,
+                tags: p.tags,
+                status: p.status,
+                options: [{ name: p.option ?? 'Size' }],
+                collections: {
+                  nodes: collections
+                    .filter((c) => c.products.includes(p.handle))
+                    .map((c) => ({ handle: c.handle })),
+                },
+                media: { nodes: (p.images ?? []).map((url) => ({ image: { url } })) },
+                variants: {
+                  nodes: p.variants.map((x) => ({
+                    id: x.id,
+                    sku: x.sku,
+                    title: x.title,
+                    price: x.price,
+                    compareAtPrice: x.compareAt ?? null,
+                    inventoryQuantity: x.quantity ?? null,
+                    inventoryItem: { id: x.inventoryItem },
+                  })),
+                },
+              }
+            : null,
+        }
+      }
+      case 'CromboloStockProductSet': {
+        const input = v.input as {
+          handle: string
+          title: string
+          descriptionHtml: string
+          tags: string[]
+          status: 'ACTIVE' | 'DRAFT'
+          productOptions: Array<{ name: string }>
+          variants: Array<{
+            id?: string
+            optionValues: Array<{ optionName: string; name: string }>
+            price: string
+            compareAtPrice: string | null
+            inventoryItem: { sku: string }
+          }>
+          files?: Array<{ originalSource: string }>
+        }
+        const was = byHandle(input.handle)
+        const option = input.productOptions[0]?.name ?? 'Title'
+        const p: FakeProduct = {
+          id: was?.id ?? `gid://shopify/Product/${nextId()}`,
+          handle: input.handle,
+          title: input.title,
+          status: input.status,
+          tags: input.tags,
+          createdAt: was?.createdAt ?? '2026-12-01T00:00:00Z',
+          metafields: was?.metafields ?? {},
+          descriptionHtml: input.descriptionHtml,
+          option,
+          images: input.files
+            ? input.files.map((f) =>
+                f.originalSource.replace(
+                  /^.*\//,
+                  'https://cdn.shopify.com/s/files/1/0000/0001/files/',
+                ),
+              )
+            : was?.images,
+          variants: input.variants.map((x) => {
+            const kept = was?.variants.find((y) => y.id === x.id)
+            const n = nextId()
+            const title = x.optionValues[0]?.name ?? ''
+            return {
+              id: kept?.id ?? `gid://shopify/ProductVariant/${n}`,
+              sku: x.inventoryItem.sku,
+              title,
+              options: { [option]: title },
+              price: x.price,
+              compareAt: x.compareAtPrice,
+              available: kept?.available ?? true,
+              inventoryItem: kept?.inventoryItem ?? `gid://shopify/InventoryItem/${n}`,
+              ...(kept?.quantity === undefined ? {} : { quantity: kept.quantity }),
+            }
+          }),
+        }
+        if (was) products[products.indexOf(was)] = p
+        else products.push(p)
+        return {
+          productSet: {
+            product: {
+              id: p.id,
+              variants: {
+                nodes: p.variants.map((x) => ({
+                  sku: x.sku,
+                  inventoryItem: { id: x.inventoryItem },
+                })),
+              },
+            },
+            userErrors: [],
+          },
+        }
+      }
+      case 'CromboloStockPublish':
+        return { publishablePublish: { userErrors: [] } }
+      case 'CromboloStockInventory': {
+        const input = v.input as {
+          quantities: Array<{ inventoryItemId: string; quantity: number }>
+        }
+        for (const q of input.quantities)
+          for (const p of products)
+            for (const x of p.variants)
+              if (x.inventoryItem === q.inventoryItemId) {
+                x.quantity = q.quantity
+                x.available = q.quantity > 0
+              }
+        return { inventorySetQuantities: { userErrors: [] } }
+      }
+      case 'CromboloStockUpload': {
+        const [file] = v.input as Array<{ filename: string }>
+        return {
+          stagedUploadsCreate: {
+            stagedTargets: [
+              {
+                url: 'https://shopify-staged-uploads.storage.googleapis.com/',
+                resourceUrl: `https://shopify-staged-uploads.storage.googleapis.com/tmp/${file?.filename}`,
+                parameters: [{ name: 'key', value: `tmp/${file?.filename}` }],
+              },
+            ],
+            userErrors: [],
+          },
+        }
+      }
+      case 'CromboloStockHandles':
+        return {
+          products: paged(
+            products.map((p) => ({ handle: p.handle, title: p.title })),
+            Number(v.first),
+            v.after,
+          ),
+        }
       case 'CromboloWebhooks':
         return { webhookSubscriptions: paged(subscriptions, Number(v.first), v.after) }
       case 'CromboloSubscribe': {
@@ -708,6 +940,10 @@ export function documentedStore(apiVersion: string) {
   const fetcher = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     if (init?.signal?.aborted) throw init.signal.reason ?? new Error('aborted')
     const url = String(input instanceof Request ? input.url : input)
+    if (url.startsWith('https://shopify-staged-uploads.storage.googleapis.com/')) {
+      uploads.push(String((init?.body as FormData | undefined)?.get('key') ?? ''))
+      return new Response(null, { status: 204 })
+    }
     const admin = url.includes('/admin/api/')
     // Story 573: the Customer Account API refuses any token but its customer's.
     if (
@@ -723,10 +959,12 @@ export function documentedStore(apiVersion: string) {
       variables: Record<string, unknown>
     }
     const operation = /(?:query|mutation)\s+(\w+)/.exec(query)?.[1] ?? ''
+    if (operation.startsWith('CromboloStock'))
+      writes.push({ operation, token: new Headers(init?.headers).get('x-shopify-access-token') })
     const data = answer(operation, query, variables, admin)
     return new Response(JSON.stringify({ data }), {
       headers: { 'content-type': 'application/json', [VERSION_HEADER]: apiVersion },
     })
   }
-  return { fetch: fetcher as typeof fetch }
+  return { fetch: fetcher as typeof fetch, writes, uploads }
 }

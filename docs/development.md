@@ -378,10 +378,6 @@ merely depended on, and `NOTICE` covers all three:
 - `packages/contracts/OpenApi.json` is the Umbraco Management API document, copied
   unmodified from `release-18.2.0`
 
-One more thing is in the repository without being in any package:
-`tests/fixtures/umbraco/` holds the Umbraco Commerce demo store's database, MIT
-licensed, which the importer's tests run against. Its licence is beside it.
-
 `NOTICE` ships inside every published package, because `@crombolo/crombolo` is what a site
 installs and what a downstream redistributor reads. `tests/packaging.test.ts`
 asserts that each manifest lists it, since npm adds `LICENSE` automatically but

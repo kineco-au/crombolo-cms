@@ -33,7 +33,8 @@ not only its recordings, and a site can fill its shop without re-entering its ca
 - **A connector capability:** an optional `stock(catalogue, options)` on the connector,
   beside `bySkus()`. Shopify writes through its Admin API, the sample connector fills its
   memory, and the command refuses a connector without it, as `commerce match` does without
-  `bySkus()`. Story 579's export writes through the same capability.
+  `bySkus()`. An export from Umbraco Commerce, Crombolo Cloud's with its importer (279),
+  writes a catalogue file for it.
 - **The file is a TypeScript module:** it exports a catalogue made with
   `defineCatalogue({ collections, products })` from `@crombolo/crombolo`, in the shape the
   sample connector takes. Harbourstone's `shop.ts` holds one, so the sample and Shopify sell
@@ -54,6 +55,10 @@ not only its recordings, and a site can fill its shop without re-entering its ca
 - **The real store's recordings replace the stand-in's.** The stand-in stays only for what a
   real store can't be made to answer on demand: throttling, a retired API version, errors.
   Where the two differed, the connector is fixed with a test.
+- **The store comes later:** the code is built and tested on the sample connector and the
+  stand-in; the criteria that need a real development store (stocking it, the demos against
+  it, webhooks, sign-in, re-recording) stay open until one is set up, and the story with
+  them.
 - **Customer sign-in is in this story:** `customerAccount` as optional settings in
   Harbourstone's `shop.ts`, an Account page in the demos, and 573's customer answers
   recorded from the real store.
@@ -115,7 +120,7 @@ not only its recordings, and a site can fill its shop without re-entering its ca
       changes nothing.
 - [ ] A rerun after a price change updates it, leaves sold stock alone, and lists products
       the file doesn't name without touching them; `--dry-run` writes nothing.
-- [ ] It is refused for a connector without `stock`, and for a token missing a scope, naming
+- [x] It is refused for a connector without `stock`, and for a token missing a scope, naming
       the scope; the sample connector passes the capability's conformance checks.
 - [ ] Each Harbourstone demo shows prices, filters, search and a cart from the store, and its
       checkout opens on Shopify.
@@ -124,3 +129,48 @@ not only its recordings, and a site can fill its shop without re-entering its ca
 - [ ] The suite's Shopify recordings come from the real store, and the connector is fixed
       where they differed from the stand-in.
 - [ ] `docs/commerce.md` says how to stock a shop and how to set the development store up.
+
+## Built (part one, v0.99.1)
+
+The code that needs no store, tested on the sample connector and the documented store
+(`tests/support/shopify-documented.ts`). Every criterion above that needs a development
+store stays open, and the story with them.
+
+- **The capability:** `stock?(catalogue, options, { signal })` on `CommerceConnector`, in
+  `OPTIONAL_CALLS`, with no time limit in `boundedCommerce` (`UNTIMED_CALLS`). The report:
+  each collection and product `created`, `updated` (with what changed) or `unchanged`, each
+  variant's stock `set`, `kept` or `differs`, each image `uploaded` or `kept`, and the
+  shop's products the file does not name, as `untouched`. The conformance check, given
+  `stock`, writes the catalogue, reads its first product back by handle and price, and
+  writes it again expecting nothing changed.
+- **The catalogue** (`packages/core/src/commerce-catalogue.ts`): `Catalogue` and its parts,
+  `defineCatalogue`, `catalogueProblems` (each mistake named by its product), `StockOptions`
+  and `StockReport`, exported from `@crombolo/crombolo`. `SampleCatalogue`, `SampleVariant`
+  and `SampleCollection` are now its aliases; a variant's `stock` of 0 sells it out.
+- **The sample** writes a catalogue into its memory, as the command's test platform.
+- **Shopify** (`packages/shopify/src/stock.ts`): the scopes from `currentAppInstallation`;
+  the first location and the Headless publication (named, or found by name); each
+  collection by handle, created and published or updated; each product read by handle and
+  compared, then `productSet` by handle only where it differs, published when added and
+  joined to its collection; images through `stagedUploadsCreate` and the upload, an image
+  already on the product (by file name) not sent again; `inventorySetQuantities` at the
+  location for new variants, or all with `resetStock`; a throttled call waited out up to
+  five times. Every call goes with the write token (`Transport.admin` takes one), never the
+  site's. `--dry-run` reads and writes nothing.
+- **`crombolo commerce stock <file>`**, with `--dry-run`, `--reset-stock` and `--token`
+  (`SHOPIFY_ADMIN_WRITE_TOKEN`), refused in words for a site with no shop, a shop that
+  cannot be stocked, a file not there, or one that is not a catalogue.
+- **Harbourstone:** `catalogue.ts` in each demo, the same file, read by `shop.ts`, with the
+  four bottlings that have a photograph given it as their image, and a stock for every
+  variant. It is in each template's files.
+- **Tests:** `tests/commerce-stock.test.ts`; `tests/harbourstone-shop.test.ts` checks the
+  catalogue file and its images.
+
+### Still open, with the store
+
+- Stocking a real development store, and everything run against it: the demos, the
+  webhook, re-recording.
+- **Customer sign-in and the Account pages.** Waiting for the store: sign-in needs its
+  Customer Account API and the tunnel. The Delivery API has no customer route for `-next`
+  and `-spa` to read an account through, and adding one is a decision for then.
+- The development store's setup guide in `docs/commerce.md`, written as it is done.

@@ -69,8 +69,10 @@ import {
   searchQuery,
   webhookSubscribe,
 } from './queries.ts'
+import { stockShopify } from './stock.ts'
 import { type GraphqlCall, PLATFORM, Transport } from './transport.ts'
 
+export { STOCK_SCOPES } from './stock.ts'
 export { storeDomain } from './transport.ts'
 
 /** The Admin and Storefront API version this release is built and tested against. */
@@ -754,6 +756,11 @@ export function shopify(options: ShopifyOptions): CommerceConnector {
         }
       }
       return found
+    },
+
+    /** Story 578: the catalogue written with the write token, never the site's. */
+    stock(catalogue, stockOptions, call) {
+      return stockShopify({ transport, publication }, catalogue, stockOptions, call.signal)
     },
 
     /** Those the Admin API lists: webhooks declared in an app's own configuration are not among them. */

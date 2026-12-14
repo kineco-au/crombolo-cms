@@ -59,6 +59,7 @@ To host the app, `cd web && bun run build` writes it to `web/out`, for any stati
 ├── serve.ts            serves the built app
 ├── server.ts           starts the site for development
 ├── shop.ts             the shop it sells from
+├── catalogue.ts        what it sells, for the sample or `crombolo commerce stock`
 └── tsconfig.json       TypeScript settings
 ```
 

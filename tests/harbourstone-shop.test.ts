@@ -2,16 +2,17 @@
  * Story 576: Harbourstone sells its bottlings. The template demo, from its own files, on
  * the sample shop with its catalogue: a bottling page's price and Add to cart, the Shop
  * with its single malts filtered and its gifts, a gift's page, search with products apart,
- * and a bottling bought into the cart. The catalogue passes the conformance suite.
+ * and a bottling bought into the cart. The catalogue passes the conformance suite, and is
+ * the same file in each demo, ready for `crombolo commerce stock` (story 578).
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { cpSync, mkdtempSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { type SampleCart, sampleCommerce } from '@crombolo/commerce-sample'
-import { commerceConnectorConformance } from '@crombolo/core'
+import { catalogueProblems, commerceConnectorConformance } from '@crombolo/core'
 import { compileSeed, installBundleContent } from '@crombolo/server'
 import { writeSeedPackage } from '../packages/cli/src/support/seed.ts'
-import { catalogue } from '../sites/harbourstone/shop.ts'
+import catalogue from '../sites/harbourstone/catalogue.ts'
 import { type Harness, ORIGIN, signedInServer } from './support/harness.ts'
 
 const SITE = join(import.meta.dir, '..', 'sites', 'harbourstone')
@@ -134,5 +135,15 @@ describe('Harbourstone sells its bottlings', () => {
       cart: { variant: 'sample:variant:HAAR-700' },
     })
     expect(report.checks.filter((c) => !c.ok)).toEqual([])
+  })
+
+  test('its catalogue file is a catalogue, the same in each demo, its images in the media', () => {
+    expect(catalogueProblems(catalogue)).toEqual([])
+    const file = readFileSync(join(SITE, 'catalogue.ts'), 'utf8')
+    for (const demo of ['harbourstone-next', 'harbourstone-spa'])
+      expect(readFileSync(join(SITE, '..', demo, 'catalogue.ts'), 'utf8')).toBe(file)
+    const images = catalogue.products.flatMap((p) => (p.image ? [p.image] : []))
+    expect(images).toHaveLength(4)
+    for (const image of images) expect(existsSync(join(SITE, image)), image).toBe(true)
   })
 })

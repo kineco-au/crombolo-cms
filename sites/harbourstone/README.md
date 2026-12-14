@@ -52,6 +52,7 @@ The back office is at <http://localhost:8080/crombolo>, and the start prints how
 ├── package.json        packages and scripts
 ├── server.ts           starts the site for development
 ├── shop.ts             the shop it sells from
+├── catalogue.ts        what it sells, for the sample or `crombolo commerce stock`
 └── tsconfig.json       TypeScript settings
 ```
 

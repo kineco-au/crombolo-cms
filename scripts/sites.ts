@@ -46,6 +46,7 @@ const TEMPLATE_FILES = [
   'domains.ts',
   // Story 576: the shop a template sells from, which its config names.
   'shop.ts',
+  'catalogue.ts',
   'README.md',
 ]
 

@@ -66,6 +66,10 @@ export default page(contentPage, {
 <p>Set each page's products from the SKUs it holds. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo commerce match --by &lt;by&gt; --property &lt;property&gt; --into &lt;into&gt; [--type &lt;type&gt;] [--replace] [--workspace &lt;workspace&gt;] [--dry-run]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--by</code></td><td>What pages and products are matched by. One of <code>sku</code>. Required.</td></tr><tr><td><code>--property</code></td><td>The property holding the SKUs. Required.</td></tr><tr><td><code>--into</code></td><td>The product picker to set. Required.</td></tr><tr><td><code>--type</code></td><td>Only pages of this type.</td></tr><tr><td><code>--replace</code></td><td>Set a picker already holding other products too.</td></tr><tr><td><code>--workspace</code></td><td>Write into this workspace, by its name.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr></tbody></table>
+<h2 id="commerce-stock"><code>crombolo commerce stock</code></h2>
+<p>Write a catalogue file's products into the shop. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo commerce stock &lt;file&gt; [--dry-run] [--reset-stock] [--token &lt;token&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>file</code></td><td>The catalogue file. Required.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--reset-stock</code></td><td>Set every variant's stock to the file's, not only a new one's.</td></tr><tr><td><code>--token</code></td><td>The token to write with.</td></tr></tbody></table>
 <h2 id="upgrade"><code>crombolo upgrade</code></h2>
 <p>Back up, apply pending framework migrations, cut over, and record them. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo upgrade [--plan] [--force &lt;force&gt;] [--set &lt;set&gt;] [--backup-taken]</code></pre>
@@ -146,6 +150,10 @@ export default page(contentPage, {
 <p>Set each page's products from the SKUs it holds. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo commerce match --by &lt;by&gt; --property &lt;property&gt; --into &lt;into&gt; [--type &lt;type&gt;] [--replace] [--workspace &lt;workspace&gt;] [--dry-run]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--by</code></td><td>What pages and products are matched by. One of <code>sku</code>. Required.</td></tr><tr><td><code>--property</code></td><td>The property holding the SKUs. Required.</td></tr><tr><td><code>--into</code></td><td>The product picker to set. Required.</td></tr><tr><td><code>--type</code></td><td>Only pages of this type.</td></tr><tr><td><code>--replace</code></td><td>Set a picker already holding other products too.</td></tr><tr><td><code>--workspace</code></td><td>Write into this workspace, by its name.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr></tbody></table>
+<h2 id="commerce-stock"><code>crombolo commerce stock</code></h2>
+<p>Write a catalogue file's products into the shop. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo commerce stock &lt;file&gt; [--dry-run] [--reset-stock] [--token &lt;token&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>file</code></td><td>The catalogue file. Required.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would change, and change nothing.</td></tr><tr><td><code>--reset-stock</code></td><td>Set every variant's stock to the file's, not only a new one's.</td></tr><tr><td><code>--token</code></td><td>The token to write with.</td></tr></tbody></table>
 <h2 id="upgrade"><code>crombolo upgrade</code></h2>
 <p>Back up, apply pending framework migrations, cut over, and record them. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo upgrade [--plan] [--force &lt;force&gt;] [--set &lt;set&gt;] [--backup-taken]</code></pre>

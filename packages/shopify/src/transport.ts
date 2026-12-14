@@ -92,16 +92,32 @@ export class Transport {
     )
   }
 
-  admin<T>(name: string, query: string, variables: object, call: GraphqlCall): Promise<T> {
+  /** The Admin API, with the site's token, or the one given for writing (story 578). */
+  admin<T>(
+    name: string,
+    query: string,
+    variables: object,
+    call: GraphqlCall,
+    token?: string,
+  ): Promise<T> {
     const { store, apiVersion, adminToken } = this.#options
     return this.#post<T>(
       name,
       `https://${storeDomain(store)}/admin/api/${apiVersion}/graphql.json`,
-      { 'x-shopify-access-token': adminToken },
+      { 'x-shopify-access-token': token ?? adminToken },
       query,
       variables,
       call.signal,
     )
+  }
+
+  /** A file sent to the address a staged upload names (story 578). */
+  async upload(name: string, url: string, form: FormData, signal: AbortSignal): Promise<void> {
+    const response = await this.#fetch(url, { method: 'POST', body: form, signal })
+    if (!response.ok)
+      throw new CommerceError(PLATFORM, name, `upload was answered ${response.status}`, {
+        cause: await response.text().catch(() => ''),
+      })
   }
 
   async #post<T>(
