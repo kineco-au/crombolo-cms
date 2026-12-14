@@ -3754,6 +3754,105 @@
       "errors": ["usage", "internal", "not_found", "refused"]
     },
     {
+      "name": "content unschedule",
+      "description": "clear a page's scheduled publish and unpublish",
+      "effects": "idempotent",
+      "cardinality": "bounded",
+      "output_fields": [
+        {
+          "name": "pages",
+          "type": "array",
+          "description": "each page whose schedule was cleared, and what was",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "cleared",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "fields": [
+                    {
+                      "name": "culture",
+                      "type": "string",
+                      "nullable": true
+                    },
+                    {
+                      "name": "publishAt",
+                      "type": "string",
+                      "nullable": true
+                    },
+                    {
+                      "name": "unpublishAt",
+                      "type": "string",
+                      "nullable": true
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "changed",
+          "type": "boolean"
+        }
+      ],
+      "args": [
+        {
+          "name": "page",
+          "type": "string",
+          "required": true,
+          "description": "the page: a path or a uuid"
+        },
+        {
+          "name": "--descendants",
+          "type": "boolean",
+          "description": "the branch below it too"
+        },
+        {
+          "name": "--culture",
+          "type": "string[]",
+          "description": "only this culture; repeatable"
+        },
+        {
+          "name": "--only",
+          "type": "string",
+          "enum": ["publish", "unpublish"],
+          "description": "clear only this one of the two times"
+        },
+        {
+          "name": "--skip-approval",
+          "type": "boolean",
+          "description": "go ahead without the approval a page needs; the audit log records it"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what would be cleared, and change nothing"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "not_found", "refused"]
+    },
+    {
       "name": "content update",
       "description": "change a page's or a Library element's values or its name",
       "effects": "idempotent",
@@ -3957,6 +4056,132 @@
         }
       ],
       "errors": ["usage", "internal", "refused"]
+    },
+    {
+      "name": "dictionary move",
+      "description": "move a dictionary item, with the items below it",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "key",
+          "type": "string"
+        },
+        {
+          "name": "parent",
+          "type": "string",
+          "nullable": true,
+          "description": "null at the top"
+        },
+        {
+          "name": "changed",
+          "type": "boolean"
+        }
+      ],
+      "args": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "the item's name"
+        },
+        {
+          "name": "--parent",
+          "type": "string",
+          "description": "the item it goes under"
+        },
+        {
+          "name": "--top",
+          "type": "boolean",
+          "description": "to the top of the dictionary"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what it would do, and change nothing"
+        }
+      ],
+      "errors": ["usage", "internal", "not_found", "refused"]
+    },
+    {
+      "name": "dictionary remove",
+      "description": "remove a dictionary item and its translations",
+      "effects": "idempotent",
+      "cardinality": "bounded",
+      "output_fields": [
+        {
+          "name": "removed",
+          "type": "array",
+          "description": "the names removed, the item first",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "changed",
+          "type": "boolean"
+        }
+      ],
+      "args": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "the item's name"
+        },
+        {
+          "name": "--children",
+          "type": "boolean",
+          "description": "remove the items below it too"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what it would do, and change nothing"
+        }
+      ],
+      "errors": ["usage", "internal", "not_found", "refused"]
+    },
+    {
+      "name": "dictionary rename",
+      "description": "rename a dictionary item, keeping its translations",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "key",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "description": "the new name"
+        },
+        {
+          "name": "changed",
+          "type": "boolean"
+        }
+      ],
+      "args": [
+        {
+          "name": "name",
+          "type": "string",
+          "required": true,
+          "description": "the item's name"
+        },
+        {
+          "name": "new-name",
+          "type": "string",
+          "required": true,
+          "description": "what it is called from now on"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what it would do, and change nothing"
+        }
+      ],
+      "errors": ["usage", "internal", "not_found", "refused"]
     },
     {
       "name": "dictionary set",

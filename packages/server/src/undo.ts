@@ -217,12 +217,15 @@ export interface ShownPage {
   typeName: string
   variants: Array<{ culture: string | null; name: string; state: string }>
   values: ShownValue[]
+  /** When it goes live and comes down, per language (story 591); empty when not scheduled. */
+  schedule: Array<{ culture: string | null; publishAt: string | null; unpublishAt: string | null }>
 }
 
 /** A page's draft as `content show` gives it; undefined when there is no such page (story 355). */
 export async function pageShown(db: Db, key: string): Promise<ShownPage | undefined> {
   if (!(await pageNode(db, key))) return undefined
-  const doc = await (await documents(db)).byKey(normaliseUuid(key))
+  const repo = await documents(db)
+  const doc = await repo.byKey(normaliseUuid(key))
   if (!doc) return undefined
   const type = await schemaLookup(db).typeByKey('document', doc.contentTypeKey)
   return {
@@ -232,6 +235,11 @@ export async function pageShown(db: Db, key: string): Promise<ShownPage | undefi
     typeName: type?.name ?? doc.contentTypeAlias,
     variants: doc.variants.map((v) => ({ culture: v.culture, name: v.name, state: v.state })),
     values: await shownValues(db, doc),
+    schedule: (await repo.scheduleEntries(doc.key)).map((entry) => ({
+      culture: entry.culture,
+      publishAt: entry.publishTime,
+      unpublishAt: entry.unpublishTime,
+    })),
   }
 }
 

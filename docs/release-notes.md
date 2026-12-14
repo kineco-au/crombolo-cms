@@ -6,6 +6,20 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### Command line
+
+- **A page's schedule, seen and cleared (story 591).** `crombolo content show` lists when
+  each language of a page publishes and unpublishes, here and with `--profile`, and
+  `crombolo content unschedule` clears it: every time, one language with `--culture`, one
+  of the two with `--only`, or a branch with `--descendants`.
+- **Dictionary items renamed, moved and removed (story 591):** `crombolo dictionary
+  rename`, `move` and `remove`, each audited and heard by every node of a running site.
+  `remove` takes the items below only with `--children`.
+
+### Upgrade notes
+
+- Nothing to do.
+
 ## v0.99.3 — 2026-12-14
 
 ### Fixes

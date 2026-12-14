@@ -677,7 +677,16 @@ One translation at a time, and finding what is left:
 ```
 crombolo dictionary set <key> --culture <iso> <value> [--parent <name>] [--dry-run]
 crombolo dictionary list [--missing <iso>]
+crombolo dictionary rename <name> <new-name> [--dry-run]
+crombolo dictionary move <name> --parent <name> | --top [--dry-run]
+crombolo dictionary remove <name> [--children] [--dry-run]
 ```
+
+An import never deletes, so these do what it leaves (story 591). `rename` keeps the
+item's translations and refuses a name another item has; a template naming the old
+name shows it as written until it is changed too. `move` takes the items below with
+it, and refuses a place below itself. `remove` refuses an item with items below it
+unless `--children` says they go too, and names each one it removes.
 
 `set` makes an item that does not exist, under `--parent` or at the top, and
 leaves one that does where it is. It refuses a language the site has not got,
@@ -775,11 +784,14 @@ crombolo dictionary export --out <file.udt|file.ts> [--key <name|uuid>]
 crombolo dictionary import <file.udt|file.ts> [--dry-run]
 crombolo dictionary set <key> --culture <iso> <value> [--parent <name>] [--dry-run]
 crombolo dictionary list [--missing <iso>]
+crombolo dictionary rename|move|remove <name> …
 
 crombolo content publish <path|uuid>
                         [--descendants] [--culture <iso>]... [--at <when>] [--until <when>]
 crombolo content unpublish <path|uuid>
                         [--descendants] [--culture <iso>]...
+crombolo content unschedule <path|uuid>
+                        [--descendants] [--culture <iso>]... [--only publish|unpublish]
 
 crombolo start --bundle <pkg>
                         [--publish] [--label <text>] + the check flags
@@ -795,6 +807,9 @@ anything is written and refused together, rather than leaving half a branch
 live. A node the same run is about to publish does not count against its own
 children. `--at`/`--until` write a schedule instead, which the background job
 acts on; today's blockers are not the question for a date in the future.
+`content show` lists a page's schedule per language, here and with `--profile`, and
+`content unschedule` clears it, both times or one with `--only` (story 591). Clearing
+follows the rules a publish does, so on a hosted site it is done in its back office.
 
 `start --bundle` applies a bundle before the site serves anything, which is how a
 container can bring its own content with it, and how a bare site becomes a whole

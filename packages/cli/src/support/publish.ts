@@ -235,3 +235,87 @@ export async function publishPages(
     await db.close()
   }
 }
+
+export interface Unscheduled {
+  pages: Array<{
+    key: string
+    name: string
+    cleared: Array<{ culture: string | null; publishAt: string | null; unpublishAt: string | null }>
+  }>
+  changed: boolean
+}
+
+/**
+ * Story 591: a page's schedule cleared, for the languages named or all of them, both times
+ * or one, through the same gate a schedule passes. A time not set is left as it is.
+ */
+export async function unschedulePages(
+  io: Io,
+  ref: string,
+  flags: {
+    descendants: boolean
+    culture: string[]
+    only?: string
+    'dry-run': boolean
+    'skip-approval': boolean
+  },
+): Promise<Unscheduled> {
+  const actor = commandActor({ skipApproval: flags['skip-approval'] })
+  const config = await siteConfig()
+  const { db } = await bootstrapDatabase(config)
+  try {
+    const resolved = await resolveNodeRef(db, [ObjectTypes.Document], ref)
+    if (!resolved.ok)
+      throw new CliError('not_found', describeRefFailure(ref, resolved), await libraryHint(db, ref))
+    const { operations } = await siteDocumentOperations(db, config)
+    const targets = [
+      resolved.node,
+      ...(flags.descendants
+        ? await operations.repository.nodes.descendants(resolved.node, [ObjectTypes.Document])
+        : []),
+    ]
+    const named = new Set(flags.culture.map((c) => c.toLowerCase()))
+    const clearPublish = flags.only !== 'unpublish'
+    const clearUnpublish = flags.only !== 'publish'
+    const pages: Unscheduled['pages'] = []
+    for (const node of targets) {
+      const name = node.text ?? node.key
+      const entries = (await operations.repository.scheduleEntries(node.key)).filter(
+        (entry) => named.size === 0 || named.has((entry.culture ?? '').toLowerCase()),
+      )
+      const cleared = entries
+        .map((entry) => ({
+          culture: entry.culture,
+          publishAt: clearPublish ? entry.publishTime : null,
+          unpublishAt: clearUnpublish ? entry.unpublishTime : null,
+        }))
+        .filter((entry) => entry.publishAt !== null || entry.unpublishAt !== null)
+      if (cleared.length === 0) continue
+      if (!flags['dry-run']) {
+        const kept = entries.map((entry) => ({
+          culture: entry.culture,
+          publishTime: !clearPublish && entry.publishTime ? new Date(entry.publishTime) : null,
+          unpublishTime:
+            !clearUnpublish && entry.unpublishTime ? new Date(entry.unpublishTime) : null,
+        }))
+        const result = await operations.schedule(actor, node.key, kept)
+        if (!result.ok)
+          throw new CliError(
+            result.kind === 'notFound' ? 'not_found' : 'refused',
+            result.kind === 'needsApproval'
+              ? `${result.reason} To go ahead anyway, add --skip-approval; the audit log records that you did.`
+              : `${name}: ${result.reason}`,
+          )
+      }
+      pages.push({ key: node.key, name, cleared })
+      for (const entry of cleared)
+        io.say(
+          `  ${flags['dry-run'] ? 'would clear' : 'cleared'} ${name}${entry.culture ? ` (${entry.culture})` : ''}${entry.publishAt ? `  publish ${entry.publishAt}` : ''}${entry.unpublishAt ? `  unpublish ${entry.unpublishAt}` : ''}`,
+        )
+    }
+    if (pages.length === 0) io.say('Nothing was scheduled.')
+    return { pages, changed: !flags['dry-run'] && pages.length > 0 }
+  } finally {
+    await db.close()
+  }
+}

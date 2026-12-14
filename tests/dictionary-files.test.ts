@@ -15,6 +15,7 @@ import {
   printDictionaryFile,
   readDictionaryFile,
 } from '@crombolo/server'
+import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
 import { type Harness, signedInServer } from './support/harness.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
@@ -323,4 +324,94 @@ describe('the commands', () => {
     expect(old.code).not.toBe(0)
     expect(old.err).toContain('neither a .udt nor a .ts file')
   }, 60_000)
+
+  describe('rename, move and remove (story 591)', () => {
+    const told = async () => {
+      const db = await connect({ dialect: 'sqlite', file: join(root, 'site.sqlite') })
+      try {
+        return (await cacheInstructionsAfter(db, 0)).filter(
+          (row) => (row.payload as { dictionary?: boolean }).dictionary,
+        ).length
+      } finally {
+        await db.close()
+      }
+    }
+    type Item = { name: string; parent: string | null }
+    const items = () => cli(['dictionary', 'list', '-o', 'json']).json<{ items: Item[] }>().items
+    const parentOf = (name: string) => items().find((i) => i.name === name)?.parent
+
+    test('rename keeps the translations, and refuses a name taken', async () => {
+      const [saves, heard] = [await audited('Save'), await told()]
+      const dry = cli(['dictionary', 'rename', 'Nav.About', 'Nav.Us', '--dry-run', '-o', 'json'])
+      expect(dry.json()).toMatchObject({ name: 'Nav.Us', changed: false })
+      expect(parentOf('Nav.About')).toBe('Nav')
+      const renamed = cli(['dictionary', 'rename', 'Nav.About', 'Nav.Us', '-o', 'json'])
+      expect(renamed.code, renamed.err).toBe(0)
+      expect(renamed.json()).toMatchObject({ name: 'Nav.Us', changed: true })
+      expect(items().map((i) => i.name)).not.toContain('Nav.About')
+      expect(parentOf('Nav.Us')).toBe('Nav')
+      expect(await audited('Save')).toBe(saves + 1)
+      expect(await told()).toBe(heard + 1)
+      const missing = cli(['dictionary', 'list', '--missing', 'fr-FR', '-o', 'json']).json<{
+        items: Item[]
+      }>()
+      expect(missing.items.map((i) => i.name)).not.toContain('Nav.Us')
+
+      const taken = cli(['dictionary', 'rename', 'Nav.Us', 'Nav.Home'])
+      expect(taken.code).toBe(ERROR_KINDS.refused.exitCode)
+      expect(taken.err).toContain('another item has that name')
+      expect(cli(['dictionary', 'rename', 'Nobody', 'X']).code).toBe(ERROR_KINDS.not_found.exitCode)
+    }, 60_000)
+
+    test('move goes under another or to the top, never below itself', async () => {
+      const moves = await audited('Move')
+      const moved = cli(['dictionary', 'move', 'Nav.Us', '--parent', 'Footer', '-o', 'json'])
+      expect(moved.code, moved.err).toBe(0)
+      expect(moved.json()).toMatchObject({ parent: 'Footer', changed: true })
+      expect(parentOf('Nav.Us')).toBe('Footer')
+      expect(cli(['dictionary', 'move', 'Nav.Us', '--top', '-o', 'json']).json()).toMatchObject({
+        parent: null,
+        changed: true,
+      })
+      expect(parentOf('Nav.Us')).toBeNull()
+      expect(cli(['dictionary', 'move', 'Nav.Us', '--top', '-o', 'json']).json()).toMatchObject({
+        changed: false,
+      })
+      expect(await audited('Move')).toBe(moves + 2)
+
+      const below = cli(['dictionary', 'move', 'Nav', '--parent', 'Nav.Home'])
+      expect(below.code).toBe(ERROR_KINDS.refused.exitCode)
+      expect(below.err).toContain('cannot go below itself')
+      expect(cli(['dictionary', 'move', 'Nav', '--parent', 'Nobody']).code).toBe(
+        ERROR_KINDS.not_found.exitCode,
+      )
+      expect(cli(['dictionary', 'move', 'Nav']).code).toBe(ERROR_KINDS.usage.exitCode)
+    }, 60_000)
+
+    test('remove takes an item, and its children only when told to', async () => {
+      const deletes = await audited('Delete')
+      const refused = cli(['dictionary', 'remove', 'Footer'])
+      expect(refused.code).toBe(ERROR_KINDS.refused.exitCode)
+      expect(refused.err).toContain('1 item(s) are below it')
+      const dry = cli(['dictionary', 'remove', 'Footer', '--children', '--dry-run', '-o', 'json'])
+      expect(dry.json<unknown>()).toEqual({ removed: ['Footer', 'Footer.Top'], changed: false })
+      expect(parentOf('Footer.Top')).toBe('Footer')
+      expect(await audited('Delete')).toBe(deletes)
+
+      const gone = cli(['dictionary', 'remove', 'Footer', '--children', '-o', 'json'])
+      expect(gone.code, gone.err).toBe(0)
+      expect(gone.json<unknown>()).toEqual({ removed: ['Footer', 'Footer.Top'], changed: true })
+      expect(cli(['dictionary', 'remove', 'Nav.Us', '-o', 'json']).json<unknown>()).toEqual({
+        removed: ['Nav.Us'],
+        changed: true,
+      })
+      expect(
+        items()
+          .map((i) => i.name)
+          .sort(),
+      ).toEqual(['Nav', 'Nav.Home'])
+      expect(await audited('Delete')).toBe(deletes + 2)
+      expect(cli(['dictionary', 'remove', 'Footer']).code).toBe(ERROR_KINDS.not_found.exitCode)
+    }, 60_000)
+  })
 })

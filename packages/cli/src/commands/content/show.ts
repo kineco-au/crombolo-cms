@@ -22,13 +22,18 @@ const STATES: Record<string, string> = {
   NotCreated: 'not made in this language',
 }
 
-type Shown = ShownPage & { references?: ReferencePage }
+// A hosted site before story 591 gives no schedule.
+type Shown = Omit<ShownPage, 'schedule'> & {
+  schedule?: ShownPage['schedule']
+  references?: ReferencePage
+}
 
 /** One page, its values in the shorthand content files use and its blocks (story 253). */
 export default class ContentShow extends BaseCommand {
   static override summary = 'one page or Library item: its type, state, values and blocks'
   static override description = [
     'Values are shown in the shorthand `content new` and `content update` take, and each block with its type, alias and key, which `content block` names it by.',
+    'A scheduled page lists when each language goes live and comes down; `content unschedule` clears it.',
     '--references lists what uses the page: other pages, the Library and media that link to it or pick it.',
   ].join('\n\n')
   static override examples = [
@@ -107,6 +112,11 @@ export default class ContentShow extends BaseCommand {
       this.say(
         `  ${variant.culture ? `${variant.culture.padEnd(8)} ` : ''}"${variant.name}", ${STATES[variant.state] ?? variant.state}`,
       )
+    const schedule = page.schedule ?? []
+    for (const entry of schedule)
+      this.say(
+        `  ${entry.culture ? `${entry.culture.padEnd(8)} ` : ''}scheduled${entry.publishAt ? `  publish ${entry.publishAt}` : ''}${entry.unpublishAt ? `  unpublish ${entry.unpublishAt}` : ''}`,
+      )
     sayValues(this, page.values)
     if (page.references) {
       this.say(`\n  ${usedByWords(page.references)}`)
@@ -120,6 +130,7 @@ export default class ContentShow extends BaseCommand {
       type: page.type,
       variants: page.variants,
       values: page.values,
+      schedule,
       ...(page.references ? { references: page.references } : {}),
     }
   }

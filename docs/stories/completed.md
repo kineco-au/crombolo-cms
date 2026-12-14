@@ -385,6 +385,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `477` | Members move in a file of their own | should | L | done | 104, 388, 432, 444 |
 | `479` | Users move in a file of their own | should | M | done | 393, 404, 405, 477 |
 | `577` | Users listed and shown on another site | should | M | done | 352, 356 |
+| `591` | Schedules and dictionary items from the command line | should | S | done | — |
+
 
 ### Epic Q — A site from the command line
 

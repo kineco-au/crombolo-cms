@@ -124,6 +124,10 @@ export default page(docsPage, {
 <p>Take a page down; --descendants for the branch below it. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content unpublish &lt;page&gt; [--descendants] [--culture &lt;culture&gt;] [--at &lt;at&gt;] [--until &lt;until&gt;] [--skip-approval] [--for-approval] [--comment &lt;comment&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--descendants</code></td><td>The branch below it too.</td></tr><tr><td><code>--culture</code></td><td>Only this culture; repeatable.</td></tr><tr><td><code>--at</code></td><td>Schedule it for this time instead.</td></tr><tr><td><code>--until</code></td><td>Schedule the opposite for this time.</td></tr><tr><td><code>--skip-approval</code></td><td>Go ahead without the approval a page needs; the audit log records it.</td></tr><tr><td><code>--for-approval</code></td><td>Send it for approval through its workflow instead.</td></tr><tr><td><code>--comment</code></td><td>What its approvers read, with --for-approval.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="content-unschedule"><code>crombolo content unschedule</code></h2>
+<p>Clear a page's scheduled publish and unpublish. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo content unschedule &lt;page&gt; [--descendants] [--culture &lt;culture&gt;] [--only &lt;only&gt;] [--skip-approval] [--dry-run] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--descendants</code></td><td>The branch below it too.</td></tr><tr><td><code>--culture</code></td><td>Only this culture; repeatable.</td></tr><tr><td><code>--only</code></td><td>Clear only this one of the two times. One of <code>publish</code>, <code>unpublish</code>.</td></tr><tr><td><code>--skip-approval</code></td><td>Go ahead without the approval a page needs; the audit log records it.</td></tr><tr><td><code>--dry-run</code></td><td>Say what would be cleared, and change nothing.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <h2 id="content-update"><code>crombolo content update</code></h2>
 <p>Change a page's or a Library element's values or its name. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content update &lt;page&gt; [--set &lt;set&gt;] [--set-file &lt;set-file&gt;] [--culture &lt;culture&gt;] [--publish] [--skip-approval] [--dry-run] [--unset &lt;unset&gt;] [--name &lt;name&gt;]</code></pre>
@@ -203,6 +207,18 @@ export default page(docsPage, {
 <p>The dictionary's items and the languages each is in. Changes nothing.</p>
 <pre><code>crombolo dictionary list [--missing &lt;missing&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--missing</code></td><td>Only the items not translated into this language.</td></tr></tbody></table>
+<h2 id="dictionary-move"><code>crombolo dictionary move</code></h2>
+<p>Move a dictionary item, with the items below it. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo dictionary move &lt;name&gt; [--parent &lt;parent&gt;] [--top] [--dry-run]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The item's name. Required.</td></tr><tr><td><code>--parent</code></td><td>The item it goes under.</td></tr><tr><td><code>--top</code></td><td>To the top of the dictionary.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr></tbody></table>
+<h2 id="dictionary-remove"><code>crombolo dictionary remove</code></h2>
+<p>Remove a dictionary item and its translations. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo dictionary remove &lt;name&gt; [--children] [--dry-run]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The item's name. Required.</td></tr><tr><td><code>--children</code></td><td>Remove the items below it too.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr></tbody></table>
+<h2 id="dictionary-rename"><code>crombolo dictionary rename</code></h2>
+<p>Rename a dictionary item, keeping its translations. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo dictionary rename &lt;name&gt; &lt;new-name&gt; [--dry-run]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>name</code></td><td>The item's name. Required.</td></tr><tr><td><code>new-name</code></td><td>What it is called from now on. Required.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr></tbody></table>
 <h2 id="dictionary-set"><code>crombolo dictionary set</code></h2>
 <p>One translation of a dictionary item, making the item if it is new. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo dictionary set &lt;key&gt; &lt;value&gt; --culture &lt;culture&gt; [--parent &lt;parent&gt;] [--dry-run]</code></pre>

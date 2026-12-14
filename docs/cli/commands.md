@@ -3229,6 +3229,38 @@ crombolo content unpublish <page> [--descendants] [--culture <culture>] [--at <a
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
+### `crombolo content unschedule`
+
+Clear a page's scheduled publish and unpublish. Safe to run again: a second run changes nothing more.
+
+```
+crombolo content unschedule <page> [--descendants] [--culture <culture>] [--only <only>] [--skip-approval] [--dry-run] [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `page` | string | The page: a path or a uuid. Required. |
+| `--descendants` | boolean | The branch below it too. |
+| `--culture` | string[] | Only this culture; repeatable. |
+| `--only` | string | Clear only this one of the two times. One of `publish`, `unpublish`. |
+| `--skip-approval` | boolean | Go ahead without the approval a page needs; the audit log records it. |
+| `--dry-run` | boolean | Say what would be cleared, and change nothing. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (bounded, with `-o json`):
+
+- `pages` (array of object)
+  - `key` (string)
+  - `name` (string)
+  - `cleared` (array of object)
+    - `culture` (string)
+    - `publishAt` (string)
+    - `unpublishAt` (string)
+- `changed` (boolean)
+
+**Fails with:** `usage`, `internal`, `not_found`, `refused`.
+
 ### `crombolo content update`
 
 Change a page's or a Library element's values or its name. Safe to run again: a second run changes nothing more.
@@ -3783,6 +3815,72 @@ crombolo dictionary list [--missing <missing>]
   - `languages` (array of string)
 
 **Fails with:** `usage`, `internal`, `refused`.
+
+### `crombolo dictionary move`
+
+Move a dictionary item, with the items below it. Safe to run again: a second run changes nothing more.
+
+```
+crombolo dictionary move <name> [--parent <parent>] [--top] [--dry-run]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `name` | string | The item's name. Required. |
+| `--parent` | string | The item it goes under. |
+| `--top` | boolean | To the top of the dictionary. |
+| `--dry-run` | boolean | Say what it would do, and change nothing. |
+
+**Output** (single, with `-o json`):
+
+- `key` (string)
+- `parent` (string)
+- `changed` (boolean)
+
+**Fails with:** `usage`, `internal`, `not_found`, `refused`.
+
+### `crombolo dictionary remove`
+
+Remove a dictionary item and its translations. Safe to run again: a second run changes nothing more.
+
+```
+crombolo dictionary remove <name> [--children] [--dry-run]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `name` | string | The item's name. Required. |
+| `--children` | boolean | Remove the items below it too. |
+| `--dry-run` | boolean | Say what it would do, and change nothing. |
+
+**Output** (bounded, with `-o json`):
+
+- `removed` (array of string)
+- `changed` (boolean)
+
+**Fails with:** `usage`, `internal`, `not_found`, `refused`.
+
+### `crombolo dictionary rename`
+
+Rename a dictionary item, keeping its translations. Safe to run again: a second run changes nothing more.
+
+```
+crombolo dictionary rename <name> <new-name> [--dry-run]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `name` | string | The item's name. Required. |
+| `new-name` | string | What it is called from now on. Required. |
+| `--dry-run` | boolean | Say what it would do, and change nothing. |
+
+**Output** (single, with `-o json`):
+
+- `key` (string)
+- `name` (string)
+- `changed` (boolean)
+
+**Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
 ### `crombolo dictionary set`
 
