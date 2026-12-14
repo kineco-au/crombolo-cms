@@ -8456,6 +8456,10 @@
           "items": {
             "type": "string"
           }
+        },
+        {
+          "name": "problems",
+          "type": "object"
         }
       ],
       "errors": ["usage", "internal", "not_found", "auth", "unavailable", "io"]

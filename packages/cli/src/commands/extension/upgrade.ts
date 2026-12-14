@@ -98,7 +98,22 @@ export default class ExtensionUpgrade extends BaseCommand {
     const outcome = remote
       ? await remote.install(request)
       : await withLocalBundles((admin) => admin.install(cliActor(), request))
-    if (!outcome.ok) throw new CliError('refused', outcome.message)
+    if (!outcome.ok) {
+      const granted = new Set(request.grant ?? [])
+      const asked = outcome as { needsGrant?: boolean; permissions?: { permission: string }[] }
+      const more = asked.needsGrant
+        ? (asked.permissions ?? []).map((p) => p.permission).filter((p) => !granted.has(p))
+        : []
+      if (more.length > 0)
+        throw new CliError(
+          'refused',
+          `${item.packageName} now asks for more than it was granted: ${more.join(', ')}.`,
+          {
+            hint: `crombolo extension install ${item.packageName} ${[...granted, ...more].map((p) => `--grant ${p}`).join(' ')}`,
+          },
+        )
+      throw new CliError('refused', outcome.message)
+    }
     this.say(`  ${outcome.message}`)
     const content = (outcome as { content?: { message: string } }).content
     if (content) this.say(`  ${content.message}`)

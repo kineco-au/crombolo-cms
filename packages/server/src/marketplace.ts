@@ -52,9 +52,9 @@ import {
 import { siteLayouts } from './components.ts'
 import {
   type AskedLayout,
-  bunInstaller,
   declaresAt as declaresAtRegistry,
   declaresIn,
+  installerFrom,
   installIntoRoot,
   isValidPackageName,
   isValidVersion,
@@ -307,7 +307,8 @@ export function createMarketplace(options: MarketplaceOptions): Marketplace {
     return { ...rest, values, ...(suggested && values.includes(suggested) ? { suggested } : {}) }
   }
   const call = options.fetch ?? fetch
-  const install = options.install ?? bunInstaller
+  // The bytes come from the registry the details were read from, or their integrity cannot match.
+  const install = options.install ?? installerFrom(options.registry)
 
   /** The range `package.json` holds for a dependency, as `bun add` wrote it. */
   const rangeFor = async (name: string): Promise<string | undefined> => {

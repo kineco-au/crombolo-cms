@@ -1,11 +1,8 @@
 /** Adapters binding the document repository to the API port and the renderer. */
-import { basename } from 'node:path'
 import type {
   DocumentCollectionItem,
   DocumentPort,
-  PortFailure,
   Principal,
-  SaveDocument,
   SkipTake,
 } from '@crombolo/api-management/domain'
 import {
@@ -19,7 +16,6 @@ import {
   toPublishedValue,
 } from '@crombolo/core'
 import {
-  appendCacheInstruction,
   CommerceHandleRepository,
   ContentTypeRepository,
   type Db,
@@ -29,18 +25,15 @@ import {
   type DocumentRepositoryOptions,
   type DocumentSortField,
   DomainRepository,
-  InvalidParentError,
   LanguageRepository,
   latestCheckpoint,
   NOTIFIABLE_ACTIONS,
   type NodeRow,
   NotificationRepository,
-  PublishBlockedError,
   RedirectRepository,
   readUrlOptions,
   SITE_REDIRECTS_FILE,
   WorkspaceFileRepository,
-  WriteRejectedError,
 } from '@crombolo/data'
 import type {
   MediaSource,
@@ -49,15 +42,7 @@ import type {
   PublishedMediaNode,
   PublishedNode,
 } from '@crombolo/render'
-import {
-  nodeReferenceFor,
-  readDomainsFile,
-  replaceNodeDeclarations,
-  writeDomains,
-} from '../domains.ts'
-import { TemporaryFileMissingError } from '../file-intake.ts'
 import { readKeyedLines } from '../keyed-lines.ts'
-import { NO_REDIRECT_TRACKING, type RedirectTracker } from '../redirects.ts'
 import { redirectOf } from '../settings-files.ts'
 import { workspaceDictionary } from './workspace-dictionary.ts'
 import { workspaceLanguages } from './workspace-languages.ts'
@@ -104,10 +89,6 @@ export function createDocumentPort(
   db: Db,
   cache: PublishedCache,
   options: DocumentRepositoryOptions = {},
-  /** Without one, a rename or a move records no redirect. */
-  tracker: RedirectTracker = NO_REDIRECT_TRACKING,
-  /** The site's own directory: where `domains.ts` is, when the site keeps one. */
-  siteDir?: string,
   /** Whether the site can send the e-mails a subscription asks for (story 045). */
   notificationsAvailable: boolean | (() => boolean) = true,
 ): DocumentPort {
@@ -126,66 +107,11 @@ export function createDocumentPort(
     return rows[0] ? Number(rows[0].id) : undefined
   }
 
-  /** A node behind the database's schema state may read but not write: 409. */
-  const failure = (error: unknown) => {
-    if (error instanceof WriteRejectedError)
-      return { ok: false as const, reason: error.message, status: 409 }
-    if (error instanceof InvalidParentError)
-      return { ok: false as const, reason: error.message, status: 400 }
-    if (error instanceof PublishBlockedError) return { ok: false as const, reason: error.message }
-    if (error instanceof TemporaryFileMissingError)
-      return { ok: false as const, reason: error.message, status: 400 }
-    throw error
-  }
-
-  /** Publishing changes what is reachable, so the cache must be dropped. */
-  const invalidate = () => cache.invalidate()
-
-  const validationFailure = (errors: NonNullable<PortFailure['errors']>): PortFailure => ({
-    ok: false,
-    reason: 'One or more properties did not pass validation',
-    status: 400,
-    errors,
-  })
-
   return {
     byKey: (key) => repo.byKey(key),
     propertyAliases: (key) => repo.propertyAliases(key),
-    propertyTypes: (key) => repo.propertyTypeKeys(key),
     byKeyPublished: (key) => repo.byKeyPublished(key),
     validate: (input, cultures) => repo.validate(input, cultures),
-
-    async createAndPublish(input: SaveDocument, cultures: string[] | null, principal: Principal) {
-      try {
-        const userId = await userIdOf(principal)
-        const result = await repo.createAndPublish({ ...input, userId }, cultures)
-        if (!result.ok) return validationFailure(result.errors)
-        invalidate()
-        return { ok: true as const, key: result.document.key }
-      } catch (error) {
-        return failure(error)
-      }
-    },
-
-    async updateAndPublish(
-      key: string,
-      input: SaveDocument,
-      cultures: string[] | null,
-      principal: Principal,
-    ) {
-      try {
-        const userId = await userIdOf(principal)
-        const before = await tracker.capture(key)
-        const result = await repo.updateAndPublish({ ...input, key, userId }, cultures)
-        if (!result) return { ok: false as const, reason: 'The document could not be found.' }
-        if (!result.ok) return validationFailure(result.errors)
-        invalidate()
-        await tracker.commit(before)
-        return { ok: true as const }
-      } catch (error) {
-        return failure(error)
-      }
-    },
 
     async treeRoot(paging: SkipTake) {
       const page = await repo.children(null, paging.skip, paging.take)
@@ -229,163 +155,6 @@ export function createDocumentPort(
       return { ...window, items: await repo.treeItems(window.items) }
     },
 
-    async create(input: SaveDocument, principal: Principal) {
-      try {
-        const created = await repo.create({ ...input, userId: await userIdOf(principal) })
-        return { ok: true as const, key: created.key }
-      } catch (error) {
-        return failure(error)
-      }
-    },
-
-    async update(key: string, input: SaveDocument, principal: Principal) {
-      try {
-        const updated = await repo.update({ ...input, key, userId: await userIdOf(principal) })
-        if (!updated) return { ok: false as const, reason: 'The document could not be found.' }
-        invalidate()
-        return { ok: true as const }
-      } catch (error) {
-        return failure(error)
-      }
-    },
-
-    async publish(key: string, cultures: string[] | null) {
-      try {
-        const before = await tracker.capture(key)
-        const published = await repo.publish(key, cultures)
-        if (!published) return { ok: false as const, reason: 'The document could not be found.' }
-        invalidate()
-        await tracker.commit(before)
-        return { ok: true as const }
-      } catch (error) {
-        return failure(error)
-      }
-    },
-
-    async unpublish(key: string, cultures: string[] | null) {
-      try {
-        const result = await repo.unpublish(key, cultures)
-        if (!result) return { ok: false as const, reason: 'The document could not be found.' }
-        invalidate()
-        return { ok: true as const }
-      } catch (error) {
-        return failure(error)
-      }
-    },
-
-    async moveToRecycleBin(key: string) {
-      const moved = await repo.moveToRecycleBin(key)
-      if (moved) invalidate()
-      return moved
-    },
-
-    async remove(key: string) {
-      const removed = await repo.delete(key)
-      if (removed) invalidate()
-      return removed
-    },
-
-    async move(key, targetKey) {
-      try {
-        const before = await tracker.capture(key)
-        const result = await repo.move(key, targetKey)
-        if (result === 'notFound')
-          return {
-            ok: false as const,
-            reason: 'The document or target could not be found.',
-            status: 404,
-          }
-        if (result === 'invalid')
-          return {
-            ok: false as const,
-            reason: 'A document cannot be moved below itself or into the recycle bin.',
-            status: 400,
-          }
-        invalidate()
-        await tracker.commit(before)
-        return { ok: true as const }
-      } catch (error) {
-        return failure(error)
-      }
-    },
-
-    async copy(key, targetKey, options, principal) {
-      try {
-        const copied = await repo.copy(key, targetKey, {
-          includeDescendants: options.includeDescendants,
-          userId: await userIdOf(principal),
-        })
-        if (!copied)
-          return {
-            ok: false as const,
-            reason: 'The document or target could not be found.',
-            status: 404,
-          }
-        return { ok: true as const, key: copied }
-      } catch (error) {
-        return failure(error)
-      }
-    },
-
-    async sort(parentKey, sorting) {
-      try {
-        const before = await tracker.captureChildren(parentKey)
-        const result = await repo.sort(parentKey, sorting)
-        if (result === 'notFound')
-          return {
-            ok: false as const,
-            reason: 'The parent, or one of the items, could not be found under it.',
-            status: 404,
-          }
-        invalidate()
-        await tracker.commit(before)
-        return { ok: true as const }
-      } catch (error) {
-        return failure(error)
-      }
-    },
-
-    async restore(key, targetKey) {
-      try {
-        const result = await repo.restore(key, targetKey)
-        if (result === 'notFound')
-          return {
-            ok: false as const,
-            reason: 'The document is not in the recycle bin.',
-            status: 404,
-          }
-        if (result === 'invalid')
-          return {
-            ok: false as const,
-            reason: 'The restore target does not exist or is in the recycle bin.',
-            status: 400,
-          }
-        invalidate()
-        return { ok: true as const }
-      } catch (error) {
-        return failure(error)
-      }
-    },
-
-    async emptyRecycleBin() {
-      for (const node of await repo.trashedRoots()) await repo.delete(node.key)
-      invalidate()
-    },
-
-    async publishBranch(key, cultures, includeUnpublished) {
-      try {
-        const before = await tracker.capture(key)
-        const result = await repo.publishBranch(key, cultures, includeUnpublished)
-        if (!result)
-          return { ok: false as const, reason: 'The document could not be found.', status: 404 }
-        invalidate()
-        await tracker.commit(before)
-        return { ok: true as const, ...result }
-      } catch (error) {
-        return failure(error)
-      }
-    },
-
     atVersion: (versionId) => repo.atVersion(versionId),
     schedule: (key, entries) => repo.setSchedule(key, entries),
 
@@ -393,37 +162,6 @@ export function createDocumentPort(
       const node = await repo.nodes.byKey(key)
       if (!node || node.objectType !== repo.objectType) return undefined
       return domains.forNode(node.id)
-    },
-    async setDomains(key, assignment) {
-      const node = await repo.nodes.byKey(key)
-      if (!node || node.objectType !== repo.objectType) return { status: 'notFound' as const }
-      const result = await domains.setForNode(node.id, assignment)
-      if (result.status !== 'ok') return result
-      await appendCacheInstruction(db, {
-        kind: 'content',
-        payload: { key: node.key },
-        by: options.nodeId,
-      })
-      invalidate()
-
-      // A site that keeps `domains.ts` keeps it in the file: the next boot
-      // converges onto it, so a change saved only here would be undone. Only
-      // this page's entries are rewritten, so `${VAR}` in the others survives.
-      const declarations = siteDir ? readDomainsFile(siteDir) : undefined
-      if (!declarations) return result
-      const written = await writeDomains(
-        siteDir as string,
-        replaceNodeDeclarations(
-          declarations.declarations,
-          await nodeReferenceFor(db, declarations.declarations, node),
-          assignment.domains.map((domain) => ({
-            host: domain.domainName,
-            culture: domain.isoCode || undefined,
-          })),
-          assignment.defaultIsoCode ?? undefined,
-        ),
-      )
-      return { status: 'ok' as const, file: basename(written.file) }
     },
 
     async notifications(key, principal) {
@@ -454,6 +192,12 @@ export function createDocumentPort(
     },
 
     versions: (key) => repo.versions(key),
+
+    setPreventCleanup: (versionId, prevent) => repo.setPreventCleanup(versionId, prevent),
+
+    // An unpublished document, or culture, has no URL, which the editor renders as such.
+    urls: (key: string) => cache.urls(key),
+
     async systemUserKey() {
       const rows = await db.q
         .selectFrom('user_account')
@@ -463,17 +207,6 @@ export function createDocumentPort(
         .execute()
       return rows[0] ? normaliseUuid(String(rows[0].key)) : null
     },
-
-    async rollback(versionId: string) {
-      const result = await repo.rollback(versionId)
-      if (result) invalidate()
-      return result !== undefined
-    },
-
-    setPreventCleanup: (versionId, prevent) => repo.setPreventCleanup(versionId, prevent),
-
-    // An unpublished document, or culture, has no URL, which the editor renders as such.
-    urls: (key: string) => cache.urls(key),
 
     async root(paging: SkipTake): Promise<Page<TreeItem>> {
       const page = await repo.children(null, paging.skip, paging.take)

@@ -10,16 +10,23 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
+  createKeyPair,
   describeProvenance,
+  digestOf,
+  keySignatureOver,
   PROVENANCE_FILE,
   PROVENANCE_PREDICATE,
   type ProvenanceResult,
   packageDigest,
   provenanceProblem,
+  repositoryVisibility,
+  signPathWithKey,
   sourceAllowed,
   sourceOf,
+  verifyPackage,
   verifyProvenance,
   verifyProvenanceWith,
+  writeNpmTarball,
 } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
@@ -329,5 +336,121 @@ describe('the commands', () => {
     const run = cli('bundle', 'verify', dir)
     expect(run.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(run.out).toContain('changed since it was signed')
+  })
+})
+
+describe('a bundle packed as a tarball', () => {
+  const pack = (dir: string, files: string[]) => {
+    const file = join(dir, '..', `${dir.split('/').pop()}.tgz`)
+    writeFileSync(
+      file,
+      writeNpmTarball(
+        files.map((path) => ({ path, bytes: new Uint8Array(readFileSync(join(dir, path))) })),
+      ),
+    )
+    dirs.push(file)
+    return file
+  }
+
+  test('is signed with a key in place, and reads back as signed by it, digest and all', async () => {
+    const dir = bundleDir()
+    const tarball = pack(dir, ['package.json', 'plugin/index.js'])
+    expect(await digestOf(tarball)).toBe(packageDigest(dir))
+    expect((await verifyPackage(tarball)).state).toBe('unsigned')
+
+    const pair = createKeyPair('release laptop')
+    const signed = await signPathWithKey(tarball, pair)
+    expect(signed.digest).toBe(packageDigest(dir))
+    const result = await verifyPackage(tarball)
+    expect(result.state).toBe('signed')
+    expect(result.key).toMatchObject({
+      comment: 'release laptop',
+      fingerprint: pair.publicKey.fingerprint,
+    })
+    expect(describeProvenance(result)).toBe(
+      `Signed: signed by release laptop (${pair.publicKey.fingerprint})`,
+    )
+    // What was signed is still the package: the signature is the only file added.
+    expect(await digestOf(tarball)).toBe(packageDigest(dir))
+  })
+
+  test('a key will not sign what is not a package, or what changed after its CI signature', () => {
+    const pair = createKeyPair('k')
+    const bytes = (text: string) => new TextEncoder().encode(text)
+    expect(() => keySignatureOver([{ path: 'a.js', bytes: bytes('x') }], pair)).toThrow(
+      'A bundle is signed once it is a package.',
+    )
+    const files = [{ path: 'package.json', bytes: bytes('{"name":"a","version":"1.0.0"}') }]
+    expect(() =>
+      keySignatureOver(files, pair, { digest: 'sha256-not-these-files' } as never),
+    ).toThrow('The bundle changed after its CI signature')
+  })
+})
+
+describe('how a signature is described', () => {
+  const source = {
+    repository: 'acme/crm',
+    ref: 'refs/tags/v1.2.0',
+    commit: '0123456789abcdef',
+  }
+
+  test('says where it was built, by what key, and whether this site trusts its signer', () => {
+    const key = { comment: 'ci', fingerprint: 'SHA256:abc' }
+    expect(describeProvenance({ state: 'signed', source } as ProvenanceResult)).toBe(
+      'Signed: built from github.com/acme/crm at v1.2.0 (0123456)',
+    )
+    expect(
+      describeProvenance({ state: 'signed', source, key, trusted: true } as ProvenanceResult),
+    ).toBe(
+      'Signed: built from github.com/acme/crm at v1.2.0 (0123456), and signed by ci (SHA256:abc); this site trusts its signer',
+    )
+    expect(
+      describeProvenance({
+        state: 'signed',
+        key: { comment: '', fingerprint: 'SHA256:abc' },
+        trusted: false,
+      } as ProvenanceResult),
+    ).toBe("Signed: signed by a key (SHA256:abc); this site doesn't trust its signer")
+  })
+
+  test('names each other state in a person’s words', () => {
+    const said = (result: Partial<ProvenanceResult>) =>
+      describeProvenance(result as ProvenanceResult)
+    expect(said({ state: 'unsigned' })).toBe('Not signed')
+    expect(said({ state: 'local' })).toBe('Local: from this machine, not a registry')
+    expect(said({ state: 'vouched' })).toBe('Vouched for by the host')
+    expect(said({ state: 'invalid' })).toBe('Signature not accepted: it does not check out')
+    expect(said({ state: 'invalid', reason: 'wrong digest' })).toBe(
+      'Signature not accepted: wrong digest',
+    )
+    expect(said({ state: 'unchecked' })).toBe("Couldn't be checked right now: try again")
+  })
+})
+
+describe('the repository a CI job signs from', () => {
+  const saved = Bun.env.GITHUB_EVENT_PATH
+  afterEach(() => {
+    if (saved === undefined) delete Bun.env.GITHUB_EVENT_PATH
+    else Bun.env.GITHUB_EVENT_PATH = saved
+  })
+  const withEvent = (event: string) => {
+    const dir = mkdtempSync(join(tmpdir(), 'crombolo-event-'))
+    dirs.push(dir)
+    writeFileSync(join(dir, 'event.json'), event)
+    Bun.env.GITHUB_EVENT_PATH = join(dir, 'event.json')
+    return repositoryVisibility()
+  }
+
+  test('is public, private or internal as the event says, or by its private flag', () => {
+    expect(withEvent('{"repository":{"visibility":"internal","private":true}}')).toBe('internal')
+    expect(withEvent('{"repository":{"private":true}}')).toBe('private')
+    expect(withEvent('{"repository":{"private":false}}')).toBe('public')
+  })
+
+  test('is not known when the job gives no event, or one that does not say', () => {
+    delete Bun.env.GITHUB_EVENT_PATH
+    expect(repositoryVisibility()).toBeUndefined()
+    expect(withEvent('{"repository":{}}')).toBeUndefined()
+    expect(withEvent('not json')).toBeUndefined()
   })
 })

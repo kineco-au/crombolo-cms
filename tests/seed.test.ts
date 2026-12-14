@@ -142,6 +142,8 @@ export const localised = pageType({
 
 const TYPE_FILES: Record<string, string> = {
   contentPage: 'components/content-types/contentPage.type.ts',
+  gridPage: 'components/content-types/gridPage.type.ts',
+  cardSettings: 'components/content-types/cardSettings.type.ts',
   localised: 'components/content-types/localised.type.ts',
   contactPage: 'components/content-types/contactPage.type.ts',
   card: 'components/content-types/card.type.ts',
@@ -534,6 +536,145 @@ export default page(contactPage, {
         .map((n) => [n.key, n.kind, n.parent, n.variants[0]?.name, JSON.stringify(n.values)])
         .sort((a, b) => String(a[0]).localeCompare(String(b[0])))
     expect(shape(again)).toEqual(shape(first))
+  })
+})
+
+const AREA_KEY = '4d1f6a2e-9c3b-4e58-a7d0-2b6e8f1c3a95'
+const GRID_SCHEMA: Record<string, string> = {
+  'components/content-types/cardSettings.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
+
+export const cardSettings = blockType({
+  name: 'Card settings',
+  properties: { tone: { type: textstring, name: 'Tone' } },
+})
+`,
+  'components/data-types/cardGrid.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+import { card } from '../../components/content-types/card.type.ts'
+import { cardSettings } from '../../components/content-types/cardSettings.type.ts'
+
+export const cardGrid = dataType({
+  name: 'Card Grid',
+  editor: 'Umbraco.BlockGrid',
+  editorUi: 'Umb.PropertyEditorUi.BlockGrid',
+  config: { gridColumns: 12 },
+  blocks: [
+    {
+      element: card,
+      settings: cardSettings,
+      areas: [{ alias: 'inner', columnSpan: 12, rowSpan: 1 }],
+    },
+  ],
+})
+`,
+  'components/content-types/gridPage.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+import { cardGrid } from '../../components/data-types/cardGrid.type.ts'
+
+export const gridPage = pageType({
+  name: 'Grid page',
+  allowAtRoot: true,
+  properties: { layout: { type: cardGrid, name: 'Layout' } },
+})
+`,
+  'components/content-types/gridPage.tsx': 'export default () => <main />\n',
+}
+
+const gridSeed = (blocks: string) => ({
+  'content/grid.ts': item(
+    'content/grid.ts',
+    'gridPage',
+    `{ name: 'Grid', values: { layout: ${blocks} } }`,
+    ['card', 'cardSettings'],
+  ),
+})
+
+const GRID_BLOCKS = `[
+    {
+      type: card,
+      alias: 'lead',
+      values: { heading: 'Outer' },
+      settings: { type: cardSettings, values: { tone: 'dark' } },
+      columns: 6,
+      rows: 2,
+      areas: [{ key: '${AREA_KEY}', blocks: [{ type: card, values: { heading: 'Inner' } }] }],
+    },
+  ]`
+
+describe(`blocks in a grid, in the content files (${dialectUnderTest})`, () => {
+  test('keep their alias, settings, size and areas, in the stored shape', async () => {
+    const { compile } = await site(gridSeed(GRID_BLOCKS), GRID_SCHEMA)
+    const build = await compile()
+    expect(build.findings).toEqual([])
+    const grid = stored(nodeAt(build, 'content/grid'), 'layout') as {
+      layout: Record<string, Array<Record<string, unknown>>>
+      contentData: Array<{ key: string; values: Array<{ alias: string; value: unknown }> }>
+      settingsData: Array<{ key: string; values: Array<{ alias: string; value: unknown }> }>
+    }
+    const [lead] = grid.layout['Umbraco.BlockGrid'] ?? []
+    expect(lead).toMatchObject({ alias: 'lead', columnSpan: 6, rowSpan: 2 })
+    const areas = lead?.areas as Array<{ key: string; items: Array<{ contentKey: string }> }>
+    expect(areas.map((area) => area.key)).toEqual([AREA_KEY])
+    const heading = (key: unknown) =>
+      grid.contentData.find((c) => c.key === key)?.values.find((v) => v.alias === 'heading')?.value
+    expect(heading(lead?.contentKey)).toBe('Outer')
+    expect(heading(areas[0]?.items[0]?.contentKey)).toBe('Inner')
+    expect(grid.settingsData).toHaveLength(1)
+    expect(grid.settingsData[0]?.key).toBe(lead?.settingsKey as string)
+    expect(grid.settingsData[0]?.values).toEqual([
+      expect.objectContaining({ alias: 'tone', value: 'dark' }),
+    ])
+  })
+
+  test('a block alias is a name, used once', async () => {
+    const twice = await (
+      await site(
+        gridSeed(
+          `[{ type: card, alias: 'lead', values: { heading: 'A' } }, { type: card, alias: 'LEAD', values: { heading: 'B' } }]`,
+        ),
+        GRID_SCHEMA,
+      )
+    ).compile()
+    expect(twice.findings.map((f) => f.message).join('\n')).toContain(
+      'two blocks are called "LEAD"',
+    )
+    const badly = await (
+      await site(gridSeed(`[{ type: card, alias: '1st', values: { heading: 'A' } }]`), GRID_SCHEMA)
+    ).compile()
+    expect(badly.findings.map((f) => f.message).join('\n')).toContain(
+      'an alias is letters, digits, - and _, starting with a letter',
+    )
+  })
+
+  test('export back as they were written, and build the same bundle again', async () => {
+    const source = await site(gridSeed(GRID_BLOCKS), GRID_SCHEMA)
+    const first = await source.compile()
+    expect((await source.apply(first, { publish: true })).problems).toEqual([])
+    const pages = await new NodeRepository(source.h.server.db).children(
+      -1,
+      ObjectTypes.Document,
+      0,
+      100,
+    )
+    const elsewhere = mkdtempSync(join(process.cwd(), 'output', 'seed-export-grid-'))
+    dirs.push(elsewhere)
+    await exportSeed(source.h.server.db, elsewhere, {
+      pages: pages.items,
+      typescript: typescriptIn(elsewhere, GRID_SCHEMA),
+    })
+    const written = readFileSync(join(elsewhere, 'content', 'pages', 'grid.ts'), 'utf8')
+    for (const said of [
+      "alias: 'lead'",
+      'columns: 6',
+      'rows: 2',
+      "tone: 'dark'",
+      AREA_KEY,
+      "heading: 'Inner'",
+    ])
+      expect(written).toContain(said)
+
+    const again = await (await site({ 'content/grid.ts': written }, GRID_SCHEMA)).compile()
+    expect(again.findings).toEqual([])
+    const shape = (build: SeedBuild) => JSON.stringify(nodeAt(build, 'content/grid').values)
+    expect(shape(again)).toBe(shape(first))
   })
 })
 

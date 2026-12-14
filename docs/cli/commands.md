@@ -3495,6 +3495,7 @@ crombolo media fetch
 - `skipped` (integer)
 - `bytes` (integer)
 - `failed` (array of string)
+- `problems` (object)
 
 **Fails with:** `usage`, `internal`, `not_found`, `auth`, `unavailable`, `io`.
 

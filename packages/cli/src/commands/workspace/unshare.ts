@@ -1,5 +1,6 @@
 import { Args } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { CliError } from '../../errors.ts'
 import { onSite, siteFlags, whereField, workspaceArg } from '../../support/workspace-commands.ts'
 
 export default class WorkspaceUnshare extends BaseCommand {
@@ -34,7 +35,7 @@ export default class WorkspaceUnshare extends BaseCommand {
           )
           .catch(() => ({ items: [] }))
         const member = known.items.find((m) => m.email?.toLowerCase() === email.toLowerCase())
-        if (!member) throw new Error(`${email} is not in "${chosen?.name}".`)
+        if (!member) throw new CliError('not_found', `${email} is not in "${chosen?.name}".`)
         await site.call('DELETE', `workspaces/${chosen?.key}/members/${member.key}`)
         this.say(`  no longer shared with ${email}`)
       }

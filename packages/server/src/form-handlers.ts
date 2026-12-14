@@ -23,11 +23,9 @@ import {
 import {
   ContentTypeRepository,
   type Db,
-  DocumentRepository,
   FormHandlerRepository,
   type FormHandlerRun,
   FormHandlerSecretRepository,
-  type NodeSchemaState,
 } from '@crombolo/data'
 import type { EmailField, EmailProps, EmailRenderResult } from '@crombolo/render'
 import { type EmailAttachment, type EmailPort, emailReady } from './email.ts'
@@ -84,13 +82,9 @@ export interface HandlerDeps {
   outbound?: Omit<OutboundOptions, 'fetch'>
   /** Opens a send-to-URL handler's secret headers. */
   secretKey?: string
-  nodeState?: NodeSchemaState
-  nodeId?: string
-  /** Told when a handler published something, so the cache is dropped. */
-  onContentChanged?: () => void
   /**
    * Saves a submission as a page as the site (story 170), recorded and announced
-   * as any page made in the backoffice is. Without them it writes directly.
+   * as any page made in the backoffice is. Without them a submission cannot be saved as one.
    */
   operations?: DocumentOperations
   /** The handler types wired bundles add, by type. */
@@ -406,52 +400,21 @@ async function saveAsContent(
     })),
     variants: [{ culture: null, segment: null, name }],
   }
-  if (deps.operations) {
-    const actor = systemActor(`The form "${context.form.name}"`, {
-      note: `from a submission to "${context.form.name}"`,
-    })
-    const result =
-      settings.publish === true
-        ? await deps.operations.createAndPublish(actor, input, null)
-        : await deps.operations.create(actor, input)
-    if (result.ok) return { ok: true, detail: result.key }
-    // A node behind the schema, or a parent not yet published, resolves on its own: worth retrying.
-    return {
-      ok: false,
-      retry: result.kind === 'conflict' || result.kind === 'blocked',
-      error: result.reason,
-    }
-  }
-  const documents = new DocumentRepository(deps.db, {
-    nodeState: deps.nodeState,
-    nodeId: deps.nodeId,
+  if (!deps.operations)
+    return { ok: false, retry: false, error: 'This site cannot save a submission as a page.' }
+  const actor = systemActor(`The form "${context.form.name}"`, {
+    note: `from a submission to "${context.form.name}"`,
   })
-  try {
-    const created = await documents.create({
-      key: crypto.randomUUID(),
-      contentTypeKey: type.key,
-      componentKey: null,
-      // `root` or nothing both mean the top of the tree.
-      parentKey: parent && parent !== 'root' ? parent : null,
-      values: Object.entries(map).map(([fieldAlias, propertyAlias]) => ({
-        alias: propertyAlias,
-        culture: null,
-        segment: null,
-        value: firstValue(context.values, fieldAlias),
-      })),
-      variants: [{ culture: null, segment: null, name }],
-    })
-    if (settings.publish === true) {
-      await documents.publish(created.key, null)
-      deps.onContentChanged?.()
-    }
-    return { ok: true, detail: created.key }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    // A node behind the schema cannot write; that resolves on its own when the
-    // deploy finishes, so it is worth retrying. Anything else is not.
-    const retry = message.includes('may not write') || message.includes('not published')
-    return { ok: false, retry, error: message }
+  const result =
+    settings.publish === true
+      ? await deps.operations.createAndPublish(actor, input, null)
+      : await deps.operations.create(actor, input)
+  if (result.ok) return { ok: true, detail: result.key }
+  // A node behind the schema, or a parent not yet published, resolves on its own: worth retrying.
+  return {
+    ok: false,
+    retry: result.kind === 'conflict' || result.kind === 'blocked',
+    error: result.reason,
   }
 }
 

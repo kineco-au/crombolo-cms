@@ -605,6 +605,22 @@ describe('saveAsContent', () => {
     expect(audit.items[0]?.userName).toMatch(/^The form "/)
   })
 
+  test('a runner given no way to make pages fails the run for good, and makes none', async () => {
+    const { post, runs, forms, h } = await site({
+      form: definition(CONTENT_HANDLER, '', ENQUIRY_IMPORT),
+      extraTypes: { 'enquiry.type.ts': ENQUIRY_TYPE },
+    })
+    await post({ email: 'a@example.com', topic: 'Pricing' })
+    const runner = createHandlerRunner({ db: h.server.db, forms })
+    expect(await runner.runDue()).toEqual({ claimed: 1, done: 0, retrying: 0, failed: 1 })
+    const [run] = await runs.forForm(FORM_KEY)
+    expect(run?.lastError).toBe('This site cannot save a submission as a page.')
+    const tree = await h.json<{ items: { variants: { name: string }[] }[] }>(
+      `${V1}/tree/document/root?take=100`,
+    )
+    expect(tree.items.some((item) => item.variants[0]?.name === 'Pricing')).toBe(false)
+  })
+
   test('a handler naming a content type that does not exist never reaches the queue', async () => {
     // The validator catches it at boot, which is the real protection: a site
     // does not start with a handler that could never work. The runner's own

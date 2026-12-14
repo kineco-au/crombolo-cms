@@ -264,6 +264,65 @@ describe('the GitHub provider', () => {
     }
   })
 
+  test('reads the files under a folder at the branch head, whatever their encoding', async () => {
+    const seen: string[] = []
+    const server = Bun.serve({
+      port: 0,
+      fetch(request) {
+        const url = new URL(request.url)
+        seen.push(`${url.pathname}${url.search} ${request.headers.get('authorization')}`)
+        if (url.pathname.endsWith('/git/ref/heads/release'))
+          return Response.json({ object: { sha: 'head9' } })
+        if (url.pathname.endsWith('/git/trees/head9') && url.searchParams.get('recursive') === '1')
+          return Response.json({
+            tree: [
+              { path: 'schema', type: 'tree', sha: 't1' },
+              { path: 'schema/a.ts', type: 'blob', sha: 'b1' },
+              { path: 'schema/types/b.ts', type: 'blob', sha: 'b2' },
+              { path: 'schemas/other.ts', type: 'blob', sha: 'b3' },
+              { path: 'README.md', type: 'blob', sha: 'b4' },
+            ],
+          })
+        // GitHub wraps base64 at 60 characters.
+        const encoded = btoa('export const a = "é"'.replace('é', '\u00c3\u00a9'))
+        if (url.pathname.endsWith('/git/blobs/b1'))
+          return Response.json({
+            encoding: 'base64',
+            content: `${encoded.slice(0, 10)}\n${encoded.slice(10)}\n`,
+          })
+        if (url.pathname.endsWith('/git/blobs/b2'))
+          return Response.json({ encoding: 'utf-8', content: 'export const b = 2' })
+        return Response.json({ message: 'Not Found' }, { status: 404 })
+      },
+    })
+    try {
+      const provider = gitHub({
+        repository: 'owner/repo',
+        token: 'read-token',
+        branch: 'release',
+        api: `${server.url.origin}/`,
+      })
+      expect(provider.branch).toBe('release')
+      expect(provider.description).toBe('github:owner/repo')
+      expect(await provider.read('schema')).toEqual({
+        head: 'head9',
+        files: [
+          { path: 'schema/a.ts', contents: 'export const a = "é"' },
+          { path: 'schema/types/b.ts', contents: 'export const b = 2' },
+        ],
+      })
+      // Only the folder's own blobs are fetched, each with the token.
+      expect(seen.filter((call) => call.includes('/git/blobs/'))).toHaveLength(2)
+      expect(
+        seen.every(
+          (call) => call.startsWith('/repos/owner/repo/') && call.endsWith(' Bearer read-token'),
+        ),
+      ).toBe(true)
+    } finally {
+      server.stop(true)
+    }
+  })
+
   test('a refusal names the call that failed', async () => {
     const server = Bun.serve({
       port: 0,

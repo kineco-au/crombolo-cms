@@ -21,6 +21,7 @@ import {
 } from '@crombolo/server'
 import { canConnect, dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { cli, type LocalSite, localSite, serveSite } from './support/local-site.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 /** `${SITE_HOST}` written so the linter does not read it as an unescaped template. */
@@ -496,4 +497,110 @@ describe(`applying the domains file (${dialectUnderTest})`, () => {
     expect(response.headers.get('Umb-Notifications') ?? '').not.toContain(DOMAINS)
     expect(await bound()).toEqual(['dialog-only.example'])
   })
+})
+
+describe('domains list', () => {
+  const sites: LocalSite[] = []
+  afterEach(() => {
+    while (sites.length > 0) rmSync(sites.pop()?.dir as string, { recursive: true, force: true })
+  })
+
+  async function siteFolder(domains?: string) {
+    const here = localSite('domains-list')
+    sites.push(here)
+    writeFiles(here.dir, {
+      'schema/languages.ts': LANGUAGES,
+      'french.ts': FRENCH,
+      'components/content-types/contentPage.type.ts': TYPE,
+      'components/content-types/contentPage.tsx': VIEW,
+      ...(domains === undefined ? {} : { [DOMAINS]: domains }),
+    })
+    const h = await serveSite(here)
+    try {
+      const created = await h.post(`${V1}/document`, {
+        documentType: { id: TYPE_KEY },
+        parent: null,
+        values: [{ alias: 'title', culture: null, segment: null, value: 'Home' }],
+        variants: [{ culture: null, segment: null, name: 'Home' }],
+      })
+      expect(created.status).toBe(201)
+      const key = created.headers.get('umb-generated-resource') as string
+      expect((await h.put(`${V1}/document/${key}/publish`, { publishSchedules: [] })).status).toBe(
+        200,
+      )
+      if (domains !== undefined) await syncDomainsFile(h.server.db, here.dir)
+    } finally {
+      await h.db.close()
+    }
+    return here
+  }
+
+  interface Listed {
+    file: Array<{
+      node: string
+      host: string
+      resolved: string
+      missing: string[]
+      culture: string | null
+    }>
+    bound: Array<{ node: string; host: string; culture: string | null }>
+  }
+
+  test('shows what the file declares, what each comes to here, and what is bound', async () => {
+    const here = await siteFolder(
+      domainsTs([
+        { node: '/', host: 'home.example', culture: 'en-US' },
+        { node: '/', host: `${SITE_HOST}/shop` },
+      ]),
+    )
+    const run = cli(here, ['domains', 'list', '-o', 'json'])
+    expect(run.code, run.err).toBe(0)
+    expect(JSON.parse(run.out) as Listed).toEqual({
+      file: [
+        {
+          node: '/',
+          host: 'home.example',
+          resolved: 'home.example',
+          missing: [],
+          culture: 'en-US',
+        },
+        {
+          node: '/',
+          host: `${SITE_HOST}/shop`,
+          resolved: '/shop',
+          missing: ['SITE_HOST'],
+          culture: null,
+        },
+      ],
+      bound: [{ node: 'Home', host: 'home.example', culture: 'en-US' }],
+    })
+    const text = cli(here, ['domains', 'list'])
+    expect(text.out).toContain(`${SITE_HOST}/shop  (SITE_HOST not set here)`)
+    expect(text.out).toMatch(/bound {4}Home\s+home\.example {2}en-US/)
+
+    const set = cli(here, ['domains', 'list'], { SITE_HOST: 'www.example' })
+    expect(set.out).toContain(`${SITE_HOST}/shop → www.example/shop`)
+  }, 60_000)
+
+  test('a site with no file says nothing is deployed from one', async () => {
+    const here = await siteFolder()
+    const run = cli(here, ['domains', 'list'])
+    expect(run.code, run.err).toBe(0)
+    expect(run.out).toContain('No domains.ts; nothing is deployed from a file here.')
+    const listed = JSON.parse(cli(here, ['domains', 'list', '-o', 'json']).out) as Listed
+    expect(listed).toEqual({ file: [], bound: [] })
+  }, 60_000)
+
+  test('warns of an entry the file gets wrong, and lists the rest', async () => {
+    const here = await siteFolder(
+      domainsTs([{ node: '/', host: 'home.example' }]).replace(
+        '])',
+        "  { host: 'orphan.example' },\n])",
+      ),
+    )
+    const run = cli(here, ['domains', 'list', '-o', 'json'])
+    expect(run.code, run.err).toBe(0)
+    expect(run.err).toContain('domain[1]: no `node`')
+    expect((JSON.parse(run.out) as Listed).file.map((d) => d.host)).toEqual(['home.example'])
+  }, 60_000)
 })

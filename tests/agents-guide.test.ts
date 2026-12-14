@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { agentsGuideProblem, loadConfig, REMOTE_DISCOVERY_PATH } from '@crombolo/server'
+import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import {
   cmsGuide,
   escapeMarkers,
@@ -198,6 +199,94 @@ describe('agents refresh', () => {
     expect(remoteOrigins(agents())).toEqual([])
     expect(readSiteProfiles(dir)).toEqual([])
     expect(agents()).toContain('<!-- crombolo -->')
+  })
+})
+
+describe('agents link and unlink', () => {
+  const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
+  const run = (cwd: string, ...args: string[]) => {
+    const proc = Bun.spawnSync(['bun', BIN, 'agents', ...args], {
+      cwd,
+      stdin: 'ignore',
+      env: {
+        ...process.env,
+        NO_COLOR: '1',
+        CROMBOLO_LOG_TO_CONSOLE: 'false',
+        CROMBOLO_PROFILES_FILE: join(cwd, 'profiles'),
+      },
+    })
+    return { code: proc.exitCode, out: proc.stdout.toString() + proc.stderr.toString() }
+  }
+  const writeProfiles = () =>
+    writeFileSync(
+      join(dir, 'profiles'),
+      `[acme]\nurl = "https://acme.example/site"\n\n[beta]\nurl = "https://beta.example"\n\n[local]\npath = "${dir}"\n`,
+    )
+
+  test('link records the profile with its origin, once however often it is named', () => {
+    writeProfiles()
+    const linked = run(dir, 'link', 'acme')
+    expect(linked.code, linked.out).toBe(0)
+    expect(linked.out).toContain('This site names acme')
+    expect(run(dir, 'link', 'beta').code).toBe(0)
+    expect(run(dir, 'link', 'acme').code).toBe(0)
+    expect(readSiteProfiles(dir)).toEqual([
+      { name: 'acme', origin: 'https://acme.example' },
+      { name: 'beta', origin: 'https://beta.example' },
+    ])
+  })
+
+  test('link refuses a folder profile, a profile that does not exist, and a folder with no site', () => {
+    writeProfiles()
+    const folder = run(dir, 'link', 'local')
+    expect(folder.code).toBe(ERROR_KINDS.refused.exitCode)
+    expect(folder.out).toContain('is a site folder')
+    const unknown = run(dir, 'link', 'nobody')
+    expect(unknown.code).toBe(ERROR_KINDS.not_found.exitCode)
+    expect(unknown.out).toContain('There is no profile "nobody"')
+    expect(readSiteProfiles(dir)).toEqual([])
+
+    const empty = mkdtempSync(join(tmpdir(), 'crombolo-agents-'))
+    try {
+      const nowhere = run(empty, 'link', 'acme')
+      expect(nowhere.code).toBe(ERROR_KINDS.refused.exitCode)
+      expect(nowhere.out).toContain('There is no site here.')
+      expect(existsSync(join(empty, '.crombolo'))).toBe(false)
+    } finally {
+      rmSync(empty, { recursive: true, force: true })
+    }
+  })
+
+  test("unlink forgets the profile and takes only its remote's block out of AGENTS.md", () => {
+    writeSiteProfiles(dir, [
+      { name: 'acme', origin: 'https://acme.example' },
+      { name: 'beta', origin: 'https://beta.example' },
+    ])
+    const mine = '# Mine\n'
+    writeFileSync(
+      join(dir, 'AGENTS.md'),
+      withRemoteBlock(
+        withRemoteBlock(mine, 'https://acme.example', 'acme rules'),
+        'https://beta.example',
+        'beta rules',
+      ),
+    )
+    const unlinked = run(dir, 'unlink', 'acme')
+    expect(unlinked.code, unlinked.out).toBe(0)
+    expect(unlinked.out).toContain('no longer names acme')
+    expect(readSiteProfiles(dir)).toEqual([{ name: 'beta', origin: 'https://beta.example' }])
+    expect(remoteOrigins(agents())).toEqual(['https://beta.example'])
+    expect(agents()).not.toContain('acme rules')
+    expect(agents().startsWith(mine)).toBe(true)
+  })
+
+  test('unlink refuses a profile the site does not name, and changes nothing', () => {
+    writeSiteProfiles(dir, [{ name: 'beta', origin: 'https://beta.example' }])
+    const missing = run(dir, 'unlink', 'acme')
+    expect(missing.code).toBe(ERROR_KINDS.not_found.exitCode)
+    expect(missing.out).toContain("This site doesn't name acme.")
+    expect(readSiteProfiles(dir)).toEqual([{ name: 'beta', origin: 'https://beta.example' }])
+    expect(existsSync(join(dir, 'AGENTS.md'))).toBe(false)
   })
 })
 

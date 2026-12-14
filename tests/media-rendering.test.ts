@@ -96,6 +96,7 @@ async function site() {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
       mediaDir: join(root, 'media'),
+      deliveryApi: { enabled: true },
     },
   })
   open.push(h)
@@ -217,6 +218,87 @@ describe('media on pages', () => {
     // Trashed media drops out of the page
     await h.put(`${V1}/media/${other.key}/move-to-recycle-bin`, {})
     expect(await (await h.call('/home')).text()).toContain(`<ul><li>Hero=${hero.src}</li></ul>`)
+  })
+})
+
+describe('crops in the Delivery API', () => {
+  test('a pick’s own crop and focal point win over the media’s; a cropper gives its own', async () => {
+    const { h, page, upload } = await site()
+    const made = await h.post(`${V1}/media`, {
+      mediaType: { id: SYSTEM_MEDIA_TYPE_KEYS.Image },
+      parent: null,
+      values: [
+        {
+          alias: 'umbracoFile',
+          culture: null,
+          segment: null,
+          value: {
+            src: '',
+            temporaryFileId: await upload('hero.png'),
+            crops: [
+              {
+                alias: 'thumb',
+                width: 4,
+                height: 4,
+                coordinates: { x1: 0.1, y1: 0, x2: 0, y2: 0 },
+              },
+              { alias: 'wide', width: 8, height: 2, coordinates: null },
+            ],
+            focalPoint: { left: 0.2, top: 0.3 },
+          },
+        },
+      ],
+      variants: [{ culture: null, segment: null, name: 'Hero' }],
+    })
+    expect(made.status).toBe(201)
+    const hero = made.headers.get('umb-generated-resource') as string
+    const own = { x1: 0, y1: 0, x2: 0.5, y2: 0 }
+    const key = await page('Home', {
+      hero: [
+        pick(hero, {
+          crops: [{ alias: 'thumb', width: 4, height: 4, coordinates: own }],
+          focalPoint: { left: 0.9, top: 0.5 },
+        }),
+      ],
+      gallery: [pick(hero)],
+      cover: {
+        src: '',
+        temporaryFileId: await upload('cover.png'),
+        crops: [{ alias: 'thumb', width: 4, height: 4, coordinates: own }],
+        focalPoint: { left: 0.4, top: 0.6 },
+      },
+    })
+
+    const response = await h.server.fetch(
+      new Request(`http://localhost/umbraco/delivery/api/v2/content/item/${key}`),
+    )
+    expect(response.status).toBe(200)
+    type Crop = { alias: string; width: number; height: number; coordinates: unknown }
+    type Picked = { id: string; name: string; url: string; focalPoint: unknown; crops: Crop[] }
+    const { properties } = (await response.json()) as {
+      properties: {
+        hero: Picked[]
+        gallery: Picked[]
+        cover: { url: string; focalPoint: unknown; crops: Crop[] }
+      }
+    }
+
+    expect(properties.hero).toHaveLength(1)
+    expect(properties.hero[0]).toMatchObject({ id: hero, name: 'Hero' })
+    expect(properties.hero[0]?.focalPoint).toEqual({ left: 0.9, top: 0.5 })
+    expect(properties.hero[0]?.crops).toEqual([
+      { alias: 'thumb', width: 4, height: 4, coordinates: own },
+      { alias: 'wide', width: 8, height: 2, coordinates: null },
+    ])
+    // A pick with nothing of its own takes the media's.
+    expect(properties.gallery[0]?.focalPoint).toEqual({ left: 0.2, top: 0.3 })
+    expect(properties.gallery[0]?.crops[0]?.coordinates).toEqual({ x1: 0.1, y1: 0, x2: 0, y2: 0 })
+
+    expect(properties.cover.url).toMatch(/\/media\/.+\/cover\.png$/)
+    expect(properties.cover.focalPoint).toEqual({ left: 0.4, top: 0.6 })
+    expect(properties.cover.crops).toEqual([
+      { alias: 'thumb', width: 4, height: 4, coordinates: own },
+    ])
   })
 })
 

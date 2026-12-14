@@ -80,7 +80,13 @@ export function classify(error: unknown): CliError {
   if (error instanceof MigrationStepError) return new CliError('internal', error.message)
   // The parser's own errors: an unknown flag, a missing argument, a bad value;
   // and, before any command runs, an unknown command.
-  if (error instanceof Error && ('parse' in error || /^command .* not found$/.test(error.message)))
+  // A flag's own parse, such as an integer's, throws a plain Error the parser only rewords.
+  if (
+    error instanceof Error &&
+    ('parse' in error ||
+      /^command .* not found$/.test(error.message) ||
+      /^Parsing --\S+ \n/.test(error.message))
+  )
     return new CliError('usage', parserMessage(error.message), {
       hint: 'Pass --help to see what it takes.',
     })

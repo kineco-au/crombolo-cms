@@ -1,6 +1,10 @@
 import { BaseCommand } from '../../base.ts'
 import { onSite, siteFlags, whereField, workspaceArg } from '../../support/workspace-commands.ts'
 
+/** The files an update left in conflict, by path, as the site lists them. */
+export const conflictPaths = (conflicts: ReadonlyArray<{ path: string }> = []): string[] =>
+  conflicts.map((conflict) => conflict.path)
+
 export default class WorkspaceSync extends BaseCommand {
   static override summary =
     'bring Shared’s latest into a workspace: what merges is merged, the rest is a conflict'
@@ -19,17 +23,18 @@ export default class WorkspaceSync extends BaseCommand {
   async run() {
     const { args, flags } = await this.parse(WorkspaceSync)
     return onSite(this, flags, args.workspace, async (site, chosen) => {
-      const done = await site.json<{ conflicts?: string[] }>(
+      const done = await site.json<{ conflicts?: Array<{ path: string }> }>(
         'POST',
         `workspaces/${chosen?.key}/update`,
         {},
       )
-      const conflicts = done.conflicts ?? []
+      const conflicts = conflictPaths(done.conflicts)
       this.say(
         conflicts.length > 0
           ? `  brought in; ${conflicts.length} conflict(s) to resolve`
           : '  brought in: nothing in conflict',
       )
+      for (const path of conflicts) this.say(`    ${path}`)
       if (conflicts.length > 0) this.outcome = 'conflicts_found'
       return { conflicts }
     })

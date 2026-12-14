@@ -343,25 +343,10 @@ export interface DocumentPort extends TreePort {
   byKey(key: string): Promise<DocumentAggregate | undefined>
   /** Every property alias its type has, compositions included. */
   propertyAliases?(key: string): Promise<string[] | undefined>
-  /** Every property type its type has, compositions included: for checking value permissions. */
-  propertyTypes?(
-    key: string,
-  ): Promise<Array<{ alias: string; key: string; name: string }> | undefined>
   /** The published version's values; undefined when nothing is published. */
   byKeyPublished(key: string): Promise<DocumentAggregate | undefined>
   /** What the editor asks before a save: the rules the server would enforce. */
   validate(input: SaveDocument, cultures: string[] | null): Promise<DocumentValidationError[]>
-  createAndPublish(
-    input: SaveDocument,
-    cultures: string[] | null,
-    principal: Principal,
-  ): Promise<{ ok: true; key: string } | PortFailure>
-  updateAndPublish(
-    key: string,
-    input: SaveDocument,
-    cultures: string[] | null,
-    principal: Principal,
-  ): Promise<{ ok: true } | PortFailure>
   /** The content tree's own items, richer than the generic tree item. */
   treeRoot(paging: SkipTake): Promise<Page<DocumentTreeItem>>
   treeChildren(parentKey: string, paging: SkipTake): Promise<Page<DocumentTreeItem>>
@@ -385,40 +370,6 @@ export interface DocumentPort extends TreePort {
   ): Promise<{ items: DocumentTreeItem[]; totalBefore: number; totalAfter: number } | undefined>
   /** null at the root; undefined when the document does not exist. */
   originalParent(key: string): Promise<string | null | undefined>
-  create(
-    input: SaveDocument,
-    principal: Principal,
-  ): Promise<{ ok: true; key: string } | PortFailure>
-  update(
-    key: string,
-    input: SaveDocument,
-    principal: Principal,
-  ): Promise<{ ok: true } | PortFailure>
-  publish(key: string, cultures: string[] | null): Promise<{ ok: true } | PortFailure>
-  unpublish(key: string, cultures: string[] | null): Promise<{ ok: true } | PortFailure>
-  moveToRecycleBin(key: string): Promise<boolean>
-  remove(key: string): Promise<boolean>
-  move(key: string, targetKey: string | null): Promise<{ ok: true } | PortFailure>
-  copy(
-    key: string,
-    targetKey: string | null,
-    options: { includeDescendants: boolean },
-    principal: Principal,
-  ): Promise<{ ok: true; key: string } | PortFailure>
-  sort(
-    parentKey: string | null,
-    sorting: ReadonlyArray<{ key: string; sortOrder: number }>,
-  ): Promise<{ ok: true } | PortFailure>
-  /** `targetKey` undefined restores to where it was trashed from. */
-  restore(key: string, targetKey: string | null | undefined): Promise<{ ok: true } | PortFailure>
-  emptyRecycleBin(): Promise<void>
-  publishBranch(
-    key: string,
-    cultures: string[] | null,
-    includeUnpublished: boolean,
-  ): Promise<
-    { ok: true; published: string[]; failed: Array<{ key: string; reason: string }> } | PortFailure
-  >
   /** Replaces the scheduled publish/unpublish of each culture given. */
   schedule(
     key: string,
@@ -429,16 +380,6 @@ export interface DocumentPort extends TreePort {
     }>,
   ): Promise<boolean>
   domains(key: string): Promise<DocumentDomains | undefined>
-  setDomains(
-    key: string,
-    domains: DocumentDomains,
-  ): Promise<
-    /** `file` names the declaration the site keeps hostnames in, when it has one. */
-    | { status: 'ok'; file?: string }
-    | { status: 'notFound' }
-    | { status: 'invalidLanguage'; isoCode: string }
-    | { status: 'invalidName' | 'conflict'; domainName: string }
-  >
   /** Every action the user may subscribe to on the document, and whether they have. */
   notifications(
     key: string,
@@ -460,7 +401,6 @@ export interface DocumentPort extends TreePort {
   versions(key: string): Promise<DocumentVersionSummary[]>
   /** Who a version with no recorded author is attributed to: the first administrator. */
   systemUserKey(): Promise<string | null>
-  rollback(versionId: string): Promise<boolean>
   setPreventCleanup(versionId: string, prevent: boolean): Promise<boolean>
   /** Published URLs per culture, for the editor's info panel. */
   urls(key: string): Promise<Array<{ culture: string | null; url: string }>>

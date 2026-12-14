@@ -63,9 +63,13 @@ export function s3MediaStore(options: S3MediaStoreOptions): MediaStore {
           bytes: async () => new Uint8Array(await file.arrayBuffer()),
           stream: async () => file.stream(),
         }
-      } catch {
-        // A missing object is a thrown NoSuchKey, not a null stat.
-        return undefined
+      } catch (error) {
+        // A missing object is a thrown NoSuchKey, not a null stat. Anything else, a
+        // refused request above all, is not missing media and must not look like it.
+        if ((error as { code?: string }).code === 'NoSuchKey') return undefined
+        throw new Error(
+          `S3 HEAD ${key} failed: ${error instanceof Error ? error.message : String(error)}`,
+        )
       }
     },
 

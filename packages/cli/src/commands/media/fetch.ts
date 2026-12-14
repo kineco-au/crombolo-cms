@@ -22,6 +22,7 @@ export default class MediaFetch extends BaseCommand {
       { name: 'skipped', type: 'integer' },
       { name: 'bytes', type: 'integer' },
       { name: 'failed', type: 'array', items: { type: 'string' } },
+      { name: 'problems', type: 'object' },
     ],
     errors: ['not_found', 'auth', 'unavailable', 'io'],
   } as const

@@ -5,7 +5,15 @@
  * under the site, so nothing reaches a registry.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
@@ -23,6 +31,7 @@ import {
   readBundle,
 } from '@crombolo/server'
 import { loadBundleCode, selectCodeFiles } from '@crombolo/transfer'
+import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { copyTemplateFiles, findSite } from '../scripts/sites.ts'
 import { integrityOf, packedServerExtension } from './support/bundles.ts'
 import { BACKOFFICE, signedInServer } from './support/harness.ts'
@@ -273,6 +282,55 @@ export default { bundles: [fx()] }
     expect(result.problems).toEqual([])
     expect(existsSync(sentinel)).toBe(false)
   }, 120_000)
+})
+
+describe('crombolo site check-code', () => {
+  const checkCode = (...args: string[]) => {
+    const run = Bun.spawnSync(
+      [
+        'bun',
+        join(import.meta.dir, '..', 'packages/cli/bin/crombolo.ts'),
+        'site',
+        'check-code',
+        ...args,
+      ],
+      {
+        cwd: scratch(),
+        env: { ...process.env, CROMBOLO_LOG_TO_CONSOLE: 'false' },
+        stdin: 'ignore',
+      },
+    )
+    return { code: run.exitCode, out: run.stdout.toString(), err: run.stderr.toString() }
+  }
+
+  test('passes sound code, saying what it carries and how to install it, and writes nothing', () => {
+    const before = readdirSync(bundle).sort()
+    const run = checkCode(bundle, '-o', 'json')
+    expect(run.code, run.err).toBe(0)
+    const result = JSON.parse(run.out) as { bundle: string; files: number; serverBundles: string[] }
+    expect(result).toMatchObject({ bundle, serverBundles: ['fx'], problems: [] })
+    expect(result.files).toBeGreaterThan(0)
+    expect(readdirSync(bundle).sort()).toEqual(before)
+
+    const text = checkCode(bundle)
+    expect(text.code, text.err).toBe(0)
+    expect(text.out).toContain(`code     ${result.files} file(s), installed from its lockfile`)
+    expect(text.out).toContain('carries  fx')
+    expect(text.out).toContain('--code-into <dir>` installs it.')
+  }, 60_000)
+
+  test('refuses what cannot run, listing each problem', () => {
+    const empty = scratch()
+    writeFileSync(join(empty, 'bundle.json'), json({ id: 'empty' }))
+    const run = checkCode(empty)
+    expect(run.code).toBe(ERROR_KINDS.refused.exitCode)
+    expect(run.err).toContain('cannot run on this CMS.')
+    expect(run.err).toContain('bundle.json: no formatVersion')
+  })
+
+  test('needs the package to check', () => {
+    expect(checkCode().code).toBe(ERROR_KINDS.usage.exitCode)
+  })
 })
 
 describe('installing the code', () => {

@@ -9,9 +9,10 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { connect, DocumentRepository } from '@crombolo/data'
+import { connect, DocumentRepository, WorkspaceRepository } from '@crombolo/data'
 import { seedKey } from '@crombolo/server'
-import { OUTCOMES } from '../packages/cli/src/errors.ts'
+import { conflictPaths } from '../packages/cli/src/commands/workspace/sync.ts'
+import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -61,6 +62,15 @@ async function titleIn(site: string, key: string): Promise<unknown> {
       nodeState: { version: '1.0.0', revision: '0' },
     }).byKey(key)
     return doc?.values.find((v) => v.alias === 'title')?.value
+  } finally {
+    await db.close()
+  }
+}
+
+async function membersOf(site: string, key: string): Promise<string[]> {
+  const db = await connect({ dialect: 'sqlite', file: join(site, 'site.sqlite') })
+  try {
+    return (await new WorkspaceRepository(db).byKey(key))?.memberKeys ?? []
   } finally {
     await db.close()
   }
@@ -170,6 +180,80 @@ describe('workspaces from the command line', () => {
       '--html',
     )
     expect(rendered.html).toContain('Spring sale')
+  }, 120_000)
+
+  test("pages lists each page the workspace affects; address opens the workspace's site", () => {
+    const mine = own(siteA())
+    const pages = json<{ where: string; items: Array<{ url: string; ok: boolean }> }>(
+      siteA(),
+      'workspace',
+      'pages',
+      mine.key,
+    )
+    expect(pages.where).toBe(`Crombolo › local › workspace ${mine.name}`)
+    expect(pages.items).toEqual([expect.objectContaining({ url: '/', ok: true })])
+    expect(ok(siteA(), 'workspace', 'pages', mine.key).out).toMatch(/ok {4}\/\s+ok \d+ ms/)
+    expect(
+      json<{ items: unknown[] }>(siteA(), 'workspace', 'pages', mine.key, '--failing'),
+    ).toEqual(expect.objectContaining({ items: [] }))
+
+    const opened = json<{ url: string }>(
+      siteA(),
+      'workspace',
+      'address',
+      mine.key,
+      '--path',
+      '/about',
+    )
+    expect(opened.url).toMatch(/^https?:\/\//)
+    expect(ok(siteA(), 'workspace', 'address', mine.key).out).toContain('http')
+    const outside = cli(siteA(), ['workspace', 'address', mine.key, '--path', 'about'])
+    expect(outside.code).not.toBe(0)
+    expect(outside.out + outside.err).toContain("Give a path on the workspace's site")
+  }, 120_000)
+
+  test('sync lists each file left in conflict by its path', () => {
+    expect(
+      conflictPaths([
+        { path: 'content-types/page.type.ts', definition: true, base: 'a', mine: 'b', theirs: 'c' },
+        { path: 'components/hero.tsx', definition: false, base: null, mine: 'x', theirs: 'y' },
+      ] as never),
+    ).toEqual(['content-types/page.type.ts', 'components/hero.tsx'])
+    expect(conflictPaths(undefined)).toEqual([])
+  })
+
+  test('sync brings Shared in with nothing in conflict, and refuses a workspace that is not open', () => {
+    const mine = own(siteA())
+    const synced = ok(siteA(), 'workspace', 'sync', mine.key)
+    expect(synced.out).toContain('brought in: nothing in conflict')
+    expect(
+      json<{ conflicts: unknown[] }>(siteA(), 'workspace', 'sync', mine.key).conflicts,
+    ).toEqual([])
+    const missing = cli(siteA(), ['workspace', 'sync', 'No such workspace'])
+    expect(missing.code).toBe(ERROR_KINDS.not_found.exitCode)
+    expect(missing.out + missing.err).toContain('There is no open workspace "No such workspace"')
+  }, 120_000)
+
+  test('unshare takes out who share let in, by email, and refuses someone not in it', async () => {
+    ok(siteA(), 'users', 'invite', 'ada@example.com', '--group', 'editor')
+    const mine = own(siteA())
+    expect(await membersOf(siteA(), mine.key)).toHaveLength(0)
+    expect(ok(siteA(), 'workspace', 'share', mine.key, 'ada@example.com').out).toContain(
+      'shared with ada@example.com',
+    )
+    expect(await membersOf(siteA(), mine.key)).toHaveLength(1)
+    const unshared = json<{ people: string[] }>(
+      siteA(),
+      'workspace',
+      'unshare',
+      mine.key,
+      'ADA@example.com',
+    )
+    expect(unshared.people).toEqual(['ADA@example.com'])
+    expect(await membersOf(siteA(), mine.key)).toHaveLength(0)
+    const again = cli(siteA(), ['workspace', 'unshare', mine.key, 'ada@example.com'])
+    expect(again.code).toBe(ERROR_KINDS.not_found.exitCode)
+    expect(again.out + again.err).toContain(`ada@example.com is not in "${mine.name}".`)
   }, 120_000)
 
   test('a conflict is listed with the other change, settled with no prompt, and merged; a dry run changes nothing', async () => {

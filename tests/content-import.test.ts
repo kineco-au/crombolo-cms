@@ -149,6 +149,35 @@ describe(`importing a bundle (${dialectUnderTest})`, () => {
     }
   })
 
+  test('a page’s publish schedule travels with it, each time where it was', async () => {
+    const source = await site()
+    const page = await make(source.h, source.typeKey, 'Launch', null)
+    const publishAt = new Date('2031-03-01T09:00:00.000Z')
+    const unpublishAt = new Date('2031-04-01T09:00:00.000Z')
+    await new DocumentRepository(source.h.server.db).setSchedule(page, [
+      { culture: null, publishTime: publishAt, unpublishTime: unpublishAt },
+    ])
+    const bundle = await exportFrom(source.h, [await nodeOf(source.h, page)], true)
+    expect(bundle.nodes[0]?.schedule).toHaveLength(2)
+
+    const target = await site()
+    const result = await importBundle(target.h.server.db, bundle, { nodeId: 'target' })
+    expect(result.rules?.schedules).toBe(2)
+    const schedule = await new DocumentRepository(target.h.server.db).schedules(page)
+    expect(
+      schedule
+        .map((entry) => ({
+          culture: entry.culture,
+          action: entry.action,
+          date: entry.date.toISOString(),
+        }))
+        .sort((a, b) => a.date.localeCompare(b.date)),
+    ).toEqual([
+      { culture: null, action: 'Release', date: publishAt.toISOString() },
+      { culture: null, action: 'Expire', date: unpublishAt.toISOString() },
+    ])
+  })
+
   test('a bundle that omits a property does not clear it', async () => {
     if (!(await canConnect())) throw new Error(`no ${dialectUnderTest} to test against`)
     // The quiet failure this whole design guards against: `#appendValues`

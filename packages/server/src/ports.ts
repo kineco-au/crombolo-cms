@@ -118,7 +118,6 @@ import {
 import { createModelsBuilderPort } from './models-builder.ts'
 import { createNodeOperations, type NodeOperations } from './node-operations.ts'
 import { createOEmbedService } from './oembed.ts'
-import { NO_REDIRECT_TRACKING } from './redirects.ts'
 import type { SchemaBoot } from './schema.ts'
 import { serviceAccountUses } from './service-accounts.ts'
 import { TwoFactorService, USER_TWO_FACTOR_PROVIDER } from './two-factor.ts'
@@ -878,24 +877,12 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
       }
       deps.documents = inWorkspaces(
         {
-          ...createDocumentPort(
-            db,
-            cache,
-            documentOptions,
-            operations.tracker,
-            options.config.siteDir,
-            () => emailReady(email),
-          ),
+          ...createDocumentPort(db, cache, documentOptions, () => emailReady(email)),
           ...pageTemplates,
         },
         (workspace) => ({
-          ...createDocumentPort(
-            db,
-            cache,
-            { ...documentOptions, workspace: workspace.id },
-            NO_REDIRECT_TRACKING,
-            options.config.siteDir,
-            () => emailReady(email),
+          ...createDocumentPort(db, cache, { ...documentOptions, workspace: workspace.id }, () =>
+            emailReady(email),
           ),
           ...pageTemplates,
         }),
