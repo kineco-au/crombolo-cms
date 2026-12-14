@@ -165,3 +165,104 @@
     @apply bg-brass-deep;
   }
 }
+
+/*
+ * The shop's parts (story 576), as `crombolo commerce add` wrote them: their class
+ * names are styled here, so the components stay as written.
+ */
+.add-to-cart {
+  @apply mt-5 flex flex-wrap items-end gap-4;
+  /* biome-ignore lint/style/noDescendingSpecificity: the form-site utility's tick-box label is never in the cart's form */
+  & label {
+    @apply grid gap-1 text-xs font-medium tracking-widest text-muted uppercase;
+  }
+  & select,
+  & input {
+    @apply border border-line bg-card px-3 py-2 text-base tracking-normal text-ink normal-case;
+  }
+  & input {
+    @apply w-20;
+  }
+  & button {
+    @apply btn-ink cursor-pointer;
+  }
+}
+.add-to-cart-note,
+.add-to-cart-sold-out {
+  @apply text-sm text-brass-deep;
+}
+.price-was {
+  @apply ml-2 text-muted line-through;
+}
+.cart-link {
+  @apply text-xs font-medium tracking-caps text-ink uppercase no-underline hover:text-brass-deep;
+}
+.cart-link-count {
+  @apply ml-1 text-brass-deep;
+}
+.product-filters {
+  @apply mt-6 flex flex-wrap items-end gap-x-8 gap-y-4 border-y border-line py-5 text-sm;
+  & fieldset {
+    @apply flex flex-wrap gap-x-4 gap-y-1;
+  }
+  & legend {
+    @apply mb-1 text-xs font-medium tracking-widest text-muted uppercase;
+  }
+  & select,
+  & input[type="number"] {
+    @apply border border-line bg-card px-2 py-1;
+  }
+  & button {
+    @apply btn-ink cursor-pointer;
+  }
+}
+.product-filters-count {
+  @apply text-muted;
+}
+.pager {
+  @apply mt-8 flex justify-end text-xs font-medium tracking-caps text-brass-deep uppercase;
+}
+.cart {
+  @apply mt-10 max-w-2xl;
+}
+.cart-lines {
+  @apply divide-y divide-line border-y border-line;
+}
+.cart-line {
+  @apply flex flex-wrap items-center gap-x-6 gap-y-2 py-5;
+  & form {
+    @apply flex items-end gap-2;
+  }
+  & input {
+    @apply w-16 border border-line bg-card px-2 py-1;
+  }
+  & button {
+    @apply cursor-pointer text-xs font-medium tracking-caps text-brass-deep uppercase;
+  }
+}
+.cart-line-title {
+  @apply flex-1 font-medium;
+}
+.cart-line-gone,
+.cart-problem,
+.cart-discount-refused {
+  @apply text-sm text-wine;
+}
+.cart-discount {
+  @apply mt-6 flex gap-2;
+  & input {
+    @apply field max-w-60 py-2;
+  }
+  & button {
+    @apply btn-ink cursor-pointer;
+  }
+}
+.cart-totals {
+  @apply mt-6 grid max-w-xs grid-cols-2 gap-1;
+}
+.cart-checkout {
+  @apply btn-ink mt-8;
+}
+.cart-empty {
+  @apply mt-8 text-muted;
+}

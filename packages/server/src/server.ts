@@ -1822,7 +1822,13 @@ export async function createServer(
           validatorBasis: () => validatorBasis(false),
           prefix: deliveryPrefix,
           ...(core.commerceCache
-            ? { commerce: deliveryCommerce(core.commerceCache, config.commerceMarkets) }
+            ? {
+                commerce: deliveryCommerce(
+                  core.commerceCache,
+                  config.commerceMarkets,
+                  core.commerce ?? undefined,
+                ),
+              }
             : {}),
           // Asked only at request time, by which point the SEO host below exists.
           seo: async (content, request) => ({ ...(await seo.details(content, request)) }),

@@ -5,14 +5,14 @@
   "label": "Crombolo",
   "createdAt": "1970-01-01T00:00:00.000Z",
   "createdBy": "crombolo site build",
-  "integrity": "sha256-87091a2e04698e0ea27598237b04cd207ac8ad947ca421604b8af165ce5fee3a",
+  "integrity": "sha256-307887c1846e16101862a8e74a9f42163b65f73ebe76c432e324403f59860a0e",
   "snapshot": "drafts",
   "provenance": {
     "siteName": "Crombolo",
     "schemaVersion": "1.0.0",
     "schemaRevision": "0",
     "schemaHash": "9b70c6854c1c817601b5b2fb281648f38dcba459c49789de8ec9f5f3b7c455f3",
-    "cmsVersion": "0.98.1"
+    "cmsVersion": "0.99.0"
   },
   "selector": {
     "roots": [

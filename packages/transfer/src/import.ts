@@ -52,6 +52,7 @@ import {
   PublicAccessRepository,
   PublishBlockedError,
   RedirectRepository,
+  systemContentTypeAggregate,
   type TransferAction,
   TransferRunRepository,
 } from '@crombolo/data'
@@ -60,6 +61,7 @@ import {
   checkBundle,
   type NodePlan,
   propertyHandle,
+  shopTypesNamed,
   type TransferCheck,
   underOf,
 } from './check.ts'
@@ -201,6 +203,9 @@ async function applyBundle(tx: Db, set: ContentSet, options: ImportOptions): Pro
     const nodeState = { version: state.version, revision: state.revision }
     const runs = new TransferRunRepository(tx)
     const types = new ContentTypeRepository(tx)
+    // The shop's types the check stood in for, made now it has passed (story 576).
+    for (const def of shopTypesNamed(set))
+      if (!(await types.byKey(def.key))) await types.save(systemContentTypeAggregate(def))
     // A media node's type is a different object type, invisible to a
     // repository reading content types. See the same pairing in `check.ts`.
     const mediaTypes = new ContentTypeRepository(tx, { kind: 'media' })

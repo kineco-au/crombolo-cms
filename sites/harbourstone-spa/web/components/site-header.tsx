@@ -1,4 +1,5 @@
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useEffect, useState } from 'react'
+import { CART_CHANGED, readCart } from '@/lib/cart'
 import { cms } from '@/lib/cms'
 import { childrenOf, hrefOf } from '@/lib/content'
 import { useLoad } from '@/lib/use-load'
@@ -7,7 +8,7 @@ import { MemberButton, useMember } from './member'
 import { NavLinks } from './nav-links'
 
 /** Pages that are not sections: the search box, the footer's settings and where members sign in. */
-const NOT_SECTIONS = new Set(['searchPage', 'siteSettings', 'loginPage'])
+const NOT_SECTIONS = new Set(['searchPage', 'siteSettings', 'loginPage', 'commerceCart'])
 
 /** The home page and the pages below it, read again once a member signs in or out. */
 async function siteTree() {
@@ -18,8 +19,9 @@ async function siteTree() {
 
 /**
  * The masthead and the primary nav: the home page and its children, by name. A
- * Search Page among them is the search box at the end instead of a link, and the
- * members' page is listed only to a member who may open it.
+ * Search Page among them is the search box at the end instead of a link, the Cart page
+ * the cart link with its count (story 576), and the members' page is listed only to a
+ * member who may open it.
  */
 export function SiteHeader() {
   const { signedIn } = useMember()
@@ -27,6 +29,17 @@ export function SiteHeader() {
   const [query, setQuery] = useState('')
   const home = tree?.home
   const searchPage = tree?.sections.find((page) => page.contentType === 'searchPage')
+  const cartPage = tree?.sections.find((page) => (page.contentType as string) === 'commerceCart')
+  const [count, setCount] = useState(0)
+  useEffect(() => {
+    readCart().then(
+      (cart) => setCount(cart?.quantity ?? 0),
+      () => undefined,
+    )
+    const changed = (event: Event) => setCount((event as CustomEvent<number>).detail)
+    document.addEventListener(CART_CHANGED, changed)
+    return () => document.removeEventListener(CART_CHANGED, changed)
+  }, [])
   const links = home
     ? [
         { href: hrefOf(home), label: 'Home', exact: true },
@@ -61,6 +74,11 @@ export function SiteHeader() {
                 />
               </form>
             </search>
+          ) : null}
+          {cartPage ? (
+            <AppLink className="caps text-ink hover:text-brass-deep" href={hrefOf(cartPage)}>
+              Cart{count > 0 ? <span className="ml-1 text-brass-deep">{count}</span> : null}
+            </AppLink>
           ) : null}
           <MemberButton />
         </div>

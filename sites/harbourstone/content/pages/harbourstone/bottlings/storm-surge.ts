@@ -13,6 +13,7 @@ export default page(expression, {
     batch: '02',
     summary: 'Peated spirit at cask strength. Weather in a bottle.',
     bottleImage: '/bottle-neap-tide.jpg',
+    product: 'storm-surge',
     bodyText: html`<p>Our peated spirit from first-fill bourbon barrels, unreduced and unfiltered. Batch 02 is 57.1%. The smoke is louder at this strength; water brings the fruit back out.</p>`,
     tastingNotes: [
       'nose-bonfire-iodine-grilled-lemon',

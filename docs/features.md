@@ -149,6 +149,9 @@ tail of 1–3 each.
   delivers as they are committed, with polling as the fallback
   ([`operations.md`](operations.md))
 - Postgres tuning: pooling is built (`poolSize`); read replicas are story `121`
+- **Commerce** — built, Epic V: a site names its platform (Shopify, or the sample), and
+  pages pick its products, read their prices, list and search them, fill its cart, and
+  sign customers in, with the checkout the platform's ([`commerce.md`](commerce.md))
 
 ---
 
@@ -158,7 +161,10 @@ tail of 1–3 each.
   compatibility. Backoffice extensions of our own are npm dependencies
   ([`bundles.md`](bundles.md)); an Umbraco package does not install here
 - ModelsBuilder DLLs, Examine/Lucene, ImageSharp
-- Umbraco Cloud/Deploy, Commerce
+- Umbraco Cloud/Deploy
+- Commerce beyond a connected shop: subscriptions, business price lists, a store per
+  region, point of sale. Selling through a platform such as Shopify is built
+  ([`commerce.md`](commerce.md))
 - Umbraco Forms as an add-on: form building is in core instead, with definitions
   as files ([`forms.md`](forms.md)), choices from a source included (story `090`),
   and the send-e-mail workflow rendering a TSX e-mail template chosen in the

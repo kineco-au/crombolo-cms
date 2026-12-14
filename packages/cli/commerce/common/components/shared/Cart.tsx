@@ -6,14 +6,10 @@
 
 import { actionState, usePage } from '@crombolo/crombolo'
 import { cart, SHOP_NOT_ANSWERING } from '@crombolo/crombolo/server'
-import * as cartActions from '#actions/cart.ts'
 import { money } from './Price.tsx'
 
 export default async function Cart() {
   const culture = usePage().culture ?? ''
-  const problem = [cartActions.update, cartActions.remove, cartActions.discount]
-    .map((action) => actionState(action))
-    .find((state) => state && !state.ok)?.message
   let current: Awaited<ReturnType<ReturnType<typeof cart>['read']>>
   try {
     current = await cart().read()
@@ -21,6 +17,11 @@ export default async function Cart() {
     return <p class="cart-problem">{SHOP_NOT_ANSWERING}</p>
   }
   if (!current || current.lines.length === 0) return <p class="cart-empty">Your cart is empty.</p>
+  // Read once the cart has lines: a site with no shop has no cart's actions.
+  const cartActions = await import('#actions/cart.ts')
+  const problem = [cartActions.update, cartActions.remove, cartActions.discount]
+    .map((action) => actionState(action))
+    .find((state) => state && !state.ok)?.message
   return (
     <section class="cart">
       {problem ? <p class="cart-problem">{problem}</p> : null}

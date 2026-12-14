@@ -13,6 +13,7 @@ export default page(expression, {
     age: 21,
     summary: 'Twenty-one years. The peat has gone to embers and the fruit has come forward.',
     bottleImage: '/bottle-brine-and-kiln.jpg',
+    product: 'ember-strand',
     bodyText: html`<p>A handful of casks filled the year we first cut peat behind Dunnet, left alone for twenty-one years. Time has turned the smoke into something closer to a fire that has been going all evening.</p>`,
     tastingNotes: [
       'nose-glowing-embers-dried-apricot',

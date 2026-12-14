@@ -1,0 +1,138 @@
+/**
+ * Story 576: Harbourstone sells its bottlings. The template demo, from its own files, on
+ * the sample shop with its catalogue: a bottling page's price and Add to cart, the Shop
+ * with its single malts filtered and its gifts, a gift's page, search with products apart,
+ * and a bottling bought into the cart. The catalogue passes the conformance suite.
+ */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { cpSync, mkdtempSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { type SampleCart, sampleCommerce } from '@crombolo/commerce-sample'
+import { commerceConnectorConformance } from '@crombolo/core'
+import { compileSeed, installBundleContent } from '@crombolo/server'
+import { writeSeedPackage } from '../packages/cli/src/support/seed.ts'
+import { catalogue } from '../sites/harbourstone/shop.ts'
+import { type Harness, ORIGIN, signedInServer } from './support/harness.ts'
+
+const SITE = join(import.meta.dir, '..', 'sites', 'harbourstone')
+const carts = new Map<string, SampleCart>()
+
+let h: Harness
+let root: string
+
+beforeAll(async () => {
+  root = mkdtempSync(join(process.cwd(), 'output', 'harbourstone-shop-'))
+  for (const part of ['schema', 'components', 'css', 'content', 'actions', 'package.json'])
+    cpSync(join(SITE, part), join(root, part), { recursive: true })
+  const cart = await import(join(root, 'actions', 'cart.ts'))
+  const bottlings = await import(join(root, 'actions', 'bottlings.ts'))
+  h = await signedInServer({
+    config: {
+      siteDir: root,
+      schemaDir: join(root, 'schema'),
+      componentsDir: join(root, 'components'),
+      componentsCacheDir: join(root, '.crombolo'),
+      stylesheetsDir: join(root, 'css'),
+      mediaDir: join(root, 'media'),
+      commerce: sampleCommerce({ catalogue, carts }),
+      actions: { cart, bottlings },
+    },
+  })
+  const build = await compileSeed(h.server.db, h.server.config)
+  expect(build.findings).toEqual([])
+  const dir = join(root, 'seed-package')
+  writeSeedPackage(build, dir)
+  await installBundleContent(h.server.db, h.server.config, {
+    bundle: dir,
+    withoutSchema: true,
+    withoutFiles: true,
+    backupTaken: true,
+    publish: true,
+  })
+  h.server.cache.invalidate()
+  await h.server.cache.fresh()
+  await h.server.jobs.runSearchIndexing()
+}, 180_000)
+
+afterAll(async () => {
+  await h?.server.close().catch(() => {})
+  if (root) rmSync(root, { recursive: true, force: true })
+})
+
+const page = async (path: string, cookie?: string) => {
+  const response = await h.server.fetch(
+    new Request(`${ORIGIN}${path}`, cookie ? { headers: { cookie } } : {}),
+  )
+  return { status: response.status, html: await response.text(), response }
+}
+
+describe('Harbourstone sells its bottlings', () => {
+  test('a bottling page has its price and Add to cart', async () => {
+    const { status, html } = await page('/bottlings/haar')
+    expect(status).toBe(200)
+    expect(html).toContain('From <span class="price-now">A$34.00</span>')
+    expect(html).toContain('class="add-to-cart"')
+    expect(html).toContain('value="sample:variant:HAAR-700"')
+    expect(html).toContain('"@type":"Product"')
+  })
+
+  test('the Shop lists the single malts with filters, links each to its page, and the gifts', async () => {
+    const { status, html } = await page('/shop')
+    expect(status).toBe(200)
+    expect(html).toContain('Single malts')
+    expect(html).toContain('class="product-filters"')
+    expect(html).toContain('href="/bottlings/haar"')
+    expect(html).toContain('Gifts')
+    expect(html).toContain('href="/shop/tide-tasting-set"')
+    const filtered = await page('/shop?size=200-ml')
+    expect(filtered.html).toContain('Low Water')
+    expect(filtered.html).not.toContain('Ember Strand')
+  })
+
+  test('a gift has a page beneath the Shop, and a handle the shop lacks is not found', async () => {
+    const gift = await page('/shop/harbourstone-glass')
+    expect(gift.status).toBe(200)
+    expect(gift.html).toContain('Harbourstone tasting glass')
+    expect(gift.html).toContain('A$18.00')
+    expect((await page('/shop/no-such-thing')).status).toBe(404)
+  })
+
+  test('search shows the shop’s products apart from the pages', async () => {
+    const { html } = await page('/search?q=tide')
+    expect(html).toContain('In the shop')
+    expect(html).toContain('Tide tasting set')
+    expect(html).toContain('On the site')
+  })
+
+  test('a bottling bought is in the cart, and the header links to it', async () => {
+    const added = await h.server.fetch(
+      new Request(`${ORIGIN}/crombolo/actions/cart.add`, {
+        method: 'POST',
+        body: new URLSearchParams({ variant: 'sample:variant:NEAP-200', quantity: '2' }),
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          accept: 'application/json',
+        },
+      }),
+    )
+    expect(await added.json()).toEqual({ ok: true, value: { quantity: 2 } })
+    const cookie = (added.headers.get('set-cookie') ?? '').split(';')[0] as string
+    const cart = await page('/cart', cookie)
+    expect(cart.status).toBe(200)
+    expect(cart.html).toContain('Neap Tide (200 ml)')
+    expect(cart.html).toContain('A$96.00')
+    expect(cart.html).toContain('class="cart-link"')
+    expect((await page('/')).html).toContain('href="/cart"')
+  })
+
+  test('its catalogue passes the conformance suite', async () => {
+    const report = await commerceConnectorConformance({
+      connector: sampleCommerce({ catalogue }),
+      product: 'haar',
+      collection: 'single-malts',
+      word: 'tide',
+      cart: { variant: 'sample:variant:HAAR-700' },
+    })
+    expect(report.checks.filter((c) => !c.ok)).toEqual([])
+  })
+})

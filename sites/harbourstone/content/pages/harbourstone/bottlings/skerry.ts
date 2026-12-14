@@ -13,6 +13,7 @@ export default page(expression, {
     age: 16,
     summary: 'Sixteen years by the water. The house malt with its shoulders back.',
     bottleImage: '/bottle-the-cove.jpg',
+    product: 'skerry',
     bodyText: html`<p>Named for the rocks off the point, and kept four years longer than The Cove in the same low warehouse. The salt is still there; there is more honey and oak around it.</p>`,
     tastingNotes: [
       'nose-heather-honey-beeswax-wet-roc',

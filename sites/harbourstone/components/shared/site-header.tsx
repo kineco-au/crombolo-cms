@@ -1,4 +1,5 @@
 import type { Navigation, PublishedContent } from '@crombolo/crombolo'
+import CartLink from './CartLink.tsx'
 
 /**
  * The masthead and the primary nav.
@@ -8,12 +9,12 @@ import type { Navigation, PublishedContent } from '@crombolo/crombolo'
  * wants a word. Adding a page in the backoffice adds it here; there is no list
  * of links to keep in step.
  *
- * There is no hamburger because there is no client-side JavaScript on this
- * site: below the breakpoint the links wrap under the wordmark instead, which
- * flex-wrap does alone.
+ * There is no hamburger, so the nav needs no script: below the breakpoint the
+ * links wrap under the wordmark instead, which flex-wrap does alone.
  *
  * A Search Page among the children is the search box at the end instead of a
- * link: a plain GET form, which needs no script either.
+ * link: a plain GET form, which needs no script either. The Cart page is the
+ * cart link (story 576), which counts what is in the cart once the page loads.
  */
 export function SiteHeader({ model, nav }: { model: PublishedContent; nav: Navigation }) {
   const home = nav.root()[0]
@@ -21,7 +22,12 @@ export function SiteHeader({ model, nav }: { model: PublishedContent; nav: Navig
   const ancestry = model.path.split(',')
   const children = nav.children(home)
   const searchPage = children.find((child) => child.contentType.alias === 'searchPage')
-  const links = [home, ...children.filter((child) => child !== searchPage)]
+  const links = [
+    home,
+    ...children.filter(
+      (child) => child !== searchPage && child.contentType.alias !== 'commerceCart',
+    ),
+  ]
   return (
     <header class="sticky top-0 z-30 border-b border-line bg-paper/90 backdrop-blur-md">
       <div class="page-column flex flex-wrap items-center justify-between gap-x-8 gap-y-3 py-4">
@@ -56,6 +62,7 @@ export function SiteHeader({ model, nav }: { model: PublishedContent; nav: Navig
             </form>
           </search>
         ) : null}
+        <CartLink />
       </div>
     </header>
   )

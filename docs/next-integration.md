@@ -30,6 +30,7 @@ wraps the typed Delivery API client for server components.
 | Draft Mode | reads give drafts, with the editor's preview token |
 | `member()` | the signed-in member's reads with their token, never kept, and their session; undefined for a visitor |
 | `fresh` | reads revalidated by ETag on every call, for a page rendered per request |
+| `cart` | the site's carts by id, never kept, for server actions that keep the id in the app's own cookie ([`commerce.md`](commerce.md#the-cart), story `576`) |
 | `metadata(item, extra)`, `metadataOf()` | Next's `Metadata` from a page's search and sharing details |
 | `revalidate(keys)` | clears every kept answer holding those keys |
 

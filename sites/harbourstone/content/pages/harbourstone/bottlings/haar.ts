@@ -13,6 +13,7 @@ export default page(expression, {
     age: 10,
     summary: 'Ten years, peated at 12 ppm. Smoke like the sea fog it is named for.',
     bottleImage: '/bottle-brine-and-kiln.jpg',
+    product: 'haar',
     bodyText: html`<p>Haar is the cold fog that rolls in off the firth in summer. This is our lightest peating, ten years in ex-bourbon, and the smoke drifts rather than lands.</p>`,
     tastingNotes: [
       'nose-damp-woodsmoke-lemon-peel-sea',

@@ -307,6 +307,7 @@ first platform, through `@crombolo/shopify`, on a connector a second can impleme
 - `572` and `573` are buying: the cart and checkout, and customer accounts;
 - `574`–`576` are the back office's screen, sites leaving Umbraco Commerce, and the guide
   and demo.
+- `578` runs the demo against a real Shopify development store.
 
 Commerce is an optional extra: with no connector named, nothing of it shows, no menu
 item, data type, page type or screen, except the item that sets it up (`574`).
@@ -316,4 +317,4 @@ settle before each starts.
 
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
-| `576` | The shop is documented, and in the demo | should | L | ready | 570, 571, 572 |
+| `578` | Harbourstone sells from a real Shopify store | should | M | ready | 576 |

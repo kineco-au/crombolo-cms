@@ -7,6 +7,6 @@ export default page(siteSettings, {
   order: 9,
   values: {
     address: 'Distillery · Cove of Stenwick, Caithness',
-    footerNote: 'This is a Crombolo demo site. Nothing here is for sale.',
+    footerNote: 'This is a Crombolo demo site. Its shop takes no orders.',
   },
 })

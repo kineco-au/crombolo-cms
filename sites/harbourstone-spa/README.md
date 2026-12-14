@@ -58,6 +58,7 @@ To host the app, `cd web && bun run build` writes it to `web/out`, for any stati
 ├── package.json        packages and scripts
 ├── serve.ts            serves the built app
 ├── server.ts           starts the site for development
+├── shop.ts             the shop it sells from
 └── tsconfig.json       TypeScript settings
 ```
 

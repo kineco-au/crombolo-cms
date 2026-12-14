@@ -7,7 +7,7 @@ export function SiteFooter() {
         <p>
           <Wordmark plain /> Distillery · Cove of Stenwick, Caithness
         </p>
-        <p>This is a Crombolo demo site. Nothing here is for sale.</p>
+        <p>This is a Crombolo demo site. Its shop takes no orders.</p>
       </div>
     </footer>
   )

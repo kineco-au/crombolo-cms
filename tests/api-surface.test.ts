@@ -117,6 +117,9 @@ const ALLOWED = new Set([
   '@crombolo/next-integration/image-loader',
   '@crombolo/next-integration/middleware',
   '@crombolo/next-integration/route-handlers',
+  // A site's shop (story 576): the sample, and Shopify.
+  '@crombolo/commerce-sample',
+  '@crombolo/shopify',
 ])
 
 /** The code held to the boundary: first-party bundles, the sites, and the outside consumer. */

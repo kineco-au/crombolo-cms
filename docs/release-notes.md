@@ -6,6 +6,11 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.99.0 — 2026-12-14
+
+Commerce: a site sells what a platform such as Shopify holds, with the checkout the
+platform's (Epic V, [commerce.md](commerce.md)). A site that names no shop is unchanged.
+
 ### Changes
 
 - **Users listed and shown on another site.** `crombolo users list` takes `--profile`, and
@@ -20,8 +25,8 @@ point at `docs/stories/`.
 - **A site can name its commerce platform.** `commerce` in `crombolo.config.ts` takes a
   connector, the interface pickers, templates and the cart will be built on; every call to
   it is cut off after three seconds. `@crombolo/commerce-sample` is a platform held in
-  memory to try it with, and `commerceConnectorConformance` checks a connector of your own.
-  Nothing on a page uses it yet (565, [commerce.md](commerce.md)).
+  memory to try it with, and `commerceConnectorConformance` checks a connector of your own
+  (565, [commerce.md](commerce.md)).
 - **Editors pick products and collections.** Two data types, `Crombolo.Commerce.Products`
   and `Crombolo.Commerce.Collection`, search the site's shop as the editor types and store
   references only. They are offered only on a site that names a shop (566).
@@ -82,6 +87,15 @@ point at `docs/stories/`.
   `site().commerce.customer()` reads their orders and addresses from the shop.
   `@crombolo/shopify` takes `customerAccount` for the Customer Account API, and
   `crombolo commerce add` writes `<Account>`, `<Orders>` and `<Addresses>` (573).
+- **The shop in the Harbourstone demos, and a cart for a front end built apart.** The three
+  Harbourstone demos sell their bottlings, on the sample shop or a Shopify store named in
+  `.env`: a price and Add to cart on each bottling, a Shop page with filters, products in
+  search, and a cart. The Delivery API answers `commerce/cart`, and `@crombolo/delivery-client`
+  and `@crombolo/next-integration` have it as `cart`, for an app that keeps the cart's id
+  itself. `sampleCommerce({ catalogue })` sells a catalogue of a site's own. A content file
+  may place the Cart and a Product catalogue anywhere a page may. A bundle with those pages
+  imports into a site that names no shop: the import adds the two types, and the pages
+  serve without products until a shop is set up (576).
 
 ### Upgrade notes
 
@@ -95,6 +109,10 @@ point at `docs/stories/`.
 - Migration 121 (`AddCommerceCustomerSignIns`) adds `commerce_customer_sign_in`, the shop's
   sealed tokens for customers signed in through it.
 - A page taken down before this release still asks once.
+- A site that names no shop has nothing of commerce, and nothing changes for it, unless it
+  imports a bundle with a Cart or Product catalogue page, which adds those two types. To sell,
+  a site sets `commerce` in `crombolo.config.ts` and runs `crombolo commerce add`
+  (`docs/commerce.md`).
 
 ## v0.98.1 — 2026-12-11
 

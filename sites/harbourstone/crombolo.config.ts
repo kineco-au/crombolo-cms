@@ -1,5 +1,7 @@
 import { defineConfig } from '@crombolo/crombolo'
 import * as bottlings from '#actions/bottlings.ts'
+import * as cart from '#actions/cart.ts'
+import { shop } from './shop.ts'
 
 export default defineConfig({
   siteName: 'Harbourstone Distillery',
@@ -8,6 +10,8 @@ export default defineConfig({
   extensions: {
     redirects: { grant: ['redirects.read', 'redirects.write', 'content.read'] },
   },
+  // The shop (story 576): Shopify when its settings are in .env, the sample otherwise.
+  commerce: shop(),
   // Server actions a page's forms post to (story 219): each export is one.
-  actions: { bottlings },
+  actions: { cart, bottlings },
 })

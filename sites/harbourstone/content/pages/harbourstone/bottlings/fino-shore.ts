@@ -13,6 +13,7 @@ export default page(expression, {
     age: 12,
     summary: 'Finished in fino butts. Dry, nutty and saline, the lightest of our sherry casks.',
     bottleImage: '/bottle-oloroso-pier.jpg',
+    product: 'fino-shore',
     bodyText: html`<p>Twelve years in ex-bourbon, then eighteen months in fino butts from Sanlúcar. Fino suits a coastal spirit: both taste faintly of the sea.</p>`,
     tastingNotes: [
       'nose-green-almond-brine-white-flow',

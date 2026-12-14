@@ -3,7 +3,10 @@
  * in the page's culture. Each read notes its items' purge tags on the render, and
  * an answer that is old or missing, so the page is tagged for a CDN or not kept.
  */
+import type { DeliveryCartPort } from '@crombolo/api-delivery'
 import {
+  type CartLineInput,
+  type CartLineUpdate,
   COMMERCE_CART_TYPE_ALIAS,
   type CollectionReference,
   type CommerceChoice,
@@ -118,10 +121,46 @@ const primedKey = (ref: { id?: string; handle?: string }) =>
  * The shop for the Delivery API (story 567): a product or collection property
  * named in `expand`, in the request's culture and its market.
  */
-export function deliveryCommerce(cache: CommerceCache, markets: Readonly<Record<string, string>>) {
+export function deliveryCommerce(
+  cache: CommerceCache,
+  markets: Readonly<Record<string, string>>,
+  connector?: CommerceConnector,
+) {
   const shop = (culture: string | null) =>
     siteCommerce(cache, null, undefined, markets, async () => marketContext(markets, culture ?? ''))
+  const call = (culture: string | null) => {
+    const address = requestValues()?.address
+    return {
+      context: {
+        ...marketContext(markets, culture ?? ''),
+        ...(address ? { buyerIp: address } : {}),
+      },
+      signal: new AbortController().signal,
+    }
+  }
   return {
+    /** Story 576: `v2/commerce/cart`, the connector's carts by id; never kept. */
+    ...(connector
+      ? {
+          cart: {
+            read: (id: string, culture: string | null) => connector.cart(id, call(culture)),
+            // A cart the shop has forgotten is dropped, and another started.
+            add: async (
+              id: string | undefined,
+              lines: readonly CartLineInput[],
+              culture: string | null,
+            ) =>
+              (id ? await connector.addLines(id, [...lines], call(culture)) : null) ??
+              connector.createCart([...lines], call(culture)),
+            update: (id: string, lines: readonly CartLineUpdate[], culture: string | null) =>
+              connector.updateLines(id, [...lines], call(culture)),
+            remove: (id: string, lineIds: readonly string[], culture: string | null) =>
+              connector.removeLines(id, [...lineIds], call(culture)),
+            discount: (id: string, codes: readonly string[], culture: string | null) =>
+              connector.applyDiscountCodes(id, [...codes], call(culture)),
+          } satisfies DeliveryCartPort,
+        }
+      : {}),
     products: (refs: readonly ProductReference[], culture: string | null) =>
       shop(culture).products(refs),
     collection: (ref: CollectionReference, culture: string | null) => shop(culture).collection(ref),

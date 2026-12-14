@@ -6,6 +6,7 @@ import { Expression } from './expression'
 import { HomePage } from './home-page'
 import { SearchPage } from './search-page'
 import { PageHeader } from './section-intro'
+import { ShopPage } from './shop-page'
 import { WhiskyList } from './whisky-list'
 
 type Query = Promise<Record<string, string | string[] | undefined>>
@@ -25,6 +26,8 @@ export function CmsPage({ page, searchParams }: { page: Page; searchParams?: Que
       return <ComparisonPage page={page} />
     case 'contactPage':
       return <ContactPage page={page} />
+    case 'productCatalogue':
+      return <ShopPage page={page} searchParams={searchParams ?? Promise.resolve({})} />
     case 'searchPage':
       return <SearchPage page={page} searchParams={searchParams ?? Promise.resolve({})} />
     default:

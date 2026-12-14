@@ -199,6 +199,23 @@ export const COMMERCE_CART_TYPE_KEY = SYSTEM_CONTENT_TYPE_KEYS.CommerceCart
  */
 export const PRODUCT_CATALOGUE_TYPE_ALIAS = 'productCatalogue'
 export const PRODUCT_CATALOGUE_TYPE_KEY = SYSTEM_CONTENT_TYPE_KEYS.ProductCatalogue
+/**
+ * Stories 572 and 570: the Cart and a Product catalogue go where a page may, and any page
+ * beneath a catalogue, whatever their types allow. By type key or alias.
+ */
+export function shopPlacementAllowed(type: string, parentType?: string): boolean {
+  const shop = (t: string) => {
+    const key = t.toLowerCase()
+    return {
+      cart: key === COMMERCE_CART_TYPE_KEY || key === COMMERCE_CART_TYPE_ALIAS.toLowerCase(),
+      catalogue:
+        key === PRODUCT_CATALOGUE_TYPE_KEY || key === PRODUCT_CATALOGUE_TYPE_ALIAS.toLowerCase(),
+    }
+  }
+  const mine = shop(type)
+  return mine.cart || mine.catalogue || (parentType !== undefined && shop(parentType).catalogue)
+}
+
 /** The template a catalogue renders each product with, beside its own. */
 export const PRODUCT_TEMPLATE_ALIAS = `${PRODUCT_CATALOGUE_TYPE_ALIAS}/product`
 

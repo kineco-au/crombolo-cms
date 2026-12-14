@@ -61,7 +61,9 @@ measures the contract.
   compatibility. Backoffice extensions of our own are npm dependencies
   ([`bundles.md`](bundles.md)); an Umbraco package does not install here
 - .NET-specific machinery: ModelsBuilder DLL generation, Examine/Lucene, ImageSharp
-- Umbraco Cloud/Deploy, Forms, Commerce and other commercial add-ons
+- Umbraco Cloud/Deploy, Forms and other commercial add-ons. Commerce is a connected
+  platform's ([`commerce.md`](commerce.md)); subscriptions, business price lists, a store
+  per region and point of sale are not built
 - SQL Server support
 - Opening an existing Umbraco database in place (excluded by the snake_case decision)
 

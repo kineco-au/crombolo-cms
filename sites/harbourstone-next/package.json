@@ -9,7 +9,9 @@
     "dev:cms": "bun --watch server.ts"
   },
   "dependencies": {
-    "@crombolo/simple-redirects": "workspace:*",
-    "@crombolo/crombolo": "workspace:*"
+    "@crombolo/commerce-sample": "workspace:*",
+    "@crombolo/crombolo": "workspace:*",
+    "@crombolo/shopify": "workspace:*",
+    "@crombolo/simple-redirects": "workspace:*"
   }
 }

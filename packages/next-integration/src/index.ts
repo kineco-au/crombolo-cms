@@ -13,6 +13,7 @@ import {
   type ContentItem,
   type ContentQuery,
   createDeliveryClient,
+  type DeliveryCarts,
   type DeliveryClient,
   type DeliveryClientOptions,
   DeliveryError,
@@ -104,6 +105,11 @@ export interface Crombolo<Schema extends DeliverySchema = DeliverySchema>
   /** Reads revalidated by ETag on every call, for a page rendered per request. */
   readonly fresh: CromboloReads<Schema>
   /**
+   * The site's carts by id (story 576), never kept: the app keeps the id, in a cookie of
+   * its own, and changes the cart from a server action.
+   */
+  readonly cart: DeliveryCarts
+  /**
    * The signed-in member's reads, never kept, or undefined for a visitor.
    * Reads the session cookie, so the page renders per request.
    */
@@ -166,7 +172,7 @@ export function createCrombolo<Schema extends DeliverySchema = DeliverySchema>(
 
   const reads = (pick: () => Promise<DeliveryClient<Schema>>, fixed?: DeliveryClient<Schema>) => {
     const call =
-      <K extends keyof DeliveryClient<Schema>>(name: K) =>
+      <K extends Exclude<keyof DeliveryClient<Schema>, 'cart'>>(name: K) =>
       async (...args: Parameters<DeliveryClient<Schema>[K]>) => {
         const client = await pick()
         return (client[name] as (...a: typeof args) => unknown)(...args)
@@ -251,6 +257,7 @@ export function createCrombolo<Schema extends DeliverySchema = DeliverySchema>(
     ...crombolo,
     options,
     fresh: reads(async () => (await draftClient()) ?? revalidated, revalidated),
+    cart: createDeliveryClient<Schema>({ ...base, fetch: uncached }).cart,
     async member() {
       const secret = sessionSecret(options.secret ?? process.env.CROMBOLO_NEXT_SECRET)
       const session = await unseal<MemberSession>(
@@ -321,19 +328,27 @@ export type {
   ApiBlockGridItem,
   ApiBlockList,
   ApiBlockListItem,
+  ApiCart,
   ApiContent,
   ApiContentReference,
   ApiCrop,
   ApiElement,
   ApiFocalPoint,
   ApiLink,
+  ApiListing,
+  ApiListingFilter,
   ApiMedia,
   ApiMediaReference,
   ApiMediaWithCrops,
   ApiMenu,
   ApiMenuItem,
+  ApiMoney,
+  ApiProduct,
   ApiRoute,
   ApiSeo,
+  CartAnswer,
+  DeliveryCarts,
+  ListingOptions,
   MediaItem,
   Paged,
   RichTextElement,

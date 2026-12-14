@@ -27,6 +27,7 @@ The back office is at <http://localhost:8080/crombolo>, and the start prints how
 ```text
 ├── actions/            code the pages call on the server
 ├── components/         the types of page and block, and their views
+│   ├── client/         the shop's parts that run in the browser
 │   ├── content-types/  each type of page and block, beside its view
 │   ├── data-types/     the editors fields use
 │   ├── forms/          forms and their fields, beside their views
@@ -50,6 +51,7 @@ The back office is at <http://localhost:8080/crombolo>, and the start prints how
 ├── crombolo.config.ts  the site's settings
 ├── package.json        packages and scripts
 ├── server.ts           starts the site for development
+├── shop.ts             the shop it sells from
 └── tsconfig.json       TypeScript settings
 ```
 

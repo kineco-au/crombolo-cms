@@ -1,6 +1,9 @@
 import type { PageProps, PublishedElement } from '@crombolo/crombolo'
+import AddToCart from '../shared/AddToCart.tsx'
 import { specOf, TastingNotes } from '../shared/bottling.tsx'
 import { Layout } from '../shared/layout.tsx'
+import Price from '../shared/Price.tsx'
+import ProductJsonLd from '../shared/ProductJsonLd.tsx'
 import { RemindMe } from '../shared/remind-me.tsx'
 import { Eyebrow, Standfirst } from '../shared/section-intro.tsx'
 import type { expression } from './expression.type.ts'
@@ -9,8 +12,11 @@ export default async function Expression({ model, nav }: PageProps<typeof expres
   const bottle = (await model.media('bottleImage'))[0]
   const notes = (model.value('tastingNotes') ?? []) as PublishedElement[]
   const range = nav.parent(model)
+  // Story 576: the bottling in the shop, when it is sold there.
+  const product = (await model.value('product'))?.[0]
   return (
     <Layout model={model} nav={nav}>
+      {product ? <ProductJsonLd product={product} url={model.url} /> : null}
       <article class="page-column grid items-start gap-10 pt-12 pb-16 md:grid-cols-[minmax(0,2fr)_3fr] md:gap-12">
         <div class="border border-line bg-foam">
           {bottle ? (
@@ -28,6 +34,14 @@ export default async function Expression({ model, nav }: PageProps<typeof expres
           </h1>
           {model.hasValue('summary') ? <Standfirst>{model.text('summary')}</Standfirst> : null}
           <div class="prose-site mt-5">{model.html('bodyText')}</div>
+          {product ? (
+            <div class="buy mt-8 border-t border-line pt-6">
+              <p class="text-2xl">
+                <Price product={product} />
+              </p>
+              <AddToCart product={product} />
+            </div>
+          ) : null}
           <TastingNotes notes={notes} />
           <RemindMe name={model.text('title')} />
           {range ? (

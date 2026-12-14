@@ -13,6 +13,7 @@ export default page(expression, {
     age: 8,
     summary: 'Young, bright and coastal. The dram we pour at the warehouse door.',
     bottleImage: '/bottle-the-cove.jpg',
+    product: 'low-water',
     bodyText: html`<p>Eight years in refill hogsheads, bottled at 43% so it stays easy. It is the house style at its lightest: shore air, cereal and a little fruit, and nothing to get in the way of a second glass.</p>`,
     tastingNotes: [
       'nose-cut-grass-sea-spray-pear-drop',

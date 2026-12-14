@@ -475,6 +475,27 @@ market, never kept (`no-store`); a `404` for a collection the shop does not have
 with no shop. Story `571`; `@crombolo/delivery-client` has them as `listing(handle, options)`
 and `productSearch(words, options)`.
 
+## The shop's cart
+
+A front end built apart keeps the cart's id itself, in a cookie of its own, and the site
+keeps nothing (story `576`, [`commerce.md`](commerce.md#the-cart)):
+
+- `GET commerce/cart?id=<id>`: the cart, or a `404` once the shop has forgotten it (paid
+  for, or expired).
+- `POST commerce/cart/add` with `{ id?, lines: [{ variantId, quantity }] }`: starts a cart
+  when `id` is left out or forgotten, so the answer's id is the one to keep.
+- `POST commerce/cart/update` with `{ id, lines: [{ id, quantity }] }` (0 takes a line out),
+  `commerce/cart/remove` with `{ id, lineIds }`, and `commerce/cart/discount` with
+  `{ id, codes }`.
+
+A change answers `{ cart }`, `null` once the shop has forgotten it; a `400` for a body that
+is not a change, and a `503` with `{ message }`, in words for the visitor, when the shop is
+not answering. Every answer is `no-store`, in the request's culture and its market, and
+needs the API key where the API is not public. The posts are allowed from the API's CORS
+origins, so a single-page app calls them from the browser. `@crombolo/delivery-client` has
+them as `cart.read`, `cart.add`, `cart.update`, `cart.remove` and `cart.discount`, a change
+answering `{ ok: true, cart }` or `{ ok: false, status, message }`.
+
 ## Site settings
 
 A content type marked `siteSettings: true` holds a site's settings: a phone

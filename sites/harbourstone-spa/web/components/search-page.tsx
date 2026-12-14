@@ -5,6 +5,8 @@ import { hrefOf, type Page, text } from '@/lib/content'
 import { useLoad } from '@/lib/use-load'
 import { AppLink, navigate } from './app-link'
 import { Eyebrow, PageTitle, Standfirst } from './section-intro'
+import { ProductCard } from './shop'
+import { bottlingHrefs } from './shop-page'
 
 const PER_PAGE = 10
 
@@ -18,6 +20,16 @@ export function SearchPage({ page }: { page: Page }) {
       ? cms.search(query, { skip: (at - 1) * PER_PAGE, take: PER_PAGE })
       : Promise.resolve({ total: 0, items: [] }),
   )
+  // Story 576: the shop's products for the same words, apart: site search holds pages.
+  const products = useLoad(`products|${query}|${at}`, async () =>
+    query && at === 1
+      ? {
+          found: await cms.productSearch(query, { first: 6 }),
+          hrefs: await bottlingHrefs(),
+        }
+      : undefined,
+  )
+  const shop = products?.found?.products ?? []
   const [typed, setTyped] = useState(query)
   const pages = Math.ceil((results?.total ?? 0) / PER_PAGE)
   const link = (n: number) => `${hrefOf(page)}?q=${encodeURIComponent(query)}&page=${n}`
@@ -53,8 +65,23 @@ export function SearchPage({ page }: { page: Page }) {
       ) : !query && text(page, 'standfirst') ? (
         <Standfirst>{text(page, 'standfirst')}</Standfirst>
       ) : null}
+      {shop.length > 0 ? (
+        <section className="mt-12">
+          <h2 className="heading-display text-3xl">In the shop</h2>
+          <ul className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {shop.map((product) => (
+              <ProductCard
+                key={product.id}
+                product={product}
+                href={products?.hrefs.get(product.handle)}
+              />
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {results && results.items.length > 0 ? (
         <section className="mt-12">
+          {shop.length > 0 ? <h2 className="heading-display mb-4 text-3xl">On the site</h2> : null}
           <ol className="max-w-2xl">
             {results.items.map((item) => (
               <li key={item.id} className="border-t border-line py-7">

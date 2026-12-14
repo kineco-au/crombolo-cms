@@ -10,5 +10,9 @@
       "id": "redirects",
       "grant": ["redirects.read", "redirects.write", "content.read"]
     }
-  ]
+  ],
+  "dependencies": {
+    "@crombolo/commerce-sample": "*",
+    "@crombolo/shopify": "*"
+  }
 }

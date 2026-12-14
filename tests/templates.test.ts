@@ -360,7 +360,7 @@ describe('a single-page app (story 347)', () => {
 describe('a template with islands (story 209)', () => {
   test('depends on React, which its islands run on', () => {
     const template = byId('demo/harbourstone')
-    expect(template.dependencies).toEqual({ react: '^19.3.1', 'react-dom': '^19.3.1' })
+    expect(template.dependencies).toMatchObject({ react: '^19.3.1', 'react-dom': '^19.3.1' })
     const manifest = JSON.parse(
       scaffoldFiles({ template }).find((f) => f.path === 'package.json')?.text ?? '{}',
     )
@@ -377,9 +377,10 @@ describe('a template that wires a server bundle', () => {
     ) as { dependencies?: Record<string, string>; peerDependencies: Record<string, string> }
     // Only the CMS is a peer: an extension in the site's packages is not started (story 326).
     expect(manifest.peerDependencies).toEqual({ '@crombolo/crombolo': `^${VERSION}` })
+    // Its shop's packages are the site's own (story 576); no extension is.
     expect(
       Object.keys(manifest.dependencies ?? {}).filter((n) => n.startsWith('@crombolo/')),
-    ).toEqual([])
+    ).toEqual(['@crombolo/commerce-sample', '@crombolo/shopify'])
     const root = files.find((file) => file.path === 'extensions/redirects/package.json')
     expect(JSON.parse(root?.text as string)).toEqual({
       name: 'redirects-root',

@@ -6,6 +6,7 @@ import {
   textarea,
   textstring,
 } from '@crombolo/crombolo/schema'
+import { bottlingProduct } from '../data-types/bottlingProduct.type.ts'
 import { tastingNotePicker } from '../data-types/tastingNotePicker.type.ts'
 
 export const expression = pageType({
@@ -33,6 +34,11 @@ export const expression = pageType({
           description: 'One line, shown wherever this bottling is listed',
         },
         bottleImage: { type: imageMediaPicker, name: 'Bottle' },
+        product: {
+          type: bottlingProduct,
+          name: 'Product',
+          description: 'The bottling in the shop: its price and Add to cart',
+        },
         bodyText: { type: richtext, name: 'Body' },
       },
     },

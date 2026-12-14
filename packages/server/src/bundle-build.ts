@@ -8,6 +8,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { ensureSystemContentTypes } from '@crombolo/data'
 import { loadSchemaDirectory } from '@crombolo/schema'
 import {
   type BundleFile,
@@ -117,6 +118,9 @@ export async function buildBundleFromDirectory(
     )
     const { db } = await bootstrapDatabase(config)
     try {
+      // The shop's two built-in types (stories 570, 572), which a site naming a shop has:
+      // the build names none, but its content may place a Cart or a catalogue (story 576).
+      await ensureSystemContentTypes(db, { commerce: true })
       const report = await syncSchemaDirectory(db, config, {
         nodeId: config.nodeId,
         revision: config.schemaRevision,

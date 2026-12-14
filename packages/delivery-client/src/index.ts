@@ -465,10 +465,67 @@ export interface ApiListingFilter {
 export interface ApiListing {
   collection?: { id: string; handle: string; title: string; description?: string }
   text?: string
-  products: Array<Record<string, unknown> & { id: string; handle: string; title: string }>
+  products: ApiProduct[]
   filters: ApiListingFilter[]
   sort?: string
   next?: string
+}
+
+/** A cart as `v2/commerce/cart` answers it (story 576): the shop's, by the id the app keeps. */
+export interface ApiCart {
+  id: string
+  lines: Array<{
+    id: string
+    quantity: number
+    product: { id: string; handle: string; title: string }
+    variant: {
+      id: string
+      title: string
+      options: Record<string, string>
+      price: ApiMoney
+      image?: { url: string; alt?: string; width?: number; height?: number }
+    }
+    cost: ApiMoney
+    available: boolean
+  }>
+  quantity: number
+  subtotal: ApiMoney
+  total: ApiMoney
+  discountCodes: Array<{ code: string; applicable: boolean }>
+  checkoutUrl: string
+}
+
+/**
+ * What a cart change answered: the cart (null once the shop has forgotten it), or why
+ * not, in words for the visitor.
+ */
+export type CartAnswer =
+  | { ok: true; cart: ApiCart | null }
+  | { ok: false; status: number; message: string }
+
+/** A site's carts by id, for an app that keeps the id itself (story 576). */
+export interface DeliveryCarts {
+  /** The cart; undefined when the shop has forgotten it, or the site has no shop. */
+  read(id: string, options?: CartOptions): Promise<ApiCart | undefined>
+  /** Adds lines, starting a cart when `id` is undefined or the shop has forgotten it. */
+  add(
+    id: string | undefined,
+    lines: ReadonlyArray<{ variantId: string; quantity?: number }>,
+    options?: CartOptions,
+  ): Promise<CartAnswer>
+  /** New quantities by line id; 0 takes a line out. */
+  update(
+    id: string,
+    lines: ReadonlyArray<{ id: string; quantity: number }>,
+    options?: CartOptions,
+  ): Promise<CartAnswer>
+  remove(id: string, lineIds: readonly string[], options?: CartOptions): Promise<CartAnswer>
+  discount(id: string, codes: readonly string[], options?: CartOptions): Promise<CartAnswer>
+}
+
+export interface CartOptions {
+  culture?: string
+  signal?: AbortSignal
 }
 
 /** What a shop listing is asked for: filter values by name, the sort, the page. */
@@ -779,6 +836,8 @@ export interface DeliveryClient<Schema extends DeliverySchema = DeliverySchema> 
   listing(collection: string, options?: ListingOptions): Promise<ApiListing | undefined>
   /** The shop's products for words, with the same filters (story 571). */
   productSearch(text: string, options?: ListingOptions): Promise<ApiListing | undefined>
+  /** The site's carts by id (story 576). */
+  cart: DeliveryCarts
 }
 
 /** Where a crombolo site serves it; Umbraco's own path, `/umbraco/delivery/api/v2`, answers too. */
@@ -851,6 +910,38 @@ export function createDeliveryClient<Schema extends DeliverySchema = DeliverySch
     if (response.status === 404 && missing === 'body') return body
     if (!response.ok) throw new DeliveryError(response.status, body, url)
     return body
+  }
+
+  /** A cart change, posted; a refusal comes back as words for the visitor. */
+  async function changeCart(
+    action: string,
+    body: object,
+    request: CartOptions,
+  ): Promise<CartAnswer> {
+    const headers: Record<string, string> = {
+      accept: 'application/json',
+      'content-type': 'application/json',
+      ...options.headers,
+    }
+    if (options.apiKey) headers['api-key'] = options.apiKey
+    const culture = request.culture ?? options.culture
+    if (culture) headers['accept-language'] = culture
+    const url = `${base}/commerce/cart/${action}`
+    const response = await send(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+      signal: request.signal,
+    })
+    const text = await response.text()
+    const answer = (text ? JSON.parse(text) : null) as {
+      cart?: ApiCart | null
+      message?: string
+    } | null
+    if (response.ok) return { ok: true, cart: answer?.cart ?? null }
+    if (response.status === 503)
+      return { ok: false, status: 503, message: answer?.message ?? 'The shop is not answering.' }
+    throw new DeliveryError(response.status, answer, url)
   }
 
   const shaping = (request: RequestOptions): Array<[string, string]> => [
@@ -958,6 +1049,19 @@ export function createDeliveryClient<Schema extends DeliverySchema = DeliverySch
         options,
         'undefined',
       ) as never,
+    cart: {
+      read: (id, request = {}) =>
+        get('commerce/cart', [['id', id]], request, 'undefined') as Promise<ApiCart | undefined>,
+      add: (id, lines, request = {}) =>
+        changeCart(
+          'add',
+          { ...(id ? { id } : {}), lines: lines.map((l) => ({ quantity: 1, ...l })) },
+          request,
+        ),
+      update: (id, lines, request = {}) => changeCart('update', { id, lines }, request),
+      remove: (id, lineIds, request = {}) => changeCart('remove', { id, lineIds }, request),
+      discount: (id, codes, request = {}) => changeCart('discount', { id, codes }, request),
+    },
     search: (term, search = {}) =>
       get(
         'search',

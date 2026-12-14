@@ -15,6 +15,7 @@ import {
   normaliseUuid,
   ObjectTypes,
   SystemNodes,
+  shopPlacementAllowed,
 } from '@crombolo/core'
 import {
   ContentTypeRepository,
@@ -389,11 +390,13 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
         ? (item.kind === 'media' ? mediaByPath : contentByPath).get(item.parent.toLowerCase())
         : undefined
       const parentType = parentItem ? typeOfItem.get(parentItem) : undefined
-      const allowed = parentItem
-        ? (parentType?.allowedContentTypes.some(
-            (a) => normaliseUuid(a.contentTypeKey) === normaliseUuid(type.key),
-          ) ?? true)
-        : type.allowedAsRoot
+      const allowed = shopPlacementAllowed(type.key, parentType?.key)
+        ? true
+        : parentItem
+          ? (parentType?.allowedContentTypes.some(
+              (a) => normaliseUuid(a.contentTypeKey) === normaliseUuid(type.key),
+            ) ?? true)
+          : type.allowedAsRoot
       if (!allowed)
         find(
           item,

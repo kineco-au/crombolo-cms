@@ -13,6 +13,7 @@ export default page(expression, {
     age: 12,
     summary: 'Ex-bourbon and refill hogsheads. The everyday dram from the shore.',
     bottleImage: '/bottle-the-cove.jpg',
+    product: 'the-cove',
     bodyText: html`<p>The house style with nothing in the way of it: twelve years in ex-bourbon and refill hogsheads in the low warehouse nearest the water, and no attempt to make it into anything else.</p>`,
     tastingNotes: [
       'nose-lemon-zest-warm-porridge-w',

@@ -14,9 +14,16 @@ the pickers; [`567`](stories/05_completed/567-a-template-reads-a-pages-products.
 templates; [`568`](stories/05_completed/568-prices-and-stock-are-never-long-out-of-date.md)
 freshness and webhooks; [`572`](stories/05_completed/572-a-visitor-fills-a-cart-and-checks-out.md)
 the cart; [`569`](stories/05_completed/569-shopify-as-the-first-platform.md) Shopify;
-[`574`](stories/05_completed/574-an-administrator-sees-how-the-shop-is-connected.md) the back office. Still
-to come: a page for every product (`570`), listings and search (`571`) and customer
-accounts (`573`).
+[`574`](stories/05_completed/574-an-administrator-sees-how-the-shop-is-connected.md) the back office;
+[`570`](stories/05_completed/570-every-product-has-a-page.md) a page for every product;
+[`571`](stories/05_completed/571-visitors-browse-and-search-the-shop.md) listings and search;
+[`573`](stories/05_completed/573-a-customer-signs-in-with-their-shop-account.md) customer accounts;
+and [`576`](stories/05_completed/576-the-shop-is-documented-and-in-the-demo.md) the cart for a
+front end built apart, and the shop in the Harbourstone demos, the worked example
+([Harbourstone's shop](#harbourstones-shop)).
+
+What it does not do: subscriptions, business price lists, a store per region, and point of
+sale are the platform's, and Crombolo has nothing of them.
 
 ## Naming a platform
 
@@ -400,6 +407,53 @@ cart's `checkoutUrl` sends the visitor there.
   page private. They tell each other through a `crombolo:cart` event on `document`.
 - Browser code imports actions' types, and `reviveActions`, from
   `@crombolo/crombolo/client`, the one part of the package besides React's mount it may.
+- **A front end built apart** (Next.js, a single-page app) has the same cart through the
+  Delivery API, `commerce/cart` ([`delivery-api.md`](delivery-api.md#the-shops-cart)): the app
+  keeps the cart's id in a cookie of its own, and the site keeps nothing (story 576).
+
+## Privacy
+
+- **Before the checkout,** the platform sees the cart's calls, made from the server: the
+  lines, the discount codes, the request's language and market, and, where the platform
+  takes it (Shopify's buyer IP), the visitor's address, for its own fraud checks. It sees
+  no page views: Crombolo sends the platform's storefront analytics nothing.
+- **At and after the checkout,** the visitor is the platform's: what they enter there, and
+  the order, are kept by it, under its terms. Crombolo learns nothing of the order.
+- **The one cookie** Crombolo sets for the shop is the cart's id (`__Host-crombolo-cart`),
+  HttpOnly, for thirty days. A customer signed in through the shop ([Customers](#customers))
+  has the shop's tokens kept sealed on the server, never in the browser.
+- **Nothing of a customer is stored** but the member's name and e-mail; their orders and
+  addresses are read from the shop each time.
+
+## When the shop is down
+
+Each call is bounded ([Every call is bounded](#every-call-is-bounded)). A page leaves out
+what it could not read and is not kept; the cart says "The shop is not answering. Try again
+in a moment." and keeps its id; the product cache answers what it holds
+([Freshness](#freshness)).
+
+## Harbourstone's shop
+
+The three Harbourstone demos (`demo/harbourstone`, `-next` and `-spa`) sell their bottlings
+(story 576), the worked example of all of this. Choosing one is the opt-in: `demo/crombolo`
+and the starter have no commerce.
+
+- **The shop:** `shop.ts` names a Shopify store when `SHOPIFY_STORE`,
+  `SHOPIFY_STOREFRONT_TOKEN`, `SHOPIFY_ADMIN_TOKEN` and `SHOPIFY_WEBHOOK_SECRET` are set,
+  and otherwise the sample, given Harbourstone's catalogue: twelve bottlings, a tasting set
+  and a glass, in Single malts and Gifts. A store selling the same handles works unchanged.
+- **Each bottling's page** holds its product in a picker, so it shows its price and Add to
+  cart. The bottlings stay under Bottlings, so their pages are not the catalogue's: a page
+  takes its product's address only directly beneath a catalogue
+  ([A page for every product](#a-page-for-every-product)).
+- **The Shop** is a Product catalogue: the single malts with the shop's filters and sort,
+  each linking to its bottling's page, then the gifts, which have pages beneath it.
+- **Search** lists the shop's products apart from the site's pages. **The Cart** is the
+  header's link, with its count.
+- **`demo/harbourstone`** draws all of it in templates, with the parts
+  `crombolo commerce add` writes. **`-next`** reads it through the Delivery API and changes
+  the cart in server actions, keeping its id in its own cookie. **`-spa`** does the same in
+  the browser.
 
 ## Shopify
 
@@ -552,7 +606,9 @@ are plain squares carrying each product's name, so it needs nothing from the net
 - `webhookSecret`, and `signSampleWebhook(topic, body)` to sign a notice as the platform
   would.
 
+- `catalogue`: what it sells in place of the coffee, `{ collections, products }` in its own
+  shape (story 576); Harbourstone passes its bottlings.
+
 The suite runs against it, so nothing needs a store's credentials. It is a package of its
 own rather than part of `@crombolo/crombolo`, so a site installs it only to try commerce
-out. The demo site names it once there is something to show, and a Shopify development
-store in its place when that store's credentials are set (`576`).
+out. The Harbourstone demos name it ([Harbourstone's shop](#harbourstones-shop)).

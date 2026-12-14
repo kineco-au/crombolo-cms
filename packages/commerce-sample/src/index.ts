@@ -55,6 +55,8 @@ export interface SampleCommerceOptions {
   /** How long a cart lasts after its last change: ten days by default. */
   cartTtlMs?: number
   now?: () => number
+  /** Story 576: the products and collections sold; the sample's coffee unless given. */
+  catalogue?: SampleCatalogue
   /**
    * Story 573: customers sign in through this issuer. The sample reads who a token is
    * for from its claims without checking its signature, as no real shop would: a
@@ -92,7 +94,8 @@ export const SAMPLE_VERSION = '1'
 /** The topics `subscribeWebhooks` answers. */
 export const SAMPLE_TOPICS = ['products/update', 'collections/update'] as const
 
-interface SampleVariant {
+/** A variant as the sample keeps it: its SKU is its id. */
+export interface SampleVariant {
   title: string
   sku: string
   price: number
@@ -100,12 +103,15 @@ interface SampleVariant {
   available?: boolean
 }
 
-interface SampleProduct {
+/** A product as the sample keeps it, in one collection, by handle. */
+export interface SampleProduct {
   handle: string
   title: string
   description: string
-  collection: 'coffee' | 'kitchen'
+  collection: string
   tags: string[]
+  /** Its picture's address; a plain square with its name on it otherwise. */
+  image?: string
   option?: string
   variants: SampleVariant[]
   extra?: Record<string, unknown>
@@ -113,7 +119,20 @@ interface SampleProduct {
   status?: CommerceStatus
 }
 
-const COLLECTIONS = [
+/** A collection as the sample keeps it. */
+export interface SampleCollection {
+  handle: string
+  title: string
+  description: string
+}
+
+/** Story 576: what a sample shop sells, in place of its coffee. */
+export interface SampleCatalogue {
+  collections: readonly SampleCollection[]
+  products: readonly SampleProduct[]
+}
+
+const COFFEE_COLLECTIONS: readonly SampleCollection[] = [
   {
     handle: 'coffee',
     title: 'Coffee',
@@ -124,14 +143,14 @@ const COLLECTIONS = [
     title: 'Kitchen',
     description: 'What to brew it with, and drink it from.',
   },
-] as const
+]
 
 const bag = (sku: string, small: number, large: number, available = true): SampleVariant[] => [
   { title: '250 g', sku: `${sku}-250`, price: small, available },
   { title: '1 kg', sku: `${sku}-1000`, price: large, available },
 ]
 
-const CATALOGUE: SampleProduct[] = [
+const COFFEE: readonly SampleProduct[] = [
   {
     handle: 'house-blend-coffee',
     title: 'House blend coffee',
@@ -287,7 +306,8 @@ const CATALOGUE: SampleProduct[] = [
 const productId = (handle: string) => `sample:product:${handle}`
 const collectionId = (handle: string) => `sample:collection:${handle}`
 /** A plain square with the product's name on it, so the sample needs no image host. */
-const imageOf = (handle: string, title: string) => {
+const imageOf = (handle: string, title: string, src?: string) => {
+  if (src) return { url: src, alt: title, width: 1200, height: 1200 }
   const hue = [...handle].reduce((sum, c) => sum + c.charCodeAt(0), 0) % 360
   const name = title.replace(/[&<>"]/g, '')
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200" viewBox="0 0 1200 1200"><rect width="1200" height="1200" fill="hsl(${hue} 35% 82%)"/><text x="600" y="620" font-family="sans-serif" font-size="64" text-anchor="middle" fill="hsl(${hue} 40% 25%)">${name}</text></svg>`
@@ -462,6 +482,8 @@ const escapeHtml = (text: string) =>
 
 /** The sample platform: fourteen products in a Coffee and a Kitchen collection. */
 export function sampleCommerce(options: SampleCommerceOptions = {}): CommerceConnector {
+  const CATALOGUE = options.catalogue?.products ?? COFFEE
+  const COLLECTIONS = options.catalogue?.collections ?? COFFEE_COLLECTIONS
   const currency = options.currency ?? 'AUD'
   const secret = options.webhookSecret ?? SAMPLE_WEBHOOK_SECRET
   const subscribed = options.subscribed ?? new Set<string>()
@@ -489,7 +511,7 @@ export function sampleCommerce(options: SampleCommerceOptions = {}): CommerceCon
       title: sample.title,
       description: sample.description,
       descriptionHtml: `<p>${escapeHtml(sample.description)}</p>`,
-      images: [imageOf(sample.handle, sample.title)],
+      images: [imageOf(sample.handle, sample.title, sample.image)],
       options: sample.option
         ? [{ name: sample.option, values: sample.variants.map((v) => v.title) }]
         : [],
@@ -620,7 +642,7 @@ export function sampleCommerce(options: SampleCommerceOptions = {}): CommerceCon
     handle: p.handle,
     title: p.title,
     status: p.status ?? 'active',
-    image: imageOf(p.handle, p.title),
+    image: imageOf(p.handle, p.title, p.image),
     price: money(Math.min(...p.variants.map((v) => v.price)), context),
   })
 

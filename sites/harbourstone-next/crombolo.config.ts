@@ -1,4 +1,5 @@
 import { defineConfig } from '@crombolo/crombolo'
+import { shop } from './shop.ts'
 
 /** Where visitors see the site: the Next.js app in web/. */
 const APP = process.env.CROMBOLO_APP_URL ?? 'http://localhost:3000'
@@ -10,6 +11,8 @@ export default defineConfig({
   extensions: {
     redirects: { grant: ['redirects.read', 'redirects.write', 'content.read'] },
   },
+  // The shop (story 576): Shopify when its settings are in .env, the sample otherwise.
+  commerce: shop(),
   // The Next.js app in web/ reads the site through the Delivery API (story 208).
   // The key is CROMBOLO_DELIVERY_API_KEY, in .env.
   deliveryApi: {

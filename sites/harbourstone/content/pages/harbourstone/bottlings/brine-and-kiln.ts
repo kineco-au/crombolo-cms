@@ -13,6 +13,7 @@ export default page(expression, {
     age: 14,
     summary: 'Coastal peat at 18 ppm. The salt fresh sea-air of Harbourstone in a bottle.',
     bottleImage: '/bottle-brine-and-kiln.jpg',
+    product: 'brine-and-kiln',
     bodyText: html`<p>A portion of the malt dried over peat cut behind Dunnet, which is wet, salty ground and gives a smoke quite unlike an inland one. Fourteen years, and the smoke has had time to settle under the fruit rather than sit on top of it.</p>`,
     tastingNotes: [
       'nose-cold-kiln-smoke-kelp-lemon',

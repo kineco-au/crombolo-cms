@@ -145,6 +145,12 @@ export interface DeliveryApiPorts {
       params: URLSearchParams,
       culture: string | null,
     ): Promise<unknown | null>
+    /**
+     * Story 576: `v2/commerce/cart`, a cart by its id for a front end built apart, which
+     * keeps the id itself. Null where the shop has forgotten the cart; a throw is the
+     * shop not answering.
+     */
+    cart?: DeliveryCartPort
   }
   /** The page the site shows for an address nothing answers, if it has one (story 054). */
   notFound?(
@@ -167,6 +173,84 @@ export interface DeliveryApiPorts {
       access: { denied: readonly number[]; allowed: readonly number[] }
     },
   ): Promise<{ total: number; items: Array<{ key: string; score: number; text: SearchableText }> }>
+}
+
+/** What `v2/commerce/cart` asks of the shop (story 576), in the request's culture. */
+export interface DeliveryCartPort {
+  read(id: string, culture: string | null): Promise<unknown | null>
+  add(
+    id: string | undefined,
+    lines: ReadonlyArray<{ variantId: string; quantity: number }>,
+    culture: string | null,
+  ): Promise<unknown>
+  update(
+    id: string,
+    lines: ReadonlyArray<{ id: string; quantity: number }>,
+    culture: string | null,
+  ): Promise<unknown | null>
+  remove(id: string, lineIds: readonly string[], culture: string | null): Promise<unknown | null>
+  discount(id: string, codes: readonly string[], culture: string | null): Promise<unknown | null>
+}
+
+/** The shop not answering, as `v2/commerce/cart` says it. */
+export const CART_SHOP_NOT_ANSWERING = 'The shop is not answering. Try again in a moment.'
+
+const isText = (v: unknown): v is string =>
+  typeof v === 'string' && v.length > 0 && v.length <= 1000
+const isCount = (v: unknown): v is number =>
+  Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 999
+
+/** A posted cart change, checked; undefined for one that is not. */
+function cartChange(
+  action: string,
+  body: unknown,
+):
+  | { action: 'add'; id?: string; lines: Array<{ variantId: string; quantity: number }> }
+  | { action: 'update'; id: string; lines: Array<{ id: string; quantity: number }> }
+  | { action: 'remove'; id: string; lineIds: string[] }
+  | { action: 'discount'; id: string; codes: string[] }
+  | undefined {
+  if (typeof body !== 'object' || body === null) return undefined
+  const b = body as Record<string, unknown>
+  const list = (v: unknown) => (Array.isArray(v) && v.length > 0 && v.length <= 100 ? v : undefined)
+  const id = b.id === undefined || b.id === null ? undefined : isText(b.id) ? b.id : null
+  if (id === null) return undefined
+  if (action === 'add') {
+    const lines = list(b.lines)?.map((l) => l as Record<string, unknown>)
+    if (
+      !lines?.every(
+        (l) => isText(l?.variantId) && isCount(l.quantity ?? 1) && (l.quantity ?? 1) !== 0,
+      )
+    )
+      return undefined
+    return {
+      action,
+      ...(id ? { id } : {}),
+      lines: lines.map((l) => ({
+        variantId: l.variantId as string,
+        quantity: (l.quantity as number) ?? 1,
+      })),
+    }
+  }
+  if (!id) return undefined
+  if (action === 'update') {
+    const lines = list(b.lines)?.map((l) => l as Record<string, unknown>)
+    if (!lines?.every((l) => isText(l?.id) && isCount(l.quantity))) return undefined
+    return {
+      action,
+      id,
+      lines: lines.map((l) => ({ id: l.id as string, quantity: l.quantity as number })),
+    }
+  }
+  if (action === 'remove') {
+    const lineIds = list(b.lineIds)
+    return lineIds?.every(isText) ? { action, id, lineIds } : undefined
+  }
+  if (action === 'discount') {
+    const codes = Array.isArray(b.codes) && b.codes.length <= 20 ? b.codes : undefined
+    return codes?.every(isText) ? { action, id, codes } : undefined
+  }
+  return undefined
 }
 
 /** The media tree as the media endpoints read it: by key, by path, and a page of children. */
@@ -217,7 +301,7 @@ export function corsMethodsFor(rest: string): string | undefined {
       rest,
     )
   )
-    return 'GET, HEAD'
+    return /^v2\/commerce\/cart\/(add|update|remove|discount)\/?$/.test(rest) ? 'POST' : 'GET, HEAD'
   const security = /^v1\/security\/member\/([^/]+)\/?$/.exec(rest)?.[1]
   if (security === 'token' || security === 'revoke') return 'POST'
   if (security === 'userinfo') return 'GET, POST'
@@ -951,6 +1035,44 @@ export function createDeliveryApi(ports: DeliveryApiPorts): DeliveryApi {
         response,
         personal(request, settings.publicAccess, memberAuthorizationEnabled(settings)),
       )
+    }
+
+    // Story 576: a cart for a front end built apart, by the id it keeps.
+    const cartMatch = /^v2\/commerce\/cart(?:\/(add|update|remove|discount))?\/?$/.exec(rest)
+    if (cartMatch) {
+      const action = cartMatch[1]
+      const reading = !action
+      if (
+        reading ? request.method !== 'GET' && request.method !== 'HEAD' : request.method !== 'POST'
+      )
+        return bare(405)
+      if (!contentAccess(settings, request)) return bare(401)
+      const carts = ports.commerce?.cart
+      if (!carts) return bare(404)
+      const culture = requestedCulture(request.headers.get('accept-language')) ?? null
+      const answer = (status: number, body: unknown) =>
+        Response.json(body, { status, headers: { 'cache-control': 'no-store' } })
+      try {
+        if (reading) {
+          const id = url.searchParams.get('id') ?? ''
+          if (!isText(id)) return bare(400)
+          const found = await carts.read(id, culture)
+          return found ? answer(200, found) : bare(404)
+        }
+        const change = cartChange(action as string, await request.json().catch(() => undefined))
+        if (!change) return bare(400)
+        const cart =
+          change.action === 'add'
+            ? await carts.add(change.id, change.lines, culture)
+            : change.action === 'update'
+              ? await carts.update(change.id, change.lines, culture)
+              : change.action === 'remove'
+                ? await carts.remove(change.id, change.lineIds, culture)
+                : await carts.discount(change.id, change.codes, culture)
+        return answer(200, { cart: cart ?? null })
+      } catch {
+        return answer(503, { message: CART_SHOP_NOT_ANSWERING })
+      }
     }
 
     // Story 571: a collection's listing and a product search, for a front end built apart.

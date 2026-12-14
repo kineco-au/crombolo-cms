@@ -13,6 +13,7 @@ export default page(expression, {
     batch: '07',
     summary: `Unreduced vatting of first-fill bourbon. A few drops of water accentuate the complex nose of ripe pear and cinnamon.`,
     bottleImage: '/bottle-neap-tide.jpg',
+    product: 'neap-tide',
     bodyText: html`<p>No age statement and no reduction: a small vatting of first-fill bourbon barrels taken at the strength they came out at. Batch 07 is 58.4%. Water is not cheating.</p>`,
     tastingNotes: [
       'nose-heather-honey-warm-oak-can',

@@ -1,19 +1,22 @@
 import Link from 'next/link'
 import { hrefOf, siteTree } from '@/lib/content'
+import { CartLink } from './cart-link'
 import { NavLinks } from './nav-links'
 
 /**
  * The masthead and the primary nav: the home page and its children, by name.
- * A Search Page among them is the search box at the end instead of a link.
+ * A Search Page among them is the search box at the end instead of a link, and the
+ * Cart page the cart link, its count asked for in the browser (story 576).
  */
 export async function SiteHeader() {
   const { home, sections } = await siteTree()
   if (!home) return null
   const searchPage = sections.find((page) => page.contentType === 'searchPage')
+  const cartPage = sections.find((page) => page.contentType === 'commerceCart')
   const links = [
     { href: hrefOf(home), label: 'Home', exact: true },
     ...sections
-      .filter((page) => page !== searchPage)
+      .filter((page) => page !== searchPage && page !== cartPage)
       .map((page) => ({ href: hrefOf(page), label: page.name, exact: false })),
   ]
   return (
@@ -36,6 +39,7 @@ export async function SiteHeader() {
             </form>
           </search>
         ) : null}
+        {cartPage ? <CartLink href={hrefOf(cartPage)} /> : null}
       </div>
     </header>
   )

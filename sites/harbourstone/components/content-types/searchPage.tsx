@@ -1,6 +1,8 @@
 import { type PageProps, search } from '@crombolo/crombolo'
+import { site } from '@crombolo/crombolo/server'
 import { Layout } from '../shared/layout.tsx'
 import { Eyebrow, Standfirst } from '../shared/section-intro.tsx'
+import { bottlingPages, ProductCard } from '../shared/shop.tsx'
 import type { searchPage } from './searchPage.type.ts'
 
 const PER_PAGE = 10
@@ -9,6 +11,9 @@ const PER_PAGE = 10
  * The pages matching `?q=`, best first, ten at a time. Each result reads its
  * eyebrow and title by the aliases every page type here shares, so a whisky
  * shows as "Single malt — The Harbour 12" rather than by its node name.
+ *
+ * The shop's products for the same words come first, apart (story 576): site search
+ * holds pages, and the shop searches its own products.
  */
 export default async function SearchPage({ model, nav, request }: PageProps<typeof searchPage>) {
   const url = new URL(request.url)
@@ -17,6 +22,8 @@ export default async function SearchPage({ model, nav, request }: PageProps<type
   const results = query
     ? await search(query, { skip: (page - 1) * PER_PAGE, take: PER_PAGE })
     : { total: 0, items: [] }
+  const products = query && page === 1 ? await site().commerce.search(query, { first: 6 }) : null
+  const shopPages = bottlingPages(nav)
   const pages = Math.ceil(results.total / PER_PAGE)
   const link = (n: number) => `${model.url}?q=${encodeURIComponent(query)}&page=${n}`
 
@@ -52,8 +59,22 @@ export default async function SearchPage({ model, nav, request }: PageProps<type
         ) : null}
       </header>
 
+      {products && products.products.length > 0 ? (
+        <section class="page-column search-products">
+          <h2 class="heading-display mt-6 text-3xl">In the shop</h2>
+          <ul class="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {products.products.map((product) => (
+              <ProductCard product={product} pages={shopPages} />
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       {results.items.length > 0 ? (
         <section class="page-column">
+          {products && products.products.length > 0 ? (
+            <h2 class="heading-display mt-12 text-3xl">On the site</h2>
+          ) : null}
           <ol class="mt-6 max-w-2xl">
             {results.items.map((item) => (
               <li class="border-t border-line py-7">

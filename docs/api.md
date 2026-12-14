@@ -51,6 +51,7 @@ These packages are supported in their own right:
 | `@crombolo/next-integration` | the Next.js front end: `createCrombolo`, the caching adapters, route handlers, middleware, components and image loader (story 208) |
 | `@crombolo/contracts`, `@crombolo/remote-conformance` | the API documents and the remote protocol's conformance checks (`docs/remote-protocol.md`) |
 | `@crombolo/simple-redirects`, `@crombolo/entra` | as bundles: the factory a site wires, and the screens |
+| `@crombolo/shopify`, `@crombolo/commerce-sample` | a site's shop: `shopify()` and `sampleCommerce()`, the connectors a site names as `commerce` ([`commerce.md`](commerce.md)) |
 
 The internal packages are still published, because `@crombolo/crombolo` depends
 on them. Each one's `package.json` description and README say it is internal.

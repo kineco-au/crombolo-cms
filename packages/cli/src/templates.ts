@@ -76,6 +76,8 @@ export interface SiteTemplate {
   webDevDependencies: Record<string, string>
   /** Its server action modules, `files/actions/*.ts`, each listed in the config (story 219). */
   actions: string[]
+  /** It ships `files/shop.ts`, whose `shop()` the config names as `commerce` (story 576). */
+  shop: boolean
 }
 
 const MANIFEST = 'template.json'
@@ -96,6 +98,7 @@ function read(dir: string, id: string): SiteTemplate | undefined {
     dependencies: readDependencies(raw.dependencies),
     webDevDependencies: readDependencies(raw.webDevDependencies),
     actions: actionModules(join(dir, 'files', 'actions')),
+    shop: existsSync(join(dir, 'files', 'shop.ts')),
   }
 }
 
@@ -301,10 +304,14 @@ function config(
   next = false,
   actions: readonly string[] = [],
   spa = false,
+  shop = false,
 ): string {
-  const imports = actions
-    .map((file) => `import * as ${actionKey(file)} from '#actions/${file}'\n`)
-    .join('')
+  const imports =
+    actions.map((file) => `import * as ${actionKey(file)} from '#actions/${file}'\n`).join('') +
+    (shop ? "import { shop } from './shop.ts'\n" : '')
+  const commerce = shop
+    ? '  // The shop (story 576): Shopify when its settings are in .env, the sample otherwise.\n  commerce: shop(),\n'
+    : ''
   // Story 310: an extension runs once granted; the site's code grants it here.
   const extensions = `  extensions: {\n${bundles
     .map((bundle) => `    ${bundle.id}: { grant: [${bundle.grant.map(quote).join(', ')}] },\n`)
@@ -321,7 +328,7 @@ const APP = process.env.CROMBOLO_APP_URL ?? 'http://localhost:3001'
 
 export default defineConfig({
   siteName: ${quote(siteName)},
-${bundles.length > 0 ? extensions : ''}${SPA_CONFIG}})
+${bundles.length > 0 ? extensions : ''}${commerce}${SPA_CONFIG}})
 `
   if (next)
     return `${imports}import { defineConfig } from '@crombolo/crombolo'
@@ -331,14 +338,14 @@ const APP = process.env.CROMBOLO_APP_URL ?? 'http://localhost:3000'
 
 export default defineConfig({
   siteName: ${quote(siteName)},
-${bundles.length > 0 ? extensions : ''}${NEXT_CONFIG}})
+${bundles.length > 0 ? extensions : ''}${commerce}${NEXT_CONFIG}})
 `
   if (bundles.length === 0)
     return `${imports}import { defineConfig } from '@crombolo/crombolo'
 
 export default defineConfig({
   siteName: ${quote(siteName)},
-${listed}${SEO_EXAMPLE}})
+${commerce}${listed}${SEO_EXAMPLE}})
 `
   return `${imports}import { defineConfig } from '@crombolo/crombolo'
 
@@ -346,7 +353,7 @@ export default defineConfig({
   siteName: ${quote(siteName)},
   // An installed extension runs once granted: the site's code grants each exactly
   // what it asks for. Take one out to turn it off.
-${extensions}${listed}${SEO_EXAMPLE}})
+${extensions}${commerce}${listed}${SEO_EXAMPLE}})
 `
 }
 
@@ -357,7 +364,10 @@ function packageJson(options: {
   spa?: boolean
   dependencies?: Record<string, string>
 }): string {
-  const own = Object.entries(options.dependencies ?? {})
+  // A Crombolo package moves with the CLI: they are released together (story 576).
+  const own = Object.entries(options.dependencies ?? {}).map(([name, range]) =>
+    name.startsWith('@crombolo/') ? [name, `^${VERSION}`] : [name, range],
+  )
   return `${JSON.stringify(
     {
       name: options.name,
@@ -438,7 +448,14 @@ export function scaffoldFiles(options: ScaffoldOptions = {}): ScaffoldFile[] {
     },
     {
       path: 'crombolo.config.ts',
-      text: config(siteName, serverBundles, next, options.template?.actions ?? [], spa),
+      text: config(
+        siteName,
+        serverBundles,
+        next,
+        options.template?.actions ?? [],
+        spa,
+        options.template?.shop ?? false,
+      ),
     },
     // Each extension in a root of its own, which `crombolo install` installs and records
     // (stories 326, 535); one shipped with the CMS at this release exactly.

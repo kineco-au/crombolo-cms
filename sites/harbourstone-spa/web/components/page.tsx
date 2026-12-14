@@ -1,4 +1,5 @@
 import type { Page } from '@/lib/content'
+import { CartPage } from './cart-page'
 import { ComparisonPage } from './comparison-page'
 import { ContactPage } from './contact-page'
 import { ContentPage } from './content-page'
@@ -6,10 +7,15 @@ import { Expression } from './expression'
 import { HomePage } from './home-page'
 import { SearchPage } from './search-page'
 import { Eyebrow, PageHeader, PageTitle, Standfirst } from './section-intro'
+import { ShopPage } from './shop-page'
 import { WhiskyList } from './whisky-list'
 
 /** A page from the CMS, through the component for its content type. */
 export function CmsPage({ page }: { page: Page }) {
+  // Story 576: the shop's two pages are the CMS's own types, which the generated types do not list.
+  const alias: string = page.contentType
+  if (alias === 'productCatalogue') return <ShopPage page={page} />
+  if (alias === 'commerceCart') return <CartPage page={page} />
   switch (page.contentType) {
     case 'homePage':
       return <HomePage page={page} />

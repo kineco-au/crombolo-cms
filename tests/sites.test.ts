@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync }
 import { join } from 'node:path'
 import { findTemplate, listTemplates, scaffoldFiles } from '@crombolo/cli'
 import { siteMediaTypeFiles } from '@crombolo/schema'
-import { buildBundleFromDirectory, listComponents } from '@crombolo/server'
+import { buildBundleFromDirectory, listComponents, VERSION } from '@crombolo/server'
 import { ROOT } from '../scripts/packages.ts'
 import {
   findSite,
@@ -139,7 +139,44 @@ describe('staging a site as a template', () => {
       'content',
       'css',
       'schema',
+      'shop.ts',
     ])
+  })
+
+  test('the Harbourstone templates sell from their shop; demo/crombolo and the starter have none', () => {
+    const into = tempDir()
+    const ids = [
+      'demo/harbourstone',
+      'demo/harbourstone-next',
+      'demo/harbourstone-spa',
+      'demo/crombolo',
+      'starter',
+    ] as const
+    stageTemplates(
+      into,
+      ids.map((id) => findSite(id)).filter((site) => site !== undefined),
+    )
+    for (const id of ids) {
+      const template = findTemplate(id, into)
+      const files = scaffoldFiles({ template, siteName: 'Shop' })
+      const config = files.find((f) => f.path === 'crombolo.config.ts')?.text ?? ''
+      const dependencies = (JSON.parse(files.find((f) => f.path === 'package.json')?.text ?? '{}')
+        .dependencies ?? {}) as Record<string, string>
+      const sells = id.startsWith('demo/harbourstone')
+      expect([id, template?.shop, config.includes('commerce: shop()')]).toEqual([id, sells, sells])
+      expect([id, config.includes("import { shop } from './shop.ts'")]).toEqual([id, sells])
+      expect([id, dependencies['@crombolo/commerce-sample']]).toEqual([
+        id,
+        sells ? `^${VERSION}` : undefined,
+      ])
+      expect([id, dependencies['@crombolo/shopify']]).toEqual([
+        id,
+        sells ? `^${VERSION}` : undefined,
+      ])
+    }
+    // The template demo lists the cart's actions beside its own.
+    const plain = findTemplate('demo/harbourstone', into)
+    expect(plain?.actions).toEqual(['bottlings.ts', 'cart.ts'])
   })
 
   test('a site with a Next.js front end ships its web/, less what is installed, built or secret', () => {

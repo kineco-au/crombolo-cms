@@ -11,7 +11,9 @@
     "dev": "bun --watch server.ts"
   },
   "dependencies": {
+    "@crombolo/commerce-sample": "workspace:*",
     "@crombolo/crombolo": "workspace:*",
+    "@crombolo/shopify": "workspace:*",
     "@crombolo/simple-redirects": "workspace:*",
     "react": "19.3.1",
     "react-dom": "19.3.1"

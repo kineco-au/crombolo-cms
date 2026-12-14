@@ -17,6 +17,7 @@
 import {
   type DocumentValue,
   ObjectTypes,
+  shopPlacementAllowed,
   threeWay as threeWayOf,
   validationPath,
 } from '@crombolo/core'
@@ -32,6 +33,8 @@ import {
   type Finding,
   LanguageRepository,
   type NodeRow,
+  SYSTEM_CONTENT_TYPES,
+  systemContentTypeAggregate,
 } from '@crombolo/data'
 import type { BundleNode, ContentSet } from './model.ts'
 import { referenceCandidates } from './references.ts'
@@ -298,6 +301,23 @@ const documentLink = (backOfficePath: string | undefined, key: string): string |
   backOfficePath ? `${backOfficePath}/section/content/workspace/document/edit/${key}` : null
 
 /** Storage-insensitive equality, so a value that round-tripped is not "changed". */
+/**
+ * The shop's built-in types (the Cart, a Product catalogue) a bundle names, which a site
+ * with no shop has not got: the import adds them, so the pages arrive and work once a shop
+ * is set up (story 576).
+ */
+export function shopTypesNamed(set: ContentSet): BuiltInShopType[] {
+  return SYSTEM_CONTENT_TYPES.filter(
+    (def) =>
+      def.commerce &&
+      set.manifest.dependencies.schema.contentTypes.some(
+        (ct) => ct.key === def.key || ct.alias === def.alias,
+      ),
+  )
+}
+
+type BuiltInShopType = (typeof SYSTEM_CONTENT_TYPES)[number]
+
 export async function checkBundle(
   db: Db,
   set: ContentSet,
@@ -389,6 +409,8 @@ export async function checkBundle(
   type Resolved = { type: Awaited<ReturnType<typeof types.byKey>>; repo: ContentTypeRepository }
   const typeByAlias = new Map<string, Resolved>()
   const declared = new Set(set.manifest.dependencies.schema.contentTypes.map((t) => t.alias))
+  const shopTypes = shopTypesNamed(set)
+  const shopTypeAdded = new Set<string>()
   const typeFor = async (ct: {
     key: string
     alias: string
@@ -403,11 +425,29 @@ export async function checkBundle(
         break
       }
     }
+    if (!found.type) {
+      const shop = shopTypes.find((def) => def.key === ct.key || def.alias === ct.alias)
+      if (shop) {
+        found = { type: systemContentTypeAggregate(shop), repo: types }
+        shopTypeAdded.add(ct.alias)
+      }
+    }
     typeByAlias.set(ct.alias, found)
     return found.type
   }
   for (const wanted of set.manifest.dependencies.schema.contentTypes) {
-    if (await typeFor(wanted)) continue
+    if (await typeFor(wanted)) {
+      if (shopTypeAdded.has(wanted.alias))
+        findings.push(
+          bundleFinding(
+            'auto',
+            'shop-type-added',
+            `the shop's "${typeByAlias.get(wanted.alias)?.type?.name}" type is added here, ready for when a shop is set up`,
+            wanted.alias,
+          ),
+        )
+      continue
+    }
     findings.push(
       bundleFinding(
         'blocking',
@@ -517,6 +557,7 @@ export async function checkBundle(
     const after = options.typesAfter
     const type = after?.get(node.contentType.alias)
     const parentType = parent ? after?.get(parent.alias) : undefined
+    if (shopPlacementAllowed(node.contentType.alias, parent?.alias)) return undefined
     if (after && type && (parent === undefined || parentType)) {
       if (!parent)
         return type.allowAtRoot ? undefined : `"${type.name}" isn't allowed at the top level.`
