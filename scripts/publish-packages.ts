@@ -57,25 +57,11 @@ const LICENCE_FILES = ['LICENSE', 'NOTICE'] as const
 const MIT_PACKAGES: Readonly<Record<string, string>> = {
   '@crombolo/backoffice-dist': 'packages/backoffice-dist/licenses/LICENSE-MIT',
 }
-const licenceSource = (name: string, file: (typeof LICENCE_FILES)[number]) =>
+export const licenceSource = (name: string, file: (typeof LICENCE_FILES)[number]) =>
   join(ROOT, file === 'LICENSE' ? (MIT_PACKAGES[name] ?? 'LICENSE') : file)
 
 /** The package `crombolo init` reads its templates from. */
 const CLI = '@crombolo/cli'
-
-const args = Bun.argv.slice(2)
-const dryRun = args.includes('--dry-run')
-// What this checkout holds, whether or not the registry has its version: the image's own
-// packages (`image-context.ts`), which after a release are all on the registry already.
-const packAll = args.includes('--pack-all')
-if (packAll && !dryRun) {
-  console.error('--pack-all packs only: run it with --dry-run.')
-  process.exit(2)
-}
-const tagIndex = args.indexOf('--tag')
-const tag = (tagIndex === -1 ? undefined : args[tagIndex + 1]) ?? 'latest'
-// Provenance is signed from the CI identity; npm refuses it anywhere else.
-const provenance = Boolean(Bun.env.GITHUB_ACTIONS)
 
 const run = async (command: string[], cwd: string, quiet = false) => {
   const proc = Bun.spawn(command, {
@@ -106,17 +92,14 @@ async function publishedVersions(name: string): Promise<Set<string>> {
 }
 
 /** A missing generated artefact would publish a package that cannot boot. */
-function assertGenerated(packages: WorkspacePackage[]) {
+export function missingGenerated(packages: readonly WorkspacePackage[]): string[] {
   const missing: string[] = []
   for (const pkg of packages) {
     const artefact = GENERATED[pkg.name]
     if (artefact && !existsSync(join(pkg.dir, artefact)))
       missing.push(`${pkg.name} is missing ${artefact}`)
   }
-  if (missing.length > 0)
-    throw new Error(
-      `${missing.join('\n')}\nRun "bun run generate:types" and "bun run vendor:backoffice" first.`,
-    )
+  return missing
 }
 
 /**
@@ -124,117 +107,150 @@ function assertGenerated(packages: WorkspacePackage[]) {
  * `compatible`, so a declaration that disagrees with the migration plan is the
  * one mistake here that would break someone's site rather than this build.
  */
-function assertCompatibilityDeclared(packages: WorkspacePackage[]) {
+export function compatibilityProblem(packages: readonly WorkspacePackage[]): string | undefined {
   const umbrella = packages.find((pkg) => pkg.name === UMBRELLA)
-  if (!umbrella) return
+  if (!umbrella) return undefined
   const declared = declaredCompatibility(umbrella.manifest)
   const expected = expectedCompatibility(umbrella.manifest.version)
-  if (declared !== expected)
-    throw new Error(
-      `crombolo@${umbrella.manifest.version} declares its migrations ${declared ?? 'nothing'}, ` +
-        `but its migration plan makes it ${expected}. Run "bun run release:version ${umbrella.manifest.version}".`,
-    )
+  if (declared === expected) return undefined
+  return (
+    `crombolo@${umbrella.manifest.version} declares its migrations ${declared ?? 'nothing'}, ` +
+    `but its migration plan makes it ${expected}. Run "bun run release:version ${umbrella.manifest.version}".`
+  )
 }
 
-const packages = publishOrder(publishablePackages())
-const versions = new Map(packages.map((pkg) => [pkg.name, pkg.manifest.version]))
-assertGenerated(packages)
-assertCompatibilityDeclared(packages)
-
-rmSync(OUT, { recursive: true, force: true })
-mkdirSync(OUT, { recursive: true })
-
-const published: string[] = []
-const skipped: string[] = []
-
-for (const pkg of packages) {
-  const { name, version } = pkg.manifest
-  if (!packAll && (await publishedVersions(name)).has(version)) {
-    console.log(`skip     ${name}@${version} (already on the registry)`)
-    skipped.push(`${name}@${version}`)
-    continue
-  }
-
-  for (const file of LICENCE_FILES) copyFileSync(licenceSource(name, file), join(pkg.dir, file))
-  const templates = join(pkg.dir, 'templates')
-  const staged = name === CLI ? stageTemplates(templates) : []
-  if (name === CLI) await writeCliManifest()
-  const manifestFile = join(pkg.dir, 'package.json')
-  const sourceManifest = readFileSync(manifestFile, 'utf8')
-
-  try {
-    if (name === DELIVERY_CLIENT) {
-      await buildDeliveryClient(pkg.dir)
-      writeFileSync(manifestFile, `${JSON.stringify(builtManifest(pkg.manifest), null, 2)}\n`)
-    }
-    if (BUILT_PACKAGES.has(name)) {
-      await buildPackage(pkg.dir)
-      writeFileSync(
-        manifestFile,
-        `${JSON.stringify(builtPackageManifest(pkg.manifest), null, 2)}\n`,
+/**
+ * Why a packed manifest is not the one this release means to publish: the wrong version,
+ * a `workspace:` range left in, or a sibling pinned to a version other than this
+ * release's. Bun resolves `workspace:*` from bun.lock, which `bun install` does not
+ * refresh when a version changes, so the last means the lockfile is stale.
+ */
+export function packedProblem(
+  name: string,
+  version: string,
+  packed: Manifest,
+  versions: ReadonlyMap<string, string>,
+): string | undefined {
+  if (packed.version !== version) return `${name} packed as ${packed.version}`
+  for (const [dependency, range] of Object.entries(packed.dependencies ?? {})) {
+    if (range.startsWith('workspace:')) return `${name} kept a workspace range for ${dependency}`
+    const expected = versions.get(dependency)
+    if (expected && range !== expected)
+      return (
+        `${name} depends on ${dependency}@${range}, but this release publishes ${expected}. ` +
+        'Run "bun run release:version <version>" to bring bun.lock into line.'
       )
-    }
-    await run(['bun', 'pm', 'pack', '--destination', OUT], pkg.dir, true)
-    const tarball = join(OUT, `${name.replace('@', '').replace('/', '-')}-${version}.tgz`)
-    if (!existsSync(tarball)) throw new Error(`Expected ${tarball}`)
+  }
+  return undefined
+}
 
-    const packed = await packedManifest(tarball)
-    if (packed.version !== version) throw new Error(`${name} packed as ${packed.version}`)
-    for (const [dependency, range] of Object.entries(packed.dependencies ?? {})) {
-      if (range.startsWith('workspace:'))
-        throw new Error(`${name} kept a workspace range for ${dependency}`)
-      // Bun resolves `workspace:*` from bun.lock, which `bun install` does not
-      // refresh when a version changes. A mismatch here means the lockfile is
-      // stale, and publishing would pin siblings to a version nobody released.
-      const expected = versions.get(dependency)
-      if (expected && range !== expected)
-        throw new Error(
-          `${name} depends on ${dependency}@${range}, but this release publishes ${expected}. ` +
-            'Run "bun run release:version <version>" to bring bun.lock into line.',
-        )
+if (import.meta.main) {
+  const args = Bun.argv.slice(2)
+  const dryRun = args.includes('--dry-run')
+  // What this checkout holds, whether or not the registry has its version: the image's own
+  // packages (`image-context.ts`), which after a release are all on the registry already.
+  const packAll = args.includes('--pack-all')
+  if (packAll && !dryRun) {
+    console.error('--pack-all packs only: run it with --dry-run.')
+    process.exit(2)
+  }
+  const tagIndex = args.indexOf('--tag')
+  const tag = (tagIndex === -1 ? undefined : args[tagIndex + 1]) ?? 'latest'
+  // Provenance is signed from the CI identity; npm refuses it anywhere else.
+  const provenance = Boolean(Bun.env.GITHUB_ACTIONS)
+
+  const packages = publishOrder(publishablePackages())
+  const versions = new Map(packages.map((pkg) => [pkg.name, pkg.manifest.version]))
+  const missing = missingGenerated(packages)
+  if (missing.length > 0)
+    throw new Error(
+      `${missing.join('\n')}\nRun "bun run generate:types" and "bun run vendor:backoffice" first.`,
+    )
+  const incompatible = compatibilityProblem(packages)
+  if (incompatible) throw new Error(incompatible)
+
+  rmSync(OUT, { recursive: true, force: true })
+  mkdirSync(OUT, { recursive: true })
+
+  const published: string[] = []
+  const skipped: string[] = []
+
+  for (const pkg of packages) {
+    const { name, version } = pkg.manifest
+    if (!packAll && (await publishedVersions(name)).has(version)) {
+      console.log(`skip     ${name}@${version} (already on the registry)`)
+      skipped.push(`${name}@${version}`)
+      continue
     }
 
-    if (isBundlePackage(pkg.manifest)) {
-      if (!provenance || dryRun)
-        console.log(`unsigned ${name}@${version} (signed in GitHub Actions)`)
-      else {
-        const signed = await signPath(tarball)
-        console.log(
-          `signed   ${name}@${version}: ${describeProvenance({ state: 'signed', source: signed.source })}`,
+    for (const file of LICENCE_FILES) copyFileSync(licenceSource(name, file), join(pkg.dir, file))
+    const templates = join(pkg.dir, 'templates')
+    const staged = name === CLI ? stageTemplates(templates) : []
+    if (name === CLI) await writeCliManifest()
+    const manifestFile = join(pkg.dir, 'package.json')
+    const sourceManifest = readFileSync(manifestFile, 'utf8')
+
+    try {
+      if (name === DELIVERY_CLIENT) {
+        await buildDeliveryClient(pkg.dir)
+        writeFileSync(manifestFile, `${JSON.stringify(builtManifest(pkg.manifest), null, 2)}\n`)
+      }
+      if (BUILT_PACKAGES.has(name)) {
+        await buildPackage(pkg.dir)
+        writeFileSync(
+          manifestFile,
+          `${JSON.stringify(builtPackageManifest(pkg.manifest), null, 2)}\n`,
         )
       }
-    }
+      await run(['bun', 'pm', 'pack', '--destination', OUT], pkg.dir, true)
+      const tarball = join(OUT, `${name.replace('@', '').replace('/', '-')}-${version}.tgz`)
+      if (!existsSync(tarball)) throw new Error(`Expected ${tarball}`)
 
-    if (dryRun) {
-      console.log(`packed   ${name}@${version}`)
-    } else {
-      await run(
-        [
-          'npm',
-          'publish',
-          tarball,
-          '--access',
-          'public',
-          '--tag',
-          tag,
-          ...(provenance ? ['--provenance'] : []),
-        ],
-        ROOT,
-      )
-      console.log(`publish  ${name}@${version}`)
-    }
-    published.push(`${name}@${version}`)
-  } finally {
-    for (const file of LICENCE_FILES) rmSync(join(pkg.dir, file), { force: true })
-    unstage(staged, templates)
-    if (name === CLI) rmSync(CLI_MANIFEST, { force: true })
-    if (name === DELIVERY_CLIENT || BUILT_PACKAGES.has(name)) {
-      writeFileSync(manifestFile, sourceManifest)
-      rmSync(join(pkg.dir, 'dist'), { recursive: true, force: true })
+      const problem = packedProblem(name, version, await packedManifest(tarball), versions)
+      if (problem) throw new Error(problem)
+
+      if (isBundlePackage(pkg.manifest)) {
+        if (!provenance || dryRun)
+          console.log(`unsigned ${name}@${version} (signed in GitHub Actions)`)
+        else {
+          const signed = await signPath(tarball)
+          console.log(
+            `signed   ${name}@${version}: ${describeProvenance({ state: 'signed', source: signed.source })}`,
+          )
+        }
+      }
+
+      if (dryRun) {
+        console.log(`packed   ${name}@${version}`)
+      } else {
+        await run(
+          [
+            'npm',
+            'publish',
+            tarball,
+            '--access',
+            'public',
+            '--tag',
+            tag,
+            ...(provenance ? ['--provenance'] : []),
+          ],
+          ROOT,
+        )
+        console.log(`publish  ${name}@${version}`)
+      }
+      published.push(`${name}@${version}`)
+    } finally {
+      for (const file of LICENCE_FILES) rmSync(join(pkg.dir, file), { force: true })
+      unstage(staged, templates)
+      if (name === CLI) rmSync(CLI_MANIFEST, { force: true })
+      if (name === DELIVERY_CLIENT || BUILT_PACKAGES.has(name)) {
+        writeFileSync(manifestFile, sourceManifest)
+        rmSync(join(pkg.dir, 'dist'), { recursive: true, force: true })
+      }
     }
   }
-}
 
-console.log(
-  `\n${dryRun ? 'Packed' : 'Published'} ${published.length}, skipped ${skipped.length}, of ${packages.length} packages.`,
-)
+  console.log(
+    `\n${dryRun ? 'Packed' : 'Published'} ${published.length}, skipped ${skipped.length}, of ${packages.length} packages.`,
+  )
+}

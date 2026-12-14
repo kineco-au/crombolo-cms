@@ -23,7 +23,7 @@ const PLUGIN_DIR = join(ROOT, 'packages/backoffice-host/plugin')
  * plugin directory and one level down — the same shape `discoverManifests` reads,
  * including the generated `localizations/` one, so a bump needs no regeneration.
  */
-function backOfficeManifests(): string[] {
+export function backOfficeManifests(): string[] {
   const found: string[] = []
   const root = join(PLUGIN_DIR, 'umbraco-package.json')
   if (existsSync(root)) found.push(root)
@@ -36,11 +36,11 @@ function backOfficeManifests(): string[] {
 }
 /**
  * Every bundle package this repository commits: the published ones under
- * `packages/`, and the private content packages of the sites and templates.
+ * `packages/`, and the private content packages of the sites.
  * Each declares the core it is written for, and that range has to move with
  * the release or the next boot refuses every one of them.
  */
-function bundleManifests(): string[] {
+export function bundleManifests(): string[] {
   const found: string[] = []
   const add = (file: string) => {
     if (!existsSync(file)) return
@@ -54,9 +54,6 @@ function bundleManifests(): string[] {
     for (const entry of existsSync(bundles) ? readdirSync(bundles) : [])
       add(join(bundles, entry, 'package.json'))
   }
-  const templates = join(ROOT, 'packages/cli/templates')
-  for (const entry of existsSync(templates) ? readdirSync(templates) : [])
-    add(join(templates, entry, 'bundle', 'package.json'))
   return found
 }
 const PEER_RANGE = /("peerDependencies":\s*\{[^}]*"@crombolo\/crombolo":\s*)"[^"]*"/
@@ -74,70 +71,98 @@ const LOCK = join(ROOT, 'bun.lock')
 const lockPattern = (relative: string) =>
   new RegExp(`("${relative}":\\s*\\{\\s*"name":\\s*"[^"]*",\\s*"version":\\s*)"[^"]*"`)
 
-const version = Bun.argv.slice(2).find((arg) => !arg.startsWith('--'))
-if (!version) {
-  console.error('Usage: bun run scripts/version.ts <version>')
-  process.exit(1)
-}
-if (!SEMVER.test(version)) {
-  console.error(`"${version}" is not a semantic version`)
-  process.exit(1)
-}
+export const isVersion = (value: string) => SEMVER.test(value)
 
-const changes: Array<[pkg: WorkspacePackage, value: string]> = publishablePackages().map((pkg) => [
-  pkg,
-  version,
-])
-
-for (const [pkg, value] of changes) {
-  const file = join(pkg.dir, 'package.json')
-  const source = readFileSync(file, 'utf8')
+/**
+ * A manifest's `version` field set, rewritten as text rather than re-serialised so key
+ * order and formatting stay exactly as committed and the diff is one line.
+ */
+export function withVersionField(source: string, version: string, file: string): string {
   if (!VERSION_FIELD.test(source)) throw new Error(`No version field in ${file}`)
-  // Rewritten as text rather than re-serialised, so key order and formatting
-  // stay exactly as committed and the diff is one line.
-  writeFileSync(file, source.replace(VERSION_FIELD, `$1"${value}"`))
-  console.log(`${pkg.name} -> ${value}`)
+  return source.replace(VERSION_FIELD, `$1"${version}"`)
 }
 
-let lock = readFileSync(LOCK, 'utf8')
-for (const [pkg, value] of changes) {
-  const pattern = lockPattern(pkg.relative)
-  if (!pattern.test(lock)) throw new Error(`No ${pkg.relative} entry in bun.lock`)
-  lock = lock.replace(pattern, `$1"${value}"`)
+/** bun.lock with each named workspace package's version set. */
+export function withLockVersions(
+  lock: string,
+  changes: ReadonlyArray<{ relative: string; version: string }>,
+): string {
+  let next = lock
+  for (const { relative, version } of changes) {
+    const pattern = lockPattern(relative)
+    if (!pattern.test(next)) throw new Error(`No ${relative} entry in bun.lock`)
+    next = next.replace(pattern, `$1"${version}"`)
+  }
+  return next
 }
-writeFileSync(LOCK, lock)
-console.log(`bun.lock -> ${changes.length} workspace ${changes.length === 1 ? 'entry' : 'entries'}`)
 
-{
+/** A bundle's peer range on `@crombolo/crombolo`, moved to this release and later. */
+export function withPeerRange(source: string, version: string, file: string): string {
+  if (!PEER_RANGE.test(source))
+    throw new Error(`${file} declares no peerDependencies["@crombolo/crombolo"]`)
+  return source.replace(PEER_RANGE, `$1">=${version}"`)
+}
+
+/** The server's `VERSION` constant set. */
+export function withVersionConstant(source: string, version: string, file: string): string {
+  if (!VERSION_LINE.test(source)) throw new Error(`No VERSION constant in ${file}`)
+  return source.replace(VERSION_LINE, `export const VERSION = '${version}'`)
+}
+
+function setVersion(version: string): void {
+  const packages: WorkspacePackage[] = publishablePackages()
+  for (const pkg of packages) {
+    const file = join(pkg.dir, 'package.json')
+    writeFileSync(file, withVersionField(readFileSync(file, 'utf8'), version, file))
+    console.log(`${pkg.name} -> ${version}`)
+  }
+
+  writeFileSync(
+    LOCK,
+    withLockVersions(
+      readFileSync(LOCK, 'utf8'),
+      packages.map((pkg) => ({ relative: pkg.relative, version })),
+    ),
+  )
+  console.log(
+    `bun.lock -> ${packages.length} workspace ${packages.length === 1 ? 'entry' : 'entries'}`,
+  )
+
   // Derived from the migration plan, so it can only say what the release does.
   const umbrella = readFileSync(UMBRELLA_MANIFEST, 'utf8')
   const compatibility = expectedCompatibility(version)
   writeFileSync(UMBRELLA_MANIFEST, writeDeclaration(umbrella, compatibility))
   console.log(`migrations in packages/crombolo/package.json -> ${compatibility}`)
 
-  const config = readFileSync(CONFIG, 'utf8')
-  if (!VERSION_LINE.test(config)) throw new Error(`No VERSION constant in ${CONFIG}`)
-  writeFileSync(CONFIG, config.replace(VERSION_LINE, `export const VERSION = '${version}'`))
+  writeFileSync(CONFIG, withVersionConstant(readFileSync(CONFIG, 'utf8'), version, CONFIG))
   console.log(`VERSION in packages/server/src/config.ts -> ${version}`)
+
+  // A starter bundle is content, which every later release reads: a site
+  // scaffolded today must still start its own bundle after it upgrades.
+  for (const file of bundleManifests()) {
+    writeFileSync(file, withPeerRange(readFileSync(file, 'utf8'), version, file))
+    console.log(`${relative(ROOT, file)} peer -> >=${version}`)
+  }
 
   // The backoffice package manifests carry a version too, and the client reports
   // it in the manifest response — so leaving them behind means the editor tells
   // you it is running a version that was never released. They are not npm
   // packages, so `publishablePackages()` does not see them.
-  for (const file of bundleManifests()) {
-    const source = readFileSync(file, 'utf8')
-    if (!PEER_RANGE.test(source))
-      throw new Error(`${file} declares no peerDependencies["@crombolo/crombolo"]`)
-    // A starter bundle is content, which every later release reads: a site
-    // scaffolded today must still start its own bundle after it upgrades.
-    writeFileSync(file, source.replace(PEER_RANGE, `$1">=${version}"`))
-    console.log(`${relative(ROOT, file)} peer -> >=${version}`)
-  }
-
   for (const file of backOfficeManifests()) {
-    const source = readFileSync(file, 'utf8')
-    if (!VERSION_FIELD.test(source)) throw new Error(`No version field in ${file}`)
-    writeFileSync(file, source.replace(VERSION_FIELD, `$1"${version}"`))
+    writeFileSync(file, withVersionField(readFileSync(file, 'utf8'), version, file))
     console.log(`${relative(ROOT, file)} -> ${version}`)
   }
+}
+
+if (import.meta.main) {
+  const version = Bun.argv.slice(2).find((arg) => !arg.startsWith('--'))
+  if (!version) {
+    console.error('Usage: bun run scripts/version.ts <version>')
+    process.exit(1)
+  }
+  if (!isVersion(version)) {
+    console.error(`"${version}" is not a semantic version`)
+    process.exit(1)
+  }
+  setVersion(version)
 }

@@ -345,20 +345,6 @@ export function createDocumentPort(
       }
     },
 
-    async sortChildrenBy(parentKey, field, direction) {
-      try {
-        const before = await tracker.captureChildren(parentKey)
-        const result = await repo.sortChildrenBy(parentKey, field, direction)
-        if (result === 'notFound')
-          return { ok: false as const, reason: 'The document could not be found.', status: 404 }
-        invalidate()
-        await tracker.commit(before)
-        return { ok: true as const }
-      } catch (error) {
-        return failure(error)
-      }
-    },
-
     async restore(key, targetKey) {
       try {
         const result = await repo.restore(key, targetKey)

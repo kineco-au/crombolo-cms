@@ -547,14 +547,55 @@ describe('the download', () => {
       variants: [{ culture: null, segment: null, name: 'Only page' }],
     })
     const document = made.headers.get('umb-generated-resource') as string
+    const upload = crypto.randomUUID()
+    const form = new FormData()
+    form.set('Id', upload)
+    form.set('File', new File([new Uint8Array([1, 2, 3, 4])], 'photo.png'))
+    expect((await h.call(`${V1}/temporary-file`, { method: 'POST', body: form })).status).toBe(201)
+    const photo = await h.post(`${V1}/media`, {
+      mediaType: { id: SYSTEM_MEDIA_TYPE_KEYS.Image },
+      parent: null,
+      values: [
+        {
+          alias: 'umbracoFile',
+          culture: null,
+          segment: null,
+          value: { src: '', temporaryFileId: upload, crops: [], focalPoint: null },
+        },
+      ],
+      variants: [{ culture: null, segment: null, name: 'Photo' }],
+    })
+    expect(photo.status).toBe(201)
+    const media = photo.headers.get('umb-generated-resource') as string
+
+    // A page and a photo are exported apart, then merged into the one bundle.
     const entries = await download(
       h,
-      await create({ name: 'Counted', contentNodeId: document, contentLoadChildNodes: false }),
+      await create({
+        name: 'Counted',
+        contentNodeId: document,
+        contentLoadChildNodes: false,
+        mediaIds: [media],
+      }),
     )
     const manifest = JSON.parse(text(entries, 'bundle.json')) as {
       counts: Record<string, number>
+      selector: { roots: string[]; asGiven: string[]; descendants: boolean }
+      dependencies: { carried: string[]; schema: { contentTypes: Array<{ alias: string }> } }
     }
-    expect(manifest.counts.document).toBe(1)
+    expect(manifest.counts).toEqual({ document: 1, media: 1 })
+    expect(manifest.selector.asGiven.map((k) => k.toLowerCase()).sort()).toEqual(
+      [document, media].map((k) => k.toLowerCase()).sort(),
+    )
+    expect(manifest.selector.roots).toHaveLength(2)
+    expect(manifest.selector.descendants).toBe(false)
+    expect(manifest.dependencies.schema.contentTypes.map((t) => t.alias).sort()).toEqual(
+      [type.alias, 'Image'].sort(),
+    )
+    expect(manifest.dependencies.carried).toHaveLength(2)
+    expect((JSON.parse(text(entries, 'media.json')) as { files: unknown[] }).files).toHaveLength(1)
+    const nodes = [...entries.keys()].filter((path) => path.startsWith('nodes/'))
+    expect(nodes).toHaveLength(2)
   })
 
   test('is rebuilt on each download, so an edit after saving is carried', async () => {

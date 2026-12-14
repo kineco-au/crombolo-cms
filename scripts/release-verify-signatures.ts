@@ -32,7 +32,12 @@ const WAIT_MS = 60_000
 /** `owner/repo`: the workflow's own, or from the `origin` remote. */
 export function repository(): string {
   if (Bun.env.GITHUB_REPOSITORY) return Bun.env.GITHUB_REPOSITORY
-  const url = Bun.spawnSync(['git', 'remote', 'get-url', 'origin']).stdout.toString().trim()
+  return repositoryFrom(Bun.spawnSync(['git', 'remote', 'get-url', 'origin']).stdout.toString())
+}
+
+/** `owner/repo` from a GitHub remote URL, over HTTPS or SSH. */
+export function repositoryFrom(remote: string): string {
+  const url = remote.trim()
   const match = /github\.com[:/](.+?)(?:\.git)?$/.exec(url)
   if (!match) throw new Error(`Cannot tell the GitHub repository from origin (${url || 'none'}).`)
   return match[1] as string
@@ -86,14 +91,15 @@ function releaseAsset(repo: string, tag: string, name: string, into: string): st
 }
 
 /** Fetches and checks one bundle, trying again while it has not appeared yet. */
-async function check(
+export async function check(
   label: string,
   fetchFile: (into: string) => Promise<string> | string,
   repo: string,
   tag: string,
+  { attempts = ATTEMPTS, waitMs = WAIT_MS }: { attempts?: number; waitMs?: number } = {},
 ): Promise<string | undefined> {
   let last = ''
-  for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
+  for (let attempt = 1; attempt <= attempts; attempt++) {
     const into = await mkdtemp(join(tmpdir(), 'crombolo-release-verify-'))
     try {
       const file = await fetchFile(into)
@@ -104,11 +110,11 @@ async function check(
       return undefined
     } catch (error) {
       last = error instanceof Error ? error.message : String(error)
-      console.log(`waiting  ${label}: ${last} (attempt ${attempt} of ${ATTEMPTS})`)
+      console.log(`waiting  ${label}: ${last} (attempt ${attempt} of ${attempts})`)
     } finally {
       await rm(into, { recursive: true, force: true })
     }
-    if (attempt < ATTEMPTS) await Bun.sleep(WAIT_MS)
+    if (attempt < attempts) await Bun.sleep(waitMs)
   }
   return `${label}: ${last}`
 }

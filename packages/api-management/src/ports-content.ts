@@ -409,11 +409,6 @@ export interface DocumentPort extends TreePort {
     parentKey: string | null,
     sorting: ReadonlyArray<{ key: string; sortOrder: number }>,
   ): Promise<{ ok: true } | PortFailure>
-  sortChildrenBy(
-    parentKey: string | null,
-    field: 'Name' | 'CreateDate' | 'UpdateDate',
-    direction: 'Ascending' | 'Descending',
-  ): Promise<{ ok: true } | PortFailure>
   /** `targetKey` undefined restores to where it was trashed from. */
   restore(key: string, targetKey: string | null | undefined): Promise<{ ok: true } | PortFailure>
   emptyRecycleBin(): Promise<void>
