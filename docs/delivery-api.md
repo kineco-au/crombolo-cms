@@ -464,6 +464,17 @@ the culture's fallback languages as a template's `dictionary()` does, and is
 answers `''`. Its purge tag is `crombolo-dictionary`. Story `058`;
 `@crombolo/delivery-client` has it as `dictionary(keys?)`.
 
+## The shop's listings
+
+On a site naming a shop ([`commerce.md`](commerce.md)), `GET commerce/listing?collection=<handle>`
+answers a collection's products and `GET commerce/search?q=<words>` the shop's own search,
+each with the filters the shop offers and the address's choice marked, as a template's
+`listing()` and `search()` read them: filter values by name (`?size=1-kg`), `sort`, `after`
+for the next page, and `first` (1 to 100, 24 unless given). In the request's culture and its
+market, never kept (`no-store`); a `404` for a collection the shop does not have, or a site
+with no shop. Story `571`; `@crombolo/delivery-client` has them as `listing(handle, options)`
+and `productSearch(words, options)`.
+
 ## Site settings
 
 A content type marked `siteSettings: true` holds a site's settings: a phone

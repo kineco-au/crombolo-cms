@@ -136,6 +136,15 @@ export interface DeliveryApiPorts {
       ref: CollectionReference,
       culture: string | null,
     ): Promise<CollectionWithProducts | null>
+    /**
+     * Story 571: `v2/commerce/listing?collection=<handle>` and `v2/commerce/search?q=`,
+     * filtered, sorted and paged by the request's parameters; null for no such collection.
+     */
+    listing?(
+      kind: 'collection' | 'search',
+      params: URLSearchParams,
+      culture: string | null,
+    ): Promise<unknown | null>
   }
   /** The page the site shows for an address nothing answers, if it has one (story 054). */
   notFound?(
@@ -204,7 +213,9 @@ export interface DeliveryApi {
  */
 export function corsMethodsFor(rest: string): string | undefined {
   if (
-    /^v2\/(content|media|search|route|sitemap|forms|menus|dictionary|settings)(\/.*)?$/.test(rest)
+    /^v2\/(content|media|search|route|sitemap|forms|menus|dictionary|settings|commerce)(\/.*)?$/.test(
+      rest,
+    )
   )
     return 'GET, HEAD'
   const security = /^v1\/security\/member\/([^/]+)\/?$/.exec(rest)?.[1]
@@ -940,6 +951,25 @@ export function createDeliveryApi(ports: DeliveryApiPorts): DeliveryApi {
         response,
         personal(request, settings.publicAccess, memberAuthorizationEnabled(settings)),
       )
+    }
+
+    // Story 571: a collection's listing and a product search, for a front end built apart.
+    const shopMatch = /^v2\/commerce\/(listing|search)\/?$/.exec(rest)?.[1]
+    if (shopMatch) {
+      if (request.method !== 'GET' && request.method !== 'HEAD') return bare(405)
+      if (!contentAccess(settings, request)) return bare(401)
+      const listing = ports.commerce?.listing
+      if (!listing) return bare(404)
+      const culture = requestedCulture(request.headers.get('accept-language')) ?? null
+      const answer = await listing(
+        shopMatch === 'listing' ? 'collection' : 'search',
+        url.searchParams,
+        culture,
+      )
+      if (answer === null) return bare(404)
+      return Response.json(answer, {
+        headers: { vary: CONTENT_VARY, 'cache-control': 'no-store' },
+      })
     }
 
     const formMatch = /^v2\/forms\/([^/]+)\/?$/.exec(rest)

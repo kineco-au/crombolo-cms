@@ -146,6 +146,60 @@ export default async function ShopPage({ model }: PageProps<typeof shopPage>) {
   sale; and schema.org's Product with an offer per variant, for the page's head beside
   `<SeoHead>`.
 
+### Listings and search
+
+Story 571. `site().commerce.listing(collection)` is a collection's page of products with
+the filters the shop offers for it, each value counted, and `search(words?)` the same for
+the shop's own search, its words the address's `q` when none are given:
+
+```tsx
+import { site } from '@crombolo/crombolo/server'
+import Pager from '../shared/Pager.tsx'
+import ProductFilters from '../shared/ProductFilters.tsx'
+
+export default async function CoffeePage() {
+  const listing = await site().commerce.listing('coffee', { first: 24 })
+  if (!listing) return null
+  return (
+    <main>
+      <ProductFilters listing={listing} />
+      {listing.products.map((p) => <p>{p.title}</p>)}
+      <Pager listing={listing} />
+    </main>
+  )
+}
+```
+
+- **The filters are the shop's:** availability, options, tags, price, and any the merchant
+  sets up (on Shopify, in Search & Discovery), with no code. Each has a short `name` and
+  values made for an address; a range is chosen as `min-max`, either end left out.
+- **The address:** `?size=1-kg&size=250-g&price=10-50&sort=price-ascending&after=…`.
+  `sort`, `after` and `q` are Crombolo's; a shop's filter named one of those, or `page`,
+  is chosen by `filter-<name>`. `listing.href(change)` is the address with one change made:
+  a value toggled (`{ filter, value }`), a range set, `{ sort }`, `{ after: listing.next }`
+  for the next page, or `{ clear: true }`. Any change but a page's starts again at the
+  first page; parameters that are not the listing's are kept.
+- **Caching:** a page whose address chooses nothing is kept as any page, carrying the
+  collection's and its products' purge tags, so the collection's notice refreshes it. One
+  whose address chooses a filter, a sort or a page is the visitor's and never kept; its
+  answer still comes from the product cache. Only the first listing on a page reads the
+  address; another shows its first page.
+- **Search** is the shop's own, with the same filters. Site search does not index
+  products: its index holds published pages, so a results page lists the two apart, and a
+  product with a page of its own ([A page for every product](#a-page-for-every-product)) is
+  found as any page is.
+- **`<ProductFilters>`** (a plain GET form, each value with its count, a price range and
+  the sort, sent on a change when JavaScript runs) and **`<Pager>`** are written by
+  `crombolo commerce add`.
+- **Connectors:** `collection()` and `find()` take `filters` (a `CommerceChoice`) and
+  answer `filters` (`CommerceFilter[]`) on the page; a connector offering none leaves them
+  out, and a name or value it does not know is ignored, never refused. Shopify reads a
+  choice back into its own inputs from the listing's filters as last answered unfiltered,
+  kept five minutes, so a filtered read costs one call; its search sorts only by relevance
+  and price, so words with another sort are matched as before, without filters.
+- **The Delivery API:** `commerce/listing` and `commerce/search`
+  ([delivery-api.md](delivery-api.md#the-shops-listings)).
+
 ### Markets
 
 Prices differ by country, and a page kept by a CDN is one answer for everyone, so the

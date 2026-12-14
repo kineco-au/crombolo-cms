@@ -159,6 +159,39 @@ export const COMMERCE_SORTS = [
 
 export type CommerceSort = (typeof COMMERCE_SORTS)[number]
 
+/**
+ * A filter a listing offers (story 571), as the platform sets it up: `name` and each
+ * `value` are short and stable, made for an address (`colour`, `red`).
+ */
+export interface CommerceFilter {
+  name: string
+  label: string
+  kind: 'values' | 'range'
+  /** For `values`: each with how many of the listing's products it holds. */
+  values?: Array<{ value: string; label: string; count: number }>
+  /** For `range`: the lowest and highest there are. */
+  range?: { min: number; max: number }
+}
+
+/** Filter values chosen, by name; a range is `min-max`, either end left out. */
+export type CommerceChoice = Record<string, string[]>
+
+/** A range chosen as `min-max`, either end left out; undefined for one that is not. */
+export function commerceRange(value: string): { min?: number; max?: number } | undefined {
+  const match = /^(\d+(?:\.\d+)?)?-(\d+(?:\.\d+)?)?$/.exec(value.trim())
+  if (!match || (match[1] === undefined && match[2] === undefined)) return undefined
+  return {
+    ...(match[1] === undefined ? {} : { min: Number(match[1]) }),
+    ...(match[2] === undefined ? {} : { max: Number(match[2]) }),
+  }
+}
+
+/** A page of a listing's products, with the filters the platform offers for it. */
+export interface CommerceListingPage extends CommercePage<Product> {
+  /** Left out by a platform offering none. */
+  filters?: CommerceFilter[]
+}
+
 export interface ProductQuery extends CommercePaging {
   /** Words to match, as the platform's search matches them. */
   text?: string
@@ -166,6 +199,8 @@ export interface ProductQuery extends CommercePaging {
   /** A collection's handle. */
   collection?: string
   sort?: CommerceSort
+  /** Filter values chosen; one the platform does not know is ignored, never refused. */
+  filters?: CommerceChoice
 }
 
 export interface CommerceHandle {
@@ -262,11 +297,11 @@ export interface CommerceConnector {
   /** A collection and a page of its products, or null if there is none by that reference. */
   collection(
     ref: CommerceRef,
-    options: CommercePaging & { sort?: CommerceSort },
+    options: CommercePaging & { sort?: CommerceSort; filters?: CommerceChoice },
     call: CommerceCall,
-  ): Promise<{ collection: Collection; products: CommercePage<Product> } | null>
-  /** Products matching a query, for listings and search. */
-  find(query: ProductQuery, call: CommerceCall): Promise<CommercePage<Product>>
+  ): Promise<{ collection: Collection; products: CommerceListingPage } | null>
+  /** Products matching a query, for listings and search, with the filters offered for them. */
+  find(query: ProductQuery, call: CommerceCall): Promise<CommerceListingPage>
   /** Every handle of one kind, paged: for addresses and the sitemap. */
   handles(
     kind: CommerceKind,

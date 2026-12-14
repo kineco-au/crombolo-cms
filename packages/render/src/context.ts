@@ -67,6 +67,13 @@ export interface CommerceReads {
    * and by handle; null for one the shop does not have.
    */
   products?: Map<string, Product | null>
+  /** Whether a listing has read the address already: only the first one does (story 571). */
+  listingRead?: boolean
+}
+
+/** The address of the page being drawn, without marking it personal; undefined outside one. */
+export function currentPageUrl(): string | undefined {
+  return store.getStore()?.page?.request.url
 }
 
 /** What the page being drawn has read from the shop; undefined outside a page. */

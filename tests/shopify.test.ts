@@ -216,6 +216,65 @@ describe('Shopify, its answers mapped', () => {
   })
 })
 
+describe('Shopify, filters (story 571)', () => {
+  const operation = (r: { body: { query: string } }) =>
+    /(?:query|mutation)\s+(\w+)/.exec(r.body.query)?.[1]
+
+  test("a collection's filters by short names; a value chosen is Shopify's input, read from the plain listing", async () => {
+    const { connector, requests } = documented()
+    const ref = { kind: 'collection' as const, handle: 'summer' }
+    const plain = await connector.collection(ref, { first: 10 }, call())
+    const filters = plain?.products.filters ?? []
+    expect(filters.map((f) => f.name)).toEqual(['available', 'size', 'tag', 'price'])
+    expect(filters.find((f) => f.name === 'size')?.values?.map((v) => v.value)).toEqual([
+      's',
+      'm',
+      'one-size',
+    ])
+    expect(filters.find((f) => f.name === 'price')).toMatchObject({
+      kind: 'range',
+      range: { min: 45, max: 89 },
+    })
+    const before = requests.length
+    const small = await connector.collection(ref, { first: 10, filters: { size: ['s'] } }, call())
+    expect(small?.products.items.map((p) => p.handle)).toEqual(['linen-shirt'])
+    // The plain listing was read already: the choice costs one call.
+    expect(requests.length - before).toBe(1)
+    expect(requests.at(-1)?.body.variables.filters).toEqual([
+      { variantOption: { name: 'Size', value: 'S' } },
+    ])
+    const cheap = await connector.collection(
+      ref,
+      { first: 10, filters: { price: ['-50'] } },
+      call(),
+    )
+    expect(cheap?.products.items.map((p) => p.handle)).toEqual(['canvas-tote'])
+    const ignored = await connector.collection(
+      ref,
+      { first: 10, filters: { roast: ['dark'], size: ['xxl'] } },
+      call(),
+    )
+    expect(ignored?.products.items).toHaveLength(2)
+    expect(requests.at(-1)?.body.variables.filters).toBeUndefined()
+  })
+
+  test('a choice on a listing not read yet asks for its filters once; words are searched, with filters', async () => {
+    const { connector, requests } = documented()
+    const ref = { kind: 'collection' as const, handle: 'shirts' }
+    await connector.collection(ref, { first: 10, filters: { available: ['out-of-stock'] } }, call())
+    expect(requests.map(operation)).toEqual(['CromboloCollection', 'CromboloCollection'])
+    expect(requests[0]?.body.variables.first).toBe(1)
+
+    const found = await connector.find(
+      { text: 'shirt', first: 10, filters: { tag: ['linen'] } },
+      call(),
+    )
+    expect(found.items.map((p) => p.handle)).toEqual(['linen-shirt'])
+    expect(found.filters?.map((f) => f.name)).toContain('tag')
+    expect(requests.slice(2).map(operation)).toEqual(['CromboloSearch', 'CromboloSearch'])
+  })
+})
+
 describe('Shopify, throttled', () => {
   test('a THROTTLED answer is busy, for as long as its cost and restore rate say', async () => {
     const connector = answering(

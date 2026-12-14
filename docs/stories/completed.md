@@ -567,6 +567,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `568` | Prices and stock are never long out of date | should | L | done | 565 |
 | `569` | Shopify as the first platform | should | L | done | 565, 568 |
 | `570` | Every product has a page | should | XL | done | 567, 568 |
+| `571` | Visitors browse and search the shop | should | L | done | 567 |
 | `572` | A visitor fills a cart and checks out | should | XL | done | 565 |
 | `574` | An administrator sees how the shop is connected | should | M | done | 566, 568 |
 | `575` | A site from Umbraco Commerce points at its products | could | M | done | 566 |

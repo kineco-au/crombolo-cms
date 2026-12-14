@@ -7,15 +7,18 @@
 import {
   type Collection,
   type CommerceAbout,
+  type CommerceChoice,
   type CommerceConnector,
   type CommerceContext,
   type CommerceKind,
+  type CommerceListingPage,
   type CommercePage,
   type CommercePaging,
   type CommerceRef,
   type CommerceSort,
   commercePurgeTag,
   type Product,
+  type ProductQuery,
 } from '@crombolo/core'
 import { sanitiseHtml } from '@crombolo/render'
 
@@ -35,7 +38,7 @@ export interface CommerceCacheOptions {
   now?: () => number
 }
 
-export type CollectionAnswer = { collection: Collection; products: CommercePage<Product> } | null
+export type CollectionAnswer = { collection: Collection; products: CommerceListingPage } | null
 
 type Held = { kind: CommerceKind; id: string; handle: string }
 
@@ -100,7 +103,7 @@ export class CommerceCache {
   /** A collection and a page of its products, or null when the shop has none by that reference. */
   collection(
     ref: CommerceRef,
-    options: CommercePaging & { sort?: CommerceSort },
+    options: CommercePaging & { sort?: CommerceSort; filters?: CommerceChoice },
     context: CommerceContext,
   ): Promise<CommerceRead<CollectionAnswer>> {
     const key = JSON.stringify(['collection', ref, options, context.culture, context.country ?? ''])
@@ -125,6 +128,22 @@ export class CommerceCache {
               asked: [ref],
             }
           : { items: [], asked: [ref] },
+    )
+  }
+
+  /** Products for a query, with the filters offered for them (story 571). */
+  find(query: ProductQuery, context: CommerceContext): Promise<CommerceRead<CommerceListingPage>> {
+    const key = JSON.stringify(['find', query, context.culture, context.country ?? ''])
+    return this.#read(
+      key,
+      (signal) =>
+        this.#connector
+          .find(query, { context, signal })
+          .then((page) => ({ ...page, items: page.items.map(cleaned) })),
+      (page) => ({
+        items: page.items.map(product),
+        asked: query.collection ? [{ kind: 'collection', handle: query.collection }] : [],
+      }),
     )
   }
 

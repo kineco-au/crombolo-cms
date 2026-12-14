@@ -17,6 +17,7 @@ import {
   type ProductReference,
   type Result,
 } from '@crombolo/core'
+import type { Listing } from './commerce-listing.ts'
 import { currentSite, siteInScope } from './context.ts'
 import type { PublishedMedia } from './media.ts'
 import type { RequestMember } from './model.ts'
@@ -259,6 +260,17 @@ export interface SiteCommerce {
    * catalogue in tree order, in the page's language; null with no catalogue.
    */
   productUrl(product: { handle: string }): Promise<string | null>
+  /**
+   * A collection's listing (story 571): a page of products, the filters the shop offers
+   * for it, the sort and the next page, as the page's address chooses them. The first
+   * listing on a page reads the address; a page whose address chooses nothing is shared.
+   */
+  listing(
+    ref: CollectionReference | CommerceRef | string | null | undefined,
+    options?: { first?: number },
+  ): Promise<Listing | null>
+  /** Products for words, the address's `q` when none are given, with the same filters. */
+  search(text?: string, options?: { first?: number }): Promise<Listing>
 }
 
 /** The connector's cart calls, in the page's culture and for the visitor asking. */

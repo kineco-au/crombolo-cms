@@ -69,6 +69,13 @@ point at `docs/stories/`.
   of pages and products, a renamed product is redirected from its old address, and a
   catalogue moved takes its products along. `site().commerce.productUrl(product)` gives a
   product's one address (570).
+- **Visitors browse and search the shop.** `site().commerce.listing(collection)` and
+  `search(words?)` answer a page of products with the filters the shop offers, counted, as
+  the page's address chooses them (`?size=1-kg&sort=price-ascending`), with `href()` for
+  each change and the next page. A page whose address chooses nothing is kept as any page;
+  one that chooses is the visitor's. The Delivery API answers `commerce/listing` and
+  `commerce/search`, and the delivery client `listing()` and `productSearch()`.
+  `crombolo commerce add` writes `<ProductFilters>` and `<Pager>` (571).
 
 ### Upgrade notes
 

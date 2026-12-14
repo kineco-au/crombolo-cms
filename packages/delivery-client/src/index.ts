@@ -449,6 +449,52 @@ export interface ApiMenuItem {
   children: ApiMenuItem[]
 }
 
+/** A filter a shop listing offers (story 571), with what is chosen. */
+export interface ApiListingFilter {
+  name: string
+  label: string
+  kind: 'values' | 'range'
+  /** The query parameter it is chosen by. */
+  param: string
+  values?: Array<{ value: string; label: string; count: number; chosen: boolean }>
+  range?: { min: number; max: number }
+  chosen?: string
+}
+
+/** A collection's listing or a product search, as `v2/commerce/…` answers it (story 571). */
+export interface ApiListing {
+  collection?: { id: string; handle: string; title: string; description?: string }
+  text?: string
+  products: Array<Record<string, unknown> & { id: string; handle: string; title: string }>
+  filters: ApiListingFilter[]
+  sort?: string
+  next?: string
+}
+
+/** What a shop listing is asked for: filter values by name, the sort, the page. */
+export interface ListingOptions {
+  choice?: Record<string, readonly string[]>
+  sort?: string
+  after?: string
+  first?: number
+  culture?: string
+  signal?: AbortSignal
+}
+
+const RESERVED_LISTING = new Set(['sort', 'after', 'q', 'page'])
+
+const listingParams = (options: ListingOptions): Array<[string, string]> => [
+  ...Object.entries(options.choice ?? {}).flatMap(([name, values]) =>
+    values.map((value): [string, string] => [
+      RESERVED_LISTING.has(name) ? `filter-${name}` : name,
+      value,
+    ]),
+  ),
+  ...(options.sort ? [['sort', options.sort] as [string, string]] : []),
+  ...(options.after ? [['after', options.after] as [string, string]] : []),
+  ...(options.first ? [['first', String(options.first)] as [string, string]] : []),
+]
+
 export interface ApiMenu {
   alias: string
   items: ApiMenuItem[]
@@ -726,6 +772,13 @@ export interface DeliveryClient<Schema extends DeliverySchema = DeliverySchema> 
     keyOrAlias: string,
     options?: Pick<RequestOptions, 'culture' | 'signal'>,
   ): Promise<Record<string, unknown> | undefined>
+  /**
+   * A collection's products by its handle, filtered, sorted and paged (story 571);
+   * undefined for a collection the shop does not have, or a site with no shop.
+   */
+  listing(collection: string, options?: ListingOptions): Promise<ApiListing | undefined>
+  /** The shop's products for words, with the same filters (story 571). */
+  productSearch(text: string, options?: ListingOptions): Promise<ApiListing | undefined>
 }
 
 /** Where a crombolo site serves it; Umbraco's own path, `/umbraco/delivery/api/v2`, answers too. */
@@ -891,6 +944,20 @@ export function createDeliveryClient<Schema extends DeliverySchema = DeliverySch
       get('sitemap', host ? [['host', host]] : [], request, 'undefined') as never,
     form: (keyOrAlias, request = {}) =>
       get(`forms/${encodeURIComponent(keyOrAlias)}`, [], request, 'undefined') as never,
+    listing: (collection, options = {}) =>
+      get(
+        'commerce/listing',
+        [['collection', collection], ...listingParams(options)],
+        options,
+        'undefined',
+      ) as never,
+    productSearch: (text, options = {}) =>
+      get(
+        'commerce/search',
+        [['q', text], ...listingParams(options)],
+        options,
+        'undefined',
+      ) as never,
     search: (term, search = {}) =>
       get(
         'search',

@@ -318,6 +318,93 @@ export function documentedStore(apiVersion: string) {
             : w.text.split(/\s+/).every((part) => p.title.toLowerCase().includes(part)),
       ),
     )
+  // Story 571: availability, each option, tags and price, as Shopify's filters answer them.
+  const inStock = (p: FakeProduct) => p.variants.some((v) => v.available)
+  const lowest = (p: FakeProduct) => Math.min(...p.variants.map((v) => Number(v.price)))
+  const filtersFor = (list: FakeProduct[]) => {
+    const counted = (
+      id: string,
+      label: string,
+      entries: Array<{ label: string; input: object; holds: (p: FakeProduct) => boolean }>,
+    ) => ({
+      id,
+      label,
+      type: 'LIST',
+      values: entries
+        .map((e, i) => ({
+          id: `${id}.${i}`,
+          label: e.label,
+          count: list.filter(e.holds).length,
+          input: JSON.stringify(e.input),
+        }))
+        .filter((v) => v.count > 0),
+    })
+    const sizes = [...new Set(list.flatMap((p) => p.variants.map((v) => v.options.Size ?? '')))]
+    const tags = [...new Set(list.flatMap((p) => p.tags))].sort()
+    const prices = list.map(lowest)
+    return [
+      counted('filter.v.availability', 'Availability', [
+        { label: 'In stock', input: { available: true }, holds: inStock },
+        { label: 'Out of stock', input: { available: false }, holds: (p) => !inStock(p) },
+      ]),
+      counted(
+        'filter.v.option.size',
+        'Size',
+        sizes.map((size) => ({
+          label: size,
+          input: { variantOption: { name: 'Size', value: size } },
+          holds: (p: FakeProduct) => p.variants.some((v) => v.options.Size === size),
+        })),
+      ),
+      counted(
+        'filter.p.tag',
+        'Tag',
+        tags.map((tag) => ({
+          label: tag,
+          input: { tag },
+          holds: (p: FakeProduct) => p.tags.includes(tag),
+        })),
+      ),
+      {
+        id: 'filter.v.price',
+        label: 'Price',
+        type: 'PRICE_RANGE',
+        values: [
+          {
+            id: 'filter.v.price',
+            label: 'Price',
+            count: 0,
+            input: JSON.stringify({
+              price: { min: Math.min(...prices), max: Math.max(...prices) },
+            }),
+          },
+        ],
+      },
+    ]
+  }
+  /** Each kind of filter must hold; values of one kind are any of them. */
+  const filtered = (list: FakeProduct[], filters: unknown) => {
+    const groups = new Map<string, Array<(p: FakeProduct) => boolean>>()
+    const add = (group: string, holds: (p: FakeProduct) => boolean) =>
+      groups.set(group, [...(groups.get(group) ?? []), holds])
+    for (const f of (filters as Array<Record<string, any>> | undefined) ?? []) {
+      if (typeof f.tag === 'string') {
+        const tag = f.tag.toLowerCase()
+        add(`tag:${tag}`, (p) => p.tags.includes(tag))
+      } else if (typeof f.available === 'boolean')
+        add('available', (p) => inStock(p) === f.available)
+      else if (f.variantOption)
+        add(`option:${f.variantOption.name}`, (p) =>
+          p.variants.some((v) => v.options[f.variantOption.name] === f.variantOption.value),
+        )
+      else if (f.price)
+        add(
+          'price',
+          (p) => lowest(p) >= (f.price.min ?? -Infinity) && lowest(p) <= (f.price.max ?? Infinity),
+        )
+    }
+    return list.filter((p) => [...groups.values()].every((any) => any.some((holds) => holds(p))))
+  }
   const inCollectionQuery = (query: unknown) => {
     const id = words(query)
       .find((w) => w.text.startsWith('collection_id:'))
@@ -359,15 +446,25 @@ export function documentedStore(apiVersion: string) {
       case 'CromboloCollection': {
         const c = collections.find((x) => x.id === v.id || x.handle === v.handle)
         if (!c) return { collection: null }
-        const list = sortProducts(
-          c.products.map(byHandle).filter((p): p is FakeProduct => p?.status === 'ACTIVE'),
-          v.sortKey,
-          v.reverse,
-        )
+        const all = c.products.map(byHandle).filter((p): p is FakeProduct => p?.status === 'ACTIVE')
+        const list = sortProducts(filtered(all, v.filters), v.sortKey, v.reverse)
         return {
           collection: {
             ...storefrontCollection(c),
-            products: paged(list.map(sf), Number(v.first), v.after),
+            products: {
+              ...paged(list.map(sf), Number(v.first), v.after),
+              filters: filtersFor(all),
+            },
+          },
+        }
+      }
+      case 'CromboloSearch': {
+        const all = matching(live, v.query)
+        const list = sortProducts(filtered(all, v.productFilters), v.sortKey, v.reverse)
+        return {
+          search: {
+            ...paged(list.map(sf), Number(v.first), v.after),
+            productFilters: filtersFor(all),
           },
         }
       }
@@ -378,22 +475,17 @@ export function documentedStore(apiVersion: string) {
       case 'CromboloFindInCollection': {
         const c = collections.find((x) => x.handle === v.handle)
         if (!c) return { collection: null }
-        const tags = ((v.filters as Array<{ tag: string }> | undefined) ?? []).map((f) =>
-          f.tag.toLowerCase(),
-        )
-        const list = c.products
-          .map(byHandle)
-          .filter(
-            (p): p is FakeProduct =>
-              p?.status === 'ACTIVE' && tags.every((t) => p.tags.includes(t)),
-          )
+        const all = c.products.map(byHandle).filter((p): p is FakeProduct => p?.status === 'ACTIVE')
         return {
           collection: {
-            products: paged(
-              sortProducts(list, v.sortKey, v.reverse).map(sf),
-              Number(v.first),
-              v.after,
-            ),
+            products: {
+              ...paged(
+                sortProducts(filtered(all, v.filters), v.sortKey, v.reverse).map(sf),
+                Number(v.first),
+                v.after,
+              ),
+              filters: filtersFor(all),
+            },
           },
         }
       }

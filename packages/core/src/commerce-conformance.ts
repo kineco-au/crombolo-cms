@@ -193,6 +193,42 @@ export async function commerceConnectorConformance(
     expect(missing === null, 'a collection the platform lacks was found')
   })
 
+  // Story 571: a platform offering filters keeps what it counts; one offering none skips this.
+  await check(
+    'filters: a value chosen keeps as many as it counts; a choice nothing offers changes nothing',
+    async () => {
+      const ref = { kind: 'collection' as const, handle: options.collection }
+      const all = await platform.collection(ref, { first: 250 }, call())
+      const filters = all?.products.filters
+      if (!all || !filters) return
+      const total = all.products.items.length
+      const values = filters.flatMap((f) =>
+        f.kind === 'values' ? (f.values ?? []).map((v) => ({ name: f.name, ...v })) : [],
+      )
+      const picked = values.find((v) => v.count > 0 && v.count < total) ?? values[0]
+      expect(picked !== undefined, 'filters, but no value to choose')
+      if (!picked) return
+      const narrowed = await platform.collection(
+        ref,
+        { first: 250, filters: { [picked.name]: [picked.value] } },
+        call(),
+      )
+      expect(
+        narrowed?.products.items.length === picked.count,
+        `${picked.name}=${picked.value} kept ${narrowed?.products.items.length}, but counts ${picked.count}`,
+      )
+      const unknown = await platform.collection(
+        ref,
+        { first: 250, filters: { [MISSING]: ['none'] } },
+        call(),
+      )
+      expect(
+        unknown?.products.items.length === total,
+        'a filter the platform does not offer changed the listing',
+      )
+    },
+  )
+
   await check('find: by words and by collection, paged', async () => {
     const byText = await platform.find({ text: options.word, first: 50 }, call())
     expect(byText.items.length >= 2, `${byText.items.length} products found for the word`)

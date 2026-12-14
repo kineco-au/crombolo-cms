@@ -1,12 +1,15 @@
 /** Shopify's answers as Crombolo's shapes (story 569). */
-import type {
-  Cart,
-  Collection,
-  CommerceImage,
-  CommerceItem,
-  CommerceStatus,
-  Money,
-  Product,
+import {
+  type Cart,
+  type Collection,
+  type CommerceChoice,
+  type CommerceFilter,
+  type CommerceImage,
+  type CommerceItem,
+  type CommerceStatus,
+  commerceRange,
+  type Money,
+  type Product,
 } from '@crombolo/core'
 
 export interface ShopifyMoney {
@@ -230,3 +233,100 @@ export const cart = (c: ShopifyCart): Cart => ({
   discountCodes: c.discountCodes.map((d) => ({ code: d.code, applicable: d.applicable })),
   checkoutUrl: c.checkoutUrl,
 })
+
+/** A filter as the Storefront API answers it on a listing (story 571). */
+export interface ShopifyFilter {
+  id: string
+  label: string
+  type: string
+  values: Array<{ id: string; label: string; count: number; input: string }>
+}
+
+const slugOf = (text: string) =>
+  text
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+
+/**
+ * A filter's name for an address: its id's last part (`filter.v.option.color` is
+ * `color`), availability `available` and price `price`; one already taken keeps its
+ * whole id instead.
+ */
+export function shopifyFilterNames(filters: readonly ShopifyFilter[]): Map<string, ShopifyFilter> {
+  const named = new Map<string, ShopifyFilter>()
+  for (const filter of filters) {
+    const id = filter.id.replace(/^filter\./, '')
+    const short =
+      id === 'v.availability'
+        ? 'available'
+        : id === 'v.price'
+          ? 'price'
+          : (id.split('.').at(-1) ?? id)
+    const name = named.has(slugOf(short)) ? slugOf(id) : slugOf(short)
+    named.set(name, filter)
+  }
+  return named
+}
+
+const priceOf = (filter: ShopifyFilter) => {
+  try {
+    const input = JSON.parse(filter.values[0]?.input ?? '{}') as {
+      price?: { min?: number; max?: number }
+    }
+    return { min: Math.floor(input.price?.min ?? 0), max: Math.ceil(input.price?.max ?? 0) }
+  } catch {
+    return { min: 0, max: 0 }
+  }
+}
+
+/** Shopify's filters as Crombolo's: a value is its label made fit for an address. */
+export function filtersOf(
+  filters: readonly ShopifyFilter[] | undefined,
+): CommerceFilter[] | undefined {
+  if (!filters) return undefined
+  return [...shopifyFilterNames(filters)].map(([name, filter]) =>
+    filter.type === 'PRICE_RANGE'
+      ? { name, label: filter.label, kind: 'range' as const, range: priceOf(filter) }
+      : {
+          name,
+          label: filter.label,
+          kind: 'values' as const,
+          values: filter.values.map((v) => ({
+            value: slugOf(v.label),
+            label: v.label,
+            count: v.count,
+          })),
+        },
+  )
+}
+
+/**
+ * A choice made Shopify's `ProductFilter` inputs again, from the listing's filters; a
+ * name or value it does not offer is left out.
+ */
+export function filterInputs(
+  choice: CommerceChoice,
+  filters: readonly ShopifyFilter[],
+): Array<Record<string, unknown>> {
+  const named = shopifyFilterNames(filters)
+  return Object.entries(choice).flatMap(([name, wanted]) => {
+    const filter = named.get(name)
+    if (!filter) return []
+    if (filter.type === 'PRICE_RANGE') {
+      const range = wanted.map(commerceRange).find((r) => r !== undefined)
+      return range ? [{ price: range }] : []
+    }
+    return filter.values
+      .filter((v) => wanted.includes(slugOf(v.label)))
+      .flatMap((v) => {
+        try {
+          return [JSON.parse(v.input) as Record<string, unknown>]
+        } catch {
+          return []
+        }
+      })
+  })
+}

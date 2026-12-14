@@ -6,12 +6,17 @@
 import {
   COMMERCE_CART_TYPE_ALIAS,
   type CollectionReference,
+  type CommerceChoice,
   type CommerceConnector,
   type CommerceContext,
+  type CommerceFilter,
+  type CommerceListingPage,
+  type CommerceSort,
   commerceRefOf,
   marketOf,
   PRODUCT_CATALOGUE_TYPE_ALIAS,
   type Product,
+  type ProductQuery,
   type ProductReference,
   readCollectionReference,
   readProductReferences,
@@ -19,8 +24,14 @@ import {
 import {
   commerceReads,
   currentCulture,
+  currentPageUrl,
+  type Listing,
+  listingFilters,
+  listingHref,
+  markPersonal,
   noteCommerceRead,
   type PublishedCache,
+  readListingAddress,
   requestValues,
   type SiteCarts,
   type SiteCommerce,
@@ -39,6 +50,13 @@ const NO_SHOP: SiteCommerce = {
   carts: null,
   cartPath: async () => null,
   productUrl: async () => null,
+  listing: async () => null,
+  search: async (text) => ({
+    ...(text ? { text } : {}),
+    products: [],
+    filters: [],
+    href: () => currentPageUrl() ?? '/',
+  }),
 }
 
 /** The cart's cookie: host-only and `__Host-` where cookies are secure, plain in development. */
@@ -98,8 +116,83 @@ export function deliveryCommerce(cache: CommerceCache, markets: Readonly<Record<
     products: (refs: readonly ProductReference[], culture: string | null) =>
       shop(culture).products(refs),
     collection: (ref: CollectionReference, culture: string | null) => shop(culture).collection(ref),
+    /**
+     * Story 571: `v2/commerce/listing`, a collection by handle, and `v2/commerce/search`,
+     * filtered, sorted and paged by the request's parameters; null for no such collection.
+     */
+    async listing(
+      kind: 'collection' | 'search',
+      params: URLSearchParams,
+      culture: string | null,
+    ): Promise<DeliveryListing | null> {
+      const context = marketContext(markets, culture ?? '')
+      const first = Math.min(
+        100,
+        Math.max(1, Number(params.get('first')) || DEFAULT_COLLECTION_PAGE),
+      )
+      if (kind === 'collection') {
+        const handle = params.get('collection')?.trim()
+        if (!handle) return null
+        const ref = { kind: 'collection' as const, handle }
+        const plain = await cache.collection(ref, { first }, context)
+        if (!plain.value) return null
+        const filters = plain.value.products.filters ?? []
+        const address = readListingAddress(params, filters)
+        const answer = address.chosen
+          ? (
+              await cache.collection(
+                ref,
+                {
+                  first,
+                  ...(address.sort ? { sort: address.sort } : {}),
+                  ...(address.after ? { after: address.after } : {}),
+                  ...(Object.keys(address.choice).length ? { filters: address.choice } : {}),
+                },
+                context,
+              )
+            ).value
+          : plain.value
+        if (!answer) return null
+        return {
+          collection: answer.collection,
+          products: answer.products.items.filter(forSale),
+          filters: listingFilters(filters, address.choice),
+          ...(address.sort ? { sort: address.sort } : {}),
+          ...(answer.products.next ? { next: answer.products.next } : {}),
+        }
+      }
+      const text = params.get('q')?.trim() ?? ''
+      if (!text) return { text, products: [], filters: [] }
+      const plain = (await cache.find({ text, first }, context)).value
+      const filters = plain.filters ?? []
+      const address = readListingAddress(params, filters)
+      const answer = address.chosen
+        ? (
+            await cache.find(
+              {
+                text,
+                first,
+                ...(address.sort ? { sort: address.sort } : {}),
+                ...(address.after ? { after: address.after } : {}),
+                ...(Object.keys(address.choice).length ? { filters: address.choice } : {}),
+              },
+              context,
+            )
+          ).value
+        : plain
+      return {
+        text,
+        products: answer.items.filter(forSale),
+        filters: listingFilters(filters, address.choice),
+        ...(address.sort ? { sort: address.sort } : {}),
+        ...(answer.next ? { next: answer.next } : {}),
+      }
+    },
   }
 }
+
+/** A listing as the Delivery API answers it: a template's, without `href`. */
+export type DeliveryListing = Omit<Listing, 'href'>
 
 export function siteCommerce(
   cache: CommerceCache | null,
@@ -115,8 +208,112 @@ export function siteCommerce(
     noteCommerceRead([], false)
     log.warning('The shop could not be read, and nothing was kept: {error}', { error })
   }
+  /**
+   * Story 571: the address a listing reads, once a page: the first listing claims it,
+   * and one reading a choice from it makes the page personal.
+   */
+  const claimAddress = () => {
+    const url = currentPageUrl()
+    const reads = commerceReads()
+    if (!url || !reads || reads.listingRead) return undefined
+    reads.listingRead = true
+    return new URL(url, 'http://localhost')
+  }
+  const listingOf = (
+    url: URL | undefined,
+    filters: readonly CommerceFilter[],
+    choice: CommerceChoice,
+    sort: CommerceSort | undefined,
+    page: CommerceListingPage,
+    extra: Pick<Listing, 'collection' | 'text'>,
+  ): Listing => ({
+    ...extra,
+    products: page.items.filter(forSale),
+    filters: listingFilters(filters, choice),
+    ...(sort ? { sort } : {}),
+    ...(page.next ? { next: page.next } : {}),
+    href: (change) =>
+      listingHref(
+        url ? `${url.pathname}${url.search}` : (currentPageUrl() ?? '/'),
+        filters,
+        change,
+      ),
+  })
   return {
     carts,
+    async listing(ref, options = {}) {
+      const chosen = readCollectionReference(ref)
+      if (!chosen) return null
+      const url = claimAddress()
+      const first = options.first ?? chosen.pageSize ?? DEFAULT_COLLECTION_PAGE
+      const ask = async (extra: {
+        sort?: CommerceSort
+        after?: string
+        filters?: CommerceChoice
+      }) => {
+        const read = await cache.collection(
+          commerceRefOf('collection', chosen),
+          { first, ...extra },
+          await context(),
+        )
+        noteCommerceRead(read.tags, !read.stale)
+        return read.value
+      }
+      try {
+        const plain = await ask(chosen.sort ? { sort: chosen.sort } : {})
+        if (!plain) return null
+        const filters = plain.products.filters ?? []
+        const address = url ? readListingAddress(url.searchParams, filters) : undefined
+        if (!address?.chosen)
+          return listingOf(url, filters, {}, chosen.sort, plain.products, {
+            collection: plain.collection,
+          })
+        markPersonal()
+        const sort = address.sort ?? chosen.sort
+        const narrowed = await ask({
+          ...(sort ? { sort } : {}),
+          ...(address.after ? { after: address.after } : {}),
+          ...(Object.keys(address.choice).length ? { filters: address.choice } : {}),
+        })
+        if (!narrowed) return null
+        return listingOf(url, filters, address.choice, sort, narrowed.products, {
+          collection: narrowed.collection,
+        })
+      } catch (error) {
+        unread(error)
+        return null
+      }
+    },
+    async search(text, options = {}) {
+      const url = claimAddress()
+      const fromAddress = text === undefined ? url?.searchParams.get('q')?.trim() : undefined
+      if (fromAddress) markPersonal()
+      const words = (text ?? fromAddress ?? '').trim()
+      const first = options.first ?? DEFAULT_COLLECTION_PAGE
+      const empty = listingOf(url, [], {}, undefined, { items: [] }, { text: words })
+      if (!words) return empty
+      const ask = async (extra: Partial<ProductQuery>) => {
+        const read = await cache.find({ text: words, first, ...extra }, await context())
+        noteCommerceRead(read.tags, !read.stale)
+        return read.value
+      }
+      try {
+        const plain = await ask({})
+        const filters = plain.filters ?? []
+        const address = url ? readListingAddress(url.searchParams, filters) : undefined
+        if (!address?.chosen) return listingOf(url, filters, {}, undefined, plain, { text: words })
+        markPersonal()
+        const narrowed = await ask({
+          ...(address.sort ? { sort: address.sort } : {}),
+          ...(address.after ? { after: address.after } : {}),
+          ...(Object.keys(address.choice).length ? { filters: address.choice } : {}),
+        })
+        return listingOf(url, filters, address.choice, address.sort, narrowed, { text: words })
+      } catch (error) {
+        unread(error)
+        return empty
+      }
+    },
     async productUrl(product) {
       const pages = (await published?.contentIn(currentCulture())) ?? []
       const catalogue = pages.find(

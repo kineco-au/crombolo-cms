@@ -41,13 +41,17 @@ export const productsQuery = (handles: number, fields: string) => `
   }
 `
 
+/** A listing's filters, with the input each value is chosen by (story 571). */
+const FILTERS = 'filters { id label type values { id label count input } }'
+
 export const collectionQuery = (fields: string) => `
-  query CromboloCollection($id: ID, $handle: String, $first: Int!, $after: String, $sortKey: ProductCollectionSortKeys, $reverse: Boolean, ${CONTEXT_VARIABLES}) ${IN_CONTEXT} {
+  query CromboloCollection($id: ID, $handle: String, $first: Int!, $after: String, $filters: [ProductFilter!], $sortKey: ProductCollectionSortKeys, $reverse: Boolean, ${CONTEXT_VARIABLES}) ${IN_CONTEXT} {
     collection(id: $id, handle: $handle) {
       ${COLLECTION_FIELDS}
-      products(first: $first, after: $after, sortKey: $sortKey, reverse: $reverse) {
+      products(first: $first, after: $after, filters: $filters, sortKey: $sortKey, reverse: $reverse) {
         nodes { ${fields} }
         pageInfo { hasNextPage endCursor }
+        ${FILTERS}
       }
     }
   }
@@ -68,7 +72,19 @@ export const findInCollectionQuery = (fields: string) => `
       products(first: $first, after: $after, filters: $filters, sortKey: $sortKey, reverse: $reverse) {
         nodes { ${fields} }
         pageInfo { hasNextPage endCursor }
+        ${FILTERS}
       }
+    }
+  }
+`
+
+/** Products for words, with the filters Shopify's search offers for them (story 571). */
+export const searchQuery = (fields: string) => `
+  query CromboloSearch($query: String!, $first: Int!, $after: String, $productFilters: [ProductFilter!], $sortKey: SearchSortKeys, $reverse: Boolean, ${CONTEXT_VARIABLES}) ${IN_CONTEXT} {
+    search(query: $query, first: $first, after: $after, types: [PRODUCT], productFilters: $productFilters, sortKey: $sortKey, reverse: $reverse) {
+      nodes { ... on Product { ${fields} } }
+      pageInfo { hasNextPage endCursor }
+      productFilters { id label type values { id label count input } }
     }
   }
 `

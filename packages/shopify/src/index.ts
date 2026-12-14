@@ -10,6 +10,7 @@ import type {
   CartLineUpdate,
   CommerceAbout,
   CommerceCall,
+  CommerceChoice,
   CommerceConnector,
   CommerceContext,
   CommerceHandle,
@@ -31,9 +32,12 @@ import {
   adminItem,
   cart as cartOf,
   collection as collectionOf,
+  filterInputs,
+  filtersOf,
   product as productOf,
   type ShopifyCart,
   type ShopifyCollection,
+  type ShopifyFilter,
   type ShopifyProduct,
 } from './map.ts'
 import {
@@ -58,6 +62,7 @@ import {
   productFields,
   productsQuery,
   SHOP_QUERY,
+  searchQuery,
   webhookSubscribe,
 } from './queries.ts'
 import { type GraphqlCall, PLATFORM, Transport } from './transport.ts'
@@ -153,6 +158,27 @@ const numericId = (gid: string) => gid.split('/').pop() ?? gid
 const base64 = (s: string) => Buffer.from(s).toString('base64url')
 const unbase64 = (s: string) => Buffer.from(s, 'base64url').toString()
 
+/** Search can sort only by relevance and price. */
+const SEARCH_SORTS: Partial<Record<CommerceSort, { key: string; reverse?: boolean }>> = {
+  relevance: { key: 'RELEVANCE' },
+  'price-ascending': { key: 'PRICE' },
+  'price-descending': { key: 'PRICE', reverse: true },
+}
+
+/** A listing's filters as last answered unfiltered, for five minutes, a few hundred listings. */
+class ListingFilters {
+  #kept = new Map<string, { at: number; filters: ShopifyFilter[] }>()
+  get(key: string): ShopifyFilter[] | undefined {
+    const kept = this.#kept.get(key)
+    return kept && Date.now() - kept.at < 300_000 ? kept.filters : undefined
+  }
+  keep(key: string, filters: ShopifyFilter[]): void {
+    this.#kept.delete(key)
+    this.#kept.set(key, { at: Date.now(), filters })
+    if (this.#kept.size > 500) this.#kept.delete(this.#kept.keys().next().value as string)
+  }
+}
+
 interface SearchState {
   kind: CommerceKind
   after?: string
@@ -181,6 +207,26 @@ export function shopify(options: ShopifyOptions): CommerceConnector {
       : '',
   )
   const publication = options.publication
+  const listingFilters = new ListingFilters()
+  const listingKey = (listing: string, call: CommerceCall) =>
+    JSON.stringify([listing, call.context.culture, call.context.country ?? ''])
+  /**
+   * A choice as Shopify's inputs, read from the listing's own filters: those last seen
+   * unfiltered, or a one-product read for them.
+   */
+  const chosenInputs = async (
+    choice: CommerceChoice | undefined,
+    key: string,
+    plain: () => Promise<ShopifyFilter[] | undefined>,
+  ) => {
+    if (!choice || Object.values(choice).every((values) => values.length === 0)) return []
+    let offered = listingFilters.get(key)
+    if (!offered) {
+      offered = (await plain()) ?? []
+      listingFilters.keep(key, offered)
+    }
+    return filterInputs(choice, offered)
+  }
 
   const storefront = <T>(name: string, query: string, variables: object, call: CommerceCall) =>
     transport.storefront<T>(
@@ -346,62 +392,130 @@ export function shopify(options: ShopifyOptions): CommerceConnector {
 
     products: storefrontProducts,
 
-    async collection(ref, { first, after, sort }, call) {
+    async collection(ref, { first, after, sort, filters }, call) {
       if (!ref.id && !ref.handle) return null
-      const data = await storefront<{
-        collection: (ShopifyCollection & { products: Connection<ShopifyProduct> }) | null
-      }>(
-        'collection',
-        collectionQuery(fields),
-        {
-          ...(ref.id ? { id: ref.id } : { handle: ref.handle }),
-          first,
-          ...(after ? { after } : {}),
-          ...sortVariables(sort ? COLLECTION_SORTS[sort] : undefined),
-        },
-        call,
-      )
+      type Answer = {
+        collection:
+          | (ShopifyCollection & {
+              products: Connection<ShopifyProduct> & { filters?: ShopifyFilter[] }
+            })
+          | null
+      }
+      const read = (extra: object) =>
+        storefront<Answer>(
+          'collection',
+          collectionQuery(fields),
+          {
+            ...(ref.id ? { id: ref.id } : { handle: ref.handle }),
+            ...sortVariables(sort ? COLLECTION_SORTS[sort] : undefined),
+            ...extra,
+          },
+          call,
+        )
+      const key = listingKey(`collection:${ref.id ?? ref.handle}`, call)
+      const inputs = await chosenInputs(filters, key, async () => {
+        const plain = await read({ first: 1 })
+        return plain.collection?.products.filters
+      })
+      const data = await read({
+        first,
+        ...(after ? { after } : {}),
+        ...(inputs.length ? { filters: inputs } : {}),
+      })
       if (!data.collection) return null
+      const offered = data.collection.products.filters
+      if (inputs.length === 0 && offered) listingFilters.keep(key, offered)
+      const answered = filtersOf(offered)
       return {
         collection: collectionOf(data.collection),
-        products: pageOf(data.collection.products, productOf),
+        products: {
+          ...pageOf(data.collection.products, productOf),
+          ...(answered ? { filters: answered } : {}),
+        },
       }
     },
 
     async find(query: ProductQuery, call) {
       const paging = { first: query.first, ...(query.after ? { after: query.after } : {}) }
       if (query.collection) {
-        const data = await storefront<{
-          collection: { products: Connection<ShopifyProduct> } | null
-        }>(
-          'find',
-          findInCollectionQuery(fields),
-          {
-            handle: query.collection,
-            ...paging,
-            ...(query.tags?.length ? { filters: query.tags.map((tag) => ({ tag })) } : {}),
-            ...sortVariables(query.sort ? COLLECTION_SORTS[query.sort] : undefined),
-          },
-          call,
-        )
+        type Answer = {
+          collection: {
+            products: Connection<ShopifyProduct> & { filters?: ShopifyFilter[] }
+          } | null
+        }
+        const tags = (query.tags ?? []).map((tag) => ({ tag }))
+        const read = (extra: object, filters: object[]) =>
+          storefront<Answer>(
+            'find',
+            findInCollectionQuery(fields),
+            {
+              handle: query.collection,
+              ...(filters.length ? { filters } : {}),
+              ...sortVariables(query.sort ? COLLECTION_SORTS[query.sort] : undefined),
+              ...extra,
+            },
+            call,
+          )
+        const key = listingKey(`collection:${query.collection}`, call)
+        const inputs = await chosenInputs(query.filters, key, async () => {
+          const plain = await read({ first: 1 }, [])
+          return plain.collection?.products.filters
+        })
+        const data = await read(paging, [...tags, ...inputs])
         if (!data.collection) return { items: [] }
+        const offered = data.collection.products.filters
+        if (inputs.length === 0 && tags.length === 0 && offered) listingFilters.keep(key, offered)
         const page = pageOf(data.collection.products, productOf)
+        const answered = filtersOf(offered)
         // A collection's products cannot be searched by words: the page is narrowed to them.
         const words = query.text?.toLowerCase().split(/\s+/).filter(Boolean) ?? []
-        return words.length === 0
-          ? page
-          : {
-              ...page,
-              items: page.items.filter((p) =>
-                words.every((w) => p.title.toLowerCase().includes(w)),
-              ),
-            }
+        return {
+          ...(words.length === 0
+            ? page
+            : {
+                ...page,
+                items: page.items.filter((p) =>
+                  words.every((w) => p.title.toLowerCase().includes(w)),
+                ),
+              }),
+          ...(answered ? { filters: answered } : {}),
+        }
       }
       const terms = [
         ...(query.text?.trim() ? [quoted(query.text)] : []),
         ...(query.tags ?? []).map((tag) => `tag:${quoted(tag)}`),
       ].join(' ')
       const sort = query.sort ?? (query.text ? 'relevance' : undefined)
+      // Words are Shopify's search, which offers filters, where it can sort as asked.
+      const searchSort = sort ? SEARCH_SORTS[sort] : SEARCH_SORTS.relevance
+      if (query.text?.trim() && searchSort) {
+        type Answer = {
+          search: Connection<ShopifyProduct | Record<string, never>> & {
+            productFilters?: ShopifyFilter[]
+          }
+        }
+        const read = (extra: object) =>
+          storefront<Answer>(
+            'find',
+            searchQuery(fields),
+            { query: terms, ...sortVariables(searchSort), ...extra },
+            call,
+          )
+        const key = listingKey(`search:${terms}`, call)
+        const inputs = await chosenInputs(query.filters, key, async () => {
+          const plain = await read({ first: 1 })
+          return plain.search.productFilters
+        })
+        const data = await read({ ...paging, ...(inputs.length ? { productFilters: inputs } : {}) })
+        const offered = data.search.productFilters
+        if (inputs.length === 0 && offered) listingFilters.keep(key, offered)
+        const answered = filtersOf(offered)
+        const products = {
+          ...data.search,
+          nodes: data.search.nodes.filter((n): n is ShopifyProduct => 'id' in n),
+        }
+        return { ...pageOf(products, productOf), ...(answered ? { filters: answered } : {}) }
+      }
       const data = await storefront<{ products: Connection<ShopifyProduct> }>(
         'find',
         findQuery(fields),

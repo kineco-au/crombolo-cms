@@ -178,7 +178,79 @@
             "pageInfo": {
               "hasNextPage": false,
               "endCursor": "Y3Vyc29yOjE="
-            }
+            },
+            "filters": [
+              {
+                "id": "filter.v.availability",
+                "label": "Availability",
+                "type": "LIST",
+                "values": [
+                  {
+                    "id": "filter.v.availability.0",
+                    "label": "In stock",
+                    "count": 2,
+                    "input": "{\"available\":true}"
+                  }
+                ]
+              },
+              {
+                "id": "filter.v.option.size",
+                "label": "Size",
+                "type": "LIST",
+                "values": [
+                  {
+                    "id": "filter.v.option.size.0",
+                    "label": "S",
+                    "count": 1,
+                    "input": "{\"variantOption\":{\"name\":\"Size\",\"value\":\"S\"}}"
+                  },
+                  {
+                    "id": "filter.v.option.size.1",
+                    "label": "M",
+                    "count": 1,
+                    "input": "{\"variantOption\":{\"name\":\"Size\",\"value\":\"M\"}}"
+                  },
+                  {
+                    "id": "filter.v.option.size.2",
+                    "label": "One size",
+                    "count": 1,
+                    "input": "{\"variantOption\":{\"name\":\"Size\",\"value\":\"One size\"}}"
+                  }
+                ]
+              },
+              {
+                "id": "filter.p.tag",
+                "label": "Tag",
+                "type": "LIST",
+                "values": [
+                  {
+                    "id": "filter.p.tag.0",
+                    "label": "linen",
+                    "count": 1,
+                    "input": "{\"tag\":\"linen\"}"
+                  },
+                  {
+                    "id": "filter.p.tag.1",
+                    "label": "summer",
+                    "count": 2,
+                    "input": "{\"tag\":\"summer\"}"
+                  }
+                ]
+              },
+              {
+                "id": "filter.v.price",
+                "label": "Price",
+                "type": "PRICE_RANGE",
+                "values": [
+                  {
+                    "id": "filter.v.price",
+                    "label": "Price",
+                    "count": 0,
+                    "input": "{\"price\":{\"min\":45,\"max\":89}}"
+                  }
+                ]
+              }
+            ]
           }
         }
       }

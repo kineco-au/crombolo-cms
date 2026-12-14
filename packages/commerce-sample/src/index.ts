@@ -9,8 +9,10 @@ import {
   type CartLineInput,
   type Collection,
   type CommerceCall,
+  type CommerceChoice,
   type CommerceConnector,
   type CommerceContext,
+  type CommerceFilter,
   type CommerceItem,
   type CommerceKind,
   type CommercePage,
@@ -20,6 +22,7 @@ import {
   type CommerceWebhook,
   type CommerceWebhookRequest,
   commerceBusy,
+  commerceRange,
   type Money,
   type Product,
   type ProductQuery,
@@ -310,6 +313,98 @@ const stopIfCancelled = (signal: AbortSignal) => {
 }
 
 const offered = (p: SampleProduct) => (p.status ?? 'active') === 'active'
+
+const slug = (text: string) =>
+  text
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+
+const lowest = (p: SampleProduct) => Math.min(...p.variants.map((v) => v.price))
+const inStock = (p: SampleProduct) => p.variants.some((v) => v.available ?? true)
+const stockValue = (p: SampleProduct) => (inStock(p) ? 'in-stock' : 'out-of-stock')
+
+/** Story 571: availability, each option and a price range, counted over a listing's products. */
+function filtersOf(products: readonly SampleProduct[]): CommerceFilter[] {
+  if (products.length === 0) return []
+  const count = (
+    values: Map<string, { label: string; count: number }>,
+    value: string,
+    label: string,
+  ) => {
+    const seen = values.get(value)
+    if (seen) seen.count += 1
+    else values.set(value, { label, count: 1 })
+  }
+  const stock = new Map<string, { label: string; count: number }>()
+  for (const p of products) count(stock, stockValue(p), inStock(p) ? 'In stock' : 'Out of stock')
+  const options = new Map<
+    string,
+    { label: string; values: Map<string, { label: string; count: number }> }
+  >()
+  for (const p of products) {
+    if (!p.option) continue
+    const name = slug(p.option)
+    const option = options.get(name) ?? { label: p.option, values: new Map() }
+    options.set(name, option)
+    for (const title of new Set(p.variants.map((v) => v.title)))
+      count(option.values, slug(title), title)
+  }
+  const listed = (values: Map<string, { label: string; count: number }>) =>
+    [...values].map(([value, { label, count }]) => ({ value, label, count }))
+  const prices = products.map(lowest)
+  return [
+    { name: 'available', label: 'Availability', kind: 'values', values: listed(stock) },
+    ...[...options].map(
+      ([name, option]): CommerceFilter => ({
+        name,
+        label: option.label,
+        kind: 'values',
+        values: listed(option.values),
+      }),
+    ),
+    {
+      name: 'price',
+      label: 'Price',
+      kind: 'range',
+      range: { min: Math.floor(Math.min(...prices)), max: Math.ceil(Math.max(...prices)) },
+    },
+  ]
+}
+
+/** The products a choice keeps; a name or value the listing does not offer is ignored. */
+function chosenOf(
+  products: readonly SampleProduct[],
+  choice: CommerceChoice | undefined,
+): SampleProduct[] {
+  if (!choice) return [...products]
+  const offeredFilters = new Map(filtersOf(products).map((f) => [f.name, f]))
+  const tests: Array<(p: SampleProduct) => boolean> = []
+  for (const [name, wanted] of Object.entries(choice)) {
+    const filter = offeredFilters.get(name)
+    if (!filter) continue
+    if (filter.kind === 'range') {
+      const range = wanted.map(commerceRange).find((r) => r !== undefined)
+      if (range)
+        tests.push(
+          (p) => lowest(p) >= (range.min ?? -Infinity) && lowest(p) <= (range.max ?? Infinity),
+        )
+      continue
+    }
+    const known = wanted.filter((v) => filter.values?.some((offered) => offered.value === v))
+    if (known.length === 0) continue
+    tests.push((p) =>
+      name === 'available'
+        ? known.includes(stockValue(p))
+        : p.option !== undefined &&
+          slug(p.option) === name &&
+          p.variants.some((v) => known.includes(slug(v.title))),
+    )
+  }
+  return products.filter((p) => tests.every((test) => test(p)))
+}
 
 /** A webhook body signed as the sample platform signs one, for tests and the demo. */
 export async function signSampleWebhook(
@@ -614,14 +709,16 @@ export function sampleCommerce(options: SampleCommerceOptions = {}): CommerceCon
       ready('collection', signal)
       const handle = resolve({ ...ref, kind: 'collection' })
       if (handle === undefined) return null
-      const inIt = sorted(
-        CATALOGUE.filter((p) => p.collection === handle && offered(p)),
-        paging.sort,
-      )
+      const all = CATALOGUE.filter((p) => p.collection === handle && offered(p))
+      const inIt = sorted(chosenOf(all, paging.filters), paging.sort)
       const products = page(inIt, paging)
       return {
         collection: toCollection(handle),
-        products: { ...products, items: products.items.map((p) => toProduct(p, context)) },
+        products: {
+          ...products,
+          items: products.items.map((p) => toProduct(p, context)),
+          filters: filtersOf(all),
+        },
       }
     },
 
@@ -635,8 +732,12 @@ export function sampleCommerce(options: SampleCommerceOptions = {}): CommerceCon
           (query.collection === undefined || p.collection === query.collection) &&
           (query.tags === undefined || query.tags.every((tag) => p.tags.includes(tag))),
       )
-      const result = page(sorted(found, query.sort), query)
-      return { ...result, items: result.items.map((p) => toProduct(p, context)) }
+      const result = page(sorted(chosenOf(found, query.filters), query.sort), query)
+      return {
+        ...result,
+        items: result.items.map((p) => toProduct(p, context)),
+        filters: filtersOf(found),
+      }
     },
 
     async handles(kind, paging, { signal }) {

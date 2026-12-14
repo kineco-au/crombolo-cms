@@ -229,7 +229,7 @@ describe('the conformance checks', () => {
     const report = await commerceConnectorConformance(await options(sampleCommerce()))
     expect(report.checks.filter((c) => !c.ok)).toEqual([])
     expect(report.passed).toBe(true)
-    expect(report.checks.length).toBe(15)
+    expect(report.checks.length).toBe(16)
   })
 
   test('a connector that pages wrongly, ignores order or reads forged notices fails, saying where', async () => {
