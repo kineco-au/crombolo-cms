@@ -45,6 +45,82 @@ Taken 2026-12-15, each asked on its own:
    there is one history.
 4. **Pages and Library items.** Media keeps Umbraco's Info box: its history is mostly files
    replaced, which a property compare shows poorly, and it has no rollback.
+5. **Rolling back one language leaves shared properties alone.** Restoring French brings
+   back French text and the French name only. Properties shared by every language keep
+   their value; where they differ, the compare lists them under "All languages", to be
+   ticked and restored on purpose.
+
+## Plan: across languages
+
+Read from the code 2026-12-15, not run.
+
+**What a version is.** A version is a page-wide event (`content_version`). Values carry
+their language (`property_value.language_id`, null for a shared property), and a save
+appends only what changed, so the event says which languages it touched. Each version also
+copies every language's name (`content_version_culture_variation`). Each language's live
+version is `document_culture_variation.published_event_id`. So:
+
+1. **What changed in a version, by language.** For event N: the `(property, language)`
+   keys with a value row at N, plus each language whose name differs from the version
+   before. Shown grouped: "French: Title, Body · All languages: Hero image". Read in one
+   query over the page's rows, not one version at a time.
+2. **What a publish covered.** A publish or unpublish writes no values, so its languages
+   are not in the data. A migration adds `content_version_language(version_id,
+   language_id)`, written by publish, unpublish, schedule and rollback events from then
+   on. An event from before it shows no languages, as today. Named in the release it
+   ships in.
+3. **Live, per language.** A version is marked live in each language whose
+   `published_event_id` is at or before it with no later publish in that language: "live
+   in English, French". The draft is the latest event, as now.
+4. **Following one language.** The tab takes the workspace's language from Umbraco's
+   language selector. Its list shows the versions that touched that language or a shared
+   property; "All languages" shows every version. On a page that does not vary, the
+   selector is not shown and nothing is grouped.
+5. **Compare.** Two versions, in the language chosen: that language's name and values,
+   and the shared properties, each read as of its event (latest per key at or before
+   it). "All languages" compares each language in turn, shared properties once. A
+   language the page was not in at a version shows as "not in this language then".
+6. **Blocks that vary inside a shared list.** A shared block list whose blocks vary by
+   language keeps each language's values inside one value, with `expose` saying which
+   blocks show in which language (`exposedIn` in `packages/render/src/values.ts`). The
+   compare reads such a value as the language chosen sees it: its blocks, their values
+   in that language, and the shared block values.
+7. **Rolling back one language.** For each key in that language, the value as of the
+   version, appended under a `rollback` event as now; the language's name restored; its
+   `content_version_language` row written. Shared properties are left as they are. In a
+   shared block list with varying blocks, only that language's values and `expose` entries
+   are replaced, and the rest of the value is kept, so the other languages' text and the
+   list's shared structure stand. A block the language had then that no longer exists is
+   put back for that language alone; a block added since stays, hidden from it.
+8. **Rolling back all languages** is today's whole rollback, plus the
+   `content_version_language` rows.
+9. **Rolling back chosen properties.** The units are `(property, language)` pairs ticked
+   in a compare, a shared property being `(property, none)`. Written as 7, one event.
+10. **Who may.** Today's rollback checks the rollback permission and nothing of languages
+    (`operations.rollback`), so an editor of French alone can bring back English. Every
+    rollback checks the languages it writes against the editor's
+    (`languagesAllowed`), and is refused, naming them, when any is not theirs. A whole
+    rollback writes only the languages that differ, so it is allowed when those are
+    theirs. A shared property follows today's save: anyone who may edit the page. Umbraco
+    19's per-group rule for shared content comes with the move to its client (story
+    `277`).
+11. **The Management API's rollback** passes `?culture=` through as 7, so Umbraco's own
+    dialog, where it still shows, restores one language as it asks to.
+12. **The command line.** `content history --culture` follows one language as 4;
+    `content history compare --culture`; `content rollback --culture` as 7, and with
+    `--property` as 9, where `--property hero` names a shared one.
+13. **Tests,** on both databases: a page in two languages saved in each, the changes per
+    version, a publish in one language, compares per language and in all; rollback of one
+    language leaving the other and the shared properties; a varying block list rolled back
+    in one language; an editor of one language refused for the other; and an invariant page
+    unchanged in behaviour.
+
+**Risks.**
+- **Item 7's merge inside a block value** is the hard part: it must keep the value valid
+  for the type (`block-validation.ts`) in every language. It is tested on its own before
+  the tab uses it.
+- **The list's query** over a long-lived page: grouped by event, paged by event, with an
+  index on `property_value(node_id, event_id)` if the plan's reads show it is needed.
 
 ## Acceptance criteria
 
