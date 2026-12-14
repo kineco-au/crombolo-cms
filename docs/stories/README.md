@@ -85,7 +85,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `277` | The back office on Umbraco 19 | should | L | ready | 235 |
 | `581` | Media that varies by language | should | L | backlog | 277 |
 | `582` | Click a part of the preview to edit it | should | L | ready | 466 |
-| `592` | A page's history, compared and rolled back in a tab of its own | should | M | ready | — |
+| `592` | A page's history, compared and rolled back in a tab of its own | should | M | in progress | — |
 | `583` | Editors leave comments on a page | could | M | ready | — |
 | `585` | A page sent for translation | should | L | ready | 345, 375 |
 
