@@ -12,7 +12,6 @@ import {
   type CommerceContext,
   type CommerceKind,
   type CommerceListingPage,
-  type CommercePage,
   type CommercePaging,
   type CommerceRef,
   type CommerceSort,

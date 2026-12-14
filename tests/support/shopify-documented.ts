@@ -387,21 +387,25 @@ export function documentedStore(apiVersion: string) {
     const groups = new Map<string, Array<(p: FakeProduct) => boolean>>()
     const add = (group: string, holds: (p: FakeProduct) => boolean) =>
       groups.set(group, [...(groups.get(group) ?? []), holds])
-    for (const f of (filters as Array<Record<string, any>> | undefined) ?? []) {
+    type Input = {
+      tag?: string
+      available?: boolean
+      variantOption?: { name: string; value: string }
+      price?: { min?: number; max?: number }
+    }
+    for (const f of (filters as Input[] | undefined) ?? []) {
       if (typeof f.tag === 'string') {
         const tag = f.tag.toLowerCase()
         add(`tag:${tag}`, (p) => p.tags.includes(tag))
       } else if (typeof f.available === 'boolean')
         add('available', (p) => inStock(p) === f.available)
-      else if (f.variantOption)
-        add(`option:${f.variantOption.name}`, (p) =>
-          p.variants.some((v) => v.options[f.variantOption.name] === f.variantOption.value),
-        )
-      else if (f.price)
-        add(
-          'price',
-          (p) => lowest(p) >= (f.price.min ?? -Infinity) && lowest(p) <= (f.price.max ?? Infinity),
-        )
+      else if (f.variantOption) {
+        const { name, value } = f.variantOption
+        add(`option:${name}`, (p) => p.variants.some((v) => v.options[name] === value))
+      } else if (f.price) {
+        const { min = -Infinity, max = Infinity } = f.price
+        add('price', (p) => lowest(p) >= min && lowest(p) <= max)
+      }
     }
     return list.filter((p) => [...groups.values()].every((any) => any.some((holds) => holds(p))))
   }
