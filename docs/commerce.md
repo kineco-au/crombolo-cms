@@ -300,6 +300,9 @@ export default async function ShopPage({ model }) {
   moves no content checkpoint, so no page snapshot is rebuilt. A notice says "look again",
   never what changed, so order cannot matter; the same delivery within a day is answered
   and ignored. A locked site takes webhooks too: they change caches, not content.
+  So does a site open only to its users (`siteAccess: 'users'`, story 580): the notice
+  carries its own signature, so a `POST` there needs no session. A `GET`, a site with no
+  shop, and a workspace's address stay closed.
 - **A stale answer beats none:** when the shop fails or is slow, an answer up to a day old
   is used, and the page is `no-store`. With nothing kept, the product is left out, and the
   page is `no-store` too. A node restarted during an outage keeps nothing.

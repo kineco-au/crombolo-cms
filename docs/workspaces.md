@@ -691,7 +691,6 @@ transaction that does it, so a host follows workspaces without polling the list.
 
 ## Known gaps
 
-- The item classes a merge lists come with `382`.
 - Back-office search, the list view and a page's version history read Shared's.
 - Site search on a workspace's site reads Shared's index.
 

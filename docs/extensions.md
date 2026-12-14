@@ -279,7 +279,7 @@ export function redirects() {
   names its live site (story 545), `"side"` puts the section on the live side
   (`"live"`), on each (`"both"`, one grant), or on this side (`"here"`, the default):
   it is the section manifest's `meta.cromboloSide`, and its screens learn which side
-  they are on from `side`. Reading the live site's own data is story 549's.
+  they are on from `side`. The live site's own tables are read in its Data section (story 549, [`remote-protocol.md`](remote-protocol.md)).
 - **No back-office code** (story 431). An extension's screens are described, and
   nothing of the extension's runs in the back office: `backoffice.code` (story 320)
   and the Unrestricted level are retired. A manifest naming a module, a

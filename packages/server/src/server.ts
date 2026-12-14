@@ -2807,6 +2807,16 @@ export async function createServer(
     // Story 447: a way into Shared in the address, swapped for its cookie.
     if (!workspaceSiteScope.getStore() && carriesSharedWayIn(request, url))
       return swapForSharedCookie(request, url)
+    // Story 580: a closed site takes its shop's notices, which carry their own signature;
+    // a GET, a site with no shop, and a workspace's address stay closed.
+    if (
+      closed &&
+      !workspaceSiteScope.getStore() &&
+      pathname === COMMERCE_WEBHOOK_PATH &&
+      request.method === 'POST' &&
+      core.commerce
+    )
+      return commerceNotice(request)
     if (closed && !workspaceSiteScope.getStore()) {
       if (pathname === '/robots.txt')
         return new Response(ROBOTS_DISALLOW_ALL, {
@@ -2829,6 +2839,17 @@ export async function createServer(
   }
 
   /** Everything the site answers: its member routes, actions, scripts, media and pages. */
+  function commerceNotice(request: Request): Promise<Response> {
+    return handleCommerceWebhook(request, {
+      db,
+      commerce: core.commerce,
+      cache: core.commerceCache,
+      handles: core.commerceHandles,
+      nodeId: core.schema.nodeId,
+      dispatch: () => core.wake('events'),
+    })
+  }
+
   async function siteRoute(request: Request, url: URL): Promise<Response> {
     const { pathname } = url
     if (pathname.startsWith(`${MEMBER_ROUTE_PREFIX}/`)) {
@@ -2879,15 +2900,7 @@ export async function createServer(
     }
 
     // Story 568: the shop saying something changed; a locked site takes it too.
-    if (pathname === COMMERCE_WEBHOOK_PATH)
-      return handleCommerceWebhook(request, {
-        db,
-        commerce: core.commerce,
-        cache: core.commerceCache,
-        handles: core.commerceHandles,
-        nodeId: core.schema.nodeId,
-        dispatch: () => core.wake('events'),
-      })
+    if (pathname === COMMERCE_WEBHOOK_PATH) return commerceNotice(request)
 
     // The script that calls the site's routes as a member: on every node, as the
     // other site scripts are, so a proxy that sends `/crombolo/*` to the api node

@@ -877,9 +877,10 @@ rather than leaving it to be discovered at the other end. `--with-media` needs
 
 ### Still open
 
-- **The down direction.** `crombolo clone --anonymise` (story `100`) is `export
-  --site --anonymise` fetched from a remote (`107`, `108`); the sanitising it
-  needs is the one below.
+- **The down direction.** `crombolo clone --anonymise` (story `100`) is `site
+  export --anonymise` fetched from a remote (`107`, `108`); the sanitising it needs is
+  the one below. `pull --anonymised` already brings a hosted site's content anonymised
+  (story 478).
 
 ## A whole site in one file
 

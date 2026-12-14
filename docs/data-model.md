@@ -16,14 +16,14 @@ meaning, so they are dropped. Singular, snake_case.
 | `umbracoContent` | `content` |
 | `umbracoContentVersion` | `content_version` |
 | `umbracoDocument` / `umbracoDocumentVersion` | `document` / `document_version` |
-| `umbracoPropertyData` | `property_data` |
+| `umbracoPropertyData` | `property_value` |
 | `umbracoContentVersionCultureVariation` | `content_version_culture_variation` |
 | `umbracoDocumentCultureVariation` | `document_culture_variation` |
 | `cmsContentType` | `content_type` |
 | `cmsPropertyType` / `cmsPropertyTypeGroup` | `property_type` / `property_type_group` |
 | `cmsContentType2ContentType` | `content_type_composition` |
 | `cmsContentTypeAllowedContentType` | `content_type_allowed_child` |
-| `cmsDocumentType` | `content_type_template` |
+| `cmsDocumentType` | — (`content_type_template` dropped in migration 118, story 509) |
 | `umbracoDataType` | `data_type` |
 | `cmsTemplate` | `template` |
 | `umbracoUser` | **`user_account`** — `user` is reserved in Postgres |
@@ -214,7 +214,7 @@ an inherited tab is materialised as a separate row on each composing type
 **Variance** is a flags byte on *both* `content_type.variations` and
 `property_type.variations`: `Nothing=0, Culture=1, Segment=2, CultureAndSegment=3`.
 Effective variance is the **intersection** — a property varies by culture only if
-its type does. This gates whether `property_data.language_id`/`segment` are
+its type does. This gates whether `property_value.language_id`/`segment` are
 populated and whether the culture-variation rows exist.
 
 **A type items are made of is not deleted.** A page, media item or member of it,
@@ -256,7 +256,7 @@ written `<property type key>|<verb>`, exactly as Umbraco stores both.
 A **member** is a node facet, exactly like a document: `node` + `content` +
 `content_version` + `member`. Member groups are plain `node` rows with the
 MemberGroup object type — no separate table. Custom member fields go through the
-ordinary `property_type`/`property_data` machinery.
+ordinary `property_type`/`property_value` machinery.
 
 **Federated members.** `external_login` is deliberately polymorphic —
 `user_or_member_key uuid` serves both back-office users and members, with
@@ -320,8 +320,8 @@ reads (`174`), read-only connections and the dialect seam are untouched.
   row locks (Postgres only; SQLite has one writer), and the full-text and
   identity pieces of `dialect.ts`.
 - **No hand-written SQL** outside the drivers and lock managers
-  (`database.ts`, `locks.ts`), the dialect seam (`dialect.ts`), released
-  migrations, and an Umbraco import's staging copy, which is a foreign database.
+  (`database.ts`, `locks.ts`), the dialect seam (`dialect.ts`) and released
+  migrations.
   `bun run check:sql` (part of `bun run check`) enforces it.
 - **Things to remember.** `where(col, 'in', [])` compiles to invalid SQL: return
   early on an empty list. Counts come back as numbers on SQLite and strings on
@@ -596,7 +596,7 @@ permission rows, default data types, relation types, the `en-US` language
 `template`, `user_account`, `user_group` + `user_group_member`, `key_value`.
 
 **Tier 2 — a credible CMS (+8):** `content_type_allowed_child`,
-`content_type_template`, `content_type_composition`, `user_group_permission`,
+`content_type_template` (dropped since, story 509), `content_type_composition`, `user_group_permission`,
 `user_group_granular_permission`, `user_start_node`, `language`, `lock`.
 
 **Tier 3 — members (+3, +2):** `member`, `member_property_type`,
@@ -605,11 +605,11 @@ permission rows, default data types, relation types, the `en-US` language
 **Tier 4 — multilingual (+3):** `content_version_culture_variation`,
 `document_culture_variation`, `domain`.
 
-**Deferred as pure optimisation:** `content_cache` (read through the canonical
-join below instead), `document_url`/`document_url_alias` (walk the tree), and the
-entire load-balancing set (`cache_instruction`, `server`, `last_synced`,
-`repository_cache_version`, `distributed_job`) — a single Bun process needs none. Whether the first two ever earn their place is a
-question for story `086`.
+**Deferred as pure optimisation:** `content_cache` and
+`document_url`/`document_url_alias`: the published cache is an in-memory snapshot
+(story `086`). Of the load-balancing set, `server` and `cache_instruction` are live
+(story `011`); `last_synced`, `repository_cache_version` and `distributed_job` are not
+needed.
 
 ### The canonical "read a document" query
 

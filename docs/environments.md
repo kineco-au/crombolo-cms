@@ -53,8 +53,8 @@ only by a change: `CROMBOLO_ENVIRONMENT_VALUES_READONLY=true`, or `CROMBOLO_CONT
 
 - `crombolo content update /Home --set apiAddress@production=https://api.example.com`, and
   `--unset apiAddress@production` to clear it.
-- A content file: `"apiAddress@production" = "https://api.example.com"` under `[values]`,
-  beside the shared `apiAddress = …`.
+- A content file: `'apiAddress@production': 'https://api.example.com'` in `values`,
+  beside the shared `apiAddress`.
 
 ## Turning it on and off
 

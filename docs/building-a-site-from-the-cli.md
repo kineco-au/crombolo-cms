@@ -2,8 +2,7 @@
 
 A worked example: a small bakery site, from an empty directory to pages served
 with their blocks, a contact form, an editors' group, an approval workflow and
-a bundle to deploy. It uses the CLI alone wherever the CLI can do the job. The
-gaps are marked, each with the story that closes it.
+a bundle to deploy. It uses the CLI alone.
 
 The walk was run against 0.46.0 (unreleased) on 2026-11-03, on SQLite. Every
 command shown ran as written, with two exceptions:
@@ -207,8 +206,9 @@ refused:
 Send it for approval from its Workflow tab. To go ahead anyway, add --skip-approval; …
 ```
 
-The CLI cannot yet send a page for approval or approve it. → story 240. The
-walk went ahead with `--skip-approval`, which the audit log records:
+The walk went ahead with `--skip-approval`, which the audit log records.
+`content publish --for-approval` sends a page through the workflow instead, and
+`crombolo approvals approve` approves it (story 240):
 
 ```sh
 bunx crombolo content publish /Home --descendants --skip-approval
@@ -281,9 +281,3 @@ The steps then run as that person, with the server stopped too, while the sign-i
 the audit log names them, and their groups decide what they may do. `crombolo logout`
 ends it. A pipeline that runs these commands with nobody there needs a personal access
 token (story 351). `docs/operations.md`, "Signing in from the command line".
-
-## The gaps, in one place
-
-| Gap | Story |
-|---|---|
-| Sending a page for approval, approving and rejecting it | 240 |

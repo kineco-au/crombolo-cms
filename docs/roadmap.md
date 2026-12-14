@@ -1,136 +1,149 @@
 # Roadmap
 
-Where the project is going, the risks it carries, and where it departs from
-Umbraco on purpose. The work itself — built, in progress and planned — is in
-[`stories/`](stories/README.md), one story per deliverable, each with its own
-acceptance criteria. A story is done when it works in the actual Umbraco
-backoffice, never when an endpoint merely returns 200.
+Where the project stands, what comes next, the risks it carries, and where it departs
+from Umbraco on purpose. The work itself is in [`stories/`](stories/README.md), one story
+per deliverable with its own acceptance criteria; what each release changed is in
+[`release-notes.md`](release-notes.md); ideas not yet decided on are in
+[`proposals/`](proposals/README.md). A story is done when it works in the actual back
+office, green on SQLite and Postgres, never when an endpoint merely returns 200.
 
-## Where this is going
+## Where it stands
 
-Decisions taken after the vertical slice (story `005`) reshape the project, and they are designed
-before any more code lands:
+December 2026, release 0.99. Some 460 stories are done, across epics A to V
+([`completed.md`](stories/completed.md)). What a site gets is in
+[`features.md`](features.md), and how it fits together in
+[`overview.md`](overview.md) and [`architecture.md`](architecture.md). In short:
 
-- **Schema is code.** Content types, data types and languages live in
-  TypeScript files in the site's repo; the database caches them. The backoffice
-  type editor writes the files, keeping their comments.
-- **A site installs `@crombolo/crombolo`.** Done in story `010`: the composition root lives in
-  `@crombolo/server`, the built backoffice in `@crombolo/backoffice-dist`, every
-  package declares its dependencies and an `exports` map, and there are no
-  tsconfig `paths` anywhere. A directory outside this repo with `bun add
-crombolo`, a config file and a three-line `server.ts` boots the backoffice and
-  renders a page.
-- **Metadata promotes through environments the way code does.** A schema
-  change moves dev → test → production as files; when it needs data moved, a
-  value migration in `schema/migrations/` is written once and runs in every
-  environment against that environment's content. Removing a property never
-  deletes its data — it is retired, and reintroducing the field brings the
-  values back. A framework upgrade is the same process with one more source of
-  change.
-- **Changes are proven and prepared before they run.** Schema migrations are
-  expand/contract with a ledger and a `--plan`. `crombolo upgrade check` reports
-  what a release needs from the data — auto-fixable, needs a person, or blocking
-  — and `check --fix` applies the additive part on the live site, so a new
-  required field appears in the backoffice to be filled in before the deploy.
-  `crombolo upgrade` refuses until the check is clean. Values are append-only
-  and tagged with the schema state that wrote them, and only a node at the
-  current state may write — so old nodes keep serving reads through a rolling
-  deploy and there is never a maintenance page. Production never auto-upgrades.
+- **Umbraco's back office, served whole,** against 508 of the Management API's 513
+  operations ([`api-coverage.md`](api-coverage.md)), on Bun with SQLite or Postgres.
+- **A site is code.** Types, data types, templates and settings are TypeScript files in
+  the site's repo, promoted dev → test → production as code is, with value migrations
+  and an upgrade check that refuses until the data is ready
+  ([`schema-as-code.md`](schema-as-code.md),
+  [`packaging-and-upgrades.md`](packaging-and-upgrades.md)).
+- **Headless or rendered:** the Delivery API, a Next.js integration and a single-page
+  front end, or templates with islands rendered by Crombolo itself.
+- **Workspaces** carry changes to pages, types and code apart from what is live, merged
+  with approvals ([`workspaces.md`](workspaces.md)).
+- **A site from the command line:** `crombolo` builds, moves and runs a site, here or on
+  another one through the remote protocol.
+- **Extensions and bundles** with their publisher named and their permissions asked
+  ([`extensions.md`](extensions.md)).
+- **Commerce,** opt-in: products from a platform, Shopify first, with the platform's
+  checkout ([`commerce.md`](commerce.md)).
 
-Details in [`schema-as-code.md`](schema-as-code.md) and
-[`packaging-and-upgrades.md`](packaging-and-upgrades.md); the work was stories
-`010`–`015`.
+## What comes next
 
-What is **not** built yet is a story, ranked in the delivery order of
-[`stories/README.md`](stories/README.md), measured rather than remembered:
-`bun run coverage:api` reports the contract side
-([`api-coverage.md`](api-coverage.md)), and the stories name what the contract
-does not cover — content notifications, search over property values, the
-Delivery API, external identity providers. The divergences that are deliberate
-rather than missing are listed below.
+The board ([`stories/README.md`](stories/README.md)) is the one place that ranks it.
+Grouped here by what it is for:
+
+- **In progress:** `578`, Harbourstone selling from a real Shopify store. Stocking a shop
+  from a catalogue file is released; the store itself, the demos run against it,
+  customer sign-in and recordings from it are still to come.
+- **The back office:** Umbraco 19's client (`277`), then shared Library elements in
+  block editors (`272`); Crombolo's own screens made accessible (`275`); who else is
+  editing a page (`274`).
+- **Rendering:** streaming and Suspense (`212`); Image, Link and Script components
+  (`213`); islands built ahead of time (`218`); pages only an app renders (`217`); a
+  site's bundle carrying its server actions (`227`).
+- **Running at scale:** several API nodes behind one load balancer (`185`); reads from a
+  Postgres replica (`121`); version cleanup on a big site (`082`); file storage for
+  server bundles (`188`).
+- **Extensions:** reviewed publishers (`061`), a typed SDK (`315`), and an extension
+  intercepting the paths it names (`331`).
+- **People and environments:** user and member groups as files (`162`), then people and
+  access per environment (`166`); cloning an environment, anonymised (`100`).
+- **Smaller:** form entries deleted on a schedule (`092`); problem details as Umbraco
+  gives them (`084`); redirects as data (`154`); a big site's content checked by the
+  compiler (`512`).
+- **Waiting on others:** TypeScript 7.1 (`373`) on its stable release; Windows (`333`,
+  `363`, `261`) on a machine to try it on.
+- **On hold:** importing a WordPress site (`073`), blogging (`142`–`144`), React on the
+  server (`215`), parts put together by the CDN (`265`), and a tool skipping a workflow
+  (`369`). Each says why.
+
+Importing an Umbraco site, its content, media and members, is not part of this
+repository: the importer is a product of its own (story `279`), and so is exporting an
+Umbraco Commerce catalogue, which writes the catalogue file `crombolo commerce stock`
+reads.
 
 ## Deliberate divergence, not gaps
 
 Listed so they are not mistaken for gaps:
 
-- The **install wizard** (3 ops) and the **upgrade endpoints** (2) answer 501 on
-  purpose; `crombolo init`, schema-as-code and `crombolo upgrade` replace them.
-  A self-hosted site is set up from environment variables, or from the browser's
-  "Set up your new site" screen guarded by `CROMBOLO_SETUP_CODE` (story `080`,
-  `docs/operations.md`).
-- **Media has verbs** (story `088`). Umbraco has none, so its Media section
-  alone lets a group change everything in it. Crombolo asks for
-  `Crombolo.Media.Read` to open media and `Crombolo.Media.Update` to change it,
-  and **turning URL tracking on or off** needs the Settings section, where
-  Umbraco asks only for Content. Each such operation is listed with its reason
-  in `AUTHORIZATION_DIVERGENCES` (`packages/api-management/src/divergences.ts`).
-- **The places under Content are grants and addresses of their own** (story
-  `385`). Umbraco has a Media section, and keeps types, templates and files in
-  Settings. Crombolo puts Pages, Media, Approvals, Structure, Code and Forms under
-  Content, at `section/content/...`, each a grant a group holds on top of
-  Content, which every one of them needs. Settings opens none of them: content
-  types, data types, languages and blueprints need Structure, and templates,
-  partial views, stylesheets and scripts need Code, where Umbraco asks for
-  Settings. A group holding a place without Content is refused.
-- The **template query builder** writes TypeScript against the render model rather
-  than Razor (story `021`).
-- **Telemetry** is fixed at Minimal and cannot be raised: nothing is collected or
-  sent. **Profiling** is off and cannot be switched on: there is no profiler.
-  **Help** pages are an empty list: Umbraco relays them from our.umbraco.com.
-  [`diagnostics.md`](diagnostics.md).
-- `coverage:api` lists each operation still answering 501 as a deliberate
-  divergence, with its reason, or by the story that builds it
-  ([`api-coverage.md`](api-coverage.md)).
-- **Segments** round-trip but no provider ships, so personalisation is inert —
-  exactly Umbraco's behaviour without a package.
-- **snake_case** rules out importing an existing Umbraco database, **every save is
-  a version** (Umbraco versions only on publish), and **rollback appends**.
-- **`POST /member` takes no `password`** for a member who will only sign in
-  through an identity provider, made exactly as external sign-in makes one
-  (story `035`). The served contract marks it optional; `OpenApi.json` itself
-  stays Umbraco's, and each such difference is listed with its reason in
+- The **install wizard** (3 operations) and the **upgrade endpoints** (2) answer 501 on
+  purpose; `crombolo init`, schema-as-code and `crombolo upgrade` replace them. A
+  self-hosted site is set up from environment variables, or from the browser's "Set up
+  your new site" screen guarded by `CROMBOLO_SETUP_CODE` (story `080`,
+  [`operations.md`](operations.md)).
+- **Media has verbs** (story `088`). Umbraco has none, so its Media section alone lets a
+  group change everything in it. Crombolo asks for `Crombolo.Media.Read` to open media
+  and `Crombolo.Media.Update` to change it, and **turning URL tracking on or off** needs
+  the Settings section, where Umbraco asks only for Content. Each such operation is
+  listed with its reason in `AUTHORIZATION_DIVERGENCES`
+  (`packages/api-management/src/divergences.ts`).
+- **The places under Content are grants and addresses of their own** (story `385`).
+  Umbraco has a Media section, and keeps types, templates and files in Settings.
+  Crombolo puts Pages, Media, Library, Translation, Structure and Code under Content, at
+  `section/content/...`, each a grant a group holds on top of Content, which every one
+  of them needs; forms are designed in Code and their entries reviewed in Approvals
+  (story `542`). Settings opens none of them. A group holding a place without Content is
+  refused.
+- **One template per type, written in TypeScript** (stories `496`–`509`), not Razor; the
+  template query builder writes TypeScript against the render model (story `021`).
+- **Telemetry** is fixed at Minimal and cannot be raised: nothing is collected or sent.
+  **Profiling** is off and cannot be switched on: there is no profiler. **Help** pages
+  are an empty list: Umbraco relays them from our.umbraco.com
+  ([`diagnostics.md`](diagnostics.md)).
+- `coverage:api` lists each operation still answering 501 as a deliberate divergence,
+  with its reason, or by the story that builds it ([`api-coverage.md`](api-coverage.md)).
+- **Segments** round-trip but no provider ships, so personalisation is inert, exactly
+  Umbraco's behaviour without a package.
+- **The database is Crombolo's own,** in snake_case: an Umbraco database is brought
+  across by an importer, never opened in place. **Every save is a version** (Umbraco
+  versions only on publish), and **rollback appends**.
+- **`POST /member` takes no `password`** for a member who will only sign in through an
+  identity provider (story `035`). The served contract marks it optional; `OpenApi.json`
+  itself stays Umbraco's, and each such difference is listed with its reason in
   `packages/contracts/src/overrides.ts`.
-- **Load balancing** goes through `cache_instruction` polling rather than
-  Umbraco's distributed cache, and tokens are hashed database references, so
-  there are no data-protection keys to share.
-
+- **Load balancing** goes through `cache_instruction` polling rather than Umbraco's
+  distributed cache, and tokens are hashed database references, so there are no
+  data-protection keys to share.
 
 ## Risks
 
-**R1 — Contract fidelity.** 513 operations, and the client fails in
-hard-to-diagnose ways on small shape mismatches. *Mitigation:* generate types from
-the spec so drift is a compile error; validate every response against its schema
-in test mode; consult `Umbraco.Web.UI.Client/mocks/` (an MSW mock server covering
-~45 endpoint groups) whenever the schema is ambiguous.
+**Keeping pace with Umbraco's client.** The back office is Umbraco's, vendored at a
+release (18.2.0 today, in `@crombolo/backoffice-dist`), and each new major moves the
+contract and the client under it. *Mitigation:* the contract's types are generated, so
+drift is a compile error; every response is validated against its schema in test mode;
+the move to 19 is a story of its own (`277`), not a dependency bump.
 
-**R2 — The login SPA is not on npm.** `src/Umbraco.Web.UI.Login` is private and
-its build reaches into the client's source tree. *Resolution:* write our own login
-page against the same token endpoints; the `<umb-auth>` contract is small.
+**Contract fidelity.** 513 operations, and the client fails in hard-to-diagnose ways on
+small shape mismatches. *Mitigation:* as above, and the browser suite drives the real
+back office in CI before a release.
 
-**R3 — npm ships a non-runnable client.** *Resolved in story `001`* — see
-`backoffice-hosting.md`. `bun build` reconstitutes the `external/*` bundles,
-UUI themes come from npm, and seven small static files come from the Umbraco
-source tree.
+**Reference-token semantics.** The client must never be made to call `validateToken()`
+per request: it revokes the previous reference token and the back office signs itself
+out at random. The token store keeps Umbraco's rotation semantics.
 
-**R4 — SQLite write concurrency.** Umbraco relies on DB-level locks around
-content-tree mutation. *Mitigation:* WAL plus a single-writer queue on SQLite,
-advisory locks on Postgres, both behind one lock abstraction from story `001`.
-*Load-tested in story `081`*: every content write takes its tree's lock, a wait
-is bounded and answers 503, and waiters queue in-process rather than each holding
-a pooled connection — see `architecture.md`.
+**A platform's API moving under the shop.** Shopify serves each API version for a year.
+*Mitigation:* the connector pins a version, says at start when Shopify no longer serves
+it, and each release moves it on at least once a year ([`commerce.md`](commerce.md)).
+Its writer, `crombolo commerce stock`, has so far been tested against Shopify's
+documented answers only, until `578` runs it against a store.
 
-**R5 — Reference-token semantics.** The client must never be made to call
-`validateToken()` per request — it revokes the previous reference token and the UI
-logs itself out at random. Our token store must match Umbraco's rotation
-semantics.
+**Third-party code in a site.** An extension runs with the editor's session.
+*Mitigation:* every extension names its publisher (story `060`) and asks for the
+permissions it uses, is checked at install for what it may not use, and reviewed
+publishers (`061`) are still to come ([`extension-threat-model.md`](extension-threat-model.md)).
 
-**R6 — Monaco's web workers. Resolved in story `002`.** A Bun bundler plugin
-translates Vite's `?worker` and `?inline` import suffixes, and each monaco worker
-is built separately. All 10 externals now bundle.
+### Resolved
 
-**R7 — The npm package contains build-time files.** `vite.config.js`,
-`openapi-ts.config.js` and test helpers ship in the tarball and import build
-tools, which is indistinguishable from a missing runtime dependency when scanning
-imports. *Mitigation:* prune them from the served tree during vendoring, so the
-scan only sees runtime code.
-
+- **The login SPA is not on npm:** Crombolo serves its own sign-in page against the same
+  token endpoints ([`backoffice-hosting.md`](backoffice-hosting.md)).
+- **npm ships a client that does not run as it is:** `bun build` reconstitutes it, and
+  Monaco's web workers are built apart (stories `001`, `002`); build-time files are
+  pruned from the served tree.
+- **SQLite write concurrency:** WAL and a single writer on SQLite, advisory locks on
+  Postgres, behind one lock; load-tested in story `081`, and every release runs the load
+  tests on both ([`architecture.md`](architecture.md)).

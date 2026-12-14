@@ -14,14 +14,13 @@
 | `bun run test:sqlite` / `test:postgres` | pin the dialect explicitly; `test:postgres` starts the `db` container first |
 | `bun run test:all` | both dialects in sequence — the real gate |
 | `bun run docker:test` / `docker:test:sqlite` / `docker:test:postgres` / `docker:test:all` | the same four, inside a container over the mounted source |
-| `bun run test:integration` / `docker:test:integration` | the CLI suites: creating a site, importing an Umbraco site, content transfer, a split deployment and the upgrade, spawned per step |
+| `bun run test:integration` / `docker:test:integration` | the CLI suites: creating a site, content transfer, a split deployment and the upgrade, spawned per step |
 | `bun run smoke:next --next 15\|16 [--template next\|demo/harbourstone-next]` | the Next.js front end (story 208): the packages packed as they publish, a site scaffolded under `output/`, its CMS and its built app answering real requests; CI runs both majors and both templates. Needs Node.js |
 | `bun run smoke:spa [--keep]` | the single-page Harbourstone (story 347): the delivery client packed as it publishes, `demo/harbourstone-spa` scaffolded under `output/`, its static build served beside its CMS, and Chromium following links, going back and forward, opening an address directly, sending the contact form, signing a member in and out and opening a draft by preview token; CI runs it. Needs Node.js and Playwright's Chromium |
 | `bun run test:load` / `docker:test:load` | concurrent edits on overlapping branches and an invariant pass; CI on a release commit only (`--release` in the last commit's message), and the tag publishes only a commit whose run had it; `--skip-load-tests` beside `--release` skips it |
 | `bun run test:bench` / `docker:test:bench` | a generated 25,000-page site, and a library of a million media items, timed against their budgets; CI on a release commit only, or run small |
 | `bun run docker:test:browser` | the browser suite in its own Playwright image, against Chromium |
 | `bun run coverage:api` | implemented vs. total OpenAPI operations |
-| `bun run conformance` | replay recorded request sequences, validate against schemas |
 | `bun run vendor:backoffice` | rebuild `packages/backoffice-dist/dist/` from npm (not committed) |
 | `bun run vendor:refresh-static` | re-seed `packages/backoffice-dist/upstream-static/` from `$UMBRACO_SRC` |
 
@@ -155,8 +154,9 @@ and statefulness bugs that per-endpoint tests miss.
 output HTML and on `value()` fallback behaviour.
 
 **The CLI, end to end** — `tests/integration/*.integration.ts`: the real
-commands, spawned per step as a pipeline would, against two SQLite databases
-standing in for two environments. This is the only layer that covers argument
+commands, spawned per step as a pipeline would, against two databases
+standing in for two environments: SQLite, and Postgres for the files where the database
+matters. This is the only layer that covers argument
 parsing, exit codes and the output somebody actually reads — everything else
 calls the functions directly.
 
@@ -167,15 +167,14 @@ calls the functions directly.
   pages a template's content files produce, the order they sit in, and that the image
   bytes the template shipped are the ones the site serves back. `types new` and
   `types property add` are covered here too, against a site with no types at
-  all, through to `generate` typing the property they added — and `views
+  all, through to `generate` typing the property they added — and `components
   check|list|new` and `assets list|new`, including a deliberately broken view
   and a template whose file is missing, and `status` both before a site has a
   database and once it is running.
 - `hello-world.integration.ts` — an empty directory to a served "Hello, world"
   through the CLI alone (stories 163 and 180): `init`, `types new`, a content
   file and `site apply`, `content publish`, `admin reset-password`, `health`,
-  `start`, then the page and a back-office sign-in. A step the CLI cannot do yet
-  is `test.todo`, named by its story.
+  `start`, then the page and a back-office sign-in. Every step runs through the CLI.
 - `demo-from-bundle.integration.ts` — a demo in three commands (story 164):
   `init`, `site build` from `sites/harbourstone` and from `--template
   demo/harbourstone`, then `start --bundle`, serving the home page and a
@@ -240,8 +239,8 @@ On Postgres they are split across two nodes sharing the database. Afterwards:
 - Each node, once it has polled, serves exactly the pages the database
   publishes.
 
-`bun test` does not collect `*.load.ts`. The release workflow runs it on both
-dialects before publishing, at 1,500 operations. `CROMBOLO_LOAD_OPS`,
+`bun test` does not collect `*.load.ts`. CI runs it on both dialects on a
+release commit, at 1,500 operations. `CROMBOLO_LOAD_OPS`,
 `CROMBOLO_LOAD_WRITERS` and `CROMBOLO_LOAD_SEED` scale a run and replay one;
 the seed is printed with each run. Its first runs found three faults that need
 no concurrency at all — trashing kept a page's old path, so restoring an
@@ -666,15 +665,15 @@ never run it.
 
 The Postgres leg of the unit suite is the other. Each server boot and each query
 is a network round trip, which makes it about twice as slow as SQLite, so a
-push to `main` and a pull request run the suite on SQLite alone.
+pull request runs the suite on SQLite alone.
 
 Its one job took 17 to 28 minutes and set the length of every release, so it
 runs as four shards, `test (postgres 1/4)` to `4/4`, each a run of its own with
 its own database. `scripts/test-shard.ts` splits the files by their measured
 Postgres time in `tests/shard-weights.json`, heaviest first onto the lightest
 shard. A file with no time counts as the median, so a new file needs nothing.
-To refresh the times, take them from a Release run's per-file groups.
-`test (sqlite)` stays one job, under the same name. Every push to `main` runs the
+To refresh the times, run `bun run ci:weights <run-id>` on a CI run. SQLite runs as
+four shards too. Every push to `main` runs the
 Postgres leg too (story 085), and `integration-postgres` runs the integration files
 where the database matters on Postgres. Locally, `docker:test:all` is
 the release's matrix.
@@ -945,7 +944,7 @@ Story `001` ships behaviour, so it ships tests. Specifically:
   generated import map resolves `@umbraco-cms/backoffice/*` to files that exist,
   and no bundled `external/*` file contains an unresolved bare import
 
-That last one is the test that would have caught R3 before it cost a day.
+That last one is the test that would have caught the unrunnable npm client (story `001`) before it cost a day.
 
 ## Working directories
 

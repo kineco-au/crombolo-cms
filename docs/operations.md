@@ -31,7 +31,7 @@ office survive restarts and new images. `/health` is the image's health check.
 **From a pipeline,** build the site into an image of your own:
 
 ```dockerfile
-FROM ghcr.io/kineco-au/crombolo:0.82.0
+FROM ghcr.io/kineco-au/crombolo:0.99.2
 COPY --chown=crombolo . /site
 RUN crombolo install --production
 ```
@@ -1798,12 +1798,11 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 bun start
 
 ## Templates, stylesheets and scripts in the back office
 
-Anyone with the Settings section can change templates, stylesheets and scripts
-in the back office, in production too. `CROMBOLO_CODE=locked`
+Anyone with Content and its Code place can change templates, stylesheets and
+scripts in the back office, in production too. `CROMBOLO_CODE=locked`
 stops that (stories 337, 343, 391):
 - the server refuses every change to them, through any API;
-- the back office shows them read-only, without Create, Rename or Delete;
-- a document type can't add a template; it is added in the site's code.
+- the back office shows them read-only, without Create, Rename or Delete.
 
 It is `editable` when unset, whatever `NODE_ENV` says, and Home's System
 information box says "Code: Editable" or "Code: Locked". A site can also set it in

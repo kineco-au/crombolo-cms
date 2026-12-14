@@ -13,7 +13,7 @@ error shape it doesn't expect.
 
 Listed under Phase 7. The client renders `ProblemDetails` bodies and branches
 on their `type`, `title` and operation status. A mismatch in an error shape is
-the hard-to-diagnose failure risk R1 describes ([`roadmap.md`](../../roadmap.md)).
+the hard-to-diagnose failures the contract-fidelity risk describes ([`roadmap.md`](../../roadmap.md)).
 
 ## Acceptance criteria
 

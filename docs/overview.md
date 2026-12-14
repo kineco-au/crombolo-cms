@@ -40,7 +40,7 @@ Umbraco-shaped relational model, plus a front-end rendering layer.
 
 | Area | Decision |
 | --- | --- |
-| Backoffice UI | Consume `@umbraco-cms/backoffice@18.2.0` from npm, **unmodified**; serve `dist-cms/**` at `/umbraco/backoffice/*`. The login SPA is *not* published to npm — see R2 in `roadmap.md`. |
+| Backoffice UI | Build Umbraco's 18.2.0 client from Crombolo's fork, its changes kept as commits on Umbraco's (story 235); serve it at `<backOfficePath>/backoffice/*`. The sign-in page is Crombolo's own, as Umbraco's is not published ([`backoffice-hosting.md`](backoffice-hosting.md)). |
 | DB schema | Umbraco's relational model and semantics, **snake_case naming** (`content_version`, `property_data`). No drop-in compatibility with existing Umbraco databases. |
 | DB dialects | **SQLite and Postgres from day one**, both exercised in CI, behind a single dialect seam. |
 | Templating | **Bun-native TSX server rendering** with an Umbraco-shaped model API (`model.value('alias')`, layouts, sections). |

@@ -261,7 +261,7 @@ vendored *client* never mentions and that are Umbraco's all the same:
 | --- | --- |
 | `Umb.DocumentRecycleBin.Restore` | Umbraco's verb for the recycle bin entity, alongside its other document verbs |
 | `Umb.PropertyEditorUi.RichText` | the alias migration 009 migrates *away* from; renaming it would match no row |
-| `Umb.PropertyEditorUi.TinyMCE` | what an imported Umbraco site's data says; renaming it would break the importer |
+| `Umb.PropertyEditorUi.TinyMCE` | what a site moved from Umbraco stores; renaming it would match no row |
 
 ## What the section used to do
 
@@ -502,8 +502,8 @@ there is no such thing as a package with a pending migration here, and the
 honest answers are an empty page and a 404 — not a stub standing in for work
 that is coming.
 
-Both are also about to stop being called at all: the Installed view that reads
-them is replaced in Part 2.
+The back office no longer calls either: its Installed view is crombolo's own
+(Part 2).
 
 ---
 
@@ -590,12 +590,9 @@ lives without it on the same header.
 
 ### Caching
 
-`discoverManifests` currently hits the filesystem on every
-`GET /manifest/manifest` and that is load-bearing — it is why an extension
-appears without a restart. Reading a handful of `package.json` files per request
-is a little more work than one `readdir`, so discovery memoizes and the install
-endpoint invalidates. The uncached behaviour must survive in development, where
-an author editing a local extension expects a reload to show it.
+Discovery is memoized (`createExtensionRegistry`), and an install clears it, so an
+extension appears without a restart. In development it reads the files on every
+manifest request, so an author editing a local extension sees it on a reload.
 
 ## Finding packages on npm: discovery and declaration are different jobs
 
@@ -858,10 +855,10 @@ Supply chain: the install runs third-party JS in the backoffice origin with the
 user's session. It is gated on Settings access, as the Extensions tool is, the
 resolved version is recorded, and nothing is fetched outside the registry.
 
-That is the whole of what an install trusts today: the registry's integrity
-hash and the permission to install. Saying who published a package — the
-registry's provenance attestation, and a list of publishers crombolo has
-reviewed — is not built yet: stories `060` and `061`.
+What an install trusts is the registry's integrity
+hash and the permission to install, and its signature where the site requires one
+(`CROMBOLO_BUNDLE_SIGNATURES`). A bundle can say where it was built and who signed it ([Signing a bundle](#signing-a-bundle), story `060`); a list of
+publishers crombolo has reviewed is story `061`.
 
 ### Side panels
 
@@ -1215,7 +1212,7 @@ rule:
 - the site must install code while it runs;
 - whoever installs must be allowed to install code. Over the remote API that is
   `Crombolo.Remote.InstallCode`; in the Transfer dashboard it is "Install code on
-  this site" from a group. `crombolo bundle install` always installs code.
+  this site" from a group. `crombolo extension install` always installs code.
 
 Templates the bundle carries unchanged, `--no-files`, and the site's own content
 files are unaffected. Stylesheets and scripts are not code: they install under
@@ -1496,7 +1493,7 @@ Try a demo in development, or bump the version.
 | `packages/server/src/seed/compile.ts` | checks the items and builds the bundle |
 | `packages/server/src/seed/export.ts` | writes content files from a site |
 | `packages/server/src/bundle-build.ts` | a bundle from a site directory |
-| `packages/cli/src/commands/bundle/` | the commands: `build`, `apply`, `export` |
+| `packages/cli/src/commands/site/` and `content/export.ts` | the commands: `site build`, `site apply`, `content export` |
 
 The compiler is in the server rather than `@crombolo/transfer`. It reads the
 site's database, uses the media port's rule for which type takes a file, and
@@ -1504,8 +1501,6 @@ writes through the transfer package's pure writer (`writeBundle`).
 
 ### Not yet
 
-- **Library folders:** Library elements sit at the top of `content/library`,
-  and folders under it are reported, not read.
 - **Segments:** segment variants of a value are given in the stored shape
   only.
 - **Out of scope** (story 163): public access, users and members, and content
@@ -1719,8 +1714,8 @@ export default defineConfig({
 
 - **A whole-site file leaves them out of `requires`** (story 177), so it does
   not name the host's packages, private ones included, and it starts anywhere
-  that has the bundles the site chose itself. This covers `crombolo export
-  --site`, a pull and the operations export alike.
+  that has the bundles the site chose itself. This covers `crombolo site
+  export`, a pull and the operations export alike.
 - **A file written before** that names one still imports on the host that
   provides it, where the package is installed.
 - **A listed name that is not installed** is logged once at start, not

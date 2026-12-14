@@ -15,14 +15,14 @@ the next read builds it again in full.
 
 | Change | Drops | Where |
 | --- | --- | --- |
-| Publish, unpublish, move, delete, sort, restore or copy a page | the whole snapshot | `content-operations.ts` (`onChange`), and every other node through a `content` cache instruction |
+| Publish, unpublish, move, delete, sort, restore or copy a page | the whole snapshot | `node-operations.ts` (`onChange`), and every other node through a `content` cache instruction |
 | Publish or change a Library element | the whole snapshot | as a page |
-| Change a page's domains or a hostname | the whole snapshot | `content-operations.ts` (`afterDomains`), `server.ts` |
+| Change a page's domains or a hostname | the whole snapshot | `node-operations.ts` (`afterDomains`), `server.ts` |
 | A redirect rule written, from a moved page or by hand | the whole snapshot, after the routes are read | `redirects.ts` |
 | The address settings | the whole snapshot | `url-settings.ts` |
 | The schema (a content type, a property) | the whole snapshot, and the media cache | `server.ts` (schema watch, `schema` cache instruction) |
 | A content bundle or transfer applied | the whole snapshot, and the media cache | `server.ts` |
-| A scheduled publish | the whole snapshot | `jobs.ts` (`onContentChanged`) |
+| A scheduled publish | the whole snapshot | `jobs.ts`, through the document operations as an editor's publish (story 170) |
 | A media item | the media cache's entry only; the snapshot is kept and marked as covering the change | `server.ts` (`covered`) |
 | A view or component edited | nothing in the cache: a new views generation | `server.ts` (`components` instruction) |
 
@@ -106,5 +106,6 @@ workflow; its output is kept as that run's artifact.
   than here; expect about four times Medium's cache and a rebuild of seconds,
   through which visitors are served the previous snapshot.
 - Past that, or with publishing so frequent that rebuilds run back to back,
-  run several nodes on Postgres behind a load balancer (story `185`) and
+  run several `web` nodes on Postgres behind a load balancer beside one `api` node
+  (several `api` nodes is story `185`) and
   move background work to a worker (story `223`, [operations](operations.md)).

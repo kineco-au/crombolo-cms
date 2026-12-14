@@ -387,8 +387,8 @@ describes it: a content picker as a page reference, the media picker as an array
 with crops, blocks with the element types the data type allows (a Single Block as
 one `ApiBlockListItem`), a multinode tree
 picker narrowed by its start node and `filter`, a member picker as
-`'(unsupported)'`. The form picker is `unknown` until forms reach the API
-(story `056`).
+`'(unsupported)'`. The form picker is `unknown` in the generated file, though the API answers
+`{ id, alias, name }`, or the form when expanded ([Forms](#forms)).
 
 **References or expanded.** A picker's target carries its properties only when
 `expand` names it, so references are typed with properties that may be empty,
@@ -410,7 +410,7 @@ request; answers `undefined` for an item that is not there; and throws a
   (`memoryConditionalStore`). A member's and a preview's answers are never kept.
 
 It has no dependencies and is published as built JavaScript with declarations,
-as `@crombolo/next-integration` is and every other crombolo package is not ([`packaging-and-upgrades.md`](packaging-and-upgrades.md),
+as `@crombolo/next-integration` and `@crombolo/common` are, and every other crombolo package is not ([`packaging-and-upgrades.md`](packaging-and-upgrades.md),
 "Releasing to npm").
 
 ## Search and sharing details
@@ -712,7 +712,7 @@ my-site/
 3. Reads then send `Preview: true` with that token.
 
 **Revalidation.** `schema/webhooks/nextRevalidate.ts` posts Crombolo's
-payload (`payload = "crombolo"`, [`webhooks.md`](webhooks.md)) to
+payload (`payload: 'crombolo'`, [`webhooks.md`](webhooks.md)) to
 `/api/crombolo/revalidate`.
 - Its `X-Crombolo-Secret` header is checked in constant time against
   `CROMBOLO_REVALIDATE_SECRET`.
@@ -890,5 +890,4 @@ app for one people sign in to, or one that must be hosted as files.
 
 ## Not built
 
-`Accept-Segment`, domain cultures in path resolution, and
-external login providers in the sign-in flow.
+`Accept-Segment`, and domain cultures in path resolution.

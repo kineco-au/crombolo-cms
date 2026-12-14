@@ -283,6 +283,40 @@ describe(`the webhook route (${dialectUnderTest})`, () => {
     )
     expect(none.status).toBe(404)
   })
+
+  test('story 580: a site open only to its users takes a signed notice with no session, and nothing more', async () => {
+    const closed = await shopSite({ config: { siteAccess: 'users' } })
+    const body = JSON.stringify({ kind: 'product', handle: 'ceramic-mug' })
+    expect(await (await closed.webhook(body)).json()).toEqual({ items: 1 })
+    expect((await closed.webhook(body, 'not-the-secret')).status).toBe(401)
+    const events = await closed.h.server.db.q
+      .selectFrom('content_event')
+      .select('kind')
+      .where('kind', 'like', 'commerce-%')
+      .execute()
+    expect(events.map((e) => e.kind)).toEqual(['commerce-product-changed'])
+
+    const refused = (h: Harness, path: string, method = 'GET') =>
+      h.server.fetch(new Request(`${ORIGIN}${path}`, { method })).then((r) => r.status)
+    const shut = await refused(closed.h, '/')
+    expect(shut).not.toBe(200)
+    expect(await refused(closed.h, COMMERCE_WEBHOOK_PATH)).toBe(shut)
+    expect(await refused(closed.h, `${COMMERCE_WEBHOOK_PATH}/more`, 'POST')).toBe(
+      await refused(closed.h, '/elsewhere', 'POST'),
+    )
+
+    const noShop = await signedInServer({ config: { siteAccess: 'users' } })
+    open.push(noShop)
+    const signed = await signSampleWebhook('products/update', body)
+    const answered = await noShop.server.fetch(
+      new Request(`${ORIGIN}${COMMERCE_WEBHOOK_PATH}`, {
+        method: 'POST',
+        headers: signed.headers,
+        body: signed.body,
+      }),
+    )
+    expect(answered.status).toBe(await refused(noShop, '/elsewhere', 'POST'))
+  })
 })
 
 describe(`the shop's events (${dialectUnderTest})`, () => {

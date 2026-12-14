@@ -22,9 +22,14 @@ the Settings section.
 | Media | Media storage | a small file written, read back and removed — on disk, S3 or Azure alike |
 | E-mail | E-mail delivery | whether a provider is configured, and which features are off until one is |
 | Servers | Servers | every node seen in the last minute, its role, release and schema, and a warning when releases or schema files disagree |
+| Servers | Outgoing changes | whether changes are reaching webhooks and the people who asked to hear of them |
+| Search | Search providers | which search the back office and the site use, and whether each answers ([`search.md`](search.md)) |
 | Content | Approval workflows | each workflow stage nobody could approve, its groups, and how many pages wait at it (story 229) |
 | Content | Blocks | each page and Library item whose blocks its next save would refuse, with the path into its value and Umbraco's words for each problem; they keep rendering meanwhile. `crombolo content check` lists the same (story 456, [`api-contract.md`](api-contract.md), "Blocks are validated as Umbraco's are") |
 | Content | Workspaces | each open workspace made before 0.94, which is neither opened nor merged until `crombolo upgrade definitions` converts it; it can still be discarded (story 529) |
+| Site | Routes and pages | a route in the site's code answering at an address a published page also has, which hides the page |
+| Site | Site settings | each site has at most one settings page, directly below its top page |
+| Site | Installing code | who may install code, code waiting for a restart, and installed extensions that cannot be used |
 
 The Servers check reads `server.crombolo_version` (migration 034), written by
 every node at boot and on each poll beside the schema version it already wrote.

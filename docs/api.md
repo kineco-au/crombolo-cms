@@ -9,7 +9,7 @@ Everything supported comes from `@crombolo/crombolo`, split by who is using it:
 
 | Entry point | For | What is in it |
 | --- | --- | --- |
-| `@crombolo/crombolo` | a site | `defineConfig`, `crombolo()`, `cromboloServer()` and `ServerHandle`; the site's own tables (`defineSiteTables`, `TablesDatabase`, `ShapeDatabase`, `SiteTables`, `SiteStep`, `SqlStep`, `AnonymiseRules`, story 189); the presets for identity providers, e-mail and media stores; the view API (`Blocks`, `Extension` for an extension's component (story 312), `Form`, `Island`, `SeoHead`, `AntiforgeryMeta`, `search`, `usePage` and their types); `VERSION` |
+| `@crombolo/crombolo` | a site | `defineConfig`, `crombolo()`, `cromboloServer()` and `ServerHandle`; the site's own tables (`defineSiteTables`, `TablesDatabase`, `ShapeDatabase`, `SiteTables`, `SiteStep`, `SqlStep`, `AnonymiseRules`, story 189); the presets for identity providers, e-mail and media stores; the view API (`Blocks`, `Extension` for an extension's component (story 312), `Form`, `Island`, `SeoHead`, `AntiforgeryMeta`, `search`, `usePage` and their types); the commerce connector's contract, its conformance checks, the product, cart and customer types, and the catalogue a shop is stocked from (`defineCatalogue`, Epic V, [`commerce.md`](commerce.md)); `VERSION` |
 | `@crombolo/crombolo/schema` | a site's definitions (story 496) | what a definition file imports: `pageType`, `blockType`, `composition`, `dataType`, `mediaType`, `memberType` and the types of what they take and give; the data types and content types that ship, by alias (`textstring`, `seoFields`, `Image`); `PropertiesOf` and `PropertiesOfType` ([`schema-as-code.md`](schema-as-code.md), "Definitions in TypeScript") |
 | `@crombolo/crombolo/content` | a site's content files (story 504) | what a content file imports: `page`, `element`, `media`, `folder`, `dictionary` and the `html` tag, each typed by the type it is written against ([`bundles.md`](bundles.md), "An item in TypeScript") |
 | `@crombolo/crombolo/bundle` | a server bundle's author | `ServerBundle`; its routes (`route`, `BundleRoute`, `RouteHandler`, `RouteContext`, `RouteMethod`, `RouteOptions`); what a handler is given (`BundleRouteContext`, `Principal`, `BundleMember`, `BundleCaller`, `BundleHost` and the capabilities, `BundleMedia` and its types among them); `BundleSection`; `defineBundleTables`, `TablesDatabase` and their types; jobs (`BundleJob`, `OwnerJobs`, `JobInfo`, `JobSchedule`, `JobStatus`) |
@@ -19,6 +19,7 @@ Everything supported comes from `@crombolo/crombolo`, split by who is using it:
 | `@crombolo/crombolo/server` | a site's page and data code | `site()`, the site's services acting as the visitor; named queries (`NamedQuery`, `QueryCaller`, `QueriesOf`, `SiteQueries`, and `Register` for the config's types); background jobs (`SiteJobs`, `SiteJobStatus`, `JobInfo`, `JobSchedule`, story 187); `Result`, `Ok`, `Outcome`, `ok`, `isOk`, `isOutcome` and their types |
 | `@crombolo/crombolo/routes` | a site's route handlers | the route contract bound to crombolo's types (`route`, `RouteHandler`, `RouteContext`, `SiteRoute`, `RouteOptions`, `RouteMethod`, `ROUTE_METHODS`), `Outcome`, `ok`, `FieldError`, `CookieOptions` and `fromRouteModule` (story 211) |
 | `@crombolo/crombolo/middleware` | a site's middleware | the middleware contract bound to crombolo's types (`Middleware`, `MiddlewareHandler`, `MiddlewareContext`), `rewrite`, `withCookie`, `NextResponse` and `fromNextMiddleware` (story 210) |
+| `@crombolo/crombolo/client` | browser code | `clientAction`, `reviveActions` and `ClientAction`: an island's server actions, revived as functions (story 572) |
 | `@crombolo/crombolo/islands-react` | the browser | `mount`, which renders a `'use client'` island with React; Crombolo's island build includes it, and a Vite build lists it as an input (story 209) |
 | `@crombolo/crombolo/workspace` | back-office code in the browser | `currentWorkspace`, `chooseWorkspace`, `WORKSPACE_CHOSEN` and `ChosenWorkspace`: the person's workspace, read, chosen and followed; imports nothing server-side ([`extensions.md`](extensions.md), "The person's workspace", story 553) |
 | `@crombolo/crombolo/transfer` | a tool that writes a site | what a site's files and a content bundle are written with: `siteFiles`, which writes a whole site's definitions in TypeScript (story 508), `validateSchemaSet`, the built-in types, `writeBundle`, `writeBundlePackage`, `newSeal`, `loadBundle`, `openBundle`, `scaffoldFiles` and the bundle's types (story 278); the CMS's own lists a writer translates into, `SECTION_ALIASES`, `RETIRED_SECTIONS`, `KNOWN_PERMISSIONS`, `PRUNED_PERMISSIONS`, `PAGE_LEVELS`, `MEDIA_LEVELS`, `FORM_LEVELS` and `levelVerbs` (story 393) |
@@ -81,7 +82,7 @@ process can reach: the database, the files and the environment. An installed
 extension the CMS starts runs in a Deno process of its own, which can reach only
 what its grant gives it ([`extensions.md`](extensions.md), story 311).
 
-What an extension could do today, and the stories that will confine it, are in
+What an extension can reach, what stops it, and the stories that confined it (`306`–`313`), are in
 [`extension-threat-model.md`](extension-threat-model.md).
 
 ## Moving to the entry points (0.34.0)
@@ -166,7 +167,7 @@ capabilities on `context.bundle`. Site routes no longer answer under
 `"schemaVersion": 2`, and one that does not is refused. `bundles.md`, Part 3,
 "Routes", lists the changes to make.
 
-## Moving a change through the Management API (unreleased)
+## Moving a change through the Management API (0.72.0)
 
 Story 394 adds `GET <backoffice>/crombolo/api/changes/{id}/bundle`,
 `GET <backoffice>/crombolo/api/workspaces/{key}/change` and
@@ -177,7 +178,7 @@ change carrying code. `CROMBOLO_APPLY_CHANGES_BY=exchange` honours *Apply change
 only for a sign-in exchanged through a provider's `remoteExchange.applyAudience`.
 [`changes.md`](changes.md), "Moving a change without the remote", has the details.
 
-## A bundle's tables move into a place of their own (unreleased)
+## A bundle's tables move into a place of their own (0.38.0)
 
 **An exception to the promise above.** Story 189 moved a bundle's tables out
 of crombolo's schema, with no minor of deprecation, at the maintainer's
@@ -189,7 +190,7 @@ for a capability; a backfill is handed the same handle. The site's own tables
 are queried through `site().queries`. `bundles.md`, Part 4, "Moving from 062's
 prefixed tables", says what happens to tables already made.
 
-## Bundles declare their permissions (unreleased)
+## Bundles declare their permissions (0.38.0)
 
 **An exception to the promise above.** Story 222 moved the bundle format to
 schema 3 with no minor of deprecation, at the maintainer's decision: a server
@@ -198,7 +199,7 @@ half declares `crombolo.permissions`, and one written for schema 2 is refused.
 manifest, and that a capability refuses a method its declared permissions do
 not cover. `bundles.md`, "Permissions", lists them.
 
-## The provenance check from the host entry (unreleased)
+## The provenance check from the host entry (0.46.0)
 
 A host that installs bundles for other people's sites (story 181) checks a
 bundle's signature (story 060) the way the CMS does, from
@@ -221,7 +222,7 @@ through TUF at most hourly and cached, could not be had and none was cached.
 throws. `VerifyProvenanceOptions.trustedRoot` takes a trusted root of the
 host's own, as JSON, in place of the public one.
 
-## Extensions installed by a host (unreleased)
+## Extensions installed by a host (0.62.0)
 
 A host that installs a site's extensions itself (story 332) installs them the
 way the Marketplace does, from `@crombolo/crombolo/host`, rather than copying
@@ -265,7 +266,7 @@ with whether it installed; one that did not is among the problems too.
 not match its line, and an extension the code's `package.json` lists as a
 dependency that the boot would not run.
 
-## The worker from the host entry (unreleased)
+## The worker from the host entry (0.39.0)
 
 `createWorker`, `WorkerHandle` and `WorkerHealth` (story 223) are exported from
 `@crombolo/crombolo/host` as well as `@crombolo/server/worker`, so a host that
@@ -273,7 +274,7 @@ boots its own nodes with `createServer` can boot a worker the same way:
 `createServer` refuses the role, and a host should not reach into
 `@crombolo/server` for it. Nothing is removed.
 
-## A host vouches for the bundles it applies (unreleased)
+## A host vouches for the bundles it applies (0.58.0)
 
 **An exception to the promise above.** Story 319 removed `provenance: 'local'`
 from `TransferInput`, with no minor of deprecation: it was never documented as a
@@ -290,7 +291,7 @@ await contentImport(config, { bundle: dir, backupTaken: true }, { vouchedBy: 'ho
 `content-transfer.md`, "Hosting", says what it skips and what it keeps. A host
 that passed `provenance: 'local'` passes `{ vouchedBy: 'host' }` instead.
 
-## A site is written in TypeScript (unreleased)
+## A site is written in TypeScript (0.93.0)
 
 `siteFiles(set, options)` from `@crombolo/crombolo/transfer` answers every file of a
 schema set, `{ path, text }` from the site's folder (story 508): page types, block types

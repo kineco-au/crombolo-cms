@@ -71,7 +71,7 @@ tail of 1–3 each.
 
 ### Templates & static files
 - Templates (views) CRUD with master-template chain; partial views; stylesheets; scripts
-- File-tree endpoints for each, backed by `apps/site/Views` and friends
+- File-tree endpoints for each, over the site's `components/`, `css/` and `scripts/`
 
 ### Rendering
 - Published-content cache (published only), invalidated via publish notifications

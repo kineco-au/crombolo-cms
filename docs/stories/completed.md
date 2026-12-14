@@ -573,3 +573,4 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `574` | An administrator sees how the shop is connected | should | M | done | 566, 568 |
 | `575` | A site from Umbraco Commerce points at its products | could | M | done | 566 |
 | `576` | The shop is documented, and in the demo | should | L | done | 570, 571, 572 |
+| `580` | A site open only to its users still takes its shop's notices | should | S | done | 446, 568 |

@@ -354,6 +354,8 @@ rather than the running server. Secret ones are never printed or logged.
 | `sites/starter` | `starter` | yes |
 | `sites/crombolo-demo` | `demo/crombolo` | yes |
 | `sites/harbourstone` | `demo/harbourstone` | yes |
+| `sites/harbourstone-next` | `demo/harbourstone-next` | yes |
+| `sites/harbourstone-spa` | `demo/harbourstone-spa` | yes |
 | `sites/plain-signal` | `demo/plain-signal` | yes |
 | `sites/crombolo` | `product/crombolo` | no — the product site |
 
@@ -370,7 +372,7 @@ is staged into `@crombolo/cli`'s `templates/` only while the CLI is packed
 (`scripts/publish-packages.ts`, through `scripts/sites.ts`), as `components/`,
 `css/` and `schema/` under `files/`, its bundle as `bundle/`, and `CREDITS.md`
 beside them; the media types `init` writes for itself are left out. Only
-`templates/basic` is committed in the CLI.
+`templates/basic` and `templates/next` are committed in the CLI.
 
 A site's content is its content files (`content/`,
 [`bundles.md`](bundles.md#content-files)), edited as files and applied by
@@ -430,7 +432,7 @@ is code rather than a value:
 | `hostProvided` | package names the installation provides to every site it runs; a whole-site file leaves them out of what it requires ([`bundles.md`](bundles.md#bundles-a-host-provides)) |
 | `memberIdentityProviders` | identity providers members sign in with on the site: `entra()`, `awsIdentityCenter()`, `oidc()` ([`operations.md`](operations.md#signing-in-through-an-identity-provider)) |
 | `backofficeIdentityProviders` | the same, for backoffice users; a separate list, so staff and members can use different providers. A provider declared `locked: true` takes no change from the back office (story 305); `CROMBOLO_LOCKED_IDENTITY_PROVIDERS` locks by id from the server |
-| `commerce` | the commerce platform the site sells through, as a connector: `sampleCommerce()` today; unset, nothing of commerce is offered, and every call is bounded ([`commerce.md`](commerce.md)) |
+| `commerce` | the commerce platform the site sells through, as a connector: `shopify()` or `sampleCommerce()`; unset, nothing of commerce is offered, and every call is bounded ([`commerce.md`](commerce.md)) |
 | `islands` | where `'use client'` islands' browser code comes from: built with each generation of views by default, or `{ manifest, devServer }` for a site's own Vite build ([`rendering.md`](rendering.md#islands)) |
 | `middleware` | the site's middleware by stage, `{ request, route, page }`, each run in the order listed; its time limit is `CROMBOLO_MIDDLEWARE_TIMEOUT_MS` ([`rendering.md`](rendering.md#middleware)) |
 | `database` | the site's own tables, `{ tables: defineSiteTables(steps), anonymise }`: migrated with crombolo's, and what an anonymised export may carry of each ([`data-model.md`](data-model.md#custom-tables)) |
@@ -440,6 +442,9 @@ is code rather than a value:
 | `routes` | the site's route handlers, `route(path, handlers, options)`, answered at their paths ahead of content finding; limits `CROMBOLO_ROUTE_TIMEOUT_MS` and `CROMBOLO_ROUTE_RATE_LIMIT_PER_MINUTE` ([`rendering.md`](rendering.md#route-handlers)) |
 | `liveReload` | open pages reload when the components, the schema or the content change, and show the background type check's findings; `CROMBOLO_LIVE_RELOAD`, on in development except under `bun test` ([`writing-components.md`](writing-components.md#the-development-loop)) |
 | `pages` | the pages in the content tree, by path, that answer `notFound`, `unauthorized` and `error` outcomes from a page's code, per hostname or language if need be ([`rendering.md`](rendering.md#status-pages)) |
+| `actions` | the site's server actions, a module at a time ([`rendering.md`](rendering.md#server-actions)) |
+| `events` | handlers for content events, by the names webhooks use, each run as a site job |
+| `commerceMarkets` | the country each culture's prices are in, where its name has no region: `{ en: 'AU' }` ([`commerce.md`](commerce.md#markets)) |
 | `search` | the search providers, `{ backoffice, site, matchLimit }`: each a factory given the database, the database's own search when unset ([`search.md`](search.md#providers)) |
 
 `deliveryApi` is the same: its switches and key have environment variables
@@ -850,7 +855,8 @@ it is served elsewhere. `public`, the default, leaves the site as it was.
   and everything that checks its own credentials: the Management API, the plugin's API
   routes and the remote, the token exchange (story `364`) included. The Delivery API
   with its key (`CROMBOLO_DELIVERY_API_KEY`, sent as `Api-Key`), so a front end holding
-  it still reads it. A workspace's link or hand-off (stories `379`, `415`) and a preview
+  it still reads it. The shop's change notices, `POST /crombolo/commerce/webhooks`, each
+  checked against its webhook secret (story `580`), so a staging copy hears from its shop. A workspace's link or hand-off (stories `379`, `415`) and a preview
   link (`368`), each by its own token: a preview link opens its one page and what that
   page loads (its stylesheets, scripts, islands and media), and nothing else.
 - **A way to look at Shared** (story `447`, [`workspaces.md`](workspaces.md#shared-story-447)):
@@ -1039,9 +1045,9 @@ export default defineConfig({
 | `bun run test:ci`                                     | the suite with the test environment but no dialect pinned — CI sets `CROMBOLO_DB` itself                                                                      |
 | `bun run test:browser`                                | the real backoffice in headless Chrome against a throwaway site; fails on console errors, failed requests and 4xx/5xx (`docs/testing.md`)                  |
 | `bun run docker:test:browser`                         | the same suite in its own Playwright image; Chromium rather than Chrome (no Linux arm64 Chrome)                                                               |
-| `bun run test:load` / `docker:test:load` | the `*.load.ts` suite: concurrent edits on overlapping branches, then an invariant pass; the release pipeline runs it on both dialects |
-| `bun run test:bench` / `docker:test:bench` | the `*.bench.ts` suite: a generated 25,000-page site timed against the budgets in `testing.md`; the release pipeline runs it on both dialects |
-| `bun run test:integration` / `docker:test:integration` | the `*.integration.ts` suites: the real CLI spawned per step, for creating a site, importing an Umbraco site, content transfer and the upgrade. Named so `bun test` leaves them out; CI always runs them |
+| `bun run test:load` / `docker:test:load` | the `*.load.ts` suite: concurrent edits on overlapping branches, then an invariant pass; CI runs it on both dialects on a release commit (`--release`) |
+| `bun run test:bench` / `docker:test:bench` | the `*.bench.ts` suite: a generated 25,000-page site timed against the budgets in `testing.md`; CI runs it on both dialects on a release commit (`--release`) |
+| `bun run test:integration` / `docker:test:integration` | the `*.integration.ts` suites: the real CLI spawned per step, for creating a site, content transfer, a split deployment and the upgrade. Named so `bun test` leaves them out; CI always runs them |
 | `bun run check`                                       | **the gate**: Biome (formatting, lint, import order) + `tsc --noEmit`                                                                                         |
 | `bun run fix`                                         | **fix everything Biome can**: formatting, lint, import order                                                                                                  |
 | `bun run format`                                      | rewrite formatting only                                                                                                                                       |

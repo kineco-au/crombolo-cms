@@ -7,7 +7,7 @@ site, follow [Getting started](../README.md#getting-started) in the README inste
 
 | | |
 | --- | --- |
-| **The back office** | The `@umbraco-cms/backoffice` app, vendored unmodified and served by Bun: content, media, members, document and media types, templates, data types, dictionary, log viewer, users and permissions |
+| **The back office** | Umbraco's back-office app, built from Crombolo's fork of its 18.2.0 client and served by Bun: content, media, members, document and media types, templates, data types, dictionary, log viewer, users and permissions |
 | **Templates** | React-style `.tsx` components rendered on the server to HTML, with no React dependency, no virtual DOM and no hydration; layouts, partials, and islands for the parts that need the browser |
 | **Schema as code** | Page, block and media types as TypeScript files beside their templates, reviewed in a pull request; the back office's type editor writes the same files |
 | **The API** | The Management API the back office speaks, built contract-first from its OpenAPI document, and Umbraco's Delivery API for apps |
@@ -20,6 +20,7 @@ site, follow [Getting started](../README.md#getting-started) in the README inste
 | **Storage** | SQLite or Postgres; media on the file system, S3 or Azure, with protected media for members |
 | **Forms** | Form building in core: a designer, entries, and workflows on a retrying queue |
 | **E-mail** | Opt-in, over Resend, Postmark, Amazon SES or an endpoint of your own |
+| **A shop** | Opt-in: pages sell what a commerce platform holds, Shopify first, with the platform's checkout ([commerce](commerce.md)) |
 | **Also** | Redirects, members and public access, hostnames and languages, search, SEO, approval workflows, an audit log, and git from the back office |
 
 It is a poor fit if you need Umbraco packages or plugins (they do not run here),
@@ -272,15 +273,13 @@ crombolo/
 ├── docs/                          # the detail: design documents, configuration, operations
 │   ├── stories/                   # the work, by state: backlog, ready, in progress, completed
 │   └── brand/                     # PNG exports of the mark and the full logo, for use outside the product
-├── assets/                        # source media for the starter templates, at the size it ships at;
-│                                  #    outside the published `files` list, so it is never published twice
 ├── packages/
 │   ├── crombolo/                  # the supported API (docs/api.md): `.` for a site, `./bundle` for a bundle's
 │   │                              #    author, `./host` for whoever runs sites, `./branding`, the JSX runtime,
 │   │                              #    and a `crombolo` bin that delegates to cli/. Every other package is
 │   │                              #    internal unless docs/api.md names it, and says so in its README
 │   ├── cli/                       # the command line on oclif, one class per command in src/commands/; `crombolo schema`
-│   │                              #    describes it (clispec); templates/ holds `basic`, the sites staged in at pack time
+│   │                              #    describes it (clispec); templates/ holds `basic` and `next`, the sites staged in at pack time
 │   ├── server/                    # the composition roots: core.ts, what every node is built on, with createServer for
 │   │                              #    the site and createWorker for a node that runs only the jobs (story 223);
 │   │                              #    config, ports, adapters, the schema store, git, background jobs, oEmbed, the event
@@ -312,6 +311,7 @@ crombolo/
 │   ├── remote-conformance/        # opt-in: checks a server against the remote protocol (docs/remote-protocol.md)
 │   ├── commerce-sample/           # opt-in: a commerce platform held in memory, for tests and trying a shop out (docs/commerce.md)
 │   ├── shopify/                   # opt-in: Shopify as a commerce platform; test/recorded/ holds its answers for the suite to replay
+│   ├── entra/                     # opt-in bundle: an Entra sign-in's settings edited in the back office (story 033)
 │   ├── simple-redirects/          # opt-in bundle: manage redirects in Settings; the reference example
 │   │                              #    of a bundle with a server half (docs/bundles.md): its server half in
 │   │                              #    src/server/, its screen in src/backoffice/ (story 320)
@@ -321,10 +321,10 @@ crombolo/
 │                                  #    value converters (pickers, links, blocks, media and crops), <SeoHead> and the sitemap;
 │                                  #    each tag's attributes typed from @types/react, a type-only dependency
 ├── apps/site/                     # the reference site: crombolo.config.ts, server.ts, components/, schema/
-├── sites/                         # the sites this repository builds: starter, harbourstone (and -next), the product site;
+├── sites/                         # the sites this repository builds (listed under "The sites in this repository");
 │                                  #    private workspaces run from a copy, shipped as templates only on opt-in
 ├── scripts/                       # vendoring, module-graph check, coverage, versioning and publishing
-├── .github/workflows/             # ci.yml on every push to main; release.yml on a v* tag
+├── .github/workflows/             # ci.yml on every push to main; release.yml on a v* tag; bench-large.yml weekly at 100,000 pages
 ├── .githooks/                     # pre-commit: format and lint; pre-push: the host gate; wired by `bun run hooks:install`
 ├── docker/                        # Dockerfile.cms and .browser, the entrypoint, the Postgres init script; image/, the published image (story 087)
 ├── compose.yaml                   # Postgres, one CMS node, and three test services behind a profile
@@ -346,7 +346,7 @@ process, content transfer and rendering. Two things come from Umbraco, both
 MIT-licensed and neither .NET-specific:
 
 - **the backoffice**, a standalone Lit SPA published to npm as
-  `@umbraco-cms/backoffice`, vendored unmodified at 18.2.0
+  `@umbraco-cms/backoffice`, built from Crombolo's fork of its 18.2.0 client (story 235)
 - **the Management API contract** that SPA speaks, a committed OpenAPI document
   from `release-18.2.0`, which the server here implements
 

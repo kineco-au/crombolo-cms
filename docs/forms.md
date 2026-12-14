@@ -529,10 +529,10 @@ file and the key.
 
 What a form does once it is sent, or once an entry is approved, is its **handlers**
 (story 511). They were called workflows before, which the approval workflows of
-[`workflows.md`](workflows.md) are. A form file written with `[[workflow]]` still
-reads the same; a save writes `[[handler]]`, and one file holding both is refused.
+[`workflows.md`](workflows.md) are. A form file names them as `handlers`; one
+written before 0.93 with `[[workflow]]` is converted by `crombolo upgrade definitions`.
 A bundle's `forms.workflows`, `FormWorkflowTypeDefinition` and `crombolo forms
-workflow …` still work for this release, as deprecated names.
+workflow …` still work, as deprecated names.
 
 **Built.** Three, each a function over the submission:
 
@@ -601,7 +601,7 @@ and any visitor sets it off, so it is held to the rule webhooks follow
 ([`webhooks.md`](webhooks.md), "What a webhook may reach"):
 
 - **Web addresses only.** `http://` and `https://`; a `file:`, `ftp:` or `data:`
-  URL fails the form's check, in the designer and in `crombolo check`.
+  URL fails the form's check, in the designer and in `crombolo types check`.
 - **Not this server's network.** Loopback, private and link-local addresses, a
   cloud's metadata endpoint among them, are refused, checked at the address
   actually connected to. Saving checks where the host already resolves; each send
@@ -1160,8 +1160,3 @@ Not built yet:
 | What | Story |
 | --- | --- |
 | Entry retention and automatic deletion | `092` |
-
-## Scope change
-
-[`features.md`](features.md) lists Forms under "Out of scope for now". That
-line goes, and the feature inventory gains a Forms section.

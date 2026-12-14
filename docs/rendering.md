@@ -620,8 +620,8 @@ stage after step 5.
    offers renders `productCatalogue/product.tsx`, see [`commerce.md`](commerce.md)) →
    by redirect → last chance: the configured 404. A page with `umbracoRedirect` answers 302 to
    the page it picks instead of rendering ([`seo.md`](seo.md))
-3. **Pick the template** the content names: `components/<alias>.tsx`, or
-   `components/<alias>/page.tsx` for a folder template
+3. **Pick the template**: the file of the page type's name under
+   `components/content-types/`
 4. **No template ⇒ 404**, re-run through the last-chance finders
 5. **Enforce public access** (`public_access` + `public_access_rule`) before rendering
 6. **Render**, the page's own code included: it can read the request, load data
@@ -2880,7 +2880,7 @@ generation already loaded. It also takes the mount off the request path entirely
 
 | Setting | Default | Development |
 | --- | --- | --- |
-| `CROMBOLO_COMPONENTS_CACHE_DIR` | `<site>/.crombolo/views` | same |
+| `CROMBOLO_COMPONENTS_CACHE_DIR` | `<site>/.crombolo/components` | same |
 | `CROMBOLO_COMPONENTS_GATE_MS` — how often a node looks | 5,000 | 500 |
 | `CROMBOLO_COMPONENTS_SWAP_MS` — floor between generations | 10,000 | 0 |
 | `CROMBOLO_COMPONENTS_GENERATION_LIMIT` | 250 | 250 |

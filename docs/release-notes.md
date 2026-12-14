@@ -6,6 +6,16 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.99.2 — 2026-12-14
+
+### Changes
+
+- **A site open only to its users takes its shop's notices.** With `siteAccess: 'users'`,
+  the shop's signed change notices were refused, so a staging copy's prices and stock waited
+  for the minute's re-read, and subscribing it pointed the shop at an address that refused.
+  A signed `POST` to `/crombolo/commerce/webhooks` is now taken with no session; nothing else
+  is opened (580).
+
 ## v0.99.1 — 2026-12-14
 
 ### Changes

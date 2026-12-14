@@ -576,7 +576,7 @@ export default async function Photos({ member, searchParams }: PageProps) {
 | fetching in a server component | `site()`, the site's services as the visitor, returning `Result`s you `unwrap()` |
 | `middleware.ts` | `middleware` in the config, by stage; `fromNextMiddleware` runs a Next.js one ([`rendering.md`](rendering.md#middleware)) |
 | `app/api/…/route.ts` | `routes` in the config, `route(path, { GET, POST })` from `@crombolo/crombolo/routes`; `fromRouteModule` takes a `route.ts` as it is ([`rendering.md`](rendering.md#route-handlers)) |
-| server actions | not yet (story 219); a `POST` route handler |
+| server actions | the same: `'use server'` modules named in `actions` in the config ([`rendering.md`](rendering.md#server-actions)) |
 
 A page that awaits `searchParams` or reads `cookies()` or `headers()` is never
 shared by a cache; one that reads none is kept as the site is configured.
@@ -584,7 +584,7 @@ shared by a cache; one that reads none is kept as the site is configured.
 ## An e-mail
 
 A form's Send email workflow can name a component as its e-mail design, with
-`template = "emails/receipt"` in its settings or the "E-mail design" picker in
+`template: 'emails/receipt'` in its settings or the "E-mail design" picker in
 the forms designer ([`forms.md`](forms.md#an-e-mail-template)). The component
 takes `EmailProps` rather than a page's props: the form, its fields in order,
 `value(alias)`, the entry, the site and the subject. The picker offers the
@@ -795,6 +795,6 @@ before.
 | `onClick={…}`, or any function as an attribute | nothing in the browser runs it | a script mounted on the element |
 | `<Theme.Provider value="x"><Child /></Theme.Provider>` | `<Child />` rendered before the value was set | `{() => <Child />}` |
 | `{someObject}` as a child | it has no text of its own | render its fields, or `JSON.stringify` it |
-| a React component imported from a library | it needs React itself | a script mounted on the element |
+| a React component imported from a library | it needs React itself | a `'use client'` island ([Interactive parts](#interactive-parts)) |
 | `usePage()` at the top of a module | there is no page outside a render | call it inside the component |
 | `<select value="x">` with its options from another component | they were written before the select could mark them | `selected` on the option |

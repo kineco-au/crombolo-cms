@@ -10,12 +10,11 @@ because the second is unsolvable without the first.
 
 ```
 my-site/
-├── package.json          peerDependencies: "@crombolo/crombolo": "^1.0"
+├── package.json          `@crombolo/crombolo` as a peer (`^0.99`), extensions as dependencies — see bundles.md
 ├── crombolo.config.ts    site name, database, paths, providers
 ├── server.ts             import config from './crombolo.config.ts'; export default await crombolo(config)
-├── schema/               content types, data types, languages — see schema-as-code.md
-├── components/           components (.tsx)
-├── package.json          dependencies, backoffice extensions among them — see bundles.md
+├── schema/               data, media and member types, languages, schema.ts — see schema-as-code.md
+├── components/           templates (.tsx), and page types as content-types/<alias>.type.ts
 └── crombolo.sqlite       content, users, versions — never schema
 ```
 
@@ -51,20 +50,24 @@ these packages. All four are fixed:
 | --- | --- | --- |
 | `@crombolo/crombolo` | umbrella: re-exports `@crombolo/server`, the CLI, the config type | **sites** |
 | `@crombolo/server` | the composition root, `crombolo(config)`, ports and adapters | `@crombolo/crombolo` |
-| `@crombolo/backoffice-dist` | **the built backoffice only** — static assets, ~90 MB, versioned in lockstep | `@crombolo/backoffice-host` |
+| `@crombolo/backoffice-dist` | **the built backoffice only** — static assets, about 45 MB, versioned in lockstep | `@crombolo/backoffice-host` |
 | `@crombolo/core`, `data`, `auth`, `api-management`, `backoffice-host`, `render`, `contracts`, `schema`, `transfer` | as today, plus the schema package and `transfer` (the content bundle format — `content-transfer.md`) | `@crombolo/server` |
 | `@crombolo/content` | every page and media write and the rules it follows (`architecture.md`, "Content writes"); `@crombolo/content/rules` is the part without the database | `@crombolo/server`, `api-management`, the CLI |
 | `@crombolo/delivery-client` | a typed client for the Delivery API, built to JavaScript (`delivery-api.md`, "Typed apps") | **apps**, never a site |
 | `@crombolo/common` | the contracts outside code is written against (`Result`, the middleware contract), built to JavaScript, no dependencies | `@crombolo/core`, sites, apps and packages |
 | `@crombolo/next-integration` | a Next.js App Router front end, built to JavaScript, Next.js and React as peers (`delivery-api.md`, "A Next.js front end") | **Next.js apps**, in a site's `web/` |
 
+The CLI, the extension SDK and the opt-in packages (`entra`, `simple-redirects`,
+`remote-conformance`, `shopify`, `commerce-sample`) are in [`api.md`](api.md), "These
+packages are supported in their own right".
+
 **Why the built backoffice is its own package.** It changes only when the pinned
 Umbraco version changes; the code packages change every release. Shipping it
-inside `@crombolo/crombolo` would put 90 MB in every patch. Building it on the user's
+inside `@crombolo/crombolo` would put 45 MB in every patch. Building it on the user's
 machine would need the ~30 bundling peer dependencies in their project and a
 lifecycle script, which Bun disables for untrusted packages — so "it works after
 `bun install`" could not be promised. A separate package is published from
-`vendor/backoffice/` at release time, exactly as Umbraco ships
+`packages/backoffice-dist/dist`, built from the fork by `vendor:backoffice`, exactly as Umbraco ships
 `Umbraco.Cms.StaticAssets`. Serving read-only files from `node_modules` at runtime
 is fine.
 
@@ -84,7 +87,7 @@ of the framework, not the site; a site never generates or vendors anything.
 | Command | Does |
 | --- | --- |
 | `init` | scaffold a site: config, `schema/`, `components/`, `server.ts` |
-| `start` | run the site (what `start:local` does today, minus the password reset by default) |
+| `start` | run the site; prints a new administrator password unless given `--keep-admin` or `CROMBOLO_ADMIN_PASSWORD` |
 | `upgrade check` / `upgrade check --fix` | the pre-upgrade report; with `--fix`, apply its additive part to the live site — Part 2 |
 | `upgrade` / `upgrade --plan` | run the upgrade, gated on a clean check; `--plan` prints the DDL and conversions without executing |
 | `types sync` / `types check [--static]` / `types export` | apply `schema/`, validate it (and report what a sync would do), or write the database out as files |
@@ -581,7 +584,7 @@ bunx crombolo status          # and --json for a deploy step to assert on
   framework  no migration pending
   content    11 document(s), 5 media, 9 element(s); last import 2026-10-01T06:24:14Z
   findings   0 blocking, 0 need a person, 25 automatic, 0 resolved
-  versions   crombolo 0.2.0, backoffice 18.2.0, bun 1.4.2
+  versions   crombolo 0.99.2, backoffice 18.2.0, bun 1.4.4
 ```
 
 It exits non-zero when something would stop the site working — the database
@@ -647,7 +650,7 @@ ambient culture, `fallback: 'language'` following each language's fallback),
 model as Umbraco does), `culture` and `dictionary(key)` (a dictionary item in
 the page's culture, then its fallback languages).
 
-Partial views live in `components/Partials/` as components a template imports and
+A partial is any component under `components/` that a template imports and
 renders (`<Breadcrumb model={model} nav={nav} />`). The Settings section edits
 them, and stylesheets (`css/`) and scripts (`scripts/`), as files; a new partial
 view starts from a TSX skeleton, and "from snippet" offers TSX versions of
@@ -712,7 +715,7 @@ Independent semver was rejected because none of these packages is independently
 useful — `@crombolo/data` means nothing without `core`'s entity shapes — so a
 version matrix would buy flexibility nobody wants.
 
-`@crombolo/backoffice-dist` shares the version too, although it is 84 MB of
+`@crombolo/backoffice-dist` shares the version too, although it is 45 MB of
 built client. It used to track the `@umbraco-cms/backoffice` release it vendors
 (`18.2.0`) and move only when bumped by hand. A version npm already holds is
 skipped, so every later patch to the vendored client (Settings moved to the
@@ -735,10 +738,10 @@ builds `dist/index.js` and `dist/index.d.ts` and packs it under a manifest whose
 manifest back. It has no dependencies, and no site depends on it.
 
 `@crombolo/next-integration` and `@crombolo/common` are built the same way, for the same reason. `tsc`
-emits it file for file (`scripts/next-integration.ts`), so the `'use client'` and
+emits them file for file (`scripts/built-package.ts`), so the `'use client'` and
 `'use cache'` directives Next.js reads stay at the top of their modules, and
-relative imports are rewritten to `.js`. It depends on the delivery client
-alone; Next.js and React are peers. In the workspace a site's `web/` reads its
+relative imports are rewritten to `.js`. `next-integration` depends on `common` and
+the delivery client; Next.js and React are peers. In the workspace a site's `web/` reads its
 source through `transpilePackages`.
 
 The runtime dependencies include `@logtape/logtape` and `jose`, and no cloud
@@ -752,7 +755,7 @@ client) are build-time only: `vendor:backoffice` bundles them into
 
 ```sh
 bun run release:version 0.3.0   # manifests, bun.lock and the VERSION constant
-bun run check && bun run test:all
+bun run check && bun run docker:test:sqlite   # Postgres runs in CI
 bun run release:dry-run         # pack and verify, publish nothing
 git commit -am "release 0.3.0 --release" && git push origin main
 # once that CI run has passed, with the browser suite and the load tests:
@@ -790,12 +793,17 @@ only a commit it passed on `main`:
 
 | Job       | Does                                                                                                                   |
 | --------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `check`   | Biome + `tsc --noEmit`, after generating the contract types                                                            |
-| `test`    | the full suite twice over, once per dialect, Postgres in a service container                                           |
-| `client`  | builds the 84 MB client (cached), runs `check:modules`; the test jobs restore it, since about twenty tests skip without it |
-| `integration` | the CLI end to end: creating a site, content transfer, the server roles and the upgrade. Not gated — it takes seconds                                 |
-| `browser` | the Playwright suite — opt-in on `main`, always on a release commit (see below)                                        |
-| `load`    | the load tests and benchmarks — on a release commit only                                                               |
+| `check`   | Biome + `tsc --noEmit`, after generating the contract types |
+| `clispec` | the CLI's spec, scored against its checker |
+| `client`  | builds the client (cached), runs `check:modules`; the test jobs restore it, since about twenty tests skip without it |
+| `test`    | the suite in shards: SQLite and Postgres side by side on `main` (story 085), SQLite alone on a pull request |
+| `integration`, `integration-postgres` | the CLI end to end: creating a site, content transfer, the server roles and the upgrade; on Postgres, the files where the database matters |
+| `image`   | builds the container image |
+| `extensions` | an extension built and checked on macOS and Windows |
+| `windows` | line endings, the compose file, the hooks and the checks, natively on Windows |
+| `next`, `spa` | the Next.js front ends (15 and 16) and the single-page app, built against the CMS |
+| `browser` | the Playwright suite — opt-in on `main`, always on a release commit (see below) |
+| `load`    | the load tests and benchmarks — on a release commit only |
 
 The browser suite is the one job that does not run every time. It takes ~7 minutes
 at one worker and is the most sensitive to a busy runner, so on `main` it runs only

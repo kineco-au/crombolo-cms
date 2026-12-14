@@ -18,20 +18,26 @@ crombolo/
 │   ├── backoffice-host/          # SPA shell, importmap, static assets, manifests
 │   ├── schema/                   # schema-as-code: model, parser, validator, writer, sync
 │   ├── backoffice-dist/          # the built backoffice (dist/ generated, upstream-static/ committed)
-│   └── render/                   # TSX renderer, published cache, front-end routing
+│   ├── render/                   # TSX renderer, published cache, front-end routing
+│   ├── transfer/                 # content bundles: export, check, import
+│   ├── cli/                      # the crombolo command
+│   └── …                         # 24 in all: each one's line is in development.md, "Structure"
 ├── apps/site/                    # the reference site: config, server.ts, components/, schema/
+├── sites/                        # the demo and product sites, and the templates made from them
 ├── scripts/
 └── tests/
 ```
 
 Bun workspaces. Every package is `@crombolo/<name>` with an `exports` map and its
-dependencies declared as `workspace:*`; the umbrella `@crombolo/crombolo` depends on all of
-them. There are no tsconfig `paths` — resolution is ordinary package resolution,
+dependencies declared as `workspace:*`; the umbrella `@crombolo/crombolo` depends on every
+package a site runs on, and the opt-in bundles, connectors and front-end packages are
+installed on their own. There are no tsconfig `paths` — resolution is ordinary package resolution,
 which is what makes the packages consumable outside this repo.
 
 ## Dependency rules
 
-- `core` depends on nothing but its own types — all business rules live here
+- `core` depends only on `common` and `marked`: the domain's types, notifications and
+  paging, with no I/O; the rules for writes are in `content`
 - `data` implements `core`'s repository interfaces and is the only package that
   knows SQL exists
 - `content` depends on `core` and `data` only — never on a transport. It holds
@@ -53,7 +59,8 @@ which is what makes the packages consumable outside this repo.
 - `cli` depends on `server` for the site operations it drives and owns no rules of
   its own; `@crombolo/crombolo` depends on `cli` only to expose the bin, so a site that
   never shells out still gets the same binary
-- composition happens in `apps/site` and the CLI
+- composition happens in `server` (`createServer`, `createWorker`), which the CLI and a
+  site's `server.ts` call
 
 ## Content writes
 
@@ -141,16 +148,16 @@ Requests on `<backOfficePath>/management/api/…`, `/crombolo/delivery/api/…`
 and the two hubs under the back office are first routed as the contract names
 them (`contractPathFor`), so the table below is written in those terms.
 
+`route()` in `packages/server/src/server.ts`, in order:
+
 | Order | Prefix | Handled by |
 | --- | --- | --- |
-| 1 | `/umbraco/backoffice/*`, `/umbraco/login/*`, `/packages/*` | `backoffice-host` static |
-| 1 | `…/security/back-office/graphics/*` | `backoffice-host` (not in the contract) |
-| 2 | `/umbraco/management/api/v1/security/back-office/*` | `auth` (not in the contract) |
-| 2 | `/umbraco/management/api/v1/*` | `api-management` |
-| 3 | `/umbraco/management/api/v1/security/back-office/*` | `auth` |
-| 4 | `/umbraco`, `/umbraco/login` | `backoffice-host` HTML shells |
-| 5 | `/umbraco/delivery/api/*` | `api-delivery`, on nodes that serve the site ([`delivery-api.md`](delivery-api.md)) |
-| 6 | `*` | `render` — front-end content routing |
+| 1 | `/health` | the node's health, for a load balancer |
+| 2 | `/umbraco/delivery/api/*` | `api-delivery`, wherever the site is served ([`delivery-api.md`](delivery-api.md)); on a closed site, its key or a user |
+| 3 | the remote protocol (story `107`) | where the back office is served |
+| 4 | `/umbraco/backoffice/*`, `/umbraco/login/*`, `/packages/*`, `/umbraco`, the Management API and `…/security/back-office/*` | `backoffice-host`, `api-management` and `auth`, on nodes that serve the back office |
+| 5 | a closed site's check (`siteAccess: 'users'`, story `446`) | refuses all but its users, a preview link and Shared's way in; the shop's signed notices pass (story `580`) |
+| 6 | `*` | the site: members, server actions, the shop's notices, routes, then `render` |
 
 ## Contract-first handlers
 
@@ -164,7 +171,9 @@ keyed by `operationId`:
 - in test mode every response is validated against its schema at runtime
 
 `bun run coverage:api` emits `docs/api-coverage.md` — implemented vs. total
-operations per area — and fails CI if an implemented operation regresses.
+operations per area — and fails if an implemented operation regresses. The suite
+fails on any `501` that is neither a deliberate divergence nor planned in a story
+(`tests/contract-rest.test.ts`).
 
 ## Cross-cutting infrastructure
 

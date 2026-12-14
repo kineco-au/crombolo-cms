@@ -158,8 +158,10 @@ an address, with the default language's as `x-default`.
 a template, has an address in the culture, is not hidden from the sitemap and is
 not protected. A request on a hostname bound to a document lists that hostname's
 pages; any other request lists the pages with no hostname. Each entry carries
-`lastmod` and its language versions as `xhtml:link` alternates. One file holds
-every URL; splitting past 50,000 into an index is a follow-up.
+`lastmod` and its language versions as `xhtml:link` alternates. Pages are in one
+file. With a published Product catalogue, `/sitemap.xml` is an index of that file and
+the product files, ten thousand products each (story 570); splitting pages past 50,000
+is a follow-up.
 
 `/robots.txt` is the configured rules plus the sitemap's address. A site that is
 not indexable answers `Disallow: /` instead, serves no sitemap, and every page
