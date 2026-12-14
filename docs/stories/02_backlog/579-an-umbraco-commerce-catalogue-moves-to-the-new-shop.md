@@ -26,8 +26,8 @@ level by hand before `crombolo commerce match` can point the pages at them.
   store's database, which 575's tests run against. The folder is not in the repository,
   and `tests/commerce-match.test.ts` runs on the sample shop. This story adds the fixture,
   or corrects the doc.
-- Story 578 stocks a Shopify development store through the Admin API; this story can write
-  through the same code.
+- Story 578 adds `crombolo commerce stock <file>`: a connector's `stock` capability writes
+  a catalogue file (`defineCatalogue`) into the shop, adding and updating by handle.
 
 ## Plan
 
@@ -52,9 +52,8 @@ level by hand before `crombolo commerce match` can point the pages at them.
 
 ## Decisions to settle before starting
 
-- **What it writes:** Shopify's product CSV, which a store imports from its admin; or the
-  store directly through the Admin API, as 578's script does; or a neutral file that a
-  connector writes into its platform, so a second platform needs no second exporter.
+- **What it writes,** settled by 578: a catalogue module (`defineCatalogue`) that
+  `crombolo commerce stock` writes into whichever platform the site names.
 - **Prices in several currencies:** one currency exported and the rest reported, or
   carried as the platform's market prices where it has them (Shopify Markets).
 - **Stock:** carried as a one-off level, or left out because it will have moved by the time
