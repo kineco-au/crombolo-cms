@@ -22,8 +22,8 @@ stores none of them.
   where the site turns that on), as any OpenID Connect sign-in does, so members-only pages,
   groups and segments work for customers. The member holds a name and e-mail only. Chosen
   over a customer kept apart.
-- **The shop's token lives on the sign-in.** It is kept on the server, encrypted with the
-  site's secret key, refreshed when it runs out, and deleted at sign-out or when the
+- **The shop's token lives on the sign-in.** It is kept on the server, sealed in the
+  database with the site's secret key, refreshed when it runs out, and deleted at sign-out or when the
   sign-in ends; never sent to the browser, one for each device. Chosen over keeping it on
   the member, or not at all.
 
@@ -40,8 +40,15 @@ stores none of them.
   configured connector's `provider()`. A connector without `customerSignIn` is refused at
   start, in words.
 - **The token** (`packages/data`): a table `commerce_customer_sign_in` (key, member key,
-  the tokens encrypted, expiry, created). The member's ticket carries its key. A migration,
-  its `release` the release it ships in, undone in every test rewind.
+  the access and refresh tokens, expiry, created). The member's ticket carries its key. A
+  migration, its `release` the release it ships in, undone in every test rewind.
+  - Each token is sealed with `sealSecret` (`packages/server/src/secrets.ts`: AES-256-GCM,
+    `CROMBOLO_SECRET_KEY`), as webhook headers, two-factor secrets and providers' client
+    secrets are, so a database dump alone reveals none. Chosen over sealing them into a
+    cookie: the server can end one at sign-out or when the member's stamp changes.
+  - A site without a usable secret key is refused customer sign-in at start, in words.
+  - A token that no longer opens (the key changed) ends that sign-in's shop part, as a
+    refused refresh does.
   - Refreshed before a call when it is within a minute of running out; a refusal ends that
     sign-in's shop part, and the page shows signed in but with no orders.
   - Deleted at sign-out, when the ticket's stamp changes, and by the expired-sessions job.
