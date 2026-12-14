@@ -3,7 +3,7 @@
  * run against a hosted site answering in this process, signed in as its
  * administrator through a device sign-in kept in a credentials file of the test's own.
  */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -20,6 +20,9 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
+
+// Each test runs the CLI in a process of its own, which on a CI runner can take seconds.
+setDefaultTimeout(60_000)
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const SECRET = 'a-test-secret-key-that-is-long-enough-to-use'

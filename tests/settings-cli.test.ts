@@ -2,7 +2,7 @@
  * `crombolo events status|failed` and `crombolo maintenance resume`, run in a site
  * folder: what is waiting and what gave up, and editing let back on.
  */
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { rmSync } from 'node:fs'
 import {
   ContentEventRepository,
@@ -13,6 +13,9 @@ import {
 import { bootstrapDatabase } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { cli, type LocalSite, localSite, withSiteDb } from './support/local-site.ts'
+
+// Each test runs the CLI in a process of its own, which on a CI runner can take seconds.
+setDefaultTimeout(60_000)
 
 const sites: LocalSite[] = []
 afterEach(() => {

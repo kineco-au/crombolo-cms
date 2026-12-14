@@ -2,13 +2,16 @@
  * `crombolo users runs|revert` and `crombolo members runs` in a site folder (stories 477,
  * 479): the people files imported here, listed newest first, and a users file's import undone.
  */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { UserGroupRepository } from '@crombolo/data'
 import { bootstrapDatabase } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { cli, type LocalSite, localSite, withSiteDb } from './support/local-site.ts'
+
+// Each test runs the CLI in a process of its own, which on a CI runner can take seconds.
+setDefaultTimeout(60_000)
 
 const PASSPHRASE = { CROMBOLO_BUNDLE_PASSPHRASE: 'a passphrase long enough to use' }
 

@@ -3,7 +3,7 @@
  * it was left without from its remote, under the sign-in its folder keeps; again, it
  * fetches only what is missing.
  */
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
@@ -15,6 +15,9 @@ import { ROOT } from '../scripts/packages.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { cli, type LocalSite, localSite } from './support/local-site.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
+
+// Each test runs the CLI in a process of its own, which on a CI runner can take seconds.
+setDefaultTimeout(60_000)
 
 const SECURITY = `${V1}/security/back-office`
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')

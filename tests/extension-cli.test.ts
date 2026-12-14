@@ -3,7 +3,15 @@
  * `upgrade` in a site folder: what each changes on the site, what it says, and
  * how it refuses bad input or an extension that is not installed.
  */
-import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  setDefaultTimeout,
+  test,
+} from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { packageInRoot, prepareRoot, readRecord, recordExtension } from '@crombolo/backoffice-host'
@@ -13,6 +21,9 @@ import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ROOT } from '../scripts/packages.ts'
 import { integrityOf, packDirectory } from './support/bundles.ts'
 import { cli, type LocalSite, localSite, withSiteDb } from './support/local-site.ts'
+
+// Each test runs the CLI in a process of its own, which on a CI runner can take seconds.
+setDefaultTimeout(60_000)
 
 const NAME = '@acme/crm'
 const ID = 'crm'

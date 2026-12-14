@@ -234,7 +234,7 @@ describe('agents link and unlink', () => {
       { name: 'acme', origin: 'https://acme.example' },
       { name: 'beta', origin: 'https://beta.example' },
     ])
-  })
+  }, 60_000)
 
   test('link refuses a folder profile, a profile that does not exist, and a folder with no site', () => {
     writeProfiles()
@@ -255,7 +255,7 @@ describe('agents link and unlink', () => {
     } finally {
       rmSync(empty, { recursive: true, force: true })
     }
-  })
+  }, 60_000)
 
   test("unlink forgets the profile and takes only its remote's block out of AGENTS.md", () => {
     writeSiteProfiles(dir, [
@@ -278,7 +278,7 @@ describe('agents link and unlink', () => {
     expect(remoteOrigins(agents())).toEqual(['https://beta.example'])
     expect(agents()).not.toContain('acme rules')
     expect(agents().startsWith(mine)).toBe(true)
-  })
+  }, 60_000)
 
   test('unlink refuses a profile the site does not name, and changes nothing', () => {
     writeSiteProfiles(dir, [{ name: 'beta', origin: 'https://beta.example' }])
@@ -287,7 +287,7 @@ describe('agents link and unlink', () => {
     expect(missing.out).toContain("This site doesn't name acme.")
     expect(readSiteProfiles(dir)).toEqual([{ name: 'beta', origin: 'https://beta.example' }])
     expect(existsSync(join(dir, 'AGENTS.md'))).toBe(false)
-  })
+  }, 60_000)
 })
 
 describe("the remote's own guide", () => {

@@ -326,11 +326,11 @@ describe('crombolo site check-code', () => {
     expect(run.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(run.err).toContain('cannot run on this CMS.')
     expect(run.err).toContain('bundle.json: no formatVersion')
-  })
+  }, 60_000)
 
   test('needs the package to check', () => {
     expect(checkCode().code).toBe(ERROR_KINDS.usage.exitCode)
-  })
+  }, 60_000)
 })
 
 describe('installing the code', () => {
