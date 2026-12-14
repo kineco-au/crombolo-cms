@@ -615,8 +615,10 @@ stage after step 5.
 
 1. **Resolve the domain** for the request URI → sets the request's domain and culture
 2. **Run content finders in order** until one sets content:
-   by page-id query → by URL → by key/id path → by URL alias → by redirect →
-   last chance: the configured 404. A page with `umbracoRedirect` answers 302 to
+   by page-id query → by URL → by key/id path → by URL alias → by a Product
+   catalogue's product (story 570: beneath a published catalogue, a handle the shop
+   offers renders `productCatalogue/product.tsx`, see [`commerce.md`](commerce.md)) →
+   by redirect → last chance: the configured 404. A page with `umbracoRedirect` answers 302 to
    the page it picks instead of rendering ([`seo.md`](seo.md))
 3. **Pick the template** the content names: `components/<alias>.tsx`, or
    `components/<alias>/page.tsx` for a folder template

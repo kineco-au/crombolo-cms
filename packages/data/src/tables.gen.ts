@@ -201,6 +201,12 @@ export interface CoreTables {
     token_hash: string
     user_id: number
   }
+  commerce_handle: {
+    handle: string
+    id: string
+    kind: string
+    seen_at: Timestamp
+  }
   content: {
     content_type_id: number
     creator_member_key: string | null

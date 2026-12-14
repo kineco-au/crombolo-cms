@@ -571,6 +571,8 @@ export const fileItem = shipped<PageType<{ body?: unknown }>>('page')
 export const fileFolder = shipped<PageType>('page')
 /** The visitor's cart (story 572), made only on a site that names a shop. */
 export const commerceCart = shipped<PageType>('page')
+/** A page with every product beneath it (story 570), made only on a site that names a shop. */
+export const productCatalogue = shipped<PageType>('page')
 
 export const Folder = shipped<MediaType>('media')
 export const Image = shipped<MediaType>('media')

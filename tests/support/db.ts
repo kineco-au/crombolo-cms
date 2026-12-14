@@ -169,8 +169,15 @@ export const PAGE_TEMPLATES_DROPPED_UNDO = [
   'ALTER TABLE document_version ADD COLUMN template_id INTEGER REFERENCES template (node_id)',
 ]
 
+/** Undoes 120 (story 570): the shop's handles, a table of its own. */
+export async function undoCommerceHandles(db: Db): Promise<void> {
+  await db.exec('DROP TABLE IF EXISTS commerce_handle')
+  await db.exec("DELETE FROM migration_history WHERE name = 'AddCommerceHandles'")
+}
+
 /** Undoes 119 (story 542): the rows it deleted stay gone, and run again it deletes none. */
 export async function undoFormsPlaceRetired(db: Db): Promise<void> {
+  await undoCommerceHandles(db)
   await db.exec("DELETE FROM migration_history WHERE name = 'RetireFormsPlace'")
 }
 

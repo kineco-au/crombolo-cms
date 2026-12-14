@@ -2,7 +2,7 @@
   "$schema": "../../../backoffice-dist/dist/umbraco-package-schema.json",
   "name": "Crombolo Commerce",
   "id": "Crombolo.Commerce",
-  "version": "0.98.1",
+  "version": "0.99.0",
   "allowPublicAccess": false,
   "extensions": [
     {
@@ -31,6 +31,11 @@
               "label": "Only from the collection",
               "description": "Its handle, as the shop shows it.",
               "propertyEditorUiAlias": "Umb.PropertyEditorUi.TextBox"
+            },
+            {
+              "alias": "ownsAddress",
+              "label": "Page takes its product's address",
+              "propertyEditorUiAlias": "Umb.PropertyEditorUi.Toggle"
             }
           ],
           "defaultData": [{ "alias": "min", "value": 0 }, { "alias": "max", "value": 0 }]

@@ -17,6 +17,7 @@ import {
   bareDictionaryWord,
   type ChoiceOption,
   type ChoiceSource,
+  COMMERCE_PRODUCTS_EDITOR,
   FILE_CONTENT_TYPE_ALIAS,
   fileSegment,
   isFileTreeAlias,
@@ -25,6 +26,8 @@ import {
   libraryFormId,
   libraryFormTypeKey,
   MENU_ALIAS_PROPERTY,
+  PRODUCT_CATALOGUE_TYPE_ALIAS,
+  readProductReferences,
   resolveDictionaryWords,
   type SchemaForm,
   withFormWords,
@@ -79,11 +82,42 @@ export interface PublishedLanguage {
   fallbackIsoCode: string | null
 }
 
+/**
+ * The handle a page takes for its address beneath a Product catalogue (story 570): its
+ * product picker that owns the address holds exactly one product. The index's handle for
+ * its id, so a rename in the shop moves the page; else the handle stored with the pick.
+ */
+function ownedProductHandle(
+  node: PublishedNode,
+  culture: string | null,
+  handles: ReadonlyMap<string, string>,
+): string | undefined {
+  const owning = node.properties.filter(
+    (p) =>
+      p.editorAlias === COMMERCE_PRODUCTS_EDITOR &&
+      [true, 'true', 1, '1'].includes(p.config?.ownsAddress as never) &&
+      (p.culture === null || viewKey(p.culture) === viewKey(culture)),
+  )
+  for (const property of owning) {
+    const refs = readProductReferences(property.value)
+    if (refs.length !== 1) continue
+    const ref = refs[0] as { id?: string; handle?: string }
+    const handle = (ref.id ? handles.get(ref.id) : undefined) ?? ref.handle
+    if (handle) return handle.toLowerCase()
+  }
+  return undefined
+}
+
 export interface PublishedContentSource {
   /** Every published document, in tree order. */
   loadPublished(): Promise<PublishedNode[]>
   /** Culture and hostnames, in sort order; none when omitted. */
   loadDomains?(): Promise<PublishedDomain[]>
+  /**
+   * Each product's handle by its id (story 570), for a page beneath a Product catalogue
+   * that takes its product's address; the handle stored with the pick when omitted.
+   */
+  loadProductHandles?(): Promise<Map<string, string>>
   /** The site's languages; an invariant site when omitted. */
   loadLanguages?(): Promise<PublishedLanguage[]>
   /** Dictionary translations, by item key then culture; none when omitted. */
@@ -950,6 +984,7 @@ export class PublishedCache {
     const pace = pacer()
     const nodes = await source.loadPublished()
     const domains = (await source.loadDomains?.()) ?? []
+    const productHandles = (await source.loadProductHandles?.()) ?? new Map<string, string>()
     const languages = (await source.loadLanguages?.()) ?? []
     const dictionary = new Map<string, Map<string, string>>()
     const dictionaryOutline = (await source.loadDictionaryOutline?.()) ?? []
@@ -1055,15 +1090,21 @@ export class PublishedCache {
             (p) =>
               p.alias === URL_NAME_ALIAS && viewKey(p.culture) === viewKey(culture) && p.culture,
           ) ?? node.properties.find((p) => p.alias === URL_NAME_ALIAS && p.culture === null)
+        // Story 570: beneath a catalogue, a page holding its product answers at its handle.
+        const owned =
+          nodeById.get(node.parentId)?.contentTypeAlias === PRODUCT_CATALOGUE_TYPE_ALIAS
+            ? ownedProductHandle(node, culture, productHandles)
+            : undefined
         segmentOf.set(
           node.id,
-          // Story 450: a File's name is its address exactly, extension included, as is a Folder's.
-          isFileTreeNode(node)
-            ? fileSegment(nameIn(node))
-            : urlSegmentFor(
-                nameIn(node),
-                typeof override?.value === 'string' ? override.value : null,
-              ),
+          owned ??
+            // Story 450: a File's name is its address exactly, extension included, as is a Folder's.
+            (isFileTreeNode(node)
+              ? fileSegment(nameIn(node))
+              : urlSegmentFor(
+                  nameIn(node),
+                  typeof override?.value === 'string' ? override.value : null,
+                )),
         )
       }
 

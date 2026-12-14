@@ -7,7 +7,12 @@
  * ambient, so `model.value('title')` returns the current request's culture.
  */
 
-import { type FieldError, type FormSubmissionState, isFileTreeAlias } from '@crombolo/core'
+import {
+  type FieldError,
+  type FormSubmissionState,
+  isFileTreeAlias,
+  type Product,
+} from '@crombolo/core'
 import type { PropertiesFor } from './definitions.ts'
 import type { RawHtml } from './html.ts'
 import type { MediaWithCrops } from './media.ts'
@@ -358,6 +363,11 @@ export interface PagePropsOf<Properties = any> {
   searchParams: Promise<SearchParams>
   /** On a status page, what it is answering; undefined on any other page. */
   outcome?: PageOutcome
+  /**
+   * The product a Product catalogue's product template draws (story 570); the model is
+   * the catalogue. Undefined on any other page.
+   */
+  product?: Product
   urls: {
     /** A page's address with scheme and host; undefined for one with no address here. */
     absolute(content: PublishedContent): string | undefined

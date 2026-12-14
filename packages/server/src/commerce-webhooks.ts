@@ -15,6 +15,7 @@ import {
   stampCommerceArrival,
 } from '@crombolo/data'
 import type { CommerceCache } from './commerce-cache.ts'
+import type { CommerceHandleIndex } from './commerce-handles.ts'
 import { logger } from './logging.ts'
 
 const log = logger('Commerce')
@@ -30,6 +31,8 @@ export interface CommerceWebhookDeps {
   db: Db
   commerce: CommerceConnector | null
   cache: CommerceCache | null
+  /** The shop's handles, read again for what a notice names (story 570). */
+  handles?: CommerceHandleIndex | null
   nodeId: string
   /** The event outbox has work: dispatch it now rather than at the next tick. */
   dispatch?: () => void
@@ -135,5 +138,12 @@ export async function handleCommerceWebhook(
   })
   if (repeat) return answer(200, { repeat: true })
   if (items.length > 0) deps.dispatch?.()
+  // Not waited for: the shop is answered at once, and a failed read is caught up daily.
+  if (items.length > 0 && deps.handles)
+    void deps.handles
+      .noticed(items)
+      .catch((error: unknown) =>
+        log.warning("The shop's handles could not be read again: {error}", { error }),
+      )
   return answer(200, { items: items.length })
 }

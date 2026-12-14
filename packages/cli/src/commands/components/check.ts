@@ -1,3 +1,4 @@
+import { PRODUCT_TEMPLATE_ALIAS } from '@crombolo/core'
 import {
   checkComponents,
   duplicateTemplates,
@@ -82,7 +83,7 @@ export default class ComponentsCheck extends BaseCommand {
     // and two of one name leave only the first drawing.
     const types = new Set(declaredTypes(config).map((type) => type.alias))
     const strayTemplates = [...templatesIn(config.componentsDir, 'type')]
-      .filter(([type]) => !types.has(type))
+      .filter(([type]) => !types.has(type) && type !== PRODUCT_TEMPLATE_ALIAS)
       .map(([, alias]) => alias)
     for (const alias of strayTemplates)
       this.say(

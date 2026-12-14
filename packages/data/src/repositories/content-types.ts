@@ -11,6 +11,7 @@
  * values intact — and one that reappears is **revived**.
  */
 import {
+  COMMERCE_CART_TYPE_KEY,
   type ContentTypeAggregate,
   ContentVariation,
   ENVIRONMENT_VARIATION,
@@ -19,6 +20,7 @@ import {
   isFileType,
   normaliseUuid,
   ObjectTypes,
+  PRODUCT_CATALOGUE_TYPE_KEY,
   type PropertyGroupModel,
   PropertyGroupType,
   type PropertyTypeModel,
@@ -37,6 +39,8 @@ import type { NodeSchemaState } from '../schema-state.ts'
 import { queueContentTypesForSearch, queueEverythingForSearch } from '../search.ts'
 import { type WorkspaceScope, workspaceRowKey } from '../workspace-keys.ts'
 import { NodeRepository } from './nodes.ts'
+
+const SHOP_PAGE_TYPES = new Set<string>([COMMERCE_CART_TYPE_KEY, PRODUCT_CATALOGUE_TYPE_KEY])
 
 const GROUP_TYPE_NAMES = ['Group', 'Tab'] as const
 
@@ -689,6 +693,18 @@ export class ContentTypeRepository {
     return { total: items.length, items: items.slice(skip, skip + take) }
   }
 
+  /** The key of a document's type, lowercase; undefined for none. */
+  async #typeKeyOf(documentKey: string): Promise<string | undefined> {
+    const row = await this.#db.q
+      .selectFrom('node as n')
+      .innerJoin('content as c', 'c.node_id', 'n.id')
+      .innerJoin('node as tn', 'tn.id', 'c.content_type_id')
+      .select('tn.unique_id')
+      .where('n.unique_id', '=', normaliseUuid(documentKey))
+      .executeTakeFirst()
+    return row ? String(row.unique_id).toLowerCase() : undefined
+  }
+
   /**
    * Why an item of type `typeKey` may not sit under `parentKey` (null: the top
    * level), as its parent's type allows children; nothing when it may.
@@ -698,6 +714,11 @@ export class ContentTypeRepository {
     if (isFileTreeType(typeKey)) return undefined
     const holder = parentKey === null ? undefined : await this.#fileTreeItem(parentKey)
     if (holder) return `Only a File or a Folder can go inside a ${holder}.`
+    // Stories 572 and 570: the Cart and a Product catalogue go where a page may, and any
+    // page beneath a catalogue.
+    if (SHOP_PAGE_TYPES.has(normaliseUuid(typeKey))) return undefined
+    if (parentKey !== null && (await this.#typeKeyOf(parentKey)) === PRODUCT_CATALOGUE_TYPE_KEY)
+      return undefined
     if (this.#workspace) {
       const type = await this.byKey(typeKey)
       if (!type) return undefined

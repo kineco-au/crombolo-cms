@@ -12,7 +12,7 @@ What is included:
 | --- | --- |
 | Per-page fields: title, description, sharing image, preferred address, hide from search engines, hide from sitemap | the `seoFields` composition, shipped as a system content type |
 | `<SeoHead>`: `<title>`, description, canonical, Open Graph, Twitter card, `hreflang` alternates, `noindex` | `@crombolo/render`, exported by `@crombolo/crombolo` |
-| `/sitemap.xml` and `/robots.txt` | the server, before the renderer |
+| `/sitemap.xml` and `/robots.txt` | the server, before the renderer; with a published Product catalogue, `/sitemap.xml` is an index of `/sitemap-pages.xml` and `/sitemap-products-<n>.xml` ([commerce.md](commerce.md#a-page-for-every-product), story 570) |
 | Site-wide defaults: site name, title suffix, sharing image, robots rules, indexable, sitemap on/off | `crombolo.config.ts`, overridable in Settings → Search & sharing |
 | A chosen page for addresses nothing answers, served with a 404 | the same settings |
 | `umbracoUrlAlias`, `umbracoRedirect`, `umbracoNaviHide` | the published cache and navigation |

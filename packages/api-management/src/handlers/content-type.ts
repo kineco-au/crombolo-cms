@@ -13,6 +13,7 @@ import {
   isSystemContentType,
   isSystemMediaType,
   notFound,
+  PRODUCT_CATALOGUE_TYPE_KEY,
   parseSkipTake,
   pendingLabel,
   problemDetails,
@@ -617,12 +618,19 @@ export function registerContentTypeHandlers(
         port.byKey(FILE_FOLDER_CONTENT_TYPE_KEY),
       ])
     ).filter((type): type is ContentTypeAggregate => Boolean(type))
-    // Story 572: the Cart exists only on a site that names a shop, and goes where a page may.
-    const cart = await port.byKey(COMMERCE_CART_TYPE_KEY)
+    // Stories 572 and 570: the Cart and the Product catalogue exist only on a site that
+    // names a shop, and go where a page may.
+    const shop = (
+      await Promise.all([
+        port.byKey(COMMERCE_CART_TYPE_KEY),
+        port.byKey(PRODUCT_CATALOGUE_TYPE_KEY),
+      ])
+    ).filter((type): type is ContentTypeAggregate => Boolean(type))
+    const shopKeys = new Set<string>([COMMERCE_CART_TYPE_KEY, PRODUCT_CATALOGUE_TYPE_KEY])
     const all = (await load({ skip: 0, take: 10_000 })).items.filter(
-      (item) => !isFileTreeType(item.key) && item.key.toLowerCase() !== COMMERCE_CART_TYPE_KEY,
+      (item) => !isFileTreeType(item.key) && !shopKeys.has(item.key.toLowerCase()),
     )
-    const items = [...all, ...(cart && !underFiles ? [cart] : []), ...fileTypes]
+    const items = [...all, ...(underFiles ? [] : shop), ...fileTypes]
     return { total: items.length, items: items.slice(page.skip, page.skip + page.take) }
   }
 
@@ -639,7 +647,10 @@ export function registerContentTypeHandlers(
     pagedAggregates(ctx, (page) =>
       kind === 'document' && isFileTreeType(ctx.params.id)
         ? withFile(async () => ({ total: 0, items: [] }), page, true)
-        : withFile((paging) => port.allowedChildren(ctx.params.id as string, paging), page),
+        : kind === 'document' && String(ctx.params.id).toLowerCase() === PRODUCT_CATALOGUE_TYPE_KEY
+          ? // Story 570: any page may go beneath a catalogue.
+            withFile((paging) => port.search('', { isElement: false, ...paging }), page)
+          : withFile((paging) => port.allowedChildren(ctx.params.id as string, paging), page),
     ),
   )
 

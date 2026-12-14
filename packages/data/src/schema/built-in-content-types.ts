@@ -127,6 +127,21 @@ export const COMMERCE_CART_TYPE: BuiltInContentType = {
   properties: [],
 }
 
+/**
+ * A product catalogue (story 570): its page, and an address beneath it for every
+ * product the shop offers. Allowed at the root and under any page, with any page
+ * beneath it.
+ */
+export const PRODUCT_CATALOGUE_TYPE: BuiltInContentType = {
+  key: SYSTEM_CONTENT_TYPE_KEYS.ProductCatalogue,
+  alias: 'productCatalogue',
+  name: 'Product catalogue',
+  description: 'A page for the shop, and every product beneath it',
+  icon: 'icon-store',
+  commerce: true,
+  properties: [],
+}
+
 export const SYSTEM_CONTENT_TYPES: readonly BuiltInContentType[] = [
   SEO_FIELDS_TYPE,
   CACHE_FIELDS_TYPE,
@@ -135,6 +150,7 @@ export const SYSTEM_CONTENT_TYPES: readonly BuiltInContentType[] = [
   FILE_TYPE,
   FILE_FOLDER_TYPE,
   COMMERCE_CART_TYPE,
+  PRODUCT_CATALOGUE_TYPE,
 ]
 
 export function systemContentTypeAggregate(def: BuiltInContentType): ContentTypeAggregate {

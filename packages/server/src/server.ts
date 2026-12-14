@@ -214,6 +214,11 @@ import { BUNDLE_API_SEGMENT, bundleRouteGroups } from './bundles.ts'
 import { busyResponse } from './busy.ts'
 import { handleCommerceApi } from './commerce-api.ts'
 import type { CommerceCache } from './commerce-cache.ts'
+import type { CommerceHandleIndex } from './commerce-handles.ts'
+
+/** `/sitemap.xml`, and with a catalogue its pages' and products' files (story 570). */
+const SITEMAP_PATH = /^\/sitemap(-pages|-products-\d+)?\.xml$/
+
 import { deliveryCommerce } from './commerce-site.ts'
 import { COMMERCE_WEBHOOK_PATH, handleCommerceWebhook } from './commerce-webhooks.ts'
 import { checkComponents, checkTypes, listEmailTemplates, siteLayouts } from './components.ts'
@@ -556,6 +561,8 @@ export interface ServerHandle {
   commerce: CommerceConnector | null
   /** What pages read from the shop, kept by this node; null with no shop (story 568). */
   commerceCache: CommerceCache | null
+  /** The shop's handles (story 570); null with no shop. */
+  commerceHandles: CommerceHandleIndex | null
   seededAdminPassword: string | undefined
   /** What each bundle may do, and whether it is on (story 222). */
   bundleGrants: BundleGrants
@@ -2864,6 +2871,7 @@ export async function createServer(
         db,
         commerce: core.commerce,
         cache: core.commerceCache,
+        handles: core.commerceHandles,
         nodeId: core.schema.nodeId,
         dispatch: () => core.wake('events'),
       })
@@ -2876,12 +2884,14 @@ export async function createServer(
     // Not on an `api` node, which serves no public site to describe. A File of
     // the name replaces the generated one (story 450).
     if (
-      (pathname === '/sitemap.xml' || pathname === '/robots.txt') &&
+      (SITEMAP_PATH.test(pathname) || pathname === '/robots.txt') &&
       config.role !== 'api' &&
       !publicFiles.has(pathname) &&
       !(await fileItemAt(request, url))
     )
-      return pathname === '/sitemap.xml' ? seo.sitemap(request, url.host) : seo.robots(request)
+      return pathname === '/robots.txt'
+        ? seo.robots(request)
+        : seo.sitemap(request, url.host, pathname)
 
     if (pathname.startsWith('/media/')) return serveMedia(request, pathname, url.searchParams)
     if (live && config.role !== 'api') {
@@ -6436,6 +6446,13 @@ export async function createServer(
       headers: withoutBackOfficeCookies(request.headers, names),
       seo: await seo.siteDefaults(),
       signal: request.signal,
+      // Story 570: an address beneath a catalogue that no page answers.
+      ...(core.commerceHandles
+        ? {
+            productAt: (handle: string) =>
+              core.commerceHandles?.productAt(handle) ?? Promise.resolve(undefined),
+          }
+        : {}),
     }
   }
 
@@ -7194,6 +7211,7 @@ export async function createServer(
     snapshots,
     commerce: core.commerce,
     commerceCache: core.commerceCache,
+    commerceHandles: core.commerceHandles,
     seededAdminPassword,
     bundleGrants,
     backgroundJobs: jobRunner,

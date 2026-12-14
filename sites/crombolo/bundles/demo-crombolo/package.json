@@ -10,7 +10,7 @@
     "styles"
   ],
   "peerDependencies": {
-    "@crombolo/crombolo": ">=0.98.1"
+    "@crombolo/crombolo": ">=0.99.0"
   },
   "crombolo": {
     "id": "demo-crombolo",

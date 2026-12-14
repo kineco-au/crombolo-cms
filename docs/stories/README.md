@@ -316,7 +316,6 @@ settle before each starts.
 
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
-| `570` | Every product has a page | should | XL | ready | 567, 568 |
 | `571` | Visitors browse and search the shop | should | L | ready | 567 |
 | `573` | A customer signs in with their shop account | could | L | ready | 569, 572 |
 | `576` | The shop is documented, and in the demo | should | L | backlog | 570, 571, 572 |

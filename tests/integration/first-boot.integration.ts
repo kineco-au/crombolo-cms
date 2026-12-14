@@ -154,6 +154,9 @@ describe('the first boot of a self-hosted site', () => {
       const file = readdirSync(site()).find((name) => name.endsWith('.sqlite')) as string
       const sqlite = new Database(join(site(), file))
       // 098 (story 419), 097 (story 414), 096 (story 408), 095 (story 405), 094 (story 399), 093 (story 400), 092 (story 396), 091 (story 395), 090 (story 384), 089 (story 387), 088 (story 383), 087 (story 379), 086 (story 381), 085 (story 376), then 084.
+      // 120 (story 570): a table of its own.
+      sqlite.exec('DROP TABLE IF EXISTS commerce_handle')
+      sqlite.exec("DELETE FROM migration_history WHERE name = 'AddCommerceHandles'")
       // 119 (story 542): the rows it deleted stay gone; run again, it deletes none.
       sqlite.exec("DELETE FROM migration_history WHERE name = 'RetireFormsPlace'")
       // 118 (story 509): a page's stored template and a type's list made again.

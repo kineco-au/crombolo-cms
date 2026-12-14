@@ -254,6 +254,11 @@ export interface SiteCommerce {
   carts: SiteCarts | null
   /** The address of the first published Cart page in the page's language, or null. */
   cartPath(): Promise<string | null>
+  /**
+   * A product's one address (story 570): its handle beneath the first published Product
+   * catalogue in tree order, in the page's language; null with no catalogue.
+   */
+  productUrl(product: { handle: string }): Promise<string | null>
 }
 
 /** The connector's cart calls, in the page's culture and for the visitor asking. */

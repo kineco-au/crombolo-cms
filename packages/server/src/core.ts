@@ -15,7 +15,12 @@ import {
   USER_DELEGATE,
 } from '@crombolo/backoffice-host/registry'
 import { mediaJobHandlers } from '@crombolo/content'
-import { boundedCommerce, COMMERCE_EDITORS, ObjectTypes } from '@crombolo/core'
+import {
+  boundedCommerce,
+  COMMERCE_EDITORS,
+  ObjectTypes,
+  PRODUCT_CATALOGUE_TYPE_ALIAS,
+} from '@crombolo/core'
 import {
   appendCacheInstruction,
   beforeEditBegins,
@@ -73,6 +78,7 @@ import {
   validateServerBundles,
 } from './bundles.ts'
 import { CommerceCache, checkCommerceVersion, commerceItemsOf } from './commerce-cache.ts'
+import { CommerceHandleIndex } from './commerce-handles.ts'
 import { CommerceFailureRecorder } from './commerce-health.ts'
 import { siteCarts, siteCommerce } from './commerce-site.ts'
 import { type CromboloConfig, contentLocked, VERSION } from './config.ts'
@@ -1069,6 +1075,33 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
         entries: config.commerceCache.entries,
       })
     : null
+  // Story 570: a catalogue page with no shop to answer its products is said at start.
+  if (!commerce)
+    void cache
+      .contentIn(null)
+      .then((pages) => {
+        const found = pages.find((page) => page.contentType.alias === PRODUCT_CATALOGUE_TYPE_ALIAS)
+        if (found)
+          log.warning(
+            'The page {name} is a product catalogue, but the site names no shop: its products have no address.',
+            { name: found.name },
+          )
+      })
+      .catch(() => {})
+  // Story 570: the shop's handles, for catalogue addresses, the sitemap and renames.
+  const commerceHandles = commerce
+    ? new CommerceHandleIndex({
+        db,
+        shop: commerce,
+        cache,
+        instruct: () =>
+          appendCacheInstruction(db, {
+            kind: 'content',
+            payload: { redirects: true },
+            by: schema.nodeId,
+          }),
+      })
+    : null
 
   const poller = new CacheInstructionPoller({
     db,
@@ -1363,6 +1396,8 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     commerce,
     /** What pages read from the shop, kept by this node; null with no shop (story 568). */
     commerceCache,
+    /** The shop's handles (story 570); null with no shop. */
+    commerceHandles,
     notifier,
     mediaFiles,
     webhooks,
@@ -1391,6 +1426,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     async startJobs(): Promise<void> {
       if (!runsJobs(config)) return workerWatch.start()
       jobs.start()
+      commerceHandles?.start()
       jobRunner.start()
       if (config.role === 'worker')
         listening = await listenForJobs(db, (work) => {
@@ -1409,6 +1445,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       await Promise.all(extensionProcesses.map((process) => process.stop()))
       await activity.stop()
       await commerceFailures?.stop()
+      commerceHandles?.stop()
     },
     /** The extensions that are granted but could not start, and why (story 311). */
     failedExtensions,

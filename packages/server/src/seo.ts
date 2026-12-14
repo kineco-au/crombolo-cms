@@ -8,8 +8,14 @@
  */
 import type { Principal } from '@crombolo/api-management/domain'
 import { hasSection } from '@crombolo/api-management/domain'
-import { SEO_MAPPING_FIELDS, type SeoMapping, SYSTEM_CONTENT_TYPE_KEYS } from '@crombolo/core'
 import {
+  PRODUCT_CATALOGUE_TYPE_ALIAS,
+  SEO_MAPPING_FIELDS,
+  type SeoMapping,
+  SYSTEM_CONTENT_TYPE_KEYS,
+} from '@crombolo/core'
+import {
+  CommerceHandleRepository,
   ContentTypeRepository,
   type Db,
   readKeyValue,
@@ -25,6 +31,7 @@ import {
   robotsTxt,
   SEO_ALIASES,
   type SeoSiteDefaults,
+  type SitemapEntry,
   sitemapEntries,
   urlsIn,
 } from '@crombolo/render'
@@ -200,6 +207,34 @@ export interface DraftModel {
   culture: string | null
 }
 
+/** How many products one of the sitemap's files lists (story 570). */
+export const PRODUCTS_PER_SITEMAP = 10_000
+
+const xmlText = (value: string) =>
+  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
+/** A sitemap index: each file's address. */
+function sitemapIndex(files: readonly string[]): string {
+  const items = files.map((file) => `<sitemap><loc>${xmlText(file)}</loc></sitemap>`)
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${items.join('\n')}\n</sitemapindex>\n`
+}
+
+/** Products beneath a catalogue, each in the catalogue's other languages too. */
+function productSitemap(catalogue: SitemapEntry, handles: readonly string[]): string {
+  const under = (url: string, handle: string) =>
+    `${url.replace(/\/+$/, '')}/${encodeURIComponent(handle)}`
+  const urls = handles.map((handle) => {
+    const links = catalogue.alternates
+      .map(
+        (a) =>
+          `<xhtml:link rel="alternate" hreflang="${xmlText(a.culture)}" href="${xmlText(under(a.url, handle))}"/>`,
+      )
+      .join('')
+    return `<url><loc>${xmlText(under(catalogue.url, handle))}</loc>${links}</url>`
+  })
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${urls.join('\n')}\n</urlset>\n`
+}
+
 export interface SeoHostOptions {
   db: Db
   config: CromboloConfig
@@ -219,7 +254,11 @@ export interface SeoHostOptions {
 export interface SeoHost {
   settings(): Promise<SeoSettingsState>
   siteDefaults(): Promise<SeoSiteDefaults>
-  sitemap(request: Request, host: string): Promise<Response>
+  /**
+   * `/sitemap.xml`, or with a published Product catalogue (story 570) an index of
+   * `/sitemap-pages.xml` and `/sitemap-products-<n>.xml`, each answered here too.
+   */
+  sitemap(request: Request, host: string, path?: string): Promise<Response>
   robots(request: Request): Promise<Response>
   notFound(
     host: string,
@@ -513,17 +552,47 @@ export function createSeoHost(options: SeoHostOptions): SeoHost {
     }
   }
 
-  const sitemap: SeoHost['sitemap'] = async (request, host) => {
+  const sitemap: SeoHost['sitemap'] = async (request, host, path = '/sitemap.xml') => {
     const { effective } = await settings()
-    if (!effective.sitemap || !effective.indexable)
-      return new Response('Not Found', {
+    const missing = () =>
+      new Response('Not Found', {
         status: 404,
         headers: { 'content-type': 'text/plain; charset=utf-8' },
       })
+    if (!effective.sitemap || !effective.indexable) return missing()
+    const xml = (body: string) =>
+      new Response(body, {
+        headers: {
+          'content-type': 'application/xml; charset=utf-8',
+          'cache-control': cacheControl,
+        },
+      })
     const open = await openEntries(request, host)
-    return new Response(renderSitemap(open), {
-      headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': cacheControl },
-    })
+    // Story 570: the first open catalogue in tree order holds every product's address.
+    const catalogue = options.config.commerce
+      ? open.find((entry) => entry.content.contentType.alias === PRODUCT_CATALOGUE_TYPE_ALIAS)
+      : undefined
+    if (!catalogue) return path === '/sitemap.xml' ? xml(renderSitemap(open)) : missing()
+    const handles = new CommerceHandleRepository(options.db)
+    const files = Math.ceil((await handles.count('product')) / PRODUCTS_PER_SITEMAP)
+    const origin = publicOrigin(request, options.config).replace(/\/+$/, '')
+    if (path === '/sitemap.xml')
+      return xml(
+        sitemapIndex([
+          `${origin}/sitemap-pages.xml`,
+          ...Array.from({ length: files }, (_, i) => `${origin}/sitemap-products-${i + 1}.xml`),
+        ]),
+      )
+    if (path === '/sitemap-pages.xml') return xml(renderSitemap(open))
+    const n = Number(/^\/sitemap-products-(\d+)\.xml$/.exec(path)?.[1] ?? 0)
+    if (n < 1 || n > files) return missing()
+    const page = await handles.page('product', (n - 1) * PRODUCTS_PER_SITEMAP, PRODUCTS_PER_SITEMAP)
+    return xml(
+      productSitemap(
+        catalogue,
+        page.map((row) => row.handle),
+      ),
+    )
   }
 
   const robots: SeoHost['robots'] = async (request) => {

@@ -168,7 +168,14 @@ export function isSystemMemberType(key: string): boolean {
  */
 export const SYSTEM_CONTENT_TYPE_KEYS: Readonly<
   Record<
-    'SeoFields' | 'CacheFields' | 'Menu' | 'MenuItem' | 'File' | 'FileFolder' | 'CommerceCart',
+    | 'SeoFields'
+    | 'CacheFields'
+    | 'Menu'
+    | 'MenuItem'
+    | 'File'
+    | 'FileFolder'
+    | 'CommerceCart'
+    | 'ProductCatalogue',
     string
   >
 > = {
@@ -179,11 +186,21 @@ export const SYSTEM_CONTENT_TYPE_KEYS: Readonly<
   File: FILE_CONTENT_TYPE_KEY,
   FileFolder: FILE_FOLDER_CONTENT_TYPE_KEY,
   CommerceCart: '4b7e9c21-3d5a-4f86-b0e2-9a1c6d8f3e57',
+  ProductCatalogue: '9d2a6f14-8c3e-4b71-a5d0-6e1f3b8c2a70',
 }
 
 /** The built-in Cart page type (story 572): made only on a site that names a shop. */
 export const COMMERCE_CART_TYPE_ALIAS = 'commerceCart'
 export const COMMERCE_CART_TYPE_KEY = SYSTEM_CONTENT_TYPE_KEYS.CommerceCart
+
+/**
+ * The built-in Product catalogue page type (story 570): every address beneath it
+ * that no page answers is a product's, by its handle. Made only with a shop.
+ */
+export const PRODUCT_CATALOGUE_TYPE_ALIAS = 'productCatalogue'
+export const PRODUCT_CATALOGUE_TYPE_KEY = SYSTEM_CONTENT_TYPE_KEYS.ProductCatalogue
+/** The template a catalogue renders each product with, beside its own. */
+export const PRODUCT_TEMPLATE_ALIAS = `${PRODUCT_CATALOGUE_TYPE_ALIAS}/product`
 
 export function isSystemContentType(kind: 'document' | 'media' | 'member', key: string): boolean {
   if (kind === 'media') return isSystemMediaType(key)

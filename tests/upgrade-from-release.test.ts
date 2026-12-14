@@ -13,8 +13,8 @@ import {
   migrate,
   readLedger,
   readState,
+  STATE_COMMERCE_HANDLES,
   STATE_CONTENT_APPLIED,
-  STATE_FORMS_PLACE_RETIRED,
   seedIdentity,
 } from '@crombolo/data'
 import { summariseUpgrades, VERSION } from '@crombolo/server'
@@ -187,10 +187,11 @@ describe('upgrading from the previous release', () => {
       'RenameFormWorkflowsToHandlers',
       'DropPageTemplates',
       'RetireFormsPlace',
+      'AddCommerceHandles',
     ])
-    expect(await readState(db)).toBe(STATE_FORMS_PLACE_RETIRED)
+    expect(await readState(db)).toBe(STATE_COMMERCE_HANDLES)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.96.0', steps: 70 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.99.0', steps: 71 })
   })
 
   test('the Changes dashboard reports the version, the install and the last upgrade', async () => {

@@ -236,6 +236,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'users-file',
         // Story 356: users, their sign-ins, and where a group starts.
         'users',
+        // Story 577: the Users section's list.
+        'users-list',
         // Story 359: background jobs, listed and a failed one run again.
         'background-jobs',
         // Story 362: what an extension did, as Installed's Activity view reads it.

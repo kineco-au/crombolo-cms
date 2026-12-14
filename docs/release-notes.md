@@ -62,6 +62,13 @@ point at `docs/stories/`.
   holds, reporting pages it could not match and SKUs on more than one product. It keeps a
   page already holding other products unless `--replace` is given, and on a site requiring
   a workspace writes into one of its own (575).
+- **Every product has a page.** A Product catalogue page, offered on a site that names a
+  shop, answers an address beneath it for every product the shop offers, by its handle,
+  with the site's `productCatalogue/product.tsx`. A page beneath it whose product picker
+  is set to take its product's address answers there instead. The sitemap becomes an index
+  of pages and products, a renamed product is redirected from its old address, and a
+  catalogue moved takes its products along. `site().commerce.productUrl(product)` gives a
+  product's one address (570).
 
 ### Upgrade notes
 
@@ -70,7 +77,9 @@ point at `docs/stories/`.
 - New packages: `@crombolo/commerce-sample` and `@crombolo/shopify`, opt-in.
 - `@crombolo/shopify` asks for Shopify's API version `2026-10` unless `apiVersion` is set.
   Shopify serves a version for about a year: a release at least yearly moves it on.
-- No migrations. A page taken down before this release still asks once.
+- Migration 120 (`AddCommerceHandles`) adds `commerce_handle`, the shop's product ids and
+  handles. A site naming a shop fills it at start and once a day.
+- A page taken down before this release still asks once.
 
 ## v0.98.1 — 2026-12-11
 

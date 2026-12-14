@@ -251,6 +251,31 @@ export default async function ShopPage({ model }) {
   `CROMBOLO_APPLICATION_URL` (or `--url`), for a connector with `subscribeWebhooks`;
   another is subscribed by hand. A site on a developer's machine relies on the minute.
 
+## A page for every product
+
+Story 570. A **Product catalogue** (`productCatalogue`), a page type Crombolo ships and
+offers only on a site that names a shop, goes at the root or under any page, with any page
+beneath it. Every address beneath it that no page answers is a product's, by its handle:
+
+- **Its templates are the site's:** `components/content-types/productCatalogue.tsx` for the
+  page itself, and `components/content-types/productCatalogue/product.tsx` for each product,
+  given the catalogue as `model` and the product as `product`. A handle the shop does not
+  offer, or no longer answers, is the not-found page. Public access is the catalogue's.
+- **The handles are kept** in `commerce_handle`, ids and handles only: read whole at start
+  when it is empty and once a day, and again for each product a notice names. A product
+  the storefront stops offering loses its address.
+- **A page of its own:** a product picker whose data type has "Page takes its product's
+  address" on (`config: { ownsAddress: true }`), holding one product, makes a page beneath
+  a catalogue answer at that product's handle, whatever its name, with its own template.
+- **One address a product:** `await site().commerce.productUrl(product)` is its handle beneath
+  the first published catalogue in tree order, in the page's language; another catalogue
+  renders the product too, with that as its canonical address.
+- **The sitemap** becomes an index once a catalogue is published: `/sitemap-pages.xml`, as
+  `/sitemap.xml` was, and `/sitemap-products-<n>.xml`, ten thousand products a file, each in
+  the catalogue's other languages, read from the index a page at a time.
+- **Renames:** a product whose handle changes is redirected from its old address beneath
+  each catalogue; a catalogue renamed or moved records one rule for every address beneath it.
+
 ## The cart
 
 The cart is the platform's: Crombolo holds only its id, in one cookie, and asks the

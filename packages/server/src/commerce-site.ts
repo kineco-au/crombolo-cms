@@ -10,6 +10,7 @@ import {
   type CommerceContext,
   commerceRefOf,
   marketOf,
+  PRODUCT_CATALOGUE_TYPE_ALIAS,
   type Product,
   type ProductReference,
   readCollectionReference,
@@ -37,6 +38,7 @@ const NO_SHOP: SiteCommerce = {
   collection: async () => null,
   carts: null,
   cartPath: async () => null,
+  productUrl: async () => null,
 }
 
 /** The cart's cookie: host-only and `__Host-` where cookies are secure, plain in development. */
@@ -115,6 +117,14 @@ export function siteCommerce(
   }
   return {
     carts,
+    async productUrl(product) {
+      const pages = (await published?.contentIn(currentCulture())) ?? []
+      const catalogue = pages.find(
+        (page) => page.contentType.alias === PRODUCT_CATALOGUE_TYPE_ALIAS && page.url !== '#',
+      )
+      if (!catalogue || !product.handle) return null
+      return `${catalogue.url.replace(/\/+$/, '')}/${encodeURIComponent(product.handle.toLowerCase())}`
+    },
     async cartPath() {
       const pages = (await published?.contentIn(currentCulture())) ?? []
       const found = pages.find(

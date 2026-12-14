@@ -119,6 +119,7 @@ describe(`migration 117 (${dialectUnderTest})`, () => {
       'RenameFormWorkflowsToHandlers',
       'DropPageTemplates',
       'RetireFormsPlace',
+      'AddCommerceHandles',
     ])
 
     const [due] = await new FormHandlerRepository(db).due(new Date())

@@ -20,6 +20,7 @@ import {
 } from '@crombolo/core'
 import {
   appendCacheInstruction,
+  CommerceHandleRepository,
   ContentTypeRepository,
   type Db,
   DictionaryRepository,
@@ -622,6 +623,8 @@ export function createPublishedContentSource(
       (options.workspace !== undefined
         ? (await workspaceDictionary(db, options.workspace))?.outline
         : undefined) ?? new DictionaryRepository(db).outline(),
+    // Story 570: the handles a page beneath a catalogue takes its address from.
+    loadProductHandles: () => new CommerceHandleRepository(db).handlesById('product'),
     async loadDomains() {
       return (await new DomainRepository(db).all()).map((row) => ({
         nodeId: row.nodeId,

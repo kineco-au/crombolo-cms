@@ -9,7 +9,14 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { type FormSubmissionState, isOutcome, type Outcome } from '@crombolo/core'
+import {
+  type FormSubmissionState,
+  isOutcome,
+  type Outcome,
+  PRODUCT_CATALOGUE_TYPE_ALIAS,
+  PRODUCT_TEMPLATE_ALIAS,
+  type ProductReference,
+} from '@crombolo/core'
 import { withPageStylesheet } from './assets.ts'
 import { componentStackOf, trackComponent } from './component-stack.ts'
 import {
@@ -38,6 +45,7 @@ import type {
   RequestMember,
   SearchParams,
 } from './model.ts'
+import { notFound } from './navigation.ts'
 import { type PublishedCache, translate, urlsIn } from './published-cache.ts'
 import type { SiteSearchPort } from './search.ts'
 import { absoluteUrl, type Metadata, type SeoSiteDefaults } from './seo.ts'
@@ -153,6 +161,13 @@ export type AccessDecision = { status: 'allowed' } | { status: 'substitute'; con
 /** Per-request context: who is asking, and what they are allowed to see. */
 export interface RenderRequest {
   member?: RequestMember
+  /**
+   * The product a handle names in the shop's index (story 570), for an address beneath
+   * a Product catalogue that no page answers; undefined when it names none.
+   */
+  productAt?: (handle: string) => Promise<ProductReference | undefined>
+  /** The product a catalogue's product template draws: set by `render` itself. */
+  product?: ProductReference
   access?: (content: PublishedContent) => Promise<AccessDecision>
   /**
    * A form submission the server has just handled, for this request's page.
@@ -382,7 +397,7 @@ export class Renderer {
   /** Renders the page a request resolves to; `host` lets hostnames root and localise it. */
   async render(route: string, host = '', request: RenderRequest = {}): Promise<RenderResult> {
     const resolved = await this.#cache.resolve(host, route)
-    if (!resolved) return { status: 'notFound' }
+    if (!resolved) return this.#renderProduct(route, host, request)
     const { culture } = resolved
     if (resolved.redirect)
       return { status: 'redirect', location: resolved.redirect, content: resolved.content }
@@ -393,6 +408,35 @@ export class Renderer {
     if (!template) return { status: 'noTemplate', content }
 
     return this.#renderPage(content, template, culture, request)
+  }
+
+  /**
+   * Story 570: an address no page answers, beneath a published Product catalogue, whose
+   * last segment is a handle the shop's index holds: the catalogue's product template,
+   * the catalogue its model and its access the page's.
+   */
+  async #renderProduct(route: string, host: string, request: RenderRequest): Promise<RenderResult> {
+    const trimmed = route.replace(/\/+$/, '')
+    const slash = trimmed.lastIndexOf('/')
+    const handle = trimmed.slice(slash + 1)
+    if (!request.productAt || slash < 0 || !handle) return { status: 'notFound' }
+    const parent = await this.#cache.resolve(host, trimmed.slice(0, slash) || '/')
+    if (!parent || parent.redirect) return { status: 'notFound' }
+    if (parent.content.contentType.alias !== PRODUCT_CATALOGUE_TYPE_ALIAS)
+      return { status: 'notFound' }
+    const product = await request.productAt(decodeURIComponent(handle).toLowerCase())
+    if (!product) return { status: 'notFound' }
+    const permitted = await this.#permitted(parent.content, parent.culture, request)
+    if (!permitted) return { status: 'notFound' }
+    // A substitute, such as the sign-in page, renders as itself.
+    if (permitted !== parent.content) {
+      const own = this.templateOf(permitted.contentType.alias)
+      if (!own) return { status: 'noTemplate', content: permitted }
+      return this.#renderPage(permitted, own, parent.culture, request)
+    }
+    const template = this.templateOf(PRODUCT_TEMPLATE_ALIAS)
+    if (!template) return { status: 'noTemplate', content: permitted }
+    return this.#renderPage(permitted, template, parent.culture, { ...request, product })
   }
 
   /**
@@ -607,6 +651,13 @@ export class Renderer {
         props,
         async () => {
           if (request.part) return this.#renderPart(request.part)
+          // Story 570: the product a catalogue's address names, or the not-found page.
+          if (request.product) {
+            const shop = (siteInScope() as SiteServices | undefined)?.commerce
+            const found = (await shop?.products([request.product]))?.[0]
+            if (!found) notFound()
+            props.product = found
+          }
           // Story 567: every product the page and its blocks name, in one call to the shop.
           const products = productReferencesIn(content.properties)
           if (products.length > 0)

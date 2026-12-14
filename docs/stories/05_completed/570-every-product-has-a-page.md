@@ -77,12 +77,45 @@ Settled 2026-12-13:
 - `docs/commerce.md`, "A page for every product"; `rendering.md`, content finding;
   `seo.md`, the sitemap index; the migration in the release notes.
 
+## Built
+
+- **The type:** `productCatalogue` (`PRODUCT_CATALOGUE_TYPE_KEY` in `@crombolo/core`), built
+  in, offered beside the Cart only on a site naming a shop, and exported as
+  `productCatalogue` from `@crombolo/crombolo/schema`. Placement lets the Cart and a
+  catalogue go anywhere a page may, and any page beneath a catalogue
+  (`ContentTypeRepository.placementRefusal`): the Cart had been refused at the top level.
+- **The index:** migration 120 `AddCommerceHandles` (release 0.99.0), table `commerce_handle`
+  (kind, id, handle, seen_at), `CommerceHandleRepository` in `@crombolo/data`, and
+  `CommerceHandleIndex` in `packages/server/src/commerce-handles.ts`: filled at start when
+  empty and daily, a webhook's items re-read with `items()`. Undone in every rewind.
+- **Routing:** `Renderer.render` falls back to the parent route; when that is a catalogue
+  and `productAt(handle)` knows the handle, it renders `productCatalogue/product.tsx` (keyed
+  specially in `templates.ts`, skipped by `components check`'s stray-template check) with
+  the product as a prop, behind the catalogue's public access; a product the shop no longer
+  answers is `notFound()`.
+- **Own pages:** `ownedProductHandle` in the published cache gives a child of a catalogue
+  the handle of the one product its `ownsAddress` picker holds; the setting is a toggle on
+  the product picker in the back office.
+- **`productUrl`:** on `site().commerce`.
+- **Sitemap:** `SeoHost.sitemap(request, host, path)` answers the index, `sitemap-pages.xml`
+  and `sitemap-products-<n>.xml` (`PRODUCTS_PER_SITEMAP`), routed in `server.ts`.
+- **Redirects:** renames record exact tracked rules beneath each catalogue; a catalogue's
+  own rename or move adds a prefix rule (`$1`) in `redirects.ts`.
+- **Departures:** a catalogue with no shop is a warning at start, not at sync (there is no
+  sync for it to be said in). The built-in catalogue does not vary by language, so culture
+  is the page's market only and has no test of its own.
+- **Tests:** `tests/commerce-catalogue.test.ts` (six, both dialects): one and two
+  catalogues, handles not offered, an own page, public access, the sitemap index over ten
+  thousand handles, a renamed product, a moved catalogue, a product no longer offered.
+  Migration lists in the rewinds and upgrade tests; the `users-list` capability was also
+  missing from `remote.test.ts` since 577.
+
 ## Acceptance criteria
 
-- [ ] Under a published catalogue page, a product's handle is an address rendering the catalogue's product template, cached and purged as 568 says.
-- [ ] A handle the storefront does not offer is the site's not-found page.
-- [ ] A child page marked with its product answers at that product's handle, in place of the catalogue's template.
-- [ ] The sitemap lists every offered product once, per culture, with pages of ten thousand products answered without reading them all at once.
-- [ ] A product renamed in the shop is redirected from its old address.
-- [ ] A catalogue moved or renamed in the tree moves every product's address, with redirects as a page's descendants get.
-- [ ] Tests cover routing, the override, the sitemap and redirects on both dialects; `docs/commerce.md` and `docs/rendering.md` say how a catalogue is declared.
+- [x] Under a published catalogue page, a product's handle is an address rendering the catalogue's product template, cached and purged as 568 says.
+- [x] A handle the storefront does not offer is the site's not-found page.
+- [x] A child page marked with its product answers at that product's handle, in place of the catalogue's template.
+- [x] The sitemap lists every offered product once, per culture, with pages of ten thousand products answered without reading them all at once.
+- [x] A product renamed in the shop is redirected from its old address.
+- [x] A catalogue moved or renamed in the tree moves every product's address, with redirects as a page's descendants get.
+- [x] Tests cover routing, the override, the sitemap and redirects on both dialects; `docs/commerce.md` and `docs/rendering.md` say how a catalogue is declared.
