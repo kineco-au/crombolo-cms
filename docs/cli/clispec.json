@@ -17134,6 +17134,22 @@
       "fields_arg": "--fields",
       "args": [
         {
+          "name": "--group",
+          "type": "string",
+          "description": "only the members of this group"
+        },
+        {
+          "name": "--find",
+          "type": "string",
+          "description": "only those whose name or username holds this"
+        },
+        {
+          "name": "--state",
+          "type": "string[]",
+          "enum": ["Active", "Disabled", "LockedOut", "Invited", "Inactive"],
+          "description": "only those in this state"
+        },
+        {
           "name": "--limit",
           "type": "integer",
           "default": 50,
@@ -17149,9 +17165,19 @@
           "name": "--fields",
           "type": "string",
           "description": "only these fields of each item, comma-separated"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal"]
+      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
     },
     {
       "name": "users remove",
@@ -17554,6 +17580,74 @@
           "type": "string",
           "required": true,
           "description": "the id listed, or more of it"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+    },
+    {
+      "name": "users show",
+      "description": "one back-office user: their groups, state and last sign-in",
+      "effects": "read_only",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "id",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "email",
+          "type": "string"
+        },
+        {
+          "name": "userName",
+          "type": "string"
+        },
+        {
+          "name": "kind",
+          "type": "string",
+          "enum": ["Default", "Api"]
+        },
+        {
+          "name": "state",
+          "type": "string"
+        },
+        {
+          "name": "groups",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "failedLoginAttempts",
+          "type": "integer"
+        },
+        {
+          "name": "lastLoginDate",
+          "type": "string",
+          "nullable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "user",
+          "type": "string",
+          "required": true,
+          "description": "their e-mail address, username or key"
         },
         {
           "name": "--profile",

@@ -96,18 +96,36 @@ rule as the back office's Users section and the existing `users/{who}`:
 
 ## Acceptance criteria
 
-- [ ] `users list --profile <name>` lists a remote site's users with the same fields as locally,
+- [x] `users list --profile <name>` lists a remote site's users with the same fields as locally,
       paged, and filtered by group, text and state.
-- [ ] `users show <who>`, locally and with `--profile`, gives one user by key, e-mail address or
+- [x] `users show <who>`, locally and with `--profile`, gives one user by key, e-mail address or
       username, and an unknown one is 404 `not-found`.
-- [ ] A person without the Users section is refused (403 `forbidden`) and CI is refused
+- [x] A person without the Users section is refused (403 `forbidden`) and CI is refused
       (403 `ci-cannot-change-people`). Neither answers sign-ins.
-- [ ] The list and `show` answer at remote access `read`.
-- [ ] An older site without `users-list` is told apart in discovery, and `users list
+- [x] The list and `show` answer at remote access `read`.
+- [x] An older site without `users-list` is told apart in discovery, and `users list
       --profile` says it needs upgrading rather than failing on the call. `users show` works
       against any site with `users`.
-- [ ] `GET …/users?find=<who>` still answers one user exactly as today, and a list's text
+- [x] `GET …/users?find=<who>` still answers one user exactly as today, and a list's text
       search is `search=`.
-- [ ] `packages/remote-conformance` checks the routes and their refusals, and
+- [x] `packages/remote-conformance` checks the routes and their refusals, and
       `docs/remote-protocol.md` and the CLI reference describe them. Green on SQLite and
       Postgres.
+
+## Built
+
+- **Server:** `listUsers(ports, principal, filter)` in `packages/server/src/user-admin.ts`,
+  over the Users section's own search (`ports.users.filter`), ordered by name; `group` by
+  alias or name, `states` from `USER_STATES`. `UserSummary` gains `kind` and
+  `failedLoginAttempts`. `GET …/users` with neither a key nor `find` lists (`search`,
+  `group`, `state`, `skip`, `take` up to 500); the capability `users-list` beside `users`.
+- **CLI:** `users list` goes through `withUsers` (`--group`, `--find`, `--state`,
+  `--profile`), here as the reading principal; `users show <who>`; both print one row
+  shape (`userRow`). The hosted site's refusal now says "to look after its users", and a site
+  with `users` but not `users-list` is told it needs a newer crombolo to list them.
+- **Conformance:** a `users-list` check (paging, order, a state, an unknown state).
+- **Changes from the plan:** a group is also found by its name; the list's order moves
+  from username to name locally too.
+- **Tests:** `tests/users-cli.test.ts`, here and with `--profile`, CI refused on the list,
+  and older sites, on SQLite and Postgres.
+

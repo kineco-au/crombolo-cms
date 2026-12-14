@@ -53,11 +53,28 @@ export interface UserSummary {
   name: string
   email: string
   userName: string
+  /** `Default` for a person, `Api` for a client's user. */
+  kind: string
   state: string
   /** Their groups, by alias. */
   groups: string[]
   uiLanguage: string | null
   lastSignIn: string | null
+  failedLoginAttempts: number
+}
+
+/** The states a user is listed by (story 577). */
+export const USER_STATES = ['Active', 'Disabled', 'LockedOut', 'Invited', 'Inactive'] as const
+
+/** What a list of users is narrowed to: each part left out matches everyone. */
+export interface UserListFilter {
+  /** A group's alias. */
+  group?: string
+  /** Text in their name or username. */
+  search?: string
+  states?: readonly string[]
+  skip: number
+  take: number
 }
 
 const REFUSALS: Partial<Record<UserStatus | UserGroupStatus, [UserAdminKind, string]>> = {
@@ -138,10 +155,71 @@ function summaryOf(user: UserRecord, aliases: Map<string, string>): UserSummary 
     name: user.name,
     email: user.email,
     userName: user.userName,
+    kind: user.kind,
     state: userState(user),
     groups: user.groupKeys.map((k) => aliases.get(k) ?? k),
     uiLanguage: user.languageIsoCode,
     lastSignIn: iso(user.lastLoginDate),
+    failedLoginAttempts: user.failedLoginAttempts,
+  }
+}
+
+/**
+ * Users as the Users section's search lists them (story 577), by name: the port
+ * decides whom the principal sees.
+ */
+export async function listUsers(
+  ports: UserPorts,
+  principal: Principal,
+  filter: UserListFilter,
+): Promise<{ items: UserSummary[]; total: number }> {
+  const states = filter.states ?? []
+  const unknown = states.filter((s) => !(USER_STATES as readonly string[]).includes(s))
+  if (unknown.length > 0)
+    throw new UserAdminError(
+      'usage',
+      `No state "${unknown[0]}".`,
+      `A user is ${USER_STATES.join(', ')}.`,
+    )
+  const groups = await new UserGroupRepository(ports.db).all()
+  const aliases = new Map(groups.map((g) => [g.key, g.alias]))
+  let groupKeys: string[] = []
+  if (filter.group) {
+    const wanted = filter.group.trim().toLowerCase()
+    const group = groups.find(
+      (g) => g.alias.toLowerCase() === wanted || g.name.toLowerCase() === wanted,
+    )
+    if (!group)
+      throw new UserAdminError(
+        'not_found',
+        `No user group "${filter.group}".`,
+        '`crombolo users groups list` lists them.',
+      )
+    groupKeys = [group.key]
+  }
+  const found = await ports.users.filter(principal, {
+    ...(filter.search ? { filter: filter.search } : {}),
+    groupKeys,
+    states: [...states],
+    orderBy: 'Name',
+    direction: 'Ascending',
+    skip: filter.skip,
+    take: filter.take,
+  })
+  return {
+    total: found.total,
+    items: found.items.map((user) => ({
+      key: user.id,
+      name: user.name,
+      email: user.email,
+      userName: user.userName,
+      kind: user.kind,
+      state: user.state,
+      groups: user.userGroupIds.map((g) => aliases.get(g.id) ?? g.id),
+      uiLanguage: user.languageIsoCode ?? null,
+      lastSignIn: user.lastLoginDate ?? null,
+      failedLoginAttempts: user.failedLoginAttempts,
+    })),
   }
 }
 

@@ -890,6 +890,7 @@ the signed-in person through the same rules.
 | | |
 | --- | --- |
 | `GET <api>/environments/{id}/users?find=<who>` or `users/{who}` | one user, named by key, e-mail address or username |
+| `GET <api>/environments/{id}/users[?group=&search=&state=&skip=&take=]` | `{ items, total }`: users by name, with `users-list` (story 577) |
 | `PATCH <api>/environments/{id}/users/{key}` `{ name?, email?, addGroups?, removeGroups?, uiLanguage? }` | a change; `{ user, changed }` |
 | `DELETE <api>/environments/{id}/users/{key}` | removes someone who has never signed in; the user as they were |
 | `GET <api>/environments/{id}/sign-ins[?user={key}]` | `{ items }`: the caller's open sign-ins, or that user's |
@@ -898,8 +899,18 @@ the signed-in person through the same rules.
 
 ```json
 { "key": "…", "name": "Ada King", "email": "ada@example.com", "userName": "ada@example.com",
-  "state": "Active", "groups": ["editor"], "uiLanguage": null, "lastSignIn": "2026-11-15T09:12:00.000Z" }
+  "kind": "Default", "state": "Active", "groups": ["editor"], "uiLanguage": null,
+  "lastSignIn": "2026-11-15T09:12:00.000Z", "failedLoginAttempts": 0 }
 ```
+
+- **The list** (capability `users-list`, story 577) is the Users section's own search:
+  `group` a group's alias or name (an unknown one 404 `not-found`), `search` text in a
+  name or username, `state` one of `Active`, `Disabled`, `LockedOut`, `Invited` and
+  `Inactive`, repeated for more than one (any other 400 `bad-request`), `take` at most
+  500 (100 when left out). `find` keeps naming one user, so a list's text is `search`. It
+  answers whom the caller may see, as the Users section does, and reads at any level.
+  `kind` and `failedLoginAttempts` are in every user, found or listed; a site from before
+  577 leaves them out.
 
 - **A change** names only what changes; groups by alias. `changed` lists what did
   (`name`, `email`, `userName`, `groups`, `uiLanguage`), empty for a change to
@@ -920,7 +931,8 @@ the signed-in person through the same rules.
   own are yours, and someone else's are an administrator's. Only an administrator
   changes an administrator's account, or a group; anyone else adds people to and
   takes them out of only the groups they own.
-- **The level:** a write needs `content` (403 `access-level`).
+- **The level:** a write needs `content` (403 `access-level`); a read, the list
+  included, needs none.
 - **Errors:** an unknown user, group, place or sign-in answers 404 `not-found`; an
   e-mail or username another user has, 409 `conflict`; a refusal, 403 `forbidden`
   with the reason in `title`: someone who has signed in, yourself, the built-in

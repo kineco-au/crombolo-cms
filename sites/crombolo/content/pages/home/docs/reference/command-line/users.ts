@@ -61,8 +61,8 @@ export default page(docsPage, {
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>email</code></td><td>Their e-mail address. Required.</td></tr><tr><td><code>--group</code></td><td>A user group, by alias; repeatable.</td></tr><tr><td><code>--name</code></td><td>Their name; the address when not given.</td></tr></tbody></table>
 <h2 id="users-list"><code>crombolo users list</code></h2>
 <p>The back-office users: who, their groups, their state and last sign-in. Changes nothing.</p>
-<pre><code>crombolo users list [--limit &lt;limit&gt;] [--offset &lt;offset&gt;] [--fields &lt;fields&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--limit</code></td><td>How many to list. Default <code>50</code>.</td></tr><tr><td><code>--offset</code></td><td>How many to skip first. Default <code>0</code>.</td></tr><tr><td><code>--fields</code></td><td>Only these fields of each item, comma-separated.</td></tr></tbody></table>
+<pre><code>crombolo users list [--group &lt;group&gt;] [--find &lt;find&gt;] [--state &lt;state&gt;] [--limit &lt;limit&gt;] [--offset &lt;offset&gt;] [--fields &lt;fields&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--group</code></td><td>Only the members of this group.</td></tr><tr><td><code>--find</code></td><td>Only those whose name or username holds this.</td></tr><tr><td><code>--state</code></td><td>Only those in this state. One of <code>Active</code>, <code>Disabled</code>, <code>LockedOut</code>, <code>Invited</code>, <code>Inactive</code>.</td></tr><tr><td><code>--limit</code></td><td>How many to list. Default <code>50</code>.</td></tr><tr><td><code>--offset</code></td><td>How many to skip first. Default <code>0</code>.</td></tr><tr><td><code>--fields</code></td><td>Only these fields of each item, comma-separated.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <h2 id="users-remove"><code>crombolo users remove</code></h2>
 <p>Remove a user who has never signed in. Each run acts again.</p>
 <pre><code>crombolo users remove &lt;user&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -91,6 +91,10 @@ export default page(docsPage, {
 <p>End one sign-in, by the id \`users sessions\` lists. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo users sessions end &lt;id&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>id</code></td><td>The id listed, or more of it. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="users-show"><code>crombolo users show</code></h2>
+<p>One back-office user: their groups, state and last sign-in. Changes nothing.</p>
+<pre><code>crombolo users show &lt;user&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>user</code></td><td>Their e-mail address, username or key. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <h2 id="users-unlock"><code>crombolo users unlock</code></h2>
 <p>Clear a user's lockout and failed sign-ins. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo users unlock &lt;user&gt;</code></pre>

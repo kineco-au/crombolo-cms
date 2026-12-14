@@ -16,6 +16,7 @@ import {
   endSignIn,
   findUser,
   type GroupPlaceChange,
+  listUsers,
   placeGroup,
   removeUser,
   signIns,
@@ -119,8 +120,21 @@ export function createUserRoutes(options: UserRouteOptions) {
     const method = request.method
     if (method === 'GET') {
       const find = key ?? url.searchParams.get('find')
-      if (!find) return problem(400, { code: 'bad-request', title: 'Name the user with ?find=' })
-      return Response.json(await findUser(ports, principal, find))
+      if (find) return Response.json(await findUser(ports, principal, find))
+      const asked = url.searchParams
+      const count = (name: string, fallback: number) => {
+        const value = asked.get(name)
+        return value !== null && /^\d+$/.test(value) ? Number(value) : fallback
+      }
+      return Response.json(
+        await listUsers(ports, principal, {
+          group: asked.get('group') ?? undefined,
+          search: asked.get('search') ?? undefined,
+          states: asked.getAll('state'),
+          skip: count('skip', 0),
+          take: Math.min(count('take', 100), 500),
+        }),
+      )
     }
     if (!key || !KEY.test(key))
       return problem(400, { code: 'bad-key', title: 'A user is changed by their key' })
@@ -226,7 +240,7 @@ export function createUserRoutes(options: UserRouteOptions) {
 
   return {
     /** The capability these routes add to discovery. */
-    capabilities: ['users'],
+    capabilities: ['users', 'users-list'],
 
     routes,
 

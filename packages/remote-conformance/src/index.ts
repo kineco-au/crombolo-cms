@@ -546,6 +546,42 @@ export async function runConformance(options: ConformanceOptions): Promise<Confo
   )
 
   await check(
+    'users-list: a page of users by name, narrowed by a state, and an unknown state refused',
+    async () => {
+      const capabilities = (state.discovery?.capabilities as string[] | undefined) ?? []
+      if (!capabilities.includes('users-list')) return 'skip'
+      const env = `environments/${state.environment}`
+      const listed = await api(`${env}/users?take=5`)
+      // Listing users needs the Users section, which the caller may not have.
+      if (listed.status === 403) return
+      assert(listed.status === 200, `the list answered ${listed.status}`)
+      const body = (await listed.json()) as { items?: Json[]; total?: unknown }
+      assert(Array.isArray(body.items), 'items is missing')
+      assert(typeof body.total === 'number', 'total is missing')
+      assert((body.items ?? []).length <= 5, 'more than take were answered')
+      for (const user of body.items ?? [])
+        assert(
+          typeof user.key === 'string' &&
+            typeof user.state === 'string' &&
+            Array.isArray(user.groups),
+          'a user has no key, state or groups',
+        )
+      const names = (body.items ?? []).map((u) => String(u.name).toLowerCase())
+      assert(
+        names.every((name, i) => i === 0 || (names[i - 1] as string) <= name),
+        'the users are not in order by name',
+      )
+      const active = await api(`${env}/users?state=Active&take=50`)
+      assert(active.status === 200, `the Active list answered ${active.status}`)
+      for (const user of ((await active.json()) as { items: Json[] }).items)
+        assert(user.state === 'Active', 'a user listed as Active is not')
+      const wrong = await api(`${env}/users?state=Sleeping`)
+      assert(wrong.status === 400, `an unknown state answered ${wrong.status}`)
+      assert(isProblem(wrong), 'not application/problem+json')
+    },
+  )
+
+  await check(
     'background-jobs: lists a page of jobs, and refuses to run again one that has not failed',
     async () => {
       const capabilities = (state.discovery?.capabilities as string[] | undefined) ?? []

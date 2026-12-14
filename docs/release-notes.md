@@ -8,6 +8,10 @@ point at `docs/stories/`.
 
 ### Changes
 
+- **Users listed and shown on another site.** `crombolo users list` takes `--profile`, and
+  `--group`, `--find` and `--state` here or there; the new `crombolo users show <who>` gives one
+  user. Both need the Users section, as in the back office. The remote protocol lists users at
+  `GET …/users` (capability `users-list`), and `?find=` still answers one (577).
 - **A merge no longer asks to accept unpublished Shared changes that aren't there.** A page
   taken down in Shared, then published again by a workspace's merge, was named as also
   publishing changes made in Shared that were never published, even when Shared had none.

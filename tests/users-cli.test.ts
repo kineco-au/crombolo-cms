@@ -352,6 +352,40 @@ describe('in a site folder', () => {
     expect(audited.map((a) => a.entity_key)).toContain(writer.placed.key)
   }, 180_000)
 
+  test('list narrowed by group, text and state, and show by e-mail, username or key (577)', () => {
+    type Row = {
+      id: string
+      email: string
+      userName: string
+      kind: string
+      state: string
+      groups: string[]
+    }
+    const listed = (...args: string[]) =>
+      json<{ items: Row[]; total: number }>(run(['users', 'list', ...args, '-o', 'json']))
+    expect(listed('--group', 'keepers').items.map((u) => u.email)).toEqual(['keeper@example.com'])
+    expect(listed('--find', 'keep').items.map((u) => u.email)).toContain('keeper@example.com')
+    expect(listed('--find', 'nobody-has-this').total).toBe(0)
+    const active = listed('--state', 'Active', '--state', 'Invited').items
+    expect(active.length).toBeGreaterThan(0)
+    expect(active.every((u) => u.state === 'Active' || u.state === 'Invited')).toBe(true)
+    expect(run(['users', 'list', '--group', 'nobody']).code).toBe(ERROR_KINDS.not_found.exitCode)
+    expect(run(['users', 'list', '--state', 'Sleeping']).code).toBe(ERROR_KINDS.usage.exitCode)
+
+    const shown = json<Row>(run(['users', 'show', 'keeper@example.com', '-o', 'json']))
+    expect(shown).toMatchObject({
+      email: 'keeper@example.com',
+      kind: 'Default',
+      groups: ['keepers'],
+    })
+    expect(json<Row>(run(['users', 'show', shown.id, '-o', 'json'])).email).toBe(
+      'keeper@example.com',
+    )
+    expect(ok('users', 'show', 'keeper@example.com').out).toContain('groups     keepers')
+    const missing = run(['users', 'show', 'nobody@example.com'])
+    expect(missing.code).toBe(ERROR_KINDS.not_found.exitCode)
+  })
+
   test('signed in: a non-administrator is refused the group commands, another’s sign-ins and an administrator’s account', async () => {
     const env = { CROMBOLO_CLI_ACCESS: 'sign-in' }
     await keepSignIn(here, await sessionFor(here, 'wren@example.com'))
@@ -573,6 +607,61 @@ describe('on a hosted site, with --profile', () => {
     }
   }, 180_000)
 
+  test('users listed and shown, narrowed and paged, with the same fields as here (577)', async () => {
+    const { site, run } = await hosted()
+    await signInAsGroup(site.h, 'writer', 'writer@example.com')
+    type Row = {
+      id: string
+      email: string
+      kind: string
+      state: string
+      groups: string[]
+      failedLoginAttempts: number
+    }
+    const listed = json<{ items: Row[]; total: number }>(await run(['users', 'list', '-o', 'json']))
+    const writer = listed.items.find((u) => u.email === 'writer@example.com')
+    expect(writer).toMatchObject({ kind: 'Default', groups: ['writer'], failedLoginAttempts: 0 })
+    const narrowed = json<{ items: Row[] }>(
+      await run([
+        'users',
+        'list',
+        '--group',
+        'writer',
+        '--find',
+        'writer',
+        '--state',
+        'Active',
+        '-o',
+        'json',
+      ]),
+    )
+    expect(narrowed.items.map((u) => u.email)).toEqual(['writer@example.com'])
+    const paged = json<{ items: Row[]; total: number }>(
+      await run(['users', 'list', '--limit', '1', '-o', 'json']),
+    )
+    expect([paged.items.length, paged.total]).toEqual([1, listed.total])
+    const shown = json<Row>(await run(['users', 'show', 'writer@example.com', '-o', 'json']))
+    expect(shown).toEqual(writer as Row)
+    const unknown = await run(['users', 'list', '--group', 'nobody'])
+    expect(unknown.code).toBe(ERROR_KINDS.not_found.exitCode)
+    expect((await run(['users', 'show', 'nobody@example.com'])).code).toBe(
+      ERROR_KINDS.not_found.exitCode,
+    )
+
+    const API = `${ORIGIN}${REMOTE_API_PATH}/environments/production`
+    const made = (await (
+      await site.h.post(`${BACKOFFICE}/crombolo/api/cli-tokens`, { name: 'reads' })
+    ).json()) as { token: string }
+    const get = (path: string) =>
+      site.h.server.fetch(
+        new Request(`${API}/${path}`, { headers: { authorization: `Bearer ${made.token}` } }),
+      )
+    const one = await get('users?find=writer@example.com')
+    expect(one.status).toBe(200)
+    expect(((await one.json()) as { email: string }).email).toBe('writer@example.com')
+    expect((await get('users?state=Sleeping')).status).toBe(400)
+  }, 120_000)
+
   test('CI is refused on each route, as these act for a person', async () => {
     const { site } = await hosted()
     await new RemoteTrustRepository(site.h.server.db).create(
@@ -618,6 +707,7 @@ describe('on a hosted site, with --profile', () => {
     const env = `${API}/environments/production`
     for (const [method, path] of [
       ['GET', 'users?find=admin@crombolo.local'],
+      ['GET', 'users'],
       ['PATCH', `users/${SUPER_USER_KEY}`],
       ['DELETE', `users/${randomUUID()}`],
       ['GET', 'sign-ins'],
@@ -661,6 +751,8 @@ describe('on a hosted site, with --profile', () => {
     writeFileSync(join(dir, 'profiles'), `[old]\nurl = "http://localhost:${old.port}"\n`)
     for (const args of [
       ['users', 'update', 'ada@example.com', '--name', 'Ada'],
+      ['users', 'show', 'ada@example.com'],
+      ['users', 'list'],
       ['users', 'sessions'],
       ['users', 'groups', 'update', 'writer', '--start-at', 'root'],
     ]) {
@@ -677,7 +769,43 @@ describe('on a hosted site, with --profile', () => {
       })
       const [err, code] = await Promise.all([new Response(proc.stderr).text(), proc.exited])
       expect(code, args.join(' ')).toBe(ERROR_KINDS.refused.exitCode)
-      expect(err).toContain('This site needs a newer crombolo to change its users')
+      expect(err).toContain('This site needs a newer crombolo to look after its users')
     }
+  }, 60_000)
+
+  test('a site from before the list is told apart, and lists nothing (577)', async () => {
+    const old: ReturnType<typeof Bun.serve> = Bun.serve({
+      port: 0,
+      fetch: (request): Response =>
+        new URL(request.url).pathname === '/.well-known/crombolo-remote'
+          ? Response.json({
+              protocol: 'crombolo-remote',
+              versions: ['1'],
+              name: 'Older site',
+              api: `http://localhost:${old.port}${REMOTE_API_PATH}`,
+              auth: {},
+              capabilities: ['content-query', 'members', 'users'],
+              environments: [{ id: 'production', name: 'production', protected: false }],
+            })
+          : new Response('Not Found', { status: 404 }),
+    })
+    cleanup.push(() => old.stop(true))
+    const dir = mkdtempSync(join(process.cwd(), 'output', 'users-older-'))
+    cleanup.push(() => rmSync(dir, { recursive: true, force: true }))
+    writeFileSync(join(dir, 'profiles'), `[old]\nurl = "http://localhost:${old.port}"\n`)
+    const proc = Bun.spawn(['bun', BIN, 'users', 'list', '--profile', 'old'], {
+      cwd: dir,
+      stdin: 'ignore',
+      stdout: 'pipe',
+      stderr: 'pipe',
+      env: {
+        ...(process.env as Record<string, string>),
+        CROMBOLO_PROFILES_FILE: join(dir, 'profiles'),
+        CROMBOLO_TOKEN: 'crombolo_pat_unused',
+      },
+    })
+    const [err, code] = await Promise.all([new Response(proc.stderr).text(), proc.exited])
+    expect(code).toBe(ERROR_KINDS.refused.exitCode)
+    expect(err).toContain('This site needs a newer crombolo to list its users')
   }, 60_000)
 })

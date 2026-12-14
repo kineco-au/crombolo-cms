@@ -6316,14 +6316,19 @@ crombolo users invite <email> [--group <group>] [--name <name>]
 The back-office users: who, their groups, their state and last sign-in. Changes nothing.
 
 ```
-crombolo users list [--limit <limit>] [--offset <offset>] [--fields <fields>]
+crombolo users list [--group <group>] [--find <find>] [--state <state>] [--limit <limit>] [--offset <offset>] [--fields <fields>] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
+| `--group` | string | Only the members of this group. |
+| `--find` | string | Only those whose name or username holds this. |
+| `--state` | string[] | Only those in this state. One of `Active`, `Disabled`, `LockedOut`, `Invited`, `Inactive`. |
 | `--limit` | integer | How many to list. Default `50`. |
 | `--offset` | integer | How many to skip first. Default `0`. |
 | `--fields` | string | Only these fields of each item, comma-separated. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
 
 **Output** (unbounded, with `-o json`):
 
@@ -6337,7 +6342,7 @@ crombolo users list [--limit <limit>] [--offset <offset>] [--fields <fields>]
 - `failedLoginAttempts` (integer)
 - `lastLoginDate` (string)
 
-**Fails with:** `usage`, `internal`.
+**Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`.
 
 ### `crombolo users remove`
 
@@ -6514,6 +6519,34 @@ crombolo users sessions end <id> [--profile <profile>] [--env <env>]
 - `lastUsed` (string)
 - `address` (string)
 - `current` (boolean)
+
+**Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`.
+
+### `crombolo users show`
+
+One back-office user: their groups, state and last sign-in. Changes nothing.
+
+```
+crombolo users show <user> [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `user` | string | Their e-mail address, username or key. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `id` (string)
+- `name` (string)
+- `email` (string)
+- `userName` (string)
+- `kind` (string)
+- `state` (string)
+- `groups` (array of string)
+- `failedLoginAttempts` (integer)
+- `lastLoginDate` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`.
 

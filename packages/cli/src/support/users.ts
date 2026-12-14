@@ -11,6 +11,7 @@ import {
   findUser,
   type GroupPlaceChange,
   type GroupPlaced,
+  listUsers,
   placeGroup,
   removeUser,
   type SignIn,
@@ -19,6 +20,7 @@ import {
   UserAdminError,
   type UserChange,
   type UserChanged,
+  type UserListFilter,
   type UserSummary,
 } from '@crombolo/server'
 import { setting } from '@crombolo/server/settings'
@@ -27,17 +29,19 @@ import { BaseCommand } from '../base.ts'
 import { CliError } from '../errors.ts'
 import { type HostedSite, hostedOrHere, type ProfileFlagValues } from '../profiles/choose.ts'
 import { readSiteSignIn } from './local-sign-in.ts'
-import { actingPrincipal, cliRefusal, openPeople } from './people.ts'
+import { actingPrincipal, cliRefusal, openPeople, readingPrincipal } from './people.ts'
 import { connectSite, needEnvironment } from './remote.ts'
 import { siteConfig } from './site.ts'
 import { editSpec } from './type-edit.ts'
 import { ago } from './undo.ts'
 
-export type { GroupPlaceChange, GroupPlaced, SignIn, StartAt, UserSummary }
+export type { GroupPlaceChange, GroupPlaced, SignIn, StartAt, UserListFilter, UserSummary }
 
 export interface UserSite {
   /** Whether it is a hosted site, which audits each change itself. */
   hosted: boolean
+  /** Users by name, narrowed by the filter (story 577). */
+  list(filter: UserListFilter): Promise<{ items: UserSummary[]; total: number }>
   find(who: string): Promise<UserSummary>
   change(key: string, change: UserChange): Promise<UserChanged>
   remove(key: string): Promise<UserSummary>
@@ -71,6 +75,7 @@ export async function withUsers<T>(
       const current = await thisTerminal(people)
       return await work({
         hosted: false,
+        list: (filter) => listUsers(ports, readingPrincipal(), filter),
         find: (who) => findUser(ports, actingPrincipal(), who),
         change: (key, change) => changeUser(ports, actingPrincipal(), key, change),
         remove: (key) => removeUser(ports, actingPrincipal(), key),
@@ -90,7 +95,7 @@ export async function withUsers<T>(
 async function hostedUsers(site: HostedSite): Promise<UserSite> {
   const { discovery, client, environment } = await connectSite(site)
   if (!discovery.capabilities?.includes('users'))
-    throw new CliError('refused', 'This site needs a newer crombolo to change its users.', {
+    throw new CliError('refused', 'This site needs a newer crombolo to look after its users.', {
       hint: `${discovery.name} has to be upgraded first.`,
     })
   const env = `environments/${needEnvironment(environment, discovery)}`
@@ -103,6 +108,19 @@ async function hostedUsers(site: HostedSite): Promise<UserSite> {
     })
   return {
     hosted: true,
+    async list(filter) {
+      if (!discovery.capabilities?.includes('users-list'))
+        throw new CliError('refused', 'This site needs a newer crombolo to list its users.', {
+          hint: `${discovery.name} has to be upgraded first.`,
+        })
+      const query = new URLSearchParams()
+      if (filter.group) query.set('group', filter.group)
+      if (filter.search) query.set('search', filter.search)
+      for (const state of filter.states ?? []) query.append('state', state)
+      query.set('skip', String(filter.skip))
+      query.set('take', String(filter.take))
+      return send(`users?${query}`, 'GET')
+    },
     find: (who) => send(`users?find=${encodeURIComponent(who)}`, 'GET'),
     change: (key, change) => send(`users/${key}`, 'PATCH', change),
     remove: (key) => send(`users/${key}`, 'DELETE'),
