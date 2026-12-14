@@ -15,9 +15,9 @@ import { siteConfig } from '../support/site.ts'
 import { loadTypes, refuseProblems } from '../support/types.ts'
 
 export default class Generate extends BaseCommand {
-  static override summary = 'TypeScript for the content types in schema/'
+  static override summary = "TypeScript for the site's content types"
   static override description = [
-    'Writes schema/content-types.d.ts, the values a view receives.',
+    "Reads the site's types, from components/ and schema/. A type defined in its own TypeScript file is imported from that file by its template, so there is usually nothing to write; schema/content-types.d.ts is written only for a type that is not.",
     "With --delivery, writes the Delivery API's JSON instead, for an app using @crombolo/delivery-client, to the file --out names.",
   ].join('\n\n')
   static override examples = [

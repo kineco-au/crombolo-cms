@@ -41,7 +41,7 @@ export default page(docsPage, {
 <pre><code>crombolo health [--group &lt;group&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--group</code></td><td>Only this group of checks.</td></tr></tbody></table>
 <h2 id="generate"><code>crombolo generate</code></h2>
-<p>TypeScript for the content types in schema/. Safe to run again: a second run changes nothing more.</p>
+<p>TypeScript for the site's content types. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo generate [--delivery] [--out &lt;out&gt;] [--schema &lt;schema&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--delivery</code></td><td>Types for the Delivery API's JSON, for an app; needs --out.</td></tr><tr><td><code>--out</code></td><td>The file to write.</td></tr><tr><td><code>--schema</code></td><td>Another site’s schema directory, read with the components folder beside it.</td></tr></tbody></table>
 <h2 id="schema"><code>crombolo schema</code></h2>

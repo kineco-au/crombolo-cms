@@ -197,7 +197,7 @@ crombolo health [--group <group>]
 
 ### `crombolo generate`
 
-TypeScript for the content types in schema/. Safe to run again: a second run changes nothing more.
+TypeScript for the site's content types. Safe to run again: a second run changes nothing more.
 
 ```
 crombolo generate [--delivery] [--out <out>] [--schema <schema>]

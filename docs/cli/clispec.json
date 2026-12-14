@@ -7057,7 +7057,7 @@
     },
     {
       "name": "generate",
-      "description": "TypeScript for the content types in schema/",
+      "description": "TypeScript for the site's content types",
       "effects": "idempotent",
       "cardinality": "single",
       "output_fields": [
