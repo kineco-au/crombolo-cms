@@ -22,6 +22,8 @@ import type {
   CommerceWebhook,
   CommerceWebhookRequest,
   CommerceWebhooks,
+  Customer,
+  CustomerSignIn,
   Product,
   ProductQuery,
 } from '@crombolo/core'
@@ -48,6 +50,7 @@ import {
   adminSearchCollections,
   adminSearchProducts,
   adminVariantsBySku,
+  CART_BUYER_IDENTITY,
   CART_CREATE,
   CART_DISCOUNT_CODES,
   CART_LINES_ADD,
@@ -55,6 +58,7 @@ import {
   CART_LINES_UPDATE,
   CART_QUERY,
   COLLECTION_HANDLES_QUERY,
+  CUSTOMER_QUERY,
   collectionQuery,
   findInCollectionQuery,
   findQuery,
@@ -103,7 +107,56 @@ export interface ShopifyOptions {
   timeoutMs?: number
   /** For tests: the `fetch` calls are made with. */
   fetch?: typeof fetch
+  /**
+   * Story 573: customers sign in with their store accounts, through the Customer Account
+   * API: the shop's id (in its customer accounts' address) and the Headless channel's
+   * Customer Account API client.
+   */
+  customerAccount?: { shopId: string; clientId: string; clientSecret?: string }
 }
+
+interface ShopifyCustomer {
+  firstName: string | null
+  lastName: string | null
+  emailAddress: { emailAddress: string } | null
+  defaultAddress: { id: string } | null
+  addresses: {
+    nodes: Array<{
+      id: string
+      firstName: string | null
+      lastName: string | null
+      address1: string | null
+      address2: string | null
+      city: string | null
+      province: string | null
+      zip: string | null
+      country: string | null
+    }>
+  }
+  orders: Connection<{
+    id: string
+    name: string
+    processedAt: string
+    financialStatus: string | null
+    statusPageUrl: string | null
+    totalPrice: { amount: string; currencyCode: string }
+    lineItems: {
+      nodes: Array<{
+        title: string
+        quantity: number
+        totalPrice: { amount: string; currencyCode: string } | null
+      }>
+    }
+  }>
+}
+
+const moneyOf = (m: { amount: string; currencyCode: string }) => ({
+  amount: m.amount,
+  currency: m.currencyCode,
+})
+
+const statusOf = (status: string | null) =>
+  status ? status.charAt(0) + status.slice(1).toLowerCase().replace(/_/g, ' ') : ''
 
 interface Connection<T> {
   nodes: T[]
@@ -317,9 +370,41 @@ export function shopify(options: ShopifyOptions): CommerceConnector {
   const mutated = (answer: { cart: ShopifyCart | null } | undefined): Cart | null =>
     answer?.cart ? cartOf(answer.cart) : null
 
+  const account = options.customerAccount
+  const customerSignIn: CustomerSignIn | undefined = account && {
+    provider: () => ({
+      issuer: `https://shopify.com/authentication/${account.shopId}`,
+      clientId: account.clientId,
+      ...(account.clientSecret ? { clientSecret: account.clientSecret } : {}),
+      scopes: ['openid', 'email', 'customer-account-api:full'],
+      name: 'Shopify',
+      signOut: true,
+    }),
+    async customer(token, call) {
+      const data = await transport.customer<{ customer: ShopifyCustomer | null }>(
+        account.shopId,
+        'customer',
+        CUSTOMER_QUERY,
+        token,
+        call.signal,
+      )
+      return data?.customer ? customerOf(data.customer) : null
+    },
+    async identifyCart(cartId, token, call) {
+      const data = await storefront<{ cartBuyerIdentityUpdate: { cart: ShopifyCart | null } }>(
+        'identifyCart',
+        CART_BUYER_IDENTITY,
+        { cartId, buyerIdentity: { customerAccessToken: token } },
+        call,
+      )
+      return mutated(data.cartBuyerIdentityUpdate)
+    },
+  }
+
   return {
     name: PLATFORM,
     ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
+    ...(customerSignIn ? { customerSignIn } : {}),
 
     async search(text, { first, after, kinds, collection }, call) {
       const order = (kinds ?? ['product', 'collection']).filter(
@@ -755,3 +840,37 @@ const graphqlCall = (call: CommerceCall): GraphqlCall => ({
   signal: call.signal,
   ...(call.context.buyerIp ? { buyerIp: call.context.buyerIp } : {}),
 })
+
+/** A customer as the Customer Account API answers them, as Crombolo's (story 573). */
+function customerOf(c: ShopifyCustomer): Customer {
+  const named = (first: string | null, last: string | null) =>
+    [first, last].filter(Boolean).join(' ')
+  const email = c.emailAddress?.emailAddress ?? ''
+  return {
+    name: named(c.firstName, c.lastName) || email,
+    email,
+    orders: pageOf(c.orders, (o) => ({
+      id: o.id,
+      number: o.name,
+      date: o.processedAt,
+      total: moneyOf(o.totalPrice),
+      status: statusOf(o.financialStatus),
+      lines: o.lineItems.nodes.map((l) => ({
+        title: l.title,
+        quantity: l.quantity,
+        ...(l.totalPrice ? { total: moneyOf(l.totalPrice) } : {}),
+      })),
+      ...(o.statusPageUrl ? { url: o.statusPageUrl } : {}),
+    })),
+    addresses: c.addresses.nodes.map((a) => ({
+      id: a.id,
+      ...(named(a.firstName, a.lastName) ? { name: named(a.firstName, a.lastName) } : {}),
+      lines: [a.address1, a.address2].filter((l): l is string => Boolean(l)),
+      ...(a.city ? { city: a.city } : {}),
+      ...(a.province ? { region: a.province } : {}),
+      ...(a.zip ? { postcode: a.zip } : {}),
+      ...(a.country ? { country: a.country } : {}),
+      isDefault: a.id === c.defaultAddress?.id,
+    })),
+  }
+}

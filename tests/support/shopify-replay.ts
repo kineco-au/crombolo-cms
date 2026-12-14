@@ -22,6 +22,8 @@ export interface Recorded {
   variables: unknown
   version: string | null
   answer: unknown
+  /** The status, when it was not 200: a token the shop refused is 401. */
+  status?: number
 }
 
 /** What the session asks the store for: a real store's own names, or the documented store's. */
@@ -37,6 +39,10 @@ export interface SessionNames {
   sku?: string
   /** A metafield `product` has, `namespace.key`. */
   metafield?: string
+  /** Story 573: the shop's id for its customer accounts, and a customer's token. */
+  shopId?: string
+  customerToken?: string
+  customerClientId?: string
 }
 
 export const WEBHOOK_SECRET = 'recorded-webhook-secret'
@@ -71,7 +77,13 @@ export function recording(inner: typeof fetch) {
     const { api, operation, variables } = parse(input, init)
     const answer = await response.clone().json()
     const list = kept.get(operation) ?? []
-    list.push({ api, variables, version: response.headers.get('x-shopify-api-version'), answer })
+    list.push({
+      api,
+      variables,
+      version: response.headers.get('x-shopify-api-version'),
+      answer,
+      ...(response.status === 200 ? {} : { status: response.status }),
+    })
     kept.set(operation, list)
     return response
   }
@@ -108,6 +120,7 @@ export function replaying(dir: string) {
     if (!found) throw new Error(`no recorded answer for ${operation} ${stable(variables)}`)
     used.add(found)
     return new Response(JSON.stringify(found.answer), {
+      status: found.status ?? 200,
       headers: {
         'content-type': 'application/json',
         ...(found.version ? { 'x-shopify-api-version': found.version } : {}),
@@ -165,6 +178,14 @@ export async function shopifySession(
     ...(names.metafield ? { metafields: [names.metafield] } : {}),
     timeoutMs: 15_000,
     fetch: options.fetch,
+    ...(names.shopId
+      ? {
+          customerAccount: {
+            shopId: names.shopId,
+            clientId: names.customerClientId ?? 'recorded-customer-client',
+          },
+        }
+      : {}),
   })
   const product = {
     id: 'gid://shopify/Product/0',
@@ -178,6 +199,7 @@ export async function shopifySession(
     word: names.word,
     context: { culture: 'en-AU', country: 'AU' },
     ...(names.sku ? { sku: names.sku } : {}),
+    ...(names.customerToken ? { customer: { token: names.customerToken } } : {}),
     cart: {
       variant: names.variant,
       ...(names.discountCode ? { discountCode: names.discountCode } : {}),

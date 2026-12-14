@@ -12,6 +12,7 @@ import {
   type CommercePage,
   type CommerceRef,
   type CommerceSort,
+  type Customer,
   Outcome,
   type Product,
   type ProductReference,
@@ -269,6 +270,12 @@ export interface SiteCommerce {
     ref: CollectionReference | CommerceRef | string | null | undefined,
     options?: { first?: number },
   ): Promise<Listing | null>
+  /**
+   * The customer signed in through the shop (story 573): their name, e-mail, orders and
+   * addresses, read from the shop each time and never kept; null for anyone else.
+   * Reading it makes the page personal.
+   */
+  customer(): Promise<Customer | null>
   /** Products for words, the address's `q` when none are given, with the same filters. */
   search(text?: string, options?: { first?: number }): Promise<Listing>
 }

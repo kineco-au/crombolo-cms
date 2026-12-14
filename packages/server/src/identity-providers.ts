@@ -12,7 +12,7 @@
  * ```
  */
 import type { OidcClaims, OidcProviderOptions } from '@crombolo/auth'
-import { localReturnUrl } from '@crombolo/core'
+import { type CustomerSignInProvider, localReturnUrl } from '@crombolo/core'
 
 /** What every preset takes besides the provider's own settings. */
 export interface IdentityProviderOptions {
@@ -82,7 +82,7 @@ export interface RemoteExchangeOptions {
 }
 
 /** Which preset made a provider: what the Entra bundle looks for. */
-export type IdentityProviderKind = 'entra' | 'aws' | 'b2c' | 'oidc'
+export type IdentityProviderKind = 'entra' | 'aws' | 'b2c' | 'oidc' | 'shop'
 
 /** A provider, ready for the config. */
 export interface IdentityProvider {
@@ -233,6 +233,60 @@ function preset(
         : typeof options.remoteExchange === 'object'
           ? { ...options.remoteExchange }
           : undefined,
+  }
+}
+
+/** Story 573: what stands for the shop's sign-in until the site's connector names it. */
+const SHOP_PENDING = 'https://shop.invalid'
+
+/**
+ * The shop's own customer accounts as members (story 573): its issuer and client are
+ * the configured connector's `customerSignIn.provider()`, read at start.
+ *
+ * ```ts
+ * defineConfig({ commerce: shopify({ … }), memberIdentityProviders: [shopCustomers()] })
+ * ```
+ */
+export function shopCustomers(options: IdentityProviderOptions = {}): IdentityProvider {
+  return preset(
+    'shop',
+    { id: 'shop', name: 'the shop' },
+    { issuer: SHOP_PENDING, clientId: 'shop' },
+    { email: 'email', name: 'name' },
+    options,
+  )
+}
+
+/**
+ * The shop's sign-in made from the connector's provider; refused, in words, without a
+ * connector offering one or a secret key to seal its tokens with.
+ */
+export function withShopProvider(
+  provider: IdentityProvider,
+  shop: CustomerSignInProvider | undefined,
+  secretKey: string | undefined,
+): IdentityProvider {
+  if (!shop)
+    throw new Error(
+      'memberIdentityProviders names shopCustomers(), but the shop in commerce offers no customer sign-in (docs/commerce.md).',
+    )
+  if (!secretKey)
+    throw new Error(
+      'memberIdentityProviders names shopCustomers(), which keeps the shop’s sign-in sealed: set CROMBOLO_SECRET_KEY, at least 32 characters (docs/commerce.md).',
+    )
+  const name = provider.oidc.name === 'the shop' ? (shop.name ?? 'the shop') : provider.oidc.name
+  return {
+    ...provider,
+    oidc: {
+      ...provider.oidc,
+      name,
+      issuer: shop.issuer,
+      clientId: shop.clientId,
+      clientSecret: shop.clientSecret,
+      scopes: shop.scopes ?? provider.oidc.scopes,
+    },
+    flows: {},
+    signOut: provider.signOut || shop.signOut === true,
   }
 }
 

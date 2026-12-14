@@ -121,6 +121,7 @@ export interface ExternalSignInAudience {
     account: ExternalAccount,
     request: Request,
     provider: IdentityProvider,
+    identity: OidcIdentity,
   ): Promise<{ cookies: string[] } | { refused: string }>
   /** Where a sign-in goes back to when it fails, with the reason to show. */
   failed(returnUrl: string, reason: string): string
@@ -299,7 +300,7 @@ export function createExternalSignIn(
     }
     if (decision.kind !== 'create' && Object.keys(provider.properties).length > 0)
       await audience.setProperties?.(account, identity, provider)
-    const signedIn = await audience.signIn(account, request, provider)
+    const signedIn = await audience.signIn(account, request, provider, identity)
     if ('refused' in signedIn) return back(signedIn.refused)
     return redirect(flow.returnUrl, [clear, ...signedIn.cookies])
   }

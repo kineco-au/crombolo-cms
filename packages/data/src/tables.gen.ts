@@ -201,6 +201,14 @@ export interface CoreTables {
     token_hash: string
     user_id: number
   }
+  commerce_customer_sign_in: {
+    access_sealed: string
+    created_at: Timestamp
+    expires_at: Timestamp | null
+    key: string
+    member_key: string
+    refresh_sealed: string | null
+  }
   commerce_handle: {
     handle: string
     id: string

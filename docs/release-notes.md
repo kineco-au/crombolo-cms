@@ -76,6 +76,12 @@ point at `docs/stories/`.
   one that chooses is the visitor's. The Delivery API answers `commerce/listing` and
   `commerce/search`, and the delivery client `listing()` and `productSearch()`.
   `crombolo commerce add` writes `<ProductFilters>` and `<Pager>` (571).
+- **A customer signs in with their shop account.** `memberIdentityProviders:
+  [shopCustomers()]` signs customers in through the shop as members. The shop's tokens are
+  kept sealed on the server and refreshed, a cart begun signed out becomes theirs, and
+  `site().commerce.customer()` reads their orders and addresses from the shop.
+  `@crombolo/shopify` takes `customerAccount` for the Customer Account API, and
+  `crombolo commerce add` writes `<Account>`, `<Orders>` and `<Addresses>` (573).
 
 ### Upgrade notes
 
@@ -86,6 +92,8 @@ point at `docs/stories/`.
   Shopify serves a version for about a year: a release at least yearly moves it on.
 - Migration 120 (`AddCommerceHandles`) adds `commerce_handle`, the shop's product ids and
   handles. A site naming a shop fills it at start and once a day.
+- Migration 121 (`AddCommerceCustomerSignIns`) adds `commerce_customer_sign_in`, the shop's
+  sealed tokens for customers signed in through it.
 - A page taken down before this release still asks once.
 
 ## v0.98.1 — 2026-12-11

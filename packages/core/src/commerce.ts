@@ -275,7 +275,63 @@ export interface CommerceWebhookRequest {
   body: string
 }
 
+/** What the site's member sign-in needs to sign a customer in through the shop (story 573). */
+export interface CustomerSignInProvider {
+  issuer: string
+  clientId: string
+  clientSecret?: string
+  scopes?: readonly string[]
+  /** On its sign-in button: "Sign in with {name}". */
+  name?: string
+  /** Whether signing out of the site ends the shop's own session too. */
+  signOut?: boolean
+}
+
+export interface CustomerOrder {
+  id: string
+  /** The number the customer knows it by. */
+  number: string
+  /** ISO 8601. */
+  date: string
+  total: Money
+  /** As the platform says it: "Paid", "Fulfilled". */
+  status: string
+  lines: Array<{ title: string; quantity: number; total?: Money }>
+  /** The platform's own page for it. */
+  url?: string
+}
+
+export interface CustomerAddress {
+  id: string
+  name?: string
+  lines: string[]
+  city?: string
+  region?: string
+  postcode?: string
+  country?: string
+  isDefault: boolean
+}
+
+/** A signed-in customer as the shop has them: read each time, never kept. */
+export interface Customer {
+  name: string
+  email: string
+  orders: CommercePage<CustomerOrder>
+  addresses: CustomerAddress[]
+}
+
+/** A customer's sign-in through the shop: its provider, and calls made with their token. */
+export interface CustomerSignIn {
+  provider(): CustomerSignInProvider
+  /** The customer the token is for, or null when the shop refuses it. */
+  customer(token: string, call: CommerceCall): Promise<Customer | null>
+  /** The cart made the customer's, its lines kept; null for a cart the shop no longer has. */
+  identifyCart(cartId: string, token: string, call: CommerceCall): Promise<Cart | null>
+}
+
 export interface CommerceConnector {
+  /** Story 573: signing customers in through the shop, where the platform offers it. */
+  readonly customerSignIn?: CustomerSignIn
   /** The platform's name, in errors and on the Settings screen: "Shopify". */
   readonly name: string
   /** How long a call may take before it is given up; three seconds when unset. */
@@ -455,7 +511,7 @@ export function boundedCommerce(
 ): CommerceConnector {
   const ms = connector.timeoutMs ?? COMMERCE_TIMEOUT_MS
   const bound =
-    (name: (typeof CALLS)[number] | (typeof OPTIONAL_CALLS)[number]) =>
+    (name: string, target: object = connector) =>
     (...args: unknown[]): Promise<unknown> => {
       const call = args.at(-1) as Partial<CommerceCall> | undefined
       const signals = [AbortSignal.timeout(ms), ...(call?.signal ? [call.signal] : [])]
@@ -479,9 +535,11 @@ export function boundedCommerce(
       return new Promise((resolve, reject) => {
         const onAbort = () => reject(stopped())
         signal.addEventListener('abort', onAbort, { once: true })
-        const method = connector[name] as (...a: unknown[]) => Promise<unknown>
+        const method = (target as Record<string, unknown>)[name] as (
+          ...a: unknown[]
+        ) => Promise<unknown>
         Promise.resolve()
-          .then(() => method.apply(connector, [...args.slice(0, -1), { ...call, signal }]))
+          .then(() => method.apply(target, [...args.slice(0, -1), { ...call, signal }]))
           .then(
             (value) => {
               if (signal.aborted) return reject(stopped())
@@ -507,5 +565,12 @@ export function boundedCommerce(
   for (const name of CALLS) wrapped[name] = bound(name)
   for (const name of OPTIONAL_CALLS)
     if (typeof connector[name] === 'function') wrapped[name] = bound(name)
+  const customers = connector.customerSignIn
+  if (customers)
+    wrapped.customerSignIn = {
+      provider: () => customers.provider(),
+      customer: bound('customer', customers) as CustomerSignIn['customer'],
+      identifyCart: bound('identifyCart', customers) as CustomerSignIn['identifyCart'],
+    } satisfies CustomerSignIn
   return wrapped as unknown as CommerceConnector
 }

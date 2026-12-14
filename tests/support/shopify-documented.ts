@@ -59,6 +59,12 @@ export const DOCUMENTED_CATALOGUE = {
   discountCode: 'WELCOME10',
 }
 
+/** Story 573: the documented store's customer accounts: its id, and one customer's token. */
+export const DOCUMENTED_CUSTOMERS = {
+  shopId: '1000000',
+  token: 'documented-customer-token',
+}
+
 function catalogue(): { products: FakeProduct[]; collections: FakeCollection[] } {
   return {
     products: [
@@ -534,6 +540,63 @@ export function documentedStore(apiVersion: string) {
         if (cart) cart.lines = cart.lines.filter((l) => !(v.lineIds as string[]).includes(l.id))
         return { cartLinesRemove: mutation(String(v.cartId)) }
       }
+      case 'CromboloCartBuyerIdentity': {
+        const id = String(v.cartId)
+        if (!carts.has(id))
+          return {
+            cartBuyerIdentityUpdate: {
+              cart: null,
+              userErrors: [
+                {
+                  field: ['cartId'],
+                  message: 'The specified cart does not exist.',
+                  code: 'INVALID',
+                },
+              ],
+            },
+          }
+        return { cartBuyerIdentityUpdate: mutation(id) }
+      }
+      case 'CromboloCustomer':
+        return {
+          customer: {
+            firstName: 'Ada',
+            lastName: 'Lovelace',
+            emailAddress: { emailAddress: 'ada@example.com' },
+            defaultAddress: { id: 'gid://shopify/CustomerAddress/1' },
+            addresses: {
+              nodes: [
+                {
+                  id: 'gid://shopify/CustomerAddress/1',
+                  firstName: 'Ada',
+                  lastName: 'Lovelace',
+                  address1: '12 Analytical Lane',
+                  address2: null,
+                  city: 'London',
+                  province: null,
+                  zip: 'W1',
+                  country: 'United Kingdom',
+                },
+              ],
+            },
+            orders: {
+              nodes: [
+                {
+                  id: 'gid://shopify/Order/1001',
+                  name: '#1001',
+                  processedAt: '2026-11-02T10:00:00Z',
+                  financialStatus: 'PAID',
+                  statusPageUrl: 'https://example-shop.com/account/orders/1001',
+                  totalPrice: money('89.00'),
+                  lineItems: {
+                    nodes: [{ title: 'Linen shirt', quantity: 1, totalPrice: money('89.00') }],
+                  },
+                },
+              ],
+              pageInfo: { hasNextPage: false, endCursor: null },
+            },
+          },
+        }
       case 'CromboloCartDiscountCodes': {
         const cart = carts.get(String(v.cartId))
         if (cart) cart.codes = v.discountCodes as string[]
@@ -646,6 +709,15 @@ export function documentedStore(apiVersion: string) {
     if (init?.signal?.aborted) throw init.signal.reason ?? new Error('aborted')
     const url = String(input instanceof Request ? input.url : input)
     const admin = url.includes('/admin/api/')
+    // Story 573: the Customer Account API refuses any token but its customer's.
+    if (
+      url.includes('/account/customer/api/') &&
+      new Headers(init?.headers).get('authorization') !== DOCUMENTED_CUSTOMERS.token
+    )
+      return new Response(JSON.stringify({ errors: [{ message: 'Unauthorized' }] }), {
+        status: 401,
+        headers: { 'content-type': 'application/json', [VERSION_HEADER]: apiVersion },
+      })
     const { query, variables } = JSON.parse(String(init?.body)) as {
       query: string
       variables: Record<string, unknown>

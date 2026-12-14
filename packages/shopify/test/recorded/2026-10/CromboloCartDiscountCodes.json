@@ -4,7 +4,7 @@
     "variables": {
       "country": "AU",
       "language": "EN",
-      "cartId": "gid://shopify/Cart/c2?key=documented",
+      "cartId": "gid://shopify/Cart/c3?key=documented",
       "discountCodes": [
         "WELCOME10"
       ]
@@ -14,8 +14,8 @@
       "data": {
         "cartDiscountCodesUpdate": {
           "cart": {
-            "id": "gid://shopify/Cart/c2?key=documented",
-            "checkoutUrl": "https://checkout.example-shop.com/cart/c/gid%3A%2F%2Fshopify%2FCart%2Fc2%3Fkey%3Ddocumented",
+            "id": "gid://shopify/Cart/c3?key=documented",
+            "checkoutUrl": "https://checkout.example-shop.com/cart/c/gid%3A%2F%2Fshopify%2FCart%2Fc3%3Fkey%3Ddocumented",
             "totalQuantity": 2,
             "cost": {
               "subtotalAmount": {
@@ -36,7 +36,7 @@
             "lines": {
               "nodes": [
                 {
-                  "id": "gid://shopify/CartLine/2",
+                  "id": "gid://shopify/CartLine/3",
                   "quantity": 2,
                   "cost": {
                     "totalAmount": {
@@ -79,7 +79,7 @@
     "variables": {
       "country": "AU",
       "language": "EN",
-      "cartId": "gid://shopify/Cart/c2?key=documented",
+      "cartId": "gid://shopify/Cart/c3?key=documented",
       "discountCodes": [
         "crombolo-conformance-none-by-this-name"
       ]
@@ -89,8 +89,8 @@
       "data": {
         "cartDiscountCodesUpdate": {
           "cart": {
-            "id": "gid://shopify/Cart/c2?key=documented",
-            "checkoutUrl": "https://checkout.example-shop.com/cart/c/gid%3A%2F%2Fshopify%2FCart%2Fc2%3Fkey%3Ddocumented",
+            "id": "gid://shopify/Cart/c3?key=documented",
+            "checkoutUrl": "https://checkout.example-shop.com/cart/c/gid%3A%2F%2Fshopify%2FCart%2Fc3%3Fkey%3Ddocumented",
             "totalQuantity": 2,
             "cost": {
               "subtotalAmount": {
@@ -111,7 +111,7 @@
             "lines": {
               "nodes": [
                 {
-                  "id": "gid://shopify/CartLine/2",
+                  "id": "gid://shopify/CartLine/3",
                   "quantity": 2,
                   "cost": {
                     "totalAmount": {

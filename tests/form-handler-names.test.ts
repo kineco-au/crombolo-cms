@@ -120,6 +120,7 @@ describe(`migration 117 (${dialectUnderTest})`, () => {
       'DropPageTemplates',
       'RetireFormsPlace',
       'AddCommerceHandles',
+      'AddCommerceCustomerSignIns',
     ])
 
     const [due] = await new FormHandlerRepository(db).due(new Date())

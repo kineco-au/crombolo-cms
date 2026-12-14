@@ -32,11 +32,13 @@ import {
   exchangingProviders,
   type IdentityProvider,
   type LockedIdentityProviders,
+  withShopProvider,
 } from './identity-providers.ts'
 import type { MediaStore } from './media-store.ts'
 import type { JobSchedule } from './owner-jobs.ts'
 import type { ProvenancePolicy, SignaturePolicy } from './provenance.ts'
 import type { SchemaStore } from './schema-store.ts'
+import { usableSecretKey } from './secrets.ts'
 import { setting } from './settings.ts'
 import type { SiteBackOfficeConfig } from './site-backoffice.ts'
 import type { SiteEventHandler } from './site-events.ts'
@@ -1605,6 +1607,15 @@ export function loadConfig(
     throw new Error(
       'Workspaces are required (CROMBOLO_WORKSPACES_REQUIRED) but not turned on: set CROMBOLO_WORKSPACES=true as well.',
     )
+  merged.memberIdentityProviders = merged.memberIdentityProviders.map((provider) =>
+    provider.kind === 'shop'
+      ? withShopProvider(
+          provider,
+          merged.commerce?.customerSignIn?.provider(),
+          usableSecretKey(merged.secretKey),
+        )
+      : provider,
+  )
   checkIdentityProviders(merged.memberIdentityProviders, 'member')
   checkIdentityProviders(merged.backofficeIdentityProviders, 'backoffice')
   for (const clash of exchangeAudienceClashes(

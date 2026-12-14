@@ -41,6 +41,11 @@ export interface CommerceConformanceOptions {
    * cart's checks (story 572); skipped without them.
    */
   cart?: { variant: string; discountCode?: string }
+  /**
+   * Story 573: a customer's token from the platform's sign-in, for the customer checks;
+   * skipped without it, and refused where the connector offers no sign-in.
+   */
+  customer?: { token: string }
   /** A SKU of `product`'s, for the SKU check (story 575); skipped without it. */
   sku?: string
   /** A notice the platform signed, and one it did not; the webhook checks are skipped without them. */
@@ -307,6 +312,42 @@ export async function commerceConnectorConformance(
       const emptied = await platform.removeLines(made.id, [line?.id ?? ''], call())
       expect(emptied?.lines.length === 0, 'a removed line is still there')
     })
+
+    const customer = options.customer
+    if (customer)
+      await check(
+        'customers: the token names a customer; a cart becomes theirs, kept whole',
+        async () => {
+          const signIn = platform.customerSignIn
+          expect(signIn !== undefined, 'a customer token was given, but there is no customerSignIn')
+          if (!signIn) return
+          const provider = signIn.provider()
+          expect(
+            Boolean(provider.issuer && provider.clientId),
+            'its provider names no issuer or client',
+          )
+          const who = await signIn.customer(customer.token, call())
+          expect(Boolean(who?.email), 'the token named no customer')
+          expect(
+            Array.isArray(who?.orders.items) && Array.isArray(who?.addresses),
+            'no orders or addresses',
+          )
+          expect(
+            (await signIn.customer('crombolo-conformance-not-a-token', call())) === null,
+            'a made-up token named a customer',
+          )
+          const made = await platform.createCart([{ variantId: cart.variant, quantity: 1 }], call())
+          const theirs = await signIn.identifyCart(made.id, customer.token, call())
+          expect(
+            theirs?.lines.some((l) => l.variant.id === cart.variant) === true,
+            "the cart made the customer's lost its line",
+          )
+          expect(
+            (await signIn.identifyCart(MISSING, customer.token, call())) === null,
+            "a made-up cart was made the customer's",
+          )
+        },
+      )
 
     await check('cart: one it does not have is null', async () => {
       expect((await platform.cart(MISSING, call())) === null, 'a cart was read by a made-up id')

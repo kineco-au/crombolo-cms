@@ -24,6 +24,8 @@ export interface MemberTicket {
   expires: number
   /** The identity provider that signed them in, by id (story 191). */
   via?: string
+  /** Story 573: the key of the shop's sign-in this ticket holds the tokens of. */
+  shop?: string
 }
 
 const base64url = (bytes: Uint8Array): string =>

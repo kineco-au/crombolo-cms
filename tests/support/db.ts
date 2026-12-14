@@ -170,7 +170,14 @@ export const PAGE_TEMPLATES_DROPPED_UNDO = [
 ]
 
 /** Undoes 120 (story 570): the shop's handles, a table of its own. */
+/** Undoes 121 (story 573): drops the customers' sign-ins. */
+export async function undoCommerceCustomerSignIns(db: Db): Promise<void> {
+  await db.exec('DROP TABLE IF EXISTS commerce_customer_sign_in')
+  await db.exec("DELETE FROM migration_history WHERE name = 'AddCommerceCustomerSignIns'")
+}
+
 export async function undoCommerceHandles(db: Db): Promise<void> {
+  await undoCommerceCustomerSignIns(db)
   await db.exec('DROP TABLE IF EXISTS commerce_handle')
   await db.exec("DELETE FROM migration_history WHERE name = 'AddCommerceHandles'")
 }

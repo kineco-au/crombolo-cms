@@ -69,6 +69,29 @@ export class Transport {
     )
   }
 
+  /**
+   * The Customer Account API (story 573), with a customer's token; undefined when the
+   * shop refuses the token.
+   */
+  async customer<T>(
+    shopId: string,
+    name: string,
+    query: string,
+    token: string,
+    signal: AbortSignal,
+  ): Promise<T | undefined> {
+    const { apiVersion } = this.#options
+    return this.#post<T>(
+      name,
+      `https://shopify.com/${shopId}/account/customer/api/${apiVersion}/graphql`,
+      { authorization: token },
+      query,
+      {},
+      signal,
+      true,
+    )
+  }
+
   admin<T>(name: string, query: string, variables: object, call: GraphqlCall): Promise<T> {
     const { store, apiVersion, adminToken } = this.#options
     return this.#post<T>(
@@ -88,6 +111,7 @@ export class Transport {
     query: string,
     variables: object,
     signal: AbortSignal,
+    refusable?: true,
   ): Promise<T> {
     const response = await this.#fetch(url, {
       method: 'POST',
@@ -101,6 +125,7 @@ export class Transport {
       const after = Number(response.headers.get('retry-after'))
       throw commerceBusy(PLATFORM, name, Number.isFinite(after) && after > 0 ? after * 1000 : 1000)
     }
+    if (refusable && response.status === 401) return undefined as T
     if (!response.ok)
       throw new CommerceError(PLATFORM, name, `was answered ${response.status}`, {
         cause: await response.text().catch(() => ''),

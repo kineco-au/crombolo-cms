@@ -78,6 +78,7 @@ import {
   validateServerBundles,
 } from './bundles.ts'
 import { CommerceCache, checkCommerceVersion, commerceItemsOf } from './commerce-cache.ts'
+import { ShopCustomerSessions } from './commerce-customers.ts'
 import { CommerceHandleIndex } from './commerce-handles.ts'
 import { CommerceFailureRecorder } from './commerce-health.ts'
 import { siteCarts, siteCommerce } from './commerce-site.ts'
@@ -142,6 +143,7 @@ import { withRemoteMedia } from './remote-media.ts'
 import { lockGate } from './route-table.ts'
 import { bootSchema, CacheInstructionPoller } from './schema.ts'
 import { publishSchema, type SchemaStore, useSchemaStore } from './schema-store.ts'
+import { usableSecretKey } from './secrets.ts'
 import type { SettingsScope } from './settings-edits.ts'
 import { siteBackOfficeProblems } from './site-backoffice.ts'
 import { apiUserPrincipal, createSiteContent, userPrincipalByKey } from './site-content.ts'
@@ -1088,6 +1090,20 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
           )
       })
       .catch(() => {})
+  // Story 573: a customer's sign-in through the shop, its tokens sealed.
+  const shopProvider = config.memberIdentityProviders.find((p) => p.kind === 'shop')
+  const shopSecret = usableSecretKey(config.secretKey)
+  const customerSessions =
+    commerce && shopProvider && shopSecret
+      ? new ShopCustomerSessions({
+          db,
+          secretKey: shopSecret,
+          connector: commerce,
+          provider: shopProvider.oidc,
+          sessionMinutes: config.memberSessionMinutes,
+          log: (message) => log.warning('Shop sign-in: {message}', { message }),
+        })
+      : null
   // Story 570: the shop's handles, for catalogue addresses, the sitemap and renames.
   const commerceHandles = commerce
     ? new CommerceHandleIndex({
@@ -1215,9 +1231,13 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     cache,
     commerce: siteCommerce(
       commerceCache,
-      commerce ? siteCarts(commerce, config.secureCookies, config.commerceMarkets) : null,
+      commerce
+        ? siteCarts(commerce, config.secureCookies, config.commerceMarkets, customerSessions)
+        : null,
       cache,
       config.commerceMarkets,
+      undefined,
+      customerSessions,
     ),
     members: siteMembersFor,
     content: createSiteContent({
@@ -1398,6 +1418,8 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     commerceCache,
     /** The shop's handles (story 570); null with no shop. */
     commerceHandles,
+    /** Story 573: the shop's sign-ins, when members sign in through the shop. */
+    customerSessions,
     notifier,
     mediaFiles,
     webhooks,
@@ -1427,6 +1449,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       if (!runsJobs(config)) return workerWatch.start()
       jobs.start()
       commerceHandles?.start()
+      customerSessions?.start()
       jobRunner.start()
       if (config.role === 'worker')
         listening = await listenForJobs(db, (work) => {
@@ -1446,6 +1469,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       await activity.stop()
       await commerceFailures?.stop()
       commerceHandles?.stop()
+      customerSessions?.stop()
     },
     /** The extensions that are granted but could not start, and why (story 311). */
     failedExtensions,

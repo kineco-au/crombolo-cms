@@ -37,6 +37,7 @@ import {
   type SiteCommerce,
 } from '@crombolo/render'
 import type { CommerceCache } from './commerce-cache.ts'
+import type { ShopCustomerSessions } from './commerce-customers.ts'
 import { logger } from './logging.ts'
 
 const log = logger('Commerce')
@@ -50,6 +51,7 @@ const NO_SHOP: SiteCommerce = {
   carts: null,
   cartPath: async () => null,
   productUrl: async () => null,
+  customer: async () => null,
   listing: async () => null,
   search: async (text) => ({
     ...(text ? { text } : {}),
@@ -68,6 +70,7 @@ export function siteCarts(
   connector: CommerceConnector,
   secure: boolean,
   markets: Readonly<Record<string, string>> = {},
+  customers: Pick<ShopCustomerSessions, 'current' | 'identify'> | null = null,
 ): SiteCarts {
   const call = () => {
     const address = requestValues()?.address
@@ -81,7 +84,13 @@ export function siteCarts(
   }
   return {
     cookie: { name: cartCookieName(secure), secure },
-    create: (lines) => connector.createCart(lines, call()),
+    // Story 573: a cart made for a customer signed in through the shop is theirs.
+    create: async (lines) => {
+      const made = await connector.createCart(lines, call())
+      const token = await customers?.current().catch(() => undefined)
+      if (token) await customers?.identify(made.id, token).catch(() => {})
+      return made
+    },
     get: (id) => connector.cart(id, call()),
     add: (id, lines) => connector.addLines(id, lines, call()),
     update: (id, lines) => connector.updateLines(id, lines, call()),
@@ -202,6 +211,7 @@ export function siteCommerce(
   // A page that does not vary by language is in the site's default one, and its market.
   context: () => Promise<CommerceContext> = async () =>
     marketContext(markets, currentCulture() || ((await published?.defaultCulture()) ?? '')),
+  customers: Pick<ShopCustomerSessions, 'customer'> | null = null,
 ): SiteCommerce {
   if (!cache) return NO_SHOP
   const unread = (error: unknown) => {
@@ -241,6 +251,16 @@ export function siteCommerce(
   })
   return {
     carts,
+    async customer() {
+      markPersonal()
+      if (!customers) return null
+      try {
+        return await customers.customer()
+      } catch (error) {
+        log.warning('The shop could not say who the customer is: {error}', { error })
+        return null
+      }
+    },
     async listing(ref, options = {}) {
       const chosen = readCollectionReference(ref)
       if (!chosen) return null

@@ -1,0 +1,80 @@
+[
+  {
+    "api": "storefront",
+    "variables": {},
+    "version": "2026-10",
+    "answer": {
+      "data": {
+        "customer": {
+          "firstName": "Ada",
+          "lastName": "Lovelace",
+          "emailAddress": {
+            "emailAddress": "ada@example.com"
+          },
+          "defaultAddress": {
+            "id": "gid://shopify/CustomerAddress/1"
+          },
+          "addresses": {
+            "nodes": [
+              {
+                "id": "gid://shopify/CustomerAddress/1",
+                "firstName": "Ada",
+                "lastName": "Lovelace",
+                "address1": "12 Analytical Lane",
+                "address2": null,
+                "city": "London",
+                "province": null,
+                "zip": "W1",
+                "country": "United Kingdom"
+              }
+            ]
+          },
+          "orders": {
+            "nodes": [
+              {
+                "id": "gid://shopify/Order/1001",
+                "name": "#1001",
+                "processedAt": "2026-11-02T10:00:00Z",
+                "financialStatus": "PAID",
+                "statusPageUrl": "https://example-shop.com/account/orders/1001",
+                "totalPrice": {
+                  "amount": "89.00",
+                  "currencyCode": "AUD"
+                },
+                "lineItems": {
+                  "nodes": [
+                    {
+                      "title": "Linen shirt",
+                      "quantity": 1,
+                      "totalPrice": {
+                        "amount": "89.00",
+                        "currencyCode": "AUD"
+                      }
+                    }
+                  ]
+                }
+              }
+            ],
+            "pageInfo": {
+              "hasNextPage": false,
+              "endCursor": null
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "api": "storefront",
+    "variables": {},
+    "version": "2026-10",
+    "answer": {
+      "errors": [
+        {
+          "message": "Unauthorized"
+        }
+      ]
+    },
+    "status": 401
+  }
+]

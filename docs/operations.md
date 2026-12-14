@@ -493,6 +493,16 @@ an unknown one is a 404. Properties and `signOut` are refused on a back-office
 provider. A provider with flows takes no change of issuer from the back office;
 a changed client id or secret reaches all of its flows.
 
+### The shop's customer accounts
+
+`shopCustomers()` signs members in with their accounts at the site's shop (story 573):
+its issuer and client come from the connector named in `commerce`, so it takes no
+settings of its own beyond the ones every provider takes. A connector offering no
+customer sign-in, or a site without `CROMBOLO_SECRET_KEY` (the shop's tokens are kept
+sealed with it), is refused at start. Its callback is
+`/umbraco/members/external/shop/callback`, registered with the shop as any provider's
+is. See [`commerce.md`](commerce.md#customers).
+
 ### Azure AD B2C
 
 ```ts

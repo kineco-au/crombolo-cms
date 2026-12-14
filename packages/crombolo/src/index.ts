@@ -61,6 +61,11 @@ export {
   type CommerceStatus,
   type CommerceWebhook,
   type CommerceWebhookRequest,
+  type Customer,
+  type CustomerAddress,
+  type CustomerOrder,
+  type CustomerSignIn,
+  type CustomerSignInProvider,
   commerceBusy,
   commerceConnectorConformance,
   commerceConnectorProblems,
@@ -228,6 +233,7 @@ export {
   s3MediaStore,
   s3SchemaStore,
   sesEmail,
+  shopCustomers,
   VERSION,
 } from '@crombolo/server'
 

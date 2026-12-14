@@ -330,6 +330,40 @@ beneath it. Every address beneath it that no page answers is a product's, by its
 - **Renames:** a product whose handle changes is redirected from its old address beneath
   each catalogue; a catalogue renamed or moved records one rule for every address beneath it.
 
+## Customers
+
+Story 573. A customer signs in with their account at the shop, and is a member of the
+site: members-only pages, groups and segments work for customers as for anyone.
+
+```ts
+export default defineConfig({
+  commerce: shopify({ …, customerAccount: { shopId, clientId } }),
+  memberIdentityProviders: [shopCustomers()],
+})
+```
+
+- **The member** holds a name and e-mail only. A first sign-in makes one, or links one by
+  verified e-mail where `shopCustomers({ linkByEmail: true })` says so.
+- **The shop's tokens** are kept on the server, one row a sign-in on one device, in
+  `commerce_customer_sign_in`, each sealed with `CROMBOLO_SECRET_KEY`; the member's ticket
+  names its row. Never sent to the browser. Refreshed when within a minute of running
+  out; a refused refresh, or a token that no longer opens because the key changed, ends
+  the shop's part, and the visitor stays signed in to the site with no orders shown.
+  Deleted at sign-out, when the member's stamp changes, and hourly once older than the
+  member session.
+- **The cart:** at sign-in, a cart already in the cookie is made the customer's, its lines
+  kept, and a cart made while signed in is theirs.
+- **`await site().commerce.customer()`** is the customer's name, e-mail, orders and
+  addresses, read from the shop each time and never kept; null for anyone else. Reading
+  it makes the page the visitor's own. `crombolo commerce add` writes `<Account>`,
+  `<Orders>` and `<Addresses>`.
+- **Signing out** of the site ends the shop's session too where the shop offers it
+  (Shopify does).
+- **Connectors:** `customerSignIn` is optional: `provider()` (issuer, client, scopes),
+  `customer(token)` and `identifyCart(cartId, token)`. The conformance suite checks it given
+  a customer's token. Shopify's is the Customer Account API, with `customerAccount` set; the
+  sample's reads who a token is for from its claims, given `customers: { issuer, clientId }`.
+
 ## The cart
 
 The cart is the platform's: Crombolo holds only its id, in one cookie, and asks the

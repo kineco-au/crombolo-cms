@@ -316,5 +316,4 @@ settle before each starts.
 
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
-| `573` | A customer signs in with their shop account | could | L | ready | 569, 572 |
 | `576` | The shop is documented, and in the demo | should | L | ready | 570, 571, 572 |

@@ -33,6 +33,7 @@ import { changeTransferMigration } from './change-transfer.ts'
 import { changesMigration } from './changes.ts'
 import { cliTokensMigration } from './cli-tokens.ts'
 import { clientIdPrefixMigration } from './client-id-prefix.ts'
+import { commerceCustomerSignInsMigration } from './commerce-customer-sign-ins.ts'
 import { commerceHandlesMigration } from './commerce-handles.ts'
 import { contentMigration } from './content.ts'
 import { contentAppliedMigration } from './content-applied.ts'
@@ -255,4 +256,5 @@ export const cromboloPlan = new MigrationPlan([
   pageTemplatesDroppedMigration,
   formsPlaceRetiredMigration,
   commerceHandlesMigration,
+  commerceCustomerSignInsMigration,
 ])

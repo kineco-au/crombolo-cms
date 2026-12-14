@@ -24,6 +24,7 @@
  * Registration is refused unless the site turns it on: an endpoint that creates
  * accounts is a decision a site makes, not one a framework makes for it.
  */
+
 import {
   antiforgeryToken,
   expireCookie,
@@ -65,6 +66,7 @@ import {
   type RequestMember,
 } from '@crombolo/render'
 import { recordAudit } from './adapters/audit.ts'
+import type { ShopCustomerSessions } from './commerce-customers.ts'
 import { type CromboloConfig, DEFAULT_MEMBER_RATE_LIMITS } from './config.ts'
 import type { EmailPort } from './email.ts'
 import { createExternalSignIn, type ExternalAccount } from './external-sign-in.ts'
@@ -94,6 +96,8 @@ export interface MemberAuthOptions {
   log?: (message: string) => void
   /** Story 282: the site's e-mail, asked each time as Settings can change it. */
   email?: () => EmailPort | undefined
+  /** Story 573: the shop's sign-ins, and the cart's cookie a sign-in makes the customer's. */
+  shop?: { sessions: ShopCustomerSessions; cartCookie: string } | null
 }
 
 export { MEMBER_RESET_HOURS } from './member-reset.ts'
@@ -250,13 +254,20 @@ export function createMemberAuth(
     }
   }
 
-  const issue = async (key: string, stamp: string | null, persist: boolean, via?: string) => {
+  const issue = async (
+    key: string,
+    stamp: string | null,
+    persist: boolean,
+    via?: string,
+    shop?: string,
+  ) => {
     const expires = Math.floor(Date.now() / 1000) + config.memberSessionMinutes * 60
     const ticket = await signMemberTicket(await secret(), {
       id: key,
       stamp: stamp ?? '',
       expires,
       ...(via ? { via } : {}),
+      ...(shop ? { shop } : {}),
     })
     return serializeCookie({
       name: cookie,
@@ -345,13 +356,24 @@ export function createMemberAuth(
             },
             setProperties: (account, identity, provider) =>
               claims.sync(account.key, provider, identity),
-            signIn: async (account, _request, provider) => {
+            signIn: async (account, request, provider, identity) => {
               const member = await members.byKey(account.key)
               if (!member?.isApproved || member.isLockedOut)
                 return { refused: 'This account cannot sign in at the moment.' }
               await members.recordLogin(member.key)
+              // Story 573: the shop's tokens kept, and a cart begun signed out made theirs.
+              const shop =
+                provider.kind === 'shop' && options.shop && identity.tokens
+                  ? await options.shop.sessions.begin(
+                      member.key,
+                      identity.tokens,
+                      readCookie(request, options.shop.cartCookie),
+                    )
+                  : undefined
               return {
-                cookies: [await issue(member.key, member.securityStamp, false, provider.oidc.id)],
+                cookies: [
+                  await issue(member.key, member.securityStamp, false, provider.oidc.id, shop),
+                ],
               }
             },
             failed: (returnUrl, reason) =>
@@ -378,7 +400,10 @@ export function createMemberAuth(
     if (!member) return undefined
     // The stamp is what makes revocation immediate: a password change or a
     // lockout rotates it, and every ticket issued before it is now worthless.
-    if ((member.securityStamp ?? '') !== ticket.stamp) return undefined
+    if ((member.securityStamp ?? '') !== ticket.stamp) {
+      if (ticket.shop) await options.shop?.sessions.end(ticket.shop)
+      return undefined
+    }
     if (!member.isApproved || member.isLockedOut) return undefined
     return {
       member: await withProperties(member),
@@ -388,6 +413,13 @@ export function createMemberAuth(
   }
 
   const resolve: MemberAuth['resolve'] = async (request) => (await session(request))?.member
+
+  // Story 573: the shop's sign-in a live ticket names.
+  options.shop?.sessions.attach(async (request) => {
+    const ticket = await readMemberTicket(await secret(), readCookie(request, cookie))
+    if (!ticket?.shop) return undefined
+    return (await session(request)) ? ticket.shop : undefined
+  })
 
   const decide: MemberAuth['decide'] = async (content, member) => {
     // Story 460: on a workspace's site, who may see a page is as the workspace has it.
@@ -588,6 +620,7 @@ export function createMemberAuth(
     const input = await readInput(request)
     const returnUrl = safeReturnUrl(input.returnUrl) ?? '/'
     const ticket = await readMemberTicket(await secret(), readCookie(request, cookie))
+    if (ticket?.shop) await options.shop?.sessions.end(ticket.shop)
     const signOutUrl = ticket?.via
       ? await external?.signOutUrl(request, ticket.via, returnUrl)
       : undefined

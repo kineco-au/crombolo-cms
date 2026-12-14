@@ -139,6 +139,31 @@ export const CART_LINES_UPDATE = `
 export const CART_LINES_REMOVE = `
   mutation CromboloCartLinesRemove($cartId: ID!, $lineIds: [ID!]!, ${CONTEXT_VARIABLES}) ${IN_CONTEXT} { cartLinesRemove(cartId: $cartId, lineIds: $lineIds) { ${CART_ANSWER} } }
 `
+/** Story 573: the cart made a signed-in customer's, by their Customer Account API token. */
+export const CART_BUYER_IDENTITY = `
+  mutation CromboloCartBuyerIdentity($cartId: ID!, $buyerIdentity: CartBuyerIdentityInput!, ${CONTEXT_VARIABLES}) ${IN_CONTEXT} { cartBuyerIdentityUpdate(cartId: $cartId, buyerIdentity: $buyerIdentity) { ${CART_ANSWER} } }
+`
+
+/** Story 573: the customer, their orders and addresses, from the Customer Account API. */
+export const CUSTOMER_QUERY = `
+  query CromboloCustomer {
+    customer {
+      firstName lastName
+      emailAddress { emailAddress }
+      defaultAddress { id }
+      addresses(first: 20) { nodes { id firstName lastName address1 address2 city province zip country } }
+      orders(first: 20, sortKey: PROCESSED_AT, reverse: true) {
+        nodes {
+          id name processedAt financialStatus statusPageUrl
+          totalPrice { ${MONEY} }
+          lineItems(first: 50) { nodes { title quantity totalPrice { ${MONEY} } } }
+        }
+        pageInfo { hasNextPage endCursor }
+      }
+    }
+  }
+`
+
 export const CART_DISCOUNT_CODES = `
   mutation CromboloCartDiscountCodes($cartId: ID!, $discountCodes: [String!]!, ${CONTEXT_VARIABLES}) ${IN_CONTEXT} { cartDiscountCodesUpdate(cartId: $cartId, discountCodes: $discountCodes) { ${CART_ANSWER} } }
 `

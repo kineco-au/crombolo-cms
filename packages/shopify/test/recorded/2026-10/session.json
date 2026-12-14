@@ -6,5 +6,7 @@
   "discountCode": "WELCOME10",
   "inventoryItem": "101",
   "metafield": "custom.material",
-  "sku": "LS-S"
+  "sku": "LS-S",
+  "shopId": "1000000",
+  "customerToken": "documented-customer-token"
 }

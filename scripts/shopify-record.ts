@@ -5,12 +5,17 @@
  * SHOPIFY_STOREFRONT_TOKEN and SHOPIFY_ADMIN_TOKEN, and the store's own names:
  * SHOPIFY_PRODUCT, SHOPIFY_COLLECTION, SHOPIFY_WORD, SHOPIFY_VARIANT,
  * SHOPIFY_INVENTORY_ITEM, and optionally SHOPIFY_DISCOUNT_CODE, SHOPIFY_METAFIELD and
- * SHOPIFY_SKU.
+ * SHOPIFY_SKU, and for the customer checks (story 573) SHOPIFY_SHOP_ID,
+ * SHOPIFY_CUSTOMER_CLIENT_ID and a customer's SHOPIFY_CUSTOMER_TOKEN.
  * `--documented` records from the store answering Shopify's documented shapes instead.
  */
 import { join } from 'node:path'
 import { SHOPIFY_API_VERSION } from '@crombolo/shopify'
-import { DOCUMENTED_CATALOGUE, documentedStore } from '../tests/support/shopify-documented.ts'
+import {
+  DOCUMENTED_CATALOGUE,
+  DOCUMENTED_CUSTOMERS,
+  documentedStore,
+} from '../tests/support/shopify-documented.ts'
 import {
   RECORDED,
   recording,
@@ -29,6 +34,8 @@ function names(): SessionNames {
       inventoryItem: '101',
       metafield: 'custom.material',
       sku: 'LS-S',
+      shopId: DOCUMENTED_CUSTOMERS.shopId,
+      customerToken: DOCUMENTED_CUSTOMERS.token,
     }
   const missing = [
     'SHOPIFY_STORE',
@@ -53,6 +60,15 @@ function names(): SessionNames {
     ...(env.SHOPIFY_DISCOUNT_CODE ? { discountCode: env.SHOPIFY_DISCOUNT_CODE } : {}),
     ...(env.SHOPIFY_METAFIELD ? { metafield: env.SHOPIFY_METAFIELD } : {}),
     ...(env.SHOPIFY_SKU ? { sku: env.SHOPIFY_SKU } : {}),
+    ...(env.SHOPIFY_SHOP_ID && env.SHOPIFY_CUSTOMER_TOKEN
+      ? {
+          shopId: env.SHOPIFY_SHOP_ID,
+          customerToken: env.SHOPIFY_CUSTOMER_TOKEN,
+          ...(env.SHOPIFY_CUSTOMER_CLIENT_ID
+            ? { customerClientId: env.SHOPIFY_CUSTOMER_CLIENT_ID }
+            : {}),
+        }
+      : {}),
   }
 }
 

@@ -1,0 +1,100 @@
+[
+  {
+    "api": "storefront",
+    "variables": {
+      "country": "AU",
+      "language": "EN",
+      "cartId": "gid://shopify/Cart/c2?key=documented",
+      "buyerIdentity": {
+        "customerAccessToken": "documented-customer-token"
+      }
+    },
+    "version": "2026-10",
+    "answer": {
+      "data": {
+        "cartBuyerIdentityUpdate": {
+          "cart": {
+            "id": "gid://shopify/Cart/c2?key=documented",
+            "checkoutUrl": "https://checkout.example-shop.com/cart/c/gid%3A%2F%2Fshopify%2FCart%2Fc2%3Fkey%3Ddocumented",
+            "totalQuantity": 1,
+            "cost": {
+              "subtotalAmount": {
+                "amount": "89.00",
+                "currencyCode": "AUD"
+              },
+              "totalAmount": {
+                "amount": "89.00",
+                "currencyCode": "AUD"
+              }
+            },
+            "discountCodes": [],
+            "lines": {
+              "nodes": [
+                {
+                  "id": "gid://shopify/CartLine/2",
+                  "quantity": 1,
+                  "cost": {
+                    "totalAmount": {
+                      "amount": "89.00",
+                      "currencyCode": "AUD"
+                    }
+                  },
+                  "merchandise": {
+                    "id": "gid://shopify/ProductVariant/101",
+                    "title": "S",
+                    "availableForSale": true,
+                    "selectedOptions": [
+                      {
+                        "name": "Size",
+                        "value": "S"
+                      }
+                    ],
+                    "price": {
+                      "amount": "89.00",
+                      "currencyCode": "AUD"
+                    },
+                    "image": null,
+                    "product": {
+                      "id": "gid://shopify/Product/1",
+                      "handle": "linen-shirt",
+                      "title": "Linen shirt"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "userErrors": []
+        }
+      }
+    }
+  },
+  {
+    "api": "storefront",
+    "variables": {
+      "country": "AU",
+      "language": "EN",
+      "cartId": "crombolo-conformance-none-by-this-name",
+      "buyerIdentity": {
+        "customerAccessToken": "documented-customer-token"
+      }
+    },
+    "version": "2026-10",
+    "answer": {
+      "data": {
+        "cartBuyerIdentityUpdate": {
+          "cart": null,
+          "userErrors": [
+            {
+              "field": [
+                "cartId"
+              ],
+              "message": "The specified cart does not exist.",
+              "code": "INVALID"
+            }
+          ]
+        }
+      }
+    }
+  }
+]

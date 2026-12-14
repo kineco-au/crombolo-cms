@@ -74,10 +74,38 @@ stores none of them.
 
 ## Acceptance criteria
 
-- [ ] `CommerceConnector` gains `customerSignIn`, the conformance suite checks it, and `@crombolo/commerce-sample` passes (565 left it to this story).
-- [ ] A site names the shop's customer sign-in as a member provider in a line of config, and a customer signs in through the shop.
-- [ ] Signed in, the visitor's cart is tied to the customer, and a cart begun signed out is kept.
-- [ ] An account page lists the customer's orders and addresses from the platform; nothing of them is stored in Crombolo.
-- [ ] Signing out of the site ends the session with the shop too, where the platform offers it.
-- [ ] A page reading the customer is personal, and never cached.
-- [ ] Tests cover sign-in against a fake provider, the cart's owner and the account page.
+- [x] `CommerceConnector` gains `customerSignIn`, the conformance suite checks it, and `@crombolo/commerce-sample` passes (565 left it to this story).
+- [x] A site names the shop's customer sign-in as a member provider in a line of config, and a customer signs in through the shop.
+- [x] Signed in, the visitor's cart is tied to the customer, and a cart begun signed out is kept.
+- [x] An account page lists the customer's orders and addresses from the platform; nothing of them is stored in Crombolo.
+- [x] Signing out of the site ends the session with the shop too, where the platform offers it.
+- [x] A page reading the customer is personal, and never cached.
+- [x] Tests cover sign-in against a fake provider, the cart's owner and the account page.
+
+## Built
+
+- **Core:** `CustomerSignIn` (`provider()`, `customer(token)`, `identifyCart(cartId, token)`) on
+  the connector, bounded like every other call; `Customer`, `CustomerOrder`,
+  `CustomerAddress`. The conformance suite checks it given `customer: { token }`.
+- **Auth:** `OidcIdentity.tokens` and `OidcClient.refresh()`; `MemberTicket.shop` names the
+  sign-in's row.
+- **Migration 121** (`AddCommerceCustomerSignIns`): `commerce_customer_sign_in`, the access
+  and refresh tokens sealed with `sealSecret`, by `CustomerSignInRepository`.
+- **Server:** `shopCustomers()` (kind `shop`), resolved at start by `withShopProvider` and
+  refused without a connector offering it or a usable secret key. `ShopCustomerSessions`
+  (`packages/server/src/commerce-customers.ts`) begins, refreshes (within a minute of
+  expiry), ends and hourly sweeps sign-ins; member auth begins one at sign-in through the
+  shop, identifies the cart in the cookie, ends it at sign-out and when the stamp changes.
+  `site().commerce.customer()` marks the page personal; a cart made while signed in is
+  identified.
+- **Shopify:** `customerAccount: { shopId, clientId, clientSecret? }`, the Customer Account
+  API (`CromboloCustomer`, a 401 is no customer) and `cartBuyerIdentityUpdate`
+  (`CromboloCartBuyerIdentity`), answered by the documented store and recorded; replays
+  keep a refusal's status.
+- **Sample:** `customers: { issuer, clientId }` reads who a token is for from its claims.
+- **Kit:** `<Account>`, `<Orders>`, `<Addresses>`.
+- **Tests:** `tests/commerce-customers.test.ts` (both dialects), against the fake issuer,
+  which now issues JWT access tokens and refresh tokens and can refuse a refresh; the
+  Shopify session's customer check.
+- **Departures:** the Shopify recordings come from the documented store, not a real one,
+  as 569's do. Signing out of the shop is the provider's end-session, as for any provider.

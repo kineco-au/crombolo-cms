@@ -214,7 +214,9 @@ import { BUNDLE_API_SEGMENT, bundleRouteGroups } from './bundles.ts'
 import { busyResponse } from './busy.ts'
 import { handleCommerceApi } from './commerce-api.ts'
 import type { CommerceCache } from './commerce-cache.ts'
+import type { ShopCustomerSessions } from './commerce-customers.ts'
 import type { CommerceHandleIndex } from './commerce-handles.ts'
+import { cartCookieName } from './commerce-site.ts'
 
 /** `/sitemap.xml`, and with a catalogue its pages' and products' files (story 570). */
 const SITEMAP_PATH = /^\/sitemap(-pages|-products-\d+)?\.xml$/
@@ -563,6 +565,8 @@ export interface ServerHandle {
   commerceCache: CommerceCache | null
   /** The shop's handles (story 570); null with no shop. */
   commerceHandles: CommerceHandleIndex | null
+  /** Story 573: the shop's sign-ins, when members sign in through the shop. */
+  customerSessions: ShopCustomerSessions | null
   seededAdminPassword: string | undefined
   /** What each bundle may do, and whether it is on (story 222). */
   bundleGrants: BundleGrants
@@ -1452,6 +1456,9 @@ export async function createServer(
     nodeId: schema.nodeId,
     log: (message) => log.warning('Member sign-in: {message}', { message }),
     email: () => email,
+    shop: core.customerSessions
+      ? { sessions: core.customerSessions, cartCookie: cartCookieName(config.secureCookies) }
+      : null,
   })
   // Story 444: another site holds the members, so none signs in, registers or resets here.
   const membersSource = core.membersSource
@@ -7212,6 +7219,7 @@ export async function createServer(
     commerce: core.commerce,
     commerceCache: core.commerceCache,
     commerceHandles: core.commerceHandles,
+    customerSessions: core.customerSessions,
     seededAdminPassword,
     bundleGrants,
     backgroundJobs: jobRunner,

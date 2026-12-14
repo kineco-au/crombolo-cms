@@ -48,7 +48,32 @@ export interface OidcIdentity {
   /** The value of the claim that names the person (story 364): `sub` unless the provider says. */
   identity: string | undefined
   claims: JWTPayload
+  /** What the token endpoint gave besides the ID token (story 573). */
+  tokens?: OidcTokens
 }
+
+/** An access token, with the refresh token and its expiry when the provider sends them. */
+export interface OidcTokens {
+  access: string
+  refresh?: string
+  /** Seconds since the epoch. */
+  expiresAt?: number
+}
+
+const tokensOf = (answer: {
+  access_token?: unknown
+  refresh_token?: unknown
+  expires_in?: unknown
+}): OidcTokens | undefined =>
+  typeof answer.access_token === 'string' && answer.access_token
+    ? {
+        access: answer.access_token,
+        ...(typeof answer.refresh_token === 'string' ? { refresh: answer.refresh_token } : {}),
+        ...(typeof answer.expires_in === 'number'
+          ? { expiresAt: Math.floor(Date.now() / 1000) + answer.expires_in }
+          : {}),
+      }
+    : undefined
 
 interface Discovery {
   issuer: string
@@ -202,9 +227,35 @@ export class OidcClient {
     })
     if (!response.ok)
       throw new OidcError(`${this.options.name} would not exchange the code: ${response.status}`)
-    const tokens = (await response.json()) as { id_token?: string }
+    const tokens = (await response.json()) as { id_token?: string; access_token?: unknown }
     if (!tokens.id_token) throw new OidcError(`${this.options.name} sent no ID token`)
-    return this.verify(tokens.id_token, flow.nonce)
+    const identity = await this.verify(tokens.id_token, flow.nonce)
+    const kept = tokensOf(tokens)
+    return kept ? { ...identity, tokens: kept } : identity
+  }
+
+  /**
+   * New tokens for a refresh token (story 573); a refresh token the provider does not
+   * send again is kept. Throws `OidcError` when it is refused.
+   */
+  async refresh(refreshToken: string): Promise<OidcTokens> {
+    const { token_endpoint } = await this.discovery()
+    const body = new URLSearchParams({
+      grant_type: 'refresh_token',
+      refresh_token: refreshToken,
+      client_id: this.options.clientId,
+    })
+    if (this.options.clientSecret) body.set('client_secret', this.options.clientSecret)
+    const response = await fetch(token_endpoint, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
+      body,
+    })
+    if (!response.ok)
+      throw new OidcError(`${this.options.name} would not refresh the sign-in: ${response.status}`)
+    const tokens = tokensOf(await response.json())
+    if (!tokens) throw new OidcError(`${this.options.name} sent no access token`)
+    return { refresh: refreshToken, ...tokens }
   }
 
   /** An ID token, verified: signed by the provider's keys, for us, current, and this flow's. */

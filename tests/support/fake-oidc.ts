@@ -36,6 +36,12 @@ export interface FakeOidc {
   refuse(error: string, description?: string): void
   /** A policy's own issuer address, as B2C's user flows have: its own metadata, keys and endpoints. */
   policy(name: string): string
+  /** Story 573: how long an access token lasts, in seconds; ten minutes unless set. */
+  accessLasts(seconds: number): void
+  /** Refuses the next refresh. */
+  refuseRefresh(): void
+  /** How many refreshes it has answered. */
+  refreshes(): number
   stop(): void
 }
 
@@ -60,6 +66,26 @@ export async function startFakeOidc(
   let refusal: { error: string; description?: string } | undefined
   let lastPolicy = ''
   const codes = new Map<string, { nonce: string; person: FakeSignIn; policy: string }>()
+  // Story 573: access tokens are JWTs naming the person, as the sample shop reads them.
+  let accessSeconds = 600
+  let refuseRefresh = false
+  let refreshed = 0
+  const refreshTokens = new Map<string, FakeSignIn>()
+  const accessFor = async (who: FakeSignIn) => {
+    const now = Math.floor(Date.now() / 1000)
+    const refresh = crypto.randomUUID()
+    refreshTokens.set(refresh, who)
+    return {
+      access_token: await new SignJWT({ ...who })
+        .setProtectedHeader({ alg: 'RS256', kid: 'fake-1' })
+        .setIssuer(issuer)
+        .setIssuedAt(now)
+        .setExpirationTime(now + accessSeconds)
+        .sign(privateKey),
+      refresh_token: refresh,
+      expires_in: accessSeconds,
+    }
+  }
 
   let issuer = ''
   const server: Bun.Server<undefined> = Bun.serve({
@@ -110,6 +136,16 @@ export async function startFakeOidc(
       }
       if (url.pathname === '/token' && request.method === 'POST') {
         const form = new URLSearchParams(await request.text())
+        if (form.get('grant_type') === 'refresh_token') {
+          const who = refreshTokens.get(form.get('refresh_token') ?? '')
+          if (!who || refuseRefresh || form.get('client_id') !== clientId) {
+            refuseRefresh = false
+            return Response.json({ error: 'invalid_grant' }, { status: 400 })
+          }
+          refreshed += 1
+          refreshTokens.delete(form.get('refresh_token') as string)
+          return Response.json({ ...(await accessFor(who)), token_type: 'Bearer' })
+        }
         const grant = codes.get(form.get('code') ?? '')
         if (
           !grant ||
@@ -129,7 +165,11 @@ export async function startFakeOidc(
           .setExpirationTime(tamper.expired ? now - 3600 : now + 600)
           .sign(tamper.foreignKey ? foreign.privateKey : (await keyFor(policy)).privateKey)
         tamper = {}
-        return Response.json({ id_token: token, access_token: 'opaque', token_type: 'Bearer' })
+        return Response.json({
+          id_token: token,
+          ...(await accessFor(grant.person)),
+          token_type: 'Bearer',
+        })
       }
       return new Response('Not found', { status: 404 })
     },
@@ -150,6 +190,13 @@ export async function startFakeOidc(
       refusal = { error, description }
     },
     policy: (name) => `${issuer}/p/${name}`,
+    accessLasts: (seconds) => {
+      accessSeconds = seconds
+    },
+    refuseRefresh: () => {
+      refuseRefresh = true
+    },
+    refreshes: () => refreshed,
     stop: () => server.stop(true),
   }
 }

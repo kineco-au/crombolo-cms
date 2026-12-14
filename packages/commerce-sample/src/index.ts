@@ -21,6 +21,7 @@ import {
   type CommerceStatus,
   type CommerceWebhook,
   type CommerceWebhookRequest,
+  type CustomerSignIn,
   commerceBusy,
   commerceRange,
   type Money,
@@ -54,6 +55,17 @@ export interface SampleCommerceOptions {
   /** How long a cart lasts after its last change: ten days by default. */
   cartTtlMs?: number
   now?: () => number
+  /**
+   * Story 573: customers sign in through this issuer. The sample reads who a token is
+   * for from its claims without checking its signature, as no real shop would: a
+   * token that is not a JWT, or has expired, is refused.
+   */
+  customers?: {
+    issuer: string
+    clientId: string
+    clientSecret?: string
+    signOut?: boolean
+  }
 }
 
 /** A cart as the sample keeps it. */
@@ -62,6 +74,8 @@ export interface SampleCart {
   lines: { id: string; sku: string; quantity: number }[]
   codes: string[]
   changedAt: number
+  /** The customer it was made theirs, by their e-mail (story 573). */
+  customer?: string
 }
 
 /** The discount code the sample takes: ten per cent off. */
@@ -650,9 +664,82 @@ export function sampleCommerce(options: SampleCommerceOptions = {}): CommerceCon
     if (wait !== undefined) throw commerceBusy('Sample', call, wait)
   }
 
+  // Story 573: who a token is for, from its claims; null for one that is not current.
+  const claimsOf = (token: string): { sub: string; email: string; name: string } | null => {
+    try {
+      const payload = JSON.parse(
+        Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8'),
+      ) as { sub?: unknown; email?: unknown; name?: unknown; exp?: unknown }
+      if (typeof payload.sub !== 'string' || typeof payload.email !== 'string') return null
+      if (typeof payload.exp === 'number' && payload.exp * 1000 <= now()) return null
+      return {
+        sub: payload.sub,
+        email: payload.email,
+        name: typeof payload.name === 'string' ? payload.name : payload.email,
+      }
+    } catch {
+      return null
+    }
+  }
+  const customers = options.customers
+  const customerSignIn: CustomerSignIn | undefined = customers && {
+    provider: () => ({
+      issuer: customers.issuer,
+      clientId: customers.clientId,
+      ...(customers.clientSecret ? { clientSecret: customers.clientSecret } : {}),
+      name: 'Sample shop',
+      ...(customers.signOut ? { signOut: true } : {}),
+    }),
+    async customer(token, { context, signal }) {
+      ready('customer', signal)
+      const who = claimsOf(token)
+      if (!who) return null
+      const order = (n: number, sku: string, quantity: number, status: string) => {
+        const product = CATALOGUE.find((p) => p.variants.some((v) => v.sku === sku))
+        const variant = product?.variants.find((v) => v.sku === sku)
+        const total = money((variant?.price ?? 0) * quantity, context)
+        return {
+          id: `sample:order:${who.sub}:${n}`,
+          number: `#${1000 + n}`,
+          date: new Date(Date.UTC(2026, 10, n)).toISOString(),
+          total,
+          status,
+          lines: [{ title: product?.title ?? sku, quantity, total }],
+        }
+      }
+      return {
+        name: who.name,
+        email: who.email,
+        orders: { items: [order(2, 'MUG-S', 2, 'Paid'), order(1, 'HOUSE-1000', 1, 'Fulfilled')] },
+        addresses: [
+          {
+            id: `sample:address:${who.sub}`,
+            name: who.name,
+            lines: ['1 Sample Street'],
+            city: 'Hobart',
+            region: 'TAS',
+            postcode: '7000',
+            country: 'Australia',
+            isDefault: true,
+          },
+        ],
+      }
+    },
+    async identifyCart(cartId, token, { context, signal }) {
+      ready('identifyCart', signal)
+      const who = claimsOf(token)
+      const kept = liveCart(cartId)
+      if (!kept || !who) return null
+      kept.customer = who.email
+      kept.changedAt = now()
+      return toCart(kept, context)
+    },
+  }
+
   return {
     name: 'Sample',
     ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
+    ...(customerSignIn ? { customerSignIn } : {}),
 
     async search(query, paging, { context, signal }: CommerceCall) {
       ready('search', signal)
