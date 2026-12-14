@@ -215,6 +215,21 @@ calls the functions directly.
   next one's data work is prepared underneath it — needs two node states and a
   request, not one process calling functions.
 
+- `server-roles.integration.ts` — a split deployment as separate processes: the api node
+  migrates and a web node refuses until it has, each answers only for what it serves, and a
+  publish or unpublish on the api node reaches every web node. A publish scheduled with
+  `content publish --at` goes live on every web node at its time; on Postgres the api node
+  leaves its jobs to a worker started with `CROMBOLO_ROLE=worker` (story 223), which
+  refuses a bundle and answers `/health` alone, so the worker publishes it.
+- `remote-deploy.integration.ts` — `pull`, `push` and `site deploy` between two running
+  sites, signed in as a CI job; a push to a site that holds pushes for approval waits until
+  its administrator, signed in as themselves, runs `remote approve`, which the job cannot;
+  and a `pull --lazy-media` that brings no media files, which `media fetch` then fetches
+  once.
+- `from-packages.integration.ts` — every demo template from packed packages and a global
+  CLI (story 536); Harbourstone's redirects extension, installed in a root of its own,
+  stores a rule an administrator adds through its route, and the started site follows it.
+
 They are named `*.integration.ts` rather than `*.test.ts`, so `bun test` does not
 collect them and a local run stays fast; `bun run test:integration` runs them
 (note the `./` in the script — Bun treats a filename without `.test` or `.spec`
@@ -1080,7 +1095,7 @@ the integration files where the database matters on both. A test that runs on on
 only is in the table below, with why it cannot run on the other, and
 `tests/dialect-skips.test.ts` fails on one that is not, or a row whose test is gone. It
 finds `test.skipIf(dialectUnderTest !== …)`, a helper made from one, and the integration
-suite's `skipIf(onPostgres)`; an early `if (dialectUnderTest !== …) return` is refused
+suite's `skipIf(onPostgres)` and `skipIf(!onPostgres)`; an early `if (dialectUnderTest !== …) return` is refused
 outright, since it passes without running.
 
 The browser suite runs on SQLite alone: it proves the back office's screens, which reach
@@ -1113,6 +1128,8 @@ files, where the database plays no part.
 | `tests/worker.test.ts` | an api node and a worker (postgres) | postgres | an api node and a worker need one shared database, and the suite's SQLite is in memory |
 | `tests/custom-tables.test.ts` | the files sit beside crombolo’s, and the pre-upgrade backup copies them | sqlite | a site's and a bundle's tables are SQLite files of their own; on Postgres they are schemas in the one database, which the file proves on both |
 | `tests/integration/first-boot.integration.ts` | a database the previous release left is upgraded by `crombolo upgrade`, and then starts | sqlite | the rewind to the last release edits SQLite's file; on Postgres the same upgrade is `tests/upgrade-from-release.test.ts`, from a real release's database |
+| `tests/integration/server-roles.integration.ts` | a worker is refused on a database it cannot share | sqlite | the refusal is SQLite's: a worker needs a database other processes share, which on Postgres it has, as the row below shows |
+| `tests/integration/server-roles.integration.ts` | a worker applies no bundle, starts with no site, and answers health alone | postgres | a worker needs Postgres, and is refused on SQLite, as the row above shows |
 | `tests/integration/upgrade.integration.ts` | restoring the backup puts the database back before the upgrade | sqlite | a SQLite backup is a file to copy back; a Postgres one is the operator's own dump, restored with their own tools |
 
 ## Running the tests

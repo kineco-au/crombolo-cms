@@ -7,7 +7,8 @@
  *
  * What it guards is what only shows from npm: a global CLI beside a site's own copy (533),
  * `install` taking what `init` writes (534), and a template's extensions installed in roots
- * of their own (535).
+ * of their own (535), whose code then runs in the started site: the redirects extension
+ * Harbourstone ships stores a rule a signed-in administrator adds, and the site follows it.
  *
  * Named `*.integration.ts`, so `bun test` does not collect it. It needs the network for
  * the packages that are not crombolo's, and the generated types and built back office a
@@ -18,6 +19,8 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { deriveChallenge, generateToken, parseCookies } from '@crombolo/auth'
+import { DEFAULT_BACKOFFICE_PATH, managementApiPath } from '@crombolo/core'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const PACKED = join(ROOT, 'output', 'packages')
@@ -31,6 +34,66 @@ const DEMOS = [
   'demo/plain-signal',
   'demo/crombolo',
 ]
+/** The templates that install the redirects extension, whose rules route is tried once started. */
+const WITH_REDIRECTS = new Set(['demo/harbourstone'])
+const SECURITY = `${managementApiPath(DEFAULT_BACKOFFICE_PATH)}/security/back-office`
+
+/**
+ * A client of the running site signed in as its administrator, as the back office signs
+ * in: the login, then the authorization code exchanged, its cookies kept between calls.
+ */
+async function administrator(origin: string, password: string) {
+  const cookies = new Map<string, string>()
+  const call = async (path: string, init: RequestInit = {}) => {
+    const headers = new Headers(init.headers)
+    if (cookies.size > 0)
+      headers.set(
+        'cookie',
+        [...cookies].map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('; '),
+      )
+    const response = await fetch(`${origin}${path}`, { ...init, headers, redirect: 'manual' })
+    for (const header of response.headers.getSetCookie())
+      for (const [name, value] of parseCookies(header.split(';')[0] ?? ''))
+        if (value === '') cookies.delete(name)
+        else cookies.set(name, value)
+    return response
+  }
+  const login = await call(`${SECURITY}/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ username: 'admin@crombolo.local', password }),
+  })
+  expect(login.status, await login.clone().text()).toBe(200)
+  const redirectUri = `${origin}${DEFAULT_BACKOFFICE_PATH}/oauth_complete`
+  const verifier = generateToken(96)
+  const authorize = await call(
+    `${SECURITY}/authorize?${new URLSearchParams({
+      client_id: 'umbraco-back-office',
+      redirect_uri: redirectUri,
+      scope: 'offline_access',
+      response_type: 'code',
+      code_challenge: deriveChallenge(verifier),
+      code_challenge_method: 'S256',
+    })}`,
+  )
+  const location = authorize.headers.get('location')
+  expect(location, `${authorize.status} ${await authorize.clone().text()}`).toBeTruthy()
+  const code = new URL(location as string).searchParams.get('code') ?? ''
+  const token = await call(`${SECURITY}/token`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      client_id: 'umbraco-back-office',
+      redirect_uri: redirectUri,
+      grant_type: 'authorization_code',
+      code,
+      code_verifier: verifier,
+    }).toString(),
+  })
+  expect(token.status, await token.clone().text()).toBe(200)
+  return call
+}
+
 /** The ones whose pages a front end of their own renders, so the CMS serves their content. */
 const HEADLESS = new Set(['demo/harbourstone-next', 'demo/harbourstone-spa'])
 
@@ -246,6 +309,31 @@ describe('every demo template, from packed packages (story 536)', () => {
         if (existsSync(join(dir, 'extensions'))) {
           const record = JSON.parse(readFileSync(join(dir, 'crombolo.extensions.json'), 'utf8'))
           expect(Object.keys(record).sort()).toEqual(readdirSync(join(dir, 'extensions')).sort())
+        }
+        if (WITH_REDIRECTS.has(template)) {
+          // The extension's code, from its own root, answering in the started site.
+          expect(readdirSync(join(dir, 'extensions'))).toContain('redirects')
+          const origin = new URL(server.url).origin
+          const visit = () => fetch(`${origin}/brochure`, { redirect: 'manual' })
+          expect((await visit()).status).toBe(404)
+          const call = await administrator(origin, 'test-password')
+          const added = await call(
+            `${DEFAULT_BACKOFFICE_PATH}/crombolo/api/bundle/redirects/rules`,
+            {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({
+                matchKind: 'exact',
+                pattern: '/brochure',
+                targetKind: 'url',
+                target: 'https://example.com/brochure.pdf',
+              }),
+            },
+          )
+          expect(added.status, await added.text()).toBe(200)
+          const followed = await visit()
+          expect(followed.status).toBe(301)
+          expect(followed.headers.get('location')).toBe('https://example.com/brochure.pdf')
         }
       } finally {
         await server.stop()

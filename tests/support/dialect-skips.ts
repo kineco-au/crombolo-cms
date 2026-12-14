@@ -52,6 +52,10 @@ export function findDialectSkips(root: string): { skips: DialectSkip[]; hidden: 
       new RegExp(String.raw`(?:test|describe)\.skipIf\(onPostgres\)\(` + TITLE, 'gs'),
     ))
       skips.push({ file, title: m.groups?.title as string, runsOn: 'sqlite' })
+    for (const m of text.matchAll(
+      new RegExp(String.raw`(?:test|describe)\.skipIf\(!onPostgres\)\(` + TITLE, 'gs'),
+    ))
+      skips.push({ file, title: m.groups?.title as string, runsOn: 'postgres' })
     text.split('\n').forEach((line, i) => {
       if (/if \(dialectUnderTest !== '(sqlite|postgres)'\) return\b/.test(line))
         hidden.push(`${file}:${i + 1}`)

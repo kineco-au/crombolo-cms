@@ -4,7 +4,10 @@
  * changed, generated and checked, then sent with `push` or with `bundle
  * deploy`. A push replaces the remote environment, and refuses a protected one
  * without `--force`; a deploy applies the committed site and restarts the
- * remote, leaving content the laptop never had where it was.
+ * remote, leaving content the laptop never had where it was. Where the remote
+ * holds pushes for approval, a push waits until someone signed in as
+ * themselves approves it, and the job that pushed it cannot. A pull with
+ * --lazy-media brings no media files, and `media fetch` then fetches them.
  *
  * The command line signs in as a CI job does (story 160), from an identity
  * token a test issuer here signs, and names its site as a CI job does (story
@@ -16,15 +19,27 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { join, resolve } from 'node:path'
-import { RemotePermissions } from '@crombolo/core'
+import { DEVICE_CODE_GRANT, REMOTE_CLIENT_ID } from '@crombolo/auth'
+import { managementApiPath, RemotePermissions } from '@crombolo/core'
 import { connect, RemoteTrustRepository } from '@crombolo/data'
+import { fileKeychain, saveSignIn } from '@crombolo/server/remote-credentials'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const CLI = join(ROOT, 'packages/cli/bin/crombolo.ts')
 const REPOSITORY = 'acme/harbour'
+const PASSWORD = 'integration-password'
+const SECURITY = `${managementApiPath('/umbraco')}/security/back-office`
 
 const TEMPLATE = `import type { PageProps } from '@crombolo/crombolo'
 
@@ -108,7 +123,7 @@ function environment(site: string, extra: Record<string, string> = {}): Record<s
     CROMBOLO_DB: 'sqlite',
     CROMBOLO_LOGS_DIR: join(dir, 'logs', site),
     CROMBOLO_LOG_TO_CONSOLE: 'false',
-    CROMBOLO_ADMIN_PASSWORD: 'integration-password',
+    CROMBOLO_ADMIN_PASSWORD: PASSWORD,
     CROMBOLO_PROFILES_FILE: join(dir, 'profiles'),
     ...extra,
   }
@@ -169,6 +184,21 @@ async function newSite(name: string) {
     'title=Home',
     '--publish',
   ])
+}
+
+/** Every file called `name` in the site's folder, outside its packages. */
+function filesNamed(site: string, name: string): string[] {
+  const found: string[] = []
+  const walk = (at: string) => {
+    for (const entry of readdirSync(at)) {
+      if (entry === 'node_modules') continue
+      const path = join(at, entry)
+      if (statSync(path).isDirectory()) walk(path)
+      else if (entry === name) found.push(path)
+    }
+  }
+  walk(siteDir(site))
+  return found
 }
 
 function sqliteFileOf(site: string): string {
@@ -246,12 +276,12 @@ async function serve(site: string, extra: Record<string, string> = {}): Promise<
   return server
 }
 
-/** A remote that takes the test issuer's jobs, `protected` or not. */
-const remoteSettings = (isProtected: boolean) => ({
+/** A remote that takes the test issuer's jobs, `protected` or not, holding pushes for approval or not. */
+const remoteSettings = (isProtected: boolean, approvals = false) => ({
   CROMBOLO_REMOTE_ACCESS: 'all',
   CROMBOLO_REMOTE_ENVIRONMENT: 'production',
   CROMBOLO_REMOTE_PROTECTED: isProtected ? 'true' : 'false',
-  CROMBOLO_REMOTE_APPROVALS: 'false',
+  CROMBOLO_REMOTE_APPROVALS: approvals ? 'true' : 'false',
   CROMBOLO_REMOTE_OIDC_ISSUERS: issuer,
 })
 
@@ -280,6 +310,62 @@ async function tokenFor(server: Serving): Promise<Record<string, string>> {
     .sign(signingKey)
   return {
     CROMBOLO_ID_TOKEN: token,
+    CROMBOLO_PROFILE_URL: server.url,
+    CROMBOLO_PROFILE_ENVIRONMENT: 'production',
+  }
+}
+
+/**
+ * The site's administrator, signed in as a person is: a device code approved in
+ * the back office, and the sign-in kept in a credentials file, which stands in
+ * for the keychain a test machine may not have.
+ */
+async function administratorOf(server: Serving, name: string): Promise<Record<string, string>> {
+  const origin = new URL(server.url).origin
+  const form = (path: string, fields: Record<string, string>) =>
+    fetch(`${origin}${SECURITY}/${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(fields).toString(),
+    })
+  const codes = (await (await form('device', { client_id: REMOTE_CLIENT_ID })).json()) as {
+    device_code: string
+    user_code: string
+  }
+  const login = await fetch(`${origin}${SECURITY}/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ username: 'admin@crombolo.local', password: PASSWORD }),
+  })
+  expect(login.status).toBe(200)
+  const cookie = login.headers
+    .getSetCookie()
+    .map((header) => header.split(';')[0])
+    .join('; ')
+  const decided = await fetch(`${origin}${SECURITY}/device/decide`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie },
+    body: JSON.stringify({ userCode: codes.user_code, approve: true }),
+  })
+  expect(decided.status).toBe(204)
+  const tokens = (await (
+    await form('token', {
+      grant_type: DEVICE_CODE_GRANT,
+      device_code: codes.device_code,
+      client_id: REMOTE_CLIENT_ID,
+    })
+  ).json()) as { access_token: string }
+  const file = join(dir, `${name}-credentials`)
+  await saveSignIn(fileKeychain(file), origin, {
+    accessToken: tokens.access_token,
+    refreshToken: '',
+    expiresAt: Date.now() + 60 * 60_000,
+    tokenUrl: `${origin}${SECURITY}/token`,
+    clientId: REMOTE_CLIENT_ID,
+  })
+  return {
+    CROMBOLO_CREDENTIALS: 'file',
+    CROMBOLO_CREDENTIALS_FILE: file,
     CROMBOLO_PROFILE_URL: server.url,
     CROMBOLO_PROFILE_ENVIRONMENT: 'production',
   }
@@ -408,5 +494,116 @@ describe('a template edited locally and deployed to a remote', () => {
     expect(news.status).toBe(200)
     expect(news.html).toContain('<h1>News</h1>')
     expect(news.html).toContain('Changed on the laptop')
+  }, 600_000)
+})
+
+describe('a push to a remote that holds pushes for approval', () => {
+  test('waits for someone signed in as themselves, and is applied once they approve it', async () => {
+    await newSite('live-held')
+    await trustCi('live-held', [
+      RemotePermissions.Pull,
+      RemotePermissions.Push,
+      RemotePermissions.PushProtected,
+      RemotePermissions.ApplyStructure,
+      RemotePermissions.InstallCode,
+    ])
+    const live = await serve('live-held', remoteSettings(true, true))
+    const identity = identityFor(live)
+
+    await laptopFrom('laptop-held', identity)
+    await trustLaptop('live-held', 'laptop-held')
+    await editTemplate('laptop-held')
+
+    // The push is sent and then waits: it says so, with the job, and does not end.
+    const pushing = Bun.spawn(['bun', CLI, 'push', '--force', '--auto-approve', '--no-browser'], {
+      cwd: siteDir('laptop-held'),
+      env: environment('laptop-held', await identity()),
+      stdin: 'ignore',
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    const timer = setTimeout(() => pushing.kill(), 300_000)
+    const out = new Response(pushing.stdout).text()
+    const decoder = new TextDecoder()
+    let said = ''
+    let job = ''
+    try {
+      for await (const chunk of pushing.stderr as ReadableStream<Uint8Array>) {
+        said += decoder.decode(chunk)
+        if (job) continue
+        const waiting = /waiting\s+for someone else to approve it/.test(said)
+        const id = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/.exec(said)?.[0]
+        if (!waiting || !id) continue
+        job = id
+        expect((await page(live, '/')).html).not.toContain('Changed on the laptop')
+
+        // The job that pushed it cannot approve it, and nor can any other job.
+        const byCi = await cli('laptop-held', ['remote', 'approve', job], await identity())
+        expect(byCi.code, byCi.out).not.toBe(0)
+        expect((await page(live, '/')).html).not.toContain('Changed on the laptop')
+
+        const administrator = await administratorOf(live, 'live-held')
+        const approved = await ok(
+          'live-held',
+          ['remote', 'approve', job, '--comment', 'Checked the template'],
+          administrator,
+        )
+        expect(approved.out).toContain('push queued: Checked the template')
+      }
+    } finally {
+      clearTimeout(timer)
+    }
+    expect(job, said).not.toBe('')
+    expect(await pushing.exited, `${said}${await out}`).toBe(0)
+
+    const after = await page(live, '/')
+    expect(after.status).toBe(200)
+    expect(after.html).toContain('<p class="edited">Changed on the laptop</p>')
+    const done = await ok(
+      'live-held',
+      ['remote', 'job', job],
+      await administratorOf(live, 'live-held'),
+    )
+    expect(done.out).toContain('push done')
+    expect(done.out).toContain('approved: Checked the template')
+  }, 600_000)
+})
+
+describe('a site pulled without its media files', () => {
+  test('pull --lazy-media brings none, and media fetch brings each once', async () => {
+    await newSite('live-lazy')
+    // The smallest PNG there is: one transparent pixel.
+    const pixel = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+      'base64',
+    )
+    mkdirSync(join(dir, 'lazy-upload', 'images'), { recursive: true })
+    writeFileSync(join(dir, 'lazy-upload', 'images', 'pixel.png'), pixel)
+    await ok('live-lazy', ['media', 'import', join(dir, 'lazy-upload')])
+    const live = await serve('live-lazy', remoteSettings(false))
+
+    // Signed in as a person: media fetch reads the sign-in the laptop keeps.
+    const administrator = await administratorOf(live, 'laptop-lazy')
+    await newSite('laptop-lazy')
+    const pulled = await ok(
+      'laptop-lazy',
+      ['pull', '--yes', '--backup-taken', '--lazy-media'],
+      administrator,
+    )
+    expect(pulled.out).toContain('1 file(s) fetched from')
+    expect(filesNamed('laptop-lazy', 'pixel.png')).toEqual([])
+    // The media item came with the pull; its file did not.
+    const listed = await ok('laptop-lazy', ['media', 'list', '--under', '/images'], administrator)
+    expect(listed.out).toContain('pixel.png')
+
+    const fetched = await ok('laptop-lazy', ['media', 'fetch'], administrator)
+    expect(fetched.out).toContain('1 fetched')
+    const [file, ...more] = filesNamed('laptop-lazy', 'pixel.png')
+    expect(more).toEqual([])
+    expect(readFileSync(file as string).equals(pixel)).toBe(true)
+
+    const again = await ok('laptop-lazy', ['media', 'fetch'], administrator)
+    expect(again.out).toContain('0 fetched')
+    expect(again.out).toContain('1 already here')
   }, 600_000)
 })
