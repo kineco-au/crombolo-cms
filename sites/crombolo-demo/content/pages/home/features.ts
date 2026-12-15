@@ -7,11 +7,11 @@ export default page(featureList, {
   values: {
     'en-US': {
       title: 'What Crombolo does',
-      intro: 'Everything on this list is running on this site. Filter by what you care about.',
+      intro: 'Everything on this list comes with Crombolo. Filter by what you care about.',
     },
     'es-ES': {
       title: 'Qué hace Crombolo',
-      intro: `Todo lo que aparece en esta lista funciona en este sitio. Filtra por lo que te interese.`,
+      intro: `Todo lo que aparece en esta lista viene con Crombolo. Filtra por lo que te interese.`,
     },
   },
 })

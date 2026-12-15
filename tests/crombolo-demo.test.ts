@@ -359,6 +359,7 @@ describe('the Crombolo demo, in English', () => {
     const structure = await page('/features?category=structure')
     expect(structure.html).toContain('Forms and workflows')
     expect(structure.html).not.toContain('href="/features/from-staging-to-live"')
+    expect(structure.html).toContain('href="/features/private-pages"')
     const unknown = await page('/features?category=nonsense')
     expect(unknown.html).toContain('href="/features/from-staging-to-live"')
     const one = await page('/features/search')

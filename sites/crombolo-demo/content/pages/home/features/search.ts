@@ -10,12 +10,12 @@ export default page(feature, {
     'en-US': {
       title: 'Search',
       summary: 'Visitors search your pages, with nothing else to run.',
-      body: html`<p>Site search works over published pages in each language. Each property says how much it counts.</p><p>Try the box in the header: results here come from the language you are reading in.</p>`,
+      body: html`<p>Site search works over published pages in each language. Each property says how much it counts. Results can be narrowed by type of page, tag and date.</p><p>Try the box in the header: results here come from the language you are reading in.</p>`,
     },
     'es-ES': {
       title: 'Búsqueda',
       summary: 'Los visitantes buscan en tus páginas, sin nada más que instalar.',
-      body: html`<p>La búsqueda funciona sobre las páginas publicadas en cada idioma. Cada propiedad indica cuánto cuenta.</p><p>Prueba el cuadro de la cabecera: los resultados llegan en el idioma que estás leyendo.</p>`,
+      body: html`<p>La búsqueda funciona sobre las páginas publicadas en cada idioma. Cada propiedad indica cuánto cuenta. Los resultados se pueden filtrar por tipo de página, etiqueta y fecha.</p><p>Prueba el cuadro de la cabecera: los resultados llegan en el idioma que estás leyendo.</p>`,
     },
   },
 })
