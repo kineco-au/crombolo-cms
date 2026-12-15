@@ -14,7 +14,7 @@ import {
   DocumentRepository,
   restoreBlockLanguage,
 } from '@crombolo/data'
-import { siteDocumentOperations } from '@crombolo/server'
+import { blocksAsSeen, siteDocumentOperations } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -475,5 +475,50 @@ describe('one language of a shared block list (story 592)', () => {
 
   test('anything else is left as it is', () => {
     expect(restoreBlockLanguage('text', 'other', 'fr-FR')).toBe('text')
+  })
+})
+
+describe('a shared block list compared in a language (story 592)', () => {
+  const list = {
+    layout: { 'Umbraco.BlockList': [{ contentKey: 'a' }, { contentKey: 'b' }] },
+    contentData: [
+      {
+        key: 'a',
+        values: [
+          { alias: 'title', culture: 'en-US', value: 'Hello' },
+          { alias: 'title', culture: 'fr-FR', value: 'Bonjour' },
+          { alias: 'link', culture: null, value: '/x' },
+        ],
+      },
+      { key: 'b', values: [{ alias: 'title', culture: 'en-US', value: 'English only' }] },
+    ],
+    settingsData: [],
+    expose: [
+      { contentKey: 'a', culture: 'en-US' },
+      { contentKey: 'a', culture: 'fr-FR' },
+      { contentKey: 'b', culture: 'en-US' },
+    ],
+  }
+  type Seen = typeof list
+
+  test('one language sees its own text, and no block hidden from it', () => {
+    const seen = blocksAsSeen(list, 'fr-FR') as Seen
+    expect(seen.layout['Umbraco.BlockList']).toEqual([{ contentKey: 'a' }])
+    expect(seen.contentData.map((d) => d.values.map((v) => v.value))).toEqual([['Bonjour', '/x']])
+  })
+
+  test('all languages keeps each one’s text apart, and says where a block shows', () => {
+    const seen = blocksAsSeen(list, 'all') as Seen
+    expect(seen.contentData[0]?.values.map((v) => [v.alias, v.value])).toEqual([
+      ['title (en-US)', 'Hello'],
+      ['title (fr-FR)', 'Bonjour'],
+      ['link', '/x'],
+      ['Shown in', 'en-US, fr-FR'],
+    ])
+  })
+
+  test('a list that does not vary is left as it is', () => {
+    const plain = { contentData: [{ key: 'a', values: [{ alias: 't', culture: null }] }] }
+    expect(blocksAsSeen(plain, 'fr-FR')).toBe(plain)
   })
 })

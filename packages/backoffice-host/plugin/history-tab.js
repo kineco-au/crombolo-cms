@@ -36,6 +36,9 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
   }
 
   #workspace
+  #started = false
+  #asked = 0
+  #compares = 0
 
   constructor() {
     super()
@@ -54,16 +57,18 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
         // Starts at the language the workspace has open.
         if (context.splitView?.firstActiveVariantInfo)
           this.observe(context.splitView.firstActiveVariantInfo, (variant) => {
-            if (variant?.culture && this._show === 'all' && !this._history)
-              this._show = variant.culture
+            if (!variant?.culture || this.#started) return
+            this.#started = true
+            this._show = variant.culture
+            if (this._key) this.#load()
           })
       })
   }
 
   async #load() {
-    const key = this._key
-    const answer = await itemHistory(key, this._show, 0, this._take)
-    if (key !== this._key) return
+    const asked = ++this.#asked
+    const answer = await itemHistory(this._key, this._show, 0, this._take)
+    if (asked !== this.#asked) return
     if (!answer.ok) {
       this._message = answer.message
       return
@@ -79,11 +84,13 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
   }
 
   async #compare() {
+    const asked = ++this.#compares
     this._ticked = []
     this._compared = undefined
     const picked = this.#pickedVersion()
     if (!picked || (picked.draft && !this._against)) return
     const answer = await compareVersions(this._key, picked.id, this._against, this._show)
+    if (asked !== this.#compares) return
     if (answer.ok) this._compared = answer
     else this._message = answer.message
   }
@@ -100,6 +107,7 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
   }
 
   #showLanguage(event) {
+    this.#started = true
     this._show = event.target.value
     this._picked = undefined
     this.#load()
@@ -239,6 +247,12 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
     </li>`
   }
 
+  #sides({ from, to }) {
+    return [from, to].map(
+      (side) => html`<td>${side.map((s) => html`<span class=${s.k}>${s.t}</span>`)}</td>`,
+    )
+  }
+
   #comparePanel(history) {
     const version = this.#pickedVersion()
     if (!version) return nothing
@@ -292,9 +306,14 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
                       >${r.name}</uui-checkbox
                     >
                   </th>
-                  <td>${r.from.map((s) => html`<span class=${s.k}>${s.t}</span>`)}</td>
-                  <td>${r.to.map((s) => html`<span class=${s.k}>${s.t}</span>`)}</td>
-                </tr>`,
+                  ${r.blocks ? html`<td></td><td></td>` : this.#sides(r)}
+                </tr>
+                ${(r.blocks ?? []).map(
+                  (b) => html`<tr class="block">
+                    <th scope="row">${b.name}<br /><small>${b.state}</small></th>
+                    ${this.#sides(b)}
+                  </tr>`,
+                )}`,
               )}
             </tbody>
           </table>`,
@@ -432,6 +451,10 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
       border-bottom: 1px solid var(--uui-color-divider);
       overflow-wrap: anywhere;
       white-space: pre-wrap;
+    }
+    .block th {
+      padding-left: var(--uui-size-space-6);
+      font-weight: normal;
     }
     .del {
       background: #fde7d3;

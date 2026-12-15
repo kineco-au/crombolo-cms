@@ -243,6 +243,11 @@ Read from the code 2026-12-15, not run.
 - **Tests:** `tests/page-history.test.ts` (data, API, refusals, `?culture=`, cleanup, block
   merge), `tests/history-tab.test.ts` (the tab's logic), `tests/history-cli.test.ts` and the
   hosted case in `tests/undo-cli.test.ts`.
+  `tests/browser/history.browser.ts` opens the tab, compares, and restores one language.
+- **Blocks** are compared one at a time, matched by key (`blockDiff`, `history-model.js`):
+  changed, added, removed or moved. A shared list whose blocks vary is read in the chosen
+  language; in all languages, each one's text is named with its language and each block
+  says where it shows (`blocksAsSeen`, `page-history.ts`).
 - **Left as is:** the audit log does not record languages, so events show under every
   language; which languages a publish covered before the migration is unknown.
 

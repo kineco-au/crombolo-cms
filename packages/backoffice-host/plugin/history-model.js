@@ -130,6 +130,49 @@ export function wordDiff(before, after) {
   return { from, to }
 }
 
+const isBlocks = (value) =>
+  Array.isArray(value) &&
+  value.length > 0 &&
+  value.every((b) => b && typeof b === 'object' && typeof b.key === 'string' && 'values' in b)
+
+const blockText = (block) => {
+  const { type: _type, alias: _alias, key: _key, values, ...rest } = block
+  return Object.entries({ ...values, ...rest })
+    .map(([k, v]) => `${k}: ${asText(v)}`)
+    .join('\n')
+}
+
+/**
+ * Two lists of blocks compared a block at a time, matched by key: those changed, added,
+ * removed or moved, each with its words marked; undefined when neither side is blocks.
+ */
+export function blockDiff(before, after) {
+  if (!isBlocks(before) && !isBlocks(after)) return undefined
+  const from = isBlocks(before) ? before : []
+  const to = isBlocks(after) ? after : []
+  const was = new Map(from.map((b) => [b.key, b]))
+  const is = new Map(to.map((b) => [b.key, b]))
+  const orderThen = from.filter((b) => is.has(b.key)).map((b) => b.key)
+  const orderNow = to.filter((b) => was.has(b.key)).map((b) => b.key)
+  const entry = (block, state, earlier, later) => ({
+    key: block.key,
+    name: block.alias ?? block.type ?? 'Block',
+    state,
+    ...wordDiff(earlier ? blockText(earlier) : '', later ? blockText(later) : ''),
+  })
+  return [
+    ...to.flatMap((b) => {
+      const earlier = was.get(b.key)
+      if (!earlier) return [entry(b, 'Added', undefined, b)]
+      if (blockText(earlier) !== blockText(b)) return [entry(b, 'Changed', earlier, b)]
+      return orderThen.indexOf(b.key) === orderNow.indexOf(b.key)
+        ? []
+        : [entry(b, 'Moved', earlier, b)]
+    }),
+    ...from.filter((b) => !is.has(b.key)).map((b) => entry(b, 'Removed', b, undefined)),
+  ]
+}
+
 /** A compare's rows grouped by language, shared ones last, each with its words marked. */
 export function compareGroups(compared, languages, { all = false } = {}) {
   const groups = new Map()
@@ -143,6 +186,7 @@ export function compareGroups(compared, languages, { all = false } = {}) {
       culture: row.culture,
       name: row.name,
       same: row.same,
+      blocks: blockDiff(row.from, row.to),
       ...diff,
     }
     groups.set(label, [...(groups.get(label) ?? []), entry])

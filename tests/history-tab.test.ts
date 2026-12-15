@@ -5,6 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import {
   asText,
+  blockDiff,
   changeLines,
   compareGroups,
   pendingChanges,
@@ -137,6 +138,40 @@ describe('the compare', () => {
       ['French', ['title|fr-FR']],
       ['All languages', ['hero|']],
     ])
+  })
+})
+
+describe('blocks', () => {
+  const block = (key: string, title: string) => ({ type: 'card', key, values: { title } })
+
+  test('are compared one at a time: changed, added, removed; those the same are left out', () => {
+    const found = blockDiff(
+      [block('a', 'One'), block('b', 'Two'), block('c', 'Three')],
+      [block('d', 'New'), block('a', 'One'), block('b', 'Two now')],
+    )
+    expect(found?.map((b) => [b.key, b.state])).toEqual([
+      ['d', 'Added'],
+      ['b', 'Changed'],
+      ['c', 'Removed'],
+    ])
+    expect(found?.[1]?.to).toEqual([
+      { t: 'title: Two', k: '' },
+      { t: ' now', k: 'add' },
+    ])
+  })
+
+  test('a reorder says which moved, not that their words changed', () => {
+    const found = blockDiff(
+      [block('a', 'One'), block('b', 'Two')],
+      [block('b', 'Two'), block('a', 'One')],
+    )
+    expect(found?.map((b) => b.state)).toEqual(['Moved', 'Moved'])
+    expect(found?.flatMap((b) => [...b.from, ...b.to]).every((s) => s.k === '')).toBe(true)
+  })
+
+  test('a value that is not blocks is not compared as them', () => {
+    expect(blockDiff('a', 'b')).toBeUndefined()
+    expect(blockDiff(['a'], null)).toBeUndefined()
   })
 })
 

@@ -5,6 +5,7 @@
  */
 import { normaliseUuid, ObjectTypes } from '@crombolo/core'
 import {
+  blocksVaryByLanguage,
   currentSchemaState,
   type Db,
   DocumentRepository,
@@ -332,8 +333,7 @@ export async function compareVersions(
     ? new Map((await lookup.repos.document.resolveProperties(type.key)).map((p) => [p.alias, p]))
     : new Map()
   const shown = async (alias: string, value: unknown, culture: string | null) => {
-    const seen =
-      culture === null || show === 'all' || show === 'shared' ? value : asSeenIn(value, show)
+    const seen = culture === null && show !== 'shared' ? blocksAsSeen(value, show) : value
     return reader.shorthand(editors.get(alias)?.editor ?? '', seen)
   }
   const wanted = (culture: string | null) =>
@@ -393,32 +393,67 @@ export async function compareVersions(
   }
 }
 
-/** A shared block list as one language sees it: its blocks there, their values in it. */
-function asSeenIn(value: unknown, culture: string): unknown {
-  const parsed = typeof value === 'string' ? safeParse(value) : value
-  if (!parsed || typeof parsed !== 'object') return value
-  const blocks = parsed as {
-    contentData?: Array<{ key: string; values?: Array<{ culture?: string | null }> }>
-    expose?: Array<{ contentKey: string; culture?: string | null }>
+interface SeenBlocks {
+  contentData?: SeenData[]
+  settingsData?: SeenData[]
+  expose?: Array<{ contentKey: string; culture?: string | null }>
+}
+interface SeenData {
+  key: string
+  values?: Array<{ alias: string; culture?: string | null; value?: unknown }>
+}
+
+/**
+ * A shared block list whose blocks vary, as one language sees it: the blocks shown there,
+ * their values in it. For `all`, every block, each varying value named with its language
+ * and the languages the block shows in.
+ */
+export function blocksAsSeen(value: unknown, show: HistoryShow): unknown {
+  if (!blocksVaryByLanguage(value)) return value
+  const blocks = (typeof value === 'string' ? safeParse(value) : value) as SeenBlocks
+  const expose = blocks.expose ?? []
+  const shownIn = (key: string) =>
+    expose.filter((e) => e.contentKey.toLowerCase() === key.toLowerCase())
+  const seenValues = (data: SeenData) =>
+    show === 'all'
+      ? (data.values ?? []).map((v) =>
+          v.culture == null ? v : { ...v, alias: `${v.alias} (${v.culture})`, culture: null },
+        )
+      : (data.values ?? []).filter((v) => v.culture == null || sameCulture(v.culture, show))
+  const hidden = (key: string) =>
+    show !== 'all' &&
+    expose.length > 0 &&
+    !shownIn(key).some((e) => e.culture == null || sameCulture(e.culture, show))
+  const withShown = (data: SeenData) => {
+    const cultures = shownIn(data.key).flatMap((e) => (e.culture == null ? [] : [e.culture]))
+    const values = seenValues(data)
+    return show === 'all' && cultures.length > 0
+      ? [...values, { alias: 'Shown in', culture: null, value: cultures.sort().join(', ') }]
+      : values
   }
-  if (!Array.isArray(blocks.contentData) || !Array.isArray(blocks.expose)) return value
-  const shownKeys = new Set(
-    blocks.expose
-      .filter((e) => e.culture == null || sameCulture(e.culture, culture))
-      .map((e) => e.contentKey.toLowerCase()),
+  const gone = new Set(
+    (blocks.contentData ?? []).filter((d) => hidden(d.key)).map((d) => d.key.toLowerCase()),
   )
-  const seen = {
+  return {
     ...blocks,
-    contentData: blocks.contentData
-      .filter((d) => shownKeys.has(d.key.toLowerCase()))
-      .map((d) => ({
-        ...d,
-        values: (d.values ?? []).filter(
-          (v) => v.culture == null || sameCulture(v.culture, culture),
-        ),
-      })),
+    layout: withoutBlocks((blocks as { layout?: unknown }).layout, gone),
+    contentData: (blocks.contentData ?? [])
+      .filter((d) => !gone.has(d.key.toLowerCase()))
+      .map((d) => ({ ...d, values: withShown(d) })),
+    settingsData: (blocks.settingsData ?? []).map((d) => ({ ...d, values: seenValues(d) })),
   }
-  return typeof value === 'string' ? JSON.stringify(seen) : seen
+}
+
+/** A layout, its areas included, without the blocks named. */
+function withoutBlocks(layout: unknown, gone: ReadonlySet<string>): unknown {
+  if (Array.isArray(layout))
+    return layout
+      .filter((item) => !gone.has(String(item?.contentKey ?? '').toLowerCase()))
+      .map((item) => withoutBlocks(item, gone))
+  if (!layout || typeof layout !== 'object') return layout
+  return Object.fromEntries(
+    Object.entries(layout).map(([name, inner]) => [name, withoutBlocks(inner, gone)]),
+  )
 }
 
 const safeParse = (text: string): unknown => {
