@@ -15,7 +15,14 @@ import { isListedSiteFile, isSettingsFile, SiteFileRepository } from './site-fil
 import { fileHash } from './workspace-files.ts'
 
 /** `replace`: a whole site applied over one that held pages (story 383). */
-export type ChangeSource = 'bundle' | 'replace' | 'merge' | 'edit' | 'revert' | 'outside'
+export type ChangeSource =
+  | 'bundle'
+  | 'replace'
+  | 'merge'
+  | 'edit'
+  | 'revert'
+  | 'outside'
+  | 'approval'
 
 /** Story 544: set while a site's settings wait to travel whole in its next change. */
 export const SETTINGS_LEVELLING = 'Crombolo.SiteFiles.SettingsLevelling'
@@ -771,7 +778,10 @@ export class ChangeRepository {
     madeBy: string,
     pageKey: string,
     now = new Date(),
-  ): Promise<{ id: string; key: string; name: string | null; merged: boolean } | undefined> {
+  ): Promise<
+    | { id: string; key: string; name: string | null; merged: boolean; closedNow: boolean }
+    | undefined
+  > {
     const row = await this.#db.q
       .selectFrom('content_transfer_change as c')
       .innerJoin('content_transfer_run as r', 'r.id', 'c.run_id')
@@ -786,15 +796,41 @@ export class ChangeRepository {
     const merged = row.change_kind === 'merge'
     if (!merged && row.closed_at === null) {
       const closed = await this.#close(id, now)
-      return { id, ...closed, merged }
+      return { id, ...closed, merged, closedNow: true }
     }
     const run = await this.byId(id)
-    return run ? { id, key: run.key, name: run.name, merged } : undefined
+    return run ? { id, key: run.key, name: run.name, merged, closedNow: false } : undefined
   }
 
-  /** Story 413: a page's schedule set by an approval, kept in the change that holds the page. */
-  async scheduleIn(changeId: string, pageKey: string, entries: readonly unknown[]): Promise<void> {
-    await this.#keepItem(changeId, `${SCHEDULE_PREFIX}${normaliseUuid(pageKey)}`, null, entries)
+  /**
+   * Story 593: what an approval did to a page, as a change of its own, made by the editor
+   * and applied by the approver: the page as the approval left it, from where the editor's
+   * change left it; a take-down's place, and a timed approval's times. Finished when made.
+   */
+  async approvalOf(
+    approval: {
+      editor: string
+      approver: string | null
+      page: { key: string; kind: string; name: string | null }
+      place?: { before: PagePlace; after: PagePlace }
+      schedule?: readonly unknown[]
+    },
+    now = new Date(),
+  ): Promise<{ id: string; key: string; name: string | null } | undefined> {
+    const { page } = approval
+    const id = await this.begin({
+      kind: 'approval',
+      name: `Approved "${page.name ?? page.key}"`,
+      madeBy: approval.editor,
+      appliedBy: approval.approver,
+    })
+    if (!(await this.#recordPage(id, page))) return undefined
+    const key = normaliseUuid(page.key)
+    if (approval.place)
+      await this.#keepItem(id, `${PLACE_PREFIX}${key}`, approval.place.before, approval.place.after)
+    if (approval.schedule)
+      await this.#keepItem(id, `${SCHEDULE_PREFIX}${key}`, null, approval.schedule)
+    return { id, ...(await this.#close(id, now)) }
   }
 
   /** Closes a person's open change (story 411): finished, to be passed on. */

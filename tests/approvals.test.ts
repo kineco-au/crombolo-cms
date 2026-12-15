@@ -13,8 +13,16 @@ import {
   DocumentRepository,
   UserGroupRepository,
 } from '@crombolo/data'
+import { REMOTE_API_PATH } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
-import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import {
+  BACKOFFICE,
+  type Harness,
+  ORIGIN,
+  signedInServer,
+  signInAsGroup,
+  V1,
+} from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const API = `${BACKOFFICE}/crombolo/api/approvals`
@@ -106,20 +114,32 @@ afterEach(async () => {
 })
 
 /** A site with a Policy type under the workflow, its approver groups, and a client per person. */
-async function site(workflow = WORKFLOW()) {
+/** A site with the workflow given; with null, none: a host taking another site's changes. */
+async function site(workflow: string | null = WORKFLOW()) {
   const root = mkdtempSync(join(process.cwd(), 'output', 'approvals-'))
   dirs.push(root)
-  const alias = /export const (\w+)/.exec(workflow)?.[1] as string
+  const alias = workflow ? (/export const (\w+)/.exec(workflow)?.[1] as string) : undefined
   writeFiles(root, {
     'schema/schema.ts': SCHEMA_TS,
     'schema/user-groups/legal.ts': group('legal'),
     'schema/user-groups/brand.ts': group('brand'),
-    [`components/workflows/${alias}.ts`]: workflow,
+    ...(workflow ? { [`components/workflows/${alias}.ts`]: workflow } : {}),
     'components/content-types/policy.type.ts': POLICY,
     'components/content-types/policy.tsx': 'export default () => <main />\n',
   })
   const admin = await signedInServer({
-    config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
+    config: {
+      schemaDir: join(root, 'schema'),
+      componentsDir: join(root, 'components'),
+      remote: {
+        enabled: true,
+        environment: 'production',
+        protected: false,
+        approvals: false,
+        maxUploadBytes: 16 * 1024 ** 2,
+        access: 'all',
+      },
+    },
   })
   open.push(admin)
   // Two approver groups that may edit content and not publish it.
@@ -986,6 +1006,7 @@ describe(`an approved publish is passed on (${dialectUnderTest}, story 413)`, ()
         .selectFrom('content_event')
         .select(['id', 'facts'])
         .where('kind', '=', 'change-published')
+        .orderBy('occurred_at')
         .execute()
       const fresh = rows.filter((r) => !seen.has(String(r.id)))
       for (const r of fresh) seen.add(String(r.id))
@@ -1004,25 +1025,23 @@ describe(`an approved publish is passed on (${dialectUnderTest}, story 413)`, ()
     expect(await fresh()).toEqual([])
     await act(sent.key, 'approve', people.legal)
     expect(await published(key)).toBe('Published')
+    // Story 593: the writer's change, then the approval's own.
     const told = await fresh()
-    expect(told).toHaveLength(1)
-    expect(told[0]).toMatchObject({
+    expect(told).toHaveLength(2)
+    expect(told[0]?.approvedBy).toBeUndefined()
+    expect(told[1]).toMatchObject({
       by: 'person',
       workflow: 'Timed sign-off',
       approvedBy: { name: expect.any(String) },
     })
-    expect(told[0]?.kind).toBeUndefined()
-    const change = await new ChangeRepository(people.admin.server.db).byId(
-      (
-        await people.admin.server.db.q
-          .selectFrom('content_transfer_run')
-          .select('id')
-          .where('change_key', '=', told[0]?.key as string)
-          .executeTakeFirstOrThrow()
-      ).id as string,
+    expect(told[1]?.kind).toBeUndefined()
+    const changes = new ChangeRepository(people.admin.server.db)
+    const edit = await changes.byId(await runOf(people.admin, told[0]?.key as string))
+    expect(edit?.kind).toBe('edit')
+    expect(edit?.closedAt).not.toBeNull()
+    expect((await changes.byId(await runOf(people.admin, told[1]?.key as string)))?.kind).toBe(
+      'approval',
     )
-    expect(change?.kind).toBe('edit')
-    expect(change?.closedAt).not.toBeNull()
 
     // Taking it down through the workflow says so.
     const down = await send(key, people.writer, 'unpublish')
@@ -1047,7 +1066,7 @@ describe(`an approved publish is passed on (${dialectUnderTest}, story 413)`, ()
     })
     const view = (await sent.json()) as View
     await act(view.key, 'approve', people.legal)
-    const told = await fresh()
+    const told = (await fresh()).slice(1)
     expect(told).toEqual([
       expect.objectContaining({
         kind: 'schedule',
@@ -1100,8 +1119,214 @@ describe(`an approved publish is passed on (${dialectUnderTest}, story 413)`, ()
     const request = waiting.items[0]
     expect(request, JSON.stringify(waiting)).toBeTruthy()
     await act(request?.key as string, 'approve', people.legal)
-    expect(await fresh()).toEqual([
+    const told = await fresh()
+    expect(told).toEqual([
       expect.objectContaining({ from: 'own-workspace', workflow: 'Timed sign-off' }),
+      expect.objectContaining({ from: 'own-workspace', workflow: 'Timed sign-off' }),
+    ])
+    expect(told[0]?.approvedBy).toBeUndefined()
+    expect(told[1]?.approvedBy).toBeDefined()
+  })
+})
+
+/** A change's run, by the key it is announced with. */
+const runOf = async (h: Harness, key: string) =>
+  String(
+    (
+      await h.server.db.q
+        .selectFrom('content_transfer_run')
+        .select('id')
+        .where('change_key', '=', key)
+        .executeTakeFirstOrThrow()
+    ).id,
+  )
+
+/** Every change announced here, oldest first: what a host told of each would take. */
+const allAnnounced = async (h: Harness) =>
+  (
+    await h.server.db.q
+      .selectFrom('content_event')
+      .select('facts')
+      .where('kind', '=', 'change-published')
+      .orderBy('occurred_at')
+      .execute()
+  ).map(
+    (e) =>
+      (JSON.parse(String(e.facts)) as { webhook: { change: { key: string } } }).webhook.change.key,
+  )
+
+const remote = (h: Harness, path: string, init: RequestInit = {}) =>
+  h.server.fetch(
+    new Request(`${ORIGIN}${REMOTE_API_PATH}/environments/production/${path}`, {
+      ...init,
+      headers: { cookie: h.cookie(), ...(init.headers as Record<string, string>) },
+    }),
+  )
+
+interface Taken {
+  bytes: Uint8Array
+  sha: string
+}
+
+/** Each change's bundle, in order, as a host told of them would take it. */
+async function bundles(from: Harness, keys: readonly string[]): Promise<Taken[]> {
+  const out: Taken[] = []
+  for (const key of keys) {
+    const taken = await remote(from, `changes/${await runOf(from, key)}/bundle`)
+    expect(taken.status, await taken.clone().text()).toBe(200)
+    out.push({
+      bytes: new Uint8Array(await taken.arrayBuffer()),
+      sha: taken.headers.get('crombolo-sha256') as string,
+    })
+  }
+  return out
+}
+
+/** Applies each bundle, in order. */
+async function apply(to: Harness, taken: readonly Taken[]) {
+  for (const t of taken) {
+    const applied = await remote(to, 'changes', {
+      method: 'PUT',
+      body: t.bytes as Uint8Array<ArrayBuffer>,
+      headers: { 'crombolo-sha256': t.sha, 'content-type': 'application/gzip' },
+    })
+    expect(applied.status, await applied.clone().text()).toBe(200)
+  }
+}
+
+/** Closes a site: its databases are one on Postgres, so the next opens only once it has. */
+async function closeSite(people: Record<string, Harness>) {
+  for (const h of Object.values(people)) open.splice(open.indexOf(h), 1)
+  await people.admin?.db.close()
+}
+
+describe(`an approved page arrives as the approval left it (${dialectUnderTest}, story 593)`, () => {
+  const TIMED = workflowFile(
+    'timed',
+    'Timed sign-off',
+    { publishersMaySkip: 'false', scheduling: 'true', unpublish: 'true' },
+    stage('legal', 'legal'),
+  )
+  const state = async (h: Harness, key: string) =>
+    (await h.json<{ variants: Array<{ state: string }> }>(`${V1}/document/${key}`)).variants[0]
+      ?.state
+
+  test('a direct edit approved arrives published, and taken down arrives taken down', async () => {
+    const { people, page, send, act, published } = await site(TIMED)
+    const key = await page('Policy')
+    await act((await send(key)).key, 'approve', people.legal)
+    expect(await published(key)).toBe('Published')
+    const up = await allAnnounced(people.admin)
+    expect(up).toHaveLength(2)
+    await act((await send(key, people.writer, 'unpublish')).key, 'approve', people.legal)
+    // A host that took those takes the take-down's alone.
+    const down = (await allAnnounced(people.admin)).slice(up.length)
+    expect(down).toHaveLength(1)
+    const [first, second] = [await bundles(people.admin, up), await bundles(people.admin, down)]
+    await closeSite(people)
+
+    const there = (await site(null)).people.admin
+    await apply(there, first)
+    expect(await state(there, key)).toBe('Published')
+    await apply(there, second)
+    expect(await state(there, key)).not.toBe('Published')
+  })
+
+  test('reverting an approval’s change takes the page down and leaves the writer’s change', async () => {
+    const { people, page, send, act, published } = await site(TIMED)
+    const key = await page('Policy')
+    await act((await send(key)).key, 'approve', people.legal)
+    const [edit, approval] = await allAnnounced(people.admin)
+    const reverted = await people.admin.post(
+      `${BACKOFFICE}/crombolo/api/changes/${await runOf(people.admin, approval as string)}/revert`,
+      {},
+    )
+    expect(reverted.status, await reverted.clone().text()).toBe(200)
+    expect(await published(key)).toBe('Draft')
+    const changes = new ChangeRepository(people.admin.server.db)
+    expect((await changes.byId(await runOf(people.admin, edit as string)))?.status).toBe('applied')
+  })
+
+  test('from a person’s own workspace it arrives published', async () => {
+    const { people, page, send, act } = await site(TIMED)
+    people.admin.server.config.workspaces = true
+    const key = await page('Own')
+    await act((await send(key)).key, 'approve', people.legal)
+    const before = await allAnnounced(people.admin)
+    const mine = { 'crombolo-workspace': 'mine', 'content-type': 'application/json' }
+    const saved = await people.editor.call(`${V1}/document/${key}`, {
+      method: 'PUT',
+      headers: mine,
+      body: JSON.stringify({
+        template: null,
+        values: [{ alias: 'body', culture: null, segment: null, value: 'Changed' }],
+        variants: [{ culture: null, segment: null, name: 'Own' }],
+      }),
+    })
+    expect(saved.status, await saved.clone().text()).toBe(200)
+    const pub = await people.editor.call(`${V1}/document/${key}/publish`, {
+      method: 'PUT',
+      headers: mine,
+      body: JSON.stringify({ publishSchedules: [{ culture: null }] }),
+    })
+    expect(pub.status, await pub.clone().text()).toBe(200)
+    // A host may take the merge from the list before anyone approves it.
+    const mergeKey = String(
+      (
+        await people.admin.server.db.q
+          .selectFrom('content_transfer_run')
+          .select('change_key')
+          .where('change_kind', '=', 'merge')
+          .executeTakeFirstOrThrow()
+      ).change_key,
+    )
+    const merged = await bundles(people.admin, [mergeKey])
+    const waiting = await people.legal.json<{ items: View[] }>(`${API}/waiting`)
+    await act(waiting.items[0]?.key as string, 'approve', people.legal)
+    const after = (await allAnnounced(people.admin)).slice(before.length)
+    expect(after).toHaveLength(2)
+    expect(after[0]).toBe(mergeKey)
+    const [live, approved] = [
+      await bundles(people.admin, before),
+      await bundles(people.admin, after.slice(1)),
+    ]
+    await closeSite(people)
+
+    const there = (await site(null)).people.admin
+    await apply(there, live)
+    // The merge alone leaves the change waiting as a draft; the approval's puts it live.
+    await apply(there, merged)
+    const body = async () =>
+      (
+        await there.json<{ values: Array<{ alias: string; value: unknown }> }>(
+          `${V1}/document/${key}`,
+        )
+      ).values.find((v) => v.alias === 'body')?.value
+    expect(await body()).toBe('Changed')
+    expect(await state(there, key)).toBe('PublishedPendingChanges')
+    await apply(there, approved)
+    expect(await state(there, key)).toBe('Published')
+    expect(await body()).toBe('Changed')
+  })
+
+  test('a timed approval arrives with its times', async () => {
+    const { people, page, act } = await site(TIMED)
+    const key = await page('Launch')
+    const at = new Date(Math.floor(Date.now() / 1000) * 1000 + 3_600_000)
+    const sent = await people.writer.post(`${API}/page/${key}/send`, {
+      action: 'publish',
+      schedule: [{ culture: null, publishTime: at.toISOString() }],
+      cultures: null,
+    })
+    await act(((await sent.json()) as View).key, 'approve', people.legal)
+    const taken = await bundles(people.admin, await allAnnounced(people.admin))
+    await closeSite(people)
+
+    const there = (await site(null)).people.admin
+    await apply(there, taken)
+    const shown = await new DocumentRepository(there.server.db).schedules(key)
+    expect(shown.map((s) => [s.action, s.date.toISOString()])).toEqual([
+      ['Release', at.toISOString()],
     ])
   })
 })

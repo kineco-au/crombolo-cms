@@ -79,6 +79,11 @@ export interface ChangeBundlePage {
   after: ChangePageState | null
   /** The change that last touched it at the source before this one. */
   lastChange: string | null
+  /**
+   * Story 593: what the change left was not live at the source when it was taken, as a
+   * merge waiting for approval leaves it, so it is not published where it is taken.
+   */
+  draft?: true
 }
 
 export interface ChangeBundleFile {

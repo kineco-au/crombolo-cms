@@ -581,7 +581,9 @@ way, with `Change.Kind` saying which (story `411`):
   level). A page deleted keeps its last state (`pages/<key>`), as a merge's delete does.
 - **In the bundle:** an unpublish is `before.published: true`, `after.published: false`; a
   move is `beforeParentKey`; a restore is `restored: true`; a delete is `action:
-  'delete'`; a reorder is `orders: [{ parentKey, keys, before }]`.
+  'delete'`; a reorder is `orders: [{ parentKey, keys, before }]`; a publish with nothing
+  else is `before.published: false`, `after.published: true` (story `593`), and content
+  not live when the change was taken is `draft: true`.
 - **Applied on the other site,** each does the same there: the page is unpublished where
   it is published, moved where it is still where the change found it, put back from the
   recycle bin (or made again, if deleted there for good), moved to the recycle bin once
@@ -649,9 +651,21 @@ which ones it applied (story `395`), so editors there are offered only what is l
 - **Setting or clearing a schedule** closes the person's change and raises the event,
   as a publish does. The change carries the page's schedule, and applying it sets the
   same schedule there, which fires at its time.
-- **An approval passes the editor's change on** (story `413`): the approval's publish,
-  take-down or time closes the editor's change and raises the event, naming the approver
-  (`ApprovedBy`) and the workflow ([`workflows.md`](workflows.md)).
+- **An approval passes on two changes** (stories `413`, `593`): the editor's (their own
+  edits, or their own workspace's merge), closed if open, then a change of the approval's
+  own (`approval`, named `Approved "<page>"`, made by the editor and applied by the
+  approver) holding what it did: the page published, taken down, or its times. Each raises
+  the event, in that order; the second names the approver (`ApprovedBy`) and the workflow
+  ([`workflows.md`](workflows.md)). The editor's change is never rewritten once finished,
+  so a host that took it before the approval takes the approval's alone; and an editor's
+  change passed on already, by an earlier approval, is not raised again. Reverting the
+  approval's change takes the page down and leaves the editor's.
+- **A page whose content was not live when its change was taken arrives unpublished**
+  (story `593`): its bundle page says `draft`, as a merge waiting for approval leaves it,
+  however the page stood before. A change that only publishes a page, an approval's or a
+  publish with nothing saved, publishes it where it is taken when the page there holds
+  the content it published, publishing a draft there that the merge would otherwise
+  refuse to; when the page there holds other changes, it is a conflict.
 - **A change that only schedules says so** (story `417`): `Change.Kind: "schedule"`, with
   the times as `Change.Schedule`. A publish that also sets or clears a time (live now,
   down on Friday) says no kind and carries `Change.Schedule` too. Clearing a time through

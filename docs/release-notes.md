@@ -16,9 +16,26 @@ point at `docs/stories/`.
   rename`, `move` and `remove`, each audited and heard by every node of a running site.
   `remove` takes the items below only with `--children`.
 
+### Changes
+
+- **An approved page arrives published (story 593).** An approval now passes on a change
+  of its own after the editor's: the page as the approval left it, published, taken down
+  or timed, made by the editor and naming the approver. Before, the editor's change was
+  all a host got, and its page arrived as a draft when the editor worked in their own
+  workspace, or after a direct edit, and stayed live after an approved take-down.
+- **A change waiting for approval no longer goes live elsewhere (story 593).** A merge
+  from a person's own workspace, taken by another site before it was approved, published
+  the editor's content there. It now arrives as a draft, and the approval's change
+  publishes it.
+- **A page named like a type is no longer refused** when a change brings it to another
+  site: "was made here too" compared it with the type of the same name.
+- `crombolo workspace pull` brings an approval's change with the others.
+
 ### Upgrade notes
 
-- Nothing to do.
+- A host listening for `Crombolo.ChangePublished` gets two per approved page: the
+  editor's change, then the approval's. One that takes each change it is told of, in
+  order, needs nothing more. Approvals made before the upgrade are not passed on again.
 
 ## v0.99.3 — 2026-12-14
 

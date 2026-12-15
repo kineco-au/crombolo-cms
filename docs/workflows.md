@@ -194,16 +194,19 @@ Times are kept in UTC and shown in the reader's own time, with the zone named;
 
 ## An approval passed on (story 413)
 
-What an approval publishes, takes down or schedules is passed on as the editor's change,
-for a host that sends changes to a serving site as they are made
-([`changes.md`](changes.md)). The editor's newest change that holds the page (their own
-edits, or the merge of their own workspace that took the page into Shared) is closed if
-it is still open and raised as `Crombolo.ChangePublished`, with `Change.ApprovedBy:
-{ Key, Name }` and `Change.Workflow`; `By` stays the editor. A take-down says `Kind:
-unpublish`; an approval with a time says `Kind: schedule`, the change holding the
-schedule, so the serving copy fires its own (`414`). Other pages in that change arrive
-saved, not published. What goes live is the version approved, so what is sent is what
-is published. A request sent back, withdrawn or declined raises nothing.
+What an approval publishes, takes down or schedules is passed on as two changes, for a
+host that sends changes to a serving site as they are made ([`changes.md`](changes.md)).
+First the editor's newest change that holds the page (their own edits, or the merge of
+their own workspace that took the page into Shared), closed if it is still open; then,
+from story `593`, a change of the approval's own, holding what the approval did to the
+page. Each is raised as `Crombolo.ChangePublished` in that order, so a host taking them
+in order ends with the page as the approval left it. The approval's carries
+`Change.ApprovedBy: { Key, Name }` and `Change.Workflow`; `By` stays the editor. A
+take-down says `Kind: unpublish`; an approval with a time says `Kind: schedule`, the
+change holding the schedule, so the serving copy fires its own (`414`). The editor's
+change arrives saved, not published, and other pages in it stay so. What goes live is
+the version approved, so what is sent is what is published. A request sent back,
+withdrawn or declined raises nothing.
 
 ## In the backoffice
 

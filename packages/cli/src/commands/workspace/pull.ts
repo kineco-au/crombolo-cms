@@ -84,13 +84,15 @@ export default class WorkspacePull extends BaseCommand {
         const { items } = await there.json<{
           items: Array<{ id: string; key: string; kind: string; name: string | null }>
         }>('GET', 'changes?take=500')
-        const candidates = items.filter((c) => c.kind === 'merge' || c.kind === 'edit').reverse()
+        const candidates = items
+          .filter((c) => c.kind === 'merge' || c.kind === 'edit' || c.kind === 'approval')
+          .reverse()
         const { held } = await here.json<{ held: string[] }>(
           'GET',
           `changes/held?keys=${candidates.map((c) => c.key).join(',')}`,
         )
         const missing = candidates.filter((c) => !held.includes(c.key))
-        for (const c of missing) this.say(`  ${c.kind.padEnd(6)} ${c.name ?? c.key}`)
+        for (const c of missing) this.say(`  ${c.kind.padEnd(8)} ${c.name ?? c.key}`)
         if (missing.length === 0)
           this.say('  Nothing to bring: this site holds every change there.')
         if (!flags.yes) {

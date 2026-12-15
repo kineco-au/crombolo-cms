@@ -83,6 +83,12 @@ const TYPE_FILE = /^components\/(?:content|media)-types\/(?:.+\/)?([^/]+)\.type\
 
 type PageKind = ChangeBundlePage['kind']
 const PAGE_KINDS: readonly PageKind[] = ['document', 'media', 'element', 'blueprint']
+const PAGE_OBJECT_TYPES: Record<PageKind, string> = {
+  document: ObjectTypes.Document,
+  media: ObjectTypes.Media,
+  element: ObjectTypes.Element,
+  blueprint: ObjectTypes.DocumentBlueprint,
+}
 const isPageKind = (kind: string): kind is PageKind => (PAGE_KINDS as string[]).includes(kind)
 
 /** A page, media item, Library item or blueprint as a site bundle carries it (story 399). */
@@ -269,6 +275,8 @@ export interface StageOutcome {
   notes?: ChangeConflict[]
   /** Story 462: staged, it waits for this site to run the extension version a change names. */
   waiting?: ChangeConflict[]
+  /** Story 593: the merge's findings the changes answer themselves, by id. */
+  accept?: string[]
 }
 
 export type ApplyOutcome =
@@ -672,6 +680,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         await lastChangeOfNode(row.nodeKey, row.beforeEventId, change.key),
       )
       if (page.after && schedule) page.after.schedule = schedule
+      if (page.after?.published && row.eventId !== null) {
+        const live = (await repo(row.kind).eventMarkers(row.nodeKey))?.published
+        if (live !== undefined && live < Number(row.eventId)) page.draft = true
+      }
       const rule = rules.get(normaliseUuid(row.nodeKey))
       if (rule) {
         if (page.before) page.before.access = rule.before
@@ -832,6 +844,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const skipped = keys.filter((k) => held.has(normaliseUuid(k)))
     const todo = bundles.filter((b) => !held.has(normaliseUuid(b.change.key)))
     const conflicts: ChangeConflict[] = []
+    const accept: string[] = []
     if (todo.length === 0) return { workspace: into, skipped, conflicts }
 
     // Story 405: a group's definition is the directory's, never a change's.
@@ -1075,8 +1088,15 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       for (const page of ordered) {
         const step: { at: StagingStep } = { at: 'read' }
         try {
-          await stagePage(workspace, page, conflict, moved, step, held, () =>
-            excused({ page: page.key }),
+          await stagePage(
+            workspace,
+            page,
+            conflict,
+            moved,
+            step,
+            held,
+            () => excused({ page: page.key }),
+            (id) => accept.push(id),
           )
         } catch (error) {
           // Story 421: a page that cannot be staged is a conflict naming it, never a 500.
@@ -1162,6 +1182,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       conflicts,
       ...(notes.length > 0 ? { notes } : {}),
       ...(waiting.length > 0 ? { waiting } : {}),
+      ...(accept.length > 0 ? { accept } : {}),
     }
   }
 
@@ -1360,6 +1381,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     held: (pageKey: string, field: string, base: unknown) => void = () => {},
     /** Story 458: whether this site last changed the page by a change one staged here includes. */
     excused: () => Promise<boolean> = async () => false,
+    /** Story 593: a finding of the merge the change answers, accepted for it. */
+    accept: (finding: string) => void = () => {},
   ) {
     const doing = <T>(at: StagingStep, run: () => Promise<T>): Promise<T> => {
       step.at = at
@@ -1420,7 +1443,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         values: after.values,
         variants: variantsOf(after),
       })
-      if (after.published) await doing('publish', () => here.publish(page.key, null))
+      if (after.published && !page.draft) await doing('publish', () => here.publish(page.key, null))
       await doing('place', () => placeAmong(here, page))
       // Story 460: who may see it, as the change made it.
       if (after.access)
@@ -1508,8 +1531,26 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         conflict(label, `${label} was moved here since.`)
       }
     }
-    if ((taken.size > 0 || binned) && after.published)
+    if ((taken.size > 0 || binned) && after.published && !page.draft)
       await doing('publish', () => here.publish(page.key, null))
+    else if (
+      page.before &&
+      !page.before.published &&
+      after.published &&
+      (!now.published || now.edited)
+    ) {
+      // Story 593: published by the change and nothing else, as an approval publishes: what
+      // is here is published, when it is what the change published.
+      const content = (fields: Map<string, unknown>) =>
+        JSON.stringify([...fields].filter(([f]) => f !== ACCESS_FIELD).sort())
+      if (content(fieldsOf(stateOf(now))) === content(afterFields)) {
+        await doing('publish', () => here.publish(page.key, null))
+        accept(`publishes-shared-draft:${page.key}`)
+      } else {
+        moved(label)
+        conflict(label, `${label} was changed here since, so it is not published.`)
+      }
+    }
     // Story 411: unpublished by the change, and published here, it is unpublished here too.
     if (page.before?.published && !after.published && now.published)
       await doing('unpublish', () => here.unpublish(page.key, null))
@@ -1657,6 +1698,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       .select(['unique_id', 'text', 'parent_id'])
       .where('workspace_id', 'is', null)
       .where('text', '=', name)
+      // Story 593: a page beside pages, not beside the type it shares a name with.
+      .where('node_object_type', '=', PAGE_OBJECT_TYPES[page.kind])
       .execute()
     const parentId = parent
       ? (
@@ -1690,6 +1733,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       return { ok: false, skipped: staged.skipped, conflicts: staged.conflicts, workspace: null }
     const workspace = staged.workspace
     if (!workspace) return { ok: true, skipped: staged.skipped, changeId: null }
+    if (staged.accept) run = { ...run, accepted: [...(run.accepted ?? []), ...staged.accept] }
     // Story 457: left locked, to be rejected, sent back, or opened to work in.
     if (staged.conflicts.length > 0)
       return {

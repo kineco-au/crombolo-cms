@@ -47,7 +47,7 @@ export default class Changes extends BaseCommand {
         items: Array<{ id: string; kind: string; name: string | null; startedAt: string }>
       }>('GET', `changes?take=${flags.take}`)
       for (const c of items)
-        this.say(`  ${c.startedAt.slice(0, 16)}  ${c.kind.padEnd(7)} ${c.name ?? ''}  ${c.id}`)
+        this.say(`  ${c.startedAt.slice(0, 16)}  ${c.kind.padEnd(8)} ${c.name ?? ''}  ${c.id}`)
       return { items, change: null }
     })
   }

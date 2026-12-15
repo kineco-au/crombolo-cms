@@ -287,6 +287,8 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
       workflow?: string
     },
     actor: Actor,
+    /** When it happened; the outbox sends events in this order. */
+    at = new Date(),
   ) {
     const change = {
       ...closed,
@@ -294,24 +296,28 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
       ...(key && closed.kind !== 'delete' ? await needsOf(tx, key) : {}),
     }
     const hook = { alias: CHANGE_PUBLISHED, key: key ?? '' }
-    await new ContentEventRepository(tx).record({
-      kind: 'change-published',
-      entityType: 'Document',
-      entityKey: key,
-      facts: {
-        v: 1,
-        ...(options.webhooks
-          ? { webhook: { ...(await options.webhooks.factsFor(tx, hook)), change } }
-          : {}),
+    await new ContentEventRepository(tx).record(
+      {
+        kind: 'change-published',
+        entityType: 'Document',
+        entityKey: key,
+        facts: {
+          v: 1,
+          ...(options.webhooks
+            ? { webhook: { ...(await options.webhooks.factsFor(tx, hook)), change } }
+            : {}),
+        },
+        actor: outboxActor(actor),
       },
-      actor: outboxActor(actor),
-    })
+      at,
+    )
   }
 
   /**
-   * Story 413: what an approval did, passed on as the editor's change: the newest that
-   * holds the page, closed if open, announced naming the approver and the workflow. A
-   * time it set is kept in that change and names it.
+   * Story 413: what an approval did, passed on. Story 593: as two changes, announced in
+   * order: the editor's, the newest holding the page, closed if open, as their work left
+   * it; then the approval's own, the page as the approval left it (live, taken down, or
+   * its times), naming the approver and the workflow.
    */
   async function passOnApproval(
     tx: Db,
@@ -322,23 +328,50 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
     if (event.type !== 'published' && event.type !== 'unpublished' && event.type !== 'scheduled')
       return
     const changes = new ChangeRepository(tx)
-    const held = await changes.closeHolding(approval.editorKey, event.key)
-    if (!held) return
     const docs = new DocumentRepository(tx)
+    const doc = await docs.byKey(event.key)
+    if (!doc) return
+    const held = await changes.closeHolding(approval.editorKey, event.key)
     const timed = event.type === 'scheduled' || (event.type === 'published' && event.scheduled)
     const times = timed ? scheduleEntries(await docs.schedules(event.key)) : undefined
-    if (times) {
-      await changes.scheduleIn(held.id, event.key, times)
-      await docs.scheduleSetBy(event.key, held.key)
-    }
     const by = actor.kind === 'system' ? actor.user : undefined
+    const name = (doc.variants.find((v) => v.culture === null) ?? doc.variants[0])?.name ?? null
+    const approved = await changes.approvalOf({
+      editor: approval.editorKey,
+      approver: by?.id ?? null,
+      page: { key: event.key, kind: 'document', name },
+      // Story 411's places: what the approval published, or took down, beside the content.
+      ...(event.type === 'unpublished' || (event.type === 'published' && !times)
+        ? {
+            place: {
+              before: { parentKey: doc.parentKey, published: event.type === 'unpublished' },
+              after: { parentKey: doc.parentKey, published: event.type === 'published' },
+            },
+          }
+        : {}),
+      ...(times ? { schedule: times } : {}),
+    })
+    if (!approved) return
+    if (times) await docs.scheduleSetBy(event.key, approved.key)
+    const from = held?.merged ? { from: 'own-workspace' as const } : {}
+    // The editor's change goes out first: the outbox sends by time, and two at once in any order.
+    const now = Date.now()
+    // A change closed and passed on before, by an earlier publish of the editor's, is not again.
+    if (held && (held.closedNow || held.merged))
+      await announceChange(
+        tx,
+        event.key,
+        { key: held.key, name: held.name, ...from, workflow: approval.workflow },
+        actor,
+        new Date(now),
+      )
     await announceChange(
       tx,
       event.key,
       {
-        key: held.key,
-        name: held.name,
-        ...(held.merged ? { from: 'own-workspace' as const } : {}),
+        key: approved.key,
+        name: approved.name,
+        ...from,
         ...(event.type === 'unpublished' ? { kind: 'unpublish' as const } : {}),
         ...(event.type === 'scheduled' ? { kind: 'schedule' as const } : {}),
         ...(times ? { schedule: times } : {}),
@@ -346,6 +379,7 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
         workflow: approval.workflow,
       },
       actor,
+      new Date(now + 1),
     )
   }
 
