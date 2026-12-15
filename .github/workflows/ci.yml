@@ -308,6 +308,55 @@ jobs:
                   fail-on-cache-miss: true
             - run: bun run test:integration:postgres
 
+    # Story 601: this release upgrades the database under an older one that is still
+    # running, which must go on publishing and serving. Only on a release commit, and
+    # release.yml publishes only a commit whose run passed it: no switch skips it.
+    # Locally: `bun run docker:release:beside`.
+    beside:
+        name: beside (${{ matrix.against }})
+        if: >-
+            github.event_name == 'push' &&
+            github.ref == 'refs/heads/main' &&
+            contains(github.event.head_commit.message, '--release')
+        needs: [client, check]
+        runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                against: [newest, previous-minor]
+        services:
+            db:
+                image: postgres:18-alpine
+                env:
+                    POSTGRES_USER: crombolo
+                    POSTGRES_PASSWORD: crombolo
+                    POSTGRES_DB: crombolo_test
+                ports:
+                    - 5432:5432
+                options: >-
+                    --health-cmd "pg_isready -U crombolo -d crombolo_test"
+                    --health-interval 2s
+                    --health-timeout 3s
+                    --health-retries 30
+        env:
+            CROMBOLO_POSTGRES_URL: postgres://crombolo:crombolo@localhost:5432/crombolo_test
+        steps:
+            - uses: actions/checkout@v5
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: ${{ env.BUN_VERSION }}
+            - run: bun install --frozen-lockfile
+            - run: bun run generate:types
+            - uses: actions/cache/restore@v6
+              with:
+                  path: ${{ env.DIST_PATH }}
+                  key: >-
+                      backoffice-dist-${{ hashFiles('bun.lock', 'scripts/vendor-backoffice.ts',
+                      'packages/backoffice-dist/upstream-static/**',
+                      'packages/backoffice-dist/UMBRACO_CLIENT', 'scripts/fork.ts') }}
+                  fail-on-cache-miss: true
+            - run: bun run release:beside --against ${{ matrix.against }} --check-notes
+
     # Story 311: an extension is confined by Deno's own permissions, which must
     # hold on every platform a site runs on, with no Docker. The extension tests,
     # on macOS and Windows; Linux runs them with the rest of the suite.

@@ -2,12 +2,20 @@
  * Sets one version across every published package, and the VERSION constant the
  * server reports. `@crombolo/backoffice-dist` moves with the rest, so every
  * release ships the client as it was built; the Umbraco release it vendors is
- * recorded in its `dist/VERSION`.
+ * recorded in its `dist/VERSION`. The release notes' section for the version gets the line
+ * naming the releases it is tried beside (story 601).
  *
  *   bun run scripts/version.ts 0.2.0
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import {
+  besideLine,
+  besideVersions,
+  publishedReleases,
+  RELEASE_NOTES,
+  withBesideLine,
+} from './beside-versions.ts'
 import { publishablePackages, ROOT, type WorkspacePackage, workspacePackages } from './packages.ts'
 import {
   expectedCompatibility,
@@ -165,4 +173,19 @@ if (import.meta.main) {
     process.exit(1)
   }
   setVersion(version)
+  try {
+    const line = besideLine(
+      besideVersions(version, expectedCompatibility(version), await publishedReleases()),
+    )
+    const notes = withBesideLine(readFileSync(RELEASE_NOTES, 'utf8'), version, line)
+    if (notes === undefined)
+      console.log(`docs/release-notes.md has no v${version} yet: run this again once it has`)
+    else {
+      writeFileSync(RELEASE_NOTES, notes)
+      console.log(`docs/release-notes.md -> ${line}`)
+    }
+  } catch (error) {
+    console.error(`The releases it is tried beside were not noted: ${(error as Error).message}`)
+    process.exit(1)
+  }
 }

@@ -15,15 +15,13 @@ import {
   ensureBuiltInDataTypes,
   ensureSystemContentTypes,
   ensureSystemMemberTypes,
-  expandsAhead,
   INITIAL_STATE,
   markSetupPending,
   migrate,
-  pendingMigrations,
   readState,
   seedContent,
   seedIdentity,
-  UpgradeStateError,
+  standing,
   useSearchProviders,
 } from '@crombolo/data'
 import { ensureApiClient } from './api-client.ts'
@@ -71,22 +69,8 @@ export class DatabaseNotReadyError extends Error {
   }
 }
 
-/**
- * Where the database stands against this release's own steps: what is still to run, or, for a
- * database a newer release moved on by expands alone (story 468), those steps. Throws
- * `UpgradeStateError` as `pendingMigrations` does for one moved on by a contract, or by steps
- * the ledger cannot account for.
- */
-export async function frameworkStanding(db: Db): Promise<{ pending: string[]; ahead: string[] }> {
-  try {
-    return { pending: (await pendingMigrations(db, cromboloPlan)).map((m) => m.name), ahead: [] }
-  } catch (error) {
-    if (!(error instanceof UpgradeStateError)) throw error
-    const steps = await expandsAhead(db, cromboloPlan)
-    if (!steps) throw error
-    return { pending: [], ahead: steps }
-  }
-}
+/** Where the database stands against this release's own steps; see `standing`. */
+export const frameworkStanding = (db: Db) => standing(db, cromboloPlan)
 
 /**
  * The framework's steps pending at boot. A database a newer release has moved on by expands

@@ -139,7 +139,6 @@ requests, only server-side and build-time front ends can call it.
 | `307` | An extension writes none of the site's code | must | S | abandoned | merged into 306, 312 |
 | `315` | A typed SDK for extensions | could | L | ready | 308 |
 | `331` | An extension intercepts the paths it names | could | L | ready | 311, 327 |
-| `601` | A release is tried against the one before it | should | M | ready | — |
 
 ### Epic J — Forms
 

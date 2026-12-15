@@ -51,12 +51,17 @@ pushed. A failed release is fixed by a **new** patch version.
    with its story number, list the migrations, and add the upgrade notes an
    operator must act on. A patch release that only fixes a failed release adds
    a short section of its own.
-3. `bun run release:version <version>`, then `bun install` so `bun.lock` agrees.
+3. `bun run release:version <version>`, then `bun install` so `bun.lock` agrees. It also
+   writes the releases it is tried beside under the version's heading, which step 2 made:
+   run it again if the heading came later or another release was published since.
 4. Commit everything the bump touched with the fix, release notes included,
    with the release switch in the message:
    `git commit -am "<what changed>; bump version->v<version> --release"`.
    CI on `main` runs the browser suite and the load tests (about 30 minutes, beside
    the rest of CI) only when the **last** commit's message says `--release`.
+   The two `beside` jobs run then too: the release upgrades a database under an older
+   release still running (story 601), and no switch skips them. A failure there names the
+   step: the migration is wrong, so fix it, never the check.
    Postgres runs in CI on every push to `main`. **Only when the maintainer asks** to
    skip the load tests, the message says `--skip-load-tests` beside `--release`; to skip
    the browser suite, `--skip-browser-tests`.
@@ -65,8 +70,8 @@ pushed. A failed release is fixed by a **new** patch version.
    a new commit.
 6. **Only once it has passed,** `git tag v<version>` on that commit and
    `git push --no-verify origin v<version>`. The Release pipeline runs no tests: its
-   `verified` job checks the tagged commit's CI run passed with the browser suite and
-   the load tests (`release:verify-ci`), then it publishes, in about ten minutes. A
+   `verified` job checks the tagged commit's CI run passed with the browser suite,
+   the load tests and the `beside` jobs (`release:verify-ci`), then it publishes, in about ten minutes. A
    tag on a commit whose run is still going, failed, or lacked `--release` is refused
    there, and that refusal costs the version number, which this step is there to save.
 

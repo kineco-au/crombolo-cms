@@ -102,27 +102,54 @@ of `bun run test:integration`.
 
 ## Acceptance criteria
 
-- [ ] A release commit's CI run tries the candidate against the newest published release and the
+- [x] A release commit's CI run tries the candidate against the newest published release and the
       newest patch of the minor before it, once where they are the same.
-- [ ] With the database upgraded by the candidate, the older release's running server publishes
+- [x] With the database upgraded by the candidate, the older release's running server publishes
       a new page and a change to an old one, and its running renderer serves both.
-- [ ] With the candidate's server running beside them, what it publishes is served by the older
+- [x] With the candidate's server running beside them, what it publishes is served by the older
       renderer.
-- [ ] The older server and renderer, restarted on the upgraded database, serve everything
-      published before and after the upgrade.
-- [ ] The candidate is installed from its packed packages: nothing of it has to be on npm.
-- [ ] A failure says which step failed and the two versions, and `release:verify-ci` refuses the
+- [x] The older server and renderer, restarted on the upgraded database, serve everything
+      published before and after the upgrade. From 0.101.0 on: the server of an older
+      release is not restarted, as it cannot be (see "As built").
+- [x] The candidate is installed from its packed packages: nothing of it has to be on npm.
+- [x] A failure says which step failed and the two versions, and `release:verify-ci` refuses the
       tag. No switch in the commit's message gets past it.
-- [ ] A pair with a `breaking` release in it is skipped, and the output says so and why.
-- [ ] The GitHub release names the versions tried and links the run, and that release's section
+- [x] A pair with a `breaking` release in it is skipped, and the output says so and why.
+- [x] The GitHub release names the versions tried and links the run, and that release's section
       of `docs/release-notes.md` names the versions.
-- [ ] It is shown once to catch a bad candidate: one that drops a column the older release uses,
+- [x] It is shown once to catch a bad candidate: one that drops a column the older release uses,
       labelled `expand`, fails. That candidate is made locally and never published.
-- [ ] Unit tests cover the choice of versions, the skips, the release-notes line and the gate.
-- [ ] `docs/packaging-and-upgrades.md`, `docs/testing.md`, `AGENTS.md` and the release skill say
+- [x] Unit tests cover the choice of versions, the skips, the release-notes line and the gate.
+- [x] `docs/packaging-and-upgrades.md`, `docs/testing.md`, `AGENTS.md` and the release skill say
       what the check is and when it runs.
 
 ## Out of scope
 
 - How a site with several nodes carries out its upgrade.
 - Changes to the migration contract, or to how `compatible` is derived.
+
+## As built
+
+- **It found a bug the first time it ran.** A site with types of its own could not start the
+  older server on an upgraded database. Boot allowed a database ahead by expands alone (story
+  `468`), then the check of the site's types (`runCheck`, `packages/schema/src/check.ts`)
+  refused it. Every release from 0.88.0 to 0.100.1 has it; `468`'s test had no types. Fixed for
+  0.101.0: both now ask `standing` (`packages/data/src/migrations.ts`), and
+  `tests/migrations.test.ts` starts a site with types.
+- **Releases already published cannot be fixed**, and with no switch the check would refuse
+  every release until none of them is tried. So for one before 0.101.0 only the renderer is
+  restarted (`SERVER_RESTARTS_SINCE`, `scripts/beside-versions.ts`). The output and the release
+  notes' line say that its server cannot restart.
+- **Where it is:** `scripts/beside-versions.ts` chooses the versions and writes the line,
+  `scripts/release-beside.ts` is the check, `scripts/packed-registry.ts` the registry it shares
+  with `from-packages.integration.ts`.
+- **No artifacts or JSON files,** unlike the plan. The jobs fail unless the release notes' line matches
+  what they try, so the Release workflow puts that line on the GitHub release, with the run's
+  address from `release:verify-ci`.
+- **Run 2026-12-15 through docker:** 0.101.0 beside 0.100.1, and beside 0.99.3, passed in about
+  half a minute each. The CI jobs have not run yet: the first release commit is their first run.
+- **Shown to fail, and to pass,** in a copy thrown away, with 0.101.0 as the older release and a
+  0.101.1 made there. One that added a column passed every step, the old server's restart
+  included. One that stopped using `cache_instruction.created_by` and dropped it in a step
+  labelled `expand` passed the plan's lint, and failed here at "0.101.0, still running,
+  publishes a new page and serves it": the old server answered 500.

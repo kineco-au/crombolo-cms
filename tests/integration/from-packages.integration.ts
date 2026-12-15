@@ -15,16 +15,13 @@
  * release packs.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { deriveChallenge, generateToken, parseCookies } from '@crombolo/auth'
-import { DEFAULT_BACKOFFICE_PATH, managementApiPath } from '@crombolo/core'
+import { DEFAULT_BACKOFFICE_PATH } from '@crombolo/core'
+import { administrator, packAll, packedRegistry } from '../../scripts/packed-registry.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
-const PACKED = join(ROOT, 'output', 'packages')
-const NPM = 'https://registry.npmjs.org'
 
 /** The demo templates `init` offers, each made as a user makes it. */
 const DEMOS = [
@@ -36,63 +33,6 @@ const DEMOS = [
 ]
 /** The templates that install the redirects extension, whose rules route is tried once started. */
 const WITH_REDIRECTS = new Set(['demo/harbourstone'])
-const SECURITY = `${managementApiPath(DEFAULT_BACKOFFICE_PATH)}/security/back-office`
-
-/**
- * A client of the running site signed in as its administrator, as the back office signs
- * in: the login, then the authorization code exchanged, its cookies kept between calls.
- */
-async function administrator(origin: string, password: string) {
-  const cookies = new Map<string, string>()
-  const call = async (path: string, init: RequestInit = {}) => {
-    const headers = new Headers(init.headers)
-    if (cookies.size > 0)
-      headers.set(
-        'cookie',
-        [...cookies].map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('; '),
-      )
-    const response = await fetch(`${origin}${path}`, { ...init, headers, redirect: 'manual' })
-    for (const header of response.headers.getSetCookie())
-      for (const [name, value] of parseCookies(header.split(';')[0] ?? ''))
-        if (value === '') cookies.delete(name)
-        else cookies.set(name, value)
-    return response
-  }
-  const login = await call(`${SECURITY}/login`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ username: 'admin@crombolo.local', password }),
-  })
-  expect(login.status, await login.clone().text()).toBe(200)
-  const redirectUri = `${origin}${DEFAULT_BACKOFFICE_PATH}/oauth_complete`
-  const verifier = generateToken(96)
-  const authorize = await call(
-    `${SECURITY}/authorize?${new URLSearchParams({
-      client_id: 'umbraco-back-office',
-      redirect_uri: redirectUri,
-      scope: 'offline_access',
-      response_type: 'code',
-      code_challenge: deriveChallenge(verifier),
-      code_challenge_method: 'S256',
-    })}`,
-  )
-  const location = authorize.headers.get('location')
-  expect(location, `${authorize.status} ${await authorize.clone().text()}`).toBeTruthy()
-  const code = new URL(location as string).searchParams.get('code') ?? ''
-  const token = await call(`${SECURITY}/token`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      client_id: 'umbraco-back-office',
-      redirect_uri: redirectUri,
-      grant_type: 'authorization_code',
-      code,
-      code_verifier: verifier,
-    }).toString(),
-  })
-  expect(token.status, await token.clone().text()).toBe(200)
-  return call
-}
 
 /** The ones whose pages a front end of their own renders, so the CMS serves their content. */
 const HEADLESS = new Set(['demo/harbourstone-next', 'demo/harbourstone-spa'])
@@ -106,62 +46,6 @@ interface Serving {
   url: string
   output: () => string
   stop(): Promise<void>
-}
-
-const tarballManifest = (file: string): { name: string; version: string } => {
-  const read = Bun.spawnSync(['tar', '-xzOf', file, 'package/package.json'])
-  return JSON.parse(read.stdout.toString())
-}
-
-/**
- * A registry of the packed @crombolo packages, which passes every other request to npm. Its
- * own packuments name only the packed version, so nothing of crombolo comes from npm.
- */
-function registry(): { url: string; stop(): void } {
-  const packed = new Map<string, { version: string; file: string; manifest: object }>()
-  for (const file of readdirSync(PACKED).filter((name) => name.endsWith('.tgz'))) {
-    const path = join(PACKED, file)
-    const manifest = tarballManifest(path)
-    packed.set(manifest.name, { version: manifest.version, file: path, manifest })
-  }
-  const server = Bun.serve({
-    port: 0,
-    async fetch(request) {
-      const url = new URL(request.url)
-      const path = decodeURIComponent(url.pathname.slice(1))
-      if (path.startsWith('-/')) {
-        const found = [...packed.values()].find((p) => p.file.endsWith(path.slice(2)))
-        return found ? new Response(Bun.file(found.file)) : new Response(null, { status: 404 })
-      }
-      const own = packed.get(path)
-      if (own) {
-        const bytes = readFileSync(own.file)
-        return Response.json({
-          name: path,
-          'dist-tags': { latest: own.version },
-          versions: {
-            [own.version]: {
-              ...own.manifest,
-              dist: {
-                tarball: `${url.origin}/-/${own.file.split('/').pop()}`,
-                integrity: `sha512-${createHash('sha512').update(bytes).digest('base64')}`,
-                shasum: createHash('sha1').update(bytes).digest('hex'),
-              },
-            },
-          },
-        })
-      }
-      if (path.startsWith('@crombolo/')) return new Response(null, { status: 404 })
-      const upstream = await fetch(`${NPM}${url.pathname}${url.search}`, {
-        headers: { accept: request.headers.get('accept') ?? 'application/json' },
-      })
-      return new Response(upstream.body, {
-        status: upstream.status,
-        headers: { 'content-type': upstream.headers.get('content-type') ?? 'application/json' },
-      })
-    },
-  })
-  return { url: `http://localhost:${server.port}`, stop: () => server.stop(true) }
 }
 
 describe('every demo template, from packed packages (story 536)', () => {
@@ -248,13 +132,8 @@ describe('every demo template, from packed packages (story 536)', () => {
     // Outside this repository, as a user's folder is: inside it, the global CLI would find
     // the repository's own and hand its commands to that (story 533).
     work = mkdtempSync(join(tmpdir(), 'crombolo-from-packages-'))
-    const pack = Bun.spawnSync(
-      ['bun', 'run', 'scripts/publish-packages.ts', '--dry-run', '--pack-all'],
-      { cwd: ROOT, stdout: 'pipe', stderr: 'pipe' },
-    )
-    if (pack.exitCode !== 0)
-      throw new Error(`Packing failed:\n${pack.stdout.toString()}${pack.stderr.toString()}`)
-    served = registry()
+    packAll()
+    served = packedRegistry()
     const global = await run(work, ['bun', 'add', '-g', '@crombolo/cli'])
     if (global.code !== 0) throw new Error(`The CLI did not install:\n${global.out}`)
   }, 900_000)

@@ -1,7 +1,7 @@
 /**
  * Before a release publishes, checks the tagged commit passed CI on `main` as a release
- * commit: the run green, with the browser suite and the load tests in it. A commit
- * whose message says `--skip-load-tests` is let through without the load tests, and one
+ * commit: the run green, with the release tried beside the ones before it (story 601), the
+ * browser suite and the load tests in it. Nothing in a message skips the first. A commit whose message says `--skip-load-tests` is let through without the load tests, and one
  * saying `--skip-browser-tests` without the browser suite.
  *
  *   bun run release:verify-ci
@@ -9,6 +9,8 @@
  * Reads `GITHUB_REPOSITORY`, `GITHUB_SHA` and `GITHUB_TOKEN`; the commit's message
  * comes from `CROMBOLO_COMMIT_MESSAGE`.
  */
+
+import { appendFileSync } from 'node:fs'
 
 export interface CiRun {
   id: number
@@ -24,6 +26,7 @@ export interface CiJob {
 }
 
 export const BROWSER_JOB = 'browser suite'
+export const BESIDE_JOBS = ['beside (newest)', 'beside (previous-minor)']
 export const isLoadJob = (name: string) => name.startsWith('load (')
 
 /** Why the tagged commit may not be published, or undefined when it may. */
@@ -39,6 +42,8 @@ export function ciProblem(
   if (run.conclusion !== 'success')
     return `CI did not pass for this commit: ${run.conclusion} (${run.html_url}).`
   const passed = (job: CiJob) => job.conclusion === 'success'
+  if (!BESIDE_JOBS.every((name) => jobs.some((job) => job.name === name && passed(job))))
+    return `CI ran without trying this release beside the ones before it (${run.html_url}): the last commit needs --release.`
   const browser = jobs.find((job) => job.name === BROWSER_JOB)
   if (!message.includes('--skip-browser-tests') && (!browser || !passed(browser)))
     return `CI ran without the browser suite (${run.html_url}): the last commit needs --release.`
@@ -80,5 +85,6 @@ if (import.meta.main) {
     console.error(problem)
     process.exit(1)
   }
+  if (Bun.env.GITHUB_OUTPUT) appendFileSync(Bun.env.GITHUB_OUTPUT, `run_url=${latest?.html_url}\n`)
   console.log(`CI passed for ${sha} as a release commit (${latest?.html_url}).`)
 }

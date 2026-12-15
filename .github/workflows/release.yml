@@ -24,11 +24,14 @@ env:
 
 jobs:
     # The tagged commit must have passed CI on main as a release commit: the run green,
+    # tried beside the releases before it (story 601, which nothing skips), and
     # with the browser suite and the load tests in it (`--release` in its message), or
     # without the load tests where it says `--skip-load-tests`. The load tests run there,
     # beside the rest of CI, so a release does not wait half an hour for them after the tag.
     verified:
         runs-on: ubuntu-latest
+        outputs:
+            run_url: ${{ steps.ci.outputs.run_url }}
         permissions:
             actions: read
             contents: read
@@ -37,7 +40,8 @@ jobs:
             - uses: oven-sh/setup-bun@v2
               with:
                   bun-version: ${{ env.BUN_VERSION }}
-            - run: bun run release:verify-ci
+            - id: ci
+              run: bun run release:verify-ci
               env:
                   GITHUB_TOKEN: ${{ github.token }}
                   CROMBOLO_COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
@@ -97,9 +101,13 @@ jobs:
             - name: Attach the demo bundles to the release
               env:
                   GH_TOKEN: ${{ github.token }}
+                  CI_RUN: ${{ needs.verified.outputs.run_url }}
               run: |
+                  # Story 601: the releases this one was tried beside, and the run that did it.
+                  beside="$(bun run scripts/beside-versions.ts "${GITHUB_REF_NAME#v}")"
                   if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-                    gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
+                    gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+                      --notes "$beside [The run]($CI_RUN)."
                   fi
                   gh release upload "$GITHUB_REF_NAME" output/demo-bundles/*.tgz --clobber
 

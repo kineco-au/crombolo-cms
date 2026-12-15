@@ -488,6 +488,25 @@ export async function pendingMigrations(db: Db, plan: MigrationPlan): Promise<Mi
 }
 
 /**
+ * Where the database stands against a plan: what is still to run, or the steps it is ahead by
+ * when each only adds (story 468). Throws `UpgradeStateError` for one moved on by a contract, or
+ * by steps the ledger cannot account for.
+ */
+export async function standing(
+  db: Db,
+  plan: MigrationPlan,
+): Promise<{ pending: string[]; ahead: string[] }> {
+  try {
+    return { pending: (await pendingMigrations(db, plan)).map((m) => m.name), ahead: [] }
+  } catch (error) {
+    if (!(error instanceof UpgradeStateError)) throw error
+    const ahead = await expandsAhead(db, plan)
+    if (!ahead) throw error
+    return { pending: [], ahead }
+  }
+}
+
+/**
  * Refuses a bundle chain whose applied steps no longer match the code. Only the
  * rows since the bundle was last purged count: a purge starts its chain again.
  */

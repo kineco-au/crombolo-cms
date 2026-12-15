@@ -72,12 +72,16 @@
   commit's message, which runs the browser suite and the load tests in CI; the tag only
   once that CI run has passed
 - The tag's Release workflow runs no tests: it checks the tagged commit's CI run passed
-  with the browser suite and the load tests (`release:verify-ci`), then publishes. A tag
+  with the browser suite, the load tests and the `beside` jobs (`release:verify-ci`), then
+  publishes. A tag
   on any other commit is refused before anything is published
 - `--skip-load-tests` beside `--release` skips the load tests and benchmarks, and lets the
   tag publish without them, only when the maintainer asks for a release without them
 - `--skip-browser-tests` beside `--release` does the same for the browser suite, only when
   the maintainer asks for a release without it
+- The `beside` jobs try a release commit beside the releases before it, still running
+  (story 601, `docs/packaging-and-upgrades.md`); nothing skips them. Head the release notes
+  with the version before `release:version`, which writes the line they check
 - Locally before pushing `main`, run `check` and the SQLite suite, and the browser tests a
   change touches
 

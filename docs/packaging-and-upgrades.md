@@ -153,7 +153,8 @@ than sequence numbers) and hardened:
   release*. From 1.0 it may itself only ship in a **major** (`x.0.0`), so every
   minor and patch is additive and can be rolled under live nodes. Before 1.0,
   breaking changes are allowed and any release may carry one. The plan is linted at build time, so the rule cannot be broken by
-  accident. Consequence: the previous version always boots against the upgraded
+  accident: that a step does only what its kind says is tried on a release commit
+  ([Tried beside the release before](#tried-beside-the-release-before)). Consequence: the previous version always boots against the upgraded
   database, which is what makes rolling back a release possible.
 - **Boot refuses a database newer than the code, unless it is newer by expands
   alone.** `expandsAhead` follows the ledger from the code's final state to the
@@ -161,7 +162,10 @@ than sequence numbers) and hardened:
   on it as it is, with a warning naming them, and neither migrates nor seeds it.
   A contract among them, or a state the ledger does not link back, is refused
   with a message naming both states. `crombolo upgrade` on the older release
-  still refuses it. The back office's database health check says so as a
+  still refuses it. The check of the site's own types at boot judges the database the
+  same way from 0.101.0 on: before, a site with types of its own was refused there, so
+  a server older than 0.101.0 does not start on a database a newer release upgraded,
+  though its renderer does (story 601). The back office's database health check says so as a
   Warning naming the steps, and `crombolo status` as a note (`framework.ahead`
   in its JSON), not a problem: a rollback is a state the site is meant to run
   in (story 468). The site's own tables and a bundle's are not covered: one
@@ -758,13 +762,14 @@ bun run release:version 0.3.0   # manifests, bun.lock and the VERSION constant
 bun run check && bun run docker:test:sqlite   # Postgres runs in CI
 bun run release:dry-run         # pack and verify, publish nothing
 git commit -am "release 0.3.0 --release" && git push origin main
-# once that CI run has passed, with the browser suite and the load tests:
+# once that CI run has passed, tried beside the releases before it, with the browser suite
+# and the load tests:
 git tag v0.3.0 && git push origin v0.3.0
 ```
 
 The tag is what publishes. `release.yml` runs no tests: its `verified` job checks the
-tagged commit passed `ci.yml` on `main` as a release commit, with the browser suite and
-the load tests (`--release` in its message; `bun run release:verify-ci`), then it checks
+tagged commit passed `ci.yml` on `main` as a release commit, tried beside the releases
+before it, with the browser suite and the load tests (`--release` in its message; `bun run release:verify-ci`), then it checks
 the tag matches `packages/crombolo/package.json` and runs `release:publish`,
 which packs with Bun — that is what substitutes `workspace:*` for a real version —
 and uploads each tarball with npm, which signs provenance from the workflow's
@@ -791,6 +796,38 @@ Two traps the tooling closes, both of which publish a broken package silently:
   and `packages/backoffice-dist/dist/`. `release:publish` refuses to start unless
   both are present.
 
+### Tried beside the release before
+
+A release that declares `compatible` promises that nodes of the release before keep
+publishing and serving while it upgrades their database. On a release commit, two `beside`
+jobs try it on Postgres (story 601), and a tag without them is refused whatever its
+message says:
+
+- **Beside which:** the newest release on npm below the candidate, and the newest patch
+  of the minor before the candidate's. Where they are the same one, the second job says so
+  and passes.
+- **What is tried:** the older release, installed from npm, runs as a server and a
+  renderer. The candidate, installed from its packed packages, upgrades the database under
+  them. The old server then publishes a new page and a change to an earlier one, the
+  candidate's server publishes another beside it, and the old renderer serves all three.
+  Both old nodes are then restarted on the upgraded database. Only the renderer is for
+  releases before 0.101.0, whose server refuses one.
+- **What is not:** it publishes pages. A column only forms or comments use could be dropped
+  and not be missed.
+- **Skipped** where the candidate, or a release between the two, declares `breaking` or
+  declares nothing. Nothing else skips it.
+
+`release:version` writes what it will be tried beside under the version's heading in the
+release notes, so give the notes that heading first. The jobs fail when the line is missing
+or names other releases, and the GitHub release repeats it with a link to the run.
+
+Locally, after `bun run generate:types` and with the back office built:
+
+```sh
+bun run docker:release:beside --against newest
+bun run docker:release:beside --version 0.99.3   # beside a release named
+```
+
 ### Continuous integration
 
 `ci.yml` runs on every push to `main` and on pull requests, and a release publishes
@@ -809,6 +846,7 @@ only a commit it passed on `main`:
 | `next`, `spa` | the Next.js front ends (15 and 16) and the single-page app, built against the CMS |
 | `browser` | the Playwright suite — opt-in on `main`, always on a release commit (see below) |
 | `load`    | the load tests and benchmarks — on a release commit only |
+| `beside`  | the release tried beside the ones before it — on a release commit only (see below) |
 
 The browser suite is the one job that does not run every time. It takes ~7 minutes
 at one worker and is the most sensitive to a busy runner, so on `main` it runs only

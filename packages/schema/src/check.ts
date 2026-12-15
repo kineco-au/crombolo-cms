@@ -15,11 +15,11 @@ import {
   type Finding,
   LanguageRepository,
   latestPreparedState,
-  pendingMigrations,
   readLedger,
   SYSTEM_CONTENT_TYPES,
   SYSTEM_MEDIA_TYPES,
   SYSTEM_MEMBER_TYPE,
+  standing,
 } from '@crombolo/data'
 import { BUILTIN_DATA_TYPES, storageTypeFor } from './builtin.ts'
 import { propertyKeyFor, shippedPropertyKeys, typeKeyFor } from './keys.ts'
@@ -172,7 +172,8 @@ export async function runCheck(
   const migrations = options.migrations ?? []
 
   // ---- the framework's own steps
-  const frameworkPending = (await pendingMigrations(db, cromboloPlan)).map((m) => m.name)
+  // Ahead by steps that only add is no refusal: the boot that asks runs on it (story 468).
+  const { pending: frameworkPending } = await standing(db, cromboloPlan)
   for (const name of frameworkPending)
     findings.push({
       kind: 'auto',

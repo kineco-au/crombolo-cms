@@ -32,6 +32,12 @@ point at `docs/stories/`.
 - **Two people can change different languages of one dictionary item, or of a block list every
   language shares,** in separate workspaces, and merge both (story 585). It was a conflict.
 
+### Fixes
+
+- **Rolling back keeps working for a site with page types of its own (story 601).** A server
+  refused to start on a database a newer release had upgraded, even where the upgrade only
+  added. Rolling back to this release or a later one works; see the upgrade notes for one before.
+
 ### Migrations
 
 - 125 `AddSiteSearchFilters`: a table and a column for site search.
@@ -39,6 +45,11 @@ point at `docs/stories/`.
 
 ### Upgrade notes
 
+- **Going back to 0.100.1 or earlier after this upgrade needs the backup taken before it**
+  (story 601), where the site has page types of its own: those servers refuse the upgraded
+  database, as they have since rolling back was added in 0.88.0. Nodes of an older release that
+  are already running carry on, so upgrade them rather than restart them. An older renderer
+  (`CROMBOLO_ROLE=web`) does restart.
 - Every page is indexed again after the upgrade. Search answers meanwhile, but a tag or date
   filter finds a page only once it has been.
 - A language translated before the upgrade says it is not tracked until it is marked up to date,

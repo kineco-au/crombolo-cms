@@ -693,6 +693,10 @@ Postgres leg too (story 085), and `integration-postgres` runs the integration fi
 where the database matters on Postgres. Locally, `docker:test:all` is
 the release's matrix.
 
+A release commit also runs the two `beside` jobs (story 601), about a minute each once set
+up: the candidate upgrades the database under an older release that is still running. See
+`docs/packaging-and-upgrades.md`, "Tried beside the release before".
+
 The load tests run in CI on a release commit only: the `load` jobs start when the
 last commit's message says `--release`, beside the rest of CI, and release.yml's
 `verified` job refuses a tag whose commit's run did not pass with them, so the tag

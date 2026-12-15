@@ -4,7 +4,7 @@
  * at boot, and schema operations on the dialect seam. docs/10, "Schema migrations".
  */
 import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   cromboloPlan,
@@ -432,6 +432,17 @@ describe('boot and backup rules', () => {
     const { attachDatabase, siteStatus } = await import('@crombolo/server')
     await (await bootstrapDatabase(prod)).db.close()
     await (await attachDatabase(prod)).db.close()
+    // So does a site with types of its own, whose files boot checks as well (story 601).
+    const { bootSchema } = await import('@crombolo/server')
+    mkdirSync(prod.schemaDir, { recursive: true })
+    writeFileSync(
+      join(prod.schemaDir, 'schema.ts'),
+      "import { siteSettings } from '@crombolo/crombolo/schema'\n\nexport const settings = siteSettings({ version: '1.0.0' })\n",
+    )
+    const withTypes = await bootstrapDatabase(prod)
+    const schema = await bootSchema(withTypes.db, prod)
+    expect(schema.report?.action).toBe('applied')
+    await withTypes.db.close()
     // The older release's `crombolo upgrade` still says the database is newer, rather than run.
     const d3again = await at()
     await expect(pendingMigrations(d3again, cromboloPlan)).rejects.toBeInstanceOf(UpgradeStateError)
