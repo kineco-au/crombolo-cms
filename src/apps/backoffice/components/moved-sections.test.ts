@@ -18,7 +18,7 @@ describe('umbMovedSectionPath', () => {
 		expect(umbMovedSectionPath('/umbraco/section/packages')).to.equal('/umbraco/section/settings/dashboard/bundles');
 	});
 
-	it('sends Library and Translation under Content, and Approvals out of it (story 419)', () => {
+	it('sends Library and Translation under Content, and Approvals out of it (story 419), to the Inbox (story 595)', () => {
 		expect(umbMovedSectionPath('/crombolo/section/library/workspace/element/edit/abc')).to.equal(
 			'/crombolo/section/content/library/workspace/element/edit/abc',
 		);
@@ -26,9 +26,15 @@ describe('umbMovedSectionPath', () => {
 			'/crombolo/section/content/translation?q=1',
 		);
 		expect(umbMovedSectionPath('/crombolo/section/content/approvals/view/list')).to.equal(
-			'/crombolo/section/approvals/view/list',
+			'/crombolo/section/inbox/view/list',
 		);
-		expect(umbMovedSectionPath('/crombolo/section/workflow')).to.equal('/crombolo/section/approvals');
+		expect(umbMovedSectionPath('/crombolo/section/workflow')).to.equal('/crombolo/section/inbox');
+		expect(umbMovedSectionPath('/crombolo/section/approvals/view/entries', '?form=contact')).to.equal(
+			'/crombolo/section/inbox/view/entries?form=contact',
+		);
+		expect(umbMovedSectionPath('/crombolo/live/section/approvals/view/received')).to.equal(
+			'/crombolo/live/section/inbox/view/received',
+		);
 	});
 
 	it('sends Users into Settings (story 429)', () => {
@@ -41,7 +47,7 @@ describe('umbMovedSectionPath', () => {
 	it('leaves every other address alone', () => {
 		expect(umbMovedSectionPath('/umbraco/section/content')).to.equal(undefined);
 		expect(umbMovedSectionPath('/umbraco/section/content/library')).to.equal(undefined);
-		expect(umbMovedSectionPath('/umbraco/section/approvals')).to.equal(undefined);
+		expect(umbMovedSectionPath('/umbraco/section/inbox')).to.equal(undefined);
 		expect(umbMovedSectionPath('/umbraco/section/packagesish')).to.equal(undefined);
 	});
 });
