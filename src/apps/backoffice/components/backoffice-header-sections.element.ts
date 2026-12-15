@@ -1,6 +1,6 @@
 import { UMB_BACKOFFICE_CONTEXT } from '../backoffice.context.js';
 import type { UmbBackofficeContext } from '../backoffice.context.js';
-import { css, customElement, html, ifDefined, repeat, state } from '@umbraco-cms/backoffice/external/lit';
+import { css, customElement, html, ifDefined, nothing, repeat, state } from '@umbraco-cms/backoffice/external/lit';
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element';
 import type { ManifestSection } from '@umbraco-cms/backoffice/section';
 import { umbCromboloHooks } from '@umbraco-cms/backoffice/extension-registry';
@@ -64,9 +64,19 @@ export class UmbBackofficeHeaderSectionsElement extends UmbLitElement {
 		this.#list();
 	};
 
+	// Crombolo: a section's count of what waits in it (story 595).
+	#onCounts = () => this.requestUpdate();
+
+	#renderCount(alias: string) {
+		const count = umbCromboloHooks.sectionCount?.(alias, this._side) ?? 0;
+		if (count < 1) return nothing;
+		return html`<uui-badge slot="extra" class="count" aria-label="${count} waiting">${count > 99 ? '99+' : count}</uui-badge>`;
+	}
+
 	override connectedCallback() {
 		super.connectedCallback();
 		window.addEventListener('crombolo:mark-section', this.#onMarkSection);
+		window.addEventListener('crombolo:section-counts', this.#onCounts);
 		window.addEventListener('navigationend', this.#onNavigation);
 		window.addEventListener('popstate', this.#onNavigation);
 	}
@@ -74,6 +84,7 @@ export class UmbBackofficeHeaderSectionsElement extends UmbLitElement {
 	override disconnectedCallback() {
 		super.disconnectedCallback();
 		window.removeEventListener('crombolo:mark-section', this.#onMarkSection);
+		window.removeEventListener('crombolo:section-counts', this.#onCounts);
 		window.removeEventListener('navigationend', this.#onNavigation);
 		window.removeEventListener('popstate', this.#onNavigation);
 	}
@@ -189,13 +200,19 @@ export class UmbBackofficeHeaderSectionsElement extends UmbLitElement {
 			href=${this.#getSectionPath(manifest)}
 			label=${ifDefined(label)}
 			?active=${(this._markedSection ?? this._currentSectionAlias) === manifest.alias}
-			@click=${(event: PointerEvent) => this.#onSectionClick(event, manifest)}></uui-tab>`;
+			@click=${(event: PointerEvent) => this.#onSectionClick(event, manifest)}>${this.#renderCount(manifest.alias)}</uui-tab>`;
 	}
 
 	static override readonly styles = [
 		css`
 			:host {
 				display: contents;
+			}
+			.count {
+				position: static;
+				margin-left: var(--uui-size-space-2);
+				background-color: var(--crombolo-header-current, var(--uui-palette-spanish-pink));
+				color: var(--uui-color-header-background);
 			}
 			#tabs {
 				height: 60px;
