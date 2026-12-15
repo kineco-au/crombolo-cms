@@ -122,6 +122,7 @@ export class UmbDocumentTypeDetailServerDataSource
 			variesBySegment: model.variesBySegment,
 			isElement: model.isElement,
 			allowedInLibrary: model.allowedInLibrary,
+			...cromboloSiteSearch(model),
 			properties: model.properties.map((property) => {
 				return {
 					id: property.unique,
@@ -135,6 +136,7 @@ export class UmbDocumentTypeDetailServerDataSource
 					variesBySegment: property.variesBySegment,
 					validation: property.validation,
 					appearance: property.appearance,
+					...cromboloSiteSearch(property),
 				};
 			}),
 			containers: model.containers,
@@ -186,6 +188,7 @@ export class UmbDocumentTypeDetailServerDataSource
 			variesBySegment: model.variesBySegment,
 			isElement: model.isElement,
 			allowedInLibrary: model.allowedInLibrary,
+			...cromboloSiteSearch(model),
 			properties: model.properties.map((property) => {
 				return {
 					id: property.unique,
@@ -199,6 +202,7 @@ export class UmbDocumentTypeDetailServerDataSource
 					variesBySegment: property.variesBySegment,
 					validation: property.validation,
 					appearance: property.appearance,
+					...cromboloSiteSearch(property),
 				};
 			}),
 			containers: model.containers.map((container) => {
@@ -258,6 +262,7 @@ export class UmbDocumentTypeDetailServerDataSource
 			variesBySegment: data.variesBySegment,
 			isElement: data.isElement,
 			allowedInLibrary: data.allowedInLibrary,
+			...cromboloSiteSearch(data),
 			properties: data.properties.map((property) => {
 				return {
 					id: property.id,
@@ -272,6 +277,7 @@ export class UmbDocumentTypeDetailServerDataSource
 					variesBySegment: property.variesBySegment,
 					validation: property.validation,
 					appearance: property.appearance,
+					...cromboloSiteSearch(property),
 				};
 			}),
 			containers: data.containers as UmbPropertyTypeContainerModel[],
@@ -293,6 +299,16 @@ export class UmbDocumentTypeDetailServerDataSource
 			collection: data.collection ? { unique: data.collection?.id } : null,
 		};
 	}
+}
+
+/**
+ * Crombolo (story 588): whether a type or property is in site search, carried both ways when said.
+ * @param {object} from - The type or property read.
+ * @returns {object} Its site search setting, or nothing.
+ */
+function cromboloSiteSearch<T extends object>(from: T): Pick<T & { siteSearch?: never }, 'siteSearch'> {
+	const { siteSearch } = from as { siteSearch?: never };
+	return siteSearch === undefined ? {} : { siteSearch };
 }
 
 /**

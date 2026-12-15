@@ -746,6 +746,9 @@ declare global {
 		contentTypeEditor_segmentVariantLabel: string;
 		contentTypeEditor_showOnMemberProfile: string;
 		contentTypeEditor_showOnMemberProfileDescription: string;
+		contentTypeEditor_siteSearchDescription: string;
+		contentTypeEditor_siteSearchHeading: string;
+		contentTypeEditor_siteSearchProperty: string;
 		contentTypeEditor_structure: string;
 		contentTypeEditor_structureBelow: string;
 		contentTypeEditor_suggestedEditors: string;
@@ -796,6 +799,11 @@ declare global {
 		create_noMediaTypesEditPermissions: string;
 		create_noMediaTypesWithNoSettingsAccess: string;
 		create_updateData: string;
+		cromboloSiteSearch_clear: string;
+		cromboloSiteSearch_confirm: string;
+		cromboloSiteSearch_headline: string;
+		cromboloSiteSearch_pages: (count: number) => string;
+		cromboloSiteSearch_pending: (count: number) => string;
 		dashboard_browser: string;
 		dashboard_dontShowAgain: string;
 		dashboard_nothinghappens: string;

@@ -299,7 +299,8 @@ export class UmbContentTypeDesignEditorPropertiesElement extends UmbLitElement {
 				// TODO: Make a onInit promise, that can be awaited here.
 				if (!this._ownerContentTypeUnique || this._containerId === undefined) return false;
 
-				const preset: Partial<UmbPropertyTypeModel> = {};
+				// Crombolo: a new property is in site search until it is taken out (story 588).
+				const preset: Partial<UmbPropertyTypeModel> = { siteSearch: 'normal' };
 				if (params.sortOrder !== undefined) {
 					let sortOrderInt = parseInt(params.sortOrder);
 					if (sortOrderInt === -1) {
