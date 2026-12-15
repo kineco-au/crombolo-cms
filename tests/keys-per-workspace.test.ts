@@ -43,6 +43,10 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
     count: 1,
     why: 'holdingPages: every copy, since a page held in any workspace counts',
   },
+  'packages/transfer/src/import.ts': {
+    count: 1,
+    why: "where an import's pages stand: Shared's only, workspace_id IS NULL",
+  },
   'packages/server/src/remote-received.ts': {
     count: 1,
     why: "a received media item: Shared's only, workspace_id IS NULL",

@@ -6,6 +6,14 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.101.0 — 2026-12-15
+
+Tried beside 0.100.1. The server of 0.100.1 cannot restart on the upgraded database.
+
+Pages go out for translation and come back to be reviewed, and site search narrows by type, tag
+and date. Members-only pages stay closed when an imported site is moved on as a change: if you
+have done that before, read the upgrade notes.
+
 ### New
 
 - **Send pages for translation, and review what comes back (story 585).** A page's Info tab
