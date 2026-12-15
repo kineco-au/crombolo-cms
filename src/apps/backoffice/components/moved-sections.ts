@@ -3,7 +3,8 @@
  * Packages section, is a tool in Settings, so a bookmark or a link to
  * `section/packages/...` opens the same screen there. Media, Forms, Library and
  * Translation are places under Content (stories 385, 419), at `section/content/...`;
- * Approvals, a place there once, is a section of its own again (story 419). Users are in
+ * Approvals, a place there once, is a section of its own (story 419), the Inbox since story
+ * 595, on the live side too. Users are in
  * Settings (story 429).
  */
 
@@ -13,10 +14,11 @@ import { umbCromboloHooks } from '@umbraco-cms/backoffice/extension-registry';
 export const UMB_MOVED_UNDER_CONTENT: Record<string, string> = {
 	media: 'content/media',
 	forms: 'content/forms',
-	workflow: 'approvals',
+	workflow: 'inbox',
+	approvals: 'inbox',
 	library: 'content/library',
 	translation: 'content/translation',
-	'content/approvals': 'approvals',
+	'content/approvals': 'inbox',
 	'user-management': 'settings/users',
 };
 
@@ -25,7 +27,7 @@ const MOVED = /^(.*\/)?section\/packages(?:\/view\/([^/]+)(\/.*)?)?\/?$/;
 /** Where an address in a moved section now is, or undefined when it did not move. */
 export function umbMovedSectionPath(pathname: string, search = ''): string | undefined {
 	const under =
-		/^(.*\/)?section\/(media|forms|workflow|library|translation|user-management|content\/approvals)(\/.*)?$/.exec(
+		/^(.*\/)?section\/(media|forms|workflow|approvals|library|translation|user-management|content\/approvals)(\/.*)?$/.exec(
 			pathname,
 		);
 	if (under) return `${under[1] ?? ''}section/${UMB_MOVED_UNDER_CONTENT[under[2]]}${under[3] ?? ''}${search}`;
