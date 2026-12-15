@@ -221,6 +221,7 @@ import type { CommerceHandleIndex } from './commerce-handles.ts'
 import { cartCookieName } from './commerce-site.ts'
 import { createInbox, INBOX_CHANGED_EVENT, inboxPageOf } from './inbox.ts'
 import { createPageCommentRoutes } from './page-comments-routes.ts'
+import { createTranslationRoutes } from './translation-routes.ts'
 
 /** `/sitemap.xml`, and with a catalogue its pages' and products' files (story 570). */
 const SITEMAP_PATH = /^\/sitemap(-pages|-products-\d+)?\.xml$/
@@ -5861,6 +5862,21 @@ export async function createServer(
       pluginGate,
     )
   }
+  // Story 585: each page's languages and the Translations screen, as the command line has them.
+  const translationRoutes = createTranslationRoutes({
+    translations: core.operations.translations,
+    problem: (status, { title }) => Response.json({ message: title }, { status }),
+  })
+  const apiTranslation: PluginApiHandler = async ({ request, url, pathname }) => {
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    return translationRoutes.handle(
+      request,
+      pathname.slice(`${paths.pluginPath}/api/`.length),
+      { request, url, principal },
+      pluginGate,
+    )
+  }
   const apiApprovals: PluginApiHandler = async ({ request, pathname }) => {
     // Non-contract: approval workflows (story 028) — the page's Workflow tab, the
     // Workflows section and its designer. Content or Workflows, as either screen is.
@@ -6135,6 +6151,8 @@ export async function createServer(
     read('inbox', apiInbox),
     // classified inside page-comments-routes
     any('comments/*rest', 'allowed', apiComments),
+    // classified inside translation-routes
+    any('translation/*rest', 'allowed', apiTranslation),
     // classified inside transfer-dashboard
     any('transfers/*rest', 'allowed', apiTransfers),
     any('change-report', 'allowed', apiChangeReport),

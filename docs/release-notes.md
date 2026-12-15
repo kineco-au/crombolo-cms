@@ -8,6 +8,12 @@ point at `docs/stories/`.
 
 ### New
 
+- **Send pages for translation, and review what comes back (story 585).** A page's Info tab
+  says which languages are up to date and which are behind, and by what. Send a page, the pages
+  below it, a selection or the dictionary. Each language is a job with an XLIFF file for your
+  translator. The translated file opens a workspace, where it is corrected and merged as any
+  other. Jobs are on the Translations screen, and in `crombolo translation`. It needs
+  workspaces and a second language.
 - **Site search narrows by tag and date as well as page type (story 588).** In a template's
   `search()`, the Delivery API and its client. Tags are by property, such as Topics or
   Audience, and the date is when the page was last published.
@@ -21,14 +27,23 @@ point at `docs/stories/`.
 - **Search providers** can take the new filters, and answer counts (story 588). One written
   before this release keeps working, and a search using a filter it doesn't know is refused.
 
+### Changed
+
+- **Two people can change different languages of one dictionary item, or of a block list every
+  language shares,** in separate workspaces, and merge both (story 585). It was a conflict.
+
 ### Migrations
 
 - 125 `AddSiteSearchFilters`: a table and a column for site search.
+- 126 `AddTranslationJobs`: three tables for translation.
 
 ### Upgrade notes
 
 - Every page is indexed again after the upgrade. Search answers meanwhile, but a tag or date
   filter finds a page only once it has been.
+- A language translated before the upgrade says it is not tracked until it is marked up to date,
+  by hand or with `crombolo translation mark`, or sent once. Sent for the first time, all of
+  its text goes.
 
 ## v0.100.1 — 2026-12-15
 
@@ -162,6 +177,8 @@ leaves the site serving what it served.
 - A host listening for `Crombolo.ChangePublished` gets two per approved page: the
   editor's change, then the approval's. One that takes each change it is told of, in
   order, needs nothing more. Approvals made before the upgrade are not passed on again.
+- Where changes are passed on as the person who made them, the editor now needs
+  `Crombolo.Workspace.Merge` on the receiving site too. Before, only the approver did.
 - The three migrations only add tables, and run with the upgrade.
 - Everyone with Content now has the Inbox tab, for comments. What else it holds shows only to
   who could see it before.

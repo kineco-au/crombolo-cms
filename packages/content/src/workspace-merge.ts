@@ -5,7 +5,12 @@
  * conflicts, and what must be accepted by name before it goes ahead.
  */
 import { threeWay } from '@crombolo/core'
-import type { MergeField, WorkspacePageMerge, WorkspacePending } from '@crombolo/data'
+import {
+  type MergeField,
+  mergeBlockLanguages,
+  type WorkspacePageMerge,
+  type WorkspacePending,
+} from '@crombolo/data'
 
 /** A field both the workspace and Shared changed, differently. */
 export interface MergeConflict {
@@ -61,10 +66,11 @@ const nameOf = (page: WorkspacePageMerge): string => {
 }
 
 /** A page made in the workspace takes every field; a changed one, field by field, three ways. */
-function planPage(page: WorkspacePageMerge, conflicts: MergeConflict[]): PageMergePlan {
-  const name = nameOf(page)
+function planPage(stored: WorkspacePageMerge, conflicts: MergeConflict[]): PageMergePlan {
+  const name = nameOf(stored)
+  const page = { ...stored, fields: [...stored.fields] }
   const take: MergeField[] = []
-  for (const field of page.fields) {
+  for (const [at, field] of stored.fields.entries()) {
     if (page.made) {
       take.push(field)
       continue
@@ -72,7 +78,18 @@ function planPage(page: WorkspacePageMerge, conflicts: MergeConflict[]): PageMer
     // Shared is the site the change comes into; the workspace is what comes in.
     const outcome = threeWay(field.theirs, field.mine, { value: field.base })
     if (outcome === 'take') take.push(field)
-    else if (outcome === 'ask')
+    else if (outcome === 'ask') {
+      // Story 585: blocks every language shares, each side having changed other languages.
+      const both =
+        field.value && field.value.culture === null
+          ? mergeBlockLanguages(field.base, field.mine, field.theirs)
+          : undefined
+      if (both !== undefined) {
+        const merged = { ...field, mine: both }
+        page.fields[at] = merged
+        take.push(merged)
+        continue
+      }
       conflicts.push({
         key: page.key,
         name,
@@ -81,6 +98,7 @@ function planPage(page: WorkspacePageMerge, conflicts: MergeConflict[]): PageMer
         mine: field.mine,
         theirs: field.theirs,
       })
+    }
   }
 
   // Published state: what the workspace did to it is what the merge does.

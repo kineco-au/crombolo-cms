@@ -2411,7 +2411,7 @@ crombolo assets new <kind> <name>
 
 ## Content and media
 
-Pages and their approvals, what waits on you, media, the dictionary, domains, search and sharing settings, and the recycle bin.
+Pages and their approvals, what waits on you, media, the dictionary, translation, domains, search and sharing settings, and the recycle bin.
 
 ### `crombolo search`
 
@@ -4317,6 +4317,334 @@ crombolo dictionary set <key> <value> --culture <culture> [--parent <parent>] [-
 - `changed` (boolean)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
+
+### `crombolo translation cancel`
+
+Cancel a job that has not come back. Safe to run again: a second run changes nothing more.
+
+```
+crombolo translation cancel <job> [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `job` | string | The job, by its id. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `job` (object)
+  - `id` (string)
+  - `name` (string)
+  - `source` (string)
+  - `language` (string)
+  - `languageName` (string)
+  - `state` (string)
+  - `sentBy` (object)
+    - `key` (string)
+    - `name` (string)
+  - `sentAt` (string)
+  - `closedAt` (string)
+  - `workspace` (object)
+    - `key` (string)
+    - `name` (string)
+  - `items` (array of object)
+    - `kind` (string)
+    - `key` (string)
+    - `name` (string)
+    - `texts` (integer)
+    - `returned` (integer)
+    - `sourceChanged` (boolean)
+    - `problems` (array of object)
+      - `label` (string)
+      - `says` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
+
+### `crombolo translation export`
+
+A job as an XLIFF file, for a translator or their tool. Safe to run again: a second run changes nothing more.
+
+```
+crombolo translation export <job> [--profile <profile>] [--env <env>] --out <out>
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `job` | string | The job, by its id. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+| `--out` | string | The file to write. Required. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `wrote` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
+
+### `crombolo translation import`
+
+Take a translated file back, into a workspace for review. Each run acts again.
+
+```
+crombolo translation import <job> <file> [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `job` | string | The job, by its id. Required. |
+| `file` | string | The translated XLIFF file. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `job` (object)
+  - `id` (string)
+  - `name` (string)
+  - `source` (string)
+  - `language` (string)
+  - `languageName` (string)
+  - `state` (string)
+  - `sentBy` (object)
+    - `key` (string)
+    - `name` (string)
+  - `sentAt` (string)
+  - `closedAt` (string)
+  - `workspace` (object)
+    - `key` (string)
+    - `name` (string)
+  - `items` (array of object)
+    - `kind` (string)
+    - `key` (string)
+    - `name` (string)
+    - `texts` (integer)
+    - `returned` (integer)
+    - `sourceChanged` (boolean)
+    - `problems` (array of object)
+      - `label` (string)
+      - `says` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
+
+### `crombolo translation list`
+
+The translation jobs you may open, newest first. Changes nothing.
+
+```
+crombolo translation list [--profile <profile>] [--env <env>] [--open]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+| `--open` | boolean | Only jobs not done or cancelled. |
+
+**Output** (bounded, with `-o json`):
+
+- `where` (string)
+- `jobs` (array of object)
+  - `id` (string)
+  - `name` (string)
+  - `source` (string)
+  - `language` (string)
+  - `languageName` (string)
+  - `state` (string)
+  - `sentBy` (object)
+    - `key` (string)
+    - `name` (string)
+  - `sentAt` (string)
+  - `closedAt` (string)
+  - `workspace` (object)
+    - `key` (string)
+    - `name` (string)
+  - `items` (array of object)
+    - `kind` (string)
+    - `key` (string)
+    - `name` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `refused`, `unavailable`.
+
+### `crombolo translation mark`
+
+Say that a language of a page is up to date with its source. Safe to run again: a second run changes nothing more.
+
+```
+crombolo translation mark <page> [--profile <profile>] [--env <env>] --language <language>
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `page` | string | The page: a path or a uuid. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+| `--language` | string | The language to mark. Required. |
+
+**Output** (bounded, with `-o json`):
+
+- `where` (string)
+- `page` (object)
+  - `key` (string)
+  - `name` (string)
+- `source` (string)
+- `maySend` (boolean)
+- `mayMark` (boolean)
+- `languages` (array of object)
+  - `language` (string)
+  - `name` (string)
+  - `state` (string)
+  - `exists` (boolean)
+  - `source` (string)
+  - `behind` (array of object)
+    - `label` (string)
+    - `change` (string)
+  - `job` (object)
+    - `id` (string)
+    - `name` (string)
+    - `sourceChanged` (boolean)
+  - `mayEdit` (boolean)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
+
+### `crombolo translation send`
+
+Send pages or dictionary items to be translated, as a job for each language. Each run acts again.
+
+```
+crombolo translation send [<page>] [--profile <profile>] [--env <env>] --to <to> [--from <from>] [--descendants] [--dictionary <dictionary>] [--all-dictionary] [--all] [--name <name>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `page` | string | A page: a path or a uuid; name several, separated by spaces. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+| `--to` | string[] | A language to translate into; each makes a job. Required. |
+| `--from` | string | The language to translate from; the default one when not given. |
+| `--descendants` | boolean | Every page below them too. |
+| `--dictionary` | string[] | A dictionary item, by its name. |
+| `--all-dictionary` | boolean | Every dictionary item. |
+| `--all` | boolean | Every text, not only those new or changed since they were last translated. |
+| `--name` | string | What to call the job. |
+
+**Output** (bounded, with `-o json`):
+
+- `where` (string)
+- `jobs` (array of object)
+  - `id` (string)
+  - `name` (string)
+  - `source` (string)
+  - `language` (string)
+  - `languageName` (string)
+  - `state` (string)
+  - `sentBy` (object)
+    - `key` (string)
+    - `name` (string)
+  - `sentAt` (string)
+  - `closedAt` (string)
+  - `workspace` (object)
+    - `key` (string)
+    - `name` (string)
+  - `items` (array of object)
+    - `kind` (string)
+    - `key` (string)
+    - `name` (string)
+- `skipped` (array of object)
+  - `name` (string)
+  - `language` (string)
+  - `says` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
+
+### `crombolo translation show`
+
+A translation job, and what came back. Changes nothing.
+
+```
+crombolo translation show <job> [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `job` | string | The job, by its id. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `job` (object)
+  - `id` (string)
+  - `name` (string)
+  - `source` (string)
+  - `language` (string)
+  - `languageName` (string)
+  - `state` (string)
+  - `sentBy` (object)
+    - `key` (string)
+    - `name` (string)
+  - `sentAt` (string)
+  - `closedAt` (string)
+  - `workspace` (object)
+    - `key` (string)
+    - `name` (string)
+  - `items` (array of object)
+    - `kind` (string)
+    - `key` (string)
+    - `name` (string)
+    - `texts` (integer)
+    - `returned` (integer)
+    - `sourceChanged` (boolean)
+    - `problems` (array of object)
+      - `label` (string)
+      - `says` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
+
+### `crombolo translation status`
+
+Which languages of a page are behind the one it was written in. Changes nothing.
+
+```
+crombolo translation status <page> [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `page` | string | The page: a path or a uuid. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (bounded, with `-o json`):
+
+- `where` (string)
+- `page` (object)
+  - `key` (string)
+  - `name` (string)
+- `source` (string)
+- `maySend` (boolean)
+- `mayMark` (boolean)
+- `languages` (array of object)
+  - `language` (string)
+  - `name` (string)
+  - `state` (string)
+  - `exists` (boolean)
+  - `source` (string)
+  - `behind` (array of object)
+    - `label` (string)
+    - `change` (string)
+  - `job` (object)
+    - `id` (string)
+    - `name` (string)
+    - `sourceChanged` (boolean)
+  - `mayEdit` (boolean)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
 
 ### `crombolo domains apply`
 

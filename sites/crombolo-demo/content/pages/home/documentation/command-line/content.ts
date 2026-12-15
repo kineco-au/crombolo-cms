@@ -9,7 +9,7 @@ export default page(contentPage, {
     umbracoUrlName: 'content',
     'en-US': {
       title: 'Content and media',
-      intro: `Pages and their approvals, what waits on you, media, the dictionary, domains, search and sharing settings, and the recycle bin.`,
+      intro: `Pages and their approvals, what waits on you, media, the dictionary, translation, domains, search and sharing settings, and the recycle bin.`,
       body: html`<h2 id="search"><code>crombolo search</code></h2>
 <p>Search the published site, as a visitor who is not signed in does. Changes nothing.</p>
 <pre><code>crombolo search &lt;query&gt; [--type &lt;type&gt;] [--tag &lt;tag&gt;] [--from &lt;from&gt;] [--to &lt;to&gt;] [--count &lt;count&gt;] [--culture &lt;culture&gt;] [--skip &lt;skip&gt;] [--take &lt;take&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -268,6 +268,38 @@ export default page(contentPage, {
 <p>One translation of a dictionary item, making the item if it is new. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo dictionary set &lt;key&gt; &lt;value&gt; --culture &lt;culture&gt; [--parent &lt;parent&gt;] [--dry-run]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>key</code></td><td>The item's name. Required.</td></tr><tr><td><code>value</code></td><td>The translation. Required.</td></tr><tr><td><code>--culture</code></td><td>The language of the translation. Required.</td></tr><tr><td><code>--parent</code></td><td>The item a new item goes under.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr></tbody></table>
+<h2 id="translation-cancel"><code>crombolo translation cancel</code></h2>
+<p>Cancel a job that has not come back. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo translation cancel &lt;job&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>job</code></td><td>The job, by its id. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="translation-export"><code>crombolo translation export</code></h2>
+<p>A job as an XLIFF file, for a translator or their tool. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo translation export &lt;job&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] --out &lt;out&gt;</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>job</code></td><td>The job, by its id. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--out</code></td><td>The file to write. Required.</td></tr></tbody></table>
+<h2 id="translation-import"><code>crombolo translation import</code></h2>
+<p>Take a translated file back, into a workspace for review. Each run acts again.</p>
+<pre><code>crombolo translation import &lt;job&gt; &lt;file&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>job</code></td><td>The job, by its id. Required.</td></tr><tr><td><code>file</code></td><td>The translated XLIFF file. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="translation-list"><code>crombolo translation list</code></h2>
+<p>The translation jobs you may open, newest first. Changes nothing.</p>
+<pre><code>crombolo translation list [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--open]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--open</code></td><td>Only jobs not done or cancelled.</td></tr></tbody></table>
+<h2 id="translation-mark"><code>crombolo translation mark</code></h2>
+<p>Say that a language of a page is up to date with its source. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo translation mark &lt;page&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] --language &lt;language&gt;</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--language</code></td><td>The language to mark. Required.</td></tr></tbody></table>
+<h2 id="translation-send"><code>crombolo translation send</code></h2>
+<p>Send pages or dictionary items to be translated, as a job for each language. Each run acts again.</p>
+<pre><code>crombolo translation send [&lt;page&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] --to &lt;to&gt; [--from &lt;from&gt;] [--descendants] [--dictionary &lt;dictionary&gt;] [--all-dictionary] [--all] [--name &lt;name&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>A page: a path or a uuid; name several, separated by spaces.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--to</code></td><td>A language to translate into; each makes a job. Required.</td></tr><tr><td><code>--from</code></td><td>The language to translate from; the default one when not given.</td></tr><tr><td><code>--descendants</code></td><td>Every page below them too.</td></tr><tr><td><code>--dictionary</code></td><td>A dictionary item, by its name.</td></tr><tr><td><code>--all-dictionary</code></td><td>Every dictionary item.</td></tr><tr><td><code>--all</code></td><td>Every text, not only those new or changed since they were last translated.</td></tr><tr><td><code>--name</code></td><td>What to call the job.</td></tr></tbody></table>
+<h2 id="translation-show"><code>crombolo translation show</code></h2>
+<p>A translation job, and what came back. Changes nothing.</p>
+<pre><code>crombolo translation show &lt;job&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>job</code></td><td>The job, by its id. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="translation-status"><code>crombolo translation status</code></h2>
+<p>Which languages of a page are behind the one it was written in. Changes nothing.</p>
+<pre><code>crombolo translation status &lt;page&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <h2 id="domains-apply"><code>crombolo domains apply</code></h2>
 <p>Apply domains.ts here, as a boot does. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo domains apply</code></pre>
@@ -311,7 +343,7 @@ export default page(contentPage, {
     },
     'es-ES': {
       title: 'Content and media',
-      intro: `Pages and their approvals, what waits on you, media, the dictionary, domains, search and sharing settings, and the recycle bin.`,
+      intro: `Pages and their approvals, what waits on you, media, the dictionary, translation, domains, search and sharing settings, and the recycle bin.`,
       body: html`<h2 id="search"><code>crombolo search</code></h2>
 <p>Search the published site, as a visitor who is not signed in does. Changes nothing.</p>
 <pre><code>crombolo search &lt;query&gt; [--type &lt;type&gt;] [--tag &lt;tag&gt;] [--from &lt;from&gt;] [--to &lt;to&gt;] [--count &lt;count&gt;] [--culture &lt;culture&gt;] [--skip &lt;skip&gt;] [--take &lt;take&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -570,6 +602,38 @@ export default page(contentPage, {
 <p>One translation of a dictionary item, making the item if it is new. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo dictionary set &lt;key&gt; &lt;value&gt; --culture &lt;culture&gt; [--parent &lt;parent&gt;] [--dry-run]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>key</code></td><td>The item's name. Required.</td></tr><tr><td><code>value</code></td><td>The translation. Required.</td></tr><tr><td><code>--culture</code></td><td>The language of the translation. Required.</td></tr><tr><td><code>--parent</code></td><td>The item a new item goes under.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, and change nothing.</td></tr></tbody></table>
+<h2 id="translation-cancel"><code>crombolo translation cancel</code></h2>
+<p>Cancel a job that has not come back. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo translation cancel &lt;job&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>job</code></td><td>The job, by its id. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="translation-export"><code>crombolo translation export</code></h2>
+<p>A job as an XLIFF file, for a translator or their tool. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo translation export &lt;job&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] --out &lt;out&gt;</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>job</code></td><td>The job, by its id. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--out</code></td><td>The file to write. Required.</td></tr></tbody></table>
+<h2 id="translation-import"><code>crombolo translation import</code></h2>
+<p>Take a translated file back, into a workspace for review. Each run acts again.</p>
+<pre><code>crombolo translation import &lt;job&gt; &lt;file&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>job</code></td><td>The job, by its id. Required.</td></tr><tr><td><code>file</code></td><td>The translated XLIFF file. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="translation-list"><code>crombolo translation list</code></h2>
+<p>The translation jobs you may open, newest first. Changes nothing.</p>
+<pre><code>crombolo translation list [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--open]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--open</code></td><td>Only jobs not done or cancelled.</td></tr></tbody></table>
+<h2 id="translation-mark"><code>crombolo translation mark</code></h2>
+<p>Say that a language of a page is up to date with its source. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo translation mark &lt;page&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] --language &lt;language&gt;</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--language</code></td><td>The language to mark. Required.</td></tr></tbody></table>
+<h2 id="translation-send"><code>crombolo translation send</code></h2>
+<p>Send pages or dictionary items to be translated, as a job for each language. Each run acts again.</p>
+<pre><code>crombolo translation send [&lt;page&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] --to &lt;to&gt; [--from &lt;from&gt;] [--descendants] [--dictionary &lt;dictionary&gt;] [--all-dictionary] [--all] [--name &lt;name&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>A page: a path or a uuid; name several, separated by spaces.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--to</code></td><td>A language to translate into; each makes a job. Required.</td></tr><tr><td><code>--from</code></td><td>The language to translate from; the default one when not given.</td></tr><tr><td><code>--descendants</code></td><td>Every page below them too.</td></tr><tr><td><code>--dictionary</code></td><td>A dictionary item, by its name.</td></tr><tr><td><code>--all-dictionary</code></td><td>Every dictionary item.</td></tr><tr><td><code>--all</code></td><td>Every text, not only those new or changed since they were last translated.</td></tr><tr><td><code>--name</code></td><td>What to call the job.</td></tr></tbody></table>
+<h2 id="translation-show"><code>crombolo translation show</code></h2>
+<p>A translation job, and what came back. Changes nothing.</p>
+<pre><code>crombolo translation show &lt;job&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>job</code></td><td>The job, by its id. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="translation-status"><code>crombolo translation status</code></h2>
+<p>Which languages of a page are behind the one it was written in. Changes nothing.</p>
+<pre><code>crombolo translation status &lt;page&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <h2 id="domains-apply"><code>crombolo domains apply</code></h2>
 <p>Apply domains.ts here, as a boot does. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo domains apply</code></pre>

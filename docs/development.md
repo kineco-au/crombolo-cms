@@ -254,6 +254,7 @@ Design documents, in reading order; planned work is in the stories:
 | [extension threat model](extension-threat-model.md) | what an installed extension could reach, what stops it, and the stories that confine it (306–313) |
 | [extensions](extensions.md) | each installed extension in a Deno process of its own: what it may read and reach, the channel, its tables, failures |
 | [comments](comments.md) | comments on a page: threads, mentions, who may write them and when they go |
+| [translation](translation.md) | pages and dictionary items sent for translation: what is behind, the files, and the review |
 | [forms](forms.md) | form building in core: the definition file, entries, workflows, and the e-mail port; approval before publishing, as graphs of stages, in [workflows](workflows.md) |
 | [audit-log](audit-log.md) | who did what, when and from where: what writes an entry, the Info tab and the dashboard, retention |
 | [commerce](commerce.md) | selling through a commerce platform: the connector a site names, the bound on every call, the conformance checks and the sample platform |

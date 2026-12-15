@@ -85,9 +85,8 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `277` | The back office on Umbraco 19 | should | L | ready | 235 |
 | `581` | Media that varies by language | should | L | backlog | 277 |
 | `582` | Click a part of the preview to edit it | should | L | ready | 466 |
-| `585` | A page sent for translation | should | L | ready | 345, 375 |
 | `599` | A version restored after its type changed | should | M | ready | 592 |
-| `600` | Translation through a service, DeepL first | should | M | backlog | 585 |
+| `600` | Translation through a service, DeepL first | should | M | ready | 585 |
 
 ### Epic D — Members and identity
 

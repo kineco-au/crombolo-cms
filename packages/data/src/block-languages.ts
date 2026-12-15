@@ -155,3 +155,76 @@ export function restoreBlockLanguage(now: unknown, then: unknown, culture: strin
   }
   return typeof now === 'string' ? JSON.stringify(merged) : merged
 }
+
+/** JSON whose keys' order says nothing, so two ways of writing one value compare equal. */
+const settled = (value: unknown): string =>
+  JSON.stringify(value, (_, v) =>
+    v && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : v,
+  ) ?? ''
+
+/** What a block value has for one language, or with null what every language shares. */
+function partOf(blocks: Blocks, culture: string | null): string {
+  const is = (c: string | null | undefined) =>
+    culture === null ? c == null : sameCulture(c, culture)
+  const data = (list: readonly BlockData[] | undefined) =>
+    (list ?? [])
+      .map(({ key, values, ...rest }) => ({
+        key: key.toLowerCase(),
+        ...(culture === null ? { rest } : {}),
+        values: (values ?? [])
+          .filter((v) => is(v.culture) && v.value !== null && v.value !== undefined)
+          .map(({ alias, segment, value }) => settled({ alias, segment: segment ?? null, value }))
+          .sort(),
+      }))
+      .filter((d) => culture === null || d.values.length > 0)
+      .sort((a, b) => (a.key < b.key ? -1 : 1))
+  const expose = blockExposures(blocks as BlockValue)
+    .filter((e) => is(e.culture))
+    .map((e) => e.contentKey.toLowerCase())
+    .sort()
+  return settled({
+    content: data(blocks.contentData),
+    settings: data(blocks.settingsData),
+    expose,
+    ...(culture === null ? { layout: blocks.layout ?? {} } : {}),
+  })
+}
+
+/**
+ * One block value every language shares, changed two ways from `base`: both kept where each
+ * changed languages the other did not, and one at most what they share (story 585).
+ * Undefined where they meet, which a person settles.
+ */
+export function mergeBlockLanguages(base: unknown, mine: unknown, theirs: unknown): unknown {
+  const [was, here, there] = [parse(base), parse(mine), parse(theirs)]
+  if (!was || !here || !there) return undefined
+  const cultures = new Map<string, string>()
+  for (const blocks of [was, here, there]) {
+    for (const d of [...(blocks.contentData ?? []), ...(blocks.settingsData ?? [])])
+      for (const v of d.values ?? [])
+        if (v.culture) cultures.set(v.culture.toLowerCase(), v.culture)
+    for (const e of blocks.expose ?? [])
+      if (e.culture) cultures.set(e.culture.toLowerCase(), e.culture)
+  }
+  const changed = (side: Blocks, culture: string | null) =>
+    partOf(side, culture) !== partOf(was, culture)
+  const hereShared = changed(here, null)
+  if (hereShared && changed(there, null)) return undefined
+  const [from, other, result] = hereShared ? [here, there, mine] : [there, here, theirs]
+  const keys = (blocks: Blocks) =>
+    [...(blocks.contentData ?? []), ...(blocks.settingsData ?? [])].map((d) => d.key.toLowerCase())
+  const kept = new Set(keys(from))
+  let out = result
+  for (const culture of cultures.values()) {
+    if (!changed(other, culture)) continue
+    if (changed(from, culture)) {
+      if (partOf(from, culture) === partOf(other, culture)) continue
+      return undefined
+    }
+    if (keys(other).some((key) => !kept.has(key))) return undefined
+    out = restoreBlockLanguage(out, other, culture)
+  }
+  return out
+}

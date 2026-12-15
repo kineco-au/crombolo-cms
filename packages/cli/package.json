@@ -179,6 +179,9 @@
       "tokens": {
         "description": "command-line tokens, for a script or a CI job to run commands as you"
       },
+      "translation": {
+        "description": "pages and dictionary items sent for translation: what is behind, the jobs, and their files out and back"
+      },
       "types": {
         "description": "schema-as-code: the content types, data types and languages in schema/"
       },

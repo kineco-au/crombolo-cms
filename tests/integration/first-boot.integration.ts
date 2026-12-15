@@ -157,6 +157,9 @@ describe('the first boot of a self-hosted site', () => {
       // 125 (story 588): a table of its own and a column.
       sqlite.exec('DROP TABLE IF EXISTS site_search_tag')
       sqlite.exec('ALTER TABLE site_search_document DROP COLUMN published_at')
+      for (const table of ['translation_job_item', 'translation_job', 'translation_source'])
+        sqlite.exec(`DROP TABLE IF EXISTS ${table}`)
+      sqlite.exec("DELETE FROM migration_history WHERE name = 'AddTranslationJobs'")
       sqlite.exec("DELETE FROM migration_history WHERE name = 'AddSiteSearchFilters'")
       // 124 (story 583), 123 (story 594), 122 (story 592), 121 (story 573), 120 (story 570): tables of their own.
       for (const table of [

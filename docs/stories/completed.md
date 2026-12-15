@@ -85,6 +85,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `554` | A site's live-site handlers vouch for the person to the host | should | S | done | 178, 372, 545 |
 | `592` | A page's history, compared and rolled back in a tab of its own | should | M | done | — |
 | `583` | Editors leave comments on a page | could | M | done | 595 |
+| `585` | A page sent for translation | should | L | done | 345, 375 |
 | `597` | Blocks from content files survive an edit | must | S | done | 456 |
 | `595` | Approvals becomes Inbox | should | M | done | — |
 

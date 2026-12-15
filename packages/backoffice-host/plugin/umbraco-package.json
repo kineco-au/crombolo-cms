@@ -188,6 +188,12 @@
     },
     {
       "type": "backofficeEntryPoint",
+      "alias": "Crombolo.EntryPoint.Translation",
+      "name": "Crombolo Translation",
+      "js": "/crombolo-plugin/translation.js"
+    },
+    {
+      "type": "backofficeEntryPoint",
       "alias": "Crombolo.EntryPoint.UsersManaged",
       "name": "Crombolo Users Managed",
       "js": "/crombolo-plugin/users-managed.js"

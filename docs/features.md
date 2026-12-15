@@ -117,6 +117,7 @@ tail of 1–3 each.
 - Package manifest discovery (`manifest/*`) so installed npm extensions and the core manifest reach the client ([`bundles.md`](bundles.md))
 - Bundles: exporting a slice of the site — schema, files, content, media — as a zip, and installable bundles added as npm dependencies. A bundle may carry server endpoints too, which the site opts into by importing them ([`bundles.md`](bundles.md))
 - Comments on a page and its fields, with mentions, kept with the workspace they were written in ([`comments.md`](comments.md))
+- Translation: which languages of a page are behind their source and by what, pages and dictionary items sent out as XLIFF files, and what comes back reviewed in a workspace ([`translation.md`](translation.md))
 - Approval before publishing: workflows as graphs of stages approved by user groups, kept in `components/workflows/` and drawn in a Workflows section ([`workflows.md`](workflows.md)); Umbraco Workflow is a paid add-on
 - Background jobs: version cleanup, scheduled publishing, temp-file cleanup, log scrubbing
 - Notification/event bus decoupling publishing, caching, indexing and webhooks

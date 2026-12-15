@@ -261,6 +261,7 @@ export class DictionaryRepository {
       const names = (await repo.many(doomed)).map((item) => item.name)
       for (const d of doomed) {
         await tx.q.deleteFrom('dictionary_text').where('dictionary_key', '=', d).execute()
+        await tx.q.deleteFrom('translation_source').where('item_key', '=', d).execute()
         await tx.q.deleteFrom('dictionary_item').where('key', '=', d).execute()
       }
       await queueDictionaryWordsForSearch(tx, names)

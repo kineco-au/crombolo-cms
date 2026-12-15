@@ -112,6 +112,7 @@ import { transferAnswersMigration } from './transfer-answers.ts'
 import { transferRunBundleTypeMigration } from './transfer-run-bundle-type.ts'
 import { transferRunPackageMigration } from './transfer-run-package.ts'
 import { transferRunsMigration } from './transfer-runs.ts'
+import { translationJobsMigration } from './translation-jobs.ts'
 import { trashedDateMigration } from './trashed-date.ts'
 import { trustedSignersMigration } from './trusted-signers.ts'
 import { twoFactorMigration } from './two-factor.ts'
@@ -265,4 +266,5 @@ export const cromboloPlan = new MigrationPlan([
   changePublishedBeforeMigration,
   pageCommentsMigration,
   siteSearchFiltersMigration,
+  translationJobsMigration,
 ])

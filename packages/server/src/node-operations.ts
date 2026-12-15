@@ -70,6 +70,7 @@ import { createFileItemCheck, type FileWinners } from './file-items.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { createPageComments, type PageComments } from './page-comments.ts'
 import { createRedirectTracker, NO_REDIRECT_TRACKING, type RedirectTracker } from './redirects.ts'
+import { createTranslations, type Translations } from './translation.ts'
 import type { WebhookService } from './webhooks.ts'
 import { type ConflictWatch, createConflictWatch } from './workspace-conflicts.ts'
 import { createWorkspaceSchema, type FileMergePlan } from './workspace-schema.ts'
@@ -91,6 +92,8 @@ export interface NodeOperations {
   merge: WorkspaceMerging
   /** Comments on pages (story 583). */
   comments: PageComments
+  /** Pages sent for translation (story 585). */
+  translations: Translations
   /** Story 400: what tells the open workspaces Shared has come into conflict with them. */
   conflicts: ConflictWatch
   /** Story 450: tells a File's save what answers above Files, once the server knows. */
@@ -434,6 +437,14 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     repository,
     canSend: () => emailReady(options.email),
   })
+  const translations = createTranslations({
+    db,
+    repository,
+    enabled: () => options.config.workspaces,
+    locked: () => contentLocked(options.config),
+    documentsIn,
+    snapshot: async (id) => workspaceSchema?.snapshot(id),
+  })
   const merge: WorkspaceMerging = {
     async preview(workspace) {
       const { plan, found } = await planned(workspace)
@@ -525,6 +536,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     approvals,
     merge,
     comments,
+    translations,
     documents,
     documentsIn,
     mediaIn,

@@ -10,6 +10,7 @@ import { Locks } from '../locks.ts'
 import { ChangeSourceRepository } from './change-sources.ts'
 import { type ContentKind, deleteNodeRows } from './documents.ts'
 import { dropWorkspaceComments } from './page-comments.ts'
+import { reopenTranslationJob, settleTranslationJob } from './translation-jobs.ts'
 import {
   type ConflictedItem,
   recordWorkspaceEvent,
@@ -431,6 +432,7 @@ export class WorkspaceRepository {
         ] as const)
           await tx.q.deleteFrom(table).where('workspace_id', '=', id).execute()
         await dropWorkspaceComments(tx, id)
+        await reopenTranslationJob(tx, id)
         if (made.length > 0) await deleteNodeRows(tx, { ids: made })
         await dropWorkspaceSchema(tx, id)
         await tx.q.deleteFrom('workspace').where('id', '=', id).execute()
@@ -756,6 +758,8 @@ export class WorkspaceRepository {
    * when. Called inside the merge's transaction, holding the tree's lock.
    */
   async closeMerged(id: number, by: string): Promise<void> {
+    // Story 585: before its rows go, which say the pages it still held.
+    await settleTranslationJob(this.#db, id)
     // Story 436: its own copies of items Shared had already went in as changes to Shared's.
     const copies = (
       await this.#db.q

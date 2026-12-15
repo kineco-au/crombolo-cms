@@ -149,7 +149,7 @@ rather than the running server. Secret ones are never printed or logged.
 | `CROMBOLO_CONTENT_EDITED_AT` | string | `` | Where a locked site's content is edited: the address of the other site's back office, which an item opened here links to and every refusal of a write names. |
 | `CROMBOLO_CONTENT_CLIENT_ID` | string | — | On a locked site, the client id of the service account at `CROMBOLO_CONTENT_EDITED_AT` it signs in as to read the extensions installed there. |
 | `CROMBOLO_CONTENT_CLIENT_SECRET` | string | — | That service account's secret. Kept secret: never printed. |
-| `CROMBOLO_WORKSPACES` | `true` / `false` | `true` | Whether people may open workspaces, to change pages apart from what everyone else sees and look after them there. On unless set to false; off, every workspace route is refused, and nothing else changes. |
+| `CROMBOLO_WORKSPACES` | `true` / `false` | `true` | Whether people may open workspaces, to change pages apart from what everyone else sees and look after them there. On unless set to false; off, every workspace route is refused, pages cannot be sent for translation, and nothing else changes. |
 | `CROMBOLO_PURGE_AFTER_DAYS` | number | `0` | The fewest days between removing a property from a type and deleting its values for good. A purge sooner than that is refused. |
 | `CROMBOLO_WORKSPACES_HOST` | string | — | Where a workspace is looked at before it is merged: a host with `{workspace}` in it, such as `{workspace}.preview.example.com`, and `{host}` for one of the site’s own hosts. Unset, a workspace is opened in a browser on the site’s own address. |
 | `CROMBOLO_LINK_MAX_DAYS` | number | `0` | The longest a link made for someone to look at a workspace or at Shared may last, in days. 0 makes no such links. |

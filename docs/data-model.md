@@ -109,6 +109,9 @@ What follows from it:
 - **Comments on a page** (story 583): `page_comment_thread`, with its page, workspace,
   property and language, `page_comment`, `page_comment_told` and `page_comment_email`
   ([`comments.md`](comments.md)).
+- **Translation** (story 585): `translation_source` holds, for an item and a language, the hash
+  of each text's source when it was translated. `translation_job` and `translation_job_item` hold
+  what was sent and what came back ([`translation.md`](translation.md)).
 - **What a page served before a change** (story 594): `change_published_before` holds a
   row per language for each `content_transfer_change`, its event null where the
   language was not live. Cleanup keeps those versions.

@@ -989,6 +989,35 @@ export interface CoreTables {
     target_kind: string
     under_target: string | null
   }
+  translation_job: {
+    closed_at: Timestamp | null
+    id: string
+    language: string
+    name: string
+    sent_at: Timestamp
+    sent_by: string
+    sent_by_name: string
+    source_language: string
+    state: string
+    workspace_id: number | null
+  }
+  translation_job_item: {
+    item_key: string
+    job_id: string
+    kind: string
+    name: string
+    position: number
+    problems: string | null
+    returned: string | null
+    units: string
+  }
+  translation_source: {
+    item_key: string
+    language: string
+    source_language: string
+    units: string
+    updated_at: Timestamp
+  }
   trusted_signer: {
     added_at: Timestamp
     added_by: string | null

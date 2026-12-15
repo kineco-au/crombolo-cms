@@ -644,6 +644,27 @@ comments }`, each comment `{ id, author { key, name }, text, at, editedAt, menti
 mayEdit, mayDelete }`. Refusals: 400 `invalid`, 403 `forbidden`, 404 `not-found`, which is
 also the answer for a page or workspace the person may not open.
 
+## Translation (`translation`, optional)
+
+Story 585. Pages and dictionary items sent for translation, as the signed-in person, under the
+rules of [`translation.md`](translation.md). CI is refused (403 `needs-person`). Writes need
+access level `content`.
+
+| | |
+| --- | --- |
+| `GET <api>/environments/{id}/translation/page?page=<key or path>` | `{ page, source, maySend, mayMark, languages }`, each language with its `state` (`current`, `behind`, `none`), what it is behind by, and the job it is out with |
+| `POST <api>/environments/{id}/translation/page/mark` `{ page, language }` | marks it up to date, and answers the page as above |
+| `GET <api>/environments/{id}/translation/jobs` | `{ source, maySend, languages, items }`: the jobs this person may open, newest first |
+| `POST <api>/environments/{id}/translation/jobs` `{ pages, descendants?, dictionary?, allDictionary?, to, from?, all?, name? }` | `{ jobs, skipped }`: a job for each language, and what was not sent, with why |
+| `GET <api>/environments/{id}/translation/jobs/{job}` | the job, with each item's `texts`, `returned`, `sourceChanged` and `problems` |
+| `GET <api>/environments/{id}/translation/jobs/{job}/file` | the job as XLIFF 2.0 |
+| `POST <api>/environments/{id}/translation/jobs/{job}/file` `{ file }` | takes the translated file back into a workspace, and answers the job |
+| `POST <api>/environments/{id}/translation/jobs/{job}/cancel` | cancels a job that has not come back |
+
+A job's `state` is `sent`, `review`, `done` or `cancelled`. Refusals: 400 `invalid`, 403
+`forbidden`, 404 `not-found`, which is also the answer for what the person may not open, and
+409 `conflict` with the reason.
+
 ## Form entries (`form-entries`, optional)
 
 Story 243. Forms → Entries, read and deleted as the signed-in person, under the form

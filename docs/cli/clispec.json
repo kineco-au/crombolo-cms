@@ -15299,6 +15299,1113 @@
       "errors": ["usage", "internal", "auth", "refused", "not_found"]
     },
     {
+      "name": "translation cancel",
+      "description": "cancel a job that has not come back",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "job",
+          "type": "object",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            },
+            {
+              "name": "source",
+              "type": "string",
+              "description": "the language it is translated from"
+            },
+            {
+              "name": "language",
+              "type": "string",
+              "description": "the language it is translated into"
+            },
+            {
+              "name": "languageName",
+              "type": "string"
+            },
+            {
+              "name": "state",
+              "type": "string",
+              "description": "`sent`, `review`, `done` or `cancelled`"
+            },
+            {
+              "name": "sentBy",
+              "type": "object",
+              "fields": [
+                {
+                  "name": "key",
+                  "type": "string"
+                },
+                {
+                  "name": "name",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "name": "sentAt",
+              "type": "string"
+            },
+            {
+              "name": "closedAt",
+              "type": "string",
+              "nullable": true
+            },
+            {
+              "name": "workspace",
+              "type": "object",
+              "nullable": true,
+              "description": "where what came back is reviewed and merged",
+              "fields": [
+                {
+                  "name": "key",
+                  "type": "string"
+                },
+                {
+                  "name": "name",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "name": "items",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "kind",
+                    "type": "string",
+                    "description": "`page` or `dictionary`"
+                  },
+                  {
+                    "name": "key",
+                    "type": "string"
+                  },
+                  {
+                    "name": "name",
+                    "type": "string"
+                  },
+                  {
+                    "name": "texts",
+                    "type": "integer",
+                    "description": "how many texts were sent"
+                  },
+                  {
+                    "name": "returned",
+                    "type": "integer",
+                    "description": "how many came back and were taken"
+                  },
+                  {
+                    "name": "sourceChanged",
+                    "type": "boolean",
+                    "description": "whether the source was changed since it was sent"
+                  },
+                  {
+                    "name": "problems",
+                    "type": "array",
+                    "description": "each text not taken, and what is wrong with one that was",
+                    "items": {
+                      "type": "object",
+                      "fields": [
+                        {
+                          "name": "label",
+                          "type": "string"
+                        },
+                        {
+                          "name": "says",
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "job",
+          "type": "string",
+          "required": true,
+          "description": "the job, by its id"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+    },
+    {
+      "name": "translation export",
+      "description": "a job as an XLIFF file, for a translator or their tool",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "wrote",
+          "type": "string"
+        }
+      ],
+      "args": [
+        {
+          "name": "job",
+          "type": "string",
+          "required": true,
+          "description": "the job, by its id"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
+          "name": "--out",
+          "type": "string",
+          "required": true,
+          "description": "the file to write"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+    },
+    {
+      "name": "translation import",
+      "description": "take a translated file back, into a workspace for review",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "job",
+          "type": "object",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            },
+            {
+              "name": "source",
+              "type": "string",
+              "description": "the language it is translated from"
+            },
+            {
+              "name": "language",
+              "type": "string",
+              "description": "the language it is translated into"
+            },
+            {
+              "name": "languageName",
+              "type": "string"
+            },
+            {
+              "name": "state",
+              "type": "string",
+              "description": "`sent`, `review`, `done` or `cancelled`"
+            },
+            {
+              "name": "sentBy",
+              "type": "object",
+              "fields": [
+                {
+                  "name": "key",
+                  "type": "string"
+                },
+                {
+                  "name": "name",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "name": "sentAt",
+              "type": "string"
+            },
+            {
+              "name": "closedAt",
+              "type": "string",
+              "nullable": true
+            },
+            {
+              "name": "workspace",
+              "type": "object",
+              "nullable": true,
+              "description": "where what came back is reviewed and merged",
+              "fields": [
+                {
+                  "name": "key",
+                  "type": "string"
+                },
+                {
+                  "name": "name",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "name": "items",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "kind",
+                    "type": "string",
+                    "description": "`page` or `dictionary`"
+                  },
+                  {
+                    "name": "key",
+                    "type": "string"
+                  },
+                  {
+                    "name": "name",
+                    "type": "string"
+                  },
+                  {
+                    "name": "texts",
+                    "type": "integer",
+                    "description": "how many texts were sent"
+                  },
+                  {
+                    "name": "returned",
+                    "type": "integer",
+                    "description": "how many came back and were taken"
+                  },
+                  {
+                    "name": "sourceChanged",
+                    "type": "boolean",
+                    "description": "whether the source was changed since it was sent"
+                  },
+                  {
+                    "name": "problems",
+                    "type": "array",
+                    "description": "each text not taken, and what is wrong with one that was",
+                    "items": {
+                      "type": "object",
+                      "fields": [
+                        {
+                          "name": "label",
+                          "type": "string"
+                        },
+                        {
+                          "name": "says",
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "job",
+          "type": "string",
+          "required": true,
+          "description": "the job, by its id"
+        },
+        {
+          "name": "file",
+          "type": "string",
+          "required": true,
+          "description": "the translated XLIFF file"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+    },
+    {
+      "name": "translation list",
+      "description": "the translation jobs you may open, newest first",
+      "effects": "read_only",
+      "cardinality": "bounded",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "jobs",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "id",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "source",
+                "type": "string",
+                "description": "the language it is translated from"
+              },
+              {
+                "name": "language",
+                "type": "string",
+                "description": "the language it is translated into"
+              },
+              {
+                "name": "languageName",
+                "type": "string"
+              },
+              {
+                "name": "state",
+                "type": "string",
+                "description": "`sent`, `review`, `done` or `cancelled`"
+              },
+              {
+                "name": "sentBy",
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "key",
+                    "type": "string"
+                  },
+                  {
+                    "name": "name",
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "name": "sentAt",
+                "type": "string"
+              },
+              {
+                "name": "closedAt",
+                "type": "string",
+                "nullable": true
+              },
+              {
+                "name": "workspace",
+                "type": "object",
+                "nullable": true,
+                "description": "where what came back is reviewed and merged",
+                "fields": [
+                  {
+                    "name": "key",
+                    "type": "string"
+                  },
+                  {
+                    "name": "name",
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "name": "items",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "fields": [
+                    {
+                      "name": "kind",
+                      "type": "string",
+                      "description": "`page` or `dictionary`"
+                    },
+                    {
+                      "name": "key",
+                      "type": "string"
+                    },
+                    {
+                      "name": "name",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
+          "name": "--open",
+          "type": "boolean",
+          "description": "only jobs not done or cancelled"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "refused", "unavailable"]
+    },
+    {
+      "name": "translation mark",
+      "description": "say that a language of a page is up to date with its source",
+      "effects": "idempotent",
+      "cardinality": "bounded",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "page",
+          "type": "object",
+          "fields": [
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "source",
+          "type": "string",
+          "description": "the language it is translated from"
+        },
+        {
+          "name": "maySend",
+          "type": "boolean",
+          "description": "whether this site takes translation jobs"
+        },
+        {
+          "name": "mayMark",
+          "type": "boolean",
+          "description": "whether a language can be marked up to date here"
+        },
+        {
+          "name": "languages",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "language",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "state",
+                "type": "string",
+                "description": "`current`, `behind`, or `none` where no translation of it is recorded"
+              },
+              {
+                "name": "exists",
+                "type": "boolean",
+                "description": "whether the page is in this language"
+              },
+              {
+                "name": "source",
+                "type": "string"
+              },
+              {
+                "name": "behind",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "fields": [
+                    {
+                      "name": "label",
+                      "type": "string"
+                    },
+                    {
+                      "name": "change",
+                      "type": "string",
+                      "description": "`new` or `changed`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "job",
+                "type": "object",
+                "nullable": true,
+                "description": "the job it is out with",
+                "fields": [
+                  {
+                    "name": "id",
+                    "type": "string"
+                  },
+                  {
+                    "name": "name",
+                    "type": "string"
+                  },
+                  {
+                    "name": "sourceChanged",
+                    "type": "boolean",
+                    "description": "whether the source was changed since it was sent"
+                  }
+                ]
+              },
+              {
+                "name": "mayEdit",
+                "type": "boolean"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "page",
+          "type": "string",
+          "required": true,
+          "description": "the page: a path or a uuid"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
+          "name": "--language",
+          "type": "string",
+          "required": true,
+          "description": "the language to mark"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+    },
+    {
+      "name": "translation send",
+      "description": "send pages or dictionary items to be translated, as a job for each language",
+      "effects": "non_idempotent",
+      "cardinality": "bounded",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "jobs",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "id",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "source",
+                "type": "string",
+                "description": "the language it is translated from"
+              },
+              {
+                "name": "language",
+                "type": "string",
+                "description": "the language it is translated into"
+              },
+              {
+                "name": "languageName",
+                "type": "string"
+              },
+              {
+                "name": "state",
+                "type": "string",
+                "description": "`sent`, `review`, `done` or `cancelled`"
+              },
+              {
+                "name": "sentBy",
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "key",
+                    "type": "string"
+                  },
+                  {
+                    "name": "name",
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "name": "sentAt",
+                "type": "string"
+              },
+              {
+                "name": "closedAt",
+                "type": "string",
+                "nullable": true
+              },
+              {
+                "name": "workspace",
+                "type": "object",
+                "nullable": true,
+                "description": "where what came back is reviewed and merged",
+                "fields": [
+                  {
+                    "name": "key",
+                    "type": "string"
+                  },
+                  {
+                    "name": "name",
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "name": "items",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "fields": [
+                    {
+                      "name": "kind",
+                      "type": "string",
+                      "description": "`page` or `dictionary`"
+                    },
+                    {
+                      "name": "key",
+                      "type": "string"
+                    },
+                    {
+                      "name": "name",
+                      "type": "string"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "skipped",
+          "type": "array",
+          "description": "what was not sent, and why",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "language",
+                "type": "string"
+              },
+              {
+                "name": "says",
+                "type": "string"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "page",
+          "type": "string",
+          "description": "a page: a path or a uuid; name several, separated by spaces"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
+          "name": "--to",
+          "type": "string[]",
+          "required": true,
+          "description": "a language to translate into; each makes a job"
+        },
+        {
+          "name": "--from",
+          "type": "string",
+          "description": "the language to translate from; the default one when not given"
+        },
+        {
+          "name": "--descendants",
+          "type": "boolean",
+          "description": "every page below them too"
+        },
+        {
+          "name": "--dictionary",
+          "type": "string[]",
+          "description": "a dictionary item, by its name"
+        },
+        {
+          "name": "--all-dictionary",
+          "type": "boolean",
+          "description": "every dictionary item"
+        },
+        {
+          "name": "--all",
+          "type": "boolean",
+          "description": "every text, not only those new or changed since they were last translated"
+        },
+        {
+          "name": "--name",
+          "type": "string",
+          "description": "what to call the job"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
+    },
+    {
+      "name": "translation show",
+      "description": "a translation job, and what came back",
+      "effects": "read_only",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "job",
+          "type": "object",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            },
+            {
+              "name": "source",
+              "type": "string",
+              "description": "the language it is translated from"
+            },
+            {
+              "name": "language",
+              "type": "string",
+              "description": "the language it is translated into"
+            },
+            {
+              "name": "languageName",
+              "type": "string"
+            },
+            {
+              "name": "state",
+              "type": "string",
+              "description": "`sent`, `review`, `done` or `cancelled`"
+            },
+            {
+              "name": "sentBy",
+              "type": "object",
+              "fields": [
+                {
+                  "name": "key",
+                  "type": "string"
+                },
+                {
+                  "name": "name",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "name": "sentAt",
+              "type": "string"
+            },
+            {
+              "name": "closedAt",
+              "type": "string",
+              "nullable": true
+            },
+            {
+              "name": "workspace",
+              "type": "object",
+              "nullable": true,
+              "description": "where what came back is reviewed and merged",
+              "fields": [
+                {
+                  "name": "key",
+                  "type": "string"
+                },
+                {
+                  "name": "name",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "name": "items",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "kind",
+                    "type": "string",
+                    "description": "`page` or `dictionary`"
+                  },
+                  {
+                    "name": "key",
+                    "type": "string"
+                  },
+                  {
+                    "name": "name",
+                    "type": "string"
+                  },
+                  {
+                    "name": "texts",
+                    "type": "integer",
+                    "description": "how many texts were sent"
+                  },
+                  {
+                    "name": "returned",
+                    "type": "integer",
+                    "description": "how many came back and were taken"
+                  },
+                  {
+                    "name": "sourceChanged",
+                    "type": "boolean",
+                    "description": "whether the source was changed since it was sent"
+                  },
+                  {
+                    "name": "problems",
+                    "type": "array",
+                    "description": "each text not taken, and what is wrong with one that was",
+                    "items": {
+                      "type": "object",
+                      "fields": [
+                        {
+                          "name": "label",
+                          "type": "string"
+                        },
+                        {
+                          "name": "says",
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "job",
+          "type": "string",
+          "required": true,
+          "description": "the job, by its id"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+    },
+    {
+      "name": "translation status",
+      "description": "which languages of a page are behind the one it was written in",
+      "effects": "read_only",
+      "cardinality": "bounded",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "page",
+          "type": "object",
+          "fields": [
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "source",
+          "type": "string",
+          "description": "the language it is translated from"
+        },
+        {
+          "name": "maySend",
+          "type": "boolean",
+          "description": "whether this site takes translation jobs"
+        },
+        {
+          "name": "mayMark",
+          "type": "boolean",
+          "description": "whether a language can be marked up to date here"
+        },
+        {
+          "name": "languages",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "language",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "state",
+                "type": "string",
+                "description": "`current`, `behind`, or `none` where no translation of it is recorded"
+              },
+              {
+                "name": "exists",
+                "type": "boolean",
+                "description": "whether the page is in this language"
+              },
+              {
+                "name": "source",
+                "type": "string"
+              },
+              {
+                "name": "behind",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "fields": [
+                    {
+                      "name": "label",
+                      "type": "string"
+                    },
+                    {
+                      "name": "change",
+                      "type": "string",
+                      "description": "`new` or `changed`"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "job",
+                "type": "object",
+                "nullable": true,
+                "description": "the job it is out with",
+                "fields": [
+                  {
+                    "name": "id",
+                    "type": "string"
+                  },
+                  {
+                    "name": "name",
+                    "type": "string"
+                  },
+                  {
+                    "name": "sourceChanged",
+                    "type": "boolean",
+                    "description": "whether the source was changed since it was sent"
+                  }
+                ]
+              },
+              {
+                "name": "mayEdit",
+                "type": "boolean"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "page",
+          "type": "string",
+          "required": true,
+          "description": "the page: a path or a uuid"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+    },
+    {
       "name": "types check",
       "description": "check the site's definitions, and what applying them would do to this database",
       "effects": "read_only",

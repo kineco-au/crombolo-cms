@@ -170,8 +170,16 @@ export const PAGE_TEMPLATES_DROPPED_UNDO = [
 ]
 
 /** Undoes 120 (story 570): the shop's handles, a table of its own. */
+/** Undoes 126 (story 585): translation jobs. */
+export async function undoTranslationJobs(db: Db): Promise<void> {
+  for (const table of ['translation_job_item', 'translation_job', 'translation_source'])
+    await db.exec(`DROP TABLE IF EXISTS ${table}`)
+  await db.exec("DELETE FROM migration_history WHERE name = 'AddTranslationJobs'")
+}
+
 /** Undoes 125 (story 588): site search's tags and dates. */
 export async function undoSiteSearchFilters(db: Db): Promise<void> {
+  await undoTranslationJobs(db)
   await db.exec('DROP TABLE IF EXISTS site_search_tag')
   await db.exec('ALTER TABLE site_search_document DROP COLUMN published_at')
   await db.exec("DELETE FROM migration_history WHERE name = 'AddSiteSearchFilters'")

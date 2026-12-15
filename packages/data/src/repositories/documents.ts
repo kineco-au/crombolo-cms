@@ -6076,6 +6076,16 @@ export async function deleteNodeRows(
     .execute()
   await tx.q.deleteFrom('page_comment').where('thread_id', 'in', threads()).execute()
   await tx.q.deleteFrom('page_comment_thread').where('node_id', 'in', nodes()).execute()
+  await tx.q
+    .deleteFrom('translation_source')
+    .where('item_key', 'in', (eb) =>
+      eb
+        .selectFrom('node')
+        .select('unique_id')
+        .where('id', 'in', nodes())
+        .where('workspace_id', 'is', null),
+    )
+    .execute()
   await tx.q.deleteFrom('domain').where('node_id', 'in', nodes()).execute()
   await tx.q
     .deleteFrom('media_access_rule')

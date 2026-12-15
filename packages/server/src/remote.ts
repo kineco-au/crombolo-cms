@@ -126,6 +126,8 @@ import { REMOTE_DISCOVERY_PATH } from './site-public.ts'
 import { replaceSummary } from './site-replace.ts'
 import { createSiteTablesRoutes, type TablesSource } from './site-tables.ts'
 import { extractTarball } from './tar.ts'
+import type { Translations } from './translation.ts'
+import { createTranslationRoutes, TRANSLATION } from './translation-routes.ts'
 import type { UserPorts } from './user-admin.ts'
 import { lockedRefusal } from './workspaces.ts'
 
@@ -173,6 +175,8 @@ export interface RemoteOptions {
     approvals?: Approvals
     /** Story 583: comments on pages. */
     comments?: PageComments
+    /** Story 585: pages sent for translation. */
+    translations?: Translations
   }
   /** Story 243: the site's forms, for form entries; absent, those routes are not offered. */
   formEntries?: Pick<FormEntryRouteOptions, 'forms' | 'resolve' | 'types'> &
@@ -349,6 +353,7 @@ export function createRemote(options: RemoteOptions): Remote {
       ...(entriesHeldRoutes ? [FORM_ENTRIES_HELD] : []),
       INBOX,
       ...(commentRoutes ? [COMMENTS] : []),
+      ...(translationRoutes ? [TRANSLATION] : []),
       ...memberRoutes.capabilities,
       ...(membersHeldRoutes?.capabilities ?? []),
       ...membersFileRoutes.capabilities,
@@ -434,6 +439,16 @@ export function createRemote(options: RemoteOptions): Remote {
   const commentRoutes = options.operations?.comments
     ? createPageCommentRoutes({
         comments: options.operations.comments,
+        problem,
+        levelRefusal: () =>
+          atLeast('content') ? undefined : notAtLevel('content', 'changes to content'),
+      })
+    : undefined
+
+  // Story 585: as the back office's Translations screen has them.
+  const translationRoutes = options.operations?.translations
+    ? createTranslationRoutes({
+        translations: options.operations.translations,
         problem,
         levelRefusal: () =>
           atLeast('content') ? undefined : notAtLevel('content', 'changes to content'),
@@ -1927,6 +1942,7 @@ export function createRemote(options: RemoteOptions): Remote {
     ...(formEntryRoutes ? [mount('', formEntryRoutes.routes)] : []),
     ...(approvalRoutes ? [mount('', approvalRoutes.routes)] : []),
     ...(commentRoutes ? [mount('', commentRoutes)] : []),
+    ...(translationRoutes ? [mount('', translationRoutes)] : []),
     read('inbox', async ({ url, principal }) => {
       const page = inboxPageOf(url.searchParams)
       return page

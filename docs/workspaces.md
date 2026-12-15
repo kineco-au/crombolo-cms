@@ -336,8 +336,9 @@ not at all where the code is locked.
   the other definitions, and the sync applies it.
 - **The dictionary** is a file of the workspace's own, `content/dictionary.jsonl`: one
   item per line, with its key, parent and translations, in name order. Until the
-  workspace first changes it, it reads Shared's rows. It merges three ways by item:
-  items changed on one side each come through, and an item changed on both is a conflict,
+  workspace first changes it, it reads Shared's rows. It merges three ways by item,
+  and within one by language (story `585`): what one side changed comes through, and the same
+  words, name or place changed on both is a conflict,
   settled by choosing one (`files/resolve`). An item the workspace removes is accepted
   by name or kind at the merge (`dictionary-item-removed`, story `402`), as a deleted page
   is. The merge writes the result into Shared's rows in its own transaction. Exporting

@@ -117,26 +117,26 @@ testable on its own.
 
 ## Acceptance criteria
 
-- [ ] A page's languages show which are up to date with the source language, which are
+- [x] A page's languages show which are up to date with the source language, which are
       behind and by which changes, and which have never been translated.
-- [ ] An editor sends a page, a branch or a selection, for translation into chosen
+- [x] An editor sends a page, a branch or a selection, for translation into chosen
       languages, making one job for each language; only someone who may edit those languages can.
-- [ ] A page translated before sends only its new and changed texts, unless the whole page
+- [x] A page translated before sends only its new and changed texts, unless the whole page
       is chosen; what returns leaves every text that was not sent as it was.
-- [ ] On a site with workspaces switched off, sending is refused, saying translation
+- [x] On a site with workspaces switched off, sending is refused, saying translation
       needs them.
-- [ ] The job's file is XLIFF, holding each text to translate with its source and nothing
+- [x] The job's file is XLIFF, holding each text to translate with its source and nothing
       that is not text: keys, pickers and settings stay on the site. A rich text's
       formatting survives a round trip through a translation tool.
-- [ ] What comes back goes into a new workspace for that job, as the language's draft, checked against the page's type; a unit that no
+- [x] What comes back goes into a new workspace for that job, as the language's draft, checked against the page's type; a unit that no
       longer fits is reported with its reason and the rest are kept.
-- [ ] Nothing a job returns is in Shared, or live, until its workspace is merged; the
+- [x] Nothing a job returns is in Shared, or live, until its workspace is merged; the
       workspace is reviewed, corrected, previewed and merged as any other.
-- [ ] A change to the source after a job was sent is flagged on the job and in its
+- [x] A change to the source after a job was sent is flagged on the job and in its
       workspace.
-- [ ] Merging records each text as translated from the source it was read at, so the
+- [x] Merging records each text as translated from the source it was read at, so the
       page shows the language up to date until the source changes again.
-- [ ] Every operation the back office offers is a `crombolo` command too, here and with
+- [x] Every operation the back office offers is a `crombolo` command too, here and with
       `--profile`, with `-o json`:
       - `translation status <page>`: each language's state, and what it is behind by;
       - `translation send <page…>`: a job for pages, a branch (`--descendants`) or
@@ -146,8 +146,27 @@ testable on its own.
         opened;
       - `translation mark <page> --language`: marks a language up to date by hand.
       Review and merge are the workspace's own commands.
-- [ ] Each command is in the CLI reference (`bun run cli:spec`), and a test runs each one
+- [x] Each command is in the CLI reference (`bun run cli:spec`), and a test runs each one
       against a running site, its refusals and exit codes included.
-- [ ] Dictionary items can be sent the same way.
-- [ ] Unit tests on SQLite and Postgres; an integration test of a job exported,
+- [x] Dictionary items can be sent the same way.
+- [x] Unit tests on SQLite and Postgres; an integration test of a job exported,
       translated, imported, reviewed and merged; `docs/translation.md` is the guide.
+
+## As built
+
+The guide is [`docs/translation.md`](../../translation.md). Where it differs from the plan:
+
+- **Migration 126**, `AddTranslationJobs`. `translation_source` has a row per item and language
+  with a hash per text, not a row per text. Job states are `sent`, `review`, `done` and
+  `cancelled`.
+- **Dictionary items are reviewed in the workspace's own dictionary** (story `392`), as its
+  pages are.
+- **Two languages merge in turn.** A block list every language shares, and a dictionary item,
+  now merge by language in every workspace (`mergeBlockLanguages`, `mergeDictionaryLines`).
+  Before, each language's job after the first would have been a conflict.
+- **A source changed since it was sent** is flagged on the job and on the page's Info tab,
+  which is read the same inside the workspace.
+- **A selection** is pages chosen in a list, or picked on the Translations screen.
+- **On a site with one language** none of the screens are there.
+- **Umbraco's own variant picker** shows nothing of a language's state: it needs the fork, and
+  was left out.

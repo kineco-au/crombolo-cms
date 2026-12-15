@@ -59,8 +59,7 @@ export async function sharedDictionaryLines(db: Db): Promise<string> {
   )
 }
 
-/** The dictionary port, in a workspace: its file, read and written. */
-export function workspaceDictionaryPort(db: Db, workspaceId: number): DictionaryPort {
+function workspaceFile(db: Db, workspaceId: number) {
   const store = new WorkspaceFileRepository(db)
   const load = async () => {
     const text = (await store.files(workspaceId, WORKSPACE_DICTIONARY)).get(WORKSPACE_DICTIONARY)
@@ -73,6 +72,35 @@ export function workspaceDictionaryPort(db: Db, workspaceId: number): Dictionary
     else
       await store.rebase(workspaceId, WORKSPACE_DICTIONARY, await sharedDictionaryLines(db), text)
   }
+  return { load, save }
+}
+
+/** Sets items' words in one language in a workspace (story 585), answering the keys it holds. */
+export async function translateWorkspaceDictionary(
+  db: Db,
+  workspaceId: number,
+  language: string,
+  words: ReadonlyMap<string, string>,
+): Promise<Set<string>> {
+  const { load, save } = workspaceFile(db, workspaceId)
+  const placed = new Set<string>()
+  const items = (await load()).map((item) => {
+    const key = normaliseUuid(item.key)
+    const translation = words.get(key)
+    if (translation === undefined) return item
+    placed.add(key)
+    const others = item.translations.filter(
+      (t) => t.isoCode.toLowerCase() !== language.toLowerCase(),
+    )
+    return { ...item, translations: [...others, { isoCode: language, translation }] }
+  })
+  if (placed.size > 0) await save(items)
+  return placed
+}
+
+/** The dictionary port, in a workspace: its file, read and written. */
+export function workspaceDictionaryPort(db: Db, workspaceId: number): DictionaryPort {
+  const { load, save } = workspaceFile(db, workspaceId)
   const same = (a: string | null, b: string | null) =>
     (a ? normaliseUuid(a) : null) === (b ? normaliseUuid(b) : null)
   const descendants = (items: DictionaryItemModel[], key: string): Set<string> => {
@@ -257,9 +285,37 @@ export function recordingDictionaryPort(
   }
 }
 
+/** One item three ways: its name, its place and each language's words (story 585). Pure. */
+function mergeItem(base: string, mine: string, theirs: string): string | undefined {
+  const parts = (text: string) => {
+    const item = JSON.parse(text) as DictionaryItemModel
+    return new Map<string, string | null>([
+      ['name', item.name],
+      ['parent', item.parentKey ?? null],
+      ...item.translations.map((t) => [`in ${t.isoCode}`, t.translation] as const),
+    ])
+  }
+  const [b, m, t] = [parts(base), parts(mine), parts(theirs)]
+  const kept = new Map<string, string | null>()
+  for (const part of new Set([...b.keys(), ...m.keys(), ...t.keys()])) {
+    const [was, ours, other] = [b.get(part), m.get(part), t.get(part)]
+    if (ours !== other && ours !== was && other !== was) return undefined
+    const value = ours === was ? other : ours
+    if (value !== undefined) kept.set(part, value)
+  }
+  return JSON.stringify({
+    key: (JSON.parse(mine) as DictionaryItemModel).key,
+    name: kept.get('name'),
+    parentKey: kept.get('parent') ?? null,
+    translations: [...kept]
+      .filter(([part]) => part.startsWith('in '))
+      .map(([part, translation]) => ({ isoCode: part.slice(3), translation })),
+  })
+}
+
 /**
  * Three ways by item key (story 392): each item as one side changed it, and null where
- * both changed the same item differently. Pure.
+ * both changed the same words, name or place of one differently. Pure.
  */
 export function mergeDictionaryLines(
   base: string | null,
@@ -280,7 +336,10 @@ export function mergeDictionaryLines(
     if (ours === other) kept = ours
     else if (ours === was) kept = other
     else if (other === was) kept = ours
-    else return null
+    else {
+      kept = was && ours && other ? mergeItem(was, ours, other) : undefined
+      if (!kept) return null
+    }
     if (kept) out.push(JSON.parse(kept) as DictionaryItemModel)
   }
   return { text: writeDictionaryLines(out) }
