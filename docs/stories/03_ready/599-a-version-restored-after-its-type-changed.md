@@ -1,18 +1,20 @@
 # 599 — A version restored after its type changed
 
-**Epic:** C — The backoffice, end to end · **Priority:** should · **Size:** M
+**Epic:** C — The backoffice, end to end · **Priority:** should · **Size:** L
 **Depends on:** 592
 
 ## Story
 
 As an editor, I want to restore an old version of a page whose type has changed since
-without losing what the page has now, and to be told first what can't come back.
+without losing what the page has now, and to be told first what can't come back. And when a
+property starts or stops varying by language, I want my pages to keep their text.
 
 ## Context
 
 Found 2026-12-15, reading how a rollback (story `592`) meets a type that has changed. A
-rollback puts an old version's values into the type as it is today, as a new draft. From the
-code, not yet reproduced; no test of the history or a rollback changes the type in between:
+rollback puts an old version's values into the type as it is today, as a new draft. The first
+three cases below, and the type change after them, were reproduced the same day on SQLite with a
+throwaway test; the last two are from the code. No test in the suite changes the type in between:
 
 - **A property's editor changed, with no value migration.** Where the new data type stores its
   values in another column, `#appendRows` and `#valuesFromRows`
@@ -31,34 +33,126 @@ Nothing is lost for good: a rollback appends a version, so the one before it can
 What works today and stays: a relabelled property, and a restore of one language or of chosen
 properties leaving the rest alone.
 
+**The type change itself strands values, with no restore.** Saving a type
+(`ContentTypeRepository.save`) writes the property's new `variations` and leaves its
+`property_value` rows as they were. A shared value is then read with no language on a property
+that varies, and a language's value with a language on one that doesn't, so the editor shows
+nothing, and the next save clears the old rows.
+
 A value migration is documented to convert old versions too (`docs/data-model.md`), so a
-rollback past one should restore the converted value. That needs a test.
+rollback past one should restore the converted value. That needs a test: `runUpgrade`'s runner
+reads `currentValuesByAlias`, which may convert the current values alone.
 
 ## Decisions
 
-Open, to be asked one at a time before building:
+Taken 2026-12-15, each asked on its own:
 
-1. **A property added since, on a whole restore.** Keep what it has now, and say so; or empty
-   it, as today, and say so.
-2. **Text shared then, by language now.** Put it in every language the page has, or in the
-   default language alone.
-3. **Text by language then, shared now.** Take the default language's, or leave the value the
-   page has now and say it can't come back.
+1. **A property added since is kept on a whole restore,** and the editor is told so. One the
+   page's history shows had been there, and was empty in that version, is still emptied.
+2. **Text shared then, by language now, goes to every language the restore covers:** all of the
+   page's on a whole restore, French alone when restoring French. A translation written since is
+   replaced in the draft, and named first.
+3. **Text by language then, shared now, takes the default language's** on a whole restore or
+   when the property is ticked; the other languages' are named as not coming back. Where the
+   default language had none, the value now is kept, and named. Restoring one language leaves it
+   alone, as story `592` settled for anything shared.
+4. **The type change is fixed here too,** not in a story of its own, by rules 2 and 3.
+5. **The values are written when the type is saved,** in its transaction, rather than worked out
+   at each read or by a command. About fifteen places query `property_value` directly (search,
+   tags, references, listings) and need no change.
+
+## Plan
+
+Read from the code 2026-12-15.
+
+**One rule, in one place.** A pure function in `packages/data/src` takes a version's value rows,
+the rows now, the properties as they are and the languages, and answers the rows as today's type
+holds them, with what it kept, emptied, replaced and could not bring back, and why. The restore,
+its plan, the comparison and the command line all read it.
+
+1. **Restore** (`#rollbackRows`): the version's rows go through the rule before scope is
+   applied, so `cultures` and `properties` name properties as they vary now. `touched` comes
+   from the result, so the check on the editor's languages covers each language the text goes
+   to.
+2. **A value that can't be read.** The old row holds a value, but not in the column the data
+   type uses now: the value now stays, and is named. A changed editor that uses the same column
+   is restored as stored, as today; nothing records which editor wrote a value.
+3. **Added since.** Properties have no creation date, and those made in the back office no
+   `since_state_id`. So: the page has no row for the property, in any language, at or before the
+   version. A property that existed and was never filled in on that page is therefore kept too.
+4. **Removed since.** The comparison reads retired properties (`#propertyTypes` with
+   `retired`), marked as no longer on the page and without a tick box. A restore no longer
+   writes them.
+5. **Blocks.** The restored value goes through the validation a save uses
+   (`block-validation.ts`); what it refuses is named by block and property, and is still
+   restored.
+6. **What the editor sees.** `rollbackPlan` answers the lists beside the languages it does now,
+   at a new `content/versions/:id/plan` route. The History tab asks for it on restoring and,
+   where there is something to say, adds it to the dialog it already has for unpublished
+   changes. With nothing to say and nothing unpublished, there is no dialog, as now. Umbraco's
+   own rollback gets the same result without the warning.
+7. **Command line.** `content rollback` prints the same lists before it writes, gives them in
+   `-o json` as `kept`, `emptied`, `replaced` and `notRestored`, and takes `--dry-run` to stop
+   there. With `--profile` it reads the new route; an older site without it restores as that
+   site does, and the command says the changes could not be listed.
+8. **The type change** (`ContentTypeRepository.save`, beside the `variesByEnvironment` case): for
+   each property whose language setting changed, the values of the draft and of what is live are
+   written again under the new setting, as a value migration does: under the same event, with
+   the current schema state, `is_current` moving to the new row. The old key gets a cleared row
+   under the same event, or the live page would read both. Segments and environments are carried
+   as they are. In statements over the whole type, not page by page. It covers every page,
+   Library item and media item of the type and of those composed of it.
+9. **Where a type changes:** the back office, `crombolo types`, a schema sync and a workspace's
+   merge all save through the repository. A workspace's copy whose language setting differs from
+   Shared's reads empty until merged (`#propertyTypes`); it is to read Shared's values by the
+   same rule.
+10. **Said before a sync or merge:** going from by language to shared, `crombolo schema check`
+    and the merge's losses (`workspace-losses.ts`) count the pages whose other languages' text
+    leaves the page.
+
+**Left out.** Properties whose setting changed before this release: their pages' values stay
+where they are, and a restore brings them back by the rule. Properties inside blocks: a page
+reads them either way already (`valuesIn`, `packages/render/src/values.ts`).
+
+**Order.** The failing tests; the rule; restore and compare; the type change; the tab and the
+command line; docs.
+
+**Risks.**
+- **Live values by language.** Each language has its own published event. The type change must
+  leave each live page serving what it served, including where the default language is not live.
+- **Nodes of an older release or schema** read by schema state. During a sync they must go on
+  reading the old rows; a back-office save makes no new state, so there is nothing to hide
+  behind, and nodes agree at once.
+- **Time.** Measure a save of a type with 10,000 pages in three languages on both databases
+  before settling the statements.
 
 ## Acceptance criteria
 
 - [ ] Each case in Context is reproduced by a test before it is changed.
 - [ ] A restore never empties a value because the old one can't be read in the type as it is
       now: the value the page has is left, and named as not restored.
+- [ ] A property added since keeps its value on a whole restore, and is named.
 - [ ] A value whose property has started or stopped varying by language is restored as
-      decisions 2 and 3 say, whole or by chosen property.
-- [ ] Before a restore, the History tab names the properties it will empty and those that
-      can't come back, in plain words, and says nothing where there are none.
-- [ ] The comparison shows a removed property's value, marked as no longer on the page.
+      decisions 2 and 3 say, whole, in one language or by chosen property.
+- [ ] A restore that writes a language the editor may not edit is refused, where that language
+      is written only because the property varies now.
+- [ ] Before a restore, the History tab names the properties it will empty, replace or keep and
+      those that can't come back, in plain words, and says nothing where there are none.
+- [ ] The comparison shows each value as the type holds it now, and a removed property's value
+      marked as no longer on the page.
 - [ ] A version from before a value migration compares and restores as converted.
 - [ ] Blocks that today's types would refuse are named before the restore.
+- [ ] Changing a property to vary by language, or not to, carries the draft's and the live
+      pages' values as decisions 2 and 3 say. No live page goes blank, search, tags and
+      references agree with it, and the values before it can still be restored.
+- [ ] The same through the back office, `crombolo types`, a schema sync and a workspace's merge.
+- [ ] `crombolo schema check` and a merge say how many pages lose another language's text.
 - [ ] `crombolo content rollback` names the same before it writes, in its JSON output too, and
-      `content history` shows what the comparison does, here and with `--profile`.
+      alone with `--dry-run`; `content history compare` shows what the comparison does. Both
+      here and with `--profile`, and in the CLI reference.
 - [ ] Library items behave the same.
+- [ ] Saving a type with 10,000 pages in three languages is measured on both databases, and the
+      figures are in `docs/data-model.md`.
 - [ ] Unit tests on SQLite and Postgres, and one browser test of the warning.
-- [ ] `docs/data-model.md` says what a rollback does with a type that has changed.
+- [ ] `docs/data-model.md` says what a rollback and a change of language setting do with
+      existing values; the release notes list both.

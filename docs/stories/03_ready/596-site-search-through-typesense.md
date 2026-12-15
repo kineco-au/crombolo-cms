@@ -7,7 +7,8 @@
 
 As a visitor, I want site search to find what I meant when I mistype, to match other forms
 of a word, and to say how many results each filter holds, so that I find a page without
-knowing its exact words.
+knowing its exact words. As an editor, I want to say which words mean the same, so that a
+search in a visitor's words finds a page written in ours.
 
 ## Context
 
@@ -19,15 +20,42 @@ matched words. Hosted systems commonly bundle or connect a search service that d
 - An excerpt marks only words that start with what was typed, so a match through a typo would
   show none.
 - Templates and the Delivery API call the provider with nothing to catch one that is down.
+- **A failing provider also stops back-office search being updated.** In `indexQueued`
+  (`packages/data/src/search.ts`) a failed write to a provider outside the database skips the
+  item before the database's own index is written, and the oldest 200 are tried again each run.
+  With Typesense down, what editors save would not be found in the back office either.
+
+**Tried 2026-12-15** against `typesense/typesense:30.2` in a throwaway container, with a
+handful of made-up pages:
+
+| Asked | Found |
+| --- | --- |
+| A typo: `accomodation`, `marathn` | Yes, with the page's own word returned to mark. A short one (`rnu`) finds nothing |
+| A word form: `run` for running, runs; French `cheval` for chevaux, `manger` for mangeons | Yes, by the field's language. The word returned for `manger` was part of one, `mang` |
+| A synonym: `lodging` for accommodation | Yes, but not `lodgings`, nor the typo `lodgin`: synonyms do not combine with either |
+| Every word needed (`drop_tokens_threshold: 0`) | Yes |
+| Counts by type, tag and date range | Yes, after the filters |
+| A page under a closed branch, and an open branch inside it | Left out and kept in, in the query: the total and the counts were right |
+| A language added later | Its fields are added to the collection in place |
+| Memory, 10,000 pages of 600 made-up words, 46 MB | About 190 MB more; the container held 500 MB |
 
 ## Decisions
 
-1. **A provider for Typesense,** in a package of its own, `@crombolo/typesense` (2026-12-15).
+Taken 2026-12-15, each asked on its own:
+
+1. **A provider for Typesense,** in a package of its own, `@crombolo/typesense`.
    Improving the database search was the alternative: SQLite would have stayed well behind
    Postgres.
+2. **While the service is down, search says it is unavailable.** The page still loads, and the
+   Delivery API answers 503. Falling back to the built-in search was the alternative: every
+   page would be indexed twice, for results without typos, forms, synonyms or counts.
+3. **Synonyms are kept in the back office and in a file,** as redirects are: edited on a screen
+   or from the command line, held in the database, and carried between sites as a content file.
+   A file in the site's code alone was the alternative: an editor would wait for a deploy.
 
-To confirm before building: that Typesense's licence, listed as GPL-3, suits a server each
-site runs for itself and Crombolo reaches over HTTP.
+**The licence.** Typesense's server is GPL-3 and its clients Apache-2. Each site runs the
+server itself, unmodified; `@crombolo/typesense` is our own code speaking HTTP, and neither
+ships nor links it. Nothing found says otherwise; it is a reading, not legal advice.
 
 ## Running it
 
@@ -41,11 +69,71 @@ For `docs/search.md`, with the provider:
 
 ## Plan
 
-1. **Prove it in a container first:** a typo, a word form, a synonym, counts, and protected
-   pages left out inside the query, so that totals are right.
-2. **The package** speaks HTTP with no client library; address and key from the environment.
-3. **The queue feeds it,** and keeps what it missed while down.
-4. **Synonyms** are one file in the site, by language, sent at start and when it changes.
+1. **The package,** `packages/typesense`, laid out as `packages/shopify`: `typesenseSiteSearch({
+   url, key, collection })` for `search.site` in `crombolo.config.ts`, the key from the
+   environment. No client library; every call has a time limit. It needs Typesense 30 or later,
+   where synonyms became sets of their own, and says so in `health` when it meets an older one.
+   `collection` lets several sites share a service.
+2. **What is stored.** One collection, a document per page and language, its name and three
+   levels of text in fields of that language (`name_fr`, `high_fr`…), with word forms where
+   Typesense has them for the language and without where it refuses. A page in no language of
+   its own goes in the default language's fields; a search reads the language asked for and
+   those. The document holds the page's type, tags as written, publish date, and the ids on its
+   path. The collection is made, and a new language's fields added, on the first write.
+3. **Ranking and matching** keep the interface's contract: every word must match, by the start
+   of a word, a form, a typo or a synonym, and the name counts above high, normal and low. The
+   words Typesense matched go in `matched`, widened to the whole word in the page where it
+   answers part of one.
+4. **Who sees a result.** Each denied node is a clause, `path:!=[denied] || path:=[allowed
+   nodes inside it]`. A provider is given ids alone and cannot tell which allowed node is inside
+   which denied one, so `SearchAccess` gains that, optional, worked out by Crombolo. Getting it
+   wrong shows a protected page, so the conformance checks gain nested branches: open in
+   closed, closed in open in closed, and an allowed node above a denied one.
+5. **Counts** gain the publish date, in ranges the caller names, beside type and tag: `counts`
+   takes them in a template, the Delivery API and its client, and `crombolo search --count`.
+6. **Down.** A provider throws `SiteSearchUnavailable`, and so does one whose call fails or runs
+   out of time. `search()` then answers no results and `unavailable: true`; the Delivery API
+   503 with `Retry-After`; `crombolo search` exits as `unavailable`. The search pages of the
+   starter, the demos and the product site say search is unavailable, not that nothing was
+   found. It is logged once as it fails and once as it returns, not for each search.
+7. **The queue.** The database's own index is written whatever the other provider does, and
+   what that one missed is kept for it alone. After a failure a run stops asking until the next,
+   and one page that always fails no longer holds up those behind it. Pages are sent in
+   batches.
+8. **Rebuild and clear.** `index rebuild` fills a new collection and swaps it in when full, so
+   visitors go on finding pages; `index clear` empties the one in use.
+9. **Synonyms.** A group is two or more words or phrases that mean the same, in one language or
+   in all.
+   - **Kept** in a table, and travelling as `settings/synonyms.jsonl` (`settings-files.ts`,
+     story `544`): so they are held in a workspace, merged by group, carried in a change, and
+     refused on a site whose content is locked.
+   - **Given to the provider** by an optional `synonyms(groups)` on `SiteSearchProvider`, at
+     start and after each change, in Shared alone. One that fails is sent again.
+   - **The screen** is an item in Settings, there only where the provider takes synonyms, for
+     those who may open Settings. Its design is shown and agreed before it is built. Each
+     change is audited.
+   - **The commands** are `crombolo synonyms list`, `add`, `update`, `remove` and `check`, not
+     `search synonyms`, which reads as a search for that word. `check` says what the service
+     holds that differs.
+   - A visitor's typo or other form of a synonym is not found, as tried above; the docs say to
+     list the forms that matter.
+10. **`index list` and `index rebuild` take `--profile`,** which neither does today, and `list`
+    names each provider and whether it answers.
+
+**Tests.** The suite runs against a stand-in that speaks enough of the API, checked by the
+provider conformance. `bun run docker:test:typesense` runs the same checks against the real
+service in a container, by hand and before a release that touches the package, not in CI.
+
+**Order.** The queue and "unavailable", which help any provider; the interface and its
+conformance; the package; counts by date; synonyms, then their screen; the commands; docs.
+
+**Risks.**
+- **A protected page counted or shown** through step 4's clause. It is tested first, on both the
+  stand-in and the real service. Each hit is also read back from the published cache, which
+  checks that it is published, not who may open it.
+- **The stand-in agreeing with us and not with Typesense.** The run against the real service is
+  the proof; the stand-in only keeps it.
+- **Memory on real pages.** Made-up words say little; measure a real site's.
 
 ## Acceptance criteria
 
@@ -53,15 +141,26 @@ For `docs/search.md`, with the provider:
       a typo, and from another form of a word in it, and its excerpt marks the word found.
 - [ ] A search answers counts by page type, tag and date range, in templates and in the
       Delivery API.
-- [ ] Synonyms are a list the site keeps, in a file.
-- [ ] Protected pages are found, and counted, only for members who may read them.
-- [ ] The service being down leaves the site serving, and search saying it is unavailable;
-      what was written meanwhile is indexed when it returns.
-- [ ] A site that names no provider searches exactly as before.
+- [ ] Protected pages are found, and counted, only for members who may read them, with open and
+      closed branches inside each other.
+- [ ] The service being down leaves the site serving, and search saying it is unavailable, in
+      templates and the Delivery API; what was written meanwhile is indexed when it returns.
+- [ ] While it is down, back-office search still finds what editors save.
+- [ ] `index rebuild` leaves visitors finding pages throughout.
+- [ ] Synonyms are added, changed and removed in the back office and from the command line,
+      and searches use them within a minute without a restart. They are held in a workspace,
+      carried in a change, and refused on a site whose content is locked.
+- [ ] The synonyms screen is shown only where the provider takes them.
+- [ ] A site that names no provider searches exactly as before, and a provider written for an
+      earlier release still works.
 - [ ] From the command line, here and with `--profile`, with `-o json`: `crombolo search`
-      takes `--count` (there since `588`, refused without a provider that counts); `index list` names the provider and says whether it answers;
-      `index rebuild` fills it; `search synonyms check` reads the site's synonyms file and
-      says what it would change.
+      takes `--count` (there since `588`), a date range among them; `index list` names the
+      provider and says whether it answers; `index rebuild` fills it; `synonyms list`, `add`,
+      `update`, `remove` and `check`.
 - [ ] Each command is in the CLI reference (`bun run cli:spec`), and a test runs each one
       against a running site, its refusals and exit codes included.
-- [ ] Unit tests against a stand-in of the service; `docs/search.md` says how to run it.
+- [ ] Unit tests against a stand-in of the service, and the same checks passed against the real
+      one; the synonyms table's tests on SQLite and Postgres, its migration named for the
+      release it ships in.
+- [ ] `docs/search.md` says how to run it, what it holds of members-only pages, and the memory
+      measured; the release notes list it.
