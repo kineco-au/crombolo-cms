@@ -1158,6 +1158,7 @@ describe(`the migration (${dialectUnderTest})`, () => {
       'RetireFormsPlace',
       'AddCommerceHandles',
       'AddCommerceCustomerSignIns',
+      'AddVersionHistory',
     ])
     const found = await new MediaAccessRepository(db).byUrl(photo.src)
     expect(found?.key).toBe(photo.key)

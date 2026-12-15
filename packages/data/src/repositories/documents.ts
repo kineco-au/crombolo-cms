@@ -36,6 +36,7 @@ import {
   type ValueStorageTypeName,
   type VariantState,
 } from '@crombolo/core'
+import { blocksVaryByLanguage, restoreBlockLanguage } from '../block-languages.ts'
 import { appendCacheInstruction } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
@@ -113,6 +114,40 @@ interface PublishedCulture {
   isoCode: string
   eventId: number
   name: string
+}
+
+/** Story 592: a page's history, as `history` reads it. */
+export interface PageHistory {
+  key: string
+  name: string
+  /** Whether it varies by language, so its history is shown per language. */
+  varies: boolean
+  /** The version served: the page's, and each language's by its code. */
+  live: { page: string | null; cultures: Record<string, string> }
+  /** Oldest first. */
+  versions: Array<
+    DocumentVersionSummary & {
+      changes: Array<{ alias: string; culture: string | null }>
+      /** The languages it published or brought back. */
+      cultures: string[]
+    }
+  >
+  /** Saves cleanup removed, as it recorded them. */
+  records: Array<{
+    versionId: string
+    kind: EventKind
+    versionDate: Date
+    userKey: string | null
+    changes: Array<{ alias: string; culture: string | null }>
+  }>
+}
+
+/** Story 592: what a rollback brings back: everything, some languages, or chosen properties. */
+export interface RollbackScope {
+  /** Only these languages' values and names; what every language shares is left as it is. */
+  cultures?: readonly string[]
+  /** Only these properties, each in one language or, with null, shared; `@name` is the name. */
+  properties?: ReadonlyArray<{ alias: string; culture: string | null }>
 }
 
 interface ValueRow {
@@ -1760,6 +1795,167 @@ export class DocumentRepository {
     })
   }
 
+  /**
+   * Story 592: a page's history as the History tab and `content history` read it: each
+   * version with the properties it changed in each language (`@name` for a name) and the
+   * languages it published or brought back; what each language serves; and the saves
+   * cleanup removed, as it recorded them. Oldest first.
+   */
+  async history(key: string): Promise<PageHistory | undefined> {
+    const node = await this.#nodes.byKey(key)
+    if (!node) return undefined
+    const languages = await this.#languages()
+    const iso = (id: unknown) =>
+      id === null || id === undefined
+        ? null
+        : (languages.find((l) => l.id === Number(id))?.isoCode ?? null)
+    const versions = await this.versions(key)
+    const ids = versions.map((v) => Number(v.id))
+    const changes = new Map<number, Array<{ alias: string; culture: string | null }>>()
+    const add = (eventId: number, alias: string, culture: string | null) => {
+      const list = changes.get(eventId) ?? []
+      if (!list.some((c) => c.alias === alias && c.culture === culture))
+        list.push({ alias, culture })
+      changes.set(eventId, list)
+    }
+    for (const row of await this.#db.q
+      .selectFrom('property_value as pv')
+      .innerJoin('property_type as p', 'p.id', 'pv.property_type_id')
+      .select(['pv.event_id', 'p.alias', 'pv.language_id'])
+      .where('pv.node_id', '=', node.id)
+      .where('pv.workspace_id', 'is', null)
+      .where('pv.segment', 'is', null)
+      .orderBy('pv.event_id')
+      .execute())
+      add(Number(row.event_id), String(row.alias), iso(row.language_id))
+    const names =
+      ids.length === 0
+        ? []
+        : await this.#db.q
+            .selectFrom('content_version_culture_variation')
+            .select(['version_id', 'language_id', 'name'])
+            .where('version_id', 'in', ids)
+            .orderBy('version_id')
+            .execute()
+    const texts =
+      ids.length === 0
+        ? []
+        : await this.#db.q
+            .selectFrom('content_version')
+            .select(['id', 'text'])
+            .where('id', 'in', ids)
+            .orderBy('id')
+            .execute()
+    const lastName = new Map<number | null, string | null>()
+    const ascending = [...ids].sort((a, b) => a - b)
+    for (const id of ascending) {
+      const text = texts.find((t) => Number(t.id) === id)?.text ?? null
+      if (
+        lastName.has(null) &&
+        lastName.get(null) !== text &&
+        !names.some((n) => Number(n.version_id) === id)
+      )
+        add(id, '@name', null)
+      lastName.set(null, text)
+      for (const n of names.filter((n) => Number(n.version_id) === id)) {
+        const language = Number(n.language_id)
+        if (lastName.has(language) && lastName.get(language) !== n.name)
+          add(id, '@name', iso(language))
+        lastName.set(language, n.name as string | null)
+      }
+    }
+    const covered = new Map<number, string[]>()
+    if (ids.length > 0)
+      for (const row of await this.#db.q
+        .selectFrom('content_version_language')
+        .select(['version_id', 'language_id'])
+        .where('version_id', 'in', ids)
+        .execute()) {
+        const culture = iso(row.language_id)
+        if (culture)
+          covered.set(Number(row.version_id), [
+            ...(covered.get(Number(row.version_id)) ?? []),
+            culture,
+          ])
+      }
+    const live: Record<string, string> = {}
+    for (const row of await this.#db.q
+      .selectFrom('document_culture_variation')
+      .select(['language_id', 'published_event_id'])
+      .where('node_id', '=', node.id)
+      .where('published', '=', this.#db.dialect.boolValue(true) as boolean)
+      .execute()) {
+      const culture = iso(row.language_id)
+      if (culture && row.published_event_id !== null) live[culture] = String(row.published_event_id)
+    }
+    const published = versions.find((v) => v.isCurrentPublished)
+    const records = await this.#db.q
+      .selectFrom('content_version_record as r')
+      .leftJoin('user_account as u', 'u.id', 'r.user_id')
+      .select(['r.id', 'r.version_id', 'r.kind', 'r.version_date', 'u.key as user_key'])
+      .where('r.node_id', '=', node.id)
+      .orderBy('r.version_id')
+      .execute()
+    const recordChanges =
+      records.length === 0
+        ? []
+        : await this.#db.q
+            .selectFrom('content_version_record_change as c')
+            .leftJoin('property_type as p', 'p.id', 'c.property_type_id')
+            .select(['c.record_id', 'p.alias', 'c.language_id'])
+            .where(
+              'c.record_id',
+              'in',
+              records.map((r) => Number(r.id)),
+            )
+            .execute()
+    return {
+      key: node.key,
+      name: node.text ?? node.key,
+      varies: languages.length > 1 && (await this.#nodeVaries(node.id)),
+      live: { page: published?.id ?? null, cultures: live },
+      versions: [...versions].reverse().map((v) => ({
+        ...v,
+        changes: changes.get(Number(v.id)) ?? [],
+        cultures: covered.get(Number(v.id)) ?? [],
+      })),
+      records: records.map((r) => ({
+        versionId: String(r.version_id),
+        kind: (r.kind as EventKind | null) ?? 'save',
+        versionDate: DbDate.fromDb(r.version_date) ?? new Date(0),
+        userKey: r.user_key ? normaliseUuid(String(r.user_key)) : null,
+        changes: recordChanges
+          .filter((c) => Number(c.record_id) === Number(r.id))
+          .map((c) => ({ alias: String(c.alias ?? '@name'), culture: iso(c.language_id) })),
+      })),
+    }
+  }
+
+  async #nodeVaries(nodeId: number): Promise<boolean> {
+    const rows = await this.#db.q
+      .selectFrom('document_culture_variation')
+      .select('id')
+      .where('node_id', '=', nodeId)
+      .limit(1)
+      .execute()
+    return rows.length > 0
+  }
+
+  /** Story 592: each language's name at a version, as it copied them. */
+  async namesAt(versionId: string): Promise<Record<string, string>> {
+    const languages = await this.#languages()
+    const out: Record<string, string> = {}
+    for (const row of await this.#db.q
+      .selectFrom('content_version_culture_variation')
+      .select(['language_id', 'name'])
+      .where('version_id', '=', Number(versionId))
+      .execute()) {
+      const culture = languages.find((l) => l.id === Number(row.language_id))?.isoCode
+      if (culture) out[culture] = String(row.name ?? '')
+    }
+    return out
+  }
+
   async versions(key: string): Promise<DocumentVersionSummary[]> {
     const node = await this.#nodes.byKey(key)
     if (!node) return []
@@ -2629,6 +2825,16 @@ export class DocumentRepository {
           .where('node_id', '=', node.id)
           .execute()
         for (const iso of targets ?? []) await repo.#setCulturePublished(node.id, iso, eventId)
+        // Story 592: the languages it published, which it writes no values to say.
+        const languages = await repo.#languages()
+        for (const iso of targets ?? []) {
+          const language = languages.find((l) => l.isoCode.toLowerCase() === iso.toLowerCase())
+          if (language)
+            await tx.q
+              .insertInto('content_version_language')
+              .values({ version_id: eventId, language_id: language.id })
+              .execute()
+        }
         await repo.#recomputeEdited(node.id)
         await repo.#instructContent(node.key)
         return repo.#load(node)
@@ -2763,10 +2969,164 @@ export class DocumentRepository {
   /** Rollback appends the target version's values under a new event. History is never rewritten. */
   async rollback(
     versionId: string,
-    options: { expectedRevision?: string } = {},
+    options: { expectedRevision?: string; scope?: RollbackScope } = {},
   ): Promise<DocumentAggregate | undefined> {
     this.#refuseInWorkspace('An earlier version can be brought back in Shared only, for now.')
-    return this.#withTree(() => this.#rollback(versionId, options.expectedRevision))
+    return this.#withTree(() =>
+      this.#rollback(versionId, options.expectedRevision, options.scope ?? {}),
+    )
+  }
+
+  /**
+   * Story 592: what a rollback would write, without writing it: the languages whose values
+   * or names it changes, and whether it changes anything shared by every language.
+   */
+  async rollbackPlan(
+    versionId: string,
+    scope: RollbackScope = {},
+  ): Promise<{ key: string; cultures: string[]; shared: boolean } | undefined> {
+    const target = await this.#db.q
+      .selectFrom('content_version')
+      .select(['node_id'])
+      .where('id', '=', Number(versionId))
+      .executeTakeFirst()
+    if (!target) return undefined
+    const node = await this.#nodes.byId(Number(target.node_id))
+    if (!node) return undefined
+    const plan = await this.#rollbackRows(node.id, Number(versionId), scope)
+    const languages = await this.#languages()
+    const iso = (id: number) => languages.find((l) => l.id === id)?.isoCode ?? String(id)
+    return {
+      key: node.key,
+      cultures: [...plan.touched].filter((id): id is number => id !== null).map(iso),
+      shared: plan.touched.has(null),
+    }
+  }
+
+  /**
+   * The rows a rollback writes, in scope: the version's values, and the values now they
+   * replace or empty; the languages whose names it restores; and each language it changes,
+   * null for what every language shares.
+   */
+  async #rollbackRows(nodeId: number, targetId: number, scope: RollbackScope) {
+    const languages = await this.#languages()
+    const idOf = (culture: string | null) =>
+      culture === null
+        ? null
+        : (languages.find((l) => l.isoCode.toLowerCase() === culture.toLowerCase())?.id ?? -1)
+    const cultures = scope.cultures ? new Set(scope.cultures.map((c) => idOf(c))) : undefined
+    const aliases = new Map(
+      (
+        await this.#db.q
+          .selectFrom('property_type')
+          .select(['id', 'alias'])
+          .where(
+            'id',
+            'in',
+            this.#db.q
+              .selectFrom('property_value')
+              .select('property_type_id')
+              .where('node_id', '=', nodeId),
+          )
+          .execute()
+      ).map((r) => [Number(r.id), String(r.alias)]),
+    )
+    const picked = scope.properties
+      ? new Set(scope.properties.map((p) => `${p.alias}\u0000${idOf(p.culture) ?? ''}`))
+      : undefined
+    const inScope = (row: ValueRow) => {
+      if (picked)
+        return picked.has(`${aliases.get(row.propertyTypeId)}\u0000${row.languageId ?? ''}`)
+      if (cultures) return row.languageId !== null && cultures.has(row.languageId)
+      return true
+    }
+    const sameness = (raw: unknown) => {
+      const r = raw as Record<string, unknown>
+      return JSON.stringify([
+        r.int_value,
+        r.decimal_value,
+        r.date_value,
+        r.varchar_value,
+        r.text_value,
+      ])
+    }
+    const allTarget = await this.#valueRowsAsOf(nodeId, { eventId: targetId })
+    const allCurrent = await this.#currentValueRows(nodeId)
+    const target = allTarget.filter(inScope)
+    const current = allCurrent.filter(inScope)
+    // A shared block list whose blocks vary by language: one language's part of it.
+    if (cultures && !picked)
+      for (const now of allCurrent) {
+        if (now.languageId !== null || now.segment !== null || now.environment !== null) continue
+        const raw = now.raw as Record<string, unknown>
+        const column = typeof raw.text_value === 'string' ? 'text_value' : 'varchar_value'
+        if (!blocksVaryByLanguage(raw[column])) continue
+        const then = allTarget.find(
+          (t) =>
+            t.propertyTypeId === now.propertyTypeId &&
+            t.languageId === null &&
+            t.segment === null &&
+            t.environment === null,
+        )
+        let value: unknown = raw[column]
+        for (const id of cultures) {
+          const iso = languages.find((l) => l.id === id)?.isoCode
+          if (iso && then)
+            value = restoreBlockLanguage(value, (then.raw as Record<string, unknown>)[column], iso)
+        }
+        if (value === raw[column]) continue
+        target.push({ ...now, raw: { ...raw, [column]: value } })
+        current.push(now)
+      }
+    const touched = new Set<number | null>()
+    const currentByKey = new Map(
+      current.map((r) => [keyOf(r.propertyTypeId, r.languageId, r.segment, r.environment), r]),
+    )
+    const seen = new Set<string>()
+    for (const row of target) {
+      const key = keyOf(row.propertyTypeId, row.languageId, row.segment, row.environment)
+      seen.add(key)
+      const now = currentByKey.get(key)
+      if (!now || sameness(now.raw) !== sameness(row.raw)) touched.add(row.languageId)
+    }
+    for (const [key, row] of currentByKey) if (!seen.has(key)) touched.add(row.languageId)
+    // Names: each language's, and the page's own name, as the scope takes them.
+    const head = await this.#headEvent(nodeId)
+    const namesAt = async (eventId: number | undefined) =>
+      new Map(
+        eventId === undefined
+          ? []
+          : (
+              await this.#db.q
+                .selectFrom('content_version_culture_variation')
+                .select(['language_id', 'name'])
+                .where('version_id', '=', eventId)
+                .execute()
+            ).map((r) => [Number(r.language_id), r.name as string | null]),
+      )
+    const thenNames = await namesAt(targetId)
+    const nowNames = await namesAt(head?.id)
+    const names = new Set<number>()
+    for (const [id, name] of thenNames) {
+      const wanted = picked ? picked.has(`@name\u0000${id}`) : cultures ? cultures.has(id) : true
+      if (wanted && nowNames.get(id) !== name) {
+        names.add(id)
+        touched.add(id)
+      }
+    }
+    const thenName = String(
+      (
+        await this.#db.q
+          .selectFrom('content_version')
+          .select('text')
+          .where('id', '=', targetId)
+          .executeTakeFirst()
+      )?.text ?? '',
+    )
+    const invariantName =
+      (picked ? picked.has('@name\u0000') : !cultures) && thenName !== (head?.name ?? '')
+    if (invariantName) touched.add(null)
+    return { target, current, names, invariantName, thenName, touched }
   }
 
   /**
@@ -2827,7 +3187,8 @@ export class DocumentRepository {
 
   async #rollback(
     versionId: string,
-    expectedRevision?: string,
+    expectedRevision: string | undefined,
+    scope: RollbackScope,
   ): Promise<DocumentAggregate | undefined> {
     return this.#db.transaction(async (tx) => {
       const repo = this.#child(tx)
@@ -2846,14 +3207,51 @@ export class DocumentRepository {
       const contentTypeNodeId = await repo.#contentTypeNodeId(node.id)
       if (!contentTypeNodeId) return undefined
 
-      const name = String(target.text ?? node.text ?? '')
+      const whole = !scope.cultures && !scope.properties
+      const plan = await repo.#rollbackRows(node.id, targetId, scope)
+      const head = await repo.#headEvent(node.id)
+      const name = plan.invariantName
+        ? plan.thenName
+        : whole
+          ? String(target.text ?? node.text ?? '')
+          : String(head?.name ?? node.text ?? '')
       const eventId = await repo.#insertEvent(node.id, 'rollback', name, undefined, false)
 
-      const snapshot = await repo.#valueRowsAsOf(node.id, { eventId: targetId })
-      const current = await repo.#currentValueRows(node.id)
-      await repo.#appendRows(node.id, eventId, state, snapshot, current)
-      await repo.#copyCultureVariations(targetId, eventId)
-      await repo.#restoreCultureNames(node.id, targetId)
+      await repo.#appendRows(node.id, eventId, state, plan.target, plan.current)
+      if (whole) {
+        await repo.#copyCultureVariations(targetId, eventId)
+        await repo.#restoreCultureNames(node.id, targetId)
+      } else {
+        // Each language's name as it is now, but for those the scope restores.
+        if (head) await repo.#copyCultureVariations(head.id, eventId)
+        for (const languageId of plan.names) {
+          const was = await tx.q
+            .selectFrom('content_version_culture_variation')
+            .select('name')
+            .where('version_id', '=', targetId)
+            .where('language_id', '=', languageId)
+            .executeTakeFirst()
+          await tx.q
+            .updateTable('content_version_culture_variation')
+            .set({ name: String(was?.name ?? '') })
+            .where('version_id', '=', eventId)
+            .where('language_id', '=', languageId)
+            .execute()
+          await tx.q
+            .updateTable('document_culture_variation')
+            .set({ name: was?.name ?? null, edited: tx.dialect.boolValue(true) as boolean })
+            .where('node_id', '=', node.id)
+            .where('language_id', '=', languageId)
+            .execute()
+        }
+      }
+      // Story 592: the languages it brought back, which its values alone may not say.
+      for (const languageId of plan.touched)
+        if (languageId !== null)
+          await tx.q
+            .insertInto('content_version_language')
+            .values({ version_id: eventId, language_id: languageId })
+            .execute()
       await repo.nodes.rename(node.id, name)
       await repo.#recomputeEdited(node.id)
       const restored = await repo.#load({ ...node, text: name })
@@ -3558,16 +3956,31 @@ export class DocumentRepository {
       await this.#db.q
         .selectFrom('content_version as cv')
         .innerJoin('document_version as dv', 'dv.id', 'cv.id')
-        .select(['cv.id', 'cv.version_date', 'cv.current', 'cv.prevent_cleanup', 'dv.published'])
+        .select([
+          'cv.id',
+          'cv.kind',
+          'cv.user_id',
+          'cv.version_date',
+          'cv.current',
+          'cv.prevent_cleanup',
+          'dv.published',
+        ])
         .where('cv.node_id', '=', nodeId)
         .where('cv.workspace_id', 'is', null)
         .orderBy('cv.id')
         .execute()
     ).map((row) => ({
       id: Number(row.id),
+      kind: (row.kind as string | null) ?? null,
+      userId: row.user_id === null ? null : Number(row.user_id),
+      versionDate: row.version_date,
       date: (DbDate.fromDb(row.version_date) ?? new Date(0)).getTime(),
+      // Story 592: every version that was ever live, in any language, stays.
       pinned:
-        fromDbBool(row.current) || fromDbBool(row.published) || fromDbBool(row.prevent_cleanup),
+        fromDbBool(row.current) ||
+        fromDbBool(row.published) ||
+        fromDbBool(row.prevent_cleanup) ||
+        row.kind === 'publish',
     }))
     // A workspace reads Shared as of the event it started from, so that event stays (story 375).
     const bases = new Set(
@@ -3580,6 +3993,32 @@ export class DocumentRepository {
           .execute()
       ).map((row) => Number(row.base_event_id)),
     )
+    // Story 592: what each language serves, what an approval was given for, and what a
+    // change or a transfer recorded stay too, so each can be shown, compared and reverted.
+    const nodeKey = (await this.#nodes.byId(nodeId))?.key
+    for (const row of await this.#db.q
+      .selectFrom('document_culture_variation')
+      .select('published_event_id')
+      .where('node_id', '=', nodeId)
+      .where('published_event_id', 'is not', null)
+      .execute())
+      bases.add(Number(row.published_event_id))
+    if (nodeKey) {
+      for (const row of await this.#db.q
+        .selectFrom('approval_request')
+        .select('event_id')
+        .where('node_key', '=', nodeKey)
+        .where('event_id', 'is not', null)
+        .execute())
+        bases.add(Number(row.event_id))
+      for (const row of await this.#db.q
+        .selectFrom('content_transfer_change')
+        .select(['event_id', 'before_event_id', 'before_published_event_id'])
+        .where('node_key', '=', nodeKey)
+        .execute())
+        for (const id of [row.event_id, row.before_event_id, row.before_published_event_id])
+          if (id !== null) bases.add(Number(id))
+    }
     for (const event of events) if (bases.has(event.id)) event.pinned = true
     const kept = new Set<number>()
     const latestPerDay = new Map<string, number>()
@@ -3617,6 +4056,43 @@ export class DocumentRepository {
       if (list.at(-1) !== Number(row.event_id)) list.push(Number(row.event_id))
       eventsByKey.set(key, list)
     }
+    // Story 592: each save it removes leaves a record of when, who, and what it changed.
+    for (const event of events.filter((e) => prunedSet.has(e.id))) {
+      await this.#db.q
+        .insertInto('content_version_record')
+        .values({
+          node_id: nodeId,
+          version_id: event.id,
+          kind: event.kind,
+          version_date: event.versionDate as string,
+          user_id: event.userId,
+          workspace_id: null,
+        })
+        .execute()
+      const record = Number(
+        (
+          await this.#db.q
+            .selectFrom('content_version_record')
+            .select((eb) => eb.fn.max('id').as('id'))
+            .where('version_id', '=', event.id)
+            .executeTakeFirst()
+        )?.id,
+      )
+      const written = new Set<string>()
+      for (const row of rows.filter((r) => Number(r.event_id) === event.id)) {
+        const key = `${row.property_type_id}|${row.language_id ?? ''}`
+        if (written.has(key)) continue
+        written.add(key)
+        await this.#db.q
+          .insertInto('content_version_record_change')
+          .values({
+            record_id: record,
+            property_type_id: Number(row.property_type_id),
+            language_id: row.language_id === null ? null : Number(row.language_id),
+          })
+          .execute()
+      }
+    }
     for (const row of rows) {
       const eventId = Number(row.event_id)
       if (!prunedSet.has(eventId)) continue
@@ -3639,6 +4115,10 @@ export class DocumentRepository {
     }
     await this.#db.q
       .deleteFrom('content_version_culture_variation')
+      .where('version_id', 'in', pruned)
+      .execute()
+    await this.#db.q
+      .deleteFrom('content_version_language')
       .where('version_id', 'in', pruned)
       .execute()
     await this.#db.q.deleteFrom('document_version').where('id', 'in', pruned).execute()
@@ -5501,6 +5981,14 @@ export async function deleteNodeRows(
     .deleteFrom('content_version_culture_variation')
     .where('version_id', 'in', versions())
     .execute()
+  await tx.q.deleteFrom('content_version_language').where('version_id', 'in', versions()).execute()
+  await tx.q
+    .deleteFrom('content_version_record_change')
+    .where('record_id', 'in', (eb) =>
+      eb.selectFrom('content_version_record').select('id').where('node_id', 'in', nodes()),
+    )
+    .execute()
+  await tx.q.deleteFrom('content_version_record').where('node_id', 'in', nodes()).execute()
   await tx.q.deleteFrom('document_culture_variation').where('node_id', 'in', nodes()).execute()
   await tx.q.deleteFrom('document_version').where('id', 'in', versions()).execute()
   await tx.q.deleteFrom('content_version').where('node_id', 'in', nodes()).execute()

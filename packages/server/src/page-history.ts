@@ -1,0 +1,430 @@
+/**
+ * Story 592: a page's or a Library item's history as the History tab, `content history`
+ * and the remote protocol read it: what each version changed in each language, what is
+ * live where, the saves cleanup removed, and any two versions compared.
+ */
+import { normaliseUuid, ObjectTypes } from '@crombolo/core'
+import {
+  currentSchemaState,
+  type Db,
+  DocumentRepository,
+  NodeRepository,
+  type PageHistory,
+} from '@crombolo/data'
+import { schemaLookup } from './seed/values.ts'
+import { pageReader, userNames, type Who } from './undo.ts'
+
+export type HistoryKind = 'document' | 'element'
+
+/** What a list shows: every language, what all languages share, or one language by code. */
+export type HistoryShow = 'all' | 'shared' | string
+
+export interface Changed {
+  property: string
+  /** The property's name; `@name` is the page's name. */
+  name: string
+  culture: string | null
+}
+
+export interface HistoryVersion {
+  id: string
+  date: string
+  kind: string
+  by: Who
+  /** The draft now. */
+  draft: boolean
+  /** What the page serves now, as a whole. */
+  live: boolean
+  /** The languages this version is served in now. */
+  liveIn: string[]
+  /** Kept from cleanup by hand, as Umbraco's own box sets it. */
+  kept: boolean
+  /** What it changed from the version before it. */
+  changes: Changed[]
+  /** The languages it published or brought back. */
+  cultures: string[]
+}
+
+export interface RemovedSave {
+  date: string
+  kind: string
+  by: Who
+  changes: Changed[]
+  /** A record cleanup left: nothing to show, compare or restore. */
+  restorable: false
+}
+
+/** Something done to it that made no version: unpublished, scheduled, an approval's steps. */
+export interface HistoryEvent {
+  date: string
+  /** What was done, as the audit log says it. */
+  text: string
+  /** The workflow or time it names, when it does. */
+  detail: string | null
+  by: Who
+}
+
+export interface ItemHistory {
+  page: { key: string; name: string; kind: HistoryKind }
+  /** Whether it varies by language, so its history is shown per language. */
+  varies: boolean
+  /** The site's languages, by code and name. */
+  languages: Array<{ culture: string; name: string }>
+  /** Newest first. */
+  versions: HistoryVersion[]
+  /** Newest first. */
+  removed: RemovedSave[]
+  /** Newest first. The log does not say which languages, so every language lists them. */
+  events: HistoryEvent[]
+  /** How many entries of all three the whole history holds, in the view asked for. */
+  total: number
+}
+
+export interface HistoryPage {
+  show?: HistoryShow
+  skip?: number
+  /** The most entries, of all three, newest first; all of them when left out. */
+  take?: number
+}
+
+/** Audit actions that mark something done to a page without a version of its own. */
+const EVENT_ACTIONS = new Set([
+  'Unpublish',
+  'Published on approval',
+  'Unpublished on approval',
+  'Scheduled on approval',
+  'Sent for approval',
+  'Requested unpublish',
+  'Approved',
+  'Sent back',
+  'Withdrew approval request',
+  'Superseded approval request',
+])
+const EVENT_TEXT: Record<string, string> = {
+  Unpublish: 'Unpublished',
+  Publish: 'Publish scheduled',
+}
+/** How near a publish's audit entry is to the version it made. */
+const SAME_MOMENT_MS = 5000
+
+async function eventsOf(
+  db: Db,
+  key: string,
+  publishedAt: readonly number[],
+): Promise<HistoryEvent[]> {
+  const rows = await db.q
+    .selectFrom('audit_entry')
+    .select(['action', 'detail', 'occurred_at', 'user_key', 'user_name'])
+    .where('entity_key', '=', normaliseUuid(key))
+    .where('category', '=', 'content')
+    .orderBy('occurred_at', 'desc')
+    .orderBy('id', 'desc')
+    .execute()
+  return rows.flatMap((row) => {
+    const at = new Date(row.occurred_at as unknown as string)
+    // A publish that made no version near it only set a time (story 417).
+    const scheduled =
+      row.action === 'Publish' &&
+      !publishedAt.some((t) => Math.abs(t - at.getTime()) < SAME_MOMENT_MS)
+    if (!EVENT_ACTIONS.has(row.action) && !scheduled) return []
+    return [
+      {
+        date: at.toISOString(),
+        text: EVENT_TEXT[row.action] ?? row.action,
+        detail: row.detail,
+        by: row.user_key ? { key: row.user_key, name: row.user_name ?? row.user_key } : null,
+      },
+    ]
+  })
+}
+
+async function repoFor(db: Db, kind: HistoryKind) {
+  const state = await currentSchemaState(db)
+  return new DocumentRepository(db, {
+    nodeState: { version: state.version, revision: state.revision },
+  }).ofKind(kind)
+}
+
+/** Which kind of item a key names, of those with a history here. */
+export async function historyKindOf(db: Db, key: string): Promise<HistoryKind | undefined> {
+  const node = await new NodeRepository(db).byKey(normaliseUuid(key))
+  if (node?.objectType === ObjectTypes.Document) return 'document'
+  if (node?.objectType === ObjectTypes.Element) return 'element'
+  return undefined
+}
+
+const named =
+  (names: Map<string, string>) =>
+  (c: { alias: string; culture: string | null }): Changed => ({
+    property: c.alias,
+    name: c.alias === '@name' ? 'Name' : (names.get(c.alias) ?? c.alias),
+    culture: c.culture,
+  })
+
+/** An item's history, newest first, as `show` asks for it; undefined when there is none. */
+export async function itemHistory(
+  db: Db,
+  key: string,
+  asked: HistoryShow | HistoryPage = 'all',
+): Promise<ItemHistory | undefined> {
+  const { show = 'all', skip = 0, take } = typeof asked === 'string' ? { show: asked } : asked
+  const kind = await historyKindOf(db, key)
+  if (!kind) return undefined
+  const repo = await repoFor(db, kind)
+  const history = await repo.history(key)
+  if (!history) return undefined
+  const doc = await repo.byKey(key)
+  const properties = doc
+    ? new Map(
+        (await schemaLookup(db).repos.document.resolveProperties(doc.contentTypeKey)).map((p) => [
+          p.alias,
+          p.name || p.alias,
+        ]),
+      )
+    : new Map<string, string>()
+  const name = named(properties)
+  const users = await userNames(db, [
+    ...history.versions.flatMap((v) => (v.userKey ? [v.userKey] : [])),
+    ...history.records.flatMap((r) => (r.userKey ? [r.userKey] : [])),
+  ])
+  const who = (userKey: string | null): Who =>
+    userKey ? { key: userKey, name: users.get(userKey) ?? userKey } : null
+  const languages = (
+    await db.q.selectFrom('language').select(['iso_code', 'culture_name']).orderBy('id').execute()
+  ).map((l) => ({ culture: String(l.iso_code), name: String(l.culture_name) }))
+  const full: ItemHistory = {
+    page: { key: history.key, name: history.name, kind },
+    varies: history.varies,
+    languages,
+    versions: [...history.versions].reverse().map((v) => ({
+      id: v.id,
+      date: v.versionDate.toISOString(),
+      kind: v.kind ?? 'save',
+      by: who(v.userKey),
+      draft: v.isCurrentDraft,
+      live: v.isCurrentPublished,
+      liveIn: liveIn(history, v.id),
+      kept: v.preventCleanup,
+      changes: v.changes.map(name),
+      cultures: v.cultures,
+    })),
+    removed: [...history.records].reverse().map((r) => ({
+      date: r.versionDate.toISOString(),
+      kind: r.kind,
+      by: who(r.userKey),
+      changes: r.changes.map(name),
+      restorable: false as const,
+    })),
+    events: await eventsOf(
+      db,
+      history.key,
+      history.versions.filter((v) => v.kind === 'publish').map((v) => v.versionDate.getTime()),
+    ),
+    total: 0,
+  }
+  return pageOf(filterHistory(full, show), skip, take)
+}
+
+/** One page of the history, its three lists cut at the same moments. */
+export function pageOf(history: ItemHistory, skip: number, take: number | undefined): ItemHistory {
+  const all = [
+    ...history.versions.map((v) => ({ date: v.date, list: 'versions' as const, item: v })),
+    ...history.removed.map((r) => ({ date: r.date, list: 'removed' as const, item: r })),
+    ...history.events.map((e) => ({ date: e.date, list: 'events' as const, item: e })),
+  ].sort((a, b) => b.date.localeCompare(a.date))
+  const kept = new Set(
+    all.slice(skip, take === undefined ? undefined : skip + take).map((e) => e.item),
+  )
+  return {
+    ...history,
+    versions: history.versions.filter((v) => kept.has(v)),
+    removed: history.removed.filter((r) => kept.has(r)),
+    events: history.events.filter((e) => kept.has(e)),
+    total: all.length,
+  }
+}
+
+const liveIn = (history: PageHistory, id: string) =>
+  Object.entries(history.live.cultures)
+    .filter(([, at]) => at === id)
+    .map(([culture]) => culture)
+
+const sameCulture = (a: string | null, b: string) =>
+  a !== null && a.toLowerCase() === b.toLowerCase()
+
+/**
+ * The history as one view shows it: one language, its versions and changes alone; what
+ * every language shares, those that changed it; everything. The draft is always listed.
+ */
+export function filterHistory(history: ItemHistory, show: HistoryShow): ItemHistory {
+  if (show === 'all' || !history.varies) return history
+  const keep = (c: Changed) =>
+    show === 'shared' ? c.culture === null : sameCulture(c.culture, show)
+  const touches = (v: { changes: Changed[]; cultures?: string[]; liveIn?: string[] }) =>
+    v.changes.some(keep) ||
+    (show !== 'shared' &&
+      ((v.cultures ?? []).some((c) => sameCulture(c, show)) ||
+        (v.liveIn ?? []).some((c) => sameCulture(c, show))))
+  return {
+    ...history,
+    versions: history.versions
+      .filter((v) => v.draft || touches(v))
+      .map((v) => ({
+        ...v,
+        changes: v.changes.filter(keep),
+        cultures: v.cultures.filter((c) => show !== 'shared' && sameCulture(c, show)),
+        liveIn: v.liveIn.filter((c) => show !== 'shared' && sameCulture(c, show)),
+      })),
+    removed: history.removed
+      .filter((r) => r.changes.some(keep))
+      .map((r) => ({ ...r, changes: r.changes.filter(keep) })),
+  }
+}
+
+export interface ComparedRow {
+  property: string
+  name: string
+  culture: string | null
+  from: unknown
+  to: unknown
+  same: boolean
+}
+
+export interface Compared {
+  page: { key: string; name: string; kind: HistoryKind }
+  from: string
+  /** The later version, or `draft` for the draft now. */
+  to: string
+  rows: ComparedRow[]
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+
+/**
+ * Two versions of an item side by side, property by property, in one language (with what
+ * every language shares) or all; `to` undefined compares with the draft. A shared block
+ * list whose blocks vary is read as the language chosen sees it.
+ */
+export async function compareVersions(
+  db: Db,
+  key: string,
+  from: string,
+  to: string | undefined,
+  show: HistoryShow = 'all',
+): Promise<Compared | undefined> {
+  const kind = await historyKindOf(db, key)
+  if (!kind) return undefined
+  const repo = await repoFor(db, kind)
+  const a = await repo.atVersion(from)
+  const draft = await repo.byKey(key)
+  const b = to
+    ? await repo.atVersion(to)
+    : draft
+      ? { versionId: 'draft', document: draft }
+      : undefined
+  if (!a || !b || a.document.key !== normaliseUuid(key) || b.document.key !== normaliseUuid(key))
+    return undefined
+  const lookup = schemaLookup(db)
+  const reader = pageReader(db, lookup)
+  const type = await lookup.typeByKey('document', a.document.contentTypeKey)
+  const editors = type ? await lookup.editorsOf('document', type) : new Map()
+  const properties = type
+    ? new Map((await lookup.repos.document.resolveProperties(type.key)).map((p) => [p.alias, p]))
+    : new Map()
+  const shown = async (alias: string, value: unknown, culture: string | null) => {
+    const seen =
+      culture === null || show === 'all' || show === 'shared' ? value : asSeenIn(value, show)
+    return reader.shorthand(editors.get(alias)?.editor ?? '', seen)
+  }
+  const wanted = (culture: string | null) =>
+    show === 'all' || culture === null || (show !== 'shared' && sameCulture(culture, show))
+  const keyOf = (v: { alias: string; culture: string | null }) =>
+    `${v.alias}\u0000${v.culture ?? ''}`
+  const rows = new Map<string, ComparedRow>()
+  const put = async (
+    alias: string,
+    culture: string | null,
+    side: 'from' | 'to',
+    value: unknown,
+  ) => {
+    if (!wanted(culture) || (show === 'shared' && culture !== null)) return
+    const id = keyOf({ alias, culture })
+    const row = rows.get(id) ?? {
+      property: alias,
+      name: alias === '@name' ? 'Name' : (properties.get(alias)?.name ?? alias),
+      culture,
+      from: null,
+      to: null,
+      same: false,
+    }
+    row[side] = alias === '@name' ? value : await shown(alias, value, culture)
+    rows.set(id, row)
+  }
+  const namesOf = async (side: { versionId: string; document: typeof a.document }) =>
+    side.versionId === 'draft'
+      ? Object.fromEntries(
+          side.document.variants.flatMap((v) => (v.culture ? [[v.culture, v.name]] : [])),
+        )
+      : await repo.namesAt(side.versionId)
+  for (const [side, version] of [
+    ['from', a],
+    ['to', b],
+  ] as const) {
+    for (const v of version.document.values)
+      if (v.segment === null && !v.environment) await put(v.alias, v.culture, side, v.value)
+    const names = await namesOf(version)
+    if (Object.keys(names).length === 0)
+      await put('@name', null, side, version.document.variants[0]?.name ?? '')
+    for (const [culture, name] of Object.entries(names)) await put('@name', culture, side, name)
+  }
+  const ordered = [...rows.values()]
+    .map((r) => ({ ...r, same: same(r.from, r.to) }))
+    .sort(
+      (x, y) =>
+        (x.culture ?? '').localeCompare(y.culture ?? '') ||
+        (x.property === '@name' ? -1 : y.property === '@name' ? 1 : 0) ||
+        x.name.localeCompare(y.name),
+    )
+  return {
+    page: { key: a.document.key, name: draft?.variants[0]?.name ?? '', kind },
+    from: a.versionId,
+    to: to ?? 'draft',
+    rows: ordered,
+  }
+}
+
+/** A shared block list as one language sees it: its blocks there, their values in it. */
+function asSeenIn(value: unknown, culture: string): unknown {
+  const parsed = typeof value === 'string' ? safeParse(value) : value
+  if (!parsed || typeof parsed !== 'object') return value
+  const blocks = parsed as {
+    contentData?: Array<{ key: string; values?: Array<{ culture?: string | null }> }>
+    expose?: Array<{ contentKey: string; culture?: string | null }>
+  }
+  if (!Array.isArray(blocks.contentData) || !Array.isArray(blocks.expose)) return value
+  const shownKeys = new Set(
+    blocks.expose
+      .filter((e) => e.culture == null || sameCulture(e.culture, culture))
+      .map((e) => e.contentKey.toLowerCase()),
+  )
+  const seen = {
+    ...blocks,
+    contentData: blocks.contentData
+      .filter((d) => shownKeys.has(d.key.toLowerCase()))
+      .map((d) => ({
+        ...d,
+        values: (d.values ?? []).filter(
+          (v) => v.culture == null || sameCulture(v.culture, culture),
+        ),
+      })),
+  }
+  return typeof value === 'string' ? JSON.stringify(seen) : seen
+}
+
+const safeParse = (text: string): unknown => {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}

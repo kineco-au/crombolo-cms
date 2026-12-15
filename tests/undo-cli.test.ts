@@ -349,6 +349,35 @@ describe('on a hosted site, with --profile', () => {
     expect((await run('content', 'rollback', home, 'latest-published', '--publish')).code).toBe(0)
     const page = await site.h.json<{ values: Array<{ value: unknown }> }>(`${V1}/document/${home}`)
     expect(page.values[0]?.value).toBe('Second')
+    // Story 592: a compare, and one property restored, through the remote too.
+    const compared = json<{ rows: Array<{ property: string; from: unknown; to: unknown }> }>(
+      await run(
+        'content',
+        'history',
+        'compare',
+        home,
+        history.versions.at(-1)?.id as string,
+        '-o',
+        'json',
+      ),
+    )
+    expect(compared.rows.map((r) => [r.property, r.from, r.to])).toEqual([
+      ['title', 'Home', 'Second'],
+    ])
+    expect(
+      (
+        await run(
+          'content',
+          'rollback',
+          home,
+          history.versions.at(-1)?.id as string,
+          '--property',
+          'title',
+        )
+      ).code,
+    ).toBe(0)
+    const back = await site.h.json<{ values: Array<{ value: unknown }> }>(`${V1}/document/${home}`)
+    expect(back.values[0]?.value).toBe('Home')
     const entries = await site.h.server.db.query<{ user_name: string; detail: string | null }>(
       "SELECT user_name, detail FROM audit_entry WHERE action = 'Rollback'",
     )

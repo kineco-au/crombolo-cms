@@ -750,14 +750,17 @@ names it its live site to show in its Data section. GET only, under the Data sec
 
 ## Undoing a change (`content-history`, `recycle-bin`, optional)
 
-Story 353. A page's history and the recycle bin, as the back office's Info view
-and recycle bin give them, answered as the signed-in person.
+Story 353. A page's history and the recycle bin, as the back office's History tab
+and recycle bin give them, answered as the signed-in person. Story 592 added each
+version's changes by language, a compare and a restore of part of a version, for
+Library items as well as pages.
 
 | | |
 | --- | --- |
-| `GET <api>/environments/{id}/content/{key}/history` | `{ page: { key, name }, versions }`, newest first |
+| `GET <api>/environments/{id}/content/{key}/history[?show=all\|shared\|<culture>][&skip&take]` | `{ page: { key, name, kind }, varies, languages, versions, removed, events, total }`, each newest first |
+| `GET <api>/environments/{id}/content/{key}/compare?from={version}[&to={version}][&show]` | `{ page, from, to, rows: [{ property, name, culture, from, to, same }] }`; `to` left out is the draft |
 | `GET <api>/environments/{id}/content/versions/{version}[?diff=true]` | `{ id, page, name, values, diff? }` |
-| `POST <api>/environments/{id}/content/versions/{version}/rollback` `{ publish?, skipApproval? }` | makes it the page's draft, then with `publish` publishes it; `{ page, version, published }` |
+| `POST <api>/environments/{id}/content/versions/{version}/rollback` `{ publish?, skipApproval?, cultures?, properties? }` | makes it the draft, whole, in `cultures`, or `properties` (`[{ alias, culture }]`, culture null for a shared one); then with `publish` publishes it; `{ page, version, published, cultures?, properties? }` |
 | `PUT <api>/environments/{id}/content/versions/{version}/keep` `{ keep }` | keeps it from cleanup, or with `keep: false` stops; `{ version, kept }` |
 | `GET <api>/environments/{id}/recycle-bin[?kind=content\|media][&olderThan=<days>]` | `{ items }`, newest first |
 | `POST <api>/environments/{id}/recycle-bin/{key}/restore` `{ target? }` | puts it back with what was below it; `target` a key, or null for the top level |
@@ -775,6 +778,16 @@ and recycle bin give them, answered as the signed-in person.
   at the root, pages and media each by their own start nodes: the list leaves the
   other kind out (`403` when that kind is asked for by name), and a restore of it is
   a `404`.
+- **History (story 592):** `changes` lists the `{ property, name, culture }` a version
+  changed from the one before, `@name` being the name; `liveIn` the languages it is served
+  in; `cultures` the languages it published or brought back. `show` follows one language:
+  only the versions that touched it and its changes; `shared`, the shared properties; the
+  draft is always listed. `removed` are the saves cleanup took away, `restorable: false`;
+  `events` are what was done without a version (unpublished, scheduled, an approval's
+  steps), listed under every language. `skip` and `take` page all three together; `total`
+  counts them. A key names a page or a Library item.
+- **A partial rollback** refuses, 403 `forbidden`, a language the person may not edit,
+  naming it.
 - **A version** is the whole page, in every language. `kind` is `save`,
   `publish`, `rollback` or `migrate`; `by` is null for a version no person
   made. `values` are as the command line's `content show` gives them, and

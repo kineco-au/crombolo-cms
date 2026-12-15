@@ -58,6 +58,11 @@ tail of 1–3 each.
 - Create, update, validate, delete; move, copy, sort
 - **Publish/unpublish per culture**, publish-with-descendants, scheduled release/expire
 - Draft vs published storage; **version history, rollback, `preventCleanup`**, version cleanup
+- **A History tab** on each page and Library item (story `592`): every version with what it
+  changed in each language, what is live where, the events that made no version and the saves
+  cleanup removed; any two versions compared word by word; restored as a draft whole, in one
+  language, or property by property. Cleanup keeps every version ever live, approved or named
+  by a change
 - Recycle bin (trash/restore/empty)
 - Domains and culture hostnames; public access (protect by member group/login)
 - Blueprints (content templates), notification subscriptions, audit log, references/usage

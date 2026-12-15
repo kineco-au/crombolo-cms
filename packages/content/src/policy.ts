@@ -127,6 +127,17 @@ export function mayUseCultures(principal: ContentPrincipal, cultures: readonly s
   return cultures.every((c) => allowed.has(c.toLowerCase()))
 }
 
+/** Story 592: why a restore touching languages the user may not edit is refused. Pure. */
+export function rollbackRefusal(
+  barred: readonly string[],
+  scope: { cultures?: readonly string[]; properties?: readonly unknown[] },
+): string {
+  const whole = !scope.cultures && !scope.properties
+  return whole
+    ? `You may not edit ${barred.join(', ')}, so this version cannot be restored whole. Restore your own languages alone.`
+    : `You may not edit ${barred.join(', ')}.`
+}
+
 /** One property value as a save carries it. */
 export interface PropertyValueRef {
   alias: string

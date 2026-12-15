@@ -97,7 +97,15 @@ What follows from it:
   pointer. `edited` is "any value with `event_id >` the published event", so
   the diff query that recomputed it is gone.
 - **Rollback appends.** For each value in the target version, a new version with
-  that value, under a `rollback` event. History is never rewritten.
+  that value, under a `rollback` event. History is never rewritten. A rollback can
+  be of one language or chosen properties (story 592); a shared block list whose
+  blocks vary takes back one language's values and blocks alone
+  (`block-languages.ts`).
+- **What a version covered** (story 592): `content_version_language` holds the
+  languages a publish or rollback covered, which write no values to say so.
+  Cleanup keeps every version once live in any language, approved or named by a
+  change, and leaves a `content_version_record` with its
+  `content_version_record_change` rows for each save it removes.
 - **A value migration appends a converted twin of each value under the *same*
   event, tagged with the new schema state.** This is the detail that makes
   as-of reads work: the published read is "latest per key with `event_id <=`

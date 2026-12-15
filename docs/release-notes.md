@@ -6,6 +6,21 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### Back office
+
+- **A History tab on each page and Library item (story 592).** It lists every version with
+  what it changed in each language, what is live where, the unpublishes, schedules and
+  approvals between them, and the saves cleanup removed. Pick a version to compare it with
+  the draft or another, the changed words marked, and restore it as a draft: whole, one
+  language, or the properties you tick. Restoring names any unpublished changes it would
+  replace first, and refuses a language you may not edit. It replaces the History box on the
+  Info tab and its panel.
+- **Cleanup keeps the history whole (story 592):** every version ever live in a language, one
+  an approval was given for, or one a change records, is kept; each save it removes leaves a
+  record in the history.
+- **Umbraco's own rollback dialog restores the one language it asks for (story 592)**, as
+  `?culture=` on the Management API's rollback now does.
+
 ### Command line
 
 - **A page's schedule, seen and cleared (story 591).** `crombolo content show` lists when
@@ -15,6 +30,11 @@ point at `docs/stories/`.
 - **Dictionary items renamed, moved and removed (story 591):** `crombolo dictionary
   rename`, `move` and `remove`, each audited and heard by every node of a running site.
   `remove` takes the items below only with `--children`.
+- **History by language, compared and restored in part (story 592).** `crombolo content
+  history` lists each version's changes and the removed saves and events, `--culture`
+  following one language; `crombolo content history compare <page> <version> [<version>]`
+  compares two versions, or one with the draft; `crombolo content rollback` takes
+  `--culture` and `--property`. Each takes Library items as `library:/…`, and `--profile`.
 
 ### Changes
 
@@ -31,8 +51,16 @@ point at `docs/stories/`.
   site: "was made here too" compared it with the type of the same name.
 - `crombolo workspace pull` brings an approval's change with the others.
 
+### Migrations
+
+- `AddVersionHistory` (122): `content_version_language`, `content_version_record` and
+  `content_version_record_change`.
+
 ### Upgrade notes
 
+- Nothing to do for the history. Versions from before the upgrade show the languages their
+  values name; which languages an earlier publish covered was not recorded. Saves cleanup
+  removed before the upgrade left no record.
 - A host listening for `Crombolo.ChangePublished` gets two per approved page: the
   editor's change, then the approval's. One that takes each change it is told of, in
   order, needs nothing more. Approvals made before the upgrade are not passed on again.

@@ -1,0 +1,174 @@
+/**
+ * Story 592 from the command line: `content history --culture`, `content history compare`
+ * and `content rollback --culture|--property`, on a page in two languages and a Library item.
+ */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { rmSync } from 'node:fs'
+import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
+import { cli, type LocalSite, localSite } from './support/local-site.ts'
+import { writeFiles } from './support/schema-files.ts'
+
+type Run = { code: number | null; out: string; err: string }
+const json = <T>(run: Run): T => {
+  expect(run.code, run.err).toBe(0)
+  return JSON.parse(run.out) as T
+}
+
+interface History {
+  page: { kind: string }
+  varies: boolean
+  versions: Array<{
+    id: string
+    kind: string
+    draft: boolean
+    liveIn: string[]
+    changes: Array<{ property: string; name: string; culture: string | null }>
+  }>
+  removed: unknown[]
+  events: unknown[]
+}
+interface Compared {
+  to: string
+  rows: Array<{ property: string; culture: string | null; from: unknown; to: unknown }>
+}
+
+describe('in a site folder, in two languages', () => {
+  let here: LocalSite
+  const run = (...args: string[]) => cli(here, args)
+  const ok = (...args: string[]) => {
+    const done = run(...args)
+    expect(done.code, done.err).toBe(0)
+    return done
+  }
+  const show = () =>
+    json<{ values: Array<{ property: string; culture: string | null; value: unknown }> }>(
+      run('content', 'show', '/Home', '-o', 'json'),
+    ).values
+  const value = (values: ReturnType<typeof show>, property: string, culture: string | null) =>
+    values.find((v) => v.property === property && v.culture === culture)?.value
+
+  beforeAll(async () => {
+    here = localSite('history-cli')
+    writeFiles(here.dir, {
+      'schema/languages.ts': `import { language } from '@crombolo/crombolo/schema'
+
+export const enUS = language({ iso: 'en-US', name: 'English', default: true })
+
+export const frFR = language({ iso: 'fr-FR', name: 'French' })
+`,
+      'components/content-types/localised.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const localised = pageType({
+  name: 'Localised',
+  allowAtRoot: true,
+  variesByCulture: true,
+  properties: {
+    title: { type: textstring, name: 'Title', variesByCulture: true },
+    hero: { type: textstring, name: 'Hero' },
+  },
+})
+
+`,
+      'components/content-types/localised.tsx': 'export default () => <main />\n',
+    })
+    ok('types', 'sync')
+    const steps = [
+      ['new', '/Home', '--type', 'localised', '--culture', 'en-US', '--set', 'title=Hello'],
+      ['update', '/Home', '--set', 'hero=a.jpg'],
+      ['update', '/Home', '--culture', 'fr-FR', '--name', 'Accueil', '--set', 'title=Bonjour'],
+      ['publish', '/Home'],
+      ['update', '/Home', '--culture', 'fr-FR', '--set', 'title=Salut'],
+      ['update', '/Home', '--culture', 'en-US', '--set', 'title=Hi'],
+      ['update', '/Home', '--set', 'hero=b.jpg'],
+    ]
+    for (const step of steps) ok('content', ...step)
+  }, 180_000)
+  afterAll(() => rmSync(here.dir, { recursive: true, force: true }))
+
+  test('history follows one language, with each version’s changes', () => {
+    const all = json<History>(run('content', 'history', '/Home', '-o', 'json'))
+    expect(all.varies).toBe(true)
+    expect(all.page.kind).toBe('document')
+    expect(all.versions[0]?.changes).toEqual([{ property: 'hero', name: 'Hero', culture: null }])
+    expect(all.versions[1]?.changes).toEqual([
+      { property: 'title', name: 'Title', culture: 'en-US' },
+    ])
+    expect(all.versions.find((v) => v.kind === 'publish')?.liveIn.sort()).toEqual([
+      'en-US',
+      'fr-FR',
+    ])
+    const french = json<History>(
+      run('content', 'history', '/Home', '--culture', 'fr-FR', '-o', 'json'),
+    )
+    expect(french.versions.flatMap((v) => v.changes).every((c) => c.culture === 'fr-FR')).toBe(true)
+    expect(french.versions.length).toBeLessThan(all.versions.length)
+    const text = ok('content', 'history', '/Home').out
+    expect(text).toContain('en-US: Title')
+    expect(text).toContain('All languages: Hero')
+    expect(text).toContain('live in')
+  }, 60_000)
+
+  test('compare: a version against the draft in one language, and two versions', () => {
+    const compared = json<Compared>(
+      run(
+        'content',
+        'history',
+        'compare',
+        '/Home',
+        'latest-published',
+        '--culture',
+        'fr-FR',
+        '-o',
+        'json',
+      ),
+    )
+    expect(compared.to).toBe('draft')
+    expect(compared.rows.map((r) => [r.property, r.culture, r.from, r.to])).toEqual([
+      ['hero', null, 'a.jpg', 'b.jpg'],
+      ['title', 'fr-FR', 'Bonjour', 'Salut'],
+    ])
+    const text = ok('content', 'history', 'compare', '/Home', 'latest-published').out
+    expect(text).toContain('"Bonjour"  →  "Salut"')
+    const history = json<History>(run('content', 'history', '/Home', '-o', 'json'))
+    const first = history.versions.at(-1)?.id as string
+    const both = json<Compared>(
+      run('content', 'history', 'compare', '/Home', first, 'latest-published', '-o', 'json'),
+    )
+    expect(both.rows.some((r) => r.culture === 'fr-FR')).toBe(true)
+    expect(run('content', 'history', 'compare', '/Home', '99999').code).toBe(
+      ERROR_KINDS.not_found.exitCode,
+    )
+  }, 60_000)
+
+  test('rollback restores one language, then one shared property, leaving the rest', () => {
+    const french = json<{ cultures: string[]; published: boolean }>(
+      run('content', 'rollback', '/Home', 'latest-published', '--culture', 'fr-FR', '-o', 'json'),
+    )
+    expect(french).toMatchObject({ cultures: ['fr-FR'], published: false })
+    let values = show()
+    expect([
+      value(values, 'title', 'fr-FR'),
+      value(values, 'title', 'en-US'),
+      value(values, 'hero', null),
+    ]).toEqual(['Bonjour', 'Hi', 'b.jpg'])
+    ok('content', 'rollback', '/Home', 'latest-published', '--property', 'hero')
+    values = show()
+    expect([value(values, 'title', 'en-US'), value(values, 'hero', null)]).toEqual(['Hi', 'a.jpg'])
+    const unknown = run('content', 'rollback', '/Home', 'latest-published', '--culture', 'de-DE')
+    expect(unknown.code).toBe(ERROR_KINDS.usage.exitCode)
+    expect(unknown.err).toContain('no language de-DE')
+  }, 60_000)
+
+  test('a Library item has a history too, rolled back as a page is', () => {
+    ok('content', 'new', 'library:/Main', '--type', 'menu', '--set', 'alias=home')
+    ok('content', 'update', 'library:/Main', '--set', 'alias=start')
+    const history = json<History>(run('content', 'history', 'library:/Main', '-o', 'json'))
+    expect(history.page.kind).toBe('element')
+    expect(history.versions).toHaveLength(2)
+    ok('content', 'rollback', 'library:/Main', 'previous')
+    const shown = json<{ values: Array<{ property: string; value: unknown }> }>(
+      run('content', 'show', 'library:/Main', '-o', 'json'),
+    )
+    expect(shown.values.find((v) => v.property === 'alias')?.value).toBe('home')
+  }, 60_000)
+})

@@ -27,6 +27,7 @@ import {
   PublicAccessRepository,
   PublishBlockedError,
   pageAccess,
+  type RollbackScope,
   type SetDomainsResult,
   StaleRevisionError,
   sql,
@@ -42,6 +43,7 @@ import {
   deniedPropertyWrite,
   mayAt,
   mayUseCultures,
+  rollbackRefusal,
   WRITE_VERBS,
   type WriteKind,
   writesEveryProperty,
@@ -1316,18 +1318,26 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       }
     },
 
+    /**
+     * A version made the draft again: all of it, some languages, or chosen properties
+     * (story 592), each language it writes one the actor may edit.
+     */
     async rollback(
       actor: Actor,
       versionId: string,
       precondition: Precondition = {},
+      scope: RollbackScope = {},
     ): Promise<Result<{ revision?: string }>> {
       const document = await repo.atVersion(versionId)
       if (!document) return refuse('notFound', 404, 'The version could not be found.')
       if (!(await permits(actor, 'rollback', document.document.key))) return forbidden()
+      const plan = await repo.rollbackPlan(versionId, scope)
+      const barred = (plan?.cultures ?? []).filter((c) => !languagesAllowed(actor, [c]))
+      if (barred.length > 0) return refuse('forbidden', 403, rollbackRefusal(barred, scope))
       try {
         const result = await commit(
           actor,
-          (tx) => tx.rollback(versionId, precondition),
+          (tx) => tx.rollback(versionId, { ...precondition, scope }),
           (done) => (done ? [{ type: 'rolledBack', key: done.key, versionId }] : []),
         )
         if (!result) return refuse('notFound', 404, 'The version could not be found.')

@@ -236,6 +236,7 @@ describe('the media verbs (story 088)', () => {
       'RetireFormsPlace',
       'AddCommerceHandles',
       'AddCommerceCustomerSignIns',
+      'AddVersionHistory',
     ])
     const held = async (key: string) =>
       (

@@ -10,11 +10,11 @@
  * nodes, so what is decided here is who may, and what is recorded.
  */
 import type { DocumentValidationError } from '@crombolo/core'
-import { type Db, Locks, UnknownPropertyError } from '@crombolo/data'
+import { type Db, Locks, type RollbackScope, UnknownPropertyError } from '@crombolo/data'
 import { type Actor, actorUserKey } from './actor.ts'
 import type { ElementEvent, ElementEventSink } from './events.ts'
 import type { DocumentInput, Refusal, Result, ScheduleEntry } from './operations.ts'
-import { type ElementWriteKind, mayInLibrary } from './policy.ts'
+import { type ElementWriteKind, mayInLibrary, mayUseCultures, rollbackRefusal } from './policy.ts'
 
 /** An element as a save sends it; it has no template, whatever `componentKey` says. */
 export type ElementInput = DocumentInput
@@ -72,7 +72,12 @@ export interface ElementStore {
   /** Story 440: the bin emptied, answering every item it deleted by key. */
   emptyRecycleBin(): Promise<string[]>
   /** Story 440: an earlier version brought back, answering the element's key. */
-  rollbackElement(versionId: string): Promise<string | undefined>
+  rollbackElement(versionId: string, scope?: RollbackScope): Promise<string | undefined>
+  /** Story 592: the languages a rollback would write, without writing it. */
+  rollbackPlan(
+    versionId: string,
+    scope?: RollbackScope,
+  ): Promise<{ key: string; cultures: string[]; shared: boolean } | undefined>
   moveFolder(key: string, targetKey: string | null): Promise<{ ok: true } | StoreFailure>
   folderToRecycleBin(key: string): Promise<boolean>
   folders: {
@@ -292,12 +297,24 @@ export function createElementOperations(options: ElementOperationsOptions) {
         (done) => ({ type: 'binEmptied', keys: done.keys }),
       ),
 
-    rollback: (actor: Actor, versionId: string) =>
+    /** Story 592: all of it, some languages, or chosen properties, each language one the actor may edit. */
+    rollback: (actor: Actor, versionId: string, scope: RollbackScope = {}) =>
       commit(
         actor,
         'rollback',
-        async (store) => {
-          const key = await store.rollbackElement(versionId)
+        async (store): Promise<{ ok: true; key: string } | StoreFailure> => {
+          const plan = await store.rollbackPlan(versionId, scope)
+          const barred =
+            actor.kind === 'user'
+              ? (plan?.cultures ?? []).filter((c) => !mayUseCultures(actor.principal, [c]))
+              : []
+          if (barred.length > 0)
+            return {
+              ok: false as const,
+              status: 403,
+              reason: rollbackRefusal(barred, scope),
+            }
+          const key = await store.rollbackElement(versionId, scope)
           return key
             ? { ok: true as const, key }
             : { ok: false as const, reason: 'The version could not be found.', status: 404 }

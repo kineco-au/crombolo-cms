@@ -12,26 +12,39 @@ import {
   binItems,
   binMatches,
   bootstrapDatabase,
+  type Compared,
+  compareVersions,
   type HistoryEntry,
+  type HistoryShow,
+  type HistoryVersion,
+  type ItemHistory,
+  itemHistory,
   type PageVersion,
-  pageHistory,
   pageVersion,
   placeGone,
   siteDocumentOperations,
+  siteElementOperations,
   siteMediaOperations,
 } from '@crombolo/server'
 import { CliError } from '../errors.ts'
 import { type HostedSite, hostedOrHere, type ProfileFlagValues } from '../profiles/choose.ts'
 import { RemoteError } from '../remote/client.ts'
 import { commandActor } from './acting.ts'
+import { inLibrary, resolveLibrary } from './library.ts'
 import { connectSite, needEnvironment } from './remote.ts'
 import type { Io } from './site.ts'
 import { siteConfig } from './site.ts'
 import { resolveItem, resolvePlace, TOP } from './tree.ts'
 
-export type { BinItem, HistoryEntry, PageVersion }
+export type { BinItem, Compared, HistoryEntry, HistoryVersion, ItemHistory, PageVersion }
 
-type History = { page: { key: string; name: string }; versions: HistoryEntry[] }
+type History = ItemHistory
+
+/** Story 592: what a rollback brings back: everything, languages, or chosen properties. */
+export interface RollbackScope {
+  cultures?: string[]
+  properties?: Array<{ alias: string; culture: string | null }>
+}
 
 /** The place an item is restored to: null for the top level. */
 export type Place = { key: string; name: string } | null
@@ -42,12 +55,18 @@ export interface Restored {
 }
 
 export interface UndoSite {
-  history(page: string): Promise<History>
+  history(page: string, show?: HistoryShow): Promise<History>
   version(id: string, diff: boolean): Promise<PageVersion>
+  compare(
+    page: History['page'],
+    from: string,
+    to: string | undefined,
+    show: HistoryShow,
+  ): Promise<Compared>
   rollback(
     page: History['page'],
     id: string,
-    options: { publish: boolean; skipApproval: boolean },
+    options: { publish: boolean; skipApproval: boolean } & RollbackScope,
   ): Promise<void>
   keep(id: string, keep: boolean): Promise<void>
   bin(kinds: readonly BinKind[], olderThanDays?: number): Promise<BinItem[]>
@@ -86,10 +105,22 @@ export async function withUndo<T>(
   const { db } = await bootstrapDatabase(config)
   try {
     return await work({
-      async history(ref) {
-        const node = await resolveItem(db, 'content', ref)
-        const found = await pageHistory(db, node.key)
-        if (!found) throw new CliError('not_found', `"${ref}" is not a page.`)
+      async history(ref, show = 'all') {
+        // Story 592: a Library item, named library:/…, has a history as a page has.
+        const node = (await inLibrary(db, ref))
+          ? await resolveLibrary(db, ref)
+          : await resolveItem(db, 'content', ref)
+        const found = node ? await itemHistory(db, node.key, show) : undefined
+        if (!found) throw new CliError('not_found', `"${ref}" is not a page or a Library item.`)
+        return found
+      },
+      async compare(page, from, to, show) {
+        const found = await compareVersions(db, page.key, from, to, show)
+        if (!found)
+          throw new CliError(
+            'not_found',
+            `"${page.name}" has no version ${from}${to ? ` or ${to}` : ''}.`,
+          )
         return found
       },
       async version(id, diff) {
@@ -99,8 +130,22 @@ export async function withUndo<T>(
       },
       async rollback(page, id, options) {
         const actor = commandActor({ skipApproval: options.skipApproval })
+        const scope = {
+          ...(options.cultures ? { cultures: options.cultures } : {}),
+          ...(options.properties ? { properties: options.properties } : {}),
+        }
+        if (page.kind === 'element') {
+          const elements = await siteElementOperations(db, config)
+          const rolled = await elements.rollback(actor, id, scope)
+          if (!rolled.ok) throw refusal(rolled)
+          if (!options.publish) return
+          const published = await elements.publish(actor, page.key, null)
+          if (!published.ok)
+            throw refusal({ ...published, reason: `${NOT_PUBLISHED} ${published.reason}` })
+          return
+        }
         const { operations } = await siteDocumentOperations(db, config)
-        const rolled = await operations.rollback(actor, id, { overwrite: true })
+        const rolled = await operations.rollback(actor, id, { overwrite: true }, scope)
         if (!rolled.ok) throw refusal(rolled)
         if (!options.publish) return
         const published = await operations.publishMany(actor, [page.key], null, 'publish')
@@ -168,7 +213,18 @@ async function hostedUndo(site: HostedSite, needs: keyof typeof CAPABILITIES): P
     return ref.trim().toLowerCase()
   }
   return {
-    history: (ref) => client.json<History>(`${env}/content/${byKey(ref, 'the page')}/history`),
+    history: (ref, show = 'all') =>
+      client.json<History>(
+        `${env}/content/${byKey(ref, 'the page')}/history${show === 'all' ? '' : `?show=${encodeURIComponent(show)}`}`,
+      ),
+    compare: (page, from, to, show) =>
+      client.json<Compared>(
+        `${env}/content/${page.key}/compare?${new URLSearchParams({
+          from,
+          ...(to ? { to } : {}),
+          ...(show === 'all' ? {} : { show }),
+        })}`,
+      ),
     version: (id, diff) =>
       client.json<PageVersion>(`${env}/content/versions/${id}${diff ? '?diff=true' : ''}`),
     async rollback(_page, id, options) {
@@ -288,4 +344,19 @@ const DONE: Record<string, string> = {
 export function describeVersion(version: HistoryEntry, now = Date.now()): string {
   const who = version.by ? version.by.name : 'the command line or the site'
   return `${DONE[version.kind] ?? 'Saved'} by ${who}, ${ago(version.date, now)}`
+}
+
+/** ": French: Title, Body · All languages: Hero", grouped by language; nothing when none. */
+export function saidChanges(
+  changes: ReadonlyArray<{ name: string; culture: string | null }>,
+  varies: boolean,
+): string {
+  if (changes.length === 0) return ''
+  if (!varies) return `\n${' '.repeat(11)}${changes.map((c) => c.name).join(', ')}`
+  const groups = new Map<string, string[]>()
+  for (const c of changes) {
+    const label = c.culture ?? 'All languages'
+    groups.set(label, [...(groups.get(label) ?? []), c.name])
+  }
+  return `\n${' '.repeat(11)}${[...groups].map(([label, names]) => `${label}: ${names.join(', ')}`).join(' · ')}`
 }

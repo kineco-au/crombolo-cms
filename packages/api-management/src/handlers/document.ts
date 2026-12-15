@@ -1063,10 +1063,14 @@ export function registerDocumentHandlers(
   })
 
   router.handle('PostDocumentVersionByIdRollback', async (ctx) => {
-    const rolled = await operations.rollback(actorOf(ctx), ctx.params.id as string, {
-      expectedRevision: preconditionOf(ctx).expectedRevision,
-      overwrite: true,
-    })
+    // Story 592: `?culture=` restores that language alone, as Umbraco's own dialog asks.
+    const culture = ctx.url.searchParams.get('culture')
+    const rolled = await operations.rollback(
+      actorOf(ctx),
+      ctx.params.id as string,
+      { expectedRevision: preconditionOf(ctx).expectedRevision, overwrite: true },
+      culture ? { cultures: [culture] } : {},
+    )
     if (!rolled.ok) {
       if (rolled.kind === 'notFound')
         return problemResponse(notFound('The version could not be found'))

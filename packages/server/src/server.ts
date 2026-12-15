@@ -340,6 +340,7 @@ import { provenanceProblem } from './provenance.ts'
 import { createRemote, may, type Remote, type RestartOutcome } from './remote.ts'
 import { createChangeRoutes, mayApplyChanges, streamBody } from './remote-changes.ts'
 import { createPeopleExchange } from './remote-people.ts'
+import { createUndoRoutes } from './remote-undo.ts'
 import { createSchemaTransfer, UPLOAD_LIMITS } from './schema-transfer.ts'
 import { createServedApi } from './served-api.ts'
 import {
@@ -5038,6 +5039,24 @@ export async function createServer(
     }
     return undefined
   }
+  // Story 592: the History tab's reads and restores, as the command line's remote has them.
+  const historyPath = `${paths.pluginPath}/api/history`
+  const historyRoutes = createUndoRoutes({
+    db,
+    operations: core.operations,
+    problem: (status, problem) => Response.json({ message: problem.title }, { status }),
+    levelRefusal: () => undefined,
+    gate: pluginGate,
+  })
+  const HISTORY_ROUTE =
+    /^\/content\/(?:[0-9a-f-]{36}\/(?:history|compare)|versions\/\d+\/rollback)$/i
+  const apiHistory: PluginApiHandler = async ({ request, pathname }) => {
+    const rest = pathname.slice(historyPath.length)
+    if (!HISTORY_ROUTE.test(rest)) return undefined
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    return historyRoutes.handle(request, new URL(request.url), principal, rest.slice(1))
+  }
   const apiEnvironmentValues: PluginApiHandler = async ({ request, pathname }) => {
     // Story 387: a property's value per environment, edited beside its field.
     if (pathname === environmentValuesPath || pathname.startsWith(`${environmentValuesPath}/`)) {
@@ -6010,6 +6029,8 @@ export async function createServer(
     any('workspaces/*rest', 'allowed', apiWorkspaces),
     // classified inside changes-api
     any('changes/*rest', 'allowed', apiChanges),
+    // classified inside remote-undo
+    any('history/*rest', 'allowed', apiHistory),
     // classified inside environment-values-api
     any('environment-values/*rest', 'allowed', apiEnvironmentValues),
     any('preview-link', 'allowed', apiPreviewLink),

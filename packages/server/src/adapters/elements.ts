@@ -33,6 +33,7 @@ import {
   type NodeRow,
   type NodeSchemaState,
   PublishBlockedError,
+  type RollbackScope,
   type ValueIntake,
   WriteRejectedError,
 } from '@crombolo/data'
@@ -439,8 +440,9 @@ export function createElementPort(
       return result !== undefined
     },
     /** Story 440: the element brought back, by key, for its event. */
-    async rollbackElement(versionId) {
-      const result = await repo.rollback(versionId)
+    rollbackPlan: (versionId, scope) => repo.rollbackPlan(versionId, scope),
+    async rollbackElement(versionId: string, scope?: RollbackScope) {
+      const result = await repo.rollback(versionId, scope ? { scope } : {})
       if (result) await changed()
       return result?.key
     },

@@ -363,6 +363,24 @@ export interface CoreTables {
     name: string
     version_id: number
   }
+  content_version_language: {
+    language_id: number
+    version_id: Generated<number>
+  }
+  content_version_record: {
+    id: Generated<number>
+    kind: string | null
+    node_id: number
+    user_id: number | null
+    version_date: Timestamp
+    version_id: number
+    workspace_id: number | null
+  }
+  content_version_record_change: {
+    language_id: number | null
+    property_type_id: number | null
+    record_id: number
+  }
   data_type: {
     alias: string | null
     config: string | null

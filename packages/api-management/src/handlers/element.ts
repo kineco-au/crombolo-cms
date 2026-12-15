@@ -527,7 +527,12 @@ export function registerElementHandlers(
   })
 
   handle('PostElementVersionByIdRollback', async (ctx) => {
-    const rolled = await operations.rollback(actorOf(ctx), ctx.params.id as string)
+    const culture = ctx.url.searchParams.get('culture')
+    const rolled = await operations.rollback(
+      actorOf(ctx),
+      ctx.params.id as string,
+      culture ? { cultures: [culture] } : {},
+    )
     if (!rolled.ok)
       return missing('Could not roll it back', 'The version could not be found', rolled)
     return done(ctx, 'Element rolled back')

@@ -2790,7 +2790,7 @@
     },
     {
       "name": "content history",
-      "description": "a page's versions, newest first: when, who, and what is live and kept",
+      "description": "a page's or Library item's versions, newest first: when, who, what each changed, and what is live",
       "effects": "read_only",
       "cardinality": "bounded",
       "output_fields": [
@@ -2805,8 +2805,35 @@
             {
               "name": "name",
               "type": "string"
+            },
+            {
+              "name": "kind",
+              "type": "string",
+              "enum": ["document", "element"]
             }
           ]
+        },
+        {
+          "name": "varies",
+          "type": "boolean",
+          "description": "whether it varies by language"
+        },
+        {
+          "name": "languages",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "culture",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              }
+            ]
+          }
         },
         {
           "name": "versions",
@@ -2857,6 +2884,111 @@
                 "name": "kept",
                 "type": "boolean",
                 "description": "kept from cleanup"
+              },
+              {
+                "name": "liveIn",
+                "type": "array",
+                "description": "the languages it is served in now",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "changes",
+                "type": "array",
+                "description": "what it changed from the version before it; `@name` is the name",
+                "items": {
+                  "type": "object",
+                  "fields": [
+                    {
+                      "name": "property",
+                      "type": "string"
+                    },
+                    {
+                      "name": "name",
+                      "type": "string"
+                    },
+                    {
+                      "name": "culture",
+                      "type": "string",
+                      "nullable": true
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "cultures",
+                "type": "array",
+                "description": "the languages it published or brought back",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "events",
+          "type": "array",
+          "description": "what was done that made no version: unpublished, scheduled, approvals",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "date",
+                "type": "string"
+              },
+              {
+                "name": "text",
+                "type": "string"
+              },
+              {
+                "name": "detail",
+                "type": "string",
+                "nullable": true
+              },
+              {
+                "name": "by",
+                "type": "object",
+                "nullable": true
+              }
+            ]
+          }
+        },
+        {
+          "name": "total",
+          "type": "integer"
+        },
+        {
+          "name": "removed",
+          "type": "array",
+          "description": "saves cleanup removed: a record of each, not restorable",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "date",
+                "type": "string"
+              },
+              {
+                "name": "kind",
+                "type": "string"
+              },
+              {
+                "name": "by",
+                "type": "object",
+                "nullable": true
+              },
+              {
+                "name": "changes",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "restorable",
+                "type": "boolean"
               }
             ]
           }
@@ -2867,7 +2999,112 @@
           "name": "page",
           "type": "string",
           "required": true,
-          "description": "the page: a path or a uuid; a uuid on a hosted site"
+          "description": "the page: a path or a uuid, or a Library item as library:/…; a uuid on a hosted site"
+        },
+        {
+          "name": "--culture",
+          "type": "string",
+          "description": "follow one language by its code, or `shared` for what every language shares"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
+    },
+    {
+      "name": "content history compare",
+      "description": "two of a page's versions compared, property by property, or one with the draft",
+      "effects": "read_only",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "page",
+          "type": "object"
+        },
+        {
+          "name": "from",
+          "type": "string"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "description": "the later version, or `draft`"
+        },
+        {
+          "name": "rows",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "property",
+                "type": "string",
+                "description": "`@name` for the name"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "culture",
+                "type": "string",
+                "nullable": true
+              },
+              {
+                "name": "from",
+                "type": "string",
+                "nullable": true,
+                "description": "the value as shown"
+              },
+              {
+                "name": "to",
+                "type": "string",
+                "nullable": true,
+                "description": "the value as shown"
+              },
+              {
+                "name": "same",
+                "type": "boolean"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "page",
+          "type": "string",
+          "required": true,
+          "description": "the page: a path or a uuid, or a Library item as library:/…; a uuid on a hosted site"
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "required": true,
+          "description": "the earlier version: its key, `previous` or `latest-published`"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "description": "the later version; the draft when left out"
+        },
+        {
+          "name": "--culture",
+          "type": "string",
+          "description": "one language by its code, or `shared` for what every language shares"
+        },
+        {
+          "name": "--all",
+          "type": "boolean",
+          "description": "list what is the same too, not only what differs"
         },
         {
           "name": "--profile",
@@ -3484,7 +3721,7 @@
     },
     {
       "name": "content rollback",
-      "description": "make one of a page's versions its draft; --publish to take it live too",
+      "description": "restore one of a page's versions as its draft, whole, in a language, or some properties",
       "effects": "non_idempotent",
       "cardinality": "single",
       "output_fields": [
@@ -3507,6 +3744,22 @@
           "type": "string"
         },
         {
+          "name": "cultures",
+          "type": "array",
+          "description": "the languages restored, when chosen",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "properties",
+          "type": "array",
+          "description": "the properties restored, when chosen",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "published",
           "type": "boolean"
         }
@@ -3516,13 +3769,23 @@
           "name": "page",
           "type": "string",
           "required": true,
-          "description": "the page: a path or a uuid; a uuid on a hosted site"
+          "description": "the page: a path or a uuid, or a Library item as library:/…; a uuid on a hosted site"
         },
         {
           "name": "version",
           "type": "string",
           "required": true,
           "description": "the version: its key, `previous` or `latest-published`"
+        },
+        {
+          "name": "--culture",
+          "type": "string[]",
+          "description": "restore this language alone"
+        },
+        {
+          "name": "--property",
+          "type": "string[]",
+          "description": "restore this property alone: in --culture, or a shared one"
         },
         {
           "name": "--publish",

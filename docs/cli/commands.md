@@ -2849,15 +2849,16 @@ crombolo content find [--type <type>] [--name <name>] [--name-match <name-match>
 
 ### `crombolo content history`
 
-A page's versions, newest first: when, who, and what is live and kept. Changes nothing.
+A page's or Library item's versions, newest first: when, who, what each changed, and what is live. Changes nothing.
 
 ```
-crombolo content history <page> [--profile <profile>] [--env <env>]
+crombolo content history <page> [--culture <culture>] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `page` | string | The page: a path or a uuid; a uuid on a hosted site. Required. |
+| `page` | string | The page: a path or a uuid, or a Library item as library:/…; a uuid on a hosted site. Required. |
+| `--culture` | string | Follow one language by its code, or `shared` for what every language shares. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -2865,6 +2866,11 @@ crombolo content history <page> [--profile <profile>] [--env <env>]
 
 - `page` (object)
   - `key` (string)
+  - `name` (string)
+  - `kind` (string)
+- `varies` (boolean)
+- `languages` (array of object)
+  - `culture` (string)
   - `name` (string)
 - `versions` (array of object)
   - `id` (string)
@@ -2876,6 +2882,57 @@ crombolo content history <page> [--profile <profile>] [--env <env>]
   - `draft` (boolean)
   - `live` (boolean)
   - `kept` (boolean)
+  - `liveIn` (array of string)
+  - `changes` (array of object)
+    - `property` (string)
+    - `name` (string)
+    - `culture` (string)
+  - `cultures` (array of string)
+- `events` (array of object)
+  - `date` (string)
+  - `text` (string)
+  - `detail` (string)
+  - `by` (object)
+- `total` (integer)
+- `removed` (array of object)
+  - `date` (string)
+  - `kind` (string)
+  - `by` (object)
+  - `changes` (array of string)
+  - `restorable` (boolean)
+
+**Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`.
+
+### `crombolo content history compare`
+
+Two of a page's versions compared, property by property, or one with the draft. Changes nothing.
+
+```
+crombolo content history compare <page> <from> [<to>] [--culture <culture>] [--all] [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `page` | string | The page: a path or a uuid, or a Library item as library:/…; a uuid on a hosted site. Required. |
+| `from` | string | The earlier version: its key, `previous` or `latest-published`. Required. |
+| `to` | string | The later version; the draft when left out. |
+| `--culture` | string | One language by its code, or `shared` for what every language shares. |
+| `--all` | boolean | List what is the same too, not only what differs. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `page` (object)
+- `from` (string)
+- `to` (string)
+- `rows` (array of object)
+  - `property` (string)
+  - `name` (string)
+  - `culture` (string)
+  - `from` (string)
+  - `to` (string)
+  - `same` (boolean)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`.
 
@@ -3124,16 +3181,18 @@ crombolo content publish <page> [--descendants] [--culture <culture>] [--at <at>
 
 ### `crombolo content rollback`
 
-Make one of a page's versions its draft; --publish to take it live too. Each run acts again.
+Restore one of a page's versions as its draft, whole, in a language, or some properties. Each run acts again.
 
 ```
-crombolo content rollback <page> <version> [--publish] [--skip-approval] [--profile <profile>] [--env <env>]
+crombolo content rollback <page> <version> [--culture <culture>] [--property <property>] [--publish] [--skip-approval] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
-| `page` | string | The page: a path or a uuid; a uuid on a hosted site. Required. |
+| `page` | string | The page: a path or a uuid, or a Library item as library:/…; a uuid on a hosted site. Required. |
 | `version` | string | The version: its key, `previous` or `latest-published`. Required. |
+| `--culture` | string[] | Restore this language alone. |
+| `--property` | string[] | Restore this property alone: in --culture, or a shared one. |
 | `--publish` | boolean | Publish it too, as `content publish` would. |
 | `--skip-approval` | boolean | With --publish: publish without the approval its workflow asks for; audited. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
@@ -3145,6 +3204,8 @@ crombolo content rollback <page> <version> [--publish] [--skip-approval] [--prof
   - `key` (string)
   - `name` (string)
 - `version` (string)
+- `cultures` (array of string)
+- `properties` (array of string)
 - `published` (boolean)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`.

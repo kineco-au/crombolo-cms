@@ -1370,24 +1370,54 @@
       ]
     },
     {
-      "type": "workspaceInfoApp",
-      "alias": "Crombolo.WorkspaceInfoApp.Document.History",
+      "type": "backofficeEntryPoint",
+      "alias": "Crombolo.EntryPoint.HistoryViews",
+      "name": "Crombolo History Views",
+      "js": "/crombolo-plugin/history-views.js"
+    },
+    {
+      "type": "workspaceView",
+      "alias": "Crombolo.WorkspaceView.Document.History",
       "name": "Crombolo Page History",
-      "element": "/crombolo-plugin/page-history.js",
-      "overwrites": ["Umb.WorkspaceInfoApp.Document.History"],
-      "weight": 20,
+      "element": "/crombolo-plugin/history-tab.js",
+      "weight": 40,
+      "meta": {
+        "label": "History",
+        "pathname": "history",
+        "icon": "icon-history"
+      },
       "conditions": [
         {
           "alias": "Umb.Condition.WorkspaceAlias",
           "match": "Umb.Workspace.Document"
+        },
+        {
+          "alias": "Umb.Condition.WorkspaceEntityIsNew",
+          "match": false
         }
       ]
     },
     {
-      "type": "modal",
-      "alias": "Crombolo.Modal.PageHistory",
-      "name": "Crombolo Page History Panel",
-      "element": "/crombolo-plugin/page-history-modal.js"
+      "type": "workspaceView",
+      "alias": "Crombolo.WorkspaceView.Element.History",
+      "name": "Crombolo Library Item History",
+      "element": "/crombolo-plugin/history-tab.js",
+      "weight": 40,
+      "meta": {
+        "label": "History",
+        "pathname": "history",
+        "icon": "icon-history"
+      },
+      "conditions": [
+        {
+          "alias": "Umb.Condition.WorkspaceAlias",
+          "match": "Umb.Workspace.Element"
+        },
+        {
+          "alias": "Umb.Condition.WorkspaceEntityIsNew",
+          "match": false
+        }
+      ]
     },
     {
       "type": "condition",

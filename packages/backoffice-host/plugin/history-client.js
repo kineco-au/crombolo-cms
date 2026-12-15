@@ -1,0 +1,38 @@
+/**
+ * The History tab's calls to <backoffice>/crombolo/api/history/ (story 592). The cookie
+ * carries the session. Every answer resolves; a refusal carries the server's own words
+ * in `message`.
+ */
+
+const apiBase = () =>
+  `${(document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(/\/$/, '')}/crombolo/api/history`
+
+async function call(path, init = {}) {
+  const response = await fetch(`${apiBase()}/${path}`, {
+    credentials: 'include',
+    ...init,
+    headers: { accept: 'application/json', 'content-type': 'application/json', ...init.headers },
+  }).catch(() => undefined)
+  if (!response) return { ok: false, message: 'The site could not be reached.' }
+  const body = await response.json().catch(() => ({}))
+  if (response.status === 403 && !body.message)
+    return { ok: false, message: 'You are not allowed to do that.' }
+  return { ok: response.ok, status: response.status, ...body }
+}
+
+const query = (params) => {
+  const q = new URLSearchParams(
+    Object.entries(params).filter(([, v]) => v !== undefined && v !== 'all'),
+  )
+  return q.size ? `?${q}` : ''
+}
+
+export const itemHistory = (key, show, skip, take) =>
+  call(`content/${encodeURIComponent(key)}/history${query({ show, skip, take })}`)
+export const compareVersions = (key, from, to, show) =>
+  call(`content/${encodeURIComponent(key)}/compare${query({ from, to, show })}`)
+export const restoreVersion = (id, body) =>
+  call(`content/versions/${encodeURIComponent(id)}/rollback`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })

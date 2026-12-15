@@ -97,7 +97,7 @@ export async function userNames(db: Db, keys: readonly string[]): Promise<Map<st
 }
 
 /** Pages read as of the schema the site is at now, as the site's own reads are. */
-async function documents(db: Db, kind: 'document' | 'media' = 'document') {
+async function documents(db: Db, kind: 'document' | 'media' | 'element' = 'document') {
   const state = await currentSchemaState(db)
   return new DocumentRepository(db, {
     kind,
@@ -188,13 +188,21 @@ export async function pageVersion(
   versionId: string,
   options: { diff?: boolean } = {},
 ): Promise<PageVersion | undefined> {
-  const repo = await documents(db)
-  const found = await repo.atVersion(versionId)
+  // Story 592: a Library item's version as well as a page's.
+  const found =
+    (await (await documents(db)).atVersion(versionId)) ??
+    (await (await documents(db, 'element')).atVersion(versionId))
   if (!found) return undefined
+  const repo = await documents(
+    db,
+    (await new NodeRepository(db).byKey(found.document.key))?.objectType === ObjectTypes.Element
+      ? 'element'
+      : 'document',
+  )
   const doc = found.document
   const values = await shownValues(db, doc)
   const name = doc.variants.find((v) => v.culture === null)?.name ?? doc.variants[0]?.name ?? ''
-  const node = await pageNode(db, doc.key)
+  const node = await new NodeRepository(db).byKey(normaliseUuid(doc.key))
   const out: PageVersion = {
     id: found.versionId,
     page: { key: doc.key, name: node?.text ?? name },

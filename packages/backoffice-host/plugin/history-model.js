@@ -1,0 +1,202 @@
+/**
+ * What the History tab (`history-tab.js`, story 592) shows, worked out from the server's
+ * answers: one list of versions, removed saves and events, newest first; each version's
+ * changes grouped by language; a compare grouped by language with the words that differ
+ * marked; and what a restore sends. Pure, so it is tested on its own.
+ */
+
+const when = (iso) =>
+  new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+
+const KIND = { save: 'Saved', publish: 'Published', rollback: 'Restored', migrate: 'Upgraded' }
+
+/** A language's name by its code, the code itself when the site has no such language. */
+export const languageName = (languages, culture) =>
+  culture === null
+    ? 'All languages'
+    : (languages.find((l) => l.culture.toLowerCase() === culture.toLowerCase())?.name ?? culture)
+
+/** "French: Title, Body", one line per language, in the order they come. */
+export function changeLines(changes, languages, varies) {
+  if (!varies)
+    return changes.length ? [{ language: '', names: changes.map((c) => c.name).join(', ') }] : []
+  const groups = new Map()
+  for (const c of changes) {
+    const label = languageName(languages, c.culture)
+    groups.set(label, [...(groups.get(label) ?? []), c.name])
+  }
+  return [...groups].map(([language, names]) => ({ language, names: names.join(', ') }))
+}
+
+/** Every entry of a history, newest first, each with what the list says of it. */
+export function timeline(history, show = 'all') {
+  const { languages, varies } = history
+  const one = show !== 'all' && show !== 'shared'
+  const live = (liveIn, whole) => {
+    if (liveIn.length === 0) return whole && !varies ? 'Live' : ''
+    if (one || !varies) return 'Live'
+    return `Live in ${liveIn.map((c) => languageName(languages, c)).join(', ')}`
+  }
+  return [
+    ...history.versions.map((v) => ({
+      type: 'version',
+      id: v.id,
+      date: v.date,
+      when: when(v.date),
+      who: v.by?.name ?? 'The site',
+      kind: KIND[v.kind] ?? 'Saved',
+      draft: v.draft,
+      live: live(v.liveIn, v.live),
+      changes: changeLines(v.changes, languages, varies),
+    })),
+    ...history.removed.map((r, i) => ({
+      type: 'record',
+      id: `removed-${i}`,
+      date: r.date,
+      when: when(r.date),
+      who: r.by?.name ?? 'The site',
+      changes: changeLines(r.changes, languages, varies),
+    })),
+    ...(history.events ?? []).map((e, i) => ({
+      type: 'event',
+      id: `event-${i}`,
+      date: e.date,
+      when: when(e.date),
+      who: e.by?.name ?? 'The site',
+      text: e.text,
+      detail: e.detail ?? '',
+    })),
+  ].sort((a, b) => b.date.localeCompare(a.date))
+}
+
+/** A value as text to compare: words for text, one line per item for a list or blocks. */
+export function asText(value) {
+  if (value === null || value === undefined) return ''
+  if (typeof value === 'string')
+    return value
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
+  if (Array.isArray(value)) return value.map(asText).join('\n')
+  if (typeof value === 'object') {
+    if (typeof value.markup === 'string') return asText(value.markup)
+    return Object.entries(value)
+      .filter(([k]) => !/^(key|udi|contentKey|settingsKey|contentTypeKey)$/i.test(k))
+      .map(([k, v]) => `${k}: ${asText(v)}`)
+      .join(', ')
+  }
+  return String(value)
+}
+
+const tokens = (text) => text.match(/\s+|[^\s]+/g) ?? []
+
+/**
+ * The two sides of a change, each a list of `{ t, k }`: `k` is `del` for words only the
+ * earlier has, `add` for words only the later has, empty for the words they share.
+ */
+export function wordDiff(before, after) {
+  const a = tokens(before)
+  const b = tokens(after)
+  // Long values are told apart whole, so the table never waits on a quadratic diff.
+  if (a.length * b.length > 250000)
+    return before === after
+      ? { from: [{ t: before, k: '' }], to: [{ t: after, k: '' }] }
+      : { from: before ? [{ t: before, k: 'del' }] : [], to: after ? [{ t: after, k: 'add' }] : [] }
+  const lcs = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0))
+  for (let i = a.length - 1; i >= 0; i--)
+    for (let j = b.length - 1; j >= 0; j--)
+      lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1])
+  const from = []
+  const to = []
+  const push = (list, t, k) => {
+    const last = list[list.length - 1]
+    if (last && last.k === k) last.t += t
+    else list.push({ t, k })
+  }
+  let i = 0
+  let j = 0
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      push(from, a[i], '')
+      push(to, b[j], '')
+      i++
+      j++
+    } else if (lcs[i + 1][j] >= lcs[i][j + 1]) push(from, a[i++], 'del')
+    else push(to, b[j++], 'add')
+  }
+  while (i < a.length) push(from, a[i++], 'del')
+  while (j < b.length) push(to, b[j++], 'add')
+  return { from, to }
+}
+
+/** A compare's rows grouped by language, shared ones last, each with its words marked. */
+export function compareGroups(compared, languages, { all = false } = {}) {
+  const groups = new Map()
+  for (const row of compared.rows) {
+    if (row.same && !all) continue
+    const label = languageName(languages, row.culture)
+    const diff = wordDiff(asText(row.from), asText(row.to))
+    const entry = {
+      id: `${row.property}|${row.culture ?? ''}`,
+      property: row.property,
+      culture: row.culture,
+      name: row.name,
+      same: row.same,
+      ...diff,
+    }
+    groups.set(label, [...(groups.get(label) ?? []), entry])
+  }
+  return [...groups]
+    .map(([name, rows]) => ({ name, shared: name === 'All languages', rows }))
+    .sort((x, y) => Number(x.shared) - Number(y.shared))
+}
+
+/**
+ * What a restore sends: ticked properties, one language, or everything.
+ * @param {{ ticked?: string[], show?: string }} [options]
+ */
+export function restoreBody({ ticked = [], show = 'all' } = {}) {
+  if (ticked.length > 0)
+    return {
+      properties: ticked.map((id) => {
+        const [alias, culture] = id.split('|')
+        return { alias, culture: culture || null }
+      }),
+    }
+  if (show !== 'all' && show !== 'shared') return { cultures: [show] }
+  return {}
+}
+
+/**
+ * The draft's changes not yet live that a restore would replace, in the languages it
+ * writes: from the versions after the newest live one, those touching them.
+ */
+export function pendingChanges(history, body) {
+  const versions = history.versions
+  const lastLive = versions.findIndex((v) => v.live || v.liveIn.length > 0)
+  const unpublished = (lastLive < 0 ? versions : versions.slice(0, lastLive)).filter(
+    (v) => v.kind !== 'publish',
+  )
+  const writes = (c) => {
+    if (body.properties)
+      return body.properties.some(
+        (p) =>
+          p.alias === c.property &&
+          (p.culture ?? '').toLowerCase() === (c.culture ?? '').toLowerCase(),
+      )
+    if (body.cultures)
+      return (
+        c.culture !== null && body.cultures.some((x) => x.toLowerCase() === c.culture.toLowerCase())
+      )
+    return true
+  }
+  return unpublished
+    .map((v) => ({ ...v, changes: v.changes.filter(writes) }))
+    .filter((v) => v.changes.length > 0)
+    .map((v) => ({
+      when: when(v.date),
+      who: v.by?.name ?? 'The site',
+      names: [...new Set(v.changes.map((c) => c.name))].join(', '),
+    }))
+}

@@ -18,7 +18,7 @@ import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import { AuthStore, DEVICE_CODE_GRANT, REMOTE_CLIENT_ID } from '@crombolo/auth'
-import type { DocumentOperations, MediaOperations } from '@crombolo/content'
+import type { DocumentOperations, ElementOperations, MediaOperations } from '@crombolo/content'
 import {
   EXPLICIT_PERMISSIONS,
   managementApiPath,
@@ -158,7 +158,13 @@ export interface RemoteOptions {
    * The content and media operations, for undoing a change (story 353), and the approvals
    * engine, for page approvals (story 240); absent, those routes are not offered.
    */
-  operations?: { documents: DocumentOperations; media: MediaOperations; approvals?: Approvals }
+  operations?: {
+    documents: DocumentOperations
+    media: MediaOperations
+    /** Story 592: a Library item's history rolled back as a page's is. */
+    elements?: ElementOperations
+    approvals?: Approvals
+  }
   /** Story 243: the site's forms, for form entries; absent, those routes are not offered. */
   formEntries?: Pick<FormEntryRouteOptions, 'forms' | 'resolve' | 'types'> &
     Pick<FormEntryRoutesOptions, 'libraryRecipients' | 'mediaFile'>

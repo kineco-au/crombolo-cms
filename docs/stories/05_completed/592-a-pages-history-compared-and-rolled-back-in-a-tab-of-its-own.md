@@ -2,6 +2,7 @@
 
 **Epic:** C — The backoffice, end to end · **Priority:** should · **Size:** M
 **Depends on:** —
+**State:** done
 
 ## Story
 
@@ -176,45 +177,73 @@ Read from the code 2026-12-15, not run.
 
 ## Acceptance criteria
 
-- [ ] A page and a Library item each have a History tab. It lists the versions newest
+- [x] A page and a Library item each have a History tab. It lists the versions newest
       first, each with when, who, what kind (saved, published, rolled back), and the
       properties that changed from the version before it, by name and language. It also
       lists the events that make no version (published, unpublished, scheduled, sent for
       approval, approved), from the audit log, and the saves cleanup removed, as
       records that cannot be restored. It is paged, and marks the draft and what is live
       in each language.
-- [ ] Any two versions are compared side by side, property by property and per language,
+- [x] Any two versions are compared side by side, property by property and per language,
       with text differences marked within the text and blocks compared block by block.
       Comparing with the draft is the default.
-- [ ] From a version, an editor restores it whole, in one language or all, or ticks
+- [x] From a version, an editor restores it whole, in one language or all, or ticks
       properties in a compare and restores only those. The result is a new draft;
       nothing is published. The editor needs the page's rollback permission and the right
       to edit each language touched.
-- [ ] The list filters by one language, shared properties, or all languages, holding any
+- [x] The list filters by one language, shared properties, or all languages, holding any
       number of languages; one language shows only that language's versions, events and
       changes.
-- [ ] Restoring is "Restore as draft"; a restore that would replace unpublished changes
+- [x] Restoring is "Restore as draft"; a restore that would replace unpublished changes
       in a language it restores asks first, naming them.
-- [ ] Cleanup keeps every version that was ever live in any language, every version an
+- [x] Cleanup keeps every version that was ever live in any language, every version an
       approval was given for, and every version a change or transfer recorded; each
       save it removes leaves a record the tab and `content history` list. The tab has no
       Keep box.
-- [ ] Umbraco's History box no longer shows on the Info tab of a page or Library item;
+- [x] Umbraco's History box no longer shows on the Info tab of a page or Library item;
       media's is unchanged.
-- [ ] The Management API's rollback honours `?culture=` for pages and Library items, so
+- [x] The Management API's rollback honours `?culture=` for pages and Library items, so
       Umbraco's own dialog restores one language as it asks to.
-- [ ] Every operation is a `crombolo` command too, here and with `--profile`, with
+- [x] Every operation is a `crombolo` command too, here and with `--profile`, with
       `-o json`: `content history` gives each version's changed properties;
       `content history compare <page> <version> [<version>]` compares two versions, or
       one with the draft; `content rollback` takes `--culture` and `--property`
       (repeatable) to restore part of a version; `content history` lists removed saves'
       records. `content history keep` is unchanged.
       Library items are named `library:/…` as the other content commands take them.
-- [ ] Each command is in the CLI reference (`bun run cli:spec`), and a test runs each one
+- [x] Each command is in the CLI reference (`bun run cli:spec`), and a test runs each one
       against a running site, its refusals and exit codes included.
-- [ ] Unit tests for the changes between versions, the compare and partial rollback on
+- [x] Unit tests for the changes between versions, the compare and partial rollback on
       SQLite and Postgres; the tab's own logic in the back office's unit tests.
-- [ ] `docs/features.md` and the content guide say what the tab does; the release notes
+- [x] `docs/features.md` and the content guide say what the tab does; the release notes
       list it.
+
+## Implementation
+
+- **Migration 122, `AddVersionHistory`** (`packages/data/src/schema/version-history.ts`):
+  `content_version_language`, `content_version_record`, `content_version_record_change`.
+- **Data** (`repositories/documents.ts`): `history(key)` gives each version's changes per
+  language (names as `@name`), the languages it published or brought back, what is live in
+  each language, and cleanup's records. `rollback(version, { scope })` restores whole, by
+  `cultures` or by `properties`; `rollbackPlan` says which languages it writes, which
+  `operations.rollback` and the Library's check against the editor's
+  (`rollbackRefusal`, `policy.ts`). A shared block list's one language is merged by
+  `restoreBlockLanguage` (`block-languages.ts`). Cleanup pins every publish, each
+  language's live version, approvals' versions and changes' versions, and records each
+  save it removes.
+- **Server** (`page-history.ts`): `itemHistory` (pages and Library items, filtered by
+  language, with audit-log events and paging) and `compareVersions` (a shared block list
+  read as the chosen language sees it). The remote's history routes (`remote-undo.ts`) gained
+  `show`, `skip`/`take`, `compare`, and a rollback scope, for Library items too; the back
+  office reads the same routes at `<backoffice>/crombolo/api/history/`.
+- **Back office:** `history-tab.js`, `history-model.js`, `history-client.js`,
+  `history-views.js`; the old Info box (`page-history*.js`) and its browser test are gone.
+- **Command line:** `content history --culture`, `content history compare`, `content
+  rollback --culture --property`, each with `library:/…` and `--profile`.
+- **Tests:** `tests/page-history.test.ts` (data, API, refusals, `?culture=`, cleanup, block
+  merge), `tests/history-tab.test.ts` (the tab's logic), `tests/history-cli.test.ts` and the
+  hosted case in `tests/undo-cli.test.ts`.
+- **Left as is:** the audit log does not record languages, so events show under every
+  language; which languages a publish covered before the migration is unknown.
 
 ## Notes

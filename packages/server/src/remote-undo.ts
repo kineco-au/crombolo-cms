@@ -7,6 +7,7 @@
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import {
   type DocumentOperations,
+  type ElementOperations,
   MEDIA_JOBS,
   type MediaOperations,
   type Refusal,
@@ -14,16 +15,10 @@ import {
 } from '@crombolo/content'
 import { hasPathAccess } from '@crombolo/core'
 import { type Db, DocumentRepository, JobRepository, NodeRepository } from '@crombolo/data'
+import { compareVersions, historyKindOf, itemHistory } from './page-history.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { any, type Gate, routeTable } from './route-table.ts'
-import {
-  type BinItem,
-  type BinKind,
-  binItems,
-  pageHistory,
-  pageVersion,
-  placeGone,
-} from './undo.ts'
+import { type BinItem, type BinKind, binItems, pageVersion, placeGone } from './undo.ts'
 
 interface Problem {
   code: string
@@ -34,7 +29,11 @@ interface Problem {
 
 export interface UndoRouteOptions {
   db: Db
-  operations: { documents: DocumentOperations; media: MediaOperations }
+  operations: {
+    documents: DocumentOperations
+    media: MediaOperations
+    elements?: ElementOperations
+  }
   problem(status: number, body: Problem): Response
   /** A refusal when the site's remote access level takes no changes to content. */
   levelRefusal(): Response | undefined
@@ -115,26 +114,97 @@ export function createUndoRoutes(options: UndoRouteOptions) {
         title: 'A sign-in through a provider cannot skip approval',
         detail: 'Sign in with your own command-line sign-in to skip it.',
       })
-    const version = await pageVersion(db, id)
-    if (!version || !(await maySeePage(principal, version.page.key)))
+    const version = await versionOwner(id)
+    if (!version || !(await maySeeItem(principal, version.key, version.kind)))
       return notHere('There is no such version')
     const actor = actorOf(principal, request, skipApproval)
-    const rolled = await operations.documents.rollback(actor, id, { overwrite: true })
+    // Story 592: one language, some, or chosen properties, as the request says.
+    const scope = scopeOf(asked)
+    if (scope instanceof Response) return scope
+    const rolled =
+      version.kind === 'element'
+        ? operations.elements
+          ? await operations.elements.rollback(actor, id, scope)
+          : ({
+              ok: false,
+              kind: 'notFound',
+              status: 404,
+              reason: 'There is no such version',
+            } as const)
+        : await operations.documents.rollback(actor, id, { overwrite: true }, scope)
     if (!rolled.ok) return refused(rolled)
     if (publish) {
-      const published = await operations.documents.publishMany(
-        actor,
-        [version.page.key],
-        null,
-        'publish',
-      )
+      const published =
+        version.kind === 'element' && operations.elements
+          ? await operations.elements.publish(actor, version.key, null)
+          : await operations.documents.publishMany(actor, [version.key], null, 'publish')
       if (!published.ok)
         return refused({
           ...published,
           reason: `It was rolled back to a draft, and not published: ${published.reason}`,
         })
     }
-    return Response.json({ page: version.page, version: id, published: publish })
+    return Response.json({
+      page: { key: version.key, name: version.name },
+      version: id,
+      published: publish,
+      ...(scope.cultures ? { cultures: scope.cultures } : {}),
+      ...(scope.properties ? { properties: scope.properties } : {}),
+    })
+  }
+
+  /** The item a version belongs to: a page or a Library item. */
+  async function versionOwner(id: string) {
+    const row = await db.q
+      .selectFrom('content_version as v')
+      .innerJoin('node as n', 'n.id', 'v.node_id')
+      .select(['n.unique_id', 'n.text'])
+      .where('v.id', '=', Number(id))
+      .where('v.workspace_id', 'is', null)
+      .executeTakeFirst()
+    if (!row) return undefined
+    const key = String(row.unique_id).toLowerCase()
+    const kind = await historyKindOf(db, key)
+    return kind ? { key, name: String(row.text ?? key), kind } : undefined
+  }
+
+  /** A Library item is anyone's with the Content section; a page, within where they work. */
+  const maySeeItem = (principal: Principal, key: string, kind: 'document' | 'element') =>
+    kind === 'element' ? Promise.resolve(true) : maySeePage(principal, key)
+
+  function scopeOf(asked: Record<string, unknown>) {
+    const cultures =
+      asked.cultures ?? (typeof asked.culture === 'string' ? [asked.culture] : undefined)
+    const properties = asked.properties
+    if (
+      cultures !== undefined &&
+      !(Array.isArray(cultures) && cultures.every((c) => typeof c === 'string'))
+    )
+      return problem(400, { code: 'bad-request', title: 'cultures is a list of language codes' })
+    if (
+      properties !== undefined &&
+      !(
+        Array.isArray(properties) &&
+        properties.every(
+          (p) =>
+            p &&
+            typeof p === 'object' &&
+            typeof (p as { alias?: unknown }).alias === 'string' &&
+            ((p as { culture?: unknown }).culture === null ||
+              typeof (p as { culture?: unknown }).culture === 'string'),
+        )
+      )
+    )
+      return problem(400, {
+        code: 'bad-request',
+        title: 'properties is a list of { alias, culture }, culture null for a shared one',
+      })
+    return {
+      ...(cultures ? { cultures: cultures as string[] } : {}),
+      ...(properties
+        ? { properties: properties as Array<{ alias: string; culture: string | null }> }
+        : {}),
+    }
   }
 
   async function keep(request: Request, principal: Principal, id: string) {
@@ -222,15 +292,46 @@ export function createUndoRoutes(options: UndoRouteOptions) {
         : noSection('see the history of pages')
 
   const routes = routeTable<RemoteContext>([
-    any('content/:key/history', 'allowed', async ({ request, principal }, { key }) => {
+    any('content/:key/history', 'allowed', async ({ request, url, principal }, { key }) => {
       if (!isKey(key)) return undefined
       const refusal = historyRefusal(principal)
       if (refusal) return refusal
       if (request.method !== 'GET') return new Response(null, { status: 405 })
-      const found = (await maySeePage(principal, key as string))
-        ? await pageHistory(db, key as string)
-        : undefined
+      const kind = await historyKindOf(db, key as string)
+      const found =
+        kind && (await maySeeItem(principal, key as string, kind))
+          ? await itemHistory(db, key as string, {
+              show: url.searchParams.get('show') ?? 'all',
+              skip: Math.max(0, Number(url.searchParams.get('skip')) || 0),
+              ...(url.searchParams.has('take')
+                ? { take: Math.min(500, Math.max(1, Number(url.searchParams.get('take')) || 50)) }
+                : {}),
+            })
+          : undefined
       return found ? Response.json(found) : notHere('There is no such page')
+    }),
+    // Story 592: two versions compared, or one with the draft, in a language or all.
+    any('content/:key/compare', 'allowed', async ({ request, url, principal }, { key }) => {
+      if (!isKey(key)) return undefined
+      const refusal = historyRefusal(principal)
+      if (refusal) return refusal
+      if (request.method !== 'GET') return new Response(null, { status: 405 })
+      const from = url.searchParams.get('from') ?? ''
+      const to = url.searchParams.get('to') ?? undefined
+      if (!/^\d+$/.test(from) || (to !== undefined && !/^\d+$/.test(to)))
+        return problem(400, { code: 'bad-query', title: 'from and to are versions, by number' })
+      const kind = await historyKindOf(db, key as string)
+      const compared =
+        kind && (await maySeeItem(principal, key as string, kind))
+          ? await compareVersions(
+              db,
+              key as string,
+              from,
+              to,
+              url.searchParams.get('show') ?? 'all',
+            )
+          : undefined
+      return compared ? Response.json(compared) : notHere('There is no such version')
     }),
     any('content/versions/:id', 'allowed', async ({ request, url, principal }, { id }) => {
       if (!/^\d+$/.test(id ?? '')) return undefined

@@ -171,8 +171,9 @@ did not happen when it did.
 
 ## Reading it
 
-**A page's Info tab** (and media, elements and blueprints) uses Umbraco's
-`GET …/{id}/audit-log`, answered from the log (`handlers/audit-log.ts`). Actions
+**An item's Info tab** (media and blueprints; a page's and a Library item's history is
+their History tab since story 592, which lists the same entries among its versions) uses
+Umbraco's `GET …/{id}/audit-log`, answered from the log (`handlers/audit-log.ts`). Actions
 map to Umbraco's `AuditTypeModel`:
 
 | Actions | Shown as |

@@ -622,11 +622,13 @@ elements answer at `section/content/forms/view/forms` and `.../workflows`, views
 section with `meta.noTab`, for someone with Forms and not Components: the menu's Components opens
 there for them.
 
-A page's History box on the Info view is `page-history.js`, a `workspaceInfoApp` that
-`overwrites` Umbraco's audit-log one: the last change, and View, which opens
-`page-history-modal.js` in a sidebar. The panel lists the page's versions from the Management
-API's `document-version` endpoints, and compares a version with the one before it in
-`page-history-model.js`.
+A page's and a Library item's History tab (story 592) is `history-tab.js`, a `workspaceView`
+on `Umb.Workspace.Document` and `Umb.Workspace.Element`; `history-views.js` excludes
+Umbraco's History box from both Info views, so media keeps its own. The tab reads
+`<backoffice>/crombolo/api/history/`, the remote protocol's history routes mounted for the
+back office's session (`createUndoRoutes`, `remote-undo.ts`): a page's or item's history by
+language, a compare, and a restore. Its workings, the list, the word diff and what a
+restore sends and warns of, are `history-model.js`, tested on their own.
 
 A page's template is its type's (story 498). The page's Info names it and, for those who may
 change it, offers "Edit template", which opens the type's Template tab: the fork asks

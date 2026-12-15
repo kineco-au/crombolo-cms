@@ -149,7 +149,21 @@ export interface ElementPort {
   ): Promise<{ versionId: string; document: DocumentAggregate } | undefined>
   rollback(versionId: string): Promise<boolean>
   /** Story 440: an earlier version brought back, answering the element's key. */
-  rollbackElement(versionId: string): Promise<string | undefined>
+  rollbackElement(
+    versionId: string,
+    scope?: {
+      cultures?: readonly string[]
+      properties?: ReadonlyArray<{ alias: string; culture: string | null }>
+    },
+  ): Promise<string | undefined>
+  /** Story 592: the languages a rollback would write, without writing it. */
+  rollbackPlan(
+    versionId: string,
+    scope?: {
+      cultures?: readonly string[]
+      properties?: ReadonlyArray<{ alias: string; culture: string | null }>
+    },
+  ): Promise<{ key: string; cultures: string[]; shared: boolean } | undefined>
   setPreventCleanup(versionId: string, prevent: boolean): Promise<boolean>
   /** The author the audit log falls back to, as documents and media do. */
   systemUserKey(): Promise<string | null>

@@ -83,6 +83,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `545` | A working copy's back office switches to the live site | should | L | done | 389, 444, 461, 542 |
 | `546` | The live site's pages and media, read-only, from its working copy | should | L | done | 545 |
 | `554` | A site's live-site handlers vouch for the person to the host | should | S | done | 178, 372, 545 |
+| `592` | A page's history, compared and rolled back in a tab of its own | should | M | done | — |
 
 ### Epic D — Members and identity
 

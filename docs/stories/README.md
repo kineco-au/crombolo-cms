@@ -85,7 +85,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `277` | The back office on Umbraco 19 | should | L | ready | 235 |
 | `581` | Media that varies by language | should | L | backlog | 277 |
 | `582` | Click a part of the preview to edit it | should | L | ready | 466 |
-| `592` | A page's history, compared and rolled back in a tab of its own | should | M | in progress | — |
 | `583` | Editors leave comments on a page | could | M | ready | — |
 | `585` | A page sent for translation | should | L | ready | 345, 375 |
 
@@ -272,7 +271,7 @@ it.
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `593` | An approved page from a person's own workspace arrives published | must | M | in progress | 397, 413 |
-| `594` | Reverting a change puts a live page back live | must | M | backlog | 592 |
+| `594` | Reverting a change puts a live page back live | must | M | ready | 592 |
 
 ### Epic T — Types and templates
 
