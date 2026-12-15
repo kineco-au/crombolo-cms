@@ -1,0 +1,9 @@
+# Security scans
+
+One report per scan, written by the `security-scan` skill. Each names the commit
+it scanned, which is the next scan's baseline. Critical, high and medium findings
+each have a story in `docs/stories`; low ones stay in the report.
+
+| Date | Commit | Critical | High | Medium | Low | Report |
+|---|---|---|---|---|---|---|
+| 2026-12-02 | `0da53940` (0.91.0) | 0 | 5 | 8 | 13 | [2026-12-02-scan.md](2026-12-02-scan.md) |

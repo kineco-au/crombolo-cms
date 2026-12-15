@@ -271,7 +271,7 @@ it.
 |---|---|---|---|---|---|
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `593` | An approved page from a person's own workspace arrives published | must | M | in progress | 397, 413 |
-| `594` | Reverting a change puts a live page back live | must | M | ready | 592 |
+| `594` | Reverting a change puts a live page back live | must | M | in progress | 592 |
 
 ### Epic T — Types and templates
 
