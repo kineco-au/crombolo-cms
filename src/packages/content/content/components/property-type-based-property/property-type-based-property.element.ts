@@ -157,6 +157,7 @@ export class UmbPropertyTypeBasedPropertyElement extends UmbLitElement {
 				.config=${this._dataTypeValues}
 				.validation=${this.property.validation}
 				?readonly=${this.readonly}>
+				<slot name="mark" slot="mark"></slot>
 			</umb-property>
 		`;
 	}
