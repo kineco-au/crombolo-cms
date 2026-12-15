@@ -30,7 +30,7 @@ export interface BlockList {
   property: string
   editor: string
   culture: string | null
-  value: { layout: Data; contentData: Data[]; settingsData: Data[] }
+  value: { layout: Data; contentData: Data[]; settingsData: Data[]; expose?: Data[] }
   /** The list's own entries, in order. */
   layout: Data[]
   /** What the data type offers: each block's element type and its settings type. */
@@ -70,6 +70,7 @@ export async function blockListOf(
       layout: { ...layouts, [layoutAlias]: layout },
       contentData: Array.isArray(raw.contentData) ? (raw.contentData as Data[]) : [],
       settingsData: Array.isArray(raw.settingsData) ? (raw.settingsData as Data[]) : [],
+      ...(Array.isArray(raw.expose) ? { expose: raw.expose as Data[] } : {}),
     },
     layout,
     offered: blocks.flatMap((b) =>
@@ -99,6 +100,8 @@ export function takeOut(list: BlockList, index: number): Record<string, unknown>
   const [item] = list.layout.splice(index, 1)
   list.value.contentData = list.value.contentData.filter((d) => d.key !== item?.contentKey)
   list.value.settingsData = list.value.settingsData.filter((d) => d.key !== item?.settingsKey)
+  if (list.value.expose)
+    list.value.expose = list.value.expose.filter((e) => e.contentKey !== item?.contentKey)
   return item
 }
 

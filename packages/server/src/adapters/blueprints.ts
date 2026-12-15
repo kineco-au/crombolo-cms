@@ -99,6 +99,7 @@ export function createBlueprintPort(
 
   return {
     byKey: (key) => repo.byKey(key),
+    forEditor: (item) => repo.forEditor(item),
 
     async create(input, principal) {
       try {

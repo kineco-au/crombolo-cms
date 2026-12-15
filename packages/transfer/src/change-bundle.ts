@@ -95,6 +95,12 @@ export interface ChangeBundleFile {
   lastChange: string | null
 }
 
+/** Story 598: the keys of the pages whose publishing and unpublishing a workflow decides. */
+export interface CoveredPages {
+  publish: string[]
+  unpublish: string[]
+}
+
 export interface ChangeBundle {
   key: string
   name: string | null
@@ -106,6 +112,12 @@ export interface ChangeBundle {
   source: string
   /** Changes it needs: those that made what it touches or refers to. */
   depends: string[]
+  /**
+   * Story 598: the pages a workflow covers where it was made, by what it covers, for a change
+   * that took effect there. Absent in a workspace not yet merged, page edits and a whole
+   * site, and before 0.100.1.
+   */
+  covered?: CoveredPages
   /**
    * Story 458: changes whose effect it carries, each recorded as applied where it is
    * applied. Absent in a bundle written before 0.86.0.

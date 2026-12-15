@@ -109,6 +109,7 @@ export function createDocumentPort(
 
   return {
     byKey: (key) => repo.byKey(key),
+    forEditor: (item) => repo.forEditor(item),
     propertyAliases: (key) => repo.propertyAliases(key),
     byKeyPublished: (key) => repo.byKeyPublished(key),
     validate: (input, cultures) => repo.validate(input, cultures),

@@ -84,6 +84,8 @@ export interface ElementPort {
   ): Promise<{ items: ElementTreeItem[]; totalBefore: number; totalAfter: number } | undefined>
 
   byKey(key: string): Promise<DocumentAggregate | undefined>
+  /** The item as the editor is given it: its blocks say where they show (story 597). */
+  forEditor?(item: DocumentAggregate): Promise<DocumentAggregate>
   /** The published version's values; undefined when nothing is published. */
   byKeyPublished(key: string): Promise<DocumentAggregate | undefined>
   validate(input: SaveDocument, cultures: string[] | null): Promise<DocumentValidationError[]>
@@ -355,6 +357,8 @@ export interface DocumentPort extends TreePort {
   /** Whether a page type has a template: the file of its name (story 498). */
   hasTemplate?(typeAlias: string): boolean
   byKey(key: string): Promise<DocumentAggregate | undefined>
+  /** The item as the editor is given it: its blocks say where they show (story 597). */
+  forEditor?(item: DocumentAggregate): Promise<DocumentAggregate>
   /** Every property alias its type has, compositions included. */
   propertyAliases?(key: string): Promise<string[] | undefined>
   /** The published version's values; undefined when nothing is published. */
@@ -462,6 +466,8 @@ export interface DocumentDomains {
 /** Document blueprints: documents that are never published, used to prefill new ones. */
 export interface BlueprintPort {
   byKey(key: string): Promise<DocumentAggregate | undefined>
+  /** The item as the editor is given it: its blocks say where they show (story 597). */
+  forEditor?(item: DocumentAggregate): Promise<DocumentAggregate>
   create(input: SaveDocument, principal: Principal): Promise<{ ok: true } | PortFailure>
   update(
     key: string,
@@ -502,6 +508,8 @@ export interface BlueprintPort {
 /** Media: documents that never publish, whose file is served at its `umbracoFile` path. */
 export interface MediaPort {
   byKey(key: string): Promise<DocumentAggregate | undefined>
+  /** The item as the editor is given it: its blocks say where they show (story 597). */
+  forEditor?(item: DocumentAggregate): Promise<DocumentAggregate>
   validate(input: SaveDocument): Promise<DocumentValidationError[]>
   originalParent(key: string): Promise<string | null | undefined>
   versions(key: string): Promise<DocumentVersionSummary[]>

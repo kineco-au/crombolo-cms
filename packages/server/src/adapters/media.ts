@@ -82,6 +82,7 @@ export function createMediaPort(
 
   return {
     byKey: (key) => repo.byKey(key),
+    forEditor: (item) => repo.forEditor(item),
     validate: (input) => repo.validate(input, null),
 
     originalParent: (key) => repo.originalParent(key),

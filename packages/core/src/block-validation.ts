@@ -4,6 +4,8 @@
  * inside a block, at any depth and per culture exposed. Pure: element types are
  * looked up through the caller. `docs/content-validation.md` explains the rules.
  */
+
+import { blockShownIn } from './block-exposure.ts'
 import { BLOCK_EDITORS, type Block, type BlockData, blockValueOf, readBlocks } from './blocks.ts'
 import { commerceValueMessages } from './commerce-values.ts'
 
@@ -28,6 +30,7 @@ export interface ValidatedProperty {
 export interface ValidatedElementType {
   key: string
   name: string
+  variesByCulture?: boolean
   properties: readonly ValidatedProperty[]
 }
 
@@ -176,12 +179,6 @@ export function blockValueProblems(
   const settingsData = (block.settingsData ?? []).filter(isRecord) as BlockData[]
   const contentIndex = new Map(contentData.map((d, i) => [d.key, i]))
   const settingsIndex = new Map(settingsData.map((d, i) => [d.key, i]))
-  const expose = Array.isArray((block as { expose?: unknown }).expose)
-    ? ((block as { expose: unknown[] }).expose.filter(isRecord) as Array<{
-        contentKey?: unknown
-        culture?: unknown
-      }>)
-    : undefined
   const nameOf = (key: string) => elementType(key)?.name ?? key
   const isGrid = property.editorAlias === BLOCK_GRID_EDITOR_ALIAS
   const roots = readBlocks(block)
@@ -191,14 +188,8 @@ export function blockValueProblems(
   if (max !== undefined && max > 0 && roots.length > max)
     add(base, blockMessages.tooMany(max, roots.length))
 
-  const culturesOf = (contentKey: string): string[] => {
-    if (!expose) return [...cultures]
-    const named = expose
-      .filter((e) => lower(e.contentKey) === lower(contentKey))
-      .map((e) => e.culture)
-      .filter((c): c is string => typeof c === 'string')
-    return cultures.filter((c) => named.some((n) => n.toLowerCase() === c.toLowerCase()))
-  }
+  const culturesOf = (content: BlockData): string[] =>
+    cultures.filter((culture) => blockShownIn(block, content, culture))
 
   const checkData = (data: BlockData, path: string, exposed: readonly string[]) => {
     const type = elementType(data.contentTypeKey)
@@ -270,7 +261,7 @@ export function blockValueProblems(
         }
         if (!allowed) add(contentPath, blockMessages.notAllowed(nameOf(content.contentTypeKey)))
       }
-      const exposed = culturesOf(content.key)
+      const exposed = culturesOf(content)
       checkData(content, contentPath, exposed)
       const settings = entry.settings
       if (settings) {

@@ -3,7 +3,13 @@
  * and the remote protocol read it: what each version changed in each language, what is
  * live where, the saves cleanup removed, and any two versions compared.
  */
-import { normaliseUuid, ObjectTypes } from '@crombolo/core'
+import {
+  type BlockData,
+  type BlockValue,
+  blockShownIn,
+  normaliseUuid,
+  ObjectTypes,
+} from '@crombolo/core'
 import {
   blocksVaryByLanguage,
   currentSchemaState,
@@ -420,10 +426,8 @@ export function blocksAsSeen(value: unknown, show: HistoryShow): unknown {
           v.culture == null ? v : { ...v, alias: `${v.alias} (${v.culture})`, culture: null },
         )
       : (data.values ?? []).filter((v) => v.culture == null || sameCulture(v.culture, show))
-  const hidden = (key: string) =>
-    show !== 'all' &&
-    expose.length > 0 &&
-    !shownIn(key).some((e) => e.culture == null || sameCulture(e.culture, show))
+  const hidden = (data: SeenData) =>
+    show !== 'all' && !blockShownIn(blocks as BlockValue, data as BlockData, show)
   const withShown = (data: SeenData) => {
     const cultures = shownIn(data.key).flatMap((e) => (e.culture == null ? [] : [e.culture]))
     const values = seenValues(data)
@@ -431,9 +435,7 @@ export function blocksAsSeen(value: unknown, show: HistoryShow): unknown {
       ? [...values, { alias: 'Shown in', culture: null, value: cultures.sort().join(', ') }]
       : values
   }
-  const gone = new Set(
-    (blocks.contentData ?? []).filter((d) => hidden(d.key)).map((d) => d.key.toLowerCase()),
-  )
+  const gone = new Set((blocks.contentData ?? []).filter(hidden).map((d) => d.key.toLowerCase()))
   return {
     ...blocks,
     layout: withoutBlocks((blocks as { layout?: unknown }).layout, gone),

@@ -2510,6 +2510,8 @@ export async function createServer(
     memberGroups: async () => (await memberGroupsNamed()).map((g) => g.name),
     membersHeldAt: () => membersSource?.source,
     installed: () => installedExtensions(config.siteDir),
+    covers: async (key, action) =>
+      (await core.operations.approvals.publishRefusal(undefined, key, action)) !== undefined,
   })
   // Story 394: the remote's change routes, on the Management API for a bearer token.
   const managementChanges = createChangeRoutes({

@@ -179,7 +179,7 @@ export function registerMediaHandlers(
   router.handle('GetMediaById', async ({ params }) => {
     const media = await port.byKey(params.id as string)
     if (!media) return problemResponse(notFound('The media item could not be found'))
-    return Response.json(toMediaResponse(media))
+    return Response.json(toMediaResponse((await port.forEditor?.(media)) ?? media))
   })
 
   router.handle('PostMediaValidate', async (ctx) => {

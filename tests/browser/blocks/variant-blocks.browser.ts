@@ -7,7 +7,17 @@ import type { Page } from '@playwright/test'
 import { expect, settle, signIn, test } from '../fixtures.ts'
 import { BASE_URL } from '../playwright.config.ts'
 import { BLOCK_KEYS } from './site.ts'
-import { API, blockData, blocksPage, edit, property, rendered, submitBlock } from './support.ts'
+import {
+  API,
+  addressOf,
+  blockData,
+  blockField,
+  blocksPage,
+  edit,
+  property,
+  rendered,
+  submitBlock,
+} from './support.ts'
 
 /** Save and publish through the workspace's dialog, choosing exactly the cultures named. */
 async function saveAndPublishIn(page: Page, cultures: string[]) {
@@ -116,4 +126,31 @@ test('a block that varies by culture is edited in English and Danish, and each r
   ).toBe(200)
   await expect.poll(() => rendered(page, `/blocks-en-${run}/`, 'caption')).toEqual(['Hello'])
   await expect.poll(() => rendered(page, `/blocks-da-${run}/`, 'caption')).toEqual(['Hej'])
+})
+
+test('blocks stored without where they show, as content files hold them, stay on the page when one is edited', async ({
+  page,
+}) => {
+  await signIn(page)
+  const captions = ['Hello', 'Goodbye'].map((caption) =>
+    blockData(BLOCK_KEYS.caption, { caption }, 'en-US'),
+  )
+  const made = await blocksPage(
+    page,
+    {
+      captions: {
+        layout: { 'Umbraco.BlockList': captions.map((c) => ({ contentKey: c.key })) },
+        contentData: captions,
+        settingsData: [],
+      },
+    },
+    { variant: true },
+  )
+  await edit(page, made.key)
+  await property(page, 'captions').locator('umb-block-list-entry').first().click()
+  await blockField(page, 'caption').fill('Hello again')
+  await submitBlock(page)
+  await saveAndPublishIn(page, ['English'])
+  const url = await addressOf(page, made.key)
+  await expect.poll(() => rendered(page, url, 'caption')).toEqual(['Hello again', 'Goodbye'])
 })

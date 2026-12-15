@@ -561,6 +561,63 @@ describe(`a block that varies by culture (${dialectUnderTest})`, () => {
   })
 })
 
+describe(`blocks stored without where they show (${dialectUnderTest}, story 597)`, () => {
+  type Blocks = ReturnType<typeof list>
+  const cardTitles = (html: string) =>
+    [...html.matchAll(/<li class="card">([^<]*)<\/li>/g)].map((m) => m[1])
+  const home = async (h: Harness) =>
+    cardTitles(await (await h.server.fetch(new Request('http://localhost/'))).text())
+  const unsaid = () => {
+    const { expose: _, ...rest } = list([card('One'), card('Two')], [theme('x'), theme('y')])
+    return rest
+  }
+  const stored = async (h: Harness, key: string) =>
+    (
+      await h.json<{ values: Array<{ alias: string; value: Blocks }> }>(`${V1}/document/${key}`)
+    ).values.find((v) => v.alias === 'cards')?.value as Blocks
+
+  test('the editor is told they show everywhere, so an edit saved keeps them on the page', async () => {
+    const { h, create, publish, body } = await site()
+    const key = await create([value('cards', unsaid())])
+    expect((await publish(key)).status).toBe(200)
+    expect(await home(h)).toEqual(['One', 'Two'])
+
+    const cards = await stored(h, key)
+    expect(cards.expose).toEqual(
+      cards.contentData.map((c) => ({ contentKey: c.key, culture: null, segment: null })),
+    )
+    ;(cards.contentData[0] as Data).values[0] = {
+      ...(cards.contentData[0] as Data).values[0],
+      value: 'Edited',
+    } as Data['values'][number]
+    expect((await h.put(`${V1}/document/${key}`, body([value('cards', cards)]))).status).toBe(200)
+    expect((await publish(key)).status).toBe(200)
+    expect(await home(h)).toEqual(['Edited', 'Two'])
+  })
+
+  test('saved again as the editor was given them, they are no change', async () => {
+    const { h, create, body } = await site()
+    const key = await create([value('cards', unsaid())])
+    const rows = () =>
+      h.server.db.q
+        .selectFrom('property_value')
+        .select((eb) => eb.fn.countAll().as('n'))
+        .executeTakeFirstOrThrow()
+    const before = await rows()
+    const saved = await h.put(`${V1}/document/${key}`, body([value('cards', await stored(h, key))]))
+    expect(saved.status).toBe(200)
+    expect(await rows()).toEqual(before)
+  })
+
+  test('a page an editor had already blanked shows them again', async () => {
+    const { h, create, publish } = await site()
+    const key = await create([value('cards', { ...unsaid(), expose: [] })])
+    expect((await publish(key)).status).toBe(200)
+    expect(await home(h)).toEqual(['One', 'Two'])
+    expect((await stored(h, key)).expose).toHaveLength(2)
+  })
+})
+
 describe(`rich text’s blocks (${dialectUnderTest})`, () => {
   test('are delivered and rendered with the page, as Umbraco delivers them', async () => {
     const { h, create, publish } = await site()

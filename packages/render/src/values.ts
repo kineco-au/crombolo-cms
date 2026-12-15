@@ -7,12 +7,14 @@
 import {
   type Block,
   type BlockData,
+  blockShownIn,
   blockValueOf,
   COMMERCE_COLLECTION_EDITOR,
   COMMERCE_PRODUCTS_EDITOR,
   type CollectionReference,
   type CollectionWithProducts,
   everyBlock,
+  isBlockValue,
   keyFromReference,
   MARKDOWN_EDITOR_ALIAS,
   markdownToHtml,
@@ -294,25 +296,6 @@ function valuesIn(values: NonNullable<BlockData['values']>, culture: string | nu
   return out
 }
 
-/**
- * Whether a block shows in the culture being read: Umbraco 15+'s `expose` lists the
- * cultures each block is in; a value without one, written before it, shows everywhere.
- */
-function exposedIn(value: unknown, contentKey: string, culture: string | null | undefined) {
-  const parsed = typeof value === 'string' ? safeParse(value) : value
-  const expose = (parsed as { expose?: unknown } | null | undefined)?.expose
-  if (!Array.isArray(expose) || culture === undefined || culture === null) return true
-  return expose.some(
-    (e) =>
-      typeof e === 'object' &&
-      e !== null &&
-      String((e as { contentKey?: unknown }).contentKey ?? '').toLowerCase() ===
-        contentKey.toLowerCase() &&
-      ((e as { culture?: unknown }).culture == null ||
-        sameCulture((e as { culture?: string }).culture, culture)),
-  )
-}
-
 const safeParse = (text: string): unknown => {
   try {
     return JSON.parse(text)
@@ -354,9 +337,11 @@ function blockItems<T extends BlockItem>(
   context: ValueContext | undefined,
   extend: (block: Block, item: BlockItem, build: (blocks: Block[]) => T[]) => T,
 ): T[] {
+  const parsed = typeof value === 'string' ? safeParse(value) : value
+  const held = isBlockValue(parsed) ? parsed : undefined
   const build = (blocks: Block[]): T[] =>
     blocks.flatMap((block) => {
-      if (block.content && !exposedIn(value, block.content.key, context?.culture)) return []
+      if (block.content && held && !blockShownIn(held, block.content, context?.culture)) return []
       const content = elementFrom(block.content, context)
       if (!content) return []
       const { layout } = block

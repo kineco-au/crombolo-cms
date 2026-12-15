@@ -227,6 +227,7 @@ export function createElementPort(
     },
 
     byKey: (key) => repo.byKey(key),
+    forEditor: (item) => repo.forEditor(item),
     byKeyPublished: (key) => repo.byKeyPublished(key),
     validate: (input, cultures) => repo.validate(input, cultures),
 

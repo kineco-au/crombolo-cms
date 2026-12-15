@@ -57,14 +57,16 @@ export function registerDocumentBlueprintHandlers(
   router.handle('GetDocumentBlueprintById', async ({ params }) => {
     const blueprint = await port.byKey(params.id as string)
     if (!blueprint) return problemResponse(notFound('The blueprint could not be found'))
-    return Response.json(toBlueprintResponse(blueprint))
+    return Response.json(toBlueprintResponse((await port.forEditor?.(blueprint)) ?? blueprint))
   })
 
   /** A fresh copy to start a page from: the blueprint's values under a new id. */
   router.handle('GetDocumentBlueprintByIdScaffold', async ({ params }) => {
     const blueprint = await port.byKey(params.id as string)
     if (!blueprint) return problemResponse(notFound('The blueprint could not be found'))
-    return Response.json(toBlueprintResponse(blueprint, crypto.randomUUID()))
+    return Response.json(
+      toBlueprintResponse((await port.forEditor?.(blueprint)) ?? blueprint, crypto.randomUUID()),
+    )
   })
 
   router.handle('PostDocumentBlueprint', async (ctx) => {

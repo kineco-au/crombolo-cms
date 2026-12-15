@@ -2,8 +2,9 @@
  * Story 592: one language of a shared block list brought back from an earlier version,
  * leaving the other languages' text and the list's shared structure as they are now.
  */
+import { type BlockValue, blockExposures } from '@crombolo/core'
 
-interface BlockValue {
+interface StoredValue {
   alias: string
   culture?: string | null
   segment?: string | null
@@ -12,7 +13,7 @@ interface BlockValue {
 }
 interface BlockData {
   key: string
-  values?: BlockValue[]
+  values?: StoredValue[]
   [k: string]: unknown
 }
 interface Expose {
@@ -131,7 +132,6 @@ export function restoreBlockLanguage(now: unknown, then: unknown, culture: strin
       break
     }
   const keys = new Set(content.data.map((d) => d.key.toLowerCase()))
-  const back = new Set(content.back.map((k) => k.toLowerCase()))
   const merged: Blocks = {
     ...current,
     layout,
@@ -139,15 +139,17 @@ export function restoreBlockLanguage(now: unknown, then: unknown, culture: strin
     ...(current.settingsData || earlier.settingsData ? { settingsData: settings.data } : {}),
   }
   if (current.expose || earlier.expose) {
-    const kept = (current.expose ?? []).filter((e) => !sameCulture(e.culture, culture))
+    const kept = blockExposures(current as BlockValue).filter(
+      (e) => !sameCulture(e.culture, culture),
+    )
+    const everywhere = new Set(
+      kept.filter((e) => e.culture == null).map((e) => e.contentKey.toLowerCase()),
+    )
     // A block put back shows in this language alone, even where it showed in every one.
-    const restored = (earlier.expose ?? [])
+    const restored = blockExposures(earlier as BlockValue)
       .filter((e) => keys.has(e.contentKey.toLowerCase()))
-      .filter(
-        (e) =>
-          sameCulture(e.culture, culture) ||
-          (e.culture == null && back.has(e.contentKey.toLowerCase())),
-      )
+      .filter((e) => e.culture == null || sameCulture(e.culture, culture))
+      .filter((e) => !everywhere.has(e.contentKey.toLowerCase()))
       .map((e) => ({ ...e, culture }))
     merged.expose = [...kept, ...restored]
   }

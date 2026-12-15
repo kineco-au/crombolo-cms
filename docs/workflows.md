@@ -208,6 +208,20 @@ change arrives saved, not published, and other pages in it stay so. What goes li
 the version approved, so what is sent is what is published. A request sent back,
 withdrawn or declined raises nothing.
 
+A site whose content is locked (`CROMBOLO_CONTENT=locked`, [`changes.md`](changes.md)) takes
+what a workflow let through where it was made (story `598`): its own copy of the workflow
+doesn't ask again, so a change merged there publishes, takes down and schedules as it says to.
+A change that took effect names the pages a workflow covers there (`covered`), as it is sent.
+Everything else is still asked about on the locked site:
+
+- a page no workflow covers where the change was made;
+- a workspace sent before it was merged, page edits since a point, and a whole site staged as
+  a change;
+- a change opened to work in;
+- any change sent by a site older than 0.100.1.
+
+A site that is edited itself still sends what a merge brings for approval.
+
 ## In the backoffice
 
 - **The Inbox** — Approvals until story 595; a section of its own at `section/inbox`, with a

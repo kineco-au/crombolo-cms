@@ -363,10 +363,12 @@ export function registerDocumentHandlers(
   }
   const documentStart = (ctx: RequestContext) => ctx.principal?.startNodes.document ?? ROOT_ACCESS
 
+  const editable = async (item: DocumentAggregate) => (await port.forEditor?.(item)) ?? item
+
   router.handle('GetDocumentById', async ({ params }) => {
     const aggregate = await port.byKey(params.id as string)
     if (!aggregate) return problemResponse(notFound('The document could not be found'))
-    return Response.json(toDocumentResponse(aggregate, templated(aggregate)), {
+    return Response.json(toDocumentResponse(await editable(aggregate), templated(aggregate)), {
       headers: aggregate.revision ? { ETag: etag(aggregate.revision) } : {},
     })
   })
@@ -374,7 +376,7 @@ export function registerDocumentHandlers(
   router.handle('GetDocumentByIdPublished', async ({ params }) => {
     const aggregate = await port.byKeyPublished(params.id as string)
     if (!aggregate) return problemResponse(notFound('The document is not published'))
-    return Response.json(toDocumentResponse(aggregate, templated(aggregate)))
+    return Response.json(toDocumentResponse(await editable(aggregate), templated(aggregate)))
   })
 
   router.handle('GetDocumentConfiguration', () =>

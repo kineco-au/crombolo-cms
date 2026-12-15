@@ -51,10 +51,18 @@ export interface BlockLayoutEntry {
   areas?: Array<{ key: string; items?: BlockLayoutEntry[] }>
 }
 
+/** A language a block shows in; every one where it names none. */
+export interface BlockExpose {
+  contentKey: string
+  culture?: string | null
+  segment?: string | null
+}
+
 export interface BlockValue {
   layout?: Record<string, BlockLayoutEntry[] | undefined>
   contentData?: BlockData[]
   settingsData?: BlockData[]
+  expose?: BlockExpose[]
 }
 
 /** One block: its layout entry, its content and settings, and a grid block's areas. */

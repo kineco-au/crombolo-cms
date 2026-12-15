@@ -697,6 +697,7 @@ which ones it applied (story `395`), so editors there are offered only what is l
   on the page: it goes with the approval request the merge sends, and takes effect once
   that is approved (at once, when the time has passed by then). Where the workflow takes
   no time, the request's comment says when it was to be.
+  Where content is locked, a page a workflow covers where the change was made has its time set at once ([`workflows.md`](workflows.md)).
 - **Both sites fire a schedule,** each its own, at the same instant: times are kept and
   carried in UTC. As it fires, each raises the page's ordinary webhooks and
   `Crombolo.ChangePublished` naming the change that set it (`Kind: "unpublish"` for a

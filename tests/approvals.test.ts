@@ -1339,6 +1339,107 @@ describe(`an approved page arrives as the approval left it (${dialectUnderTest},
     expect(await body()).toBe('Changed')
   })
 
+  test('where content is locked, the same workflow there does not ask again', async () => {
+    const { people, page, send, act } = await site(TIMED)
+    const [key, timed] = [await page('Policy'), await page('Launch')]
+    await act((await send(key)).key, 'approve', people.legal)
+    const at = new Date(Math.floor(Date.now() / 1000) * 1000 + 3_600_000)
+    const sent = await people.writer.post(`${API}/page/${timed}/send`, {
+      action: 'publish',
+      schedule: [{ culture: null, publishTime: at.toISOString() }],
+      cultures: null,
+    })
+    await act(((await sent.json()) as View).key, 'approve', people.legal)
+    const up = await allAnnounced(people.admin)
+    await act((await send(key, people.writer, 'unpublish')).key, 'approve', people.legal)
+    const down = (await allAnnounced(people.admin)).slice(up.length)
+    const [first, second] = [await bundles(people.admin, up), await bundles(people.admin, down)]
+    await closeSite(people)
+
+    const there = (await site(TIMED)).people.admin
+    there.server.config.contentEditing = 'locked'
+    await apply(there, first)
+    expect(await state(there, key)).toBe('Published')
+    const times = await new DocumentRepository(there.server.db).schedules(timed)
+    expect(times.map((s) => [s.action, s.date.toISOString()])).toEqual([
+      ['Release', at.toISOString()],
+    ])
+    await apply(there, second)
+    expect(await state(there, key)).not.toBe('Published')
+    expect((await there.json<{ items: View[] }>(`${API}/waiting`)).items).toEqual([])
+  })
+
+  test('where content is locked, a workspace taken before it is merged still asks', async () => {
+    const { people } = await site(TIMED)
+    people.admin.server.config.workspaces = true
+    const opened = await people.editor.post(`${BACKOFFICE}/crombolo/api/workspaces`, {
+      name: 'Not merged',
+    })
+    expect(opened.status, await opened.clone().text()).toBeLessThan(300)
+    const { key: workspace } = (await opened.json()) as { key: string }
+    const headers = { 'crombolo-workspace': workspace, 'content-type': 'application/json' }
+    const types = await people.admin.json<{ items: Array<{ id: string }> }>(
+      `${V1}/document-type/allowed-at-root?skip=0&take=10`,
+    )
+    const made = await people.editor.call(`${V1}/document`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        documentType: { id: types.items[0]?.id },
+        template: null,
+        parent: null,
+        values: [{ alias: 'body', culture: null, segment: null, value: 'Unapproved' }],
+        variants: [{ culture: null, segment: null, name: 'Unapproved' }],
+      }),
+    })
+    expect(made.status, await made.clone().text()).toBe(201)
+    const key = made.headers.get('umb-generated-resource') as string
+    const published = await people.editor.call(`${V1}/document/${key}/publish`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({ publishSchedules: [{ culture: null }] }),
+    })
+    expect(published.status, await published.clone().text()).toBe(200)
+    const taken = await remote(people.admin, `workspaces/${workspace}/change`)
+    expect(taken.status, await taken.clone().text()).toBe(200)
+    const out = {
+      bytes: new Uint8Array(await taken.arrayBuffer()),
+      sha: taken.headers.get('crombolo-sha256') as string,
+    }
+    await closeSite(people)
+
+    const there = (await site(TIMED)).people.admin
+    there.server.config.contentEditing = 'locked'
+    await apply(there, [out])
+    expect(await state(there, key)).toBe('Draft')
+  })
+
+  test('where content is locked, an approved change opened there to edit asks again', async () => {
+    const { people, page, send, act } = await site(TIMED)
+    const key = await page('Policy')
+    await act((await send(key)).key, 'approve', people.legal)
+    const taken = await bundles(people.admin, await allAnnounced(people.admin))
+    await closeSite(people)
+
+    const there = (await site(TIMED)).people.admin
+    there.server.config.contentEditing = 'locked'
+    let into = ''
+    for (const t of taken) {
+      const staged = await remote(there, `changes?stage=true${into ? `&into=${into}` : ''}`, {
+        method: 'PUT',
+        body: t.bytes as Uint8Array<ArrayBuffer>,
+        headers: { 'crombolo-sha256': t.sha, 'content-type': 'application/gzip' },
+      })
+      expect(staged.status, await staged.clone().text()).toBe(200)
+      into = ((await staged.json()) as { workspace: string }).workspace
+    }
+    const api = `${BACKOFFICE}/crombolo/api/workspaces/${into}`
+    expect((await there.post(`${api}/editable`, {})).status).toBe(200)
+    const merged = await there.post(`${api}/merge`, { accept: [] })
+    expect(merged.status, await merged.clone().text()).toBe(200)
+    expect(await state(there, key)).toBe('Draft')
+  })
+
   test('a timed approval arrives with its times', async () => {
     const { people, page, act } = await site(TIMED)
     const key = await page('Launch')

@@ -4,6 +4,7 @@
  * and shared by the Management API, the jobs and the command line, so a worker
  * (story 223) publishes a schedule exactly as an editor's node does.
  */
+
 import type { Principal } from '@crombolo/api-management/domain'
 import {
   actorUserKey,
@@ -28,6 +29,7 @@ import {
   type WorkspaceMergeOutcome,
   workspaceAuditSink,
 } from '@crombolo/content'
+import { normaliseUuid } from '@crombolo/core'
 import {
   type ApprovalScheduleEntry,
   appendCacheInstruction,
@@ -48,7 +50,7 @@ import {
   createApprovals,
   describeSchedule,
 } from './approvals.ts'
-import type { CromboloConfig } from './config.ts'
+import { type CromboloConfig, contentLocked } from './config.ts'
 import {
   createElementEventSink,
   createMediaEventSink,
@@ -141,6 +143,22 @@ export interface NodeOperationsOptions {
 
 /** What accepts every page with open comments in a merge (story 583). */
 export const OPEN_COMMENTS = 'open-comments'
+
+/**
+ * Story 598: whether a page's workflow was passed where its change was made: each change merged
+ * took effect there and is unopened here, and a workflow there covers the page.
+ */
+const decidedElsewhere = (
+  workspaces: readonly Workspace[],
+  key: string,
+  action: 'publish' | 'unpublish',
+): boolean =>
+  workspaces.every(
+    (w) => w.stagedReadOnly && !!w.stagedChanges?.length && w.stagedChanges.every((c) => c.covered),
+  ) &&
+  workspaces.some((w) =>
+    w.stagedChanges?.some((c) => c.covered?.[action].includes(normaliseUuid(key))),
+  )
 
 export function createNodeOperations(options: NodeOperationsOptions): NodeOperations {
   const { db, cache } = options
@@ -468,7 +486,10 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         ...(run.changeKey ? { changeKey: run.changeKey } : {}),
         ...(run.appliedChanges ? { appliedChanges: run.appliedChanges } : {}),
         ...(files ? { files } : {}),
-        publishRefusal: (key, action) => gate.publishRefusal(principal, key, action),
+        publishRefusal: async (key, action) =>
+          contentLocked(options.config) && decidedElsewhere(list, key, action)
+            ? undefined
+            : gate.publishRefusal(principal, key, action),
       })
       if (!outcome.ok || outcome.rehearsed) return outcome
       cache?.invalidate()

@@ -51,6 +51,7 @@ import {
   type ChangeOrder,
   type ChangePageState,
   type ChangeValue,
+  type CoveredPages,
   loadBundle,
   type PageSchedule,
 } from '@crombolo/transfer'
@@ -321,6 +322,8 @@ export interface ChangeTransferOptions {
   memberGroups?: () => Promise<readonly string[]>
   /** Story 494: the site that holds the members, where another does. */
   membersHeldAt?: () => string | undefined
+  /** Story 598: whether a workflow here decides a page's publishing, or its unpublishing. */
+  covers?: (key: string, action: 'publish' | 'unpublish') => Promise<boolean>
   /** Story 462: the extensions installed here, by id; none when not given. */
   installed?: () => ReadonlyMap<string, InstalledExtension>
 }
@@ -489,6 +492,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     key: string
     name: string | null
     kind: string
+    covered?: CoveredPages
     madeBy: string | null
     createdAt: Date
     depends: Iterable<string>
@@ -509,6 +513,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       key: normaliseUuid(input.key),
       name: input.name,
       kind: input.kind,
+      ...(input.covered ? { covered: input.covered } : {}),
       madeBy: input.madeBy,
       createdAt: input.createdAt.toISOString(),
       source: options.siteName(),
@@ -548,6 +553,17 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       after: after ? stateOf(after) : null,
       lastChange,
     }
+  }
+
+  /** Story 598: which of a change's pages a workflow covers here, by what it covers. */
+  async function coveredIn(pages: readonly ChangeBundlePage[]): Promise<CoveredPages> {
+    const out: CoveredPages = { publish: [], unpublish: [] }
+    for (const { key, kind } of pages) {
+      if (kind !== 'document') continue
+      for (const action of ['publish', 'unpublish'] as const)
+        if (await options.covers?.(key, action)) out[action].push(normaliseUuid(key))
+    }
+    return out
   }
 
   /** A change made here, as a bundle with the media it carries. */
@@ -704,6 +720,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       key: change.key,
       name: change.name,
       kind: change.kind,
+      covered: await coveredIn(pages),
       madeBy: change.madeBy,
       createdAt: change.startedAt,
       depends,
@@ -1140,6 +1157,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         staged.push({
           key: change.key,
           name: change.name,
+          ...(change.covered ? { covered: change.covered } : {}),
           ...(schedules.length > 0 ? { schedules } : {}),
           ...(Object.keys(bases).length > 0 ? { bases } : {}),
           ...(change.includes && change.includes.length > 0 ? { includes: change.includes } : {}),

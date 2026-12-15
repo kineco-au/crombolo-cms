@@ -85,6 +85,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `554` | A site's live-site handlers vouch for the person to the host | should | S | done | 178, 372, 545 |
 | `592` | A page's history, compared and rolled back in a tab of its own | should | M | done | — |
 | `583` | Editors leave comments on a page | could | M | done | 595 |
+| `597` | Blocks from content files survive an edit | must | S | done | 456 |
 | `595` | Approvals becomes Inbox | should | M | done | — |
 
 ### Epic D — Members and identity
@@ -526,6 +527,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `563` | A bundle installs the values of the types it brings | must | S | done | 558 |
 | `564` | Two workspaces merged into one Shared | should | M | done | — |
 | `593` | An approved page from a person's own workspace arrives published | must | M | done | 397, 413 |
+| `598` | A locked site doesn't ask again for what was approved where it was made | must | S | done | 388, 423, 593 |
 | `594` | Reverting a change puts a live page back live | must | M | done | 592 |
 
 ### Epic T — Types and templates

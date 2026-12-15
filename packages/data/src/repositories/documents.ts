@@ -31,11 +31,13 @@ import {
   STORAGE_COLUMN,
   SYSTEM_MEDIA_TYPE_KEYS,
   SystemNodes,
+  sameBlocks,
   sameValue,
   toEditorValue,
   type ValidatedElementType,
   type ValueStorageTypeName,
   type VariantState,
+  withBlocksExposed,
 } from '@crombolo/core'
 import { blocksVaryByLanguage, restoreBlockLanguage } from '../block-languages.ts'
 import { appendCacheInstruction } from '../cluster.ts'
@@ -1745,6 +1747,38 @@ export class DocumentRepository {
     const node = await this.#nodes.byKey(key)
     if (!node || !this.sees(node)) return undefined
     return this.#load(node)
+  }
+
+  /**
+   * An item as the back office edits it: its blocks say which languages they show in,
+   * where what is stored leaves it unsaid (story 597).
+   */
+  async forEditor(item: DocumentAggregate): Promise<DocumentAggregate> {
+    const held = item.values.flatMap((v) =>
+      v.editorAlias && BLOCK_EDITORS.has(v.editorAlias)
+        ? [{ alias: v.alias, editorAlias: v.editorAlias }]
+        : [],
+    )
+    if (held.length === 0) return item
+    const elementType = await this.#elementTypesFor(held, item.values)
+    const languages = item.variants.some((v) => v.culture)
+      ? (await this.#languages()).map((l) => l.isoCode)
+      : [null]
+    return {
+      ...item,
+      values: item.values.map((v) =>
+        v.editorAlias && BLOCK_EDITORS.has(v.editorAlias)
+          ? {
+              ...v,
+              value: withBlocksExposed(
+                v.value,
+                v.culture ? [v.culture] : languages,
+                (key) => elementType(key)?.variesByCulture === true,
+              ),
+            }
+          : v,
+      ),
+    }
   }
 
   async load(node: NodeRow): Promise<DocumentAggregate | undefined> {
@@ -4744,6 +4778,15 @@ export class DocumentRepository {
         ? (existing.raw as Record<string, unknown>)[STORAGE_COLUMN[propertyType.storage]]
         : null
       if (existing && this.#storedEquals(raw, value.value, propertyType.storage)) continue
+      // Story 597: the editor is given where each block shows, though what is stored does not say.
+      if (
+        existing &&
+        BLOCK_EDITORS.has(propertyType.editorAlias) &&
+        sameBlocks(toEditorValue(propertyType.editorAlias, raw), value.value, [
+          ...(culture ? [culture] : idByIso.keys()),
+        ])
+      )
+        continue
       if (!existing && (value.value === null || value.value === undefined)) continue
       await this.#insertValue(
         nodeId,
@@ -4951,7 +4994,7 @@ export class DocumentRepository {
    * block validation looks them up.
    */
   async #elementTypesFor(
-    propertyTypes: readonly PropertyTypeRow[],
+    propertyTypes: ReadonlyArray<Pick<PropertyTypeRow, 'alias' | 'editorAlias'>>,
     values: readonly DocumentValue[],
   ): Promise<(key: string) => ValidatedElementType | undefined> {
     const known = new Map<string, ValidatedElementType | null>()
@@ -4970,7 +5013,12 @@ export class DocumentRepository {
         known.set(
           key,
           node
-            ? { key, name: node.text ?? key, properties: await this.#propertyTypes(node.id) }
+            ? {
+                key,
+                name: node.text ?? key,
+                variesByCulture: await this.#typeVaries(node.id),
+                properties: await this.#propertyTypes(node.id),
+              }
             : null,
         )
       }
@@ -5787,6 +5835,15 @@ export class DocumentRepository {
       eventId: Number(row.published_event_id ?? 0),
       name: String(row.published_name ?? row.name ?? ''),
     }))
+  }
+
+  async #typeVaries(contentTypeNodeId: number): Promise<boolean> {
+    const row = await this.#db.q
+      .selectFrom('content_type')
+      .select('variations')
+      .where('node_id', '=', contentTypeNodeId)
+      .executeTakeFirst()
+    return flagVariesByCulture(Number(row?.variations ?? 0))
   }
 
   async #variesByCulture(nodeId: number): Promise<boolean> {

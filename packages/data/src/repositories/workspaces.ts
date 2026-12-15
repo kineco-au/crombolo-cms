@@ -31,6 +31,8 @@ export const TOUCHED_WITHIN_MS = 7 * 24 * 60 * 60 * 1000
 export interface StagedChange {
   key: string
   name: string | null
+  /** Story 598: the pages a workflow covers where it was made, for a change that took effect there. */
+  covered?: { publish: string[]; unpublish: string[] }
   /** Story 458: the changes whose effect it carries, recorded as applied with it. */
   includes?: string[]
   /**

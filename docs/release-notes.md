@@ -6,11 +6,43 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.100.1 — 2026-12-15
+
+Two fixes to what goes live: a page whose blocks came from content files keeps them when it
+is edited, and a site whose content is locked takes what was approved where it was made
+without asking again.
+
 ### Fixes
 
+- **Blocks from content files stay on the page when it is edited (story 597).** Since 0.85.0,
+  editing such a block list in the back office, on a page that varies by language, and
+  publishing it left every block in it off the page in that language. The blocks were kept
+  but marked as shown nowhere. Pages already blanked show them again once upgraded, with
+  nothing to save or publish.
+- **A site whose content is locked doesn't ask again for what was approved where it was made
+  (story 598).** With the same workflow on both sites, an approved page arrived as a draft and
+  waited for approval on a site where nobody works. Approved take-downs and scheduled times
+  waited too. A page no workflow covers where it was made, and a workspace sent before it was
+  merged, are still asked about.
+- **Restoring one language of a page from its history keeps the other languages' blocks
+  (story 597).** They could be hidden where a version did not say which languages its blocks
+  show in.
+- **`crombolo content block` keeps which languages a list's blocks show in (story 597).**
+  Changing one block made every block in the list show in every language.
 - **A new Next.js site's `dev.ts` no longer shows "Cannot redeclare block-scoped variable
-  'stop'" in the editor.** For a site made earlier, add `"moduleDetection": "force"` to the
-  `compilerOptions` of its `tsconfig.json`.
+  'stop'" in the editor.**
+- **The Crombolo demo's feature list still finds a feature by category** after it is edited in
+  the back office.
+
+### Upgrade notes
+
+- **No migrations.**
+- **Look over pages rebuilt by hand because their blocks vanished.** If the old blocks are still
+  in the list, they show again beside the new ones.
+- **Where one site's content is made on another, upgrade both.** The locked site still asks
+  about a change sent by a site older than 0.100.1.
+- **For a Next.js site made earlier,** add `"moduleDetection": "force"` to the `compilerOptions`
+  of its `tsconfig.json` to clear the `dev.ts` warning.
 
 ## v0.100.0 — 2026-12-15
 

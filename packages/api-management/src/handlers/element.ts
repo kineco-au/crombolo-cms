@@ -256,13 +256,13 @@ export function registerElementHandlers(
   handle('GetElementById', async (ctx) => {
     const element = await port.byKey(ctx.params.id as string)
     if (!element) return problemResponse(notFound('The element could not be found'))
-    return Response.json(toElementResponse(element))
+    return Response.json(toElementResponse((await port.forEditor?.(element)) ?? element))
   })
 
   handle('GetElementByIdPublished', async (ctx) => {
     const element = await port.byKeyPublished(ctx.params.id as string)
     if (!element) return problemResponse(notFound('The element is not published'))
-    return Response.json(toElementResponse(element))
+    return Response.json(toElementResponse((await port.forEditor?.(element)) ?? element))
   })
 
   handle('PostElement', async (ctx) => {

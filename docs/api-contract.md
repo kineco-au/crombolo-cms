@@ -109,8 +109,22 @@ Block Grid, Single Block and rich text's blocks (`blockValueProblems` in
 
 A block whose element type varies by culture is checked in each culture its value's
 `expose` names, of the cultures being validated; one not exposed in a culture is
-not asked for there. A value written before `expose` existed is checked in every
+not asked for there. A block that shows everywhere (below) is checked in every
 culture validated. An empty block list counts as empty for a mandatory property.
+
+**Where a block shows** (`packages/core/src/block-exposure.ts`, story 597), one rule for
+rendering, the Delivery API, validation and a page's history:
+- in the cultures its `expose` entries name, or every one where an entry names none;
+- everywhere, where the value has no `expose`, as content files and values from before
+  Umbraco 13 have none;
+- everywhere, where `expose` names the block nowhere and none of its values has a culture.
+  Umbraco hides such a block. Its editor takes a value without `expose` to have an empty
+  one and saves that, so an imported page went blank at its first edit; and it offers no
+  way to hide a block everywhere on purpose.
+
+The Management API answers a page, media item, Library item or blueprint with `expose`
+filled in by that rule, so the editor saves it whole. A save that only fills it in is no
+change: no version is written, and no other language is marked as changed.
 
 **Where it applies.** Validate (both endpoints), and every save and publish. A save of
 a draft may still leave a top-level field empty, as before — that stays a publish
