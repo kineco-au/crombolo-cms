@@ -5,7 +5,7 @@ export default page(feature, {
   name: { 'en-US': 'Languages', 'es-ES': 'Idiomas' },
   order: 6,
   values: {
-    category: 'structure',
+    category: ['structure'],
     image: '/translation-dictionary.jpg',
     'en-US': {
       title: 'Languages',

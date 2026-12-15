@@ -5,7 +5,7 @@ export default page(feature, {
   name: { 'en-US': 'Forms and workflows', 'es-ES': 'Formularios y flujos de trabajo' },
   order: 7,
   values: {
-    category: 'structure',
+    category: ['structure'],
     image: '/form-entries.jpg',
     'en-US': {
       title: 'Forms and workflows',

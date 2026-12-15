@@ -6,6 +6,12 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### Fixes
+
+- **A new Next.js site's `dev.ts` no longer shows "Cannot redeclare block-scoped variable
+  'stop'" in the editor.** For a site made earlier, add `"moduleDetection": "force"` to the
+  `compilerOptions` of its `tsconfig.json`.
+
 ## v0.100.0 — 2026-12-15
 
 A page's history in a tab of its own, by language, with any version compared and restored

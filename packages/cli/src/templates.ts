@@ -234,6 +234,7 @@ function tsconfig(app: boolean): string {
         target: 'ESNext',
         module: 'ESNext',
         moduleResolution: 'bundler',
+        moduleDetection: 'force',
         jsx: 'react-jsx',
         jsxImportSource: '@crombolo/crombolo',
         strict: true,

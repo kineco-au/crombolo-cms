@@ -5,7 +5,7 @@ export default page(feature, {
   name: { 'en-US': 'From staging to live', 'es-ES': 'De pruebas a producción' },
   order: 9,
   values: {
-    category: 'delivery',
+    category: ['delivery'],
     image: '/cli-changes.jpg',
     'en-US': {
       title: 'From staging to live',

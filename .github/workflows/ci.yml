@@ -205,7 +205,7 @@ jobs:
               run: bun run test:ci:shard --shard ${{ matrix.shard }}/${{ matrix.shards }} --timeout ${{ matrix.dialect == 'postgres' && 20000 || 5000 }}
             - name: Keep each file's time
               if: ${{ always() && matrix.dialect == 'postgres' }}
-              uses: actions/upload-artifact@v4
+              uses: actions/upload-artifact@v6
               with:
                   name: test-timings-postgres-${{ matrix.shard }}
                   path: output/test-timings.json
@@ -498,7 +498,7 @@ jobs:
             # Without the trace a failure here is undebuggable: the run is gone and
             # the screenshots with it.
             - if: failure()
-              uses: actions/upload-artifact@v4
+              uses: actions/upload-artifact@v6
               with:
                   name: browser-report
                   path: |

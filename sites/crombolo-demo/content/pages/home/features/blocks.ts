@@ -5,7 +5,7 @@ export default page(feature, {
   name: { 'en-US': 'Blocks', 'es-ES': 'Bloques' },
   order: 3,
   values: {
-    category: 'editing',
+    category: ['editing'],
     image: '/block-editor.jpg',
     'en-US': {
       title: 'Blocks',

@@ -5,7 +5,7 @@ export default page(feature, {
   name: { 'en-US': 'Workspaces', 'es-ES': 'Espacios de trabajo' },
   order: 0,
   values: {
-    category: 'editing',
+    category: ['editing'],
     image: '/workspace-menu.jpg',
     'en-US': {
       title: 'Workspaces',

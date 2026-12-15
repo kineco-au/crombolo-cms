@@ -11,7 +11,7 @@ export default async function FeatureList(props: PageProps<typeof featureList>) 
   const chosen = CATEGORIES.find((known) => known === category)
   const features = nav
     .children(model)
-    .filter((feature) => !chosen || feature.value('category') === chosen)
+    .filter((feature) => !chosen || String(feature.value('category')) === chosen)
   return (
     <Layout {...props}>
       <PageHeader model={model} />

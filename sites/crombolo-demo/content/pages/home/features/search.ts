@@ -5,7 +5,7 @@ export default page(feature, {
   name: { 'en-US': 'Search', 'es-ES': 'Búsqueda' },
   order: 8,
   values: {
-    category: 'delivery',
+    category: ['delivery'],
     image: '/site-search.jpg',
     'en-US': {
       title: 'Search',
