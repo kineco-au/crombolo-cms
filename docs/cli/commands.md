@@ -26,8 +26,8 @@ crombolo init [--empty] [--force] [--name <name>] [--next] [--agents] [--postgre
 | `--empty` | boolean | Scaffold the files and no type, template or page. |
 | `--force` | boolean | Scaffold into a directory that is not empty, overwriting its files. |
 | `--name` | string | The site's name. |
-| `--next` | boolean | Add a Next.js front end in web/, whatever the template. |
-| `--agents` | boolean | Write crombolo's guide for coding agents into AGENTS.md. |
+| `--next` | boolean | Add a Next.js front end in web/, whatever the template; --no-next for the opposite. |
+| `--agents` | boolean | Write crombolo's guide for coding agents into AGENTS.md; --no-agents for the opposite. |
 | `--postgres` | boolean | Configure Postgres rather than SQLite. |
 | `--template` | string | A starter template, or `list`. |
 | `--verbose` | boolean | List every file it writes. |
@@ -300,7 +300,7 @@ crombolo schema new <kind> <alias> [--name <name>] [--description <description>]
 | `--at-root` | boolean | Allow it at the root of the tree. |
 | `--element` | boolean | An element type, for blocks. |
 | `--tab` | string | The tab its title goes in. |
-| `--title` | boolean | Start it with a mandatory title: a content type has one unless a composition does, an element type has none. |
+| `--title` | boolean | Start it with a mandatory title: a content type has one unless a composition does, an element type has none; --no-title for the opposite. |
 | `--no-view` | boolean | No view: a type nothing renders. |
 | `--compose` | string[] | A type it is composed of. |
 | `--allow-child` | string[] | A type allowed beneath it. |
@@ -523,7 +523,7 @@ crombolo types new <kind> <alias> [--name <name>] [--description <description>] 
 | `--at-root` | boolean | Allow it at the root of the tree. |
 | `--element` | boolean | An element type, for blocks. |
 | `--tab` | string | The tab its title goes in. |
-| `--title` | boolean | Start it with a mandatory title: a content type has one unless a composition does, an element type has none. |
+| `--title` | boolean | Start it with a mandatory title: a content type has one unless a composition does, an element type has none; --no-title for the opposite. |
 | `--no-view` | boolean | No view: a type nothing renders. |
 | `--compose` | string[] | A type it is composed of. |
 | `--allow-child` | string[] | A type allowed beneath it. |
@@ -725,15 +725,15 @@ crombolo types property update <type> <property> [--name <name>] [--description 
 | `property` | string | The property's alias. Required. |
 | `--name` | string | Its name. |
 | `--description` | string | Its description; "" for none. |
-| `--mandatory` | boolean | An editor must fill it in. |
+| `--mandatory` | boolean | An editor must fill it in; --no-mandatory for the opposite. |
 | `--regex` | string | What a value must match; "" for nothing. |
 | `--regex-message` | string | What an editor is told when it does not. |
-| `--vary-by-culture` | boolean | Its value differs by language. |
-| `--vary-by-segment` | boolean | Its value differs by segment. |
+| `--vary-by-culture` | boolean | Its value differs by language; --no-vary-by-culture for the opposite. |
+| `--vary-by-segment` | boolean | Its value differs by segment; --no-vary-by-segment for the opposite. |
 | `--type` | string | Its data type. |
-| `--member-can-view` | boolean | Member types: the member sees it on their profile. |
-| `--member-can-edit` | boolean | Member types: the member may change it on their profile. |
-| `--sensitive` | boolean | Member types: hidden from users who may not see sensitive data. |
+| `--member-can-view` | boolean | Member types: the member sees it on their profile; --no-member-can-view for the opposite. |
+| `--member-can-edit` | boolean | Member types: the member may change it on their profile; --no-member-can-edit for the opposite. |
+| `--sensitive` | boolean | Member types: hidden from users who may not see sensitive data; --no-sensitive for the opposite. |
 | `--site-search` | string | How much it counts when visitors search the site; off leaves it out. One of `high`, `normal`, `low`, `off`. |
 | `--kind` | string | The kind, when two types share the alias. One of `content`, `element`, `media`, `member`. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
@@ -1029,12 +1029,12 @@ crombolo types update <alias> [--name <name>] [--description <description>] [--i
 | `--name` | string | Its name. |
 | `--description` | string | Its description; "" for none. |
 | `--icon` | string | Its icon. |
-| `--at-root` | boolean | Types: allowed at the root of the tree. |
-| `--element` | boolean | Types: an element type, for blocks. |
-| `--library` | boolean | Types: may be created in the Library. |
-| `--vary-by-culture` | boolean | Types: its content differs by language. |
-| `--vary-by-segment` | boolean | Types: its content differs by segment. |
-| `--site-search` | boolean | Page types: visitors find its pages in site search. |
+| `--at-root` | boolean | Types: allowed at the root of the tree; --no-at-root for the opposite. |
+| `--element` | boolean | Types: an element type, for blocks; --no-element for the opposite. |
+| `--library` | boolean | Types: may be created in the Library; --no-library for the opposite. |
+| `--vary-by-culture` | boolean | Types: its content differs by language; --no-vary-by-culture for the opposite. |
+| `--vary-by-segment` | boolean | Types: its content differs by segment; --no-vary-by-segment for the opposite. |
+| `--site-search` | boolean | Page types: visitors find its pages in site search; --no-site-search for the opposite. |
 | `--list-view` | string | Types: show the items beneath it as this list view; none for no list. |
 | `--allow-child` | string[] | Types: allow this type beneath it. |
 | `--disallow-child` | string[] | Types: stop allowing this type beneath it. |
@@ -1047,22 +1047,22 @@ crombolo types update <alias> [--name <name>] [--description <description>] [--i
 | `--min` | string | Data types: the least allowed (numbers, a slider, items). |
 | `--max` | string | Data types: the most allowed (numbers, a slider, items). |
 | `--step` | string | Data types: the step between numbers, or along a slider. |
-| `--range` | boolean | Data types: a slider picks a range, from and to. |
-| `--default-on` | boolean | Data types: a toggle starts on. |
+| `--range` | boolean | Data types: a slider picks a range, from and to; --no-range for the opposite. |
+| `--default-on` | boolean | Data types: a toggle starts on; --no-default-on for the opposite. |
 | `--label` | string | Data types: a toggle's label. |
-| `--with-time` | boolean | Data types: a date with a time of day. |
+| `--with-time` | boolean | Data types: a date with a time of day; --no-with-time for the opposite. |
 | `--option` | string[] | Data types: a choice in a dropdown or list; give each, in order. |
-| `--multiple` | boolean | Data types: more than one may be chosen. |
+| `--multiple` | boolean | Data types: more than one may be chosen; --no-multiple for the opposite. |
 | `--allow` | string[] | Data types: a type a picker offers; give each. |
 | `--of` | string | Data types: what a content picker picks. One of `pages`, `media`, `members`. |
 | `--columns` | string | Data types: the columns a block grid has. |
 | `--group` | string | Data types: the group tags are kept in. |
 | `--color` | string[] | Data types: a colour a colour picker offers; give each. |
-| `--alpha` | boolean | Data types: an eye dropper picks transparency too. |
-| `--palette` | boolean | Data types: an eye dropper shows a palette. |
+| `--alpha` | boolean | Data types: an eye dropper picks transparency too; --no-alpha for the opposite. |
+| `--palette` | boolean | Data types: an eye dropper shows a palette; --no-palette for the opposite. |
 | `--extension` | string[] | Data types: a file type an upload accepts; give each. |
 | `--crop` | string[] | Data types: a crop an image cropper offers; give each. |
-| `--preview` | boolean | Data types: a Markdown editor shows a preview. |
+| `--preview` | boolean | Data types: a Markdown editor shows a preview; --no-preview for the opposite. |
 | `--language` | string | Data types: the language a code editor highlights. |
 | `--value-type` | string | Data types: what a label holds. One of `string`, `long-string`, `decimal`, `integer`, `big-integer`, `date`, `time`. |
 | `--add-block` | string | Data types: offer this element type as a block. |
@@ -1171,7 +1171,7 @@ crombolo languages update <iso> [--name <name>] [--fallback <fallback>] [--manda
 | `iso` | string | The language code, such as fr-FR. Required. |
 | `--name` | string | Its name. |
 | `--fallback` | string | The language shown when this one is empty; none for none. |
-| `--mandatory` | boolean | A page must be filled in this language to publish. |
+| `--mandatory` | boolean | A page must be filled in this language to publish; --no-mandatory for the opposite. |
 | `--default` | boolean | Make it the default language. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it to `crombolo types sync`. |
@@ -1304,11 +1304,11 @@ crombolo forms field add <form> <alias> --type <type> [--caption <caption>] [--h
 | `--type` | string | Its type: short-answer, long-answer, email, number, date, checkbox, dropdown, single-choice, multiple-choice, file-upload, data-consent, hidden, or one a bundle adds. Required. |
 | `--caption` | string | The words beside it. |
 | `--help` | string | Help text beneath it. |
-| `--mandatory` | boolean | It must be filled in. |
+| `--mandatory` | boolean | It must be filled in; --no-mandatory for the opposite. |
 | `--mandatory-message` | string | What a visitor is told when it is left empty. |
 | `--pattern` | string | A pattern its answer must match. |
 | `--pattern-message` | string | What a visitor is told when it does not match. |
-| `--sensitive` | boolean | Only people allowed to see sensitive answers see it. |
+| `--sensitive` | boolean | Only people allowed to see sensitive answers see it; --no-sensitive for the opposite. |
 | `--placeholder` | string | The hint shown in it while empty. |
 | `--default` | string | The answer it starts with. |
 | `--option` | string[] | A choice; give each, in order. |
@@ -1402,11 +1402,11 @@ crombolo forms field update <form> <alias> [--type <type>] [--caption <caption>]
 | `--type` | string | Its type. |
 | `--caption` | string | The words beside it. |
 | `--help` | string | Help text beneath it. |
-| `--mandatory` | boolean | It must be filled in. |
+| `--mandatory` | boolean | It must be filled in; --no-mandatory for the opposite. |
 | `--mandatory-message` | string | What a visitor is told when it is left empty. |
 | `--pattern` | string | A pattern its answer must match. |
 | `--pattern-message` | string | What a visitor is told when it does not match. |
-| `--sensitive` | boolean | Only people allowed to see sensitive answers see it. |
+| `--sensitive` | boolean | Only people allowed to see sensitive answers see it; --no-sensitive for the opposite. |
 | `--placeholder` | string | The hint shown in it while empty. |
 | `--default` | string | The answer it starts with. |
 | `--option` | string[] | A choice; give each, in order. |
@@ -1838,16 +1838,16 @@ crombolo forms update <alias> [--name <name>] [--store-entries] [--requires-appr
 | --- | --- | --- |
 | `alias` | string | The form's alias. Required. |
 | `--name` | string | Its name. |
-| `--store-entries` | boolean | Keep each entry. |
-| `--requires-approval` | boolean | Entries wait until someone approves them. |
-| `--step-pages` | boolean | Show one page at a time. |
+| `--store-entries` | boolean | Keep each entry; --no-store-entries for the opposite. |
+| `--requires-approval` | boolean | Entries wait until someone approves them; --no-requires-approval for the opposite. |
+| `--step-pages` | boolean | Show one page at a time; --no-step-pages for the opposite. |
 | `--submit-label` | string | The send button's words. |
 | `--next-label` | string | The next-page button's words. |
 | `--previous-label` | string | The previous-page button's words. |
 | `--message` | string | What a visitor sees after sending; "" for none. |
 | `--redirect-to` | string | The page a visitor goes to after sending, by its path; none for none. |
 | `--theme` | string | Its theme. |
-| `--honeypot` | boolean | Catch spam with a field visitors never fill. |
+| `--honeypot` | boolean | Catch spam with a field visitors never fill; --no-honeypot for the opposite. |
 | `--minimum-seconds` | string | Mark as spam an entry sent faster than this; 0 for no limit. |
 | `--max-entries` | string | Refuse entries once there are this many; 0 for no limit. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
@@ -2141,13 +2141,13 @@ crombolo workflows update <alias> [--name <name>] [--content-type <content-type>
 | `--remove-content-type` | string[] | Stop covering this content type. |
 | `--branch` | string[] | Cover this branch too. |
 | `--remove-branch` | string[] | Stop covering this branch. |
-| `--publishers-may-skip` | boolean | People who may publish skip it. |
+| `--publishers-may-skip` | boolean | People who may publish skip it; --no-publishers-may-skip for the opposite. |
 | `--on-edit` | string | What saving a page does while it waits. One of `withdraw`, `approve-latest`, `lock`, `lock-after-first-approval`. |
 | `--self-approval` | string | Whether whoever sent it may approve it. One of `refused`, `allowed`, `automatic`. |
 | `--comments` | string | When a decision needs a comment. One of `optional`, `on-send-back`, `always`. |
-| `--unpublish` | boolean | Taking a page down goes through it too. |
+| `--unpublish` | boolean | Taking a page down goes through it too; --no-unpublish for the opposite. |
 | `--on-change` | string | What waiting requests do when it changes. One of `keep`, `restart`, `withdraw`. |
-| `--scheduling` | boolean | A request may say when to publish or take down. |
+| `--scheduling` | boolean | A request may say when to publish or take down; --no-scheduling for the opposite. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it here to `crombolo types sync`. |
 
@@ -5607,7 +5607,7 @@ crombolo pull [--from <from>] [--to <to>] [--from-env <from-env>] [--to-env <to-
 | `--timeout` | integer | Seconds to wait for a hosted site before giving up. Default `1800`. |
 | `--no-browser` | boolean | Don't open an approval page. |
 | `--backup-taken` | boolean | A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP. |
-| `--agents` | boolean | In an empty folder: write AGENTS.md, with crombolo's guide and the remote's. |
+| `--agents` | boolean | In an empty folder: write AGENTS.md, with crombolo's guide and the remote's; --no-agents for the opposite. |
 
 **Output** (single, with `-o json`):
 
@@ -7057,7 +7057,7 @@ crombolo users groups update <alias> [--name <name>] [--description <description
 | `--remove-section` | string[] | A section it may no longer open. |
 | `--permission` | string[] | A permission it holds. |
 | `--remove-permission` | string[] | A permission it no longer holds. |
-| `--all-languages` | boolean | It may edit every language. |
+| `--all-languages` | boolean | It may edit every language; --no-all-languages for the opposite. |
 | `--language` | string[] | A language it may edit. |
 | `--remove-language` | string[] | A language it may no longer edit. |
 | `--start-at` | string | Where in content it starts: a page, root for all of it, or none. |

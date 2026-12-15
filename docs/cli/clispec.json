@@ -6680,7 +6680,7 @@
         {
           "name": "--mandatory",
           "type": "boolean",
-          "description": "it must be filled in"
+          "description": "it must be filled in; --no-mandatory for the opposite"
         },
         {
           "name": "--mandatory-message",
@@ -6700,7 +6700,7 @@
         {
           "name": "--sensitive",
           "type": "boolean",
-          "description": "only people allowed to see sensitive answers see it"
+          "description": "only people allowed to see sensitive answers see it; --no-sensitive for the opposite"
         },
         {
           "name": "--placeholder",
@@ -6966,7 +6966,7 @@
         {
           "name": "--mandatory",
           "type": "boolean",
-          "description": "it must be filled in"
+          "description": "it must be filled in; --no-mandatory for the opposite"
         },
         {
           "name": "--mandatory-message",
@@ -6986,7 +6986,7 @@
         {
           "name": "--sensitive",
           "type": "boolean",
-          "description": "only people allowed to see sensitive answers see it"
+          "description": "only people allowed to see sensitive answers see it; --no-sensitive for the opposite"
         },
         {
           "name": "--placeholder",
@@ -8077,17 +8077,17 @@
         {
           "name": "--store-entries",
           "type": "boolean",
-          "description": "keep each entry"
+          "description": "keep each entry; --no-store-entries for the opposite"
         },
         {
           "name": "--requires-approval",
           "type": "boolean",
-          "description": "entries wait until someone approves them"
+          "description": "entries wait until someone approves them; --no-requires-approval for the opposite"
         },
         {
           "name": "--step-pages",
           "type": "boolean",
-          "description": "show one page at a time"
+          "description": "show one page at a time; --no-step-pages for the opposite"
         },
         {
           "name": "--submit-label",
@@ -8122,7 +8122,7 @@
         {
           "name": "--honeypot",
           "type": "boolean",
-          "description": "catch spam with a field visitors never fill"
+          "description": "catch spam with a field visitors never fill; --no-honeypot for the opposite"
         },
         {
           "name": "--minimum-seconds",
@@ -8727,12 +8727,12 @@
         {
           "name": "--next",
           "type": "boolean",
-          "description": "add a Next.js front end in web/, whatever the template"
+          "description": "add a Next.js front end in web/, whatever the template; --no-next for the opposite"
         },
         {
           "name": "--agents",
           "type": "boolean",
-          "description": "write crombolo's guide for coding agents into AGENTS.md"
+          "description": "write crombolo's guide for coding agents into AGENTS.md; --no-agents for the opposite"
         },
         {
           "name": "--postgres",
@@ -9516,7 +9516,7 @@
         {
           "name": "--mandatory",
           "type": "boolean",
-          "description": "a page must be filled in this language to publish"
+          "description": "a page must be filled in this language to publish; --no-mandatory for the opposite"
         },
         {
           "name": "--default",
@@ -12345,7 +12345,7 @@
         {
           "name": "--agents",
           "type": "boolean",
-          "description": "in an empty folder: write AGENTS.md, with crombolo's guide and the remote's"
+          "description": "in an empty folder: write AGENTS.md, with crombolo's guide and the remote's; --no-agents for the opposite"
         }
       ],
       "errors": [
@@ -13439,7 +13439,7 @@
         {
           "name": "--title",
           "type": "boolean",
-          "description": "start it with a mandatory title: a content type has one unless a composition does, an element type has none"
+          "description": "start it with a mandatory title: a content type has one unless a composition does, an element type has none; --no-title for the opposite"
         },
         {
           "name": "--no-view",
@@ -16755,7 +16755,7 @@
         {
           "name": "--title",
           "type": "boolean",
-          "description": "start it with a mandatory title: a content type has one unless a composition does, an element type has none"
+          "description": "start it with a mandatory title: a content type has one unless a composition does, an element type has none; --no-title for the opposite"
         },
         {
           "name": "--no-view",
@@ -17485,7 +17485,7 @@
         {
           "name": "--mandatory",
           "type": "boolean",
-          "description": "an editor must fill it in"
+          "description": "an editor must fill it in; --no-mandatory for the opposite"
         },
         {
           "name": "--regex",
@@ -17500,12 +17500,12 @@
         {
           "name": "--vary-by-culture",
           "type": "boolean",
-          "description": "its value differs by language"
+          "description": "its value differs by language; --no-vary-by-culture for the opposite"
         },
         {
           "name": "--vary-by-segment",
           "type": "boolean",
-          "description": "its value differs by segment"
+          "description": "its value differs by segment; --no-vary-by-segment for the opposite"
         },
         {
           "name": "--type",
@@ -17515,17 +17515,17 @@
         {
           "name": "--member-can-view",
           "type": "boolean",
-          "description": "member types: the member sees it on their profile"
+          "description": "member types: the member sees it on their profile; --no-member-can-view for the opposite"
         },
         {
           "name": "--member-can-edit",
           "type": "boolean",
-          "description": "member types: the member may change it on their profile"
+          "description": "member types: the member may change it on their profile; --no-member-can-edit for the opposite"
         },
         {
           "name": "--sensitive",
           "type": "boolean",
-          "description": "member types: hidden from users who may not see sensitive data"
+          "description": "member types: hidden from users who may not see sensitive data; --no-sensitive for the opposite"
         },
         {
           "name": "--site-search",
@@ -18392,32 +18392,32 @@
         {
           "name": "--at-root",
           "type": "boolean",
-          "description": "types: allowed at the root of the tree"
+          "description": "types: allowed at the root of the tree; --no-at-root for the opposite"
         },
         {
           "name": "--element",
           "type": "boolean",
-          "description": "types: an element type, for blocks"
+          "description": "types: an element type, for blocks; --no-element for the opposite"
         },
         {
           "name": "--library",
           "type": "boolean",
-          "description": "types: may be created in the Library"
+          "description": "types: may be created in the Library; --no-library for the opposite"
         },
         {
           "name": "--vary-by-culture",
           "type": "boolean",
-          "description": "types: its content differs by language"
+          "description": "types: its content differs by language; --no-vary-by-culture for the opposite"
         },
         {
           "name": "--vary-by-segment",
           "type": "boolean",
-          "description": "types: its content differs by segment"
+          "description": "types: its content differs by segment; --no-vary-by-segment for the opposite"
         },
         {
           "name": "--site-search",
           "type": "boolean",
-          "description": "page types: visitors find its pages in site search"
+          "description": "page types: visitors find its pages in site search; --no-site-search for the opposite"
         },
         {
           "name": "--list-view",
@@ -18482,12 +18482,12 @@
         {
           "name": "--range",
           "type": "boolean",
-          "description": "data types: a slider picks a range, from and to"
+          "description": "data types: a slider picks a range, from and to; --no-range for the opposite"
         },
         {
           "name": "--default-on",
           "type": "boolean",
-          "description": "data types: a toggle starts on"
+          "description": "data types: a toggle starts on; --no-default-on for the opposite"
         },
         {
           "name": "--label",
@@ -18497,7 +18497,7 @@
         {
           "name": "--with-time",
           "type": "boolean",
-          "description": "data types: a date with a time of day"
+          "description": "data types: a date with a time of day; --no-with-time for the opposite"
         },
         {
           "name": "--option",
@@ -18507,7 +18507,7 @@
         {
           "name": "--multiple",
           "type": "boolean",
-          "description": "data types: more than one may be chosen"
+          "description": "data types: more than one may be chosen; --no-multiple for the opposite"
         },
         {
           "name": "--allow",
@@ -18538,12 +18538,12 @@
         {
           "name": "--alpha",
           "type": "boolean",
-          "description": "data types: an eye dropper picks transparency too"
+          "description": "data types: an eye dropper picks transparency too; --no-alpha for the opposite"
         },
         {
           "name": "--palette",
           "type": "boolean",
-          "description": "data types: an eye dropper shows a palette"
+          "description": "data types: an eye dropper shows a palette; --no-palette for the opposite"
         },
         {
           "name": "--extension",
@@ -18558,7 +18558,7 @@
         {
           "name": "--preview",
           "type": "boolean",
-          "description": "data types: a Markdown editor shows a preview"
+          "description": "data types: a Markdown editor shows a preview; --no-preview for the opposite"
         },
         {
           "name": "--language",
@@ -19666,7 +19666,7 @@
         {
           "name": "--all-languages",
           "type": "boolean",
-          "description": "it may edit every language"
+          "description": "it may edit every language; --no-all-languages for the opposite"
         },
         {
           "name": "--language",
@@ -21389,7 +21389,7 @@
         {
           "name": "--publishers-may-skip",
           "type": "boolean",
-          "description": "people who may publish skip it"
+          "description": "people who may publish skip it; --no-publishers-may-skip for the opposite"
         },
         {
           "name": "--on-edit",
@@ -21412,7 +21412,7 @@
         {
           "name": "--unpublish",
           "type": "boolean",
-          "description": "taking a page down goes through it too"
+          "description": "taking a page down goes through it too; --no-unpublish for the opposite"
         },
         {
           "name": "--on-change",
@@ -21423,7 +21423,7 @@
         {
           "name": "--scheduling",
           "type": "boolean",
-          "description": "a request may say when to publish or take down"
+          "description": "a request may say when to publish or take down; --no-scheduling for the opposite"
         },
         {
           "name": "--dry-run",

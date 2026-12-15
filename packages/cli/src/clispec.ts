@@ -37,6 +37,12 @@ function flagArg(name: string, flag: Command.Flag.Cached): Arg {
       : flag.multiple
         ? 'string[]'
         : 'string'
+  const summary = flag.summary ?? flag.description
+  const opposite = `--no-${name}`
+  const description =
+    'allowNo' in flag && flag.allowNo && !summary?.includes(opposite)
+      ? [summary, `${opposite} for the opposite`].filter(Boolean).join('; ')
+      : summary
   return {
     name: `--${name}`,
     type,
@@ -48,7 +54,7 @@ function flagArg(name: string, flag: Command.Flag.Cached): Arg {
       ? { default: fallback }
       : {}),
     ...(options ? { enum: [...options] } : {}),
-    ...(flag.summary || flag.description ? { description: flag.summary ?? flag.description } : {}),
+    ...(description ? { description } : {}),
   }
 }
 

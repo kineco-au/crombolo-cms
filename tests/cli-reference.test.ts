@@ -42,6 +42,21 @@ describe('the command line reference', () => {
     for (const page of pages) expect(page.html).not.toContain('<script')
   })
 
+  test('a flag that can be turned off names the flag that does', async () => {
+    const manifest = await buildManifest()
+    const pages = cliReferencePages(manifest)
+    for (const command of Object.values(manifest.commands).filter((c) => !c.hidden)) {
+      const name = command.id.replaceAll(':', ' ')
+      const html = pages.find((p) => p.commands.includes(name))?.html ?? ''
+      const entry = html
+        .split('<h2 ')
+        .find((part) => part.startsWith(`id="${commandAnchor(name)}"`))
+      for (const [flag, options] of Object.entries(command.flags))
+        if ('allowNo' in options && options.allowNo && !options.hidden)
+          expect(entry?.split(`--no-${flag}`), `${name} --${flag}`).toHaveLength(2)
+    }
+  })
+
   test('the index links every command to its anchor', async () => {
     const pages = cliReferencePages(await buildManifest())
     const index = cliIndexHtml(pages, '/docs/reference/command-line/')
