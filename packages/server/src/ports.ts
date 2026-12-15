@@ -18,6 +18,7 @@ import type {
   UserTwoFactorPort,
 } from '@crombolo/api-management'
 import { COMMERCE_EVENT_ALIASES, WEBHOOK_EVENTS } from '@crombolo/api-management'
+import { hasSection } from '@crombolo/api-management/domain'
 import { AuthStore, expireCookie, serializeCookie } from '@crombolo/auth'
 import {
   APP_PREVIEW_MANIFEST_ID,
@@ -1001,14 +1002,17 @@ function declaredGroups(
 }
 
 /**
- * The sections the back office shows: those held, and Approvals for whoever may read form
- * entries (story 542), which holds them. Shown only: page approvals stay the section's grant.
+ * The sections the back office shows: those held, and the Inbox for whoever may read form
+ * entries (story 542) or has Content, whose mentions land there (story 583). Shown only: page
+ * approvals stay the section's grant.
  */
 export function shownSections(principal: Principal): string[] {
   const sections = [...principal.allowedSections]
-  const approvals = SECTION_ALIASES.workflow
-  const reads = principal.isAdmin || principal.permissions.includes(FormPermissions.EntriesView)
-  if (reads && !sections.includes(approvals) && !sections.includes('workflow'))
-    sections.push(approvals)
+  const inbox = SECTION_ALIASES.workflow
+  const uses =
+    principal.isAdmin ||
+    principal.permissions.includes(FormPermissions.EntriesView) ||
+    hasSection(principal, 'content')
+  if (uses && !hasSection(principal, 'workflow')) sections.push(inbox)
   return sections
 }

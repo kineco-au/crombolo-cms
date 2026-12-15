@@ -3,6 +3,7 @@
  * The cookie carries the session. Every answer resolves; a refusal carries the
  * server's own words in `message`.
  */
+import { inboxChanged } from './inbox-count.js'
 import { workspaceHeaders } from './workspace-client.js'
 
 const apiBase = () =>
@@ -29,10 +30,16 @@ async function call(path, init = {}) {
 const post = (path, body = {}) => call(path, { method: 'POST', body: JSON.stringify(body) })
 
 export const pageApproval = (key) => call(`page/${encodeURIComponent(key)}`)
+/** An answer passed on, the Inbox told to look again (story 595). */
+const told = async (answer) => {
+  const result = await answer
+  if (result.ok) inboxChanged()
+  return result
+}
 export const sendForApproval = (key, action, comment, schedule) =>
-  post(`page/${encodeURIComponent(key)}/send`, { action, comment, schedule })
+  told(post(`page/${encodeURIComponent(key)}/send`, { action, comment, schedule }))
 export const decide = (requestKey, verb, body) =>
-  post(`request/${encodeURIComponent(requestKey)}/${verb}`, body)
+  told(post(`request/${encodeURIComponent(requestKey)}/${verb}`, body))
 export const waitingForMe = () => call('waiting')
 export const inFlight = () => call('in-flight')
 export const finished = (skip = 0, take = 25) => call(`history?skip=${skip}&take=${take}`)

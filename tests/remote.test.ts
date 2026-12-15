@@ -226,6 +226,9 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'form-entries',
         'form-entry-decisions',
         'form-entries-held',
+        // Stories 595, 583: what waits on a person, and comments on pages.
+        'inbox',
+        'comments',
         // Story 354: members, and who may see a page.
         'members',
         'public-access',

@@ -70,8 +70,17 @@ export const CLI_PAGES: readonly CliPageSpec[] = [
     slug: 'content',
     title: 'Content and media',
     summary:
-      'Pages and their approvals, media, the dictionary, domains, search and sharing settings, and the recycle bin.',
-    topics: ['content', 'approvals', 'media', 'dictionary', 'domains', 'seo', 'recycle-bin'],
+      'Pages and their approvals, what waits on you, media, the dictionary, domains, search and sharing settings, and the recycle bin.',
+    topics: [
+      'content',
+      'approvals',
+      'inbox',
+      'media',
+      'dictionary',
+      'domains',
+      'seo',
+      'recycle-bin',
+    ],
   },
   {
     slug: 'remotes',

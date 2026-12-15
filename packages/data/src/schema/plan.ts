@@ -80,6 +80,7 @@ import { memberManagerMigration } from './member-manager.ts'
 import { memberPasswordResetMigration } from './member-password-reset.ts'
 import { memberPropertyTypeMigration } from './member-property-type.ts'
 import { membersMigration } from './members.ts'
+import { pageCommentsMigration } from './page-comments.ts'
 import { pageTemplatesDroppedMigration } from './page-templates-dropped.ts'
 import { propertySearchableMigration } from './property-searchable.ts'
 import { prunedPermissionsMigration } from './pruned-permissions.ts'
@@ -261,4 +262,5 @@ export const cromboloPlan = new MigrationPlan([
   commerceCustomerSignInsMigration,
   versionHistoryMigration,
   changePublishedBeforeMigration,
+  pageCommentsMigration,
 ])

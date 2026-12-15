@@ -1,5 +1,5 @@
 /**
- * The tree beside Approvals, on each side (story 547). This side: For you to review, Entries
+ * The Inbox's tree, on each side (story 547). This side: For you, Entries
  * to review and Changes to approve (every request still waiting for a decision or its time,
  * those waiting on the reader first and marked so, each opening its page's Workflow tab), then
  * each form with its count. The live side: the live site's Entries to review and each form's
@@ -11,6 +11,7 @@ import { approvalsTree, pendingForTree } from './approvals-tree-model.js'
 import { approvalsHref } from './approvals-words.js'
 import { entriesHref, entriesOverview } from './form-entries-client.js'
 import { entriesTree } from './form-entries-words.js'
+import { INBOX_CHANGED } from './inbox-count.js'
 import { tellProblem } from './live-reads.js'
 import { liveSiteState } from './live-site.js'
 import { receivedHref } from './received-files-model.js'
@@ -31,8 +32,13 @@ export default class CromboloApprovalsTreeElement extends UmbLitElement {
   #side = currentSide()
 
   #follow = () => {
-    if (location.pathname.includes('/section/approvals')) this.#load()
+    if (location.pathname.includes('/section/inbox')) this.#load()
     else this.requestUpdate()
+  }
+
+  // The live side's tree reads another site, which this one's event says nothing of.
+  #changed = () => {
+    if (this.#side !== 'live') this.#load()
   }
 
   connectedCallback() {
@@ -40,12 +46,14 @@ export default class CromboloApprovalsTreeElement extends UmbLitElement {
     this._closed = new Set()
     this.#side = currentSide()
     this.#load()
+    window.addEventListener(INBOX_CHANGED, this.#changed)
     window.addEventListener('changestate', this.#follow)
     window.addEventListener('popstate', this.#follow)
   }
 
   disconnectedCallback() {
     super.disconnectedCallback()
+    window.removeEventListener(INBOX_CHANGED, this.#changed)
     window.removeEventListener('changestate', this.#follow)
     window.removeEventListener('popstate', this.#follow)
   }
@@ -103,7 +111,7 @@ export default class CromboloApprovalsTreeElement extends UmbLitElement {
 
   render() {
     // Headed as Umbraco's sidebar menus are, Structure's among them.
-    const header = html`<h3>Approvals</h3>`
+    const header = html`<h3>Inbox</h3>`
     if (!this._items) return html`${header}<uui-loader></uui-loader>`
     const items = this._items
     const open = items.length > 0 && !this._closed.has(PENDING)

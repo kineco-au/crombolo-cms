@@ -423,6 +423,31 @@ export async function runConformance(options: ConformanceOptions): Promise<Confo
     assert(neither.status === 400, `a delete naming nothing answered ${neither.status}`)
   })
 
+  await check('inbox: lists what waits, and refuses a page out of range', async () => {
+    const capabilities = (state.discovery?.capabilities as string[] | undefined) ?? []
+    if (!capabilities.includes('inbox')) return 'skip'
+    const env = `environments/${state.environment}`
+    const response = await api(`${env}/inbox`)
+    assert(response.status === 200, `inbox answered ${response.status}`)
+    const body = (await response.json()) as { total?: unknown; items?: Json[] }
+    assert(Array.isArray(body.items), 'inbox: items is missing')
+    assert(typeof body.total === 'number', 'inbox: total is missing')
+    const beyond = await api(`${env}/inbox?take=101`)
+    assert(beyond.status === 400, `inbox?take=101 answered ${beyond.status}`)
+  })
+
+  await check('comments: an unknown page has none, and a person reads their choice', async () => {
+    const capabilities = (state.discovery?.capabilities as string[] | undefined) ?? []
+    if (!capabilities.includes('comments')) return 'skip'
+    const env = `environments/${state.environment}`
+    const unknown = await api(`${env}/comments?page=${crypto.randomUUID()}`)
+    assert(unknown.status === 404, `an unknown page's comments answered ${unknown.status}`)
+    const choice = await api(`${env}/comments/email`)
+    assert(choice.status === 200, `comments/email answered ${choice.status}`)
+    const { on } = (await choice.json()) as { on?: unknown }
+    assert(typeof on === 'boolean', 'comments/email: on is missing')
+  })
+
   await check(
     'approval-requests: lists requests, and an unknown page has none to approve',
     async () => {

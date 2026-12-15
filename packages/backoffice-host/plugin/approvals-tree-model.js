@@ -1,5 +1,5 @@
 /**
- * What the tree beside Approvals lists (`approvals-tree.js`): on each side, its links and
+ * What the Inbox's tree lists (`approvals-tree.js`): on each side, its links and
  * groups; under Pending, every request still pending, those waiting on the reader first and
  * marked so, each group in the order the requests were sent. Pure.
  */
@@ -24,8 +24,8 @@ export function pendingForTree(pending, mine) {
 const count = (n) => (n > 0 ? String(n) : '')
 
 /**
- * Approvals' tree on a side (story 547), from that side's overview of form entries and, on
- * this side, the requests. This side: For you to review (the requests waiting on the reader
+ * The Inbox's tree on a side (story 547), from that side's overview of form entries and, on
+ * this side, the requests. This side: For you (the requests waiting on the reader
  * and the entries to review), Entries to review, Changes to approve, then each form. The live
  * side: Entries to review, then each form, all held on the live site, then the files it
  * received (story 548). Each group is a heading and its links. Pure.

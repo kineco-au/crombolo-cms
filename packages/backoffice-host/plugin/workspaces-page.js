@@ -458,7 +458,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
                                     }
                                     ${
                                       section.kind === 'approval'
-                                        ? html`<a href=${new URL('section/approvals', document.baseURI).pathname}>Approvals</a>`
+                                        ? html`<a href=${new URL('section/inbox', document.baseURI).pathname}>Inbox</a>`
                                         : nothing
                                     }`
                             }

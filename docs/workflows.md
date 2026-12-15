@@ -210,25 +210,34 @@ withdrawn or declined raises nothing.
 
 ## In the backoffice
 
-- **Approvals** — a section of its own at `section/approvals`, with a header tab after
-  Content (story 419): a request is made against Shared, so it is not under Content.
-  It opens on *For you to review* (story 542): the pages waiting on a stage the reader may
-  decide, and the form entries waiting for review. Below it, one list of requests, the
+- **The Inbox** — Approvals until story 595; a section of its own at `section/inbox`, with a
+  header tab after Site (story 419): a request is made against Shared, so it is not under
+  Content. `section/approvals` and everything below it, on both sides, opens the same screen
+  there. It opens on *For you* (story 542): a row for each page waiting on a stage the reader
+  may decide, each form entry waiting for review and each comment for them
+  ([`comments.md`](comments.md)), newest first, saying what is asked, by
+  whom and when. Below it, one list of requests, the
   pending by default, with *Pending* and *Decided* to choose what it holds, a page of 25 at
-  a time (`approvals/requests`). The tree beside it has *For you to review*, *Entries to
+  a time (`approvals/requests`). The tree beside it has *For you*, *Entries to
   review*, a folder *Changes to approve*: every request still pending, those waiting on a
   stage the reader may decide first, marked with an inbox icon; and *Form entries*, each
-  form's entries (docs/forms.md, "Entries in Approvals"). A request, in the list or the
+  form's entries (docs/forms.md, "Entries in the Inbox"). A request, in the list or the
   tree, opens its page's *Workflow* tab, where it is acted on. Admin, Editors and Writers
   have Page approvals; any group can be given it. Its permission is still `workflow`, shown
-  in the group editor as *Page approvals* under *Approvals*, beside *Form entries*. The
-  section shows to whoever holds either, each part only to who may open it. Where a live
-  site is named (story 547), Approvals is on both sides: the requests are this side's, with
+  in the group editor as *Page approvals* under *Inbox*, beside *Form entries*. The
+  section shows to whoever holds either or has Content, each part only to who may open it. Where a live
+  site is named (story 547), the Inbox is on both sides: the requests are this side's, with
   this site's own form entries, and the live side holds only the live site's form entries
   (docs/forms.md, "The live site's entries, on the live side"). With no workflow set up and no request open, it says so. A
   page's *Workflow* tab shows only while there is one
   (`Crombolo.Condition.ApprovalsActive`, which asks `approvals/active`);
   saving the first workflow brings it in without a reload.
+- **The count on the Inbox's tab** (story 595) — how many approvals, form entries and
+  unread comments wait on the reader, from any screen; on the live side, how many entries its site last said wait.
+  `packages/server/src/inbox.ts` answers it, the list and `crombolo inbox`, at
+  `<backoffice>/crombolo/api/inbox[?skip&take]` (`take=0` only counts). Each step of a request
+  and each entry sent, decided or deleted appends an `inbox` cache instruction, so every node
+  tells its open back offices (`Crombolo:Inbox`), which read again at most once a second.
 - **Components → Workflows** — below Forms, for whoever has Workflow setup: the
   workflows' tree, with folders, and the list and designer beside it. The
   tree's "+" and "…" start a workflow. Deleting one first names the pages whose
@@ -250,7 +259,7 @@ withdrawn or declined raises nothing.
 - **A page's Workflow tab** — which workflow covers it, the graph coloured by
   where a request stands, *Approve* and *Send back* for the approvers of a
   waiting stage, *Withdraw* for the sender, and the history of each request. A
-  request shows the time it asked for. The list in Approvals has a *When* column.
+  request shows the time it asked for. The list in the Inbox has a *When* column.
 
 Approvers are e-mailed when a stage starts waiting on them, and the sender when
 the request is decided, through the e-mail port when one is configured. Every
@@ -258,7 +267,10 @@ step is in the audit log.
 
 ## From the command line (story 240)
 
-The command line does what the Approvals section does, with the same rules, as the person
+`crombolo inbox` lists what waits on the person signed in, approvals, form entries and
+unread comments, as *For you* does (story 595).
+
+The command line does what the Inbox does, with the same rules, as the person
 signed in (`crombolo login`):
 
 - `crombolo content publish|unpublish <page> --for-approval [--comment] [--culture]

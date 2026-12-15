@@ -50,7 +50,8 @@ export const SHARED = 'shared'
 const whereOf = (site: string, environment: string) => (workspace?: string) =>
   `${site} › ${environment} ${workspace ? `› workspace ${workspace}` : '(shared)'}`
 
-async function readJson<T>(response: Response): Promise<T> {
+/** A route's answer as JSON, or the site's refusal as an error. */
+export async function jsonOf<T>(response: Response): Promise<T> {
   if (!response.ok) {
     const problem = await problemOf(response)
     throw new CliError(
@@ -129,7 +130,7 @@ export async function workSite(
       environment: env,
       where: whereOf(site.name, env),
       call,
-      json: async (method, path, body) => readJson(await call(method, path, body)),
+      json: async (method, path, body) => jsonOf(await call(method, path, body)),
       offers: (capability) => discovery.capabilities?.includes(capability) ?? false,
       close: async () => {},
     }
@@ -173,7 +174,7 @@ export async function workSite(
     environment: env,
     where: whereOf(config.siteName, env),
     call,
-    json: async (method, path, body) => readJson(await call(method, path, body)),
+    json: async (method, path, body) => jsonOf(await call(method, path, body)),
     offers: () => true,
     close: () => server.close(),
   }

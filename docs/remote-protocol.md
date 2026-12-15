@@ -561,7 +561,7 @@ read ([`search.md`](search.md), "Finding content by its properties").
 
 ## Page approvals (`approval-requests`, optional)
 
-Story 240. The Approvals section's requests, sent and decided as the signed-in person,
+Story 240. The Inbox's page requests, sent and decided as the signed-in person,
 under the same rules. `{page}` is a page's key, or its path URL-encoded.
 
 | | |
@@ -588,6 +588,49 @@ Refusals are problems:
 - 404 `not-found` for an unknown page, and `not-waiting` for a page with nothing open;
 - 409 `conflict`: a page already waiting.
 
+## Inbox (`inbox`, optional)
+
+Story 595. What waits on the signed-in person, newest first.
+
+| | |
+| --- | --- |
+| `GET <api>/environments/{id}/inbox[?skip&take]` | `{ total, items }`; `take` 0–100, 25 when left out, 0 to count alone |
+
+An item is one of:
+- `kind: "approval"`: `key`, `page { key, name, variant }`, `action`, `schedule`,
+  `workflow { alias, name }`, `stages` (the names it waits at), `sentBy { key, name }` and `at`;
+- `kind: "entry"`: `key`, `form { key, name }` and `at`, never what the entry holds;
+- `kind: "comment"` (story 583): `key`, `thread`, `reason` (`mention` or `reply`),
+  `page { key, name }`, `workspace { key, name }` or null, `property`, `culture`,
+  `by { key, name }`, `text` (its start) and `at`.
+
+400 `bad-query` for a `skip` or `take` out of range.
+
+## Comments (`comments`, optional)
+
+Story 583. Comments on pages, as the signed-in person, under the rules of
+[`comments.md`](comments.md). CI is refused (403 `needs-person`). `Crombolo-Workspace` names
+the workspace a page's threads are read or started in; a thread is found by its id wherever
+it is. Writes need access level `content`.
+
+| | |
+| --- | --- |
+| `GET <api>/environments/{id}/comments?page=<key or path>` | `{ page, workspace, open, threads }`, oldest first |
+| `POST <api>/environments/{id}/comments` `{ page, text, property?, culture?, mentions? }` | starts a thread and answers it; `culture` for a property with a value in each language; `mentions` by key, sign-in name or e-mail |
+| `GET <api>/environments/{id}/comments/people?page&q` | `{ items: [{ key, name }] }`: up to ten people who can be mentioned there |
+| `GET <api>/environments/{id}/comments/threads/{thread}` | `{ page, workspace, thread }` |
+| `POST <api>/environments/{id}/comments/threads/{thread}/reply` `{ text, mentions? }` | answers it |
+| `POST <api>/environments/{id}/comments/threads/{thread}/resolve\|reopen` | the thread as it is now |
+| `PUT <api>/environments/{id}/comments/{comment}` `{ text, mentions? }` | its author's alone |
+| `DELETE <api>/environments/{id}/comments/{comment or thread}` | 204 |
+| `POST <api>/environments/{id}/comments/read` `{ thread? }` | `{ read }`: how many were marked read |
+| `GET`, `PUT <api>/environments/{id}/comments/email` `{ on }` | whether mentions and replies are e-mailed to them |
+
+A thread is `{ id, property { alias, name } | null, culture, resolved { by, at } | null,
+comments }`, each comment `{ id, author { key, name }, text, at, editedAt, mentions,
+mayEdit, mayDelete }`. Refusals: 400 `invalid`, 403 `forbidden`, 404 `not-found`, which is
+also the answer for a page or workspace the person may not open.
+
 ## Form entries (`form-entries`, optional)
 
 Story 243. Forms → Entries, read and deleted as the signed-in person, under the form
@@ -604,12 +647,12 @@ refused (403 `needs-person`). `{form}` is a form's alias or key.
 
 ## Form entries for another site (`form-entries-held`, optional)
 
-Story 542. A site whose entries another site shows in its Approvals (the live site that
+Story 542. A site whose entries another site shows in its Inbox (the live site that
 site names in `liveSite`, story 545) answers it here, under the Form entries permissions of the account it
 signs in as, and acting for the person in `Crombolo-Acting-For` where it trusts that account
 (`forms.actorsFrom`, `members.actorsFrom`). CI is refused (403 `needs-person`); changes need
 access level `content`. Not offered by a site whose own entries another site holds. The paths
-below `form-entries-held/` are the back office's, docs/forms.md, "Entries in Approvals":
+below `form-entries-held/` are the back office's, docs/forms.md, "Entries in the Inbox":
 
 | | |
 | --- | --- |

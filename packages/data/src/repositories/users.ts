@@ -510,6 +510,9 @@ export class UserRepository {
       await tx.q.deleteFrom('external_login').where('user_or_member_key', '=', user.key).execute()
       await tx.q.deleteFrom('two_factor_login').where('owner_key', '=', user.key).execute()
       await tx.q.deleteFrom('two_factor_recovery_code').where('owner_key', '=', user.key).execute()
+      // What they wrote stays, under the name they had (story 583).
+      for (const table of ['page_comment_told', 'page_comment_email'] as const)
+        await tx.q.deleteFrom(table).where('user_key', '=', user.key).execute()
       await tx.q.deleteFrom('user_account').where('id', '=', user.id).execute()
     })
   }

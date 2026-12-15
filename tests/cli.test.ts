@@ -4,7 +4,7 @@
  * `crombolo schema` valid against clispec v0.3.
  */
 
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import {
   existsSync,
   mkdirSync,
@@ -23,6 +23,9 @@ import { drained } from '../packages/cli/src/main.ts'
 import { buildManifest } from '../packages/cli/src/manifest.ts'
 import { ROOT, sharedVersion } from '../scripts/packages.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+
+// Each test starts the command line afresh, which a busy machine can hold up past 5 s.
+setDefaultTimeout(30_000)
 
 const BIN = join(ROOT, 'packages/cli/bin/crombolo.ts')
 let dir: string

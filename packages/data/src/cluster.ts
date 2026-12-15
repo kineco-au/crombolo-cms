@@ -23,10 +23,16 @@ export type CacheInstructionKind =
   | 'extensions'
   /** A shop's products changed (story 568): each node drops them from its product cache. */
   | 'commerce'
+  /** What waits on people changed (story 595): each node tells its open back offices. */
+  | 'inbox'
 
-/** Kinds about a site's files, code or shop, not published content: they move no checkpoint. */
+/** Kinds about a site's files, code, shop or inbox, not published content: they move no checkpoint. */
 const isFileChange = (kind: CacheInstructionKind) =>
-  kind === 'components' || kind === 'public-files' || kind === 'extensions' || kind === 'commerce'
+  kind === 'components' ||
+  kind === 'public-files' ||
+  kind === 'extensions' ||
+  kind === 'commerce' ||
+  kind === 'inbox'
 
 export interface CacheInstruction {
   id: number
@@ -155,6 +161,14 @@ export async function appendCacheInstruction(
         .execute()
     return checkpoint
   })
+}
+
+/**
+ * Tells every node, this one included, that what waits on people changed (story 595). On the
+ * change's own transaction, so nobody looks before it commits.
+ */
+export async function inboxChanged(db: Db): Promise<void> {
+  await appendCacheInstruction(db, { kind: 'inbox' })
 }
 
 /**

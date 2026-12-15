@@ -109,7 +109,18 @@ describe('approvals in a site folder (story 240)', () => {
     expect(mine.items.map((r) => r.page.name)).toEqual(['Privacy'])
     const text = run('approvals', 'list')
     expect(text.out).toContain('Privacy  to publish  Policy sign-off › Legal (0/1)')
+    // Story 595: the same request, among all that waits on this person.
+    const inbox = json<{ total: number; items: Array<{ kind: string; page: { name: string } }> }>(
+      run('inbox', '-o', 'json'),
+    )
+    expect([inbox.total, inbox.items[0]?.kind, inbox.items[0]?.page.name]).toEqual([
+      1,
+      'approval',
+      'Privacy',
+    ])
+    expect(run('inbox').out).toContain('Privacy  to publish  Policy sign-off › Legal  sent by ')
     expect(run('approvals', 'approve', '/Privacy').code).toBe(0)
+    expect(run('inbox').out).toContain('Nothing is waiting for you.')
 
     await as('brand@example.com')
     const why = run('approvals', 'send-back', '/Privacy')
@@ -144,5 +155,8 @@ describe('approvals in a site folder (story 240)', () => {
     const nobody = cli(here, ['approvals', 'list'], { CROMBOLO_CLI_ACCESS: 'open' })
     expect(nobody.code).toBe(ERROR_KINDS.auth.exitCode)
     expect(nobody.err).toContain('Approvals act as you')
+    const unnamed = cli(here, ['inbox'], { CROMBOLO_CLI_ACCESS: 'open' })
+    expect(unnamed.code).toBe(ERROR_KINDS.auth.exitCode)
+    expect(unnamed.err).toContain('The inbox is yours')
   }, 120_000)
 })

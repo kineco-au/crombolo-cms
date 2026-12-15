@@ -530,7 +530,7 @@ are a box on Home, whose All details opens the client's own dialog.
 Every trail in Settings starts at Home, and its landing page has one too.
 
 **Each place under Content is a grant of its own (story 385),** reversing story 322's single
-Settings grant: Pages (`pages`), Media (`media`), Approvals (`workflow`), Structure (`structure`),
+Settings grant: Pages (`pages`), Media (`media`), Inbox (`workflow`), Structure (`structure`),
 Code (`components`) and Forms (`forms`), each needing Content as well
 (`placesRefusal` in `packages/core/src/sections.ts`, refused by the Management API's group save, the
 command line's group commands and group files). Structure opens content, media and member types,
@@ -541,7 +541,7 @@ Workflow set-up, which a group could hold alone between stories 296 and 322, is 
 
 **Content is what a workspace holds (story 419).** The places are Pages, Media, Library
 (`library`), Translation (`translation`), Structure, Code and Forms: the same set a workspace
-holds, a change carries and a locked site refuses. Approvals (`workflow`) is no longer one: a
+holds, a change carries and a locked site refuses. The Inbox (`workflow`) is no longer one: a
 request is made against Shared, so it is a section of its own with a header tab, after Content.
 Languages are Translation's, beside the dictionary, and a language write needs `translation`
 where it needed `structure`. Migration 098 gives Content to each group holding Library or
@@ -558,9 +558,9 @@ their types and files build their addresses from `UMB_STRUCTURE_SECTION_PATHNAME
 `UMB_CODE_SECTION_PATHNAME`, as Settings' build theirs from `UMB_SETTINGS_SECTION_PATHNAME`; any
 section opens any entity's editor at `workspace/<entity-type>`. Forms is at `content/forms`,
 Library at `content/library` and Translation at `content/translation` (story 419, in the fork's
-section constants); Approvals is at `approvals`. Old addresses redirect: `section/media`,
-`section/forms`, `section/library`, `section/translation`, `section/workflow` and
-`section/content/approvals` in the fork's `moved-sections.ts` (the last routed ahead of Content's,
+section constants); the Inbox is at `inbox` (story 595). Old addresses redirect: `section/media`,
+`section/forms`, `section/library`, `section/translation`, `section/workflow`,
+`section/approvals` (the live side's too) and `section/content/approvals` in the fork's `moved-sections.ts` (the last routed ahead of Content's,
 which would otherwise take it), and Settings' old Structure, Code, Forms, Workflows and editor
 addresses in its layout.
 
@@ -634,9 +634,17 @@ A page's template is its type's (story 498). The page's Info names it and, for t
 change it, offers "Edit template", which opens the type's Template tab: the fork asks
 `umbCromboloHooks.typeTemplateHref`, which `type-tabs.js` answers from the type's files.
 
-Approvals is the `workflow` section, in the menu after Pages. It is always there for whoever holds
-it, and its lists say when no workflow is set up. Its one view is `crombolo-approvals-list`; `approvals-tree.js`
+The Inbox is the `workflow` section, its tab after Site. It is always there for whoever holds
+it, and its lists say when no workflow is set up. Its first view is `crombolo-approvals-list`; `approvals-tree.js`
 is its sidebar: one Pending folder, the requests waiting on the reader first.
+
+A tab's count is the fork's `umbCromboloHooks.sectionCount(alias, side)`, asked again on the
+`crombolo:section-counts` window event. `inbox-count.js` answers it for the Inbox, and raises
+`crombolo:inbox-changed`, which the Inbox's own screens follow.
+
+`umbCromboloHooks.propertyMark({ alias, name, culture })` answers an element the fork puts
+beside a field's name in an item's editor, kept while the field and its language stay the
+same. `comments.js` gives the comment mark (docs/comments.md).
 
 Content's home dashboard opens the first page the user can see, by asking for the
 tree's root, and replaces the address so the back button leaves the section.
@@ -856,14 +864,14 @@ nothing below shows.
     (`live-reads.js`), which checks the person's rights here before answering.
   - **The frame** (`live-frame.js`) is shared by every live section that shows what the live
     site holds: sidebar and page, the page alone (`single`), or a section that lays itself
-    out (`bare`, Approvals). A view sends a failed read up
+    out (`bare`, the Inbox). A view sends a failed read up
     (`tellProblem`); a live site whose release lacks what is read (409
     `needs-newer-release`) is said in its own words in place of everything, and a read that
     fails otherwise checks the live site afresh and shows the away page above if it no
     longer answers.
-- **Approvals on both sides** (story 547): with a live site named, `Crombolo.Section.Workflow`
-  is `both` (`LIVE_SITE_SECTIONS`), one grant, at `section/approvals` and
-  `live/section/approvals`. `live-site.js` registers its layout then (`approvals-section.js`):
+- **The Inbox on both sides** (story 547): with a live site named, `Crombolo.Section.Workflow`
+  is `both` (`LIVE_SITE_SECTIONS`), one grant, at `section/inbox` and
+  `live/section/inbox`. `live-site.js` registers its layout then (`approvals-section.js`):
   Umbraco's own section on this side, and the same in the live frame (`bare`) on the live
   side. The tree (`approvals-tree.js`, its model `approvalsTree`) and the entries view read
   the side from the address: this side's requests and own entries
@@ -874,9 +882,9 @@ nothing below shows.
 - **The switcher's mark** (story 547): the live entry shows how many entries wait on the live
   site for this site's account (`toReview` in `GET/POST …/live-site`), from the last status
   check or live inbox read, while it answers and only above 0.
-- **Received files** (story 548): the live side's Approvals lists the files the live site
+- **Received files** (story 548): the live side's Inbox lists the files the live site
   received under Received, Files (`received-files-view.js` at
-  `live/section/approvals/view/received`, `Crombolo.Condition.Side` `live`): files sent with
+  `live/section/inbox/view/received`, `Crombolo.Condition.Side` `live`): files sent with
   its form entries and media made there, newest first, filtered by where they came from
   (everything, sent with forms, a form, made on the live site). Each row gives the name, where
   it came from, when, its size and type, a picture's preview, and each earlier copy here

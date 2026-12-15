@@ -170,8 +170,21 @@ export const PAGE_TEMPLATES_DROPPED_UNDO = [
 ]
 
 /** Undoes 120 (story 570): the shop's handles, a table of its own. */
+/** Undoes 124 (story 583): comments on a page. */
+export async function undoPageComments(db: Db): Promise<void> {
+  for (const table of [
+    'page_comment_told',
+    'page_comment_email',
+    'page_comment',
+    'page_comment_thread',
+  ])
+    await db.exec(`DROP TABLE IF EXISTS ${table}`)
+  await db.exec("DELETE FROM migration_history WHERE name = 'AddPageComments'")
+}
+
 /** Undoes 123 (story 594): what each language served before a change. */
 export async function undoChangePublishedBefore(db: Db): Promise<void> {
+  await undoPageComments(db)
   await db.exec('DROP TABLE IF EXISTS change_published_before')
   await db.exec("DELETE FROM migration_history WHERE name = 'AddChangePublishedBefore'")
 }

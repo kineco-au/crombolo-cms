@@ -217,6 +217,8 @@ import type { CommerceCache } from './commerce-cache.ts'
 import type { ShopCustomerSessions } from './commerce-customers.ts'
 import type { CommerceHandleIndex } from './commerce-handles.ts'
 import { cartCookieName } from './commerce-site.ts'
+import { createInbox, INBOX_CHANGED_EVENT, inboxPageOf } from './inbox.ts'
+import { createPageCommentRoutes } from './page-comments-routes.ts'
 
 /** `/sitemap.xml`, and with a catalogue its pages' and products' files (story 570). */
 const SITEMAP_PATH = /^\/sitemap(-pages|-products-\d+)?\.xml$/
@@ -693,6 +695,12 @@ export async function createServer(
       ]),
     streamMemberFile: (src, search) => streamMemberFile(src, search),
     siteName: async () => (await seo.siteDefaults()).siteName,
+    onInboxChanged: () => {
+      // As below: an instruction may be heard before the hub exists.
+      try {
+        events.broadcast('notify', [INBOX_CHANGED_EVENT])
+      } catch {}
+    },
     onExtensionsChanged: () => {
       // An instruction heard while this server is still being built has no hub to tell yet.
       try {
@@ -5792,6 +5800,37 @@ export async function createServer(
     }
     return undefined
   }
+  const inbox = createInbox({
+    db,
+    approvals: core.operations.approvals,
+    comments: core.operations.comments,
+    forms: entryDeps.forms,
+  })
+  // Story 595: what waits on this person, for the Inbox and the count on its tab.
+  const apiInbox: PluginApiHandler = async ({ request, url }) => {
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    const page = inboxPageOf(url.searchParams)
+    if (!page) return new Response('Bad Request', { status: 400 })
+    return Response.json(await inbox.waitingFor(principal, page.skip, page.take), {
+      headers: { 'cache-control': 'no-store' },
+    })
+  }
+  // Story 583: a page's Comments panel, as the command line's remote has it.
+  const commentRoutes = createPageCommentRoutes({
+    comments: core.operations.comments,
+    problem: (status, { title }) => Response.json({ message: title }, { status }),
+  })
+  const apiComments: PluginApiHandler = async ({ request, url, pathname }) => {
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    return commentRoutes.handle(
+      request,
+      pathname.slice(`${paths.pluginPath}/api/`.length),
+      { request, url, principal },
+      pluginGate,
+    )
+  }
   const apiApprovals: PluginApiHandler = async ({ request, pathname }) => {
     // Non-contract: approval workflows (story 028) — the page's Workflow tab, the
     // Workflows section and its designer. Content or Workflows, as either screen is.
@@ -6062,6 +6101,9 @@ export async function createServer(
     read('overview', apiOverview),
     // classified inside approvals-api
     any('approvals/*rest', 'allowed', apiApprovals),
+    read('inbox', apiInbox),
+    // classified inside page-comments-routes
+    any('comments/*rest', 'allowed', apiComments),
     // classified inside transfer-dashboard
     any('transfers/*rest', 'allowed', apiTransfers),
     any('change-report', 'allowed', apiChangeReport),

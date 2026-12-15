@@ -93,4 +93,4 @@ export const downloadEntriesCsv = (key, side = 'here') =>
  * @param {string} [root]
  */
 export const entriesHref = (query, side = 'here', root = backOffice()) =>
-  `${root}/${side === 'live' ? 'live/' : ''}section/approvals/view/entries?${new URLSearchParams(query)}`
+  `${root}/${side === 'live' ? 'live/' : ''}section/inbox/view/entries?${new URLSearchParams(query)}`

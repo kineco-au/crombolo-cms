@@ -5,6 +5,7 @@
  * docs/workflows.md.
  */
 import { normaliseUuid, type SchemaWorkflow } from '@crombolo/core'
+import { inboxChanged } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 
@@ -359,6 +360,8 @@ export class ApprovalRepository {
         create_date: DbDate.toDb(new Date()),
       })
       .execute()
+    // Every step a request takes is recorded here, so here is where it is told.
+    await inboxChanged(this.#db)
   }
 
   async history(requestId: number): Promise<ApprovalHistoryEntry[]> {

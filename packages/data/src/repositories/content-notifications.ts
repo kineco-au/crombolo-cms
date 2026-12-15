@@ -24,6 +24,8 @@ export interface ContentNotification {
   attempts: number
   lastError: string | null
   runAfter: Date
+  /** The content event or comment it is about. */
+  eventId: string | null
 }
 
 export interface NewContentNotification {
@@ -54,6 +56,7 @@ const COLUMNS = [
   'attempts',
   'last_error',
   'run_after',
+  'event_id',
 ] as const
 
 function hydrate(row: Record<string, unknown>): ContentNotification {
@@ -72,6 +75,7 @@ function hydrate(row: Record<string, unknown>): ContentNotification {
     attempts: Number(row.attempts),
     lastError: text(row.last_error),
     runAfter: DbDate.fromDb(row.run_after) ?? new Date(0),
+    eventId: text(row.event_id),
   }
 }
 

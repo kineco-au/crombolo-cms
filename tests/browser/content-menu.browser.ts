@@ -1,7 +1,7 @@
 /**
  * Stories 289, 385 and 419: the menu under Content, which keeps Content's tab marked
  * across Pages, Media, Library, Translation, Structure and Code, each at its address
- * under Content: what a workspace holds. Approvals is a section of its own, with a tab
+ * under Content: what a workspace holds. The Inbox is a section of its own, with a tab
  * (workflow-section.browser.ts). And the tree beside forms and workflows, with folders.
  */
 import type { Page } from '@playwright/test'
@@ -54,9 +54,15 @@ test('each place has no tab of its own, and its old address opens it where it is
     ['/crombolo/section/media', /\/section\/content\/media(\/collection)?$/],
     ['/crombolo/section/library', /\/section\/content\/library/],
     ['/crombolo/section/translation', /\/section\/content\/translation/],
-    ['/crombolo/section/content/approvals', /\/section\/approvals/],
-    // The Forms place is retired (story 542): its entries are in Approvals.
-    ['/crombolo/section/content/forms/view/entries', /\/section\/approvals\/view\/entries/],
+    ['/crombolo/section/content/approvals', /\/section\/inbox/],
+    // Approvals is the Inbox (story 595), its screens and query kept.
+    ['/crombolo/section/approvals', /\/section\/inbox/],
+    [
+      '/crombolo/section/approvals/view/entries?review=1',
+      /\/section\/inbox\/view\/entries\?review=1$/,
+    ],
+    // The Forms place is retired (story 542): its entries are in the Inbox.
+    ['/crombolo/section/content/forms/view/entries', /\/section\/inbox\/view\/entries/],
     ['/crombolo/section/settings/structure', /\/section\/content\/structure$/],
     // Code is a row of Components (story 524): its addresses open there.
     ['/crombolo/section/settings/code', /\/section\/content\/structure$/],
@@ -323,14 +329,14 @@ test('a new content type asks for its kind first, and opens where it was asked f
   await expect(folder).toHaveCount(0)
 })
 
-test('Forms has no tab of its own in the header, Approvals has one, and Settings no Build cards', async ({
+test('Forms has no tab of its own in the header, the Inbox has one, and Settings no Build cards', async ({
   page,
 }) => {
   await signIn(page)
   const tabs = page.locator('umb-backoffice-header-sections uui-tab')
   await expect(tabs.first()).toBeVisible()
   await expect(tabs.filter({ hasText: 'Forms' })).toHaveCount(0)
-  await expect(tabs.filter({ hasText: 'Approvals' })).toHaveCount(1)
+  await expect(tabs.filter({ hasText: 'Inbox' })).toHaveCount(1)
 
   await goToSection(page, 'Settings')
   const landing = page.locator('crombolo-settings-landing')
@@ -463,7 +469,7 @@ test('a form is opened from the tree, its Entries tab opening them in Approvals'
   await expect(form.getByRole('tab', { name: 'Design' })).toBeVisible()
   await expect(form.getByRole('tab', { name: 'Entries' })).toHaveAttribute(
     'href',
-    new RegExp(`/section/approvals/view/entries\\?form=${alias}$`),
+    new RegExp(`/section/inbox/view/entries\\?form=${alias}$`),
   )
 })
 
@@ -544,7 +550,7 @@ test('the tree beside each place keeps the one width the reader chose', async ({
     ['/crombolo/section/content', 'umb-section-sidebar'],
     ['/crombolo/section/content/structure', 'umb-section-sidebar:not([hidden])'],
     ['/crombolo/section/content/forms', 'umb-section-sidebar'],
-    ['/crombolo/section/approvals', 'umb-section-sidebar'],
+    ['/crombolo/section/inbox', 'umb-section-sidebar'],
   ] as const) {
     await page.goto(address)
     const sidebar = page.locator(tree).first()

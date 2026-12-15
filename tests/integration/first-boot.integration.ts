@@ -154,14 +154,19 @@ describe('the first boot of a self-hosted site', () => {
       const file = readdirSync(site()).find((name) => name.endsWith('.sqlite')) as string
       const sqlite = new Database(join(site(), file))
       // 098 (story 419), 097 (story 414), 096 (story 408), 095 (story 405), 094 (story 399), 093 (story 400), 092 (story 396), 091 (story 395), 090 (story 384), 089 (story 387), 088 (story 383), 087 (story 379), 086 (story 381), 085 (story 376), then 084.
-      // 123 (story 594), 122 (story 592), 121 (story 573), 120 (story 570): tables of their own.
+      // 124 (story 583), 123 (story 594), 122 (story 592), 121 (story 573), 120 (story 570): tables of their own.
       for (const table of [
+        'page_comment_told',
+        'page_comment_email',
+        'page_comment',
+        'page_comment_thread',
         'change_published_before',
         'content_version_record_change',
         'content_version_record',
         'content_version_language',
       ])
         sqlite.exec(`DROP TABLE IF EXISTS ${table}`)
+      sqlite.exec("DELETE FROM migration_history WHERE name = 'AddPageComments'")
       sqlite.exec("DELETE FROM migration_history WHERE name = 'AddChangePublishedBefore'")
       sqlite.exec("DELETE FROM migration_history WHERE name = 'AddVersionHistory'")
       sqlite.exec('DROP TABLE IF EXISTS commerce_customer_sign_in')

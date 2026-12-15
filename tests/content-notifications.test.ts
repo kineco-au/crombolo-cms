@@ -430,6 +430,7 @@ describe('the e-mail', () => {
       attempts: 1,
       lastError: null,
       runAfter: new Date(),
+      eventId: null,
     })
     const one = notificationEmail({ name: 'Ed' }, [item('Umb.Document.Publish', 'About us')], {
       siteName: 'Example',

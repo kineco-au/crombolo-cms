@@ -2465,6 +2465,849 @@
       "outcomes": ["problems_found"]
     },
     {
+      "name": "content comment",
+      "description": "comment on a page or one of its properties, or answer a thread",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "thread",
+          "type": "object",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "property",
+              "type": "object",
+              "nullable": true,
+              "description": "null for the page itself",
+              "fields": [
+                {
+                  "name": "alias",
+                  "type": "string"
+                },
+                {
+                  "name": "name",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "name": "culture",
+              "type": "string",
+              "nullable": true
+            },
+            {
+              "name": "resolved",
+              "type": "object",
+              "nullable": true,
+              "description": "who resolved it and when; null while it is open",
+              "fields": [
+                {
+                  "name": "by",
+                  "type": "object",
+                  "nullable": true,
+                  "fields": [
+                    {
+                      "name": "key",
+                      "type": "string"
+                    },
+                    {
+                      "name": "name",
+                      "type": "string"
+                    }
+                  ]
+                },
+                {
+                  "name": "at",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "name": "comments",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "id",
+                    "type": "string"
+                  },
+                  {
+                    "name": "author",
+                    "type": "object",
+                    "fields": [
+                      {
+                        "name": "key",
+                        "type": "string"
+                      },
+                      {
+                        "name": "name",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "name": "text",
+                    "type": "string"
+                  },
+                  {
+                    "name": "at",
+                    "type": "string"
+                  },
+                  {
+                    "name": "editedAt",
+                    "type": "string",
+                    "nullable": true
+                  },
+                  {
+                    "name": "mentions",
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "fields": [
+                        {
+                          "name": "key",
+                          "type": "string"
+                        },
+                        {
+                          "name": "name",
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "page",
+          "type": "string",
+          "description": "the page: a path or a uuid; left out with --reply"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "the workspace to say it in, by name or key"
+        },
+        {
+          "name": "--text",
+          "type": "string",
+          "required": true,
+          "description": "what to say"
+        },
+        {
+          "name": "--property",
+          "type": "string",
+          "description": "the property it is about, by its alias"
+        },
+        {
+          "name": "--culture",
+          "type": "string",
+          "description": "the language, for a property with a value in each"
+        },
+        {
+          "name": "--mention",
+          "type": "string[]",
+          "description": "someone it is for, by e-mail, sign-in name or key"
+        },
+        {
+          "name": "--reply",
+          "type": "string",
+          "description": "the thread it answers"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+    },
+    {
+      "name": "content comment delete",
+      "description": "delete a comment, or a whole thread",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "deleted",
+          "type": "string"
+        }
+      ],
+      "args": [
+        {
+          "name": "id",
+          "type": "string",
+          "required": true,
+          "description": "the comment or the thread, by its id"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+    },
+    {
+      "name": "content comment edit",
+      "description": "change what one of your comments says",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "thread",
+          "type": "object",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "property",
+              "type": "object",
+              "nullable": true,
+              "description": "null for the page itself",
+              "fields": [
+                {
+                  "name": "alias",
+                  "type": "string"
+                },
+                {
+                  "name": "name",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "name": "culture",
+              "type": "string",
+              "nullable": true
+            },
+            {
+              "name": "resolved",
+              "type": "object",
+              "nullable": true,
+              "description": "who resolved it and when; null while it is open",
+              "fields": [
+                {
+                  "name": "by",
+                  "type": "object",
+                  "nullable": true,
+                  "fields": [
+                    {
+                      "name": "key",
+                      "type": "string"
+                    },
+                    {
+                      "name": "name",
+                      "type": "string"
+                    }
+                  ]
+                },
+                {
+                  "name": "at",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "name": "comments",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "id",
+                    "type": "string"
+                  },
+                  {
+                    "name": "author",
+                    "type": "object",
+                    "fields": [
+                      {
+                        "name": "key",
+                        "type": "string"
+                      },
+                      {
+                        "name": "name",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "name": "text",
+                    "type": "string"
+                  },
+                  {
+                    "name": "at",
+                    "type": "string"
+                  },
+                  {
+                    "name": "editedAt",
+                    "type": "string",
+                    "nullable": true
+                  },
+                  {
+                    "name": "mentions",
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "fields": [
+                        {
+                          "name": "key",
+                          "type": "string"
+                        },
+                        {
+                          "name": "name",
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "comment",
+          "type": "string",
+          "required": true,
+          "description": "the comment, by its id"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
+          "name": "--text",
+          "type": "string",
+          "required": true,
+          "description": "what it says now"
+        },
+        {
+          "name": "--mention",
+          "type": "string[]",
+          "description": "everyone it mentions now, by e-mail, sign-in name or key; left out, as before"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+    },
+    {
+      "name": "content comment reopen",
+      "description": "open a resolved thread again",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "thread",
+          "type": "object",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "property",
+              "type": "object",
+              "nullable": true,
+              "description": "null for the page itself",
+              "fields": [
+                {
+                  "name": "alias",
+                  "type": "string"
+                },
+                {
+                  "name": "name",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "name": "culture",
+              "type": "string",
+              "nullable": true
+            },
+            {
+              "name": "resolved",
+              "type": "object",
+              "nullable": true,
+              "description": "who resolved it and when; null while it is open",
+              "fields": [
+                {
+                  "name": "by",
+                  "type": "object",
+                  "nullable": true,
+                  "fields": [
+                    {
+                      "name": "key",
+                      "type": "string"
+                    },
+                    {
+                      "name": "name",
+                      "type": "string"
+                    }
+                  ]
+                },
+                {
+                  "name": "at",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "name": "comments",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "id",
+                    "type": "string"
+                  },
+                  {
+                    "name": "author",
+                    "type": "object",
+                    "fields": [
+                      {
+                        "name": "key",
+                        "type": "string"
+                      },
+                      {
+                        "name": "name",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "name": "text",
+                    "type": "string"
+                  },
+                  {
+                    "name": "at",
+                    "type": "string"
+                  },
+                  {
+                    "name": "editedAt",
+                    "type": "string",
+                    "nullable": true
+                  },
+                  {
+                    "name": "mentions",
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "fields": [
+                        {
+                          "name": "key",
+                          "type": "string"
+                        },
+                        {
+                          "name": "name",
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "thread",
+          "type": "string",
+          "required": true,
+          "description": "the thread, by its id"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+    },
+    {
+      "name": "content comment resolve",
+      "description": "mark a thread resolved",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "thread",
+          "type": "object",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "property",
+              "type": "object",
+              "nullable": true,
+              "description": "null for the page itself",
+              "fields": [
+                {
+                  "name": "alias",
+                  "type": "string"
+                },
+                {
+                  "name": "name",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "name": "culture",
+              "type": "string",
+              "nullable": true
+            },
+            {
+              "name": "resolved",
+              "type": "object",
+              "nullable": true,
+              "description": "who resolved it and when; null while it is open",
+              "fields": [
+                {
+                  "name": "by",
+                  "type": "object",
+                  "nullable": true,
+                  "fields": [
+                    {
+                      "name": "key",
+                      "type": "string"
+                    },
+                    {
+                      "name": "name",
+                      "type": "string"
+                    }
+                  ]
+                },
+                {
+                  "name": "at",
+                  "type": "string"
+                }
+              ]
+            },
+            {
+              "name": "comments",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "id",
+                    "type": "string"
+                  },
+                  {
+                    "name": "author",
+                    "type": "object",
+                    "fields": [
+                      {
+                        "name": "key",
+                        "type": "string"
+                      },
+                      {
+                        "name": "name",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "name": "text",
+                    "type": "string"
+                  },
+                  {
+                    "name": "at",
+                    "type": "string"
+                  },
+                  {
+                    "name": "editedAt",
+                    "type": "string",
+                    "nullable": true
+                  },
+                  {
+                    "name": "mentions",
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "fields": [
+                        {
+                          "name": "key",
+                          "type": "string"
+                        },
+                        {
+                          "name": "name",
+                          "type": "string"
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "thread",
+          "type": "string",
+          "required": true,
+          "description": "the thread, by its id"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+    },
+    {
+      "name": "content comments",
+      "description": "the comments on a page, by thread",
+      "effects": "read_only",
+      "cardinality": "bounded",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "page",
+          "type": "object",
+          "fields": [
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "open",
+          "type": "integer",
+          "description": "how many threads on the page are open"
+        },
+        {
+          "name": "threads",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "id",
+                "type": "string"
+              },
+              {
+                "name": "property",
+                "type": "object",
+                "nullable": true,
+                "description": "null for the page itself",
+                "fields": [
+                  {
+                    "name": "alias",
+                    "type": "string"
+                  },
+                  {
+                    "name": "name",
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "name": "culture",
+                "type": "string",
+                "nullable": true
+              },
+              {
+                "name": "resolved",
+                "type": "object",
+                "nullable": true,
+                "description": "who resolved it and when; null while it is open",
+                "fields": [
+                  {
+                    "name": "by",
+                    "type": "object",
+                    "nullable": true,
+                    "fields": [
+                      {
+                        "name": "key",
+                        "type": "string"
+                      },
+                      {
+                        "name": "name",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "name": "at",
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "name": "comments",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "fields": [
+                    {
+                      "name": "id",
+                      "type": "string"
+                    },
+                    {
+                      "name": "author",
+                      "type": "object",
+                      "fields": [
+                        {
+                          "name": "key",
+                          "type": "string"
+                        },
+                        {
+                          "name": "name",
+                          "type": "string"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "text",
+                      "type": "string"
+                    },
+                    {
+                      "name": "at",
+                      "type": "string"
+                    },
+                    {
+                      "name": "editedAt",
+                      "type": "string",
+                      "nullable": true
+                    },
+                    {
+                      "name": "mentions",
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "fields": [
+                          {
+                            "name": "key",
+                            "type": "string"
+                          },
+                          {
+                            "name": "name",
+                            "type": "string"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "page",
+          "type": "string",
+          "required": true,
+          "description": "the page: a path or a uuid"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "the workspace they were written in, by name or key"
+        },
+        {
+          "name": "--open",
+          "type": "boolean",
+          "description": "only threads not resolved"
+        },
+        {
+          "name": "--property",
+          "type": "string",
+          "description": "only threads on this property, by its alias"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"]
+    },
+    {
       "name": "content copy",
       "description": "copy a page under another page; --descendants for the branch below it",
       "effects": "non_idempotent",
@@ -7617,6 +8460,138 @@
       ],
       "errors": ["usage", "internal", "not_found"],
       "outcomes": ["problems_found"]
+    },
+    {
+      "name": "inbox",
+      "description": "what is waiting for you: approvals, form entries and comments",
+      "effects": "read_only",
+      "cardinality": "bounded",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "total",
+          "type": "integer"
+        },
+        {
+          "name": "items",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "kind",
+                "type": "string",
+                "enum": ["approval", "entry", "comment"]
+              },
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "at",
+                "type": "string"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        },
+        {
+          "name": "--skip",
+          "type": "integer",
+          "default": 0,
+          "description": "items to pass over"
+        },
+        {
+          "name": "--take",
+          "type": "integer",
+          "default": 100,
+          "description": "items to list"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "refused", "unavailable"]
+    },
+    {
+      "name": "inbox email",
+      "description": "whether mentions and replies are e-mailed to you, and turning it on or off",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "on",
+          "type": "boolean"
+        }
+      ],
+      "args": [
+        {
+          "name": "state",
+          "type": "string",
+          "enum": ["on", "off"],
+          "description": "left out, says which it is"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "refused", "unavailable"]
+    },
+    {
+      "name": "inbox read",
+      "description": "mark the comments in your Inbox as read, all or one thread’s",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "read",
+          "type": "integer"
+        }
+      ],
+      "args": [
+        {
+          "name": "thread",
+          "type": "string",
+          "description": "only this thread, by its id"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "refused", "unavailable"]
     },
     {
       "name": "index list",

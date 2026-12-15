@@ -1,5 +1,5 @@
 /**
- * The tree beside Approvals: one Pending folder of every request still open,
+ * The Inbox's tree: one Pending folder of every request still open,
  * those waiting on the reader first and marked, each group in the order sent; and on each
  * side what it holds (story 547).
  */
@@ -42,7 +42,7 @@ describe('the tree on each side (547)', () => {
       { mine: true, state: 'waiting' },
       { mine: false, state: 'waiting' },
     ],
-    forYouHref: '/crombolo/section/approvals/view/approvals',
+    forYouHref: '/crombolo/section/inbox/view/approvals',
     entriesHref: (query: Record<string, string>) => entriesHref(query, side, '/crombolo'),
   })
   const shown = (tree: ReturnType<typeof approvalsTree>) => ({
@@ -54,19 +54,19 @@ describe('the tree on each side (547)', () => {
     ]),
   })
 
-  test('this side: For you to review counts its requests and its own entries, then each form', () => {
+  test('this side: For you counts its requests and its own entries, then each form', () => {
     expect(shown(approvalsTree('here', at('here')))).toEqual({
       top: [
-        ['For you to review', '/crombolo/section/approvals/view/approvals', '3'],
-        ['Entries to review', '/crombolo/section/approvals/view/entries?review=1', '2'],
+        ['For you', '/crombolo/section/inbox/view/approvals', '3'],
+        ['Entries to review', '/crombolo/section/inbox/view/entries?review=1', '2'],
       ],
       pending: true,
       groups: [
         [
           'Form entries',
           [
-            ['Contact us', '/crombolo/section/approvals/view/entries?form=contact', '5'],
-            ['Newsletter', '/crombolo/section/approvals/view/entries?form=news', ''],
+            ['Contact us', '/crombolo/section/inbox/view/entries?form=contact', '5'],
+            ['Newsletter', '/crombolo/section/inbox/view/entries?form=news', ''],
           ],
         ],
       ],
@@ -75,14 +75,14 @@ describe('the tree on each side (547)', () => {
 
   test('the live side: its entries to review and each form, at live addresses, nothing of this side', () => {
     expect(shown(approvalsTree('live', at('live')))).toEqual({
-      top: [['Entries to review', '/crombolo/live/section/approvals/view/entries?review=1', '2']],
+      top: [['Entries to review', '/crombolo/live/section/inbox/view/entries?review=1', '2']],
       pending: false,
       groups: [
         [
           'Form entries',
           [
-            ['Contact us', '/crombolo/live/section/approvals/view/entries?form=contact', '5'],
-            ['Newsletter', '/crombolo/live/section/approvals/view/entries?form=news', ''],
+            ['Contact us', '/crombolo/live/section/inbox/view/entries?form=contact', '5'],
+            ['Newsletter', '/crombolo/live/section/inbox/view/entries?form=news', ''],
           ],
         ],
       ],
@@ -96,14 +96,14 @@ describe('the tree on each side (547)', () => {
     })
     expect(shown(tree).groups.at(-1)).toEqual([
       'Received',
-      [['Files', '/crombolo/live/section/approvals/view/received', '']],
+      [['Files', '/crombolo/live/section/inbox/view/received', '']],
     ])
     expect(approvalsTree('here', { ...at('here'), receivedHref: '/x' }).groups).toHaveLength(1)
   })
 
   test('without form entries, this side is page approvals alone, and the live side is empty', () => {
     const here = approvalsTree('here', { ...at('here'), entries: undefined })
-    expect(here.top.map((link) => [link.label, link.badge])).toEqual([['For you to review', '1']])
+    expect(here.top.map((link) => [link.label, link.badge])).toEqual([['For you', '1']])
     expect(here.groups).toEqual([])
     expect(approvalsTree('live', { ...at('live'), entries: undefined })).toEqual({
       top: [],

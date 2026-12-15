@@ -185,6 +185,8 @@ export interface CoreHooks {
   streamMemberFile?: (src: string, search: URLSearchParams) => Promise<Response>
   /** The site's name as its settings give it, for the e-mails a form sends. */
   siteName?: () => Promise<string>
+  /** What waits on people changed, on any node (story 595). */
+  onInboxChanged?: () => void
   /** An extension was started, stopped or unmounted on this node while it runs (story 346). */
   onExtensionsChanged?: () => void
 }
@@ -1133,6 +1135,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
         return
       }
       if (kind === 'public-files') return hooks.onSiteFiles?.('public')
+      if (kind === 'inbox') return hooks.onInboxChanged?.()
       if (kind === 'commerce') {
         commerceCache?.expire(commerceItemsOf(payload))
         return
@@ -1343,6 +1346,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
           email,
           siteName: config.siteName,
           editUrl: (key) => documentEditUrl(config, key),
+          comments: operations.comments,
         })
       : undefined,
     onDocumentChanged: (key) => hooks.onDocumentChanged?.(key),

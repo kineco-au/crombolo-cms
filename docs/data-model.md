@@ -106,6 +106,9 @@ What follows from it:
   Cleanup keeps every version once live in any language, approved or named by a
   change, and leaves a `content_version_record` with its
   `content_version_record_change` rows for each save it removes.
+- **Comments on a page** (story 583): `page_comment_thread`, with its page, workspace,
+  property and language, `page_comment`, `page_comment_told` and `page_comment_email`
+  ([`comments.md`](comments.md)).
 - **What a page served before a change** (story 594): `change_published_before` holds a
   row per language for each `content_transfer_change`, its event null where the
   language was not live. Cleanup keeps those versions.

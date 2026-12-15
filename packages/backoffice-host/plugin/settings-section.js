@@ -343,7 +343,7 @@ export class CromboloSettingsSectionElement extends UmbLitElement {
       setup: () => moveTo(to),
     })
     this._routes = [
-      moved('forms/entries', 'section/approvals/view/entries'),
+      moved('forms/entries', 'section/inbox/view/entries'),
       moved('forms', `${PLACE_PATHS.structure}/forms`),
       moved('workflows', `${PLACE_PATHS.structure}/workflows`),
       moved('structure', PLACE_PATHS.structure),

@@ -13,6 +13,18 @@ export function waitingLine(count) {
 /** What Approvals says while the site has no workflow. */
 export const NO_WORKFLOWS = 'You have no approval workflows'
 
+/**
+ * What an approval waiting asks for, and at which stage: "Publish. Editorial review, at Editor".
+ *
+ * @param {{ action: string, workflow: { name: string }, stages: string[] }} item
+ * @param {string} [times] when it asked for, already in words
+ */
+export const asksFor = ({ action, workflow, stages }, times = '') => {
+  const what = times || (action === 'unpublish' ? 'Take down' : 'Publish')
+  const at = stages.length > 0 ? `, at ${stages.join(', ')}` : ''
+  return `${what}. ${workflow.name}${at}`
+}
+
 /** The link to the designer above the list, for someone who may change workflows. */
 export const EDIT_WORKFLOWS = 'Edit workflows'
 
@@ -28,23 +40,17 @@ export const designerHref = () => {
   return `${base}/section/content/structure/workflows`
 }
 
-/** The top of Approvals, and of its tree (story 542): what waits on the reader. */
-export const FOR_YOU = 'For you to review'
+/** The top of the Inbox, and of its tree (story 542): what waits on the reader. */
+export const FOR_YOU = 'For you'
 
-/** What For you to review says when nothing waits on the reader. */
+/** What For you says when nothing waits on the reader. */
 export const NOTHING_FOR_YOU = 'Nothing is waiting for you.'
 
-/**
- * The link to the entries waiting for review: "3 form entries".
- * @param {number} count
- */
-export const entriesLine = (count) => `${count} form ${count === 1 ? 'entry' : 'entries'}`
-
-/** Approvals' address: For you to review, then the requests. */
+/** The Inbox's address: For you, then the requests. */
 export const approvalsHref = () => {
   const base = (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(
     /\/$/,
     '',
   )
-  return `${base}/section/approvals/view/approvals`
+  return `${base}/section/inbox/view/approvals`
 }

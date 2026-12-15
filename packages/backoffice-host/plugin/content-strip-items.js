@@ -89,7 +89,7 @@ export function activeItem(path) {
  */
 export function movedFormsPath(path) {
   if (/^section\/content\/(forms\/view\/entries|structure\/forms\/entries)\/?$/.test(path))
-    return 'section/approvals/view/entries'
+    return 'section/inbox/view/entries'
   if (/^section\/content\/forms\/view\/workflows\/?$/.test(path))
     return 'section/content/structure/workflows'
   if (/^section\/content\/forms(\/|$)/.test(path)) return 'section/content/structure/forms'

@@ -255,7 +255,7 @@ export const SITE_LABEL = 'Site'
 
 /**
  * The Forms place is retired (story 542): an address people have of it opens a form's design
- * in Components, and its entries in Approvals.
+ * in Components, and its entries in the Inbox.
  */
 function formsMoved() {
   const moved = movedFormsPath(pathHere())

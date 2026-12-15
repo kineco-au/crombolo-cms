@@ -705,6 +705,34 @@ export interface CoreTables {
     node_id: number
     url: string
   }
+  page_comment: {
+    author_key: string
+    author_name: string
+    created_at: Timestamp
+    edited_at: Timestamp | null
+    id: string
+    text: string
+    thread_id: string
+  }
+  page_comment_email: {
+    user_key: string
+  }
+  page_comment_thread: {
+    created_at: Timestamp
+    id: string
+    language_id: number | null
+    node_id: number
+    property_alias: string | null
+    resolved_at: Timestamp | null
+    resolved_by: string | null
+    workspace_id: number | null
+  }
+  page_comment_told: {
+    comment_id: string
+    read_at: Timestamp | null
+    reason: string
+    user_key: string
+  }
   property_type: {
     alias: string
     content_type_id: number

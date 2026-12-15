@@ -31,7 +31,7 @@ describe('received files on the live side (548)', () => {
     expect(receivedQuery('forms')).toEqual({ from: 'forms' })
     expect(receivedQuery('media')).toEqual({ from: 'media' })
     expect(receivedQuery('form:k1')).toEqual({ from: 'forms', form: 'k1' })
-    expect(receivedHref('/crombolo')).toBe('/crombolo/live/section/approvals/view/received')
+    expect(receivedHref('/crombolo')).toBe('/crombolo/live/section/inbox/view/received')
   })
 
   test('where a file came from, in a few words', () => {

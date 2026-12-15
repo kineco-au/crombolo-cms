@@ -18,7 +18,7 @@ const backOffice = () =>
   )
 
 /** Where the live side lists received files. */
-export const receivedHref = (root = backOffice()) => `${root}/live/section/approvals/view/received`
+export const receivedHref = (root = backOffice()) => `${root}/live/section/inbox/view/received`
 
 /**
  * The filter's choices: every file, those sent with forms, each form, those made on the live

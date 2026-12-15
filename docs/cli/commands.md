@@ -2409,7 +2409,7 @@ crombolo assets new <kind> <name>
 
 ## Content and media
 
-Pages and their approvals, media, the dictionary, domains, search and sharing settings, and the recycle bin.
+Pages and their approvals, what waits on you, media, the dictionary, domains, search and sharing settings, and the recycle bin.
 
 ### `crombolo content access clear`
 
@@ -2728,6 +2728,252 @@ crombolo content check
 **Fails with:** `usage`, `internal`.
 
 **Outcomes:** `problems_found`.
+
+### `crombolo content comment`
+
+Comment on a page or one of its properties, or answer a thread. Each run acts again.
+
+```
+crombolo content comment [<page>] [--profile <profile>] [--env <env>] [--workspace <workspace>] --text <text> [--property <property>] [--culture <culture>] [--mention <mention>] [--reply <reply>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `page` | string | The page: a path or a uuid; left out with --reply. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+| `--workspace` | string | The workspace to say it in, by name or key. |
+| `--text` | string | What to say. Required. |
+| `--property` | string | The property it is about, by its alias. |
+| `--culture` | string | The language, for a property with a value in each. |
+| `--mention` | string[] | Someone it is for, by e-mail, sign-in name or key. |
+| `--reply` | string | The thread it answers. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `thread` (object)
+  - `id` (string)
+  - `property` (object)
+    - `alias` (string)
+    - `name` (string)
+  - `culture` (string)
+  - `resolved` (object)
+    - `by` (object)
+      - `key` (string)
+      - `name` (string)
+    - `at` (string)
+  - `comments` (array of object)
+    - `id` (string)
+    - `author` (object)
+      - `key` (string)
+      - `name` (string)
+    - `text` (string)
+    - `at` (string)
+    - `editedAt` (string)
+    - `mentions` (array of object)
+      - `key` (string)
+      - `name` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
+
+### `crombolo content comment delete`
+
+Delete a comment, or a whole thread. Each run acts again.
+
+```
+crombolo content comment delete <id> [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `id` | string | The comment or the thread, by its id. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `deleted` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
+
+### `crombolo content comment edit`
+
+Change what one of your comments says. Safe to run again: a second run changes nothing more.
+
+```
+crombolo content comment edit <comment> [--profile <profile>] [--env <env>] --text <text> [--mention <mention>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `comment` | string | The comment, by its id. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+| `--text` | string | What it says now. Required. |
+| `--mention` | string[] | Everyone it mentions now, by e-mail, sign-in name or key; left out, as before. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `thread` (object)
+  - `id` (string)
+  - `property` (object)
+    - `alias` (string)
+    - `name` (string)
+  - `culture` (string)
+  - `resolved` (object)
+    - `by` (object)
+      - `key` (string)
+      - `name` (string)
+    - `at` (string)
+  - `comments` (array of object)
+    - `id` (string)
+    - `author` (object)
+      - `key` (string)
+      - `name` (string)
+    - `text` (string)
+    - `at` (string)
+    - `editedAt` (string)
+    - `mentions` (array of object)
+      - `key` (string)
+      - `name` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
+
+### `crombolo content comment reopen`
+
+Open a resolved thread again. Safe to run again: a second run changes nothing more.
+
+```
+crombolo content comment reopen <thread> [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `thread` | string | The thread, by its id. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `thread` (object)
+  - `id` (string)
+  - `property` (object)
+    - `alias` (string)
+    - `name` (string)
+  - `culture` (string)
+  - `resolved` (object)
+    - `by` (object)
+      - `key` (string)
+      - `name` (string)
+    - `at` (string)
+  - `comments` (array of object)
+    - `id` (string)
+    - `author` (object)
+      - `key` (string)
+      - `name` (string)
+    - `text` (string)
+    - `at` (string)
+    - `editedAt` (string)
+    - `mentions` (array of object)
+      - `key` (string)
+      - `name` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
+
+### `crombolo content comment resolve`
+
+Mark a thread resolved. Safe to run again: a second run changes nothing more.
+
+```
+crombolo content comment resolve <thread> [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `thread` | string | The thread, by its id. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `thread` (object)
+  - `id` (string)
+  - `property` (object)
+    - `alias` (string)
+    - `name` (string)
+  - `culture` (string)
+  - `resolved` (object)
+    - `by` (object)
+      - `key` (string)
+      - `name` (string)
+    - `at` (string)
+  - `comments` (array of object)
+    - `id` (string)
+    - `author` (object)
+      - `key` (string)
+      - `name` (string)
+    - `text` (string)
+    - `at` (string)
+    - `editedAt` (string)
+    - `mentions` (array of object)
+      - `key` (string)
+      - `name` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
+
+### `crombolo content comments`
+
+The comments on a page, by thread. Changes nothing.
+
+```
+crombolo content comments <page> [--profile <profile>] [--env <env>] [--workspace <workspace>] [--open] [--property <property>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `page` | string | The page: a path or a uuid. Required. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+| `--workspace` | string | The workspace they were written in, by name or key. |
+| `--open` | boolean | Only threads not resolved. |
+| `--property` | string | Only threads on this property, by its alias. |
+
+**Output** (bounded, with `-o json`):
+
+- `where` (string)
+- `page` (object)
+  - `key` (string)
+  - `name` (string)
+- `open` (integer)
+- `threads` (array of object)
+  - `id` (string)
+  - `property` (object)
+    - `alias` (string)
+    - `name` (string)
+  - `culture` (string)
+  - `resolved` (object)
+    - `by` (object)
+      - `key` (string)
+      - `name` (string)
+    - `at` (string)
+  - `comments` (array of object)
+    - `id` (string)
+    - `author` (object)
+      - `key` (string)
+      - `name` (string)
+    - `text` (string)
+    - `at` (string)
+    - `editedAt` (string)
+    - `mentions` (array of object)
+      - `key` (string)
+      - `name` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
 
 ### `crombolo content copy`
 
@@ -3471,6 +3717,74 @@ crombolo approvals withdraw <page> [--profile <profile>] [--env <env>]
 - `sentAt` (string)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
+
+### `crombolo inbox`
+
+What is waiting for you: approvals, form entries and comments. Changes nothing.
+
+```
+crombolo inbox [--profile <profile>] [--env <env>] [--skip <skip>] [--take <take>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+| `--skip` | integer | Items to pass over. Default `0`. |
+| `--take` | integer | Items to list. Default `100`. |
+
+**Output** (bounded, with `-o json`):
+
+- `where` (string)
+- `total` (integer)
+- `items` (array of object)
+  - `kind` (string)
+  - `key` (string)
+  - `at` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `refused`, `unavailable`.
+
+### `crombolo inbox email`
+
+Whether mentions and replies are e-mailed to you, and turning it on or off. Safe to run again: a second run changes nothing more.
+
+```
+crombolo inbox email [<state>] [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `state` | string | Left out, says which it is. One of `on`, `off`. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `on` (boolean)
+
+**Fails with:** `usage`, `internal`, `auth`, `refused`, `unavailable`.
+
+### `crombolo inbox read`
+
+Mark the comments in your Inbox as read, all or one thread’s. Safe to run again: a second run changes nothing more.
+
+```
+crombolo inbox read [<thread>] [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `thread` | string | Only this thread, by its id. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `read` (integer)
+
+**Fails with:** `usage`, `internal`, `auth`, `refused`, `unavailable`.
 
 ### `crombolo media access set`
 

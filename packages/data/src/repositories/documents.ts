@@ -6009,6 +6009,16 @@ export async function deleteNodeRows(
   await tx.q.deleteFrom('content_schedule').where('node_id', 'in', nodes()).execute()
   await tx.q.deleteFrom('workspace_schedule').where('node_id', 'in', nodes()).execute()
   await tx.q.deleteFrom('user_notification').where('node_id', 'in', nodes()).execute()
+  const threads = () =>
+    tx.q.selectFrom('page_comment_thread').select('id').where('node_id', 'in', nodes())
+  await tx.q
+    .deleteFrom('page_comment_told')
+    .where('comment_id', 'in', (eb) =>
+      eb.selectFrom('page_comment').select('id').where('thread_id', 'in', threads()),
+    )
+    .execute()
+  await tx.q.deleteFrom('page_comment').where('thread_id', 'in', threads()).execute()
+  await tx.q.deleteFrom('page_comment_thread').where('node_id', 'in', nodes()).execute()
   await tx.q.deleteFrom('domain').where('node_id', 'in', nodes()).execute()
   await tx.q
     .deleteFrom('media_access_rule')

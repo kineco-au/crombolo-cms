@@ -1,0 +1,477 @@
+/**
+ * Comments on a page (story 583): threads on it or one of its properties, each held by the
+ * workspace it was written in, null for Shared. Who may do what is the caller's to decide.
+ * docs/comments.md.
+ */
+import { normaliseUuid } from '@crombolo/core'
+import { inboxChanged } from '../cluster.ts'
+import type { Db } from '../database.ts'
+import { DbDate } from '../dialect.ts'
+
+export interface CommentPerson {
+  key: string
+  name: string
+}
+
+export interface PageComment {
+  id: string
+  author: CommentPerson
+  text: string
+  createdAt: Date
+  editedAt: Date | null
+  /** The people it mentions. */
+  mentions: CommentPerson[]
+}
+
+export interface PageCommentThread {
+  id: string
+  nodeId: number
+  workspaceId: number | null
+  /** Null for a thread on the page itself. */
+  property: string | null
+  /** The language of a property that varies by it. */
+  culture: string | null
+  createdAt: Date
+  resolvedAt: Date | null
+  resolvedBy: CommentPerson | null
+  /** Oldest first. */
+  comments: PageComment[]
+}
+
+/** Why someone hears of a comment: it names them, or it answers a thread they wrote in. */
+export type ToldReason = 'mention' | 'reply'
+
+export interface Told {
+  userKey: string
+  reason: ToldReason
+}
+
+/** A comment someone has yet to read. */
+export interface UnreadComment {
+  id: string
+  threadId: string
+  reason: ToldReason
+  author: CommentPerson
+  text: string
+  at: Date
+  page: { key: string; name: string }
+  workspace: { id: number; key: string; name: string } | null
+  property: string | null
+  culture: string | null
+}
+
+const same = (a: string, b: string) => normaliseUuid(a) === normaliseUuid(b)
+
+export class PageCommentRepository {
+  #db: Db
+
+  constructor(db: Db) {
+    this.#db = db
+  }
+
+  async #names(keys: readonly string[]): Promise<Map<string, string>> {
+    const wanted = [...new Set(keys.map(normaliseUuid))]
+    if (wanted.length === 0) return new Map()
+    const rows = await this.#db.q
+      .selectFrom('user_account')
+      .select(['key', 'user_name'])
+      .where('key', 'in', wanted)
+      .execute()
+    return new Map(rows.map((row) => [normaliseUuid(String(row.key)), String(row.user_name)]))
+  }
+
+  async #hydrate(rows: Array<Record<string, unknown>>): Promise<PageCommentThread[]> {
+    if (rows.length === 0) return []
+    const comments = await this.#db.q
+      .selectFrom('page_comment')
+      .selectAll()
+      .where(
+        'thread_id',
+        'in',
+        rows.map((row) => String(row.id)),
+      )
+      .orderBy('created_at')
+      .orderBy('id')
+      .execute()
+    const told =
+      comments.length > 0
+        ? await this.#db.q
+            .selectFrom('page_comment_told')
+            .select(['comment_id', 'user_key'])
+            .where('reason', '=', 'mention')
+            .where(
+              'comment_id',
+              'in',
+              comments.map((c) => String(c.id)),
+            )
+            .execute()
+        : []
+    const names = await this.#names([
+      ...told.map((t) => String(t.user_key)),
+      ...rows.flatMap((row) => (row.resolved_by ? [String(row.resolved_by)] : [])),
+    ])
+    const person = (key: string): CommentPerson => ({
+      key: normaliseUuid(key),
+      name: names.get(normaliseUuid(key)) ?? 'Someone',
+    })
+    return rows.map((row) => ({
+      id: String(row.id),
+      nodeId: Number(row.node_id),
+      workspaceId: row.workspace_id === null ? null : Number(row.workspace_id),
+      property: row.property_alias === null ? null : String(row.property_alias),
+      culture: row.iso_code ? String(row.iso_code) : null,
+      createdAt: DbDate.fromDb(row.created_at) ?? new Date(0),
+      resolvedAt: DbDate.fromDb(row.resolved_at) ?? null,
+      resolvedBy: row.resolved_by ? person(String(row.resolved_by)) : null,
+      comments: comments
+        .filter((c) => String(c.thread_id) === String(row.id))
+        .map((c) => ({
+          id: String(c.id),
+          author: { key: normaliseUuid(String(c.author_key)), name: String(c.author_name) },
+          text: String(c.text),
+          createdAt: DbDate.fromDb(c.created_at) ?? new Date(0),
+          editedAt: DbDate.fromDb(c.edited_at) ?? null,
+          mentions: told
+            .filter((t) => String(t.comment_id) === String(c.id))
+            .map((t) => person(String(t.user_key))),
+        })),
+    }))
+  }
+
+  #threads() {
+    return this.#db.q
+      .selectFrom('page_comment_thread as t')
+      .leftJoin('language as l', 'l.id', 't.language_id')
+      .selectAll('t')
+      .select('l.iso_code')
+  }
+
+  /** A page's threads in one workspace, or Shared, oldest first. */
+  async ofPage(nodeId: number, workspaceId: number | null): Promise<PageCommentThread[]> {
+    const rows = await this.#threads()
+      .where('t.node_id', '=', nodeId)
+      .where('t.workspace_id', workspaceId === null ? 'is' : '=', workspaceId)
+      .orderBy('t.created_at')
+      .orderBy('t.id')
+      .execute()
+    return this.#hydrate(rows)
+  }
+
+  async thread(id: string): Promise<PageCommentThread | undefined> {
+    const rows = await this.#threads().where('t.id', '=', id.toLowerCase()).execute()
+    return (await this.#hydrate(rows))[0]
+  }
+
+  /** The thread a comment is in. */
+  async threadOf(commentId: string): Promise<PageCommentThread | undefined> {
+    const row = await this.#db.q
+      .selectFrom('page_comment')
+      .select('thread_id')
+      .where('id', '=', commentId.toLowerCase())
+      .executeTakeFirst()
+    return row ? this.thread(String(row.thread_id)) : undefined
+  }
+
+  async #add(tx: Db, threadId: string, author: CommentPerson, text: string, told: readonly Told[]) {
+    const id = crypto.randomUUID()
+    await tx.q
+      .insertInto('page_comment')
+      .values({
+        id,
+        thread_id: threadId,
+        author_key: normaliseUuid(author.key),
+        author_name: author.name.slice(0, 255),
+        text,
+        created_at: DbDate.toDb(new Date()),
+        edited_at: null,
+      })
+      .execute()
+    await this.#tell(tx, id, told)
+    return id
+  }
+
+  async #tell(tx: Db, commentId: string, told: readonly Told[]) {
+    for (const { userKey, reason } of told)
+      await tx.q
+        .insertInto('page_comment_told')
+        .values({
+          comment_id: commentId,
+          user_key: normaliseUuid(userKey),
+          reason,
+          read_at: null,
+        })
+        .onConflict((oc) => oc.columns(['comment_id', 'user_key']).doUpdateSet({ reason }))
+        .execute()
+  }
+
+  async start(input: {
+    nodeId: number
+    workspaceId: number | null
+    property: string | null
+    languageId: number | null
+    author: CommentPerson
+    text: string
+    told: readonly Told[]
+  }): Promise<{ thread: string; comment: string }> {
+    const thread = crypto.randomUUID()
+    const comment = await this.#db.transaction(async (tx) => {
+      await tx.q
+        .insertInto('page_comment_thread')
+        .values({
+          id: thread,
+          node_id: input.nodeId,
+          workspace_id: input.workspaceId,
+          property_alias: input.property,
+          language_id: input.languageId,
+          created_at: DbDate.toDb(new Date()),
+          resolved_at: null,
+          resolved_by: null,
+        })
+        .execute()
+      const id = await this.#add(tx, thread, input.author, input.text, input.told)
+      await inboxChanged(tx)
+      return id
+    })
+    return { thread, comment }
+  }
+
+  /** Answers a thread; what its author had yet to read of it is read. */
+  async reply(
+    threadId: string,
+    author: CommentPerson,
+    text: string,
+    told: readonly Told[],
+  ): Promise<string> {
+    return this.#db.transaction(async (tx) => {
+      const id = await this.#add(tx, threadId, author, text, told)
+      await new PageCommentRepository(tx).#read(author.key, threadId)
+      await inboxChanged(tx)
+      return id
+    })
+  }
+
+  /** Changes a comment's words; `mentions` are all it names now, the new ones told. */
+  async edit(commentId: string, text: string, mentions: readonly string[]): Promise<void> {
+    await this.#db.transaction(async (tx) => {
+      await tx.q
+        .updateTable('page_comment')
+        .set({ text, edited_at: DbDate.toDb(new Date()) })
+        .where('id', '=', commentId)
+        .execute()
+      const before = await tx.q
+        .selectFrom('page_comment_told')
+        .select('user_key')
+        .where('comment_id', '=', commentId)
+        .where('reason', '=', 'mention')
+        .execute()
+      const gone = before
+        .map((row) => String(row.user_key))
+        .filter((key) => !mentions.some((m) => same(m, key)))
+      if (gone.length > 0)
+        await tx.q
+          .deleteFrom('page_comment_told')
+          .where('comment_id', '=', commentId)
+          .where('user_key', 'in', gone)
+          .execute()
+      const added = mentions.filter((m) => !before.some((row) => same(m, String(row.user_key))))
+      await this.#tell(
+        tx,
+        commentId,
+        added.map((userKey) => ({ userKey, reason: 'mention' })),
+      )
+      await inboxChanged(tx)
+    })
+  }
+
+  /** Deletes a comment, and its thread with the last of them. */
+  async removeComment(commentId: string): Promise<void> {
+    await this.#db.transaction(async (tx) => {
+      const thread = await new PageCommentRepository(tx).threadOf(commentId)
+      if (!thread) return
+      if (thread.comments.length === 1) await dropThreads(tx, [thread.id])
+      else {
+        await tx.q.deleteFrom('page_comment_told').where('comment_id', '=', commentId).execute()
+        await tx.q.deleteFrom('page_comment').where('id', '=', commentId).execute()
+      }
+      await inboxChanged(tx)
+    })
+  }
+
+  async removeThread(threadId: string): Promise<void> {
+    await this.#db.transaction(async (tx) => {
+      await dropThreads(tx, [threadId])
+      await inboxChanged(tx)
+    })
+  }
+
+  /** Resolves a thread, or opens it again when `by` is null. */
+  async setResolved(threadId: string, by: string | null): Promise<void> {
+    await this.#db.transaction(async (tx) => {
+      await tx.q
+        .updateTable('page_comment_thread')
+        .set({
+          resolved_at: by === null ? null : DbDate.toDb(new Date()),
+          resolved_by: by === null ? null : normaliseUuid(by),
+        })
+        .where('id', '=', threadId)
+        .execute()
+      await inboxChanged(tx)
+    })
+  }
+
+  /** What someone has yet to read, newest first. */
+  async unreadOf(userKey: string): Promise<UnreadComment[]> {
+    const rows = await this.#db.q
+      .selectFrom('page_comment_told as r')
+      .innerJoin('page_comment as c', 'c.id', 'r.comment_id')
+      .innerJoin('page_comment_thread as t', 't.id', 'c.thread_id')
+      .innerJoin('node as n', 'n.id', 't.node_id')
+      .leftJoin('workspace as w', 'w.id', 't.workspace_id')
+      .leftJoin('language as l', 'l.id', 't.language_id')
+      .select([
+        'c.id',
+        'c.thread_id',
+        'c.author_key',
+        'c.author_name',
+        'c.text',
+        'c.created_at',
+        'r.reason',
+        'n.unique_id',
+        'n.text as page_name',
+        't.workspace_id',
+        't.property_alias',
+        'w.key as workspace_key',
+        'w.name as workspace_name',
+        'l.iso_code',
+      ])
+      .where('r.user_key', '=', normaliseUuid(userKey))
+      .where('r.read_at', 'is', null)
+      .orderBy('c.created_at', 'desc')
+      .orderBy('c.id')
+      .execute()
+    return rows.map((row) => ({
+      id: String(row.id),
+      threadId: String(row.thread_id),
+      reason: String(row.reason) as ToldReason,
+      author: { key: normaliseUuid(String(row.author_key)), name: String(row.author_name) },
+      text: String(row.text),
+      at: DbDate.fromDb(row.created_at) ?? new Date(0),
+      page: { key: normaliseUuid(String(row.unique_id)), name: String(row.page_name ?? '') },
+      workspace:
+        row.workspace_id === null
+          ? null
+          : {
+              id: Number(row.workspace_id),
+              key: normaliseUuid(String(row.workspace_key)),
+              name: String(row.workspace_name),
+            },
+      property: row.property_alias === null ? null : String(row.property_alias),
+      culture: row.iso_code ? String(row.iso_code) : null,
+    }))
+  }
+
+  async #read(userKey: string, threadId?: string): Promise<number> {
+    const rows = await this.#db.q
+      .updateTable('page_comment_told')
+      .set({ read_at: DbDate.toDb(new Date()) })
+      .where('user_key', '=', normaliseUuid(userKey))
+      .where('read_at', 'is', null)
+      .$if(threadId !== undefined, (q) =>
+        q.where('comment_id', 'in', (eb) =>
+          eb
+            .selectFrom('page_comment')
+            .select('id')
+            .where('thread_id', '=', threadId as string),
+        ),
+      )
+      .returning('comment_id')
+      .execute()
+    return rows.length
+  }
+
+  /** Marks what someone was told of as read, in one thread or all; answers how many. */
+  async markRead(userKey: string, threadId?: string): Promise<number> {
+    return this.#db.transaction(async (tx) => {
+      const read = await new PageCommentRepository(tx).#read(userKey, threadId)
+      if (read > 0) await inboxChanged(tx)
+      return read
+    })
+  }
+
+  /** The pages with open threads in a workspace, by name. */
+  async openIn(
+    workspaceId: number,
+  ): Promise<Array<{ key: string; name: string; threads: number }>> {
+    const rows = await this.#db.q
+      .selectFrom('page_comment_thread as t')
+      .innerJoin('node as n', 'n.id', 't.node_id')
+      .select((eb) => ['n.unique_id', 'n.text', eb.fn.countAll().as('threads')])
+      .where('t.workspace_id', '=', workspaceId)
+      .where('t.resolved_at', 'is', null)
+      .groupBy(['n.unique_id', 'n.text'])
+      .orderBy('n.text')
+      .execute()
+    return rows.map((row) => ({
+      key: normaliseUuid(String(row.unique_id)),
+      name: String(row.text ?? ''),
+      threads: Number(row.threads),
+    }))
+  }
+
+  /** Those of `userKeys` who asked for an e-mail when they are told of a comment. */
+  async emailed(userKeys: readonly string[]): Promise<string[]> {
+    if (userKeys.length === 0) return []
+    const rows = await this.#db.q
+      .selectFrom('page_comment_email')
+      .select('user_key')
+      .where('user_key', 'in', userKeys.map(normaliseUuid))
+      .execute()
+    return rows.map((row) => normaliseUuid(String(row.user_key)))
+  }
+
+  async setEmailed(userKey: string, on: boolean): Promise<void> {
+    const user_key = normaliseUuid(userKey)
+    if (on)
+      await this.#db.q
+        .insertInto('page_comment_email')
+        .values({ user_key })
+        .onConflict((oc) => oc.column('user_key').doNothing())
+        .execute()
+    else
+      await this.#db.q.deleteFrom('page_comment_email').where('user_key', '=', user_key).execute()
+  }
+}
+
+async function dropThreads(tx: Db, ids: readonly string[]): Promise<void> {
+  if (ids.length === 0) return
+  const comments = () =>
+    tx.q
+      .selectFrom('page_comment')
+      .select('id')
+      .where('thread_id', 'in', [...ids])
+  await tx.q.deleteFrom('page_comment_told').where('comment_id', 'in', comments()).execute()
+  await tx.q
+    .deleteFrom('page_comment')
+    .where('thread_id', 'in', [...ids])
+    .execute()
+  await tx.q
+    .deleteFrom('page_comment_thread')
+    .where('id', 'in', [...ids])
+    .execute()
+}
+
+/** Deletes every comment of a workspace, as it is merged or discarded. */
+export async function dropWorkspaceComments(tx: Db, workspaceId: number): Promise<void> {
+  const rows = await tx.q
+    .selectFrom('page_comment_thread')
+    .select('id')
+    .where('workspace_id', '=', workspaceId)
+    .execute()
+  if (rows.length === 0) return
+  for (let at = 0; at < rows.length; at += 500)
+    await dropThreads(
+      tx,
+      rows.slice(at, at + 500).map((row) => String(row.id)),
+    )
+  await inboxChanged(tx)
+}

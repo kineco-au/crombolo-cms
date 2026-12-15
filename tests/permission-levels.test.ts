@@ -138,10 +138,10 @@ describe('the places under Site (story 385)', () => {
     ])
     expect(area('Settings').under).toBeUndefined()
     // Story 419: Approvals, which a workspace does not hold, is an area of its own; story 542
-    // heads it Approvals, its row Page approvals beside Form entries.
+    // headed it Approvals, the Inbox since 595, its row Page approvals beside Form entries.
     expect(area('Page approvals')).toMatchObject({
       section: 'Crombolo.Section.Workflow',
-      heading: 'Approvals',
+      heading: 'Inbox',
     })
     expect(area('Page approvals').under).toBeUndefined()
   })

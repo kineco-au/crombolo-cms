@@ -1,5 +1,6 @@
 /**
- * Approvals' list (story 028): the requests pending, and those decided when asked
+ * The Inbox's first screen: For you, a row for each approval and form entry waiting on the
+ * reader (story 595), then the list of requests (story 028): those pending, and those decided when asked
  * for, a page at a time. Each row opens the page's Workflow tab, where a request
  * is acted on. With no workflow set up and no request open, it says how many
  * changes wait instead.
@@ -7,17 +8,20 @@
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import {
+  asksFor,
   CREATE_WORKFLOW,
   designerHref,
   EDIT_WORKFLOWS,
-  entriesLine,
   FOR_YOU,
   NO_WORKFLOWS,
   NOTHING_FOR_YOU,
   waitingLine,
 } from './approvals-words.js'
+import { commentSays } from './comments-model.js'
+import { commentsState } from './comments-state.js'
 import { entriesHref, entriesOverview } from './form-entries-client.js'
-import { approvalsActive, requestList, waitingForMe } from './workflow-client.js'
+import { INBOX_CHANGED, readInbox } from './inbox-count.js'
+import { approvalsActive, requestList } from './workflow-client.js'
 import { describeWhen } from './workflow-time.js'
 
 const STATE = {
@@ -29,13 +33,17 @@ const STATE = {
   superseded: ['default', 'Replaced by a direct publish'],
 }
 
-/** The page's Workflow tab: the editor's route is `edit/<key>/<variant>/view/<tab>`. */
-export const pageLink = (item) => {
+const pageHref = (key) => {
   const base = (document.querySelector('base')?.getAttribute('href') ?? '/umbraco/').replace(
     /\/$/,
     '',
   )
-  return `${base}/section/content/workspace/document/edit/${item.nodeKey}/${encodeURIComponent(item.variant ?? 'invariant')}/view/workflow`
+  return `${base}/section/content/workspace/document/edit/${key}`
+}
+
+/** The page's Workflow tab: the editor's route is `edit/<key>/<variant>/view/<tab>`. */
+export const pageLink = (item) => {
+  return `${pageHref(item.nodeKey)}/${encodeURIComponent(item.variant ?? 'invariant')}/view/workflow`
 }
 
 /**
@@ -69,27 +77,43 @@ class CromboloApprovalsListElement extends UmbLitElement {
     _workflows: { state: true },
     _mayDesign: { state: true },
     _forYou: { state: true },
+    _forYouPage: { state: true },
     _pageApprovals: { state: true },
   }
 
   connectedCallback() {
     super.connectedCallback()
     this._page = 1
+    this._forYouPage = 1
     this._pending = true
     this._decided = false
     this.#load()
+    window.addEventListener(INBOX_CHANGED, this.#changed)
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback()
+    window.removeEventListener(INBOX_CHANGED, this.#changed)
+  }
+
+  #changed = () => this.#load()
+
+  async #loadForYou() {
+    const found = await readInbox((this._forYouPage - 1) * PAGE_SIZE, PAGE_SIZE)
+    // The last of a page decided: the page before it.
+    if (found && found.items.length === 0 && this._forYouPage > 1) {
+      this._forYouPage = Math.max(1, Math.ceil(found.total / PAGE_SIZE))
+      return this.#loadForYou()
+    }
+    this._forYou = found ?? this._forYou ?? { total: 0, items: [], unread: true }
   }
 
   async #load() {
-    // Story 542: what waits on the reader first, the entries among it; someone with form
+    // Story 542: what waits on the reader first; someone with form
     // entries and not page approvals sees that alone.
     const overview = await entriesOverview().catch(() => undefined)
     this._pageApprovals = overview ? overview.pageApprovals === true : true
-    const mine = this._pageApprovals ? await waitingForMe().catch(() => undefined) : undefined
-    this._forYou = {
-      pages: (mine?.items ?? []).filter((request) => request.state === 'waiting'),
-      entries: overview?.toReview,
-    }
+    await this.#loadForYou()
     if (!this._pageApprovals) return
     const include = { pending: this._pending, decided: this._decided }
     const [result, active] = await Promise.all([
@@ -199,29 +223,77 @@ class CromboloApprovalsListElement extends UmbLitElement {
   #forYou() {
     const forYou = this._forYou
     if (!forYou) return html`<uui-box headline=${FOR_YOU}><uui-loader></uui-loader></uui-box>`
-    const entries = forYou.entries ?? 0
-    const empty = entries === 0 && forYou.pages.length === 0
+    if (forYou.unread)
+      return html`<uui-box headline=${FOR_YOU} class="for-you">
+        <p role="alert">What is waiting for you could not be read.</p>
+      </uui-box>`
+    if (forYou.items.length === 0)
+      return html`<uui-box headline=${FOR_YOU} class="for-you"><p>${NOTHING_FOR_YOU}</p></uui-box>`
+    const pages = Math.ceil(forYou.total / PAGE_SIZE)
     return html`<uui-box headline=${FOR_YOU} class="for-you">
-      ${empty ? html`<p>${NOTHING_FOR_YOU}</p>` : nothing}
       <ul>
-        ${
-          entries > 0
-            ? html`<li>
-                <a href=${entriesHref({ review: '1' })} @click=${(e) => openInBackoffice(e, entriesHref({ review: '1' }))}
-                  >${entriesLine(entries)}</a
-                >
-              </li>`
-            : nothing
-        }
-        ${forYou.pages.map((item) => {
-          const href = pageLink(item)
-          return html`<li>
-            <a href=${href} @click=${(e) => openInBackoffice(e, href)}>${item.nodeName}</a>
-            <small>${item.workflow?.name ?? ''}</small>
-          </li>`
-        })}
+        ${forYou.items.map((item) => this.#waiting(item))}
       </ul>
+      ${
+        pages > 1
+          ? html`<uui-pagination
+              .current=${this._forYouPage}
+              .total=${pages}
+              @change=${(e) => {
+                this._forYouPage = e.target.current
+                this.#loadForYou()
+              }}
+            ></uui-pagination>`
+          : nothing
+      }
     </uui-box>`
+  }
+
+  /** A mention or a reply: opens its page at the thread, in its workspace. */
+  #comment(item) {
+    const href = pageHref(item.page.key)
+    const open = (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
+      event.preventDefault()
+      commentsState.openThread(item.thread).catch((error) => {
+        this._message = error.message
+      })
+    }
+    return html`<li>
+      <a class="item" href=${`${href}?comments=${item.thread}`} @click=${open}>
+        <span class="kind">Comment</span>
+        <span class="what">
+          <strong>${item.page.name}</strong>
+          <span>${commentSays(item)}</span>
+          ${item.workspace ? html`<small>${item.workspace.name}</small>` : nothing}
+        </span>
+        <span class="who">${item.by.name}</span>
+        ${this.#time(item.at)}
+      </a>
+    </li>`
+  }
+
+  #time(at) {
+    return html`<time datetime=${at}>${new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</time>`
+  }
+
+  #waiting(item) {
+    if (item.kind === 'comment') return this.#comment(item)
+    const entry = item.kind === 'entry'
+    const href = entry
+      ? entriesHref({ review: '1' })
+      : pageLink({ nodeKey: item.page.key, variant: item.page.variant })
+    return html`<li>
+      <a class="item" href=${href} @click=${(e) => openInBackoffice(e, href)}>
+        <span class="kind">${entry ? 'Form entry' : 'Approval'}</span>
+        <span class="what">
+          <strong>${entry ? item.form.name : item.page.name}</strong>
+          <span>${entry ? 'A new entry to review' : asksFor(item, describeWhen(item.action, item.schedule))}</span>
+        </span>
+        <span class="who">${entry ? 'Website' : item.sentBy.name}</span>
+        ${this.#time(item.at)}
+      </a>
+    </li>`
   }
 
   render() {
@@ -262,8 +334,25 @@ class CromboloApprovalsListElement extends UmbLitElement {
     .design { margin: 0 0 var(--uui-size-space-4); text-align: right; }
     uui-pagination { display: block; margin-top: var(--uui-size-space-4); }
     .for-you { margin-bottom: var(--uui-size-layout-1); }
-    .for-you ul { margin: 0; padding-left: var(--uui-size-space-5); }
-    .for-you li + li { margin-top: var(--uui-size-space-2); }
+    .for-you p { margin: 0; }
+    .what small { margin-left: 0; }
+    .for-you ul { margin: 0; padding: 0; list-style: none; }
+    .for-you li + li { border-top: 1px solid var(--uui-color-divider); }
+    .item {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--uui-size-space-2) var(--uui-size-space-5);
+      padding: var(--uui-size-space-4) 0;
+      color: inherit;
+      text-decoration: none;
+    }
+    .item:hover strong { text-decoration: underline; }
+    .kind { flex: 0 0 92px; }
+    .what { flex: 1 1 240px; display: flex; flex-direction: column; }
+    .who { flex: 0 0 150px; }
+    .item time { flex: 0 0 160px; text-align: right; }
+    .kind, .who, .item time { font-size: var(--uui-type-small-size); color: var(--uui-color-text-alt); }
   `
 }
 

@@ -111,9 +111,12 @@ test('a new page saves and publishes, renders at its URL, and keeps its rich tex
   await page.reload()
   await expect(richText).toContainText('Rich body copy')
 
-  // The Info tab loads its history, references and redirects without an error
+  // The Info tab loads its references and redirects, and History its versions, without an error
   await page.getByRole('tab', { name: 'Info' }).click()
-  await expect(page.locator('crombolo-page-history').getByText(/Last changed/)).toBeVisible()
+  await expect(page.locator('umb-workspace-info-app-layout').first()).toBeVisible()
+  await page.getByRole('tab', { name: 'History' }).click()
+  const versions = page.locator('crombolo-history-tab').getByRole('region', { name: 'Versions' })
+  await expect(versions.getByRole('button').first()).toBeVisible()
   // No re-authentication was asked for along the way
   await expect(page.locator('umb-app-auth-modal')).toHaveCount(0)
 })

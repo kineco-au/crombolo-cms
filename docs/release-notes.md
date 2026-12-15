@@ -9,7 +9,8 @@ point at `docs/stories/`.
 ## v0.100.0 — 2026-12-15
 
 A page's history in a tab of its own, by language, with any version compared and restored
-whole or in part; approvals that reach other sites as they were given; and a revert that
+whole or in part; comments beside the page, and an Inbox that counts what waits for
+you; approvals that reach other sites as they were given; and a revert that
 leaves the site serving what it served.
 
 ### Back office
@@ -21,6 +22,18 @@ leaves the site serving what it served.
   language, or the properties you tick. Restoring names any unpublished changes it would
   replace first, and refuses a language you may not edit. It replaces the History box on the
   Info tab and its panel.
+- **Approvals is now the Inbox (story 595).** Its tab shows how many approvals and form
+  entries are waiting for you, and the number changes as they arrive and are decided. *For
+  you* has a row for each, saying what is asked, by whom and when. Old addresses still open
+  it, and who may see approvals and form entries does not change.
+- **Comments on a page and its fields (story 583).** The Comments panel, opened from the
+  header, holds a page's conversation: comment on the page or a field, reply, mention a
+  colleague with @, resolve and reopen. A field with open comments shows how many. Each
+  workspace has its own conversation, deleted when it is merged or discarded; a merge names
+  the pages with open comments first. Comments never reach the site or another site.
+- **Mentions and replies arrive in the Inbox (story 583)**, and count on its tab until read.
+  Opening one opens its page at the comment, in its workspace. The Inbox now shows to
+  everyone who has Content. E-mails of them are off until you turn them on in your profile.
 - **Cleanup keeps the history whole (story 592):** every version ever live in a language, one
   an approval was given for, or one a change records, is kept; each save it removes leaves a
   record in the history.
@@ -33,6 +46,13 @@ leaves the site serving what it served.
   each language of a page publishes and unpublishes, here and with `--profile`, and
   `crombolo content unschedule` clears it: every time, one language with `--culture`, one
   of the two with `--only`, or a branch with `--descendants`.
+- **What is waiting for you (stories 595 and 583):** `crombolo inbox` lists the approvals,
+  form entries and unread comments waiting for the person signed in, here and with
+  `--profile`. `crombolo inbox read` marks comments read, and `crombolo inbox email` turns
+  their e-mails on or off.
+- **Comments (story 583):** `crombolo content comments` lists a page's threads, and
+  `crombolo content comment` starts or answers one, with `edit`, `resolve`, `reopen` and
+  `delete`.
 - **Dictionary items renamed, moved and removed (story 591):** `crombolo dictionary
   rename`, `move` and `remove`, each audited and heard by every node of a running site.
   `remove` takes the items below only with `--children`.
@@ -69,6 +89,8 @@ leaves the site serving what it served.
 - `AddVersionHistory` (122): `content_version_language`, `content_version_record` and
   `content_version_record_change`.
 - `AddChangePublishedBefore` (123): `change_published_before`.
+- `AddPageComments` (124): `page_comment_thread`, `page_comment`, `page_comment_told` and
+  `page_comment_email`.
 
 ### Upgrade notes
 
@@ -78,7 +100,9 @@ leaves the site serving what it served.
 - A host listening for `Crombolo.ChangePublished` gets two per approved page: the
   editor's change, then the approval's. One that takes each change it is told of, in
   order, needs nothing more. Approvals made before the upgrade are not passed on again.
-- The two migrations only add tables, and run with the upgrade.
+- The three migrations only add tables, and run with the upgrade.
+- Everyone with Content now has the Inbox tab, for comments. What else it holds shows only to
+  who could see it before.
 - Cleanup now keeps every version that was ever live, so a site that publishes often holds
   more versions than before.
 - Changes made before the upgrade did not record what each language served, and are reverted

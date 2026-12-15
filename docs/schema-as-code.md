@@ -137,7 +137,7 @@ export const subEditors = userGroup({
   save that changes one is refused, naming the file. A declared group cannot be
   renamed or deleted in Users: change or remove its file.
 - **The places under Content are sections of their own** (story `385`): `pages`,
-  `media`, `workflow` (Approvals), `structure`, `components` (Code) and `forms`,
+  `media`, `workflow` (Inbox), `structure`, `components` (Code) and `forms`,
   each needing `content` too. `settings` opens none of them. A file written
   before 385 has only what it names, so a group that relied on Content for its
   pages, or on Settings for types and templates, names `pages`, or `structure`

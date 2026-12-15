@@ -52,8 +52,8 @@ and shows in a diff, and it goes in bundles, `push` and `pull` like any other fi
 - **On a site that cannot change its files,** the tree and the editors say so, and offer no way
   to add, move, save or delete.
 
-A form's entries are in Approvals, not beside its design: the designer's Entries tab opens
-that form's entries there (story 542, "Entries in Approvals" below).
+A form's entries are in the Inbox, not beside its design: the designer's Entries tab opens
+that form's entries there (story 542, "Entries in the Inbox" below).
 
 ## The file format
 
@@ -379,17 +379,17 @@ template" below).
 `ip_hash` is a salted hash, not an address: enough to rate-limit and spot abuse,
 not enough to be a personal-data liability by accident.
 
-**Deleting is audited** (story `243`): every deletion, from Approvals, the command
+**Deleting is audited** (story `243`): every deletion, from the Inbox, the command
 line or a hosted site, is one audit entry (`content`, `Deleted form entries`, entity type
 `FormEntry`) naming who, the forms, how many and their ids, never what they held.
 
-### Entries in Approvals (story 542)
+### Entries in the Inbox (story 542)
 
-Entries are reviewed in the Approvals section, beside the pages waiting for approval, not in
+Entries are reviewed in the Inbox (Approvals until story 595), beside the pages waiting for approval, not in
 Components with the forms. Its tree:
 
-- **For you to review**, the section's first view: the pages waiting on you and the entries
-  waiting for review, in one list;
+- **For you**, the section's first view: the pages waiting on you and the entries waiting for
+  review, in one list;
 - **Entries to review**: every `submitted` entry of a form with `requiresApproval`, newest
   first, from every form at once;
 - **Changes to approve**: the page requests, as before (story 028);
@@ -397,7 +397,7 @@ Components with the forms. Its tree:
   their filters and CSV export.
 
 These are this site's own entries. Where a live site is named, its entries are on the live
-side's Approvals (story 547, below).
+side's Inbox (story 547, below).
 
 An entry shows its answers, its state, its language and Library form, and the files sent with
 it as links. A file is read through `entries/<id>/file?src=`, which serves only a file that
@@ -411,12 +411,12 @@ The routes are `<backoffice>/crombolo/api/form-entries/…`
 what the person may do), `review`, `forms/<key>`, `forms/<key>/csv`, `entries/<id>` (read,
 delete), `entries/<id>/state` and `entries/<id>/file`. They always answer this site's own
 entries; `here=true`, from before story 547, is ignored. Old addresses of the Forms place and
-of Components' Entries go to Approvals.
+of Components' Entries go to the Inbox.
 
 ### The live site's entries, on the live side (stories 542, 547)
 
 A working copy's visitors don't send forms, the live site's do. `liveSite` names that site
-(story 545, [configuration](configuration.md#form-entries-on-the-live-site)), and Approvals is
+(story 545, [configuration](configuration.md#form-entries-on-the-live-site)), and the Inbox is
 then on both sides of the back office, each holding what that side received:
 
 - **This side** (`section/approvals`): For you to review, Entries to review, Changes to
@@ -434,7 +434,7 @@ then on both sides of the back office, each holding what that side received:
 - **The switcher's mark:** the live site's status answer carries `toReview`, the entries
   waiting there for this site's account (0 where it may not read them), and the live entry
   of the switcher shows that count while it is above 0. It is learned only from a real call
-  (opening a live-side section, Try again, the live side's Approvals): nothing calls the live
+  (opening a live-side section, Try again, the live side's Inbox): nothing calls the live
   site for it.
 
 The live side's routes are `<backoffice>/crombolo/api/live/form-entries/…`, the same paths as
@@ -449,13 +449,13 @@ this side's, passed to the live site:
   site lets them: without sensitive answers here, none are asked for.
 - **Approving runs the other site's approve handlers**, where the entry and its form are.
 - **While that site doesn't answer**, the live side's page says so with Try again (story
-  545); this side's Approvals is as it was. A failed call answers as the live side's other
+  545); this side's Inbox is as it was. A failed call answers as the live side's other
   reads do: 503 `not-answering`, 409 `needs-newer-release`, or the refusal.
 
 ### Files sent with entries, added to the Library (story 548)
 
 A file sent with an entry stays in the live site's media store, linked from its entry, and is
-never copied to the working copy by itself. The live side's Approvals lists those files under
+never copied to the working copy by itself. The live side's Inbox lists those files under
 Received, Files, with the media members made there, newest first: which form and entry each
 came from, when, its size and type, and a preview for a picture. A sensitive field's file is
 listed only to someone with See sensitive answers here.
@@ -486,7 +486,7 @@ in [backoffice-hosting](backoffice-hosting.md#the-two-sides) and the
     data;
   - it lists what it takes first, and without a terminal it needs `--yes`.
 - `crombolo forms entries approve --id <id>…` and `reject --id <id>…` (story 542) decide
-  entries as Approvals does: approving runs the approve handlers, and each is audited as
+  entries as the Inbox does: approving runs the approve handlers, and each is audited as
   the person.
 
 They act as the person signed in, with the Form entries permissions: reading entries,
@@ -979,7 +979,7 @@ Here there is no contract to match, so the API is designed for this CMS.
   precedent from the packages work — outside the contract-first router, because an
   operation not in `OpenApi.json` has no place in it
 - The Forms section (`Crombolo.Section.Forms`, story 289) is retired (story 542): designing
-  a form is Components', its entries are Approvals', and the stored `forms` alias is dropped
+  a form is Components', its entries are the Inbox's, and the stored `forms` alias is dropped
   (migration 119)
 - A page's **Form picker** shows its saved form and offers **View form fields**
   (story `202`). This expands the selected form's pages, groups, field names,
@@ -1022,7 +1022,7 @@ Here there is no contract to match, so the API is designed for this CMS.
   the file has it. What it saves goes through the form save, so the same
   validation answers, and a refusal names the handler and the field in words
   ("Tell the team: E-mail design") rather than a path.
-- An **entries view** in Approvals (story 542) per form, with state filtering, search, a spam
+- An **entries view** in the Inbox (story 542) per form, with state filtering, search, a spam
   toggle, approve/reject/delete, and CSV export
 
 A read-only schema directory **refuses the save** rather than appearing to take
@@ -1054,9 +1054,9 @@ inventing a parallel one:
 | `Crombolo.FormEntry.Manage` | approving, rejecting, deleting them |
 | `Crombolo.FormEntry.Sensitive` | seeing what a definition marks sensitive |
 
-The group editor shows them under **Approvals**, beside Page approvals (the
+The group editor shows them under **Inbox**, beside Page approvals (the
 `Crombolo.Section.Workflow` grant): **Form entries** is None, Read or Review, with **See
-sensitive answers** beside it. Approvals shows to whoever holds either, each part only to who
+sensitive answers** beside it. The Inbox shows to whoever holds either, each part only to who
 may open it. `Crombolo.Form.Read` and `Crombolo.Form.Manage` (stories 025–026) are retired:
 migration 119 takes them and the `forms` section from every group, and a group file naming
 them still loads, without them.

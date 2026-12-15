@@ -222,7 +222,7 @@ describe('the switcher', () => {
       alias: 'Crombolo.Section.Workflow',
       weight: 950,
       meta: {
-        pathname: 'approvals',
+        pathname: 'inbox',
         cromboloSide: 'both',
         cromboloLiveNeeds: 'Crombolo.FormEntry.Read',
       },
@@ -236,9 +236,9 @@ describe('the switcher', () => {
         allowed,
         may: holds({ fallbackPermissions: ['Crombolo.FormEntry.Read'] }),
       })?.live,
-    ).toBe('live/section/approvals')
+    ).toBe('live/section/inbox')
     expect(switchPaths({ sections, allowed, may: holds({ isAdmin: true }) })?.live).toBe(
-      'live/section/approvals',
+      'live/section/inbox',
     )
     expect(openable(sections, allowed, 'here').map((s) => s.alias)).toEqual([
       'Crombolo.Section.Workflow',

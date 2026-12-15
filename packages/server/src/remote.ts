@@ -85,10 +85,13 @@ import {
   type FormEntryRoutesOptions,
 } from './form-entries-routes.ts'
 import { GROUPS_NEED_ADMINISTRATOR, mayChangeGroups } from './group-files.ts'
+import { createInbox, INBOX, inboxPageOf } from './inbox.ts'
 import { MediaFileStore, mediaStoreFor } from './media-files.ts'
 import { type MediaStore, streamOf } from './media-store.ts'
 import { siteMemberPorts } from './member-admin.ts'
 import { LIVE_SITE_CAPABILITY, type MembersSource } from './members-remote.ts'
+import type { PageComments } from './page-comments.ts'
+import { COMMENTS, createPageCommentRoutes } from './page-comments-routes.ts'
 import { describeProvenance, provenanceProblem, verifyProvenance } from './provenance.ts'
 import { createApprovalRoutes } from './remote-approvals.ts'
 import { createBackgroundJobRoutes } from './remote-background-jobs.ts'
@@ -164,6 +167,8 @@ export interface RemoteOptions {
     /** Story 592: a Library item's history rolled back as a page's is. */
     elements?: ElementOperations
     approvals?: Approvals
+    /** Story 583: comments on pages. */
+    comments?: PageComments
   }
   /** Story 243: the site's forms, for form entries; absent, those routes are not offered. */
   formEntries?: Pick<FormEntryRouteOptions, 'forms' | 'resolve' | 'types'> &
@@ -337,6 +342,8 @@ export function createRemote(options: RemoteOptions): Remote {
       ...(approvalRoutes?.capabilities ?? []),
       ...(formEntryRoutes?.capabilities ?? []),
       ...(entriesHeldRoutes ? [FORM_ENTRIES_HELD] : []),
+      INBOX,
+      ...(commentRoutes ? [COMMENTS] : []),
       ...memberRoutes.capabilities,
       ...(membersHeldRoutes?.capabilities ?? []),
       ...membersFileRoutes.capabilities,
@@ -417,6 +424,24 @@ export function createRemote(options: RemoteOptions): Remote {
           atLeast('content') ? undefined : notAtLevel('content', 'changes to content'),
       })
     : undefined
+
+  // Story 583: comments on pages, as the page's Comments panel has them.
+  const commentRoutes = options.operations?.comments
+    ? createPageCommentRoutes({
+        comments: options.operations.comments,
+        problem,
+        levelRefusal: () =>
+          atLeast('content') ? undefined : notAtLevel('content', 'changes to content'),
+      })
+    : undefined
+
+  // Story 595: what waits on the person asking.
+  const inbox = createInbox({
+    db,
+    approvals: options.operations?.approvals,
+    comments: options.operations?.comments,
+    forms: () => options.formEntries?.forms() ?? [],
+  })
 
   // Story 542: this site's entries, for a site that shows them in its Approvals; not where
   // this site's own entries are kept by another.
@@ -1887,6 +1912,16 @@ export function createRemote(options: RemoteOptions): Remote {
     }),
     ...(formEntryRoutes ? [mount('', formEntryRoutes.routes)] : []),
     ...(approvalRoutes ? [mount('', approvalRoutes.routes)] : []),
+    ...(commentRoutes ? [mount('', commentRoutes)] : []),
+    read('inbox', async ({ url, principal }) => {
+      const page = inboxPageOf(url.searchParams)
+      return page
+        ? Response.json(await inbox.waitingFor(principal, page.skip, page.take))
+        : problem(400, {
+            code: 'bad-query',
+            title: 'skip and take are whole numbers, take 0–100',
+          })
+    }),
     ...(undo ? [mount('', undo.routes)] : []),
     ...(mediaLibraryRoutes ? [mount('', mediaLibraryRoutes.routes)] : []),
     mount('', publishedRoutes.routes),

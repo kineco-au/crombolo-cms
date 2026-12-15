@@ -87,7 +87,7 @@ Listed so they are not mistaken for gaps:
   Umbraco has a Media section, and keeps types, templates and files in Settings.
   Crombolo puts Pages, Media, Library, Translation, Structure and Code under Content, at
   `section/content/...`, each a grant a group holds on top of Content, which every one
-  of them needs; forms are designed in Code and their entries reviewed in Approvals
+  of them needs; forms are designed in Code and their entries reviewed in the Inbox
   (story `542`). Settings opens none of them. A group holding a place without Content is
   refused.
 - **One template per type, written in TypeScript** (stories `496`–`509`), not Razor; the

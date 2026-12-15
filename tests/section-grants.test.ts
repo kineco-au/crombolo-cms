@@ -175,7 +175,8 @@ describe('on a real server', () => {
     expect((await h.call(`${V1}/tree/partial-view/root?take=10`)).status).toBe(403)
     expect((await h.call(`${V1}/webhook?take=10`)).status).toBe(403)
     const user = await h.json<{ allowedSections: string[] }>(`${V1}/user/current`)
-    expect([...user.allowedSections].sort()).toEqual([...sections].sort())
+    // The Inbox shows to everyone with Content (story 583).
+    expect([...user.allowedSections].sort()).toEqual([...sections, SECTION_ALIASES.workflow].sort())
   })
 
   test('Settings alone opens neither Structure nor Code, and keeps its tools', async () => {

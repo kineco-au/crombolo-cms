@@ -103,7 +103,7 @@ describe('where a page belongs', () => {
     expect(activeItem(path)).toBe(item)
   })
 
-  test.each(['home', 'section/settings', 'section/settings/dashboard/logs', 'section/approvals'])(
+  test.each(['home', 'section/settings', 'section/settings/dashboard/logs', 'section/inbox'])(
     '%s is none of them',
     (path) => {
       expect(activeItem(path)).toBeUndefined()
@@ -113,8 +113,8 @@ describe('where a page belongs', () => {
 
 describe('the retired Forms place’s addresses (story 542)', () => {
   test.each([
-    ['section/content/forms/view/entries', 'section/approvals/view/entries'],
-    ['section/content/structure/forms/entries', 'section/approvals/view/entries'],
+    ['section/content/forms/view/entries', 'section/inbox/view/entries'],
+    ['section/content/structure/forms/entries', 'section/inbox/view/entries'],
     ['section/content/forms/view/workflows', 'section/content/structure/workflows'],
     ['section/content/forms', 'section/content/structure/forms'],
     ['section/content/forms/view/forms', 'section/content/structure/forms'],
@@ -128,7 +128,7 @@ describe('the retired Forms place’s addresses (story 542)', () => {
     'section/content/structure/forms',
     'section/content/structure/forms/edit/1',
     'section/content/formsets',
-    'section/approvals',
+    'section/inbox',
   ])('%s stays where it is', (path) => {
     expect(movedFormsPath(path)).toBeUndefined()
   })

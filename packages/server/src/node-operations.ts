@@ -35,6 +35,7 @@ import {
   type Db,
   DocumentRepository,
   type NodeSchemaState,
+  PageCommentRepository,
   RedirectRepository,
   type Workspace,
 } from '@crombolo/data'
@@ -55,7 +56,7 @@ import {
 } from './content-events.ts'
 import type { ContentNotifier } from './content-notifications.ts'
 import { writeDomainsFor } from './domains.ts'
-import type { EmailPort } from './email.ts'
+import { type EmailPort, emailReady } from './email.ts'
 import {
   createExtensionRootCheck,
   protectedPageReason,
@@ -65,6 +66,7 @@ import { installedExtensions, upgradedSince, waitingIn } from './extension-versi
 import { createFileIntake, TemporaryFileMissingError } from './file-intake.ts'
 import { createFileItemCheck, type FileWinners } from './file-items.ts'
 import type { MediaFileStore } from './media-files.ts'
+import { createPageComments, type PageComments } from './page-comments.ts'
 import { createRedirectTracker, NO_REDIRECT_TRACKING, type RedirectTracker } from './redirects.ts'
 import type { WebhookService } from './webhooks.ts'
 import { type ConflictWatch, createConflictWatch } from './workspace-conflicts.ts'
@@ -85,6 +87,8 @@ export interface NodeOperations {
   elements: ElementOperations
   /** Merging a workspace into Shared (story 380). */
   merge: WorkspaceMerging
+  /** Comments on pages (story 583). */
+  comments: PageComments
   /** Story 400: what tells the open workspaces Shared has come into conflict with them. */
   conflicts: ConflictWatch
   /** Story 450: tells a File's save what answers above Files, once the server knows. */
@@ -134,6 +138,9 @@ export interface NodeOperationsOptions {
   /** Where a large media branch's write is queued (story 246); made in the request when absent. */
   background?: (queuedBy: string) => { enqueue(name: string, payload: unknown): Promise<string> }
 }
+
+/** What accepts every page with open comments in a merge (story 583). */
+export const OPEN_COMMENTS = 'open-comments'
 
 export function createNodeOperations(options: NodeOperationsOptions): NodeOperations {
   const { db, cache } = options
@@ -354,8 +361,19 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       () => installedExtensions(options.config.siteDir),
       workspaceSchema ? (path) => workspaceSchema.textNow(path) : undefined,
     )
-    return { plan, found: [...found, ...(await misplacedIn(workspace, plan))] }
+    return {
+      plan,
+      found: [...found, ...(await misplacedIn(workspace, plan)), ...(await stillOpenIn(workspace))],
+    }
   }
+  /** Story 583: each page with open threads, which the merge ends with the workspace. */
+  const stillOpenIn = async (workspace: Workspace): Promise<MergeFinding[]> =>
+    (await new PageCommentRepository(db).openIn(workspace.id)).map(({ key, name, threads }) => ({
+      id: `${OPEN_COMMENTS}:${key}`,
+      key,
+      name,
+      says: `"${name}" has ${threads === 1 ? 'an open comment' : `${threads} open comments`}, deleted with the workspace.`,
+    }))
   /**
    * Story 492: the pages a staged change makes or moves to where their type is not
    * allowed. Nobody placed them here: they are one finding, accepted once.
@@ -393,6 +411,11 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       },
     ]
   }
+  const comments = createPageComments({
+    db,
+    repository,
+    canSend: () => emailReady(options.email),
+  })
   const merge: WorkspaceMerging = {
     async preview(workspace) {
       const { plan, found } = await planned(workspace)
@@ -480,6 +503,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     tracker,
     approvals,
     merge,
+    comments,
     documents,
     documentsIn,
     mediaIn,

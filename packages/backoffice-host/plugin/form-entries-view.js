@@ -78,7 +78,7 @@ export default class CromboloFormEntriesElement extends UmbLitElement {
   }
 
   #follow = () => {
-    if (!location.pathname.includes('/section/approvals/view/entries')) return
+    if (!location.pathname.includes('/section/inbox/view/entries')) return
     const now = asked()
     const was = this._asked
     if (was && now.form === was.form && now.review === was.review && now.side === was.side) return

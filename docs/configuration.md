@@ -652,7 +652,7 @@ that is not a whole number of milliseconds of at least 1, or an empty name refus
 saying which. Without it the site is as it was: its members and entries are its own.
 
 - **What it turns on:** the live site's members are worked on from here (stories 444, 448,
-  461, 494), its form entries are reviewed in Approvals (story 542), and the back office
+  461, 494), its form entries are reviewed in the Inbox (story 542), and the back office
   shows the live site as a second side behind a switcher in the header, with Members on it
   (docs/backoffice-hosting.md, "The two sides").
 - **One client** (`packages/server/src/live-site.ts`): members, form entries and the switcher
@@ -758,7 +758,7 @@ API allows: `actorsFrom` only adds the person's name.
 ### Form entries on the live site
 
 A working copy's forms are sent to the live site, so its entries are there (story 542).
-The live side's Approvals shows that site's entries (story 547), read live through its remote
+The live side's Inbox shows that site's entries (story 547), read live through its remote
 protocol (`form-entries-held`) and never copied, signing in as `liveSite.client`.
 
 - **The live site** needs its remote on (`CROMBOLO_REMOTE_ACCESS`, at `content` or above,
@@ -769,7 +769,7 @@ protocol (`form-entries-held`) and never copied, signing in as `liveSite.client`
   `members.actorsFrom`.
 - **What a person sees** is no more than this site allows them: without sensitive answers
   here, the live site withholds them too.
-- **This site's own entries,** sent while testing its forms, are this side's Approvals.
+- **This site's own entries,** sent while testing its forms, are in this side's Inbox.
 - **While the live site isn't answering**, the live side says so, with Try again; this side
   works as before. See docs/forms.md, "The live site's entries, on the live side".
 

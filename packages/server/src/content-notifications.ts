@@ -25,6 +25,8 @@ import { createNodeLookup, loadAccess } from './access.ts'
 import type { EmailPort } from './email.ts'
 import { retryAfter } from './form-handlers.ts'
 import { logger } from './logging.ts'
+import { COMMENT_MENTION, COMMENT_REPLY, isCommentAction } from './page-comment-actions.ts'
+import type { PageComments } from './page-comments.ts'
 
 const log = logger('notifications')
 
@@ -180,6 +182,8 @@ export function createContentNotifier(db: Db, options: ContentNotifierOptions): 
 }
 
 const VERBS: Record<string, string> = {
+  [COMMENT_MENTION]: 'mentioned you on',
+  [COMMENT_REPLY]: 'replied on',
   'Umb.Document.Duplicate': 'copied',
   'Umb.Document.Delete': 'moved to the recycle bin',
   'Umb.Document.Move': 'moved',
@@ -200,6 +204,8 @@ export interface NotificationEmailContext {
   siteName: string
   /** The page's address in the back office; undefined when the site's address is not known. */
   editUrl: (nodeKey: string) => string | undefined
+  /** The thread a comment's e-mail opens, by the notification's id (story 583). */
+  threads?: ReadonlyMap<string, string>
   /** The recipient's language. Only English so far; the others fall back to it. */
   language?: string | null
 }
@@ -225,21 +231,41 @@ export function notificationEmail(
   const subject =
     items.length === 1
       ? `[${context.siteName}] ${who(first)} ${verbFor(first.actionId)} "${first.nodeName}"`
-      : `[${context.siteName}] ${items.length} changes to pages you follow`
+      : items.every((item) => isCommentAction(item.actionId))
+        ? `[${context.siteName}] ${items.length} comments for you`
+        : `[${context.siteName}] ${items.length} changes to pages you follow`
   const lines = items.map((item) => {
-    const link = context.editUrl(item.nodeKey)
+    const page = context.editUrl(item.nodeKey)
+    const thread = context.threads?.get(item.id)
+    const link = page && thread ? `${page}?comments=${thread}` : page
+    if (isCommentAction(item.actionId))
+      return [
+        `${who(item)} ${verbFor(item.actionId)} "${item.nodeName}", ${when(item.occurredAt)} UTC:`,
+        `  ${item.detail ?? ''}`,
+        ...(link ? [`  ${link}`] : []),
+      ].join('\n')
     return [
       `${who(item)} ${verbFor(item.actionId)} "${item.nodeName}"${item.detail ? ` (${item.detail})` : ''}, ${when(item.occurredAt)} UTC.`,
       ...(link ? [`  ${link}`] : []),
     ].join('\n')
   })
-  const verbs = [...new Set(items.map((item) => verbFor(item.actionId)))]
+  const followed = items.filter((item) => !isCommentAction(item.actionId))
+  const verbs = [...new Set(followed.map((item) => verbFor(item.actionId)))]
   const text = [
     `Hello ${recipient.name},`,
     '',
     ...lines,
     '',
-    `You get this because you asked to hear when pages here are ${verbs.join(', ')}. To change that, open the page's Notifications in the back office.`,
+    ...(followed.length > 0
+      ? [
+          `You get this because you asked to hear when pages here are ${verbs.join(', ')}. To change that, open the page's Notifications in the back office.`,
+        ]
+      : []),
+    ...(followed.length < items.length
+      ? [
+          'You get this because you asked for an e-mail when someone mentions you or replies to you. To change that, open your profile in the back office.',
+        ]
+      : []),
   ].join('\n')
   return { subject, text }
 }
@@ -262,6 +288,7 @@ export function createContentNotificationRunner(deps: {
   email: EmailPort | undefined
   siteName: string
   editUrl: (nodeKey: string) => string | undefined
+  comments?: Pick<PageComments, 'emailing'>
 }): ContentNotificationRunner {
   const { db } = deps
   const outbox = new ContentNotificationRepository(db)
@@ -316,7 +343,19 @@ export function createContentNotificationRunner(deps: {
           continue
         }
         const allowed: ContentNotification[] = []
+        const threads = new Map<string, string>()
         for (const item of items) {
+          if (isCommentAction(item.actionId)) {
+            const found = (await deps.comments?.emailing(recipientKey, item.eventId)) ?? {
+              skip: 'Comments are not sent from here.',
+            }
+            if ('skip' in found) await skip([item], found.skip)
+            else {
+              threads.set(item.id, found.thread)
+              allowed.push(item)
+            }
+            continue
+          }
           if (await mayRead(user.id, item)) allowed.push(item)
           else await skip([item], 'The user can no longer see the page.')
         }
@@ -330,6 +369,7 @@ export function createContentNotificationRunner(deps: {
         const message = notificationEmail(user, allowed, {
           siteName: deps.siteName,
           editUrl: deps.editUrl,
+          threads,
           language: user.languageIsoCode,
         })
         const result = await deps.email.send({

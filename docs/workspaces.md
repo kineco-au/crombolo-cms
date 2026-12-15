@@ -601,6 +601,8 @@ tree's lock:
   every value, then publish or unpublish per language as the workspace left them, then
   each pending move, reorder and delete. A page made in the workspace becomes Shared's,
   parents first. Anything refused, a page's validation included, undoes all of it.
+- **A page with open comments is a finding** (`open-comments`, story 583): they are deleted
+  with the workspace ([`comments.md`](comments.md)).
 - **Findings are accepted by name or kind** (`accept`): publishing a page whose Shared
   changes were not published, publishing a page Shared took down since, a page Shared
   deleted, and (story 382) each page the workspace deletes (`page-deleted`) and each
@@ -728,7 +730,7 @@ merged is checked together by `changes check --since <change>` (story `406`,
 ## In the back office (story 384)
 
 - **The strip under Content is what a workspace holds** (story 419): Pages, Components, Media,
-  Library and Translation, in the workspace's colour while one is open. Approvals,
+  Library and Translation, in the workspace's colour while one is open. The Inbox,
   Members, Users and Settings are outside it, and show no workspace. Nor does the live side
   (story 545), where no request carries a workspace.
 - **The switch at the head of Content** (`workspace-switch.js`, first in the strip of

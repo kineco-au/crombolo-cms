@@ -210,9 +210,8 @@ test('rolled back to the version it was published as, it has both names again', 
   ).json()) as { items: Array<{ id: string; isCurrentPublishedVersion: boolean }> }
   const published = versions.items.find((v) => v.isCurrentPublishedVersion)
   expect(published).toBeDefined()
-  const rolled = await page.request.post(
-    `${API}/document-version/${published?.id}/rollback?culture=en-US`,
-  )
+  // No language named: every one of them (story 592).
+  const rolled = await page.request.post(`${API}/document-version/${published?.id}/rollback`)
   expect(rolled.status(), await rolled.text()).toBeLessThan(300)
   expect(await sharedNames(page, key)).toEqual({ 'en-US': `Home ${id}`, 'da-DK': `Hjem ${id}` })
 

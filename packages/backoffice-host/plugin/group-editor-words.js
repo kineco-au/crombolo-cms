@@ -69,7 +69,7 @@ export const AREAS = [
     section: 'Crombolo.Section.Workflow',
     label: 'Page approvals',
     line: 'Pages waiting for someone to approve them.',
-    heading: 'Approvals',
+    heading: 'Inbox',
   },
   {
     section: 'Umb.Section.Members',

@@ -9,7 +9,7 @@ export default page(contentPage, {
     umbracoUrlName: 'content',
     'en-US': {
       title: 'Content and media',
-      intro: `Pages and their approvals, media, the dictionary, domains, search and sharing settings, and the recycle bin.`,
+      intro: `Pages and their approvals, what waits on you, media, the dictionary, domains, search and sharing settings, and the recycle bin.`,
       body: html`<h2 id="content-access-clear"><code>crombolo content access clear</code></h2>
 <p>Remove a page's own rule, so it is open as the pages above it are. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content access clear &lt;page&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -53,6 +53,30 @@ export default page(contentPage, {
 <h2 id="content-check"><code>crombolo content check</code></h2>
 <p>List the pages whose blocks their next save would refuse. Changes nothing.</p>
 <pre><code>crombolo content check</code></pre>
+<h2 id="content-comment"><code>crombolo content comment</code></h2>
+<p>Comment on a page or one of its properties, or answer a thread. Each run acts again.</p>
+<pre><code>crombolo content comment [&lt;page&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;] --text &lt;text&gt; [--property &lt;property&gt;] [--culture &lt;culture&gt;] [--mention &lt;mention&gt;] [--reply &lt;reply&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid; left out with --reply.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workspace</code></td><td>The workspace to say it in, by name or key.</td></tr><tr><td><code>--text</code></td><td>What to say. Required.</td></tr><tr><td><code>--property</code></td><td>The property it is about, by its alias.</td></tr><tr><td><code>--culture</code></td><td>The language, for a property with a value in each.</td></tr><tr><td><code>--mention</code></td><td>Someone it is for, by e-mail, sign-in name or key.</td></tr><tr><td><code>--reply</code></td><td>The thread it answers.</td></tr></tbody></table>
+<h2 id="content-comment-delete"><code>crombolo content comment delete</code></h2>
+<p>Delete a comment, or a whole thread. Each run acts again.</p>
+<pre><code>crombolo content comment delete &lt;id&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>id</code></td><td>The comment or the thread, by its id. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="content-comment-edit"><code>crombolo content comment edit</code></h2>
+<p>Change what one of your comments says. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo content comment edit &lt;comment&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] --text &lt;text&gt; [--mention &lt;mention&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>comment</code></td><td>The comment, by its id. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--text</code></td><td>What it says now. Required.</td></tr><tr><td><code>--mention</code></td><td>Everyone it mentions now, by e-mail, sign-in name or key; left out, as before.</td></tr></tbody></table>
+<h2 id="content-comment-reopen"><code>crombolo content comment reopen</code></h2>
+<p>Open a resolved thread again. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo content comment reopen &lt;thread&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>thread</code></td><td>The thread, by its id. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="content-comment-resolve"><code>crombolo content comment resolve</code></h2>
+<p>Mark a thread resolved. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo content comment resolve &lt;thread&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>thread</code></td><td>The thread, by its id. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="content-comments"><code>crombolo content comments</code></h2>
+<p>The comments on a page, by thread. Changes nothing.</p>
+<pre><code>crombolo content comments &lt;page&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;] [--open] [--property &lt;property&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workspace</code></td><td>The workspace they were written in, by name or key.</td></tr><tr><td><code>--open</code></td><td>Only threads not resolved.</td></tr><tr><td><code>--property</code></td><td>Only threads on this property, by its alias.</td></tr></tbody></table>
 <h2 id="content-copy"><code>crombolo content copy</code></h2>
 <p>Copy a page under another page; --descendants for the branch below it. Each run acts again.</p>
 <pre><code>crombolo content copy &lt;page&gt; --to &lt;to&gt; [--descendants] [--dry-run]</code></pre>
@@ -153,6 +177,18 @@ export default page(contentPage, {
 <p>Withdraw a request for approval. Each run acts again.</p>
 <pre><code>crombolo approvals withdraw &lt;page&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="inbox"><code>crombolo inbox</code></h2>
+<p>What is waiting for you: approvals, form entries and comments. Changes nothing.</p>
+<pre><code>crombolo inbox [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--skip &lt;skip&gt;] [--take &lt;take&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--skip</code></td><td>Items to pass over. Default <code>0</code>.</td></tr><tr><td><code>--take</code></td><td>Items to list. Default <code>100</code>.</td></tr></tbody></table>
+<h2 id="inbox-email"><code>crombolo inbox email</code></h2>
+<p>Whether mentions and replies are e-mailed to you, and turning it on or off. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo inbox email [&lt;state&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>state</code></td><td>Left out, says which it is. One of <code>on</code>, <code>off</code>.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="inbox-read"><code>crombolo inbox read</code></h2>
+<p>Mark the comments in your Inbox as read, all or one thread’s. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo inbox read [&lt;thread&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>thread</code></td><td>Only this thread, by its id.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <h2 id="media-access-set"><code>crombolo media access set</code></h2>
 <p>Set who can see and change a media folder or item. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo media access set &lt;item&gt; [--anyone] [--back-office-only] [--group &lt;group&gt;] [--read] [--change] [--none] [--inherit] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -271,7 +307,7 @@ export default page(contentPage, {
     },
     'es-ES': {
       title: 'Content and media',
-      intro: `Pages and their approvals, media, the dictionary, domains, search and sharing settings, and the recycle bin.`,
+      intro: `Pages and their approvals, what waits on you, media, the dictionary, domains, search and sharing settings, and the recycle bin.`,
       body: html`<h2 id="content-access-clear"><code>crombolo content access clear</code></h2>
 <p>Remove a page's own rule, so it is open as the pages above it are. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo content access clear &lt;page&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
@@ -315,6 +351,30 @@ export default page(contentPage, {
 <h2 id="content-check"><code>crombolo content check</code></h2>
 <p>List the pages whose blocks their next save would refuse. Changes nothing.</p>
 <pre><code>crombolo content check</code></pre>
+<h2 id="content-comment"><code>crombolo content comment</code></h2>
+<p>Comment on a page or one of its properties, or answer a thread. Each run acts again.</p>
+<pre><code>crombolo content comment [&lt;page&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;] --text &lt;text&gt; [--property &lt;property&gt;] [--culture &lt;culture&gt;] [--mention &lt;mention&gt;] [--reply &lt;reply&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid; left out with --reply.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workspace</code></td><td>The workspace to say it in, by name or key.</td></tr><tr><td><code>--text</code></td><td>What to say. Required.</td></tr><tr><td><code>--property</code></td><td>The property it is about, by its alias.</td></tr><tr><td><code>--culture</code></td><td>The language, for a property with a value in each.</td></tr><tr><td><code>--mention</code></td><td>Someone it is for, by e-mail, sign-in name or key.</td></tr><tr><td><code>--reply</code></td><td>The thread it answers.</td></tr></tbody></table>
+<h2 id="content-comment-delete"><code>crombolo content comment delete</code></h2>
+<p>Delete a comment, or a whole thread. Each run acts again.</p>
+<pre><code>crombolo content comment delete &lt;id&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>id</code></td><td>The comment or the thread, by its id. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="content-comment-edit"><code>crombolo content comment edit</code></h2>
+<p>Change what one of your comments says. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo content comment edit &lt;comment&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] --text &lt;text&gt; [--mention &lt;mention&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>comment</code></td><td>The comment, by its id. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--text</code></td><td>What it says now. Required.</td></tr><tr><td><code>--mention</code></td><td>Everyone it mentions now, by e-mail, sign-in name or key; left out, as before.</td></tr></tbody></table>
+<h2 id="content-comment-reopen"><code>crombolo content comment reopen</code></h2>
+<p>Open a resolved thread again. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo content comment reopen &lt;thread&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>thread</code></td><td>The thread, by its id. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="content-comment-resolve"><code>crombolo content comment resolve</code></h2>
+<p>Mark a thread resolved. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo content comment resolve &lt;thread&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>thread</code></td><td>The thread, by its id. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="content-comments"><code>crombolo content comments</code></h2>
+<p>The comments on a page, by thread. Changes nothing.</p>
+<pre><code>crombolo content comments &lt;page&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--workspace &lt;workspace&gt;] [--open] [--property &lt;property&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--workspace</code></td><td>The workspace they were written in, by name or key.</td></tr><tr><td><code>--open</code></td><td>Only threads not resolved.</td></tr><tr><td><code>--property</code></td><td>Only threads on this property, by its alias.</td></tr></tbody></table>
 <h2 id="content-copy"><code>crombolo content copy</code></h2>
 <p>Copy a page under another page; --descendants for the branch below it. Each run acts again.</p>
 <pre><code>crombolo content copy &lt;page&gt; --to &lt;to&gt; [--descendants] [--dry-run]</code></pre>
@@ -415,6 +475,18 @@ export default page(contentPage, {
 <p>Withdraw a request for approval. Each run acts again.</p>
 <pre><code>crombolo approvals withdraw &lt;page&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>page</code></td><td>The page: a path or a uuid. Required.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="inbox"><code>crombolo inbox</code></h2>
+<p>What is waiting for you: approvals, form entries and comments. Changes nothing.</p>
+<pre><code>crombolo inbox [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--skip &lt;skip&gt;] [--take &lt;take&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr><tr><td><code>--skip</code></td><td>Items to pass over. Default <code>0</code>.</td></tr><tr><td><code>--take</code></td><td>Items to list. Default <code>100</code>.</td></tr></tbody></table>
+<h2 id="inbox-email"><code>crombolo inbox email</code></h2>
+<p>Whether mentions and replies are e-mailed to you, and turning it on or off. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo inbox email [&lt;state&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>state</code></td><td>Left out, says which it is. One of <code>on</code>, <code>off</code>.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
+<h2 id="inbox-read"><code>crombolo inbox read</code></h2>
+<p>Mark the comments in your Inbox as read, all or one thread’s. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo inbox read [&lt;thread&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>thread</code></td><td>Only this thread, by its id.</td></tr><tr><td><code>--profile</code></td><td>Act on the site this profile names, rather than this one.</td></tr><tr><td><code>--env</code></td><td>A hosted site's environment.</td></tr></tbody></table>
 <h2 id="media-access-set"><code>crombolo media access set</code></h2>
 <p>Set who can see and change a media folder or item. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo media access set &lt;item&gt; [--anyone] [--back-office-only] [--group &lt;group&gt;] [--read] [--change] [--none] [--inherit] [--profile &lt;profile&gt;] [--env &lt;env&gt;]</code></pre>

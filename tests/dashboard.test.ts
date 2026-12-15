@@ -102,6 +102,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'backofficeEntryPoint:Crombolo.EntryPoint.Workspaces',
       'backofficeEntryPoint:Crombolo.EntryPoint.ContentLocked',
       'backofficeEntryPoint:Crombolo.EntryPoint.Notices',
+      'backofficeEntryPoint:Crombolo.EntryPoint.InboxCount',
       'backofficeEntryPoint:Crombolo.EntryPoint.UsersManaged',
       'backofficeEntryPoint:Crombolo.EntryPoint.TypeTabs',
       'backofficeEntryPoint:Crombolo.EntryPoint.MembersManaged',
@@ -115,6 +116,10 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'mfaLoginProvider:Crombolo.MfaLoginProvider.Authenticator',
       'dashboard:Crombolo.Dashboard.MemberTypes',
       'dashboard:Crombolo.Dashboard.ServiceAccounts',
+      'backofficeEntryPoint:Crombolo.EntryPoint.Comments',
+      'workspaceContext:Crombolo.WorkspaceContext.Document.Comments',
+      'sidePanel:Crombolo.SidePanel.Comments',
+      'userProfileApp:Crombolo.UserProfileApp.Comments',
       'workspaceContext:Crombolo.WorkspaceContext.User.ServiceAccountRedirect',
       'dashboard:Crombolo.Dashboard.CiAccess',
       'dashboard:Crombolo.Dashboard.Email',
@@ -519,7 +524,7 @@ describe('the plugin views', () => {
     expect(plain).toEqual([])
   })
 
-  test('Approvals holds the requests and the form entries, and is always there', () => {
+  test('the Inbox holds the requests and the form entries, and is always there', () => {
     const dir = join(import.meta.dir, '..', 'packages', 'backoffice-host', 'plugin')
     const manifest = JSON.parse(readFileSync(join(dir, 'umbraco-package.json'), 'utf8')) as {
       extensions: Array<{

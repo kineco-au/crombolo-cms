@@ -11,6 +11,7 @@
  * file.
  */
 import { randomUUID } from 'node:crypto'
+import { inboxChanged } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
 import { sql } from '../query.ts'
@@ -280,6 +281,7 @@ export class FormEntryRepository {
       })
       .execute()
     await this.#writeValues(id, input.values)
+    await inboxChanged(this.#db)
     return (await this.byId(id)) as FormEntry
   }
 
@@ -314,6 +316,7 @@ export class FormEntryRepository {
       .set({ state: next, update_date: DbDate.toDb(new Date()) })
       .where('id', '=', id)
       .execute()
+    await inboxChanged(this.#db)
     return this.byId(id)
   }
 
@@ -326,6 +329,7 @@ export class FormEntryRepository {
       .set({ spam: this.#db.dialect.boolValue(spam), update_date: DbDate.toDb(new Date()) })
       .where('id', '=', id)
       .execute()
+    await inboxChanged(this.#db)
     return this.byId(id)
   }
 
@@ -358,6 +362,7 @@ export class FormEntryRepository {
     // only when the pragma is on, and this must not depend on that.
     await this.#db.q.deleteFrom('form_entry_value').where('entry_id', '=', id).execute()
     await this.#db.q.deleteFrom('form_entry').where('id', '=', id).execute()
+    await inboxChanged(this.#db)
     return true
   }
 

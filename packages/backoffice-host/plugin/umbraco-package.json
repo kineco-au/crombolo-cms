@@ -176,6 +176,12 @@
     },
     {
       "type": "backofficeEntryPoint",
+      "alias": "Crombolo.EntryPoint.InboxCount",
+      "name": "Crombolo Inbox Count",
+      "js": "/crombolo-plugin/inbox-count.js"
+    },
+    {
+      "type": "backofficeEntryPoint",
       "alias": "Crombolo.EntryPoint.UsersManaged",
       "name": "Crombolo Users Managed",
       "js": "/crombolo-plugin/users-managed.js"
@@ -290,6 +296,47 @@
           "alias": "Umb.Condition.CurrentUser.IsAdmin"
         }
       ]
+    },
+    {
+      "type": "backofficeEntryPoint",
+      "alias": "Crombolo.EntryPoint.Comments",
+      "name": "Crombolo Comments",
+      "js": "/crombolo-plugin/comments.js"
+    },
+    {
+      "type": "workspaceContext",
+      "alias": "Crombolo.WorkspaceContext.Document.Comments",
+      "name": "Crombolo Page Comments",
+      "api": "/crombolo-plugin/comments-workspace.js",
+      "conditions": [
+        {
+          "alias": "Umb.Condition.WorkspaceAlias",
+          "match": "Umb.Workspace.Document"
+        }
+      ]
+    },
+    {
+      "type": "sidePanel",
+      "alias": "Crombolo.SidePanel.Comments",
+      "name": "Crombolo Comments Panel",
+      "element": "/crombolo-plugin/comments-panel.js",
+      "weight": 300,
+      "meta": {
+        "label": "Comments",
+        "icon": "icon-chat",
+        "toggle": true
+      }
+    },
+    {
+      "type": "userProfileApp",
+      "alias": "Crombolo.UserProfileApp.Comments",
+      "name": "Crombolo Comment E-mails",
+      "element": "/crombolo-plugin/comments-email.js",
+      "weight": 95,
+      "meta": {
+        "label": "Comments",
+        "pathname": "comments"
+      }
     },
     {
       "type": "workspaceContext",
@@ -1249,8 +1296,8 @@
       "name": "Crombolo Workflow Section",
       "weight": 950,
       "meta": {
-        "label": "Approvals",
-        "pathname": "approvals",
+        "label": "Inbox",
+        "pathname": "inbox",
         "cromboloLiveNeeds": "Crombolo.FormEntry.Read"
       }
     },

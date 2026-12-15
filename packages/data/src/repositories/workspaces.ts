@@ -9,6 +9,7 @@ import { DbDate, fromDbBool } from '../dialect.ts'
 import { Locks } from '../locks.ts'
 import { ChangeSourceRepository } from './change-sources.ts'
 import { type ContentKind, deleteNodeRows } from './documents.ts'
+import { dropWorkspaceComments } from './page-comments.ts'
 import {
   type ConflictedItem,
   recordWorkspaceEvent,
@@ -427,6 +428,7 @@ export class WorkspaceRepository {
           'change_source_staged',
         ] as const)
           await tx.q.deleteFrom(table).where('workspace_id', '=', id).execute()
+        await dropWorkspaceComments(tx, id)
         if (made.length > 0) await deleteNodeRows(tx, { ids: made })
         await dropWorkspaceSchema(tx, id)
         await tx.q.deleteFrom('workspace').where('id', '=', id).execute()
@@ -785,6 +787,7 @@ export class WorkspaceRepository {
       'workspace_conflict_raised',
     ] as const)
       await this.#db.q.deleteFrom(table).where('workspace_id', '=', id).execute()
+    await dropWorkspaceComments(this.#db, id)
     await dropWorkspaceSchema(this.#db, id)
     // Story 399: what it staged from a source is now that source's base.
     await new ChangeSourceRepository(this.#db).merged(id)
