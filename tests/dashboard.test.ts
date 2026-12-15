@@ -215,10 +215,11 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       // The site's own tables, read only (story 549).
       'section:Crombolo.Section.Data',
       'sectionLayout:Crombolo.SectionLayout.Data',
-      // A page's history, a View button whose panel lists and compares its versions.
+      // The History tab, in place of Umbraco's box on the Info view (story 592).
       'workspaceInfoApp:Crombolo.WorkspaceInfoApp.Member.SignIns',
-      'workspaceInfoApp:Crombolo.WorkspaceInfoApp.Document.History',
-      'modal:Crombolo.Modal.PageHistory',
+      'backofficeEntryPoint:Crombolo.EntryPoint.HistoryViews',
+      'workspaceView:Crombolo.WorkspaceView.Document.History',
+      'workspaceView:Crombolo.WorkspaceView.Element.History',
       // Sending for approval is in the bottom bar, beside Save and publish.
       'condition:Crombolo.Condition.Document.MaySendForApproval',
       'workspaceAction:Crombolo.WorkspaceAction.Document.SendForApproval',

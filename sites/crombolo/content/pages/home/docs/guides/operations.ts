@@ -78,14 +78,18 @@ bunx crombolo recycle-bin empty --older-than 30
 <p>Deletes what has been in the recycle bin for more than the given number of days, media files included. It asks first unless you pass <code>--yes</code>, and <code>--dry-run</code> lists what would go. <code>--content</code> or <code>--media</code> limits it to one bin.</p>
 <h2 id="undoing-a-change">Undoing a change</h2>
 <p>A page&#39;s history, rolling it back, and what is in the recycle bin, without opening the back office:</p>
-<pre><code class="language-sh">bunx crombolo content history /Home                       # its versions, newest first
+<pre><code class="language-sh">bunx crombolo content history /Home                       # its versions, newest first, and what each changed
+bunx crombolo content history /Home --culture fr-FR       # only what touched French
+bunx crombolo content history compare /Home previous      # that version against the draft
 bunx crombolo content history show /Home previous --diff  # what that version would change
 bunx crombolo content rollback /Home previous --publish   # make it the draft, and publish it
+bunx crombolo content rollback /Home 1040 --culture fr-FR # bring back French alone
+bunx crombolo content rollback /Home 1040 --property hero # bring back one property
 bunx crombolo content history keep /Home latest-published # keep a version from cleanup
 bunx crombolo recycle-bin list                            # what is in the bin, and where it came from
 bunx crombolo recycle-bin restore &quot;/Home/Visit us&quot;        # put it back, with what was below it
 </code></pre>
-<p>A version is named by the key <code>content history</code> prints, or by <code>previous</code> or <code>latest-published</code>. Rolling back goes through the same checks as the back office, approvals included. If the place an item came from has gone, restoring it asks for another with <code>--to</code>. Each takes <code>--profile</code> to act on a hosted site, as the person signed in to it.</p>
+<p>A version is named by the key <code>content history</code> prints, or by <code>previous</code> or <code>latest-published</code>. A Library item has a history too: name it <code>library:/Menus/Main</code>. Rolling back makes a draft and publishes nothing unless you say <code>--publish</code>; it goes through the same checks as the back office, approvals included, and each language it brings back must be one you may edit. In the back office the same is the History tab of a page or Library item. If the place an item came from has gone, restoring it asks for another with <code>--to</code>. Each takes <code>--profile</code> to act on a hosted site, as the person signed in to it.</p>
 <h2 id="members">Members</h2>
 <p>Members, their groups, and who may see a page, without opening the back office:</p>
 <pre><code class="language-sh">bunx crombolo members list --group Subscribers                  # who is in a group
