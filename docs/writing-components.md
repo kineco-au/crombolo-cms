@@ -350,6 +350,11 @@ export default async function SearchPage({ request }: PageProps) {
 
 - **Options:** `culture` (the page's own by default), `types` (content type
   aliases), `skip` and `take` (10, at most 100).
+- **Filters:** `tags`, by the alias of a Tags property (`{ topics: ['Ferries'] }`): a page has
+  one of the tags given for each. `from` and `to`, dates or their text: when the page was last
+  published. A blank value narrows nothing, so a form's values can be passed as they come; a
+  date that cannot be read finds nothing. `counts` needs a search provider that gives them
+  ([`search.md`](search.md#site-search-for-visitors)).
 - **Each item** is the published page as `content`, with its `url`, `name`,
   `score`, and an `excerpt`: the text around the words searched for, in
   segments, with `match` set on each word that matched. Render the segments as

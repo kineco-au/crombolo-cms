@@ -461,6 +461,12 @@ export interface ApiListingFilter {
   chosen?: string
 }
 
+/** A page of search results, with the counts asked for. */
+export interface SearchAnswer<Schema extends DeliverySchema = DeliverySchema>
+  extends Paged<SearchHit<Schema>> {
+  counts?: Record<string, Array<{ value: string; count: number }>>
+}
+
 /** A collection's listing or a product search, as `v2/commerce/…` answers it (story 571). */
 export interface ApiListing {
   collection?: { id: string; handle: string; title: string; description?: string }
@@ -704,6 +710,14 @@ export interface SearchOptions {
   culture?: string
   /** Keep to these page types. */
   contentType?: string | string[]
+  /** By a Tags property's alias: a page has one of the tags given for each. */
+  tags?: Record<string, string | string[]>
+  /** Last published on or after this date. */
+  from?: string
+  /** Last published on or before this date; a day alone takes in the whole day. */
+  to?: string
+  /** Count matches by `type` or a Tags property; needs a search provider that counts. */
+  counts?: string | string[]
   skip?: number
   /** At most 100. */
   take?: number
@@ -789,7 +803,7 @@ export interface DeliveryClient<Schema extends DeliverySchema = DeliverySchema> 
     query: Options,
   ): Promise<Paged<Fielded<MediaItem<Schema>, Options>>>
   /** Published pages matching every word of the term, best first. */
-  search(term: string, options?: SearchOptions): Promise<Paged<SearchHit<Schema>>>
+  search(term: string, options?: SearchOptions): Promise<SearchAnswer<Schema>>
   /** A menu by its alias, in the culture asked for; undefined when there is none. */
   menu(
     alias: string,
@@ -1068,6 +1082,12 @@ export function createDeliveryClient<Schema extends DeliverySchema = DeliverySch
         [
           ['term', term],
           ...list(search.contentType).map((type): [string, string] => ['contentType', type]),
+          ...Object.entries(search.tags ?? {}).flatMap(([property, tags]) =>
+            list(tags).map((tag): [string, string] => ['tag', `${property}=${tag}`]),
+          ),
+          ...(search.from ? [['from', search.from] as [string, string]] : []),
+          ...(search.to ? [['to', search.to] as [string, string]] : []),
+          ...list(search.counts).map((by): [string, string] => ['count', by]),
           ...paging(search),
         ],
         search,

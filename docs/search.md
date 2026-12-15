@@ -307,8 +307,36 @@ the Delivery API gets escaped HTML with `<mark>`.
 longer published in that culture is dropped, and the cache supplies the page
 and its URL.
 
-Not built: stemming, synonyms, typo tolerance, facets, and searching media files
-or members.
+**Filters** (story `588`). A search narrows by page type, by the tags of a named property
+and by when a page was last published, alone or together. `total` counts what is left.
+
+- **Tags** are kept by property: `topics` and `audience` are two filters. A page matches
+  when it has any of the tags given for each property named. Tags compare whole, ignoring
+  case. Only Tags properties of the page's own type count, not those inside blocks, and one
+  left out of site search is no filter: nothing matches it.
+- **The date** is when the page was last published, in the language searched. A `to` that
+  is a day alone takes in the whole day, in UTC.
+- The built-in search keeps both beside the text: `site_search_document.published_at` and
+  the `site_search_tag` table (migration 125). Ranking does not read them, so a search with
+  no filter answers as it did.
+- **Counts** of matches by type or tag need a provider that gives them. The built-in search
+  refuses them, and says so.
+
+Filters are taken by `search()` in a template ([`writing-components.md`](writing-components.md)),
+the Delivery API and its client ([`delivery-api.md`](delivery-api.md)), and
+`crombolo search`, which answers what a visitor who is not signed in would find.
+
+**Leaving content out.** A page type's Settings, and a property's settings, have a
+**Site search** switch in the type editor. `crombolo types update <type> --no-site-search` and
+`crombolo types property update <type> <property> --site-search off` do the same, as does
+`siteSearch: false` in a type file. Its pages are indexed again without a restart.
+
+**Clearing it.** Settings → Caching shows how many pages visitors can find, and empties site
+search and fills it again, as `crombolo index clear` does. Visitors find nothing until each
+page is indexed again; `crombolo index rebuild` keeps the old entries meanwhile.
+
+Not built: stemming, synonyms, typo tolerance and counts (story `596`), and searching media
+files or members.
 
 ## Providers
 
@@ -370,7 +398,13 @@ happens a process logs it.
 - `query`, for the Search indexes dashboard and the searcher;
 - `stats`, for its numbers (`pending` still comes from the queue);
 - `clear`, optional, called before a rebuild;
-- `health`, shown on the status check.
+- `health`, shown on the status check;
+- `filters` and `counts`, on a site search provider: which of `tags` and `published` it
+  knows, and whether it answers counts. A search using what a provider does not declare is
+  refused before it is called, never answered unfiltered, so a provider written before these
+  existed keeps working;
+- `matched` on a site search hit, optional: the words of the page that matched, for the
+  excerpt to mark where they are not the query's own.
 
 **Status:** the **Search** group of the status checks names each provider and
 says whether it answers. Troubleshooting lists them as "Back-office search" and
@@ -383,7 +417,8 @@ the checks every provider is held to and answers a report:
 - prefix matching, kinds and the limit;
 - the dashboard's fields and paging;
 - culture, content types and access;
-- ranking, and totals.
+- ranking, and totals;
+- tags, publish dates and counts, for a provider that declares them.
 
 `item` makes the items it writes, real ones where a provider reads its own
 store. `tests/search-providers.test.ts` runs it against both database providers

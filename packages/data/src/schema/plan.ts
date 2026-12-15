@@ -105,6 +105,7 @@ import { sinceVersionMigration } from './since-version.ts'
 import { singleUseTokenMigration } from './single-use-token.ts'
 import { siteFilesMigration } from './site-files.ts'
 import { siteSearchMigration } from './site-search.ts'
+import { siteSearchFiltersMigration } from './site-search-filters.ts'
 import { siteSettingsTypesMigration } from './site-settings-types.ts'
 import { templateKeysMigration } from './template-keys.ts'
 import { transferAnswersMigration } from './transfer-answers.ts'
@@ -263,4 +264,5 @@ export const cromboloPlan = new MigrationPlan([
   versionHistoryMigration,
   changePublishedBeforeMigration,
   pageCommentsMigration,
+  siteSearchFiltersMigration,
 ])

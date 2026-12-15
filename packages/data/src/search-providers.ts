@@ -16,8 +16,8 @@ import {
   type SearchItem,
   type SearchKind,
   type SearchMatch,
+  type SiteSearchAnswer,
   type SiteSearchEntry,
-  type SiteSearchHit,
   type SiteSearchProvider,
   type SiteSearchQuery,
   searchTerms,
@@ -174,15 +174,12 @@ export function databaseSiteSearch(
   db: Db,
   rows: {
     write(tx: Db, nodeId: number, entries: readonly SiteSearchEntry[]): Promise<void>
-    query(
-      db: Db,
-      query: string,
-      options: SiteSearchQuery,
-    ): Promise<{ total: number; items: SiteSearchHit[] }>
+    query(db: Db, query: string, options: SiteSearchQuery): Promise<SiteSearchAnswer>
   },
 ): DatabaseSiteSearch {
   return {
     name: 'the database',
+    filters: ['tags', 'published'],
     inDatabase: true,
     writeIn: (tx, item, entries) => rows.write(tx, item.id, entries),
     write: (item, entries) => rows.write(db, item.id, entries),

@@ -1161,6 +1161,7 @@ describe(`the migration (${dialectUnderTest})`, () => {
       'AddVersionHistory',
       'AddChangePublishedBefore',
       'AddPageComments',
+      'AddSiteSearchFilters',
     ])
     const found = await new MediaAccessRepository(db).byUrl(photo.src)
     expect(found?.key).toBe(photo.key)

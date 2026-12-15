@@ -14,6 +14,10 @@ export default page(contentPage, {
 <p>Rebuild the published cache on every node of the site. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo cache rebuild [--wait &lt;wait&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--wait</code></td><td>Seconds to wait for every node to rebuild; 0 does not wait. Default <code>30</code>.</td></tr></tbody></table>
+<h2 id="index-clear"><code>crombolo index clear</code></h2>
+<p>Empty what visitors search, and index every published page again. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo index clear [--queue-only]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--queue-only</code></td><td>Empty it, and let the site index it.</td></tr></tbody></table>
 <h2 id="index-list"><code>crombolo index list</code></h2>
 <p>The search indexes: what each holds, and what is waiting to be indexed. Changes nothing.</p>
 <pre><code>crombolo index list</code></pre>
@@ -98,6 +102,10 @@ export default page(contentPage, {
 <p>Rebuild the published cache on every node of the site. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo cache rebuild [--wait &lt;wait&gt;]</code></pre>
 <table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--wait</code></td><td>Seconds to wait for every node to rebuild; 0 does not wait. Default <code>30</code>.</td></tr></tbody></table>
+<h2 id="index-clear"><code>crombolo index clear</code></h2>
+<p>Empty what visitors search, and index every published page again. Safe to run again: a second run changes nothing more.</p>
+<pre><code>crombolo index clear [--queue-only]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--queue-only</code></td><td>Empty it, and let the site index it.</td></tr></tbody></table>
 <h2 id="index-list"><code>crombolo index list</code></h2>
 <p>The search indexes: what each holds, and what is waiting to be indexed. Changes nothing.</p>
 <pre><code>crombolo index list</code></pre>

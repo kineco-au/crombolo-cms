@@ -72,6 +72,7 @@ export const CLI_PAGES: readonly CliPageSpec[] = [
     summary:
       'Pages and their approvals, what waits on you, media, the dictionary, domains, search and sharing settings, and the recycle bin.',
     topics: [
+      'search',
       'content',
       'approvals',
       'inbox',

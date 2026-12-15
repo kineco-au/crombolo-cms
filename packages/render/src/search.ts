@@ -4,6 +4,7 @@
  * who is not signed in — may not open, and hands back each page as published
  * content with an excerpt around the words searched for.
  */
+import { publishedRange, type SiteSearchCount, tagFilters } from '@crombolo/core'
 import { currentSiteSearch } from './context.ts'
 import type { ExcerptSegment } from './excerpt.ts'
 import type { PublishedContent } from './model.ts'
@@ -13,6 +14,14 @@ export interface SearchOptions {
   culture?: string | null
   /** Content type aliases to keep to; every searchable type when absent. */
   types?: readonly string[]
+  /** By a Tags property's alias: a page has one of the tags given for each. */
+  tags?: Readonly<Record<string, string | readonly string[] | undefined>>
+  /** Last published on or after this. */
+  from?: Date | string | null
+  /** Last published on or before this; a day alone takes in the whole day. */
+  to?: Date | string | null
+  /** Count matches by `type` or a Tags property; needs a search provider that counts. */
+  counts?: readonly string[]
   skip?: number
   take?: number
 }
@@ -30,12 +39,22 @@ export interface SearchResults {
   /** Every match the person searching may open, not only this page of them. */
   total: number
   items: SearchResult[]
+  /** Matches by each thing `counts` asked for. */
+  counts?: Record<string, SiteSearchCount[]>
 }
 
 /** What the server provides a render: a search already scoped to the person asking. */
 export type SiteSearchPort = (
   query: string,
-  options: { culture: string | null; types: readonly string[]; skip: number; take: number },
+  options: {
+    culture: string | null
+    types: readonly string[]
+    tags?: Record<string, string[]>
+    published?: { from?: string; before?: string }
+    counts?: readonly string[]
+    skip: number
+    take: number
+  },
 ) => Promise<SearchResults>
 
 /**
@@ -47,14 +66,19 @@ export type SiteSearchPort = (
  *
  * Every word of the query must be in a page, by the start of a word; the name
  * counts most, then the properties marked `site-search = "high"`, the rest,
- * and those marked `"low"`.
+ * and those marked `"low"`. A date that cannot be read finds nothing.
  */
 export async function search(query: string, options: SearchOptions = {}): Promise<SearchResults> {
   const { page, search: port } = currentSiteSearch()
   if (!port) throw new Error('Site search is not available to this render.')
+  const { range, problem } = publishedRange(options.from, options.to)
+  if (problem) return { total: 0, items: [] }
   return port(query, {
     culture: options.culture === undefined ? page.culture : options.culture,
     types: options.types ?? [],
+    tags: tagFilters(options.tags),
+    published: range,
+    counts: options.counts?.length ? options.counts : undefined,
     skip: Math.max(0, Math.floor(options.skip ?? 0)),
     take: Math.min(100, Math.max(1, Math.floor(options.take ?? 10))),
   })

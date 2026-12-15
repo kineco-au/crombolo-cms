@@ -5,26 +5,37 @@
  * same queue. docs/search.md.
  */
 import {
+  foldTag,
   ObjectTypes,
+  type SiteSearchAnswer,
   type SiteSearchEntry,
-  type SiteSearchHit,
   type SiteSearchLevel,
   type SiteSearchQuery,
+  SiteSearchRefused,
   type SiteSearchText,
+  siteSearchRefusal,
 } from '@crombolo/core'
 import type { Db } from './database.ts'
 import { DbDate, fromDbBool } from './dialect.ts'
 import { dictionaryWords } from './dictionary-words.ts'
 import { sql } from './query.ts'
 import { publishedValueRows } from './repositories/documents.ts'
-import { hiddenElementProperties } from './search.ts'
-import { databaseSiteSearch, setDefaultSiteSearch } from './search-providers.ts'
+import { parseTags } from './repositories/tags.ts'
+import { hiddenElementProperties, queuePagesForSearch } from './search.ts'
+import {
+  databaseSiteSearch,
+  isInDatabase,
+  searchProvidersOf,
+  setDefaultSiteSearch,
+} from './search-providers.ts'
 import { searchTerms, searchWords, valueText } from './search-text.ts'
 
 export type { SiteSearchEntry, SiteSearchHit, SiteSearchText } from '@crombolo/core'
 
 /** A site search over the database (`databaseSiteSearch`). */
 export type SiteSearchOptions = SiteSearchQuery
+
+const TAGS_EDITOR = 'Umbraco.Tags'
 
 const LEVELS: readonly SiteSearchLevel[] = ['high', 'normal', 'low']
 
@@ -75,7 +86,7 @@ export async function siteEntriesFor(
   const invariant = await db.q
     .selectFrom('content_version as cv')
     .innerJoin('document_version as dv', 'dv.id', 'cv.id')
-    .select(['cv.id', 'cv.text'])
+    .select(['cv.id', 'cv.text', 'cv.version_date'])
     .where('cv.node_id', '=', nodeId)
     .where('dv.published', '=', db.dialect.boolValue(true) as boolean)
     .orderBy('cv.id', 'desc')
@@ -86,7 +97,9 @@ export async function siteEntriesFor(
     await db.q
       .selectFrom('document_culture_variation as dcv')
       .innerJoin('language as l', 'l.id', 'dcv.language_id')
+      .leftJoin('content_version as cv', 'cv.id', 'dcv.published_event_id')
       .select([
+        'cv.version_date',
         'dcv.language_id',
         'l.iso_code',
         'dcv.published_event_id',
@@ -101,6 +114,7 @@ export async function siteEntriesFor(
     culture: String(row.iso_code).toLowerCase(),
     eventId: Number(row.published_event_id ?? 0),
     name: String(row.published_name ?? row.name ?? ''),
+    publishedAt: DbDate.fromDb(row.version_date ?? invariant.version_date)?.toISOString(),
   }))
 
   const latest = Math.max(Number(invariant.id), ...cultures.map((c) => c.eventId))
@@ -108,7 +122,9 @@ export async function siteEntriesFor(
     await db.q
       .selectFrom('property_value as pv')
       .innerJoin('property_type as p', 'p.id', 'pv.property_type_id')
+      .leftJoin('data_type as dt', 'dt.node_id', 'p.data_type_id')
       .select([
+        'dt.editor_alias',
         'pv.id',
         'pv.event_id',
         'pv.property_type_id',
@@ -133,6 +149,7 @@ export async function siteEntriesFor(
     languageId: row.language_id === null ? null : Number(row.language_id),
     segment: (row.segment as string | null) ?? null,
     raw: row.text_value ?? row.varchar_value,
+    tagsOf: row.editor_alias === TAGS_EDITOR ? String(row.alias) : undefined,
     level: (LEVELS as readonly string[]).includes(String(row.site_search))
       ? (String(row.site_search) as SiteSearchLevel)
       : 'normal',
@@ -145,17 +162,36 @@ export async function siteEntriesFor(
     ? await dictionaryWords(db)
     : undefined
 
-  const entry = (culture: string, languageId: number | null, name: string): SiteSearchEntry => {
+  const entry = (
+    culture: string,
+    languageId: number | null,
+    name: string,
+    publishedAt: string | undefined,
+  ): SiteSearchEntry => {
+    const tags: Record<string, string[]> = {}
     const text: SiteSearchText = { name, high: [], normal: [], low: [] }
     const read = words?.(culture || null)
     for (const row of shown) {
       if (row.languageId !== null && row.languageId !== languageId) continue
       text[row.level].push(...valueText(row.raw, hidden).map((t) => read?.(t) ?? t))
+      if (!row.tagsOf) continue
+      const held = parseTags(row.raw)
+        .map((tag) => tag.trim())
+        .filter(Boolean)
+      if (held.length > 0) tags[row.tagsOf] = [...new Set([...(tags[row.tagsOf] ?? []), ...held])]
     }
-    return { culture, text }
+    return {
+      culture,
+      text,
+      ...(Object.keys(tags).length > 0 ? { tags } : {}),
+      ...(publishedAt ? { publishedAt } : {}),
+    }
   }
-  if (cultures.length === 0) return [entry('', null, String(invariant.text ?? ''))]
-  return cultures.map((c) => entry(c.culture, c.languageId, c.name))
+  if (cultures.length === 0) {
+    const publishedAt = DbDate.fromDb(invariant.version_date)?.toISOString()
+    return [entry('', null, String(invariant.text ?? ''), publishedAt)]
+  }
+  return cultures.map((c) => entry(c.culture, c.languageId, c.name, c.publishedAt))
 }
 
 /** Replaces a page's site-search rows. */
@@ -166,8 +202,8 @@ export async function writeSiteEntries(
 ): Promise<void> {
   await tx.q.deleteFrom('site_search_document').where('node_id', '=', nodeId).execute()
   const indexedAt = DbDate.toDb(new Date())
-  for (const entry of entries)
-    await tx.q
+  for (const entry of entries) {
+    const row = await tx.q
       .insertInto('site_search_document')
       .values({
         node_id: nodeId,
@@ -178,9 +214,23 @@ export async function writeSiteEntries(
         low: folded(entry.text.low),
         text: JSON.stringify(entry.text),
         indexed_at: indexedAt,
+        published_at: entry.publishedAt ? DbDate.toDb(new Date(entry.publishedAt)) : null,
       })
-      .execute()
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    const tags = Object.entries(entry.tags ?? {}).flatMap(([property, held]) =>
+      [...new Set(held.map(storedTag).filter(Boolean))].map((tag) => ({
+        document_id: Number(row.id),
+        property,
+        tag,
+      })),
+    )
+    if (tags.length > 0) await tx.q.insertInto('site_search_tag').values(tags).execute()
+  }
 }
+
+/** A tag as the index keeps it, within what both databases index. */
+const storedTag = (tag: string) => foldTag(tag).slice(0, 255)
 
 /**
  * The visitor search over published pages. Every word of the query must be in
@@ -195,10 +245,7 @@ export class SiteSearch {
     this.#db = db
   }
 
-  async query(
-    term: string,
-    options: SiteSearchOptions,
-  ): Promise<{ total: number; items: SiteSearchHit[] }> {
+  async query(term: string, options: SiteSearchOptions): Promise<SiteSearchAnswer> {
     const terms = searchTerms(term)
     if (terms.length === 0) return { total: 0, items: [] }
     const dialect = this.#db.dialect
@@ -214,6 +261,27 @@ export class SiteSearch {
       .where('s.culture', 'in', [options.culture.toLowerCase(), ''])
       .where('n.trashed', '=', dialect.boolValue(false) as boolean)
       .$if(types.length > 0, (q) => q.where('ct.alias', 'in', types))
+      .$call((q) =>
+        Object.entries(options.tags ?? {}).reduce(
+          (narrowed, [property, wanted]) =>
+            narrowed.where(({ exists, selectFrom }) =>
+              exists(
+                selectFrom('site_search_tag as t')
+                  .select((eb) => eb.lit(1).as('one'))
+                  .whereRef('t.document_id', '=', 's.id')
+                  .where('t.property', '=', property)
+                  .where('t.tag', 'in', wanted.map(storedTag)),
+              ),
+            ),
+          q,
+        ),
+      )
+      .$if(options.published?.from !== undefined, (q) =>
+        q.where('s.published_at', '>=', options.published?.from as string),
+      )
+      .$if(options.published?.before !== undefined, (q) =>
+        q.where('s.published_at', '<', options.published?.before as string),
+      )
       // Closed: under a denied node, with no allowed node between it and the page.
       .$if(denied.length > 0, (q) =>
         q.where(({ not, exists, selectFrom }) =>
@@ -270,6 +338,70 @@ export class SiteSearch {
       })),
     }
   }
+}
+
+/**
+ * A visitor's search through whichever provider the site uses. Throws
+ * `SiteSearchRefused` for a filter or counts that provider does not offer.
+ */
+export async function siteSearch(
+  db: Db,
+  query: string,
+  options: SiteSearchQuery,
+): Promise<SiteSearchAnswer> {
+  const provider = searchProvidersOf(db).site
+  const refusal = siteSearchRefusal(provider, options)
+  if (refusal) throw new SiteSearchRefused(refusal)
+  return provider.query(query, options)
+}
+
+/** The Tags properties a search may filter by: those some type keeps in site search. */
+export async function siteSearchTagProperties(db: Db): Promise<string[]> {
+  const rows = await db.q
+    .selectFrom('property_type as p')
+    .innerJoin('data_type as d', 'd.node_id', 'p.data_type_id')
+    .innerJoin('content_type as ct', 'ct.node_id', 'p.content_type_id')
+    .innerJoin('node as n', 'n.id', 'ct.node_id')
+    .select('p.alias')
+    .distinct()
+    .where('d.editor_alias', '=', TAGS_EDITOR)
+    .where('n.node_object_type', '=', ObjectTypes.DocumentType)
+    .where('p.retired_at', 'is', null)
+    .where('p.searchable', '=', db.dialect.boolValue(true))
+    .where('p.site_search', '<>', 'off')
+    .where('ct.site_search', '=', db.dialect.boolValue(true))
+    .where('ct.workspace_id', 'is', null)
+    .orderBy('p.alias')
+    .execute()
+  return rows.map((row) => String(row.alias))
+}
+
+/** Site search's provider, the pages it holds and how many wait to be indexed. */
+export async function siteSearchState(
+  db: Db,
+): Promise<{ provider: string; pages: number; pending: number }> {
+  const provider = searchProvidersOf(db).site
+  const waiting = await db.q
+    .selectFrom('search_index_queue as q')
+    .innerJoin('node as n', 'n.id', 'q.node_id')
+    .select((eb) => eb.fn.countAll().as('n'))
+    .where('n.node_object_type', '=', ObjectTypes.Document)
+    .executeTakeFirst()
+  return {
+    provider: provider.name,
+    pages: (await provider.stats()).documentCount,
+    pending: Number(waiting?.n ?? 0),
+  }
+}
+
+/** Empties site search and queues every page, so it fills again from what is published. */
+export async function clearSiteSearch(db: Db): Promise<void> {
+  const provider = searchProvidersOf(db).site
+  if (!isInDatabase(provider)) await provider.clear?.()
+  await db.transaction(async (tx) => {
+    if (isInDatabase(provider)) await tx.q.deleteFrom('site_search_document').execute()
+    await queuePagesForSearch(tx)
+  })
 }
 
 setDefaultSiteSearch((db) =>

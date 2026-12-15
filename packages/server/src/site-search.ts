@@ -4,7 +4,7 @@
  * so a page unpublished since it was indexed is never shown. docs/search.md.
  */
 import { branchAccess } from '@crombolo/core'
-import { type Db, PublicAccessRepository, searchProvidersOf } from '@crombolo/data'
+import { type Db, PublicAccessRepository, siteSearch } from '@crombolo/data'
 import {
   excerpt,
   type PublishedCache,
@@ -28,9 +28,12 @@ export function siteSearchFor(
       member ? { username: member.username, groups: member.roles } : undefined,
     )
     const culture = options.culture ?? (await cache.defaultCulture())
-    const hits = await searchProvidersOf(db).site.query(query, {
+    const hits = await siteSearch(db, query, {
       culture: culture ?? '',
       types: options.types,
+      tags: options.tags,
+      published: options.published,
+      counts: options.counts,
       skip: options.skip,
       take: options.take,
       access,
@@ -45,9 +48,9 @@ export function siteSearchFor(
         url: content.url,
         name: content.name,
         score: hit.score,
-        excerpt: excerpt(hit.text, query),
+        excerpt: excerpt(hit.text, hit.matched?.join(' ') ?? query),
       })
     }
-    return { total: hits.total, items }
+    return { total: hits.total, items, ...(hits.counts ? { counts: hits.counts } : {}) }
   }
 }

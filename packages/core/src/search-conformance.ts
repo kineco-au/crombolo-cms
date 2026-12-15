@@ -64,6 +64,13 @@ const siteText = (name: string, text: Partial<SiteSearchText> = {}): SiteSearchT
   low: text.low ?? [],
 })
 
+const filtered = (
+  name: string,
+  tags: Record<string, string[]>,
+  publishedAt: string,
+  culture = '',
+): SiteSearchEntry => ({ culture, text: siteText(name), tags, publishedAt })
+
 const siteEntry = (
   culture: string,
   name: string,
@@ -227,6 +234,102 @@ export async function searchProviderConformance(
       expect(keys.join() === [below.key, open.key].sort().join(), `found ${keys.join()}`)
       expect(found.total === 2, `total is ${found.total}, not 2`)
     })
+    if (site.filters?.includes('tags'))
+      await check('site: tags of a named property narrow, and the total with them', async () => {
+        const a = await item({ kind: 'document', contentTypeAlias: 'article' })
+        const b = await item({ kind: 'document', contentTypeAlias: 'article' })
+        const c = await item({ kind: 'document', contentTypeAlias: 'news' })
+        const day = '2026-01-01T00:00:00.000Z'
+        await site.write(a, [filtered('Kittiwake', { topics: ['Sea Birds'] }, day)])
+        await site.write(b, [filtered('Kittiwake', { audience: ['Sea Birds'] }, day)])
+        await site.write(c, [
+          filtered('Kittiwake', { topics: ['Cliffs'], audience: ['Kids'] }, day),
+        ])
+        const found = async (tags: Record<string, string[]>, types?: string[]) => {
+          const answer = await site.query('kittiwake', {
+            culture: '',
+            tags,
+            types,
+            skip: 0,
+            take: 1,
+          })
+          const all = await site.query('kittiwake', { culture: '', tags, types, skip: 0, take: 10 })
+          expect(answer.total === all.items.length, 'the total counts what is left')
+          return all.items
+            .map((h) => h.key)
+            .sort()
+            .join()
+        }
+        expect((await found({ topics: ['sea birds'] })) === a.key, 'by property, case ignored')
+        expect((await found({ topics: ['sea'] })) === '', 'the whole tag, not a word of it')
+        expect(
+          (await found({ topics: ['Sea Birds', 'Cliffs'] })) === [a.key, c.key].sort().join(),
+          'any tag of one property',
+        )
+        expect(
+          (await found({ topics: ['Cliffs', 'Sea Birds'], audience: ['Kids'] })) === c.key,
+          'every property named',
+        )
+        expect((await found({ topics: ['Sea Birds'] }, ['news'])) === '', 'with a page type')
+        expect((await found({ colours: ['Sea Birds'] })) === '', 'a property nothing has')
+        await site.write(a, [siteEntry('', 'Kittiwake')])
+        expect((await found({ topics: ['sea birds'] })) === '', 'a tag taken away')
+      })
+    if (site.filters?.includes('published'))
+      await check('site: publish dates narrow, from inclusive and before not', async () => {
+        const a = await item({ kind: 'document', contentTypeAlias: 'article' })
+        const b = await item({ kind: 'document', contentTypeAlias: 'article' })
+        const undated = await item({ kind: 'document', contentTypeAlias: 'article' })
+        await site.write(a, [
+          filtered('Guillemot', {}, '2026-01-01T00:00:00.000Z', 'en-us'),
+          filtered('Guillemot', {}, '2026-03-01T00:00:00.000Z', 'da-dk'),
+        ])
+        await site.write(b, [filtered('Guillemot', {}, '2026-02-01T00:00:00.000Z')])
+        await site.write(undated, [siteEntry('', 'Guillemot')])
+        const found = async (
+          published: { from?: string; before?: string } | undefined,
+          culture = 'en-us',
+        ) => {
+          const answer = await site.query('guillemot', { culture, published, skip: 0, take: 10 })
+          expect(answer.total === answer.items.length, 'the total counts what is left')
+          return answer.items
+            .map((h) => h.key)
+            .sort()
+            .join()
+        }
+        const both = [a.key, b.key].sort().join()
+        expect((await found({ from: '2026-01-01T00:00:00.000Z' })) === both, 'from is inclusive')
+        expect((await found({ before: '2026-02-01T00:00:00.000Z' })) === a.key, 'before is not')
+        expect((await found({ from: '2026-01-15T00:00:00.000Z' })) === b.key, 'from alone')
+        expect(
+          (await found({ from: '2026-01-15T00:00:00.000Z' }, 'da-dk')) === both,
+          'the date in the language searched',
+        )
+        expect(
+          (await found(undefined)) === [a.key, b.key, undated.key].sort().join(),
+          'no dates asked for: a page without one is found',
+        )
+      })
+    if (site.counts)
+      await check('site: counts by type and tag, only over what may be seen', async () => {
+        const day = '2026-01-01T00:00:00.000Z'
+        const closed = await item({ kind: 'document', contentTypeAlias: 'article' })
+        const a = await item({ kind: 'document', contentTypeAlias: 'article' })
+        const b = await item({ kind: 'document', contentTypeAlias: 'news' })
+        for (const page of [closed, a, b])
+          await site.write(page, [filtered('Razorbill', { topics: ['Cliffs'] }, day)])
+        const { counts } = await site.query('razorbill', {
+          culture: '',
+          access: { denied: [closed.id], allowed: [] },
+          counts: ['type', 'topics'],
+          skip: 0,
+          take: 1,
+        })
+        const of = (by: string, value: string) =>
+          counts?.[by]?.find((c) => c.value === value)?.count ?? 0
+        expect(of('type', 'article') === 1 && of('type', 'news') === 1, 'by page type')
+        expect(of('topics', 'Cliffs') === 2, 'by tag, not the page that is closed')
+      })
     await check('site: a write replaces, and a removal forgets', async () => {
       const page = await item({ kind: 'document', contentTypeAlias: 'article' })
       await site.write(page, [siteEntry('', 'Gannet')])

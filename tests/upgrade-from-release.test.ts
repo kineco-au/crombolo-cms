@@ -14,7 +14,7 @@ import {
   readLedger,
   readState,
   STATE_CONTENT_APPLIED,
-  STATE_PAGE_COMMENTS,
+  STATE_SITE_SEARCH_FILTERS,
   seedIdentity,
 } from '@crombolo/data'
 import { summariseUpgrades, VERSION } from '@crombolo/server'
@@ -192,10 +192,11 @@ describe('upgrading from the previous release', () => {
       'AddVersionHistory',
       'AddChangePublishedBefore',
       'AddPageComments',
+      'AddSiteSearchFilters',
     ])
-    expect(await readState(db)).toBe(STATE_PAGE_COMMENTS)
+    expect(await readState(db)).toBe(STATE_SITE_SEARCH_FILTERS)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.100.0', steps: 75 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.101.0', steps: 76 })
   })
 
   test('the Changes dashboard reports the version, the install and the last upgrade', async () => {

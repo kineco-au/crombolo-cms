@@ -336,7 +336,12 @@ given permissions, so few.
 It answers published pages matching every word of `term`, best first, as content
 items with two more fields: `score`, and `excerpt`, which is HTML with each
 matching word in `<mark>` and everything else escaped. `contentType` (repeatable)
-keeps to those types; `skip` (0) and `take` (10, at most 100) page through; the
+keeps to those types. `tag=<property>=<value>` (repeatable) keeps to pages with that tag in
+that Tags property: any of several for one property, and one for each property named. `from`
+and `to` keep to pages last published in that range, a day alone taking in the whole day.
+`count` (repeatable: `type`, or a Tags property) adds `counts` to the answer, where the
+site's search provider gives them; the built-in one answers 400. A tag that is not a pair and
+a date that cannot be read answer 400 too. `skip` (0) and `take` (10, at most 100) page through; the
 culture is `Accept-Language`. `total` counts only what the caller may open: a
 members-only page is left out unless the bearer token's member may see it. An
 empty `term` answers no items. How the index works is in

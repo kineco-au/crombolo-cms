@@ -6,6 +6,30 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### New
+
+- **Site search narrows by tag and date as well as page type (story 588).** In a template's
+  `search()`, the Delivery API and its client. Tags are by property, such as Topics or
+  Audience, and the date is when the page was last published.
+- **Leave a page type or a property out of site search from the type editor (story 588),** and
+  from `crombolo types update --no-site-search` and
+  `crombolo types property update --site-search off`.
+- **Clear site search from Settings → Caching (story 588),** or with `crombolo index clear`.
+  Every page is indexed again at once.
+- **`crombolo search <query>`** answers what a visitor would find, here and on a hosted site
+  (story 588).
+- **Search providers** can take the new filters, and answer counts (story 588). One written
+  before this release keeps working, and a search using a filter it doesn't know is refused.
+
+### Migrations
+
+- 125 `AddSiteSearchFilters`: a table and a column for site search.
+
+### Upgrade notes
+
+- Every page is indexed again after the upgrade. Search answers meanwhile, but a tag or date
+  filter finds a page only once it has been.
+
 ## v0.100.1 — 2026-12-15
 
 Two fixes to what goes live: a page whose blocks came from content files keeps them when it

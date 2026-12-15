@@ -4,7 +4,7 @@
  * the changed type, or the reason it cannot change. Whether the change is safe
  * for the site's content is the check's to say, not these.
  */
-import { BLOCK_EDITORS } from '@crombolo/core'
+import { BLOCK_EDITORS, type SiteSearchLevel } from '@crombolo/core'
 import {
   allProperties,
   type SchemaContentType,
@@ -30,6 +30,8 @@ export interface TypeChanges {
   allowInLibrary?: boolean
   variesByCulture?: boolean
   variesBySegment?: boolean
+  /** False leaves its pages out of site search. */
+  siteSearch?: boolean
   /** The list view its children are shown in, or null for none. */
   listView?: string | null
   allowChild?: readonly string[]
@@ -65,6 +67,9 @@ export function updateType(type: SchemaContentType, changes: TypeChanges): EditR
     ...(changes.allowInLibrary !== undefined ? { allowInLibrary: changes.allowInLibrary } : {}),
     ...(changes.variesByCulture !== undefined ? { variesByCulture: changes.variesByCulture } : {}),
     ...(changes.variesBySegment !== undefined ? { variesBySegment: changes.variesBySegment } : {}),
+    ...(changes.siteSearch !== undefined
+      ? { siteSearch: changes.siteSearch ? undefined : (false as const) }
+      : {}),
     ...(changes.listView !== undefined ? { collection: changes.listView ?? undefined } : {}),
     allowChildren: without(added(type.allowChildren, changes.allowChild), changes.disallowChild),
     compositions: without(added(type.compositions, changes.compose), changes.decompose),
@@ -163,6 +168,8 @@ export interface PropertyChanges {
   memberCanView?: boolean
   memberCanEdit?: boolean
   sensitive?: boolean
+  /** How much it counts in site search, or false to leave it out. */
+  siteSearch?: SiteSearchLevel | false
 }
 
 /** Every property of the type changed by `change` where `alias` matches; the rest as they are. */
@@ -213,6 +220,7 @@ export function updateProperty(
     ...(changes.memberCanView !== undefined ? { memberCanView: changes.memberCanView } : {}),
     ...(changes.memberCanEdit !== undefined ? { memberCanEdit: changes.memberCanEdit } : {}),
     ...(changes.sensitive !== undefined ? { sensitive: changes.sensitive } : {}),
+    ...(changes.siteSearch !== undefined ? { siteSearch: changes.siteSearch } : {}),
   }
   return { ok: true, type: mapProperties(type, (p) => (p === property ? next : p)) }
 }

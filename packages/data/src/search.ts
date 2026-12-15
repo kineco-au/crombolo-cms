@@ -160,6 +160,11 @@ export async function queueEverythingForSearch(db: Db): Promise<void> {
   await enqueue(db, nodesOfTypes(db, INDEXED_TYPES))
 }
 
+/** Queues every page: what filling site search again needs. */
+export async function queuePagesForSearch(db: Db): Promise<void> {
+  await enqueue(db, nodesOfTypes(db, [ObjectTypes.Document]))
+}
+
 /** One row of `search_document`: an item in one culture, '' when invariant. */
 export type SearchEntry = BackofficeSearchEntry
 

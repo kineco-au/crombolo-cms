@@ -75,7 +75,14 @@ export interface SiteSearchText {
 export interface SiteSearchEntry {
   culture: string
   text: SiteSearchText
+  /** The page's tags as written, by the alias of the Tags property holding them. */
+  tags?: Readonly<Record<string, readonly string[]>>
+  /** When the page was last published in this culture, as an ISO instant. */
+  publishedAt?: string
 }
+
+/** The filters beyond page type a site search provider may know. */
+export type SiteSearchFilter = 'tags' | 'published'
 
 export interface SearchMatch {
   id: number
@@ -104,8 +111,27 @@ export interface SiteSearchQuery {
   /** Content type aliases; every type when empty or absent. */
   types?: readonly string[]
   access?: SearchAccess
+  /** By Tags property: a page has one of the tags of each, compared as `foldTag` folds. */
+  tags?: Readonly<Record<string, readonly string[]>>
+  /** ISO instants: published at or after `from`, and earlier than `before`. */
+  published?: { from?: string; before?: string }
+  /** What to count matches by: `type`, or a Tags property's alias. */
+  counts?: readonly string[]
   skip: number
   take: number
+}
+
+/** A value and how many matches have it. */
+export interface SiteSearchCount {
+  value: string
+  count: number
+}
+
+export interface SiteSearchAnswer {
+  total: number
+  items: SiteSearchHit[]
+  /** By each of the query's `counts`, most first, over what the person may see. */
+  counts?: Record<string, SiteSearchCount[]>
 }
 
 export interface SiteSearchHit {
@@ -114,6 +140,8 @@ export interface SiteSearchHit {
   score: number
   /** The text an excerpt is cut from. */
   text: SiteSearchText
+  /** The words of the page that matched, where they are not the query's own, for the excerpt to mark. */
+  matched?: readonly string[]
 }
 
 export interface SearchProviderHealth {
@@ -147,11 +175,15 @@ export interface BackofficeSearchProvider {
 
 export interface SiteSearchProvider {
   readonly name: string
+  /** The filters it knows beyond page type. A search using another is refused, never passed on. */
+  readonly filters?: readonly SiteSearchFilter[]
+  /** Whether it answers `counts`. */
+  readonly counts?: boolean
   /** Replaces what is stored for the page; no entries means it is not to be found. */
   write(item: SearchItem, entries: readonly SiteSearchEntry[]): Promise<void>
   remove(item: Pick<SearchItem, 'id' | 'key' | 'kind'>): Promise<void>
   /** Pages holding every word as a word prefix, best first; `total` counts what may be seen. */
-  query(query: string, options: SiteSearchQuery): Promise<{ total: number; items: SiteSearchHit[] }>
+  query(query: string, options: SiteSearchQuery): Promise<SiteSearchAnswer>
   stats(): Promise<{ documentCount: number }>
   clear?(): Promise<void>
   health?(): Promise<SearchProviderHealth>

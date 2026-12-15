@@ -77,6 +77,9 @@ describe('the edits', () => {
       allowChildren: ['quote'],
       compositions: ['seo'],
     })
+    const out = ok(updateType(article(), { siteSearch: false }))
+    expect(out.siteSearch).toBe(false)
+    expect(ok(updateType(out, { siteSearch: true })).siteSearch).toBeUndefined()
     expect(updateType(article(), { decompose: ['seo'] })).toMatchObject({ ok: false })
     expect(updateType(article(), { compose: ['article'] })).toMatchObject({ ok: false })
   })
@@ -101,6 +104,8 @@ describe('the edits', () => {
   test('properties: changed, moved within and across tabs, and removed', () => {
     const changed = ok(updateProperty(article(), 'title', { name: 'Headline', mandatory: true }))
     expect(changed.tabs[0]?.properties[0]).toMatchObject({ name: 'Headline', mandatory: true })
+    const quiet = ok(updateProperty(article(), 'title', { siteSearch: false }))
+    expect(quiet.tabs[0]?.properties[0]?.siteSearch).toBe(false)
     const moved = ok(moveProperty(article(), 'body', { before: 'title' }))
     expect(moved.tabs[0]?.properties.map((p) => p.alias)).toEqual(['body', 'title'])
     const across = ok(moveProperty(article(), 'note', { tab: 'Content', after: 'title' }))

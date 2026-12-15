@@ -103,6 +103,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'backofficeEntryPoint:Crombolo.EntryPoint.ContentLocked',
       'backofficeEntryPoint:Crombolo.EntryPoint.Notices',
       'backofficeEntryPoint:Crombolo.EntryPoint.InboxCount',
+      'backofficeEntryPoint:Crombolo.EntryPoint.SiteSearchCache',
       'backofficeEntryPoint:Crombolo.EntryPoint.UsersManaged',
       'backofficeEntryPoint:Crombolo.EntryPoint.TypeTabs',
       'backofficeEntryPoint:Crombolo.EntryPoint.MembersManaged',

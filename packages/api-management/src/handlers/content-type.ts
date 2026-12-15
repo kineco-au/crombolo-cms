@@ -18,6 +18,8 @@ import {
   pendingLabel,
   problemDetails,
   problemResponse,
+  SITE_SEARCH_LEVELS,
+  type SiteSearchLevel,
   systemFieldViolation,
   type TreeItem,
   typeTemplateKey,
@@ -85,6 +87,10 @@ export function toContentTypeResponse(
     variesBySegment: aggregate.variesBySegment,
     isElement: aggregate.isElement,
     allowedInLibrary: aggregate.allowedInLibrary,
+    // Crombolo's own (story 588), for a type whose items are pages.
+    ...(aggregate.siteSearch !== undefined && !aggregate.isElement
+      ? { siteSearch: aggregate.siteSearch }
+      : {}),
     collection: aggregate.collectionKey ? { id: aggregate.collectionKey } : null,
     cleanup: {
       preventCleanup: aggregate.cleanup.preventCleanup,
@@ -112,6 +118,10 @@ export function toContentTypeResponse(
         regExMessage: property.regExMessage,
       },
       appearance: { labelOnTop: property.labelOnTop },
+      // Left out where `searchable` is off, which leaves it out of every search.
+      ...(property.siteSearch !== undefined && property.searchable !== false
+        ? { siteSearch: property.siteSearch }
+        : {}),
     })),
     containers: aggregate.containers.map((container) => ({
       id: container.key,
@@ -188,6 +198,9 @@ export function toMemberTypeResponse(aggregate: ContentTypeAggregate) {
   }
 }
 
+const isSiteSearchSetting = (value: unknown): value is SiteSearchLevel | false =>
+  value === false || (SITE_SEARCH_LEVELS as readonly unknown[]).includes(value)
+
 /** Maps a create/update request body onto the domain aggregate. */
 export function fromContentTypeRequest(
   key: string,
@@ -225,6 +238,9 @@ export function fromContentTypeRequest(
     variesBySegment: body.variesBySegment === true,
     isElement,
     allowedInLibrary: body.allowedInLibrary === true,
+    ...(kind === 'document' && !isElement && typeof body.siteSearch === 'boolean'
+      ? { siteSearch: body.siteSearch }
+      : {}),
     collectionKey: ref(body.collection),
     cleanup: {
       preventCleanup:
@@ -266,6 +282,9 @@ export function fromContentTypeRequest(
         regEx: (validation.regEx as string | null) ?? null,
         regExMessage: (validation.regExMessage as string | null) ?? null,
         labelOnTop: appearance.labelOnTop === true,
+        ...(kind === 'document' && isSiteSearchSetting(property.siteSearch)
+          ? { siteSearch: property.siteSearch }
+          : {}),
         ...(kind === 'member'
           ? {
               isSensitive: property.isSensitive === true,

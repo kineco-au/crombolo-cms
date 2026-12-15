@@ -953,8 +953,14 @@ export interface CoreTables {
     name: string
     node_id: number
     normal: string
+    published_at: Timestamp | null
     terms: unknown | null
     text: string
+  }
+  site_search_tag: {
+    document_id: Generated<number>
+    property: string
+    tag: string
   }
   template: {
     alias: string

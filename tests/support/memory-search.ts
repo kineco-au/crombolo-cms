@@ -7,6 +7,7 @@ import {
   BACKOFFICE_INDEX_KINDS,
   type BackofficeSearchEntry,
   type BackofficeSearchProvider,
+  foldTag,
   openTo,
   type SearchItem,
   type SiteSearchEntry,
@@ -25,6 +26,17 @@ const hits = (text: string, terms: readonly string[]) => {
   return words.filter((word) => terms.some((term) => word.startsWith(term))).length
 }
 
+const countBy = (
+  found: ReadonlyArray<{ item: SearchItem; entry: SiteSearchEntry }>,
+  by: string,
+) => {
+  const counted = new Map<string, number>()
+  for (const { item, entry } of found)
+    for (const value of by === 'type' ? [item.contentTypeAlias] : (entry.tags?.[by] ?? []))
+      counted.set(value, (counted.get(value) ?? 0) + 1)
+  return [...counted].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count)
+}
+
 export interface MemorySearch {
   backoffice: BackofficeSearchProvider
   site: SiteSearchProvider
@@ -36,7 +48,8 @@ export interface MemorySearch {
   healthy: boolean
 }
 
-export function memorySearch(): MemorySearch {
+/** `filters` makes a site search that also knows story 588's filters and counts. */
+export function memorySearch({ filters = false } = {}): MemorySearch {
   const state: MemorySearch = {
     backofficeItems: new Map(),
     siteItems: new Map(),
@@ -119,6 +132,7 @@ export function memorySearch(): MemorySearch {
 
   state.site = {
     name: 'memory',
+    ...(filters ? { filters: ['tags', 'published'] as const, counts: true } : {}),
     async write(item, entries) {
       guard()
       if (entries.length === 0) state.siteItems.delete(item.id)
@@ -137,6 +151,13 @@ export function memorySearch(): MemorySearch {
         if (!openTo(item.path, options.access)) continue
         for (const entry of entries) {
           if (entry.culture !== '' && entry.culture !== options.culture.toLowerCase()) continue
+          const tagged = Object.entries(options.tags ?? {}).every(([property, wanted]) =>
+            entry.tags?.[property]?.some((tag) => wanted.map(foldTag).includes(foldTag(tag))),
+          )
+          if (!tagged) continue
+          const { from, before } = options.published ?? {}
+          const at = entry.publishedAt
+          if ((from && !(at && at >= from)) || (before && !(at && at < before))) continue
           const t = entry.text
           const all = fold([t.name, ...t.high, ...t.normal, ...t.low])
           if (!holdsAll(all, terms)) continue
@@ -157,6 +178,9 @@ export function memorySearch(): MemorySearch {
           score: f.score,
           text: f.entry.text,
         })),
+        ...(options.counts
+          ? { counts: Object.fromEntries(options.counts.map((by) => [by, countBy(found, by)])) }
+          : {}),
       }
     },
     async stats() {

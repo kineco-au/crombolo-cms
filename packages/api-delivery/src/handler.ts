@@ -14,7 +14,11 @@ import {
   type MediaRule,
   type Product,
   type ProductReference,
+  publishedRange,
   type SchemaForm,
+  type SiteSearchCount,
+  SiteSearchRefused,
+  tagPairs,
 } from '@crombolo/core'
 import type {
   PublishedCache,
@@ -168,11 +172,23 @@ export interface DeliveryApiPorts {
     options: {
       culture: string
       types: readonly string[]
+      tags?: Record<string, string[]>
+      published?: { from?: string; before?: string }
+      counts?: readonly string[]
       skip: number
       take: number
       access: { denied: readonly number[]; allowed: readonly number[] }
     },
-  ): Promise<{ total: number; items: Array<{ key: string; score: number; text: SearchableText }> }>
+  ): Promise<{
+    total: number
+    items: Array<{
+      key: string
+      score: number
+      text: SearchableText
+      matched?: readonly string[]
+    }>
+    counts?: Record<string, SiteSearchCount[]>
+  }>
 }
 
 /** What `v2/commerce/cart` asks of the shop (story 576), in the request's culture. */
@@ -326,6 +342,12 @@ const problem = (error: QueryError) =>
       status: 400,
       detail: QUERY_ERRORS[error].detail,
     },
+    { status: 400, headers: { 'content-type': 'application/problem+json' } },
+  )
+
+const searchProblem = (detail: string) =>
+  Response.json(
+    { type: 'Error', title: 'Invalid search', status: 400, detail },
     { status: 400, headers: { 'content-type': 'application/problem+json' } },
   )
 
@@ -918,8 +940,8 @@ export function createDeliveryApi(ports: DeliveryApiPorts): DeliveryApi {
   }
 
   /**
-   * `v2/search?term=&contentType=&skip=&take=`: published pages matching every
-   * word, best first, as content items with `score` and an `excerpt` in HTML.
+   * `v2/search?term=&contentType=&tag=<property>=<value>&from=&to=&count=&skip=&take=`:
+   * published pages matching every word, best first, as content items with `score` and an `excerpt` in HTML.
    * A members-only page is left out, and not counted, for a caller who cannot
    * open it.
    */
@@ -929,6 +951,15 @@ export function createDeliveryApi(ports: DeliveryApiPorts): DeliveryApi {
     if (skip instanceof Response) return skip
     const take = intParam(url, 'take', 10)
     if (take instanceof Response) return take
+    const tagged = url.searchParams.getAll('tag').filter(Boolean)
+    const tags = tagPairs(tagged)
+    if (!tags) return searchProblem('Each tag must be <property>=<value>.')
+    const { range, problem } = publishedRange(
+      url.searchParams.get('from'),
+      url.searchParams.get('to'),
+    )
+    if (problem) return searchProblem(`"${problem}" must be a date, such as 2026-10-01.`)
+    const counts = url.searchParams.getAll('count').filter(Boolean)
     const term = url.searchParams.get('term')?.trim() ?? ''
     if (!term || !r.known) return json({ total: 0, items: [] })
     // A member who may not sign in now opens nothing a visitor could not.
@@ -936,13 +967,22 @@ export function createDeliveryApi(ports: DeliveryApiPorts): DeliveryApi {
       r.member?.approved && !r.member.lockedOut
         ? { username: r.member.userName, groups: r.member.groups }
         : undefined
-    const hits = await ports.search(term, {
-      culture: r.culture ?? '',
-      types: url.searchParams.getAll('contentType').filter(Boolean),
-      skip,
-      take: Math.min(take, 100),
-      access: branchAccess(r.rules, member),
-    })
+    let hits: Awaited<ReturnType<NonNullable<typeof ports.search>>>
+    try {
+      hits = await ports.search(term, {
+        culture: r.culture ?? '',
+        types: url.searchParams.getAll('contentType').filter(Boolean),
+        ...(tagged.length > 0 ? { tags } : {}),
+        ...(range ? { published: range } : {}),
+        ...(counts.length > 0 ? { counts } : {}),
+        skip,
+        take: Math.min(take, 100),
+        access: branchAccess(r.rules, member),
+      })
+    } catch (error) {
+      if (error instanceof SiteSearchRefused) return searchProblem(error.message)
+      throw error
+    }
     const items = []
     const shown: PublishedContent[] = []
     for (const hit of hits.items) {
@@ -952,10 +992,19 @@ export function createDeliveryApi(ports: DeliveryApiPorts): DeliveryApi {
       if (body instanceof Response) return body
       if (body) {
         shown.push(content)
-        items.push({ ...body, score: hit.score, excerpt: excerptHtml(excerpt(hit.text, term)) })
+        items.push({
+          ...body,
+          score: hit.score,
+          excerpt: excerptHtml(excerpt(hit.text, hit.matched?.join(' ') ?? term)),
+        })
       }
     }
-    return holding(json({ total: hits.total, items }), shown.map(page), [], r)
+    return holding(
+      json({ total: hits.total, items, ...(hits.counts ? { counts: hits.counts } : {}) }),
+      shown.map(page),
+      [],
+      r,
+    )
   }
 
   const cors = corsPolicy(settings)

@@ -423,6 +423,19 @@ export async function runConformance(options: ConformanceOptions): Promise<Confo
     assert(neither.status === 400, `a delete naming nothing answered ${neither.status}`)
   })
 
+  await check('site-search: answers pages, and refuses a bad query', async () => {
+    const capabilities = (state.discovery?.capabilities as string[] | undefined) ?? []
+    if (!capabilities.includes('site-search')) return 'skip'
+    const env = `environments/${state.environment}`
+    const response = await api(`${env}/site-search?term=a`)
+    assert(response.status === 200, `site-search answered ${response.status}`)
+    const body = (await response.json()) as { total?: unknown; items?: Json[] }
+    assert(typeof body.total === 'number', 'site-search: total is missing')
+    assert(Array.isArray(body.items), 'site-search: items is missing')
+    for (const query of ['', '?term=a&from=soon', '?term=a&tag=none'])
+      assert((await api(`${env}/site-search${query}`)).status === 400, `${query} was not refused`)
+  })
+
   await check('inbox: lists what waits, and refuses a page out of range', async () => {
     const capabilities = (state.discovery?.capabilities as string[] | undefined) ?? []
     if (!capabilities.includes('inbox')) return 'skip'

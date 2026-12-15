@@ -22,7 +22,8 @@ function tagId(group: string, text: string, culture: string | null): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-${((Number.parseInt(hex.slice(16, 17), 16) & 0x3) | 0x8).toString(16)}${hex.slice(17, 20)}-${hex.slice(20, 32)}`
 }
 
-function parseTags(raw: unknown): string[] {
+/** A Tags value's tags, stored as JSON or comma-separated. */
+export function parseTags(raw: unknown): string[] {
   if (typeof raw !== 'string' || raw.trim() === '') return []
   try {
     const parsed = JSON.parse(raw)

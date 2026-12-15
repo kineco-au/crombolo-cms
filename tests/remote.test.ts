@@ -217,6 +217,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'push-check',
         'audit',
         'content-query',
+        // Story 588: the published site, searched as a visitor.
+        'site-search',
         'content-history',
         'recycle-bin',
         // Story 240: page approvals, listed and decided.

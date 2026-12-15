@@ -145,6 +145,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `555` | A locked site keeps its webhook files as a change left them | should | S | done | 543 |
 | `556` | A live-side address opens on a reload | must | S | done | 545 |
 | `557` | A locked site throws away a staged workspace | must | S | done | 543 |
+| `588` | Site search filters by type, tag and date | could | L | done | 273 |
 
 ### Epic F — Headless
 

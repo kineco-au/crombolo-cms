@@ -2,7 +2,7 @@
   "$schema": "../../backoffice-dist/dist/umbraco-package-schema.json",
   "name": "Crombolo",
   "id": "Crombolo.Core",
-  "version": "0.100.1",
+  "version": "0.101.0",
   "allowPublicAccess": false,
   "extensions": [
     {
@@ -179,6 +179,12 @@
       "alias": "Crombolo.EntryPoint.InboxCount",
       "name": "Crombolo Inbox Count",
       "js": "/crombolo-plugin/inbox-count.js"
+    },
+    {
+      "type": "backofficeEntryPoint",
+      "alias": "Crombolo.EntryPoint.SiteSearchCache",
+      "name": "Crombolo Site Search Cache",
+      "js": "/crombolo-plugin/site-search-cache.js"
     },
     {
       "type": "backofficeEntryPoint",

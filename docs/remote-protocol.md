@@ -90,6 +90,7 @@ down notices (story 365).
   - `approvals` means a push may wait for approval.
   - `audit` means the audit log can be read (see below).
   - `content-query` means pages can be found by their facts (see below).
+  - `site-search` means the published site can be searched as a visitor (see below).
   - `content-history` and `recycle-bin` mean a page's history can be read and
     rolled back, and the recycle bin listed and restored from (see below).
   - `members` and `public-access` mean members and their groups can be looked
@@ -558,6 +559,18 @@ read ([`search.md`](search.md), "Finding content by its properties").
 - **Errors:** a query that cannot be run answers 400 with `problems`, each
   named. A person without the Content section answers 403 `forbidden`.
 - **The reference server** does not record the read.
+
+## Site search (`site-search`, optional)
+
+Story 588. `GET <api>/environments/{id}/site-search?term=…` answers what a visitor who is not
+signed in would find, whoever asks: `{ total, items, counts? }`, each item with `id`, `name`,
+`url`, `contentType` and `excerpt`.
+
+- `type`, `tag` (`<property>=<value>`) and `count` repeat; `from`, `to`, `culture`, `skip` (0)
+  and `take` (1–100, 10) are given once.
+- **Errors:** 400 `bad-query` for no term, a tag property not in site search, a date that
+  cannot be read, or a filter or counts the site's search provider does not give; 403
+  `forbidden` without the Content section.
 
 ## Page approvals (`approval-requests`, optional)
 

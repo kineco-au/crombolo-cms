@@ -102,6 +102,7 @@ import {
   byActor,
   ContentTypeRepository,
   classifyContention,
+  clearSiteSearch,
   currentAuditContext,
   type Db,
   DomainRepository,
@@ -126,7 +127,8 @@ import {
   SharedLinkRepository,
   SITE_OWNER,
   SingleUseTokens,
-  searchProvidersOf,
+  siteSearch,
+  siteSearchState,
   TransferRunRepository,
   UserGroupRepository,
   UserRepository,
@@ -1430,6 +1432,8 @@ export async function createServer(
       const groups = managementDeps.userGroups
       return users && groups ? { users, groups } : undefined
     },
+    // Story 588: what a visitor who is not signed in finds.
+    siteSearch: (query, options) => siteSearchFor(db, cache, undefined)(query, options),
     restart: serverOptions.restart,
     jobsWaitingSince: () => core.workerWatch.status().waitingSince,
     activity: { flush: () => core.activity.flush(), days: config.extensionActivityDays },
@@ -1894,7 +1898,7 @@ export async function createServer(
           mediaRules: () => new MediaAccessRepository(db).allRules(),
           media: createDeliveryMediaPort(db, mediaCache),
           security: (request, action) => deliveryMembers.handle(request, action),
-          search: (term, options) => searchProvidersOf(db).site.query(term, options),
+          search: (term, options) => siteSearch(db, term, options),
         })
   for (const problem of deliveryApi?.problems ?? [])
     log.warning('Delivery API: {problem}', { problem })
@@ -2356,6 +2360,7 @@ export async function createServer(
   const memberGroupRules = new RegExp(`^${paths.pluginPath}/api/member-groups/([^/]+)/rules$`)
   // Story 409: editing paused and resumed by a request, for the back office's banner too.
   const maintenancePath = `${paths.pluginPath}/api/maintenance`
+  const siteSearchPath = `${paths.pluginPath}/api/site-search`
   const maintenanceApi = createMaintenanceApi({
     db,
     mayReadAll: (principal) => hasSection(principal, 'settings'),
@@ -4901,6 +4906,29 @@ export async function createServer(
     }
     return undefined
   }
+  const apiSiteSearch: PluginApiHandler = async ({ request, pathname }) => {
+    // Story 588: what site search holds, and emptying it, from Settings → Caching.
+    if (pathname !== siteSearchPath) return undefined
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    if (!hasSection(principal, 'settings')) return new Response('Forbidden', { status: 403 })
+    if (request.method === 'GET') return Response.json(await siteSearchState(db))
+    if (request.method !== 'DELETE') return new Response('Method Not Allowed', { status: 405 })
+    await clearSiteSearch(db)
+    core.wake('search')
+    await recordAudit(db, {
+      category: 'system',
+      action: 'Clear',
+      source: 'request',
+      userKey: principal.id,
+      userName: principal.name,
+      entityType: 'SiteSearch',
+      entityName: null,
+      detail: null,
+      ...clientAddress(request),
+    })
+    return Response.json(await siteSearchState(db))
+  }
   const apiMaintenance: PluginApiHandler = async ({ request, pathname }) => {
     // Story 409: whether editing is paused, and pausing or resuming it.
     if (pathname === maintenancePath) {
@@ -6048,6 +6076,7 @@ export async function createServer(
     read('users-managed', apiUsersManaged),
     // classified inside maintenance-api
     any('maintenance', 'allowed', apiMaintenance),
+    any('site-search', 'allowed', apiSiteSearch),
     // classified inside user-logins
     any('users/*rest', 'allowed', apiUserLogins),
     // classified inside service-accounts

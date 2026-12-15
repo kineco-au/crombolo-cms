@@ -36,6 +36,7 @@ import {
   TransferRunRepository,
   type TrustRule,
 } from '@crombolo/data'
+import type { SiteSearchPort } from '@crombolo/render'
 import {
   BUNDLE_FORMAT_VERSION,
   type ContentSet,
@@ -113,6 +114,7 @@ import type { PeopleExchange } from './remote-people.ts'
 import { createPublishedRoutes } from './remote-published.ts'
 import { createReceivedRoutes } from './remote-received.ts'
 import { createSchemaRoutes, type SchemaRouteOptions } from './remote-schema.ts'
+import { answerSiteSearch, SITE_SEARCH } from './remote-site-search.ts'
 import { createUndoRoutes } from './remote-undo.ts'
 import { createUserRoutes } from './remote-users.ts'
 import { createWorkspaceRoutes, type WorkspaceRouteOptions } from './remote-workspaces.ts'
@@ -154,6 +156,8 @@ export interface RemoteOptions {
   /** After a push, an apply or a revert: awaited, so the answer comes after what it changed renders. */
   onApplied?(): void | Promise<void>
   /** A new server from the supervising `crombolo start`, once it is healthy (story 241). */
+  /** A visitor's search of the published pages (story 588). */
+  siteSearch?: SiteSearchPort
   restart?: () => Promise<RestartOutcome>
   /** Installed bundles (story 241); absent where this node does not manage them. */
   bundles?: BundleAdmin
@@ -338,6 +342,7 @@ export function createRemote(options: RemoteOptions): Remote {
       'push-check',
       'audit',
       'content-query',
+      ...(options.siteSearch ? [SITE_SEARCH] : []),
       ...(options.operations ? ['content-history', 'recycle-bin'] : []),
       ...(approvalRoutes?.capabilities ?? []),
       ...(formEntryRoutes?.capabilities ?? []),
@@ -1872,6 +1877,15 @@ export function createRemote(options: RemoteOptions): Remote {
         { headers: { 'cache-control': 'no-store' } },
       ),
     ),
+    // Story 588: a visitor's search of the published pages, whoever asks.
+    read(SITE_SEARCH, async ({ url, principal }) => {
+      if (!options.siteSearch) return nothingHere()
+      if (!hasSection(principal, 'content'))
+        return problem(403, { code: 'forbidden', title: 'You may not search content here' })
+      return answerSiteSearch(db, options.siteSearch, url.searchParams, (title) =>
+        problem(400, { code: 'bad-query', title }),
+      )
+    }),
     // Finding pages by their facts (story 183), as the signed-in user, as in the back office.
     write('POST', 'content/query', 'allowed', async ({ request, principal }) => {
       if (!hasSection(principal, 'content'))

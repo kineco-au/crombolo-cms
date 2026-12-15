@@ -167,29 +167,35 @@ describe(`the conformance suite (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () =>
       },
     })
     expect(failures(report)).toEqual([])
-    expect(report.checks.length).toBe(10)
+    expect(report.checks.length).toBe(12)
   })
 
-  test('an in-memory provider passes it, so the interfaces need no database', async () => {
-    const memory = memorySearch()
-    let next = 1
-    const report = await searchProviderConformance({
-      backoffice: memory.backoffice,
-      site: memory.site,
-      async item(spec) {
-        const id = next++
-        return {
-          id,
-          key: crypto.randomUUID(),
-          kind: spec.kind,
-          contentTypeAlias: spec.contentTypeAlias,
-          path: [...(spec.parent?.path ?? []), id],
-          trashed: false,
-        }
-      },
-    })
-    expect(failures(report)).toEqual([])
-  })
+  test.each([
+    ['of story 273', false],
+    ['that filters and counts', true],
+  ])(
+    'an in-memory provider %s passes it, so the interfaces need no database',
+    async (_, filters) => {
+      const memory = memorySearch({ filters })
+      let next = 1
+      const report = await searchProviderConformance({
+        backoffice: memory.backoffice,
+        site: memory.site,
+        async item(spec) {
+          const id = next++
+          return {
+            id,
+            key: crypto.randomUUID(),
+            kind: spec.kind,
+            contentTypeAlias: spec.contentTypeAlias,
+            path: [...(spec.parent?.path ?? []), id],
+            trashed: false,
+          }
+        },
+      })
+      expect(failures(report)).toEqual([])
+    },
+  )
 
   test('a provider that does not hold the contract fails it', async () => {
     const memory = memorySearch()

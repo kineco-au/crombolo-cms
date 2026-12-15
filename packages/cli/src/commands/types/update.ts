@@ -35,6 +35,7 @@ const TYPE_FLAGS = [
   'library',
   'vary-by-culture',
   'vary-by-segment',
+  'site-search',
   'list-view',
   'allow-child',
   'disallow-child',
@@ -79,6 +80,7 @@ export default class TypesUpdate extends BaseCommand {
     library: yesNo('types: may be created in the Library'),
     'vary-by-culture': yesNo('types: its content differs by language'),
     'vary-by-segment': yesNo('types: its content differs by segment'),
+    'site-search': yesNo('page types: visitors find its pages in site search'),
     'list-view': Flags.string({
       summary: 'types: show the items beneath it as this list view; none for no list',
       helpValue: '<list view|none>',
@@ -144,6 +146,8 @@ export default class TypesUpdate extends BaseCommand {
         : flags['list-view'] === 'none'
           ? null
           : flags['list-view']
+    if (flags['site-search'] !== undefined && found.described !== 'content')
+      throw new CliError('usage', '--site-search is for a page type: only pages are searched.')
     const result = updateType(found.type, {
       name: flags.name,
       description: flags.description,
@@ -153,6 +157,7 @@ export default class TypesUpdate extends BaseCommand {
       allowInLibrary: flags.library,
       variesByCulture: flags['vary-by-culture'],
       variesBySegment: flags['vary-by-segment'],
+      siteSearch: flags['site-search'],
       listView,
       allowChild: flags['allow-child'],
       disallowChild: flags['disallow-child'],
@@ -174,6 +179,7 @@ export default class TypesUpdate extends BaseCommand {
       ...said(flags.library, '  may be created in the Library', '  not in the Library'),
       ...said(flags['vary-by-culture'], '  varies by language', '  does not vary by language'),
       ...said(flags['vary-by-segment'], '  varies by segment', '  does not vary by segment'),
+      ...said(flags['site-search'], '  in site search', '  not in site search'),
       ...(listView === undefined
         ? []
         : [listView ? `  shows its children as ${listView}` : '  no list view']),

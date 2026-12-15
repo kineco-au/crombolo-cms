@@ -8594,6 +8594,32 @@
       "errors": ["usage", "internal", "auth", "refused", "unavailable"]
     },
     {
+      "name": "index clear",
+      "description": "empty what visitors search, and index every published page again",
+      "effects": "idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "pages",
+          "type": "integer",
+          "description": "pages visitors can find now"
+        },
+        {
+          "name": "pending",
+          "type": "integer",
+          "description": "pages waiting to be indexed"
+        }
+      ],
+      "args": [
+        {
+          "name": "--queue-only",
+          "type": "boolean",
+          "description": "empty it, and let the site index it"
+        }
+      ],
+      "errors": ["usage", "internal"]
+    },
+    {
       "name": "index list",
       "description": "the search indexes: what each holds, and what is waiting to be indexed",
       "effects": "read_only",
@@ -13698,6 +13724,112 @@
       "errors": ["usage", "internal", "not_found", "refused"]
     },
     {
+      "name": "search",
+      "description": "search the published site, as a visitor who is not signed in does",
+      "effects": "read_only",
+      "cardinality": "bounded",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "total",
+          "type": "integer"
+        },
+        {
+          "name": "items",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "id",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "url",
+                "type": "string"
+              },
+              {
+                "name": "contentType",
+                "type": "string"
+              },
+              {
+                "name": "excerpt",
+                "type": "string"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "query",
+          "type": "string",
+          "required": true,
+          "description": "the words to search for"
+        },
+        {
+          "name": "--type",
+          "type": "string[]",
+          "description": "only pages of this type, by alias"
+        },
+        {
+          "name": "--tag",
+          "type": "string[]",
+          "description": "only pages with this tag; any of several for one property, and one for each property"
+        },
+        {
+          "name": "--from",
+          "type": "string",
+          "description": "last published on or after"
+        },
+        {
+          "name": "--to",
+          "type": "string",
+          "description": "last published on or before"
+        },
+        {
+          "name": "--count",
+          "type": "string[]",
+          "description": "count the matches by `type` or a Tags property, where the search provider can"
+        },
+        {
+          "name": "--culture",
+          "type": "string",
+          "description": "the language searched; the default one when not given"
+        },
+        {
+          "name": "--skip",
+          "type": "integer",
+          "default": 0,
+          "description": "results to pass over"
+        },
+        {
+          "name": "--take",
+          "type": "integer",
+          "default": 10,
+          "description": "results to list"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "act on the site this profile names, rather than this one"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "a hosted site's environment"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "refused", "unavailable"]
+    },
+    {
       "name": "seo set",
       "description": "save a search and sharing value on this site",
       "effects": "idempotent",
@@ -16289,6 +16421,12 @@
           "description": "member types: hidden from users who may not see sensitive data"
         },
         {
+          "name": "--site-search",
+          "type": "string",
+          "enum": ["high", "normal", "low", "off"],
+          "description": "how much it counts when visitors search the site; off leaves it out"
+        },
+        {
           "name": "--kind",
           "type": "string",
           "enum": ["content", "element", "media", "member"],
@@ -17168,6 +17306,11 @@
           "name": "--vary-by-segment",
           "type": "boolean",
           "description": "types: its content differs by segment"
+        },
+        {
+          "name": "--site-search",
+          "type": "boolean",
+          "description": "page types: visitors find its pages in site search"
         },
         {
           "name": "--list-view",

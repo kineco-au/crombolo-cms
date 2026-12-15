@@ -43,20 +43,38 @@ Taken 2026-12-15, each asked on its own:
 
 ## Acceptance criteria
 
-- [ ] A search narrows by page type, by a tag of a named property and by a date range,
+- [x] Settings → Caching shows how many pages visitors can find, and clears site search and
+      indexes it again, as `crombolo index clear` does (added 2026-12-15).
+- [x] A search narrows by page type, by a tag of a named property and by a date range,
       together or alone, in a template's `search()` and in the Delivery API; its total counts
       what is left.
-- [ ] A type, or one property, is left out of site search from the type editor, from
+- [x] A type, or one property, is left out of site search from the type editor, from
       `crombolo types` and from a type file; its pages are indexed again without a restart.
       Its tags stop being a filter.
-- [ ] Protected pages are found only by members who may read them, as today, and are never
+- [x] Protected pages are found only by members who may read them, as today, and are never
       counted for anyone else.
-- [ ] Asking the built-in search for counts is refused, saying what gives them.
-- [ ] A search with no filter answers as it did, in the same order; a provider written for
+- [x] Asking the built-in search for counts is refused, saying what gives them.
+- [x] A search with no filter answers as it did, in the same order; a provider written for
       `273` still works, and a filter it does not know is refused, not ignored.
-- [ ] `crombolo search <query>` answers what a visitor would get, with `--type`, `--tag
+- [x] `crombolo search <query>` answers what a visitor would get, with `--type`, `--tag
       <property>=<value>`, `--from` and `--to`, here and with `--profile`, with `-o json`.
-- [ ] Each command is in the CLI reference (`bun run cli:spec`), and a test runs each one
+- [x] Each command is in the CLI reference (`bun run cli:spec`), and a test runs each one
       against a running site, its refusals and exit codes included.
-- [ ] Unit tests on SQLite and Postgres; a migration named for the release it ships in; the
+- [x] Unit tests on SQLite and Postgres; a migration named for the release it ships in; the
       provider conformance checks cover the filters; `docs/search.md` says how.
+
+## As built
+
+- **Filters** are read in `packages/core/src/site-search-filters.ts`. A provider declares the
+  ones it knows (`filters`, `counts`), and `siteSearch` in `packages/data/src/site-search.ts`
+  refuses the rest before calling it.
+- **Migration 125**, `AddSiteSearchFilters`: `site_search_document.published_at` and
+  `site_search_tag`.
+- **A filter naming a property not in site search** finds nothing in a template and the
+  Delivery API, so opting one out never breaks a page. `crombolo search` refuses it and names
+  those there are.
+- **The type editor's switches** are in the back-office fork; `siteSearch` on a type and its
+  properties is an addition to the Management API, and a save without it changes nothing.
+- **Clearing** empties the index and queues every page. Visitors find nothing until each is
+  indexed again, so `index rebuild` stays the one that keeps the old entries meanwhile.
+- **`crombolo search`** asks the remote protocol's `site-search` route, here and hosted.

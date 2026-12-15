@@ -29,6 +29,16 @@ matched words. Hosted systems commonly bundle or connect a search service that d
 To confirm before building: that Typesense's licence, listed as GPL-3, suits a server each
 site runs for itself and Crombolo reaches over HTTP.
 
+## Running it
+
+For `docs/search.md`, with the provider:
+
+- Keep the service on a private network, reached only by the site.
+- The key stays on the server, in the environment; a browser never holds it.
+- The text of members-only pages is sent to it, so a service hosted by someone else holds
+  that text. Say so before a site chooses one.
+- Measure the memory it needs for a site's pages, and give the figures.
+
 ## Plan
 
 1. **Prove it in a container first:** a typo, a word form, a synonym, counts, and protected
@@ -49,7 +59,7 @@ site runs for itself and Crombolo reaches over HTTP.
       what was written meanwhile is indexed when it returns.
 - [ ] A site that names no provider searches exactly as before.
 - [ ] From the command line, here and with `--profile`, with `-o json`: `crombolo search`
-      takes `--facets`; `index list` names the provider and says whether it answers;
+      takes `--count` (there since `588`, refused without a provider that counts); `index list` names the provider and says whether it answers;
       `index rebuild` fills it; `search synonyms check` reads the site's synonyms file and
       says what it would change.
 - [ ] Each command is in the CLI reference (`bun run cli:spec`), and a test runs each one

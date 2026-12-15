@@ -170,8 +170,16 @@ export const PAGE_TEMPLATES_DROPPED_UNDO = [
 ]
 
 /** Undoes 120 (story 570): the shop's handles, a table of its own. */
+/** Undoes 125 (story 588): site search's tags and dates. */
+export async function undoSiteSearchFilters(db: Db): Promise<void> {
+  await db.exec('DROP TABLE IF EXISTS site_search_tag')
+  await db.exec('ALTER TABLE site_search_document DROP COLUMN published_at')
+  await db.exec("DELETE FROM migration_history WHERE name = 'AddSiteSearchFilters'")
+}
+
 /** Undoes 124 (story 583): comments on a page. */
 export async function undoPageComments(db: Db): Promise<void> {
+  await undoSiteSearchFilters(db)
   for (const table of [
     'page_comment_told',
     'page_comment_email',

@@ -716,7 +716,7 @@ crombolo types property rename <type> <property> <to> [--kind <kind>] [--dry-run
 Change a property's name, description, validation, variance or data type. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo types property update <type> <property> [--name <name>] [--description <description>] [--mandatory] [--regex <regex>] [--regex-message <regex-message>] [--vary-by-culture] [--vary-by-segment] [--type <type>] [--member-can-view] [--member-can-edit] [--sensitive] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes]
+crombolo types property update <type> <property> [--name <name>] [--description <description>] [--mandatory] [--regex <regex>] [--regex-message <regex-message>] [--vary-by-culture] [--vary-by-segment] [--type <type>] [--member-can-view] [--member-can-edit] [--sensitive] [--site-search <site-search>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes]
 ```
 
 | Argument | Type | What it is |
@@ -734,6 +734,7 @@ crombolo types property update <type> <property> [--name <name>] [--description 
 | `--member-can-view` | boolean | Member types: the member sees it on their profile. |
 | `--member-can-edit` | boolean | Member types: the member may change it on their profile. |
 | `--sensitive` | boolean | Member types: hidden from users who may not see sensitive data. |
+| `--site-search` | string | How much it counts when visitors search the site; off leaves it out. One of `high`, `normal`, `low`, `off`. |
 | `--kind` | string | The kind, when two types share the alias. One of `content`, `element`, `media`, `member`. |
 | `--dry-run` | boolean | Say what would change, and change nothing. |
 | `--no-apply` | boolean | Change it, and leave applying it here to `crombolo types sync`. |
@@ -1019,7 +1020,7 @@ crombolo types tab rename <type> <name> <to> [--kind <kind>] [--dry-run] [--no-a
 Change a type's or a data type's settings. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo types update <alias> [--name <name>] [--description <description>] [--icon <icon>] [--at-root] [--element] [--library] [--vary-by-culture] [--vary-by-segment] [--list-view <list-view>] [--allow-child <allow-child>] [--disallow-child <disallow-child>] [--compose <compose>] [--decompose <decompose>] [--set <set>] [--unset <unset>] [--max-chars <max-chars>] [--rows <rows>] [--min <min>] [--max <max>] [--step <step>] [--range] [--default-on] [--label <label>] [--with-time] [--option <option>] [--multiple] [--allow <allow>] [--of <of>] [--columns <columns>] [--group <group>] [--color <color>] [--alpha] [--palette] [--extension <extension>] [--crop <crop>] [--preview] [--language <language>] [--value-type <value-type>] [--add-block <add-block>] [--block-label <block-label>] [--block-settings <block-settings>] [--remove-block <remove-block>] [--start-at <start-at>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes]
+crombolo types update <alias> [--name <name>] [--description <description>] [--icon <icon>] [--at-root] [--element] [--library] [--vary-by-culture] [--vary-by-segment] [--site-search] [--list-view <list-view>] [--allow-child <allow-child>] [--disallow-child <disallow-child>] [--compose <compose>] [--decompose <decompose>] [--set <set>] [--unset <unset>] [--max-chars <max-chars>] [--rows <rows>] [--min <min>] [--max <max>] [--step <step>] [--range] [--default-on] [--label <label>] [--with-time] [--option <option>] [--multiple] [--allow <allow>] [--of <of>] [--columns <columns>] [--group <group>] [--color <color>] [--alpha] [--palette] [--extension <extension>] [--crop <crop>] [--preview] [--language <language>] [--value-type <value-type>] [--add-block <add-block>] [--block-label <block-label>] [--block-settings <block-settings>] [--remove-block <remove-block>] [--start-at <start-at>] [--kind <kind>] [--dry-run] [--no-apply] [--to <to>] [--env <env>] [--force] [--all] [--yes]
 ```
 
 | Argument | Type | What it is |
@@ -1033,6 +1034,7 @@ crombolo types update <alias> [--name <name>] [--description <description>] [--i
 | `--library` | boolean | Types: may be created in the Library. |
 | `--vary-by-culture` | boolean | Types: its content differs by language. |
 | `--vary-by-segment` | boolean | Types: its content differs by segment. |
+| `--site-search` | boolean | Page types: visitors find its pages in site search. |
 | `--list-view` | string | Types: show the items beneath it as this list view; none for no list. |
 | `--allow-child` | string[] | Types: allow this type beneath it. |
 | `--disallow-child` | string[] | Types: stop allowing this type beneath it. |
@@ -2410,6 +2412,41 @@ crombolo assets new <kind> <name>
 ## Content and media
 
 Pages and their approvals, what waits on you, media, the dictionary, domains, search and sharing settings, and the recycle bin.
+
+### `crombolo search`
+
+Search the published site, as a visitor who is not signed in does. Changes nothing.
+
+```
+crombolo search <query> [--type <type>] [--tag <tag>] [--from <from>] [--to <to>] [--count <count>] [--culture <culture>] [--skip <skip>] [--take <take>] [--profile <profile>] [--env <env>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `query` | string | The words to search for. Required. |
+| `--type` | string[] | Only pages of this type, by alias. |
+| `--tag` | string[] | Only pages with this tag; any of several for one property, and one for each property. |
+| `--from` | string | Last published on or after. |
+| `--to` | string | Last published on or before. |
+| `--count` | string[] | Count the matches by `type` or a Tags property, where the search provider can. |
+| `--culture` | string | The language searched; the default one when not given. |
+| `--skip` | integer | Results to pass over. Default `0`. |
+| `--take` | integer | Results to list. Default `10`. |
+| `--profile` | string | Act on the site this profile names, rather than this one. |
+| `--env` | string | A hosted site's environment. |
+
+**Output** (bounded, with `-o json`):
+
+- `where` (string)
+- `total` (integer)
+- `items` (array of object)
+  - `id` (string)
+  - `name` (string)
+  - `url` (string)
+  - `contentType` (string)
+  - `excerpt` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `refused`, `unavailable`.
 
 ### `crombolo content access clear`
 
@@ -7850,6 +7887,25 @@ crombolo cache rebuild [--wait <wait>]
 - `checkpoint` (integer)
 - `nodes` (array of string)
 - `behind` (array of string)
+
+**Fails with:** `usage`, `internal`.
+
+### `crombolo index clear`
+
+Empty what visitors search, and index every published page again. Safe to run again: a second run changes nothing more.
+
+```
+crombolo index clear [--queue-only]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `--queue-only` | boolean | Empty it, and let the site index it. |
+
+**Output** (single, with `-o json`):
+
+- `pages` (integer)
+- `pending` (integer)
 
 **Fails with:** `usage`, `internal`.
 

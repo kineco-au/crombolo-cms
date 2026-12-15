@@ -1,3 +1,4 @@
+import { SITE_SEARCH_LEVELS, type SiteSearchLevel } from '@crombolo/core'
 import { updateProperty } from '@crombolo/schema'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
@@ -39,6 +40,10 @@ export default class TypesPropertyUpdate extends BaseCommand {
     'member-can-view': yesNo('member types: the member sees it on their profile'),
     'member-can-edit': yesNo('member types: the member may change it on their profile'),
     sensitive: yesNo('member types: hidden from users who may not see sensitive data'),
+    'site-search': Flags.string({
+      summary: 'how much it counts when visitors search the site; off leaves it out',
+      options: [...SITE_SEARCH_LEVELS, 'off'],
+    }),
     ...editFlags,
   }
   static override access = 'site' as const
@@ -61,6 +66,10 @@ export default class TypesPropertyUpdate extends BaseCommand {
       memberCanView: flags['member-can-view'],
       memberCanEdit: flags['member-can-edit'],
       sensitive: flags.sensitive,
+      siteSearch:
+        flags['site-search'] === 'off'
+          ? false
+          : (flags['site-search'] as SiteSearchLevel | undefined),
     })
     const said = (flag: boolean | undefined, yes: string, no: string) =>
       flag === undefined ? [] : [`  ${flag ? yes : no}`]
@@ -79,6 +88,13 @@ export default class TypesPropertyUpdate extends BaseCommand {
       ...(flags.type ? [`  a ${flags.type}`] : []),
       ...said(flags['member-can-view'], 'seen by the member', 'not seen by the member'),
       ...said(flags['member-can-edit'], 'changed by the member', 'not changed by the member'),
+      ...(flags['site-search']
+        ? [
+            flags['site-search'] === 'off'
+              ? '  not in site search'
+              : `  counts ${flags['site-search']} in site search`,
+          ]
+        : []),
       ...said(flags.sensitive, 'sensitive', 'not sensitive'),
     ]
     return commitTypeEdit(this, found, result, change, flags)
