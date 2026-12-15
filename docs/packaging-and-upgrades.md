@@ -771,6 +771,11 @@ and uploads each tarball with npm, which signs provenance from the workflow's
 OIDC identity. It needs an `NPM_TOKEN` secret with publish rights to the
 `@crombolo` scope.
 
+`@crombolo/backoffice-dist` goes first. It is by far the largest package, and npm can
+serve it minutes after taking it, so nothing else is published until npm lists it and
+answers for its tarball. After 15 minutes the job fails with nothing else published;
+run it again once npm serves the package.
+
 A version the registry already holds is skipped rather than failing the run, so a
 release that failed part-way can be tagged again under a new version.
 

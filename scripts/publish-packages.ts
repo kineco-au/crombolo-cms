@@ -15,6 +15,8 @@
  * `@crombolo/delivery-client` is built to `dist/` and packed under a manifest
  * pointing there (`delivery-client.ts`); both are put back afterwards.
  *
+ * `@crombolo/backoffice-dist` goes first, and the rest wait until npm serves it.
+ *
  * A package that is a bundle (its `crombolo` field has an `id`) is signed in
  * GitHub Actions once packed, so the tarball on npm carries `provenance.json`
  * (story 060). A signature that cannot be made stops that package's publish.
@@ -91,6 +93,44 @@ async function publishedVersions(name: string): Promise<Set<string>> {
   return new Set(Object.keys(body.versions ?? {}))
 }
 
+/**
+ * The largest package by far, which npm serves minutes after taking it. It goes first, and
+ * nothing that depends on it is published until it can be installed.
+ */
+export const FIRST = '@crombolo/backoffice-dist'
+
+/** The publish order with `FIRST` ahead of the rest; it depends on none of them. */
+export function releaseOrder(packages: WorkspacePackage[]): WorkspacePackage[] {
+  const ordered = publishOrder(packages)
+  return [
+    ...ordered.filter((pkg) => pkg.name === FIRST),
+    ...ordered.filter((pkg) => pkg.name !== FIRST),
+  ]
+}
+
+/** Whether npm lists this version and answers for its tarball, which can lag the listing. */
+async function isServed(name: string, version: string): Promise<boolean> {
+  const response = await fetch(`${REGISTRY}/${name.replace('/', '%2f')}/${version}`)
+  if (!response.ok) return false
+  const { dist } = (await response.json()) as { dist?: { tarball?: string } }
+  return dist?.tarball !== undefined && (await fetch(dist.tarball, { method: 'HEAD' })).ok
+}
+
+/** Asks until `served` says yes, a failed ask counting as no; throws once the tries run out. */
+export async function waitUntilServed(
+  name: string,
+  version: string,
+  { served = isServed, tries = 45, everyMs = 20_000 } = {},
+): Promise<void> {
+  for (let attempt = 1; attempt <= tries; attempt++) {
+    if (await served(name, version).catch(() => false)) return
+    if (attempt < tries) await Bun.sleep(everyMs)
+  }
+  throw new Error(
+    `npm does not serve ${name}@${version} yet, so nothing after it was published. Run this again once it does.`,
+  )
+}
+
 /** A missing generated artefact would publish a package that cannot boot. */
 export function missingGenerated(packages: readonly WorkspacePackage[]): string[] {
   const missing: string[] = []
@@ -159,7 +199,7 @@ if (import.meta.main) {
   // Provenance is signed from the CI identity; npm refuses it anywhere else.
   const provenance = Boolean(Bun.env.GITHUB_ACTIONS)
 
-  const packages = publishOrder(publishablePackages())
+  const packages = releaseOrder(publishablePackages())
   const versions = new Map(packages.map((pkg) => [pkg.name, pkg.manifest.version]))
   const missing = missingGenerated(packages)
   if (missing.length > 0)
@@ -180,6 +220,7 @@ if (import.meta.main) {
     if (!packAll && (await publishedVersions(name)).has(version)) {
       console.log(`skip     ${name}@${version} (already on the registry)`)
       skipped.push(`${name}@${version}`)
+      if (name === FIRST && !dryRun) await waitUntilServed(name, version)
       continue
     }
 
@@ -237,6 +278,7 @@ if (import.meta.main) {
           ROOT,
         )
         console.log(`publish  ${name}@${version}`)
+        if (name === FIRST) await waitUntilServed(name, version)
       }
       published.push(`${name}@${version}`)
     } finally {

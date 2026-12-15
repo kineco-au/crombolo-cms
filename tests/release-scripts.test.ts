@@ -11,9 +11,12 @@ import { join } from 'node:path'
 import { publishablePackages, ROOT, type WorkspacePackage } from '../scripts/packages.ts'
 import {
   compatibilityProblem,
+  FIRST,
   licenceSource,
   missingGenerated,
   packedProblem,
+  releaseOrder,
+  waitUntilServed,
 } from '../scripts/publish-packages.ts'
 import { check, repositoryFrom } from '../scripts/release-verify-signatures.ts'
 import {
@@ -177,6 +180,32 @@ describe('the publish', () => {
     expect(compatibilityProblem([mislabelled as WorkspacePackage])).toContain(
       'declares its migrations nothing',
     )
+  })
+
+  test('the back office goes first and depends on no other package, the rest still in order', () => {
+    const packages = publishablePackages()
+    const names = releaseOrder(packages).map((p) => p.name)
+    expect(names[0]).toBe(FIRST)
+    expect(names.toSorted()).toEqual(packages.map((p) => p.name).toSorted())
+    for (const { name, manifest } of packages)
+      for (const dependency of Object.keys(manifest.dependencies ?? {}))
+        if (names.includes(dependency))
+          expect([name, names.indexOf(dependency) < names.indexOf(name)]).toEqual([name, true])
+  })
+
+  test('waits until npm serves a package, through a failed ask, and gives up saying so', async () => {
+    const answers = [false, 'down', true]
+    let asked = 0
+    const served = async () => {
+      const answer = answers[asked++]
+      if (answer === 'down') throw new Error('no answer')
+      return answer === true
+    }
+    await waitUntilServed(FIRST, '1.0.0', { served, everyMs: 0 })
+    expect(asked).toBe(3)
+    expect(
+      waitUntilServed(FIRST, '1.0.0', { served: async () => false, tries: 2, everyMs: 0 }),
+    ).rejects.toThrow('nothing after it was published')
   })
 
   test('the back office ships under MIT, every other package under the project’s licence', () => {
