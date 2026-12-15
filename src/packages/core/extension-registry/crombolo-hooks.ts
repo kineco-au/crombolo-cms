@@ -63,6 +63,8 @@ export interface UmbCromboloSides {
 export interface UmbCromboloHooks {
 	/** The two sides, where the site names its live site. Unset, every section is this site's. */
 	sides?: UmbCromboloSides;
+	/** How much waits in a section on a side, shown on its tab above 0. Announced by `crombolo:section-counts`. */
+	sectionCount?(alias: string, side: UmbCromboloSide): number | undefined;
 	/** Additions to the code editor's themes, by name (`umb-light`, `umb-dark`), merged in when each is defined. */
 	codeEditorThemes?(): Record<string, UmbCromboloThemeOverride> | undefined;
 	/** For an item of this content type: its name typed without an ending, chosen from these. */
