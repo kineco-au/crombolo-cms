@@ -6,6 +6,7 @@ import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element';
 import { UMB_VARIANT_CONTEXT, UmbVariantId } from '@umbraco-cms/backoffice/variant';
 import { UmbDataPathPropertyValueQuery } from '@umbraco-cms/backoffice/validation';
 import { UMB_CURRENT_USER_CONTEXT } from '@umbraco-cms/backoffice/current-user';
+import { umbCromboloHooks } from '@umbraco-cms/backoffice/extension-registry';
 import '@umbraco-cms/backoffice/property';
 
 @customElement('umb-content-workspace-property')
@@ -159,7 +160,25 @@ export class UmbContentWorkspacePropertyElement extends UmbLitElement {
 			data-path=${this._dataPath}
 			.property=${this._propertyType}
 			.dataTypeDetail=${this._dataTypeDetail}
-			?readonly=${!this._writeable}></umb-property-type-based-property>`;
+			?readonly=${!this._writeable}
+			>${this.#renderMark()}</umb-property-type-based-property
+		>`;
+	}
+
+	#mark?: { of: string; element: HTMLElement | undefined };
+
+	/** The plugin's addition beside the label, kept while the property and its language stay the same. */
+	#renderMark() {
+		if (!this._propertyType || !umbCromboloHooks.propertyMark) return nothing;
+		const { alias, name, variesByCulture } = this._propertyType;
+		const culture = variesByCulture ? (this._datasetVariantId?.culture ?? null) : null;
+		const of = JSON.stringify([alias, name, culture]);
+		if (this.#mark?.of !== of) {
+			const element = umbCromboloHooks.propertyMark({ alias, name, culture });
+			if (element) element.slot = 'mark';
+			this.#mark = { of, element };
+		}
+		return this.#mark.element ?? nothing;
 	}
 }
 

@@ -493,6 +493,7 @@ export class UmbPropertyElement extends UmbLitElement {
 				?mandatory=${this._mandatory}
 				?invalid=${this._invalid}>
 				${this.#renderPropertyActionMenu()}
+				<slot name="mark" slot="mark"></slot>
 				${this._variantDifferenceTerm
 					? html`<div id="variant-info" slot="description">
 							<uui-tag look="secondary">${this.localize.term(this._variantDifferenceTerm)}</uui-tag>

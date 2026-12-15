@@ -10,6 +10,7 @@ import '@umbraco-cms/backoffice/ufm';
  *  @slot editor - Slot for rendering the Property Editor
  *  @slot description - Slot for rendering things below the label.
  *  @slot action-menu - Slot for rendering the Property Action Menu
+ *  @slot mark - Slot for rendering an addition beside the label.
  */
 @customElement('umb-property-layout')
 export class UmbPropertyLayoutElement extends UmbLitElement {
@@ -80,6 +81,7 @@ export class UmbPropertyLayoutElement extends UmbLitElement {
 					)}
 				</uui-label>
 				<slot name="action-menu"></slot>
+				<slot name="mark"></slot>
 				${this.#renderDescription()}
 				<slot name="description"></slot>
 			</div>
