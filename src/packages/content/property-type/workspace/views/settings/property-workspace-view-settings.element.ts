@@ -140,6 +140,29 @@ export class UmbPropertyTypeWorkspaceViewSettingsElement extends UmbLitElement i
 		this.updateValue({ isSensitive: e.target.checked });
 	}
 
+	/** Crombolo: how much it counts in site search, kept for when it is put back in (story 588). */
+	#siteSearchLevel: 'high' | 'normal' | 'low' = 'normal';
+
+	#onSiteSearchChange(e: UUIBooleanInputEvent) {
+		const was = this._data?.siteSearch;
+		if (was) this.#siteSearchLevel = was;
+		this.updateValue({ siteSearch: e.target.checked ? this.#siteSearchLevel : false });
+	}
+
+	#renderSiteSearch() {
+		if (this._entityType !== 'document-type' || this._data?.siteSearch === undefined) return nothing;
+		return html`<uui-box class="uui-text">
+			<umb-localize key="contentTypeEditor_siteSearchHeading" slot="headline">Site search</umb-localize>
+			<umb-property-layout orientation="vertical">
+				<uui-toggle
+					slot="editor"
+					.checked=${this._data.siteSearch !== false}
+					@change=${this.#onSiteSearchChange}
+					label=${this.localize.term('contentTypeEditor_siteSearchProperty')}></uui-toggle>
+			</umb-property-layout>
+		</uui-box>`;
+	}
+
 	#onCustomValidationChange(event: UUISelectEvent) {
 		const value = event.target.value.toString();
 		const regEx = value !== '!NOVALIDATION!' ? value : null;
@@ -245,7 +268,7 @@ export class UmbPropertyTypeWorkspaceViewSettingsElement extends UmbLitElement i
 				</umb-property-layout>
 			</uui-box>
 
-			${this.#renderMemberTypeOptions()}
+			${this.#renderSiteSearch()} ${this.#renderMemberTypeOptions()}
 		`;
 	}
 

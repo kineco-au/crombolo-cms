@@ -1892,6 +1892,13 @@ export default {
 		deletingALayout:
 			'Modifying a layout will result in loss of data for any existing content that is based on this configuration.',
 	},
+	cromboloSiteSearch: {
+		headline: 'Site search',
+		pages: (count: number) => (count === 1 ? '1 page can be found.' : `${count} pages can be found.`),
+		pending: (count: number) => (count === 1 ? '1 is waiting to be indexed.' : `${count} are waiting to be indexed.`),
+		clear: 'Clear site search',
+		confirm: 'Visitors find nothing until the pages are indexed again, which starts at once.',
+	},
 	contentTypeEditor: {
 		compositions: 'Compositions',
 		group: 'Group',
@@ -1910,6 +1917,9 @@ export default {
 		allowAtRootHeading: 'Allow at root',
 		allowAtRootDescription: 'Allow editors to create content of this type in the root of the content tree.',
 		allowInLibraryHeading: 'Allow in Library',
+		siteSearchHeading: 'Site search',
+		siteSearchDescription: 'Visitors find these pages when they search the site.',
+		siteSearchProperty: 'Visitors can search this property',
 		allowInLibraryDescription: 'Allow editors to create Elements of this type in the Library section.',
 		childNodesHeading: 'Allowed child node types',
 		childNodesDescription: 'Allow content of the specified types to be created underneath content of this type.',

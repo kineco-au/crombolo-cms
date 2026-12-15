@@ -33,6 +33,7 @@ export class UmbDocumentTypeWorkspaceContext
 {
 	// Document type specific:
 	readonly allowedInLibrary;
+	readonly siteSearch;
 	readonly allowedTemplateIds;
 	readonly defaultTemplate;
 	readonly cleanup;
@@ -49,6 +50,7 @@ export class UmbDocumentTypeWorkspaceContext
 
 		// Document type specific:
 		this.allowedInLibrary = this.structure.ownerContentTypeObservablePart((data) => data?.allowedInLibrary);
+		this.siteSearch = this.structure.ownerContentTypeObservablePart((data) => data?.siteSearch);
 		this.allowedTemplateIds = this.structure.ownerContentTypeObservablePart((data) => data?.allowedTemplates);
 		this.defaultTemplate = this.structure.ownerContentTypeObservablePart((data) => data?.defaultTemplate);
 		this.cleanup = this.structure.ownerContentTypeObservablePart((data) => data?.cleanup);
@@ -96,6 +98,10 @@ export class UmbDocumentTypeWorkspaceContext
 
 	setAllowedAtRoot(allowedAtRoot: boolean) {
 		this.structure.updateOwnerContentType({ allowedAtRoot });
+	}
+
+	setSiteSearch(siteSearch: boolean) {
+		this.structure.updateOwnerContentType({ siteSearch });
 	}
 
 	setAllowedInLibrary(allowedInLibrary: boolean) {

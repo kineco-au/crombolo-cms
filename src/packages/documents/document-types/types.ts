@@ -13,6 +13,8 @@ export type * from './entity.js';
 export interface UmbDocumentTypeDetailModel extends UmbContentTypeDetailModel {
 	entityType: UmbDocumentTypeEntityType;
 	allowedInLibrary: boolean;
+	/** Crombolo: false leaves its pages out of site search (story 588). */
+	siteSearch?: boolean;
 	allowedTemplates: Array<{ id: string }>;
 	defaultTemplate: { id: string } | null;
 	cleanup: UmbDocumentTypeCleanupModel;

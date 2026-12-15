@@ -59,6 +59,9 @@ export class UmbDocumentTypeWorkspaceViewSettingsElement extends UmbLitElement i
 	private _allowedInLibrary?: boolean;
 
 	@state()
+	private _siteSearch?: boolean;
+
+	@state()
 	private _allowedContentTypeUniques?: Array<string>;
 
 	@state()
@@ -112,6 +115,8 @@ export class UmbDocumentTypeWorkspaceViewSettingsElement extends UmbLitElement i
 			this.#workspaceContext.allowedInLibrary,
 			(allowedInLibrary) => (this._allowedInLibrary = allowedInLibrary),
 		);
+
+		this.observe(this.#workspaceContext.siteSearch, (siteSearch) => (this._siteSearch = siteSearch));
 
 		this.observe(this.#workspaceContext.allowedContentTypes, (allowedContentTypes) => {
 			const oldValue = this._allowedContentTypeUniques;
@@ -240,6 +245,17 @@ export class UmbDocumentTypeWorkspaceViewSettingsElement extends UmbLitElement i
 								this.#workspaceContext?.setCollection({ unique });
 							}}>
 						</umb-input-content-type-collection-configuration>
+					</div>
+				</umb-property-layout>
+				<umb-property-layout alias="siteSearch" label=${this.localize.term('contentTypeEditor_siteSearchHeading')}>
+					<div slot="description">${this.localize.term('contentTypeEditor_siteSearchDescription')}</div>
+					<div slot="editor">
+						<uui-toggle
+							label=${this.localize.term('contentTypeEditor_siteSearchHeading')}
+							?checked=${this._siteSearch !== false}
+							@change=${(e: CustomEvent) => {
+								this.#workspaceContext?.setSiteSearch((e.target as UUIToggleElement).checked);
+							}}></uui-toggle>
 					</div>
 				</umb-property-layout>
 			</uui-box>

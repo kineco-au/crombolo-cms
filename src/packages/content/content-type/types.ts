@@ -70,6 +70,8 @@ export interface UmbPropertyTypeModel {
 	appearance: UmbPropertyTypeAppearanceModel;
 	visibility?: UmbPropertyTypeVisibilityModel;
 	isSensitive?: boolean;
+	/** Crombolo: how much it counts in site search, or false to leave it out (story 588). */
+	siteSearch?: 'high' | 'normal' | 'low' | false;
 }
 
 export interface UmbPropertyTypeVisibilityModel {
