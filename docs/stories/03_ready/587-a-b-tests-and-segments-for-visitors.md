@@ -34,7 +34,8 @@ Open, to be asked one at a time before building:
 
 1. **Whether to build it,** reversing the roadmap's divergence, or leave segments to an
    extension and give it the hook to choose one.
-2. **Measuring:** counted by Crombolo, or handed to the analytics tool the site has.
+2. **Measuring:** counted by Crombolo, or handed to the analytics tool the site has
+   (story `602` sets one up).
 3. **What varies:** whole pages, blocks, or single properties.
 
 ## Acceptance criteria
