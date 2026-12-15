@@ -29,11 +29,27 @@ point at `docs/stories/`.
 
 ### Changed
 
+- **Restoring an old version allows for a page type that has changed since (story 599).** A
+  property added since keeps its value; it used to be emptied. Text that is now by language goes
+  to each language restored, and text that is now shared takes the default language's. A value
+  that can't be used any more leaves the one there now. The History tab lists all of this
+  before you restore, and the comparison shows properties no longer on the page.
+- **`crombolo content rollback --dry-run`** says what a restore would change, and changes
+  nothing. The same lists are in its JSON output, here and on a hosted site (story 599).
+- **`crombolo schema check` and a merge say how many pages lose another language's text** when a
+  property stops varying by language (story 599).
 - **Two people can change different languages of one dictionary item, or of a block list every
   language shares,** in separate workspaces, and merge both (story 585). It was a conflict.
 
 ### Fixes
 
+- **Changing whether a property varies by language keeps its text (story 599).** The text
+  vanished from every page, and the next save of a page cleared it. Now each language starts
+  with the shared text, or the default language's text becomes the shared one, in drafts and on
+  live pages. Where a setting was changed before this release, restore a version from before
+  the change to bring a page's text back.
+- **A value conversion reaches old versions, and a live page with a newer draft (story 599).**
+  Only the latest value was converted, so the live one could go blank.
 - **Rolling back keeps working for a site with page types of its own (story 601).** A server
   refused to start on a database a newer release had upgraded, even where the upgrade only
   added. Rolling back to this release or a later one works; see the upgrade notes for one before.
@@ -42,6 +58,7 @@ point at `docs/stories/`.
 
 - 125 `AddSiteSearchFilters`: a table and a column for site search.
 - 126 `AddTranslationJobs`: three tables for translation.
+- 127 `AddPropertyAfterVersion`: a column for which version a property came after.
 
 ### Upgrade notes
 

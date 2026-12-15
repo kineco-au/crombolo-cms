@@ -170,8 +170,15 @@ export const PAGE_TEMPLATES_DROPPED_UNDO = [
 ]
 
 /** Undoes 120 (story 570): the shop's handles, a table of its own. */
+/** Undoes 127 (story 599): which version a property came after. */
+export async function undoPropertyAfterVersion(db: Db): Promise<void> {
+  await db.exec('ALTER TABLE property_type DROP COLUMN after_version_id')
+  await db.exec("DELETE FROM migration_history WHERE name = 'AddPropertyAfterVersion'")
+}
+
 /** Undoes 126 (story 585): translation jobs. */
 export async function undoTranslationJobs(db: Db): Promise<void> {
+  await undoPropertyAfterVersion(db)
   for (const table of ['translation_job_item', 'translation_job', 'translation_source'])
     await db.exec(`DROP TABLE IF EXISTS ${table}`)
   await db.exec("DELETE FROM migration_history WHERE name = 'AddTranslationJobs'")

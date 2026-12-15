@@ -1143,7 +1143,7 @@ view and recycle bin use, so permissions, approvals and the audit log are theirs
 | --- | --- |
 | `crombolo content history <page>` | its versions, newest first: when, who, saved or published, and which is the draft, live and kept |
 | `crombolo content history show <page> <version> [--diff]` | that version's values and blocks, as `content show` gives them; `--diff` only what differs from the draft |
-| `crombolo content rollback <page> <version> [--publish] [--skip-approval]` | makes the version the page's draft; `--publish` then publishes it as `content publish` does, approvals included |
+| `crombolo content rollback <page> <version> [--dry-run] [--publish] [--skip-approval]` | makes the version the page's draft, saying first what else that changes where the page type has changed since; `--dry-run` stops there; `--publish` then publishes it as `content publish` does, approvals included |
 | `crombolo content history keep <page> <version> [--off]` | keeps a version from cleanup, or stops keeping it |
 | `crombolo recycle-bin list [--content\|--media] [--older-than <days>]` | what is in the bin: name, when, by whom, and where it came from |
 | `crombolo recycle-bin restore <item> [--to <parent>]` | puts it back with what was below it |

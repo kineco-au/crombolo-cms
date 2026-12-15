@@ -348,7 +348,7 @@ async function restoreServed(
 ): Promise<void> {
   const key = change.nodeKey
   const bring = async (eventId: number, cultures?: string[]) => {
-    const scope = cultures ? { cultures } : {}
+    const scope = { exact: true, ...(cultures ? { cultures } : {}) }
     const plan = await pages.rollbackPlan(String(eventId), scope)
     if (plan && (plan.shared || plan.cultures.length > 0))
       await pages.rollback(String(eventId), { scope })
@@ -498,7 +498,9 @@ export async function revertRun(
       for (const change of todo) {
         if (change.action === 'create' || change.beforeEventId === null) continue
         if (servesAgain(change)) continue
-        await repo(change.kind).rollback(String(change.beforeEventId))
+        await repo(change.kind).rollback(String(change.beforeEventId), {
+          scope: { exact: true },
+        })
         if (!restored.includes(change.nodeKey)) restored.push(change.nodeKey)
       }
 

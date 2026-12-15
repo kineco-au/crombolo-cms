@@ -33,6 +33,7 @@ import {
   type Db,
   FORM_LIBRARY_FOLDER,
   FolderRepository,
+  holdingItems,
   Locks,
   type NodeRepository,
   type NodeRow,
@@ -378,12 +379,17 @@ export function createContentTypePort(
         // saved there is nothing left to compare it with.
         const change = files ? await classifyTypeChange(db, before, { ...aggregate, key }) : 'none'
         // The editor does not send tree placement; keep what the type has.
-        const saved = await checked((tx) =>
-          repoOn(tx).save({
-            ...aggregate,
-            key,
-            parentKey: before?.parentKey ?? aggregate.parentKey,
-          }),
+        const saved = await holdingItems(
+          db,
+          workspace ? [] : [{ type: { ...aggregate, key }, properties: aggregate.properties }],
+          () =>
+            checked((tx) =>
+              repoOn(tx).save({
+                ...aggregate,
+                key,
+                parentKey: before?.parentKey ?? aggregate.parentKey,
+              }),
+            ),
         )
         if (!saved.ok) return saved
         await files?.bumpVersion(change)
@@ -624,7 +630,11 @@ export function createContentTypePort(
 
         if (!existing && (await repo.aliasExists(aggregate.alias)))
           return { status: 'invalid', reason: `The alias '${aggregate.alias}' is already in use.` }
-        const saved = await savedIfValid(db, schemaFiles, (tx) => repoOn(tx).save(aggregate))
+        const saved = await holdingItems(
+          db,
+          [{ type: aggregate, properties: aggregate.properties }],
+          () => savedIfValid(db, schemaFiles, (tx) => repoOn(tx).save(aggregate)),
+        )
         if (!saved.ok) return { status: 'invalid', reason: saved.reason }
         await files?.write(aggregate)
         return { status: 'ok', key: aggregate.key }

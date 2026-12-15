@@ -78,6 +78,38 @@ export interface DocumentValidationError {
   path?: string
 }
 
+/** A value a restore says something of, named as the page has it now (story 599). */
+export interface RestoreNote {
+  alias: string
+  name: string
+  culture: string | null
+}
+
+/** What a restore would do beyond bringing values back (story 599). */
+export interface RestoreNotes {
+  /** Added to the type since the version: left as they are. */
+  kept: RestoreNote[]
+  /** Empty in the version, and holding something now. */
+  emptied: RestoreNote[]
+  /** One language's own text, replaced by what every language shared then. */
+  replaced: RestoreNote[]
+  /**
+   * Held by the version and not brought back: `stored-differently`, its editor having
+   * changed; `shared-now`, one language's text where all share one.
+   */
+  notRestored: Array<RestoreNote & { reason: 'stored-differently' | 'shared-now' }>
+  /** Blocks the types as they are would refuse at the next save, with what they say. */
+  refused: Array<RestoreNote & { problems: string[] }>
+}
+
+export interface RollbackPlan extends RestoreNotes {
+  key: string
+  /** The languages whose values or names it changes. */
+  cultures: string[]
+  /** Whether it changes anything every language shares. */
+  shared: boolean
+}
+
 /** What the content tree shows for a document, beyond the generic tree item. */
 export interface DocumentTreeItem {
   key: string

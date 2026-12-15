@@ -9,7 +9,7 @@
  * and appends the cache instruction. The Library has no approvals and no start
  * nodes, so what is decided here is who may, and what is recorded.
  */
-import type { DocumentValidationError } from '@crombolo/core'
+import type { DocumentValidationError, RollbackPlan } from '@crombolo/core'
 import { type Db, Locks, type RollbackScope, UnknownPropertyError } from '@crombolo/data'
 import { type Actor, actorUserKey } from './actor.ts'
 import type { ElementEvent, ElementEventSink } from './events.ts'
@@ -74,10 +74,7 @@ export interface ElementStore {
   /** Story 440: an earlier version brought back, answering the element's key. */
   rollbackElement(versionId: string, scope?: RollbackScope): Promise<string | undefined>
   /** Story 592: the languages a rollback would write, without writing it. */
-  rollbackPlan(
-    versionId: string,
-    scope?: RollbackScope,
-  ): Promise<{ key: string; cultures: string[]; shared: boolean } | undefined>
+  rollbackPlan(versionId: string, scope?: RollbackScope): Promise<RollbackPlan | undefined>
   moveFolder(key: string, targetKey: string | null): Promise<{ ok: true } | StoreFailure>
   folderToRecycleBin(key: string): Promise<boolean>
   folders: {
@@ -296,6 +293,31 @@ export function createElementOperations(options: ElementOperationsOptions) {
         async (store) => ({ ok: true as const, keys: (await store.emptyRecycleBin()) ?? [] }),
         (done) => ({ type: 'binEmptied', keys: done.keys }),
       ),
+
+    /** What `rollback` would do, for whoever may do it (story 599). */
+    async rollbackPlan(
+      actor: Actor,
+      versionId: string,
+      scope: RollbackScope = {},
+    ): Promise<Result<{ plan: RollbackPlan }>> {
+      if (!permits(actor, 'rollback'))
+        return { ok: false, kind: 'forbidden', status: 403, reason: FORBIDDEN }
+      const plan = await options.store(db).rollbackPlan(versionId, scope)
+      if (!plan)
+        return {
+          ok: false,
+          kind: 'notFound',
+          status: 404,
+          reason: 'The version could not be found.',
+        }
+      const barred =
+        actor.kind === 'user'
+          ? plan.cultures.filter((c) => !mayUseCultures(actor.principal, [c]))
+          : []
+      return barred.length > 0
+        ? { ok: false, kind: 'forbidden', status: 403, reason: rollbackRefusal(barred, scope) }
+        : { ok: true, plan }
+    },
 
     /** Story 592: all of it, some languages, or chosen properties, each language one the actor may edit. */
     rollback: (actor: Actor, versionId: string, scope: RollbackScope = {}) =>

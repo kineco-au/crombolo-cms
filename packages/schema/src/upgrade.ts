@@ -117,6 +117,12 @@ export async function runFix(
       const started = performance.now()
       let converted = 0
       for (const doc of documents) {
+        await docs.convertHistory(
+          doc.key,
+          p.alias,
+          (value, at) => [[p.alias, converter.convert(value, { documentKey: doc.key, ...at })]],
+          { schemaStateId: stateId, storage: toStorage },
+        )
         for (const v of await docs.currentValuesByAlias(doc.nodeId, [p.alias])) {
           if (v.value === null || v.value === undefined) continue
           if (ledgered.has(name) && v.schemaStateId >= stateId) continue
@@ -169,6 +175,12 @@ export async function runFix(
     const started = performance.now()
     let converted = 0
     for (const doc of await docs.documentsOfTypes(await typeNodeIdsCarrying(db, existing.key))) {
+      await docs.convertHistory(
+        doc.key,
+        m.from.property,
+        (value, at) => outputsOf(m, m.convert(value, { documentKey: doc.key, ...at })),
+        { schemaStateId: stateId, targets: m.to.map((x) => x.property) },
+      )
       for (const v of await docs.currentValuesByAlias(doc.nodeId, [m.from.property])) {
         if (v.value === null || v.value === undefined) continue
         // Already moved once and untouched since: the targets are current.

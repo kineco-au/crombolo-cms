@@ -5,6 +5,7 @@
  * the operations the back office uses.
  */
 import type { Refusal } from '@crombolo/content'
+import type { RestoreNote, RollbackPlan } from '@crombolo/core'
 import { DocumentRepository, looksLikeKey } from '@crombolo/data'
 import {
   type BinItem,
@@ -63,6 +64,8 @@ export interface UndoSite {
     to: string | undefined,
     show: HistoryShow,
   ): Promise<Compared>
+  /** What a rollback would do (story 599); undefined from a site too old to say. */
+  plan(page: History['page'], id: string, scope: RollbackScope): Promise<RollbackPlan | undefined>
   rollback(
     page: History['page'],
     id: string,
@@ -127,6 +130,19 @@ export async function withUndo<T>(
         const shown = await pageVersion(db, id, { diff })
         if (!shown) throw new CliError('not_found', `There is no version ${id}.`)
         return shown
+      },
+      async plan(page, id, scope) {
+        const actor = commandActor()
+        const planned =
+          page.kind === 'element'
+            ? await (await siteElementOperations(db, config)).rollbackPlan(actor, id, scope)
+            : await (await siteDocumentOperations(db, config)).operations.rollbackPlan(
+                actor,
+                id,
+                scope,
+              )
+        if (!planned.ok) throw refusal(planned)
+        return planned.plan
       },
       async rollback(page, id, options) {
         const actor = commandActor({ skipApproval: options.skipApproval })
@@ -227,6 +243,15 @@ async function hostedUndo(site: HostedSite, needs: keyof typeof CAPABILITIES): P
       ),
     version: (id, diff) =>
       client.json<PageVersion>(`${env}/content/versions/${id}${diff ? '?diff=true' : ''}`),
+    async plan(_page, id, scope) {
+      try {
+        return await send<RollbackPlan>(`content/versions/${id}/plan`, 'POST', scope)
+      } catch (error) {
+        // The version was just listed, so a site that does not know the address is an older one.
+        if (error instanceof RemoteError && error.problem.status === 404) return undefined
+        throw error
+      }
+    },
     async rollback(_page, id, options) {
       await send(`content/versions/${id}/rollback`, 'POST', options)
     },
@@ -359,4 +384,27 @@ export function saidChanges(
     groups.set(label, [...(groups.get(label) ?? []), c.name])
   }
   return `\n${' '.repeat(11)}${[...groups].map(([label, names]) => `${label}: ${names.join(', ')}`).join(' · ')}`
+}
+
+/** What a rollback does beyond bringing values back, a line for each kind (story 599). */
+export function saidPlan(plan: RollbackPlan): string[] {
+  const named = (list: readonly RestoreNote[]) =>
+    list.map((e) => `${e.name}${e.culture ? ` (${e.culture})` : ''}`).join(', ')
+  const left = (reason: RollbackPlan['notRestored'][number]['reason']) =>
+    plan.notRestored.filter((e) => e.reason === reason)
+  const lines: Array<[string, readonly RestoreNote[]]> = [
+    ['emptied, as it was then', plan.emptied],
+    ['replaced with the text all languages shared then', plan.replaced],
+    ['kept, as it was added later', plan.kept],
+    ['kept, as the old value cannot be used now', left('stored-differently')],
+    ['not brought back, as all languages now share one value', left('shared-now')],
+  ]
+  return [
+    ...lines
+      .filter(([, list]) => list.length > 0)
+      .map(([label, list]) => `${label}: ${named(list)}`),
+    ...plan.refused.map(
+      (e) => `needs fixing before the next save: ${named([e])}: ${e.problems.join(' ')}`,
+    ),
+  ]
 }

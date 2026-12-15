@@ -295,6 +295,8 @@ export interface ComparedRow {
   from: unknown
   to: unknown
   same: boolean
+  /** Its property is no longer on the page's type, so it can be read and not restored. */
+  removed?: true
 }
 
 export interface Compared {
@@ -327,7 +329,7 @@ export async function compareVersions(
   const b = to
     ? await repo.atVersion(to)
     : draft
-      ? { versionId: 'draft', document: draft }
+      ? { versionId: 'draft', document: draft, removed: [] }
       : undefined
   if (!a || !b || a.document.key !== normaliseUuid(key) || b.document.key !== normaliseUuid(key))
     return undefined
@@ -382,6 +384,21 @@ export async function compareVersions(
     if (Object.keys(names).length === 0)
       await put('@name', null, side, version.document.variants[0]?.name ?? '')
     for (const [culture, name] of Object.entries(names)) await put('@name', culture, side, name)
+  }
+  // Story 599: what the earlier version held of a property no longer on the type.
+  for (const v of a.removed) {
+    if (v.segment !== null || v.environment || !wanted(v.culture)) continue
+    if (show === 'shared' && v.culture !== null) continue
+    const then = b.removed.find((w) => w.alias === v.alias && w.culture === v.culture)
+    rows.set(`removed\u0000${keyOf(v)}`, {
+      property: v.alias,
+      name: v.name,
+      culture: v.culture,
+      from: await reader.shorthand(v.editorAlias ?? '', v.value),
+      to: then ? await reader.shorthand(then.editorAlias ?? '', then.value) : null,
+      same: false,
+      removed: true,
+    })
   }
   const ordered = [...rows.values()]
     .map((r) => ({ ...r, same: same(r.from, r.to) }))

@@ -88,6 +88,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `585` | A page sent for translation | should | L | done | 345, 375 |
 | `597` | Blocks from content files survive an edit | must | S | done | 456 |
 | `595` | Approvals becomes Inbox | should | M | done | — |
+| `599` | A version restored after its type changed | should | L | done | 592 |
 
 ### Epic D — Members and identity
 

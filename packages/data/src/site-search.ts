@@ -14,10 +14,12 @@ import {
   SiteSearchRefused,
   type SiteSearchText,
   siteSearchRefusal,
+  variesByCulture,
 } from '@crombolo/core'
 import type { Db } from './database.ts'
 import { DbDate, fromDbBool } from './dialect.ts'
 import { dictionaryWords } from './dictionary-words.ts'
+import { rowsAsTypesAre } from './language-carry.ts'
 import { sql } from './query.ts'
 import { publishedValueRows } from './repositories/documents.ts'
 import { parseTags } from './repositories/tags.ts'
@@ -134,6 +136,10 @@ export async function siteEntriesFor(
         'pv.text_value',
         'p.alias',
         'p.site_search',
+        'p.variations',
+        'pv.int_value',
+        'pv.decimal_value',
+        'pv.date_value',
       ])
       .where('pv.node_id', '=', nodeId)
       .where('pv.workspace_id', 'is', null)
@@ -148,17 +154,33 @@ export async function siteEntriesFor(
     propertyTypeId: Number(row.property_type_id),
     languageId: row.language_id === null ? null : Number(row.language_id),
     segment: (row.segment as string | null) ?? null,
-    raw: row.text_value ?? row.varchar_value,
+    text: row.text_value ?? row.varchar_value,
+    raw: row,
+    varies: variesByCulture(Number(row.variations)),
     tagsOf: row.editor_alias === TAGS_EDITOR ? String(row.alias) : undefined,
     level: (LEVELS as readonly string[]).includes(String(row.site_search))
       ? (String(row.site_search) as SiteSearchLevel)
       : 'normal',
   }))
-  const shown = publishedValueRows(history, Number(invariant.id), cultures).filter(
-    (row) => row.segment === null,
-  )
+  const varies = new Map(history.map((row) => [row.propertyTypeId, row.varies]))
+  const defaultLanguage = await db.q
+    .selectFrom('language')
+    .select('id')
+    .where('is_default', '=', db.dialect.boolValue(true))
+    .executeTakeFirst()
+  // Story 599: what was written before a property varied, or stopped varying, by language.
+  const shown = rowsAsTypesAre(
+    publishedValueRows(history, Number(invariant.id), cultures).filter(
+      (row) => row.segment === null,
+    ),
+    (id) => varies.get(id),
+    {
+      languageIds: cultures.map((c) => c.languageId),
+      defaultLanguageId: defaultLanguage ? Number(defaultLanguage.id) : undefined,
+    },
+  ).rows
   const hidden = await hiddenElementProperties(db, true)
-  const words = shown.some((row) => String(row.raw ?? '').includes('{#'))
+  const words = shown.some((row) => String(row.text ?? '').includes('{#'))
     ? await dictionaryWords(db)
     : undefined
 
@@ -173,9 +195,9 @@ export async function siteEntriesFor(
     const read = words?.(culture || null)
     for (const row of shown) {
       if (row.languageId !== null && row.languageId !== languageId) continue
-      text[row.level].push(...valueText(row.raw, hidden).map((t) => read?.(t) ?? t))
+      text[row.level].push(...valueText(row.text, hidden).map((t) => read?.(t) ?? t))
       if (!row.tagsOf) continue
-      const held = parseTags(row.raw)
+      const held = parseTags(row.text)
         .map((tag) => tag.trim())
         .filter(Boolean)
       if (held.length > 0) tags[row.tagsOf] = [...new Set([...(tags[row.tagsOf] ?? []), ...held])]

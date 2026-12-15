@@ -3916,6 +3916,12 @@
               {
                 "name": "same",
                 "type": "boolean"
+              },
+              {
+                "name": "removed",
+                "type": "boolean",
+                "nullable": true,
+                "description": "true for a property no longer on the page"
               }
             ]
           }
@@ -4605,6 +4611,55 @@
         {
           "name": "published",
           "type": "boolean"
+        },
+        {
+          "name": "dryRun",
+          "type": "boolean"
+        },
+        {
+          "name": "kept",
+          "type": "array",
+          "nullable": true,
+          "description": "properties added since, left as they are; null where the site cannot say",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "emptied",
+          "type": "array",
+          "nullable": true,
+          "description": "properties empty in the version, holding something now",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "replaced",
+          "type": "array",
+          "nullable": true,
+          "description": "text of one language replaced with what all languages shared then",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "notRestored",
+          "type": "array",
+          "nullable": true,
+          "description": "values not brought back, each with its reason",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "refused",
+          "type": "array",
+          "nullable": true,
+          "description": "blocks the next save would refuse, each with its problems",
+          "items": {
+            "type": "string"
+          }
         }
       ],
       "args": [
@@ -4629,6 +4684,11 @@
           "name": "--property",
           "type": "string[]",
           "description": "restore this property alone: in --culture, or a shared one"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what it would do, and change nothing"
         },
         {
           "name": "--publish",

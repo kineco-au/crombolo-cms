@@ -153,6 +153,21 @@ export function createUndoRoutes(options: UndoRouteOptions) {
     })
   }
 
+  /** What a rollback would do, writing nothing (story 599). */
+  async function rollbackPlan(request: Request, principal: Principal, id: string) {
+    const version = await versionOwner(id)
+    if (!version || !(await maySeeItem(principal, version.key, version.kind)))
+      return notHere('There is no such version')
+    const scope = scopeOf(await body(request))
+    if (scope instanceof Response) return scope
+    const actor = actorOf(principal, request)
+    const planned =
+      version.kind === 'element' && operations.elements
+        ? await operations.elements.rollbackPlan(actor, id, scope)
+        : await operations.documents.rollbackPlan(actor, id, scope)
+    return planned.ok ? Response.json(planned.plan) : refused(planned)
+  }
+
   /** The item a version belongs to: a page or a Library item. */
   async function versionOwner(id: string) {
     const row = await db.q
@@ -344,6 +359,15 @@ export function createUndoRoutes(options: UndoRouteOptions) {
       return shown && (await maySeePage(principal, shown.page.key))
         ? Response.json(shown)
         : notHere('There is no such version')
+    }),
+    // Read with a body, as it takes the scope a rollback does.
+    any('content/versions/:id/plan', 'allowed', ({ request, principal }, { id }) => {
+      if (!/^\d+$/.test(id ?? '')) return undefined
+      const refusal = historyRefusal(principal)
+      if (refusal) return refusal
+      return request.method === 'POST'
+        ? rollbackPlan(request, principal, id as string)
+        : new Response(null, { status: 405 })
     }),
     any('content/versions/:id/:action', 'content', ({ request, principal }, { id, action }) => {
       if (!/^\d+$/.test(id ?? '') || (action !== 'rollback' && action !== 'keep')) return undefined

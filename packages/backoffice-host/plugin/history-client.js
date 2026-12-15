@@ -31,6 +31,11 @@ export const itemHistory = (key, show, skip, take) =>
   call(`content/${encodeURIComponent(key)}/history${query({ show, skip, take })}`)
 export const compareVersions = (key, from, to, show) =>
   call(`content/${encodeURIComponent(key)}/compare${query({ from, to, show })}`)
+export const restorePlan = (id, body) =>
+  call(`content/versions/${encodeURIComponent(id)}/plan`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
 export const restoreVersion = (id, body) =>
   call(`content/versions/${encodeURIComponent(id)}/rollback`, {
     method: 'POST',

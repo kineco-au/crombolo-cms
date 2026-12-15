@@ -224,6 +224,40 @@ describe(`a workspace's types (${dialectUnderTest})`, () => {
     expect(await valuesOf(shared, home)).toEqual({ title: 'Welcome', summary: 'Hello' })
   })
 
+  test('a property varying by language only there reads Shared’s text in each language (story 599)', async () => {
+    const { h, db, root, shared, input, page, workspace } = await site()
+    const home = await page('Home', { title: 'Welcome', summary: 'Hello' })
+    const sale = await workspace()
+    await syncIn(h, root, sale, {
+      [PAGE]: PAGE_TS.replace(
+        '  allowAtRoot: true,',
+        '  allowAtRoot: true,\n  variesByCulture: true,',
+      ).replace("name: 'Title'", "name: 'Title', variesByCulture: true"),
+    })
+    const iso = (await db.q.selectFrom('language').select('iso_code').execute())[0]?.iso_code
+    const said = async (repo: DocumentRepository) =>
+      (await repo.byKey(home))?.values.map((v) => [v.alias, v.culture, v.value]).sort()
+    expect(await said(sale.docs)).toEqual([
+      ['summary', null, 'Hello'],
+      ['title', iso, 'Welcome'],
+    ])
+    await sale.docs.update({
+      ...input(home, 'Home', { summary: 'Hello' }),
+      values: [
+        { alias: 'title', culture: iso as string, segment: null, value: 'Sale' },
+        { alias: 'summary', culture: null, segment: null, value: 'Hello' },
+      ],
+    })
+    expect(await said(sale.docs)).toEqual([
+      ['summary', null, 'Hello'],
+      ['title', iso, 'Sale'],
+    ])
+    expect(await said(shared)).toEqual([
+      ['summary', null, 'Hello'],
+      ['title', null, 'Welcome'],
+    ])
+  })
+
   test('a new type and data type are its own: pages of it are made there, and none is offered outside', async () => {
     const { h, db, root, input, workspace } = await site()
     const sale = await workspace()

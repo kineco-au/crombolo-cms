@@ -3216,6 +3216,7 @@ crombolo content history compare <page> <from> [<to>] [--culture <culture>] [--a
   - `from` (string)
   - `to` (string)
   - `same` (boolean)
+  - `removed` (boolean)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`.
 
@@ -3467,7 +3468,7 @@ crombolo content publish <page> [--descendants] [--culture <culture>] [--at <at>
 Restore one of a page's versions as its draft, whole, in a language, or some properties. Each run acts again.
 
 ```
-crombolo content rollback <page> <version> [--culture <culture>] [--property <property>] [--publish] [--skip-approval] [--profile <profile>] [--env <env>]
+crombolo content rollback <page> <version> [--culture <culture>] [--property <property>] [--dry-run] [--publish] [--skip-approval] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -3476,6 +3477,7 @@ crombolo content rollback <page> <version> [--culture <culture>] [--property <pr
 | `version` | string | The version: its key, `previous` or `latest-published`. Required. |
 | `--culture` | string[] | Restore this language alone. |
 | `--property` | string[] | Restore this property alone: in --culture, or a shared one. |
+| `--dry-run` | boolean | Say what it would do, and change nothing. |
 | `--publish` | boolean | Publish it too, as `content publish` would. |
 | `--skip-approval` | boolean | With --publish: publish without the approval its workflow asks for; audited. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
@@ -3490,6 +3492,12 @@ crombolo content rollback <page> <version> [--culture <culture>] [--property <pr
 - `cultures` (array of string)
 - `properties` (array of string)
 - `published` (boolean)
+- `dryRun` (boolean)
+- `kept` (array of string)
+- `emptied` (array of string)
+- `replaced` (array of string)
+- `notRestored` (array of string)
+- `refused` (array of string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `unavailable`.
 

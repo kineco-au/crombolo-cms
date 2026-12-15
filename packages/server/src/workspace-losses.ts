@@ -1,10 +1,11 @@
 /**
  * Story 392: what removing a language, a form's field or a workflow costs, which only
  * the site's data says: a language with values, a field with entries and a workflow
- * with open requests become a change that loses something, accepted by name first.
+ * with open requests become a change that loses something, accepted by name first. A
+ * property no longer varying by language says how many items lose text (story 599).
  */
 import { CHANGE_CLASSES, type ChangeKind, needsAcceptance } from '@crombolo/core'
-import type { Db } from '@crombolo/data'
+import { type Db, itemsLosingLanguages } from '@crombolo/data'
 
 interface Item {
   id: string
@@ -64,6 +65,25 @@ export async function withLosses<T extends Item>(db: Db, items: readonly T[]): P
               'form-field-entries-orphaned',
               `${found.says} ${n} entries hold it, and the form will no longer show it.`,
             )
+          : found,
+      )
+    } else if (found.kind === 'property-made-invariant') {
+      const [type, property] = found.subject.split('.') as [string, string]
+      const row = await db.q
+        .selectFrom('property_type as p')
+        .innerJoin('content_type as ct', 'ct.node_id', 'p.content_type_id')
+        .select('p.id')
+        .where('ct.alias', '=', type)
+        .where('ct.workspace_id', 'is', null)
+        .where('p.alias', '=', property)
+        .executeTakeFirst()
+      const n = row ? await itemsLosingLanguages(db, Number(row.id)) : 0
+      out.push(
+        n > 0
+          ? {
+              ...found,
+              says: `${found.says} ${n} ${n === 1 ? 'item loses' : 'items lose'} another language's text.`,
+            }
           : found,
       )
     } else if (found.kind === 'workflow-removed') {

@@ -372,6 +372,14 @@ describe('on a hosted site, with --profile', () => {
       0,
     )
 
+    const dry = json<{ dryRun: boolean; kept: unknown[]; emptied: unknown[] }>(
+      await run('content', 'rollback', home, 'latest-published', '--dry-run', '-o', 'json'),
+    )
+    expect(dry).toMatchObject({ dryRun: true, kept: [], emptied: [] })
+    const untouched = await site.h.json<{ values: Array<{ value: unknown }> }>(
+      `${V1}/document/${home}`,
+    )
+    expect(untouched.values[0]?.value).toBe('Third')
     expect((await run('content', 'rollback', home, 'latest-published', '--publish')).code).toBe(0)
     const page = await site.h.json<{ values: Array<{ value: unknown }> }>(`${V1}/document/${home}`)
     expect(page.values[0]?.value).toBe('Second')

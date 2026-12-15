@@ -5088,7 +5088,7 @@ export async function createServer(
     gate: pluginGate,
   })
   const HISTORY_ROUTE =
-    /^\/content\/(?:[0-9a-f-]{36}\/(?:history|compare)|versions\/\d+\/rollback)$/i
+    /^\/content\/(?:[0-9a-f-]{36}\/(?:history|compare)|versions\/\d+\/(?:plan|rollback))$/i
   const apiHistory: PluginApiHandler = async ({ request, pathname }) => {
     const rest = pathname.slice(historyPath.length)
     if (!HISTORY_ROUTE.test(rest)) return undefined

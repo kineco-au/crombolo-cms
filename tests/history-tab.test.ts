@@ -10,6 +10,7 @@ import {
   compareGroups,
   pendingChanges,
   restoreBody,
+  restoreNotes,
   timeline,
   wordDiff,
 } from '../packages/backoffice-host/plugin/history-model.js'
@@ -211,5 +212,49 @@ describe('restoring', () => {
       'Title',
     ])
     expect(pendingChanges(history, { properties: [{ alias: 'hero', culture: null }] })).toEqual([])
+  })
+})
+
+describe('what a restore would do (story 599)', () => {
+  const nothing = { kept: [], emptied: [], replaced: [], notRestored: [], refused: [] }
+  const value = (name: string, culture: string | null = null) => ({
+    alias: name.toLowerCase(),
+    name,
+    culture,
+  })
+
+  test('says nothing where values only come back', () => {
+    expect(restoreNotes(nothing, languages)).toEqual([])
+  })
+
+  test('names each property, and its language, by what becomes of it', () => {
+    expect(
+      restoreNotes(
+        {
+          kept: [value('Summary')],
+          emptied: [value('Intro'), value('Body', 'fr-FR')],
+          replaced: [value('Title', 'fr-FR')],
+          notRestored: [
+            { ...value('Count'), reason: 'stored-differently' },
+            { ...value('Phone', 'fr-FR'), reason: 'shared-now' },
+          ],
+          refused: [{ ...value('Blocks'), problems: ['Text is required.'] }],
+        },
+        languages,
+      ),
+    ).toEqual([
+      'Emptied, as it was then: Intro, Body (French)',
+      'Replaced with the text all languages shared then: Title (French)',
+      'Kept, as it was added later: Summary',
+      "Kept, as the old value can't be used now: Count",
+      'Not brought back, as all languages now share one value: Phone (French)',
+      'Needs fixing before the next save: Blocks',
+    ])
+  })
+
+  test('a property no longer on the page is marked in the comparison', () => {
+    const row = { property: 'gone', name: 'Gone', culture: null, from: 'x', to: null, same: false }
+    const groups = compareGroups({ rows: [{ ...row, removed: true }] }, languages)
+    expect(groups[0]?.rows[0]?.removed).toBe(true)
   })
 })

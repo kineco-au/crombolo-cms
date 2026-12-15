@@ -4,7 +4,7 @@
  * check`. Read-only. docs/packaging-and-upgrades.md, "Three kinds of finding".
  */
 import type { ContentTypeAggregate, PropertyTypeModel } from '@crombolo/core'
-import { DEFAULT_BACKOFFICE_PATH } from '@crombolo/core'
+import { DEFAULT_BACKOFFICE_PATH, variesByCulture } from '@crombolo/core'
 import {
   ContentTypeRepository,
   cromboloPlan,
@@ -13,6 +13,7 @@ import {
   type Db,
   DocumentRepository,
   type Finding,
+  itemsLosingLanguages,
   LanguageRepository,
   latestPreparedState,
   readLedger,
@@ -40,6 +41,7 @@ const SAID_ONLY = new Set([
   'mandatory-unfilled',
   'type-renamed',
   'property-renamed',
+  'property-languages-dropped',
 ])
 
 /** The four classes, now `@crombolo/core`'s (story 382). */
@@ -322,15 +324,37 @@ export async function runCheck(
           p.alias,
         ]),
       )
+      const shared = new Set(
+        allProperties(t)
+          .filter((p) => !p.variesByCulture)
+          .map((p) => p.alias),
+      )
       const rows = await db.q
         .selectFrom('property_type as pt')
         .innerJoin('node as n', 'n.id', 'pt.content_type_id')
-        .select(['pt.unique_id', 'pt.alias'])
+        .select(['pt.id', 'pt.unique_id', 'pt.alias', 'pt.variations'])
         .where('n.unique_id', '=', typeKey)
         .where('pt.retired_at', 'is', null)
         .execute()
       for (const row of rows) {
         const now = inFile.get(String(row.unique_id).toLowerCase())
+        // Story 599: one no longer varying by language keeps the default language's value.
+        const left = now ?? String(row.alias)
+        if (variesByCulture(Number(row.variations)) && shared.has(left)) {
+          const losing = await itemsLosingLanguages(db, Number(row.id))
+          if (losing > 0)
+            findings.push({
+              kind: 'auto',
+              code: 'property-languages-dropped',
+              subjectType: 'property',
+              subjectKey: String(row.unique_id).toLowerCase(),
+              subjectName: t.alias,
+              propertyAlias: left,
+              culture: null,
+              message: `property "${left}" of ${noun} "${t.alias}" no longer varies by language: ${losing} ${losing === 1 ? 'item loses' : 'items lose'} another language's text`,
+              link: null,
+            })
+        }
         if (!now || now === row.alias) continue
         findings.push({
           kind: 'auto',

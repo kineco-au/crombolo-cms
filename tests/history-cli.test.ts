@@ -3,7 +3,8 @@
  * and `content rollback --culture|--property`, on a page in two languages and a Library item.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { rmSync } from 'node:fs'
+import { readFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { cli, type LocalSite, localSite } from './support/local-site.ts'
 import { writeFiles } from './support/schema-files.ts'
@@ -158,6 +159,37 @@ export const localised = pageType({
     expect(unknown.code).toBe(ERROR_KINDS.usage.exitCode)
     expect(unknown.err).toContain('no language de-DE')
   }, 60_000)
+
+  test('says what a restore does across a changed type, and --dry-run changes nothing', () => {
+    const history = json<History>(run('content', 'history', '/Home', '-o', 'json'))
+    const now = history.versions[0]?.id as string
+    const file = 'components/content-types/localised.type.ts'
+    const before = readFileSync(join(here.dir, file), 'utf8')
+    writeFiles(here.dir, {
+      [file]: before
+        .replace("name: 'Title', variesByCulture: true", "name: 'Title'")
+        .replace('hero: {', "summary: { type: textstring, name: 'Summary' },\n    hero: {"),
+    })
+    ok('types', 'sync')
+    expect(value(show(), 'title', null)).toBe('Hi')
+    ok('content', 'update', '/Home', '--set', 'title=Shared', '--set', 'summary=Since')
+    const dry = json<Record<string, unknown>>(
+      run('content', 'rollback', '/Home', now, '--dry-run', '-o', 'json'),
+    )
+    expect(dry).toMatchObject({
+      dryRun: true,
+      published: false,
+      kept: [{ alias: 'summary', name: 'Summary', culture: null }],
+      notRestored: [{ alias: 'title', culture: 'fr-FR', reason: 'shared-now' }],
+    })
+    expect(value(show(), 'title', null)).toBe('Shared')
+    const done = ok('content', 'rollback', '/Home', now)
+    expect(done.out).toContain('kept, as it was added later: Summary')
+    expect(done.out).toContain(
+      'not brought back, as all languages now share one value: Title (fr-FR)',
+    )
+    expect([value(show(), 'title', null), value(show(), 'summary', null)]).toEqual(['Hi', 'Since'])
+  }, 120_000)
 
   test('a Library item has a history too, rolled back as a page is', () => {
     ok('content', 'new', 'library:/Main', '--type', 'menu', '--set', 'alias=home')

@@ -85,7 +85,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `277` | The back office on Umbraco 19 | should | L | ready | 235 |
 | `581` | Media that varies by language | should | L | backlog | 277 |
 | `582` | Click a part of the preview to edit it | should | L | ready | 466 |
-| `599` | A version restored after its type changed | should | L | ready | 592 |
 | `600` | Translation through a service, DeepL first | should | M | ready | 585 |
 
 ### Epic D — Members and identity
@@ -101,6 +100,8 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `333` | How far Windows is from running the suite | could | S | ready | — |
 | `587` | A/B tests and segments for visitors | could | L | ready | 263 |
 | `596` | Site search through Typesense: typos, word forms, synonyms and counts | could | L | ready | 588 |
+| `602` | Analytics set up in Settings, and shown beside each page | should | L | ready | — |
+| `603` | What visitors search for | should | M | ready | — |
 | `363` | Crombolo development tried on a Windows machine | could | S | on hold (needs a Windows 11 machine) | 334 |
 | `373` | TypeScript 7.1 | could | S | backlog (waits for TypeScript 7.1's stable release) | — |
 
@@ -133,6 +134,8 @@ requests, only server-side and build-time front ends can call it.
 
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
+| `604` | An imported site's change can be staged on another site | must | M | ready | 460, 476, 492 |
+| `605` | A change names its media without carrying it | should | M | backlog | 381, 604 |
 | `082` | Version cleanup at scale | could | S | ready | — |
 | `084` | Problem-details parity | should | M | ready | — |
 | `303` | A bundle's code lands only in code folders | could | S | abandoned | superseded by 306, 312 |

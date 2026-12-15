@@ -10,7 +10,7 @@
  * docs/architecture.md, "Content writes".
  */
 
-import type { DocumentValidationError, DocumentValue } from '@crombolo/core'
+import type { DocumentValidationError, DocumentValue, RollbackPlan } from '@crombolo/core'
 import { normaliseUuid, SystemNodes } from '@crombolo/core'
 import {
   AuditLog,
@@ -1337,6 +1337,21 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       } catch (error) {
         return refusalFrom(error, options.refusalReason)
       }
+    },
+
+    /** What `rollback` would do, for whoever may do it (story 599). */
+    async rollbackPlan(
+      actor: Actor,
+      versionId: string,
+      scope: RollbackScope = {},
+    ): Promise<Result<{ plan: RollbackPlan }>> {
+      const version = await repo.atVersion(versionId)
+      const plan = version && (await repo.rollbackPlan(versionId, scope))
+      if (!plan) return refuse('notFound', 404, 'The version could not be found.')
+      if (!(await permits(actor, 'rollback', plan.key))) return forbidden()
+      const barred = plan.cultures.filter((c) => !languagesAllowed(actor, [c]))
+      if (barred.length > 0) return refuse('forbidden', 403, rollbackRefusal(barred, scope))
+      return { ok: true, plan }
     },
 
     /**

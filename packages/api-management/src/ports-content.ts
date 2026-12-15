@@ -15,6 +15,7 @@ import type {
   DocumentVersionSummary,
   ElementTreeItem,
   Page,
+  RollbackPlan,
   TreeItem,
 } from '@crombolo/core'
 import type { Principal } from './router.ts'
@@ -165,7 +166,7 @@ export interface ElementPort {
       cultures?: readonly string[]
       properties?: ReadonlyArray<{ alias: string; culture: string | null }>
     },
-  ): Promise<{ key: string; cultures: string[]; shared: boolean } | undefined>
+  ): Promise<RollbackPlan | undefined>
   setPreventCleanup(versionId: string, prevent: boolean): Promise<boolean>
   /** The author the audit log falls back to, as documents and media do. */
   systemUserKey(): Promise<string | null>

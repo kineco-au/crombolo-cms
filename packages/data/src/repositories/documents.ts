@@ -28,6 +28,9 @@ import {
   type Page,
   parseMediaPolicy,
   propertyMessages,
+  type RestoreNote,
+  type RestoreNotes,
+  type RollbackPlan,
   STORAGE_COLUMN,
   SYSTEM_MEDIA_TYPE_KEYS,
   SystemNodes,
@@ -37,12 +40,14 @@ import {
   type ValidatedElementType,
   type ValueStorageTypeName,
   type VariantState,
+  variationFlags,
   withBlocksExposed,
 } from '@crombolo/core'
 import { blocksVaryByLanguage, restoreBlockLanguage } from '../block-languages.ts'
 import { appendCacheInstruction } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
+import { holdsValue, rowsAsTypesAre, sameStored, writtenRows } from '../language-carry.ts'
 import { type LockId, Locks } from '../locks.ts'
 import { isPending } from '../pending.ts'
 import { type Insertable, sql } from '../query.ts'
@@ -82,12 +87,20 @@ interface PropertyTypeRow {
   pending: boolean
 }
 
+/** A property's variation flags but for language, which its values are read across. */
+const withoutCulture = (flags: unknown) => Number(flags) & ~variationFlags(true, false)
+
 interface LanguageRow {
   id: number
   isoCode: string
   isDefault: boolean
   isMandatory: boolean
 }
+
+const languageOptions = (languages: readonly LanguageRow[]) => ({
+  languageIds: languages.map((l) => l.id),
+  defaultLanguageId: languages.find((l) => l.isDefault)?.id,
+})
 
 export interface CurrentValue {
   rowId: number
@@ -152,6 +165,11 @@ export interface RollbackScope {
   cultures?: readonly string[]
   /** Only these properties, each in one language or, with null, shared; `@name` is the name. */
   properties?: ReadonlyArray<{ alias: string; culture: string | null }>
+  /**
+   * Everything exactly as it was, as undoing a change puts it: a property added since is
+   * emptied, and one removed since has its value back.
+   */
+  exact?: boolean
 }
 
 interface ValueRow {
@@ -476,6 +494,14 @@ const isMandatoryMessage = (
   const type = propertyTypes.find((p) => p.alias === alias)
   return message === (type?.mandatoryMessage || 'Value cannot be empty')
 }
+
+const storedDate = (value: unknown) => DbDate.toDb(DbDate.fromDb(value as never) as Date)
+
+const sameKey = (a: ValueRow, b: ValueRow) =>
+  a.propertyTypeId === b.propertyTypeId &&
+  a.languageId === b.languageId &&
+  a.segment === b.segment &&
+  a.environment === b.environment
 
 const keyOf = (
   propertyTypeId: number,
@@ -1854,6 +1880,7 @@ export class DocumentRepository {
         list.push({ alias, culture })
       changes.set(eventId, list)
     }
+    const writtenShared = new Map<string, boolean>()
     for (const row of await this.#db.q
       .selectFrom('property_value as pv')
       .innerJoin('property_type as p', 'p.id', 'pv.property_type_id')
@@ -1862,8 +1889,16 @@ export class DocumentRepository {
       .where('pv.workspace_id', 'is', null)
       .where('pv.segment', 'is', null)
       .orderBy('pv.event_id')
-      .execute())
-      add(Number(row.event_id), String(row.alias), iso(row.language_id))
+      .orderBy('pv.id')
+      .execute()) {
+      // Story 599: as it was written. What a change of language setting wrote again at the
+      // same version, and what a save cleared of the old setting, is not what it changed.
+      const eventId = Number(row.event_id)
+      const id = `${eventId}|${String(row.alias)}`
+      const shared = row.language_id === null
+      if (!writtenShared.has(id)) writtenShared.set(id, shared)
+      if (writtenShared.get(id) === shared) add(eventId, String(row.alias), iso(row.language_id))
+    }
     const names =
       ids.length === 0
         ? []
@@ -2644,6 +2679,150 @@ export class DocumentRepository {
   }
 
   /**
+   * Converts what a property held before its current values, under the events that wrote
+   * them, so an old version and a live one behind the draft read as converted (story 599).
+   * Written before the current values' own twins, each key in the order it was written: the
+   * latest row of a key is the one a version shows. `convert` answers a value for each
+   * property written, or throws, and then an editor's old value is kept as it was.
+   */
+  async convertHistory(
+    key: string,
+    alias: string,
+    convert: (
+      value: unknown,
+      at: { culture: string | null; segment: string | null },
+    ) => Iterable<[alias: string, value: unknown]>,
+    /** `storage` is an editor's new one; `targets` the properties a migration writes. */
+    options: { schemaStateId: number; storage?: ValueStorageTypeName; targets?: string[] },
+  ): Promise<void> {
+    return this.#withTree(() =>
+      this.#db.transaction(async (tx) => {
+        const repo = this.#child(tx)
+        const node = await repo.nodes.byKey(key)
+        const contentTypeNodeId = node && (await repo.#contentTypeNodeId(node.id))
+        if (!node || !contentTypeNodeId) return
+        const byAlias = new Map(
+          (await repo.#propertyTypes(contentTypeNodeId, { retired: true })).map((p) => [
+            p.alias,
+            p,
+          ]),
+        )
+        const source = byAlias.get(alias)
+        if (!source) return
+        const iso = new Map((await repo.#languages()).map((l) => [l.id, l.isoCode]))
+        const rows = (
+          await tx.q
+            .selectFrom('property_value')
+            .selectAll()
+            .where('node_id', '=', node.id)
+            .where('property_type_id', '=', source.id)
+            .where('workspace_id', 'is', null)
+            .orderBy('id')
+            .execute()
+        ).map((row) => ({
+          ...repo.#toValueRow(row as unknown as Record<string, unknown>),
+          stateId: Number(row.schema_state_id),
+          isCurrent: fromDbBool(row.is_current),
+        }))
+        const keyed = (r: ValueRow) =>
+          keyOf(r.propertyTypeId, r.languageId, r.segment, r.environment)
+        // A second run converts only what was written since the first.
+        const done = new Map<string, number>()
+        if (options.storage)
+          for (const row of rows)
+            if (row.stateId >= options.schemaStateId) done.set(keyed(row), row.id)
+        const targetIds = (options.targets ?? []).flatMap((t) => byAlias.get(t)?.id ?? [])
+        const moved =
+          targetIds.length === 0
+            ? 0
+            : Number(
+                (
+                  await tx.q
+                    .selectFrom('property_value')
+                    .select((eb) => eb.fn.max('id').as('id'))
+                    .where('node_id', '=', node.id)
+                    .where('property_type_id', 'in', targetIds)
+                    .where('schema_state_id', '>=', options.schemaStateId)
+                    .executeTakeFirst()
+                )?.id ?? 0,
+              )
+        const pending = rows.filter((row) => row.id > (done.get(keyed(row)) ?? moved))
+        const earlier = new Set<string>()
+        for (const key of new Set(pending.map(keyed)))
+          if (pending.filter((row) => keyed(row) === key).length > 1 || done.has(key) || moved > 0)
+            earlier.add(key)
+        const held = new Set<string>()
+        for (const row of pending) {
+          if (!earlier.has(keyed(row))) continue
+          const value = repo.#fromStorage(
+            (row.raw as Record<string, unknown>)[STORAGE_COLUMN[source.storage]],
+            source.storage,
+          )
+          const empty = value === null || value === undefined
+          let outputs: Iterable<[string, unknown]> | undefined
+          try {
+            outputs = empty
+              ? [...held].map((target) => [target, null] as [string, unknown])
+              : convert(value, {
+                  culture: row.languageId === null ? null : (iso.get(row.languageId) ?? null),
+                  segment: row.segment,
+                })
+          } catch {
+            outputs = undefined
+          }
+          // Its own twin, the current one, is written after this.
+          if (row.isCurrent && outputs && !empty) continue
+          const columns: Array<[PropertyTypeRow, Record<string, unknown>]> = []
+          if (outputs)
+            for (const [target, converted] of outputs) {
+              const to = byAlias.get(target)
+              if (!to) continue
+              held.add(target)
+              const storage = options.storage ?? to.storage
+              columns.push([
+                to,
+                {
+                  [STORAGE_COLUMN[storage]]: repo.#toStorage(converted, storage),
+                  sortable_value: typeof converted === 'string' ? converted.slice(0, 512) : null,
+                },
+              ])
+            }
+          else if (options.storage) {
+            const raw = row.raw as Record<string, unknown>
+            columns.push([
+              source,
+              {
+                int_value: raw.int_value,
+                decimal_value: raw.decimal_value,
+                date_value: raw.date_value === null ? null : storedDate(raw.date_value),
+                varchar_value: raw.varchar_value,
+                text_value: raw.text_value,
+                sortable_value: raw.sortable_value,
+              },
+            ])
+          }
+          for (const [to, written] of columns)
+            await tx.q
+              .insertInto('property_value')
+              .values({
+                node_id: node.id,
+                property_type_id: to.id,
+                language_id: row.languageId,
+                segment: row.segment,
+                environment: row.environment,
+                event_id: row.eventId,
+                schema_state_id: options.schemaStateId,
+                is_current: tx.dialect.boolValue(false) as boolean,
+                workspace_id: null,
+                ...written,
+              } as Insertable<CoreTables['property_value']>)
+              .execute()
+        }
+      }),
+    )
+  }
+
+  /**
    * Appends values under an explicit schema state — the upgrade tool's write.
    * Each value joins the event of the row it converts (so a published version
    * keeps reading as one), or the document's published event, or its head.
@@ -3050,7 +3229,7 @@ export class DocumentRepository {
   async rollbackPlan(
     versionId: string,
     scope: RollbackScope = {},
-  ): Promise<{ key: string; cultures: string[]; shared: boolean } | undefined> {
+  ): Promise<RollbackPlan | undefined> {
     const target = await this.#db.q
       .selectFrom('content_version')
       .select(['node_id'])
@@ -3066,13 +3245,96 @@ export class DocumentRepository {
       key: node.key,
       cultures: [...plan.touched].filter((id): id is number => id !== null).map(iso),
       shared: plan.touched.has(null),
+      ...plan.notes,
+      refused: await this.#refusedBlocks(node.id, plan.target, plan.current),
     }
   }
 
+  /** Blocks among the values a restore changes that the types as they are would refuse. */
+  async #refusedBlocks(
+    nodeId: number,
+    target: readonly ValueRow[],
+    current: readonly ValueRow[],
+  ): Promise<RestoreNotes['refused']> {
+    const typeId = await this.#contentTypeNodeId(nodeId)
+    if (!typeId) return []
+    const propertyTypes = (await this.#propertyTypes(typeId)).filter((p) =>
+      BLOCK_EDITORS.has(p.editorAlias),
+    )
+    const languages = await this.#languages()
+    const changed = target.filter(
+      (row) =>
+        propertyTypes.some((p) => p.id === row.propertyTypeId) &&
+        !current.some((now) => sameKey(now, row) && sameStored(now, row)),
+    )
+    if (changed.length === 0) return []
+    const values = this.#valuesFromRows(changed, propertyTypes, languages)
+    const errors = validateValues(
+      propertyTypes,
+      values,
+      languages.map((l) => l.isoCode),
+      await this.#elementTypesFor(propertyTypes, values),
+      'blocks',
+    )
+    const out = new Map<string, RestoreNotes['refused'][number]>()
+    for (const error of errors) {
+      const id = `${error.alias}|${error.culture ?? ''}`
+      const held = out.get(id) ?? {
+        alias: error.alias,
+        name: propertyTypes.find((p) => p.alias === error.alias)?.name ?? error.alias,
+        culture: error.culture,
+        problems: [],
+      }
+      held.problems = [...new Set([...held.problems, ...error.messages])]
+      out.set(id, held)
+    }
+    return [...out.values()]
+  }
+
   /**
-   * The rows a rollback writes, in scope: the version's values, and the values now they
-   * replace or empty; the languages whose names it restores; and each language it changes,
-   * null for what every language shares.
+   * Which of these properties were not on the page at a version, though nothing it holds says
+   * so. One made since is dated. One of a composition may be older than its place on the type,
+   * and one from before they were dated is not known: those were there if any page of the type
+   * held one by then.
+   */
+  async #addedSince(
+    contentTypeNodeId: number,
+    propertyTypeIds: readonly number[],
+    versionId: number,
+  ): Promise<Set<number>> {
+    const added = new Set<number>()
+    if (propertyTypeIds.length === 0) return added
+    for (const row of await this.#db.q
+      .selectFrom('property_type')
+      .select(['id', 'content_type_id', 'after_version_id'])
+      .where('id', 'in', [...new Set(propertyTypeIds)])
+      .execute()) {
+      const after = row.after_version_id === null ? undefined : Number(row.after_version_id)
+      if (after !== undefined && after >= versionId) {
+        added.add(Number(row.id))
+        continue
+      }
+      if (after !== undefined && Number(row.content_type_id) === contentTypeNodeId) continue
+      const held = await this.#db.q
+        .selectFrom('property_value as pv')
+        .innerJoin('content as c', 'c.node_id', 'pv.node_id')
+        .select('pv.id')
+        .where('pv.property_type_id', '=', Number(row.id))
+        .where('c.content_type_id', '=', contentTypeNodeId)
+        .where('pv.event_id', '<=', versionId)
+        .where('pv.workspace_id', 'is', null)
+        .limit(1)
+        .executeTakeFirst()
+      if (!held) added.add(Number(row.id))
+    }
+    return added
+  }
+
+  /**
+   * The rows a rollback writes, in scope: the version's values as their properties are now
+   * (story 599), and the values now they replace or empty; the languages whose names it
+   * restores; each language it changes, null for what every language shares; and what it
+   * leaves, empties or cannot bring back.
    */
   async #rollbackRows(nodeId: number, targetId: number, scope: RollbackScope) {
     const languages = await this.#languages()
@@ -3080,59 +3342,128 @@ export class DocumentRepository {
       culture === null
         ? null
         : (languages.find((l) => l.isoCode.toLowerCase() === culture.toLowerCase())?.id ?? -1)
+    const isoOf = (id: number | null) =>
+      id === null ? null : (languages.find((l) => l.id === id)?.isoCode ?? String(id))
     const cultures = scope.cultures ? new Set(scope.cultures.map((c) => idOf(c))) : undefined
-    const aliases = new Map(
-      (
-        await this.#db.q
-          .selectFrom('property_type')
-          .select(['id', 'alias'])
-          .where(
-            'id',
-            'in',
-            this.#db.q
-              .selectFrom('property_value')
-              .select('property_type_id')
-              .where('node_id', '=', nodeId),
-          )
-          .execute()
-      ).map((r) => [Number(r.id), String(r.alias)]),
+    const contentTypeNodeId = (await this.#contentTypeNodeId(nodeId)) as number
+    const properties = new Map(
+      (await this.#propertyTypes(contentTypeNodeId, { retired: scope.exact === true })).map((p) => [
+        p.id,
+        p,
+      ]),
     )
     const picked = scope.properties
       ? new Set(scope.properties.map((p) => `${p.alias}\u0000${idOf(p.culture) ?? ''}`))
       : undefined
-    const inScope = (row: ValueRow) => {
+    const inScope = (row: Pick<ValueRow, 'propertyTypeId' | 'languageId'>) => {
       if (picked)
-        return picked.has(`${aliases.get(row.propertyTypeId)}\u0000${row.languageId ?? ''}`)
+        return picked.has(
+          `${properties.get(row.propertyTypeId)?.alias}\u0000${row.languageId ?? ''}`,
+        )
       if (cultures) return row.languageId !== null && cultures.has(row.languageId)
       return true
     }
-    const sameness = (raw: unknown) => {
-      const r = raw as Record<string, unknown>
-      return JSON.stringify([
-        r.int_value,
-        r.decimal_value,
-        r.date_value,
-        r.varchar_value,
-        r.text_value,
-      ])
+    const notes: Omit<RestoreNotes, 'refused'> = {
+      kept: [],
+      emptied: [],
+      replaced: [],
+      notRestored: [],
     }
-    const allTarget = await this.#valueRowsAsOf(nodeId, { eventId: targetId })
-    const allCurrent = await this.#currentValueRows(nodeId)
+    const note = (row: Pick<ValueRow, 'propertyTypeId' | 'languageId'>): RestoreNote => ({
+      alias: properties.get(row.propertyTypeId)?.alias ?? '',
+      name: properties.get(row.propertyTypeId)?.name ?? '',
+      culture: isoOf(row.languageId),
+    })
+    const plain = (row: ValueRow) => row.segment === null && row.environment === null
+    const onType = (row: ValueRow) => properties.has(row.propertyTypeId)
+    const nowLanguages = await this.#namedLanguages(nodeId, targetId)
+    const read = rowsAsTypesAre(
+      (await this.#writtenRowsAsOf(nodeId, targetId)).filter(onType),
+      (id) => properties.get(id)?.variesByCulture,
+      { ...languageOptions(languages), languageIds: nowLanguages, defaultOnly: true },
+    )
+    const allCurrent = (await this.#currentValueRows(nodeId)).filter(onType)
+    const currentOf = (row: ValueRow) => allCurrent.find((now) => sameKey(now, row))
+    /** Values now that stay, whatever the version holds. */
+    const left = new Set<string>()
+    const keyOfRow = (r: ValueRow) =>
+      keyOf(r.propertyTypeId, r.languageId, r.segment, r.environment)
+    const allTarget: ValueRow[] = []
+    for (const row of read.rows) {
+      const storage = properties.get(row.propertyTypeId)?.storage
+      const held = storage && (row.raw as Record<string, unknown>)[STORAGE_COLUMN[storage]]
+      if (!holdsValue(row) || (held !== null && held !== undefined)) {
+        allTarget.push(row)
+        continue
+      }
+      left.add(keyOfRow(row))
+      if (inScope(row) && plain(row))
+        notes.notRestored.push({ ...note(row), reason: 'stored-differently' })
+    }
+    for (const { propertyTypeId, written, chosen } of read.reread) {
+      const first = written[0] as ValueRow
+      if (!properties.get(propertyTypeId)?.variesByCulture) {
+        const shared = { ...first, languageId: null }
+        if (!chosen) left.add(keyOfRow(shared))
+        const restored = chosen && inScope(shared) ? chosen : undefined
+        const now = currentOf(shared)
+        for (const row of written)
+          if (
+            plain(row) &&
+            holdsValue(row) &&
+            row !== restored &&
+            (inScope(shared) || (cultures?.has(row.languageId) ?? false)) &&
+            !(restored && sameStored(row, restored)) &&
+            !(!restored && now && sameStored(row, now))
+          )
+            notes.notRestored.push({ ...note(row), reason: 'shared-now' })
+        continue
+      }
+      for (const languageId of nowLanguages) {
+        const row = { ...first, languageId }
+        const now = currentOf(row)
+        if (
+          plain(row) &&
+          inScope(row) &&
+          !left.has(keyOfRow(row)) &&
+          now &&
+          holdsValue(now) &&
+          !sameStored(now, row)
+        )
+          notes.replaced.push(note(row))
+      }
+    }
     const target = allTarget.filter(inScope)
-    const current = allCurrent.filter(inScope)
+    let current = allCurrent.filter((row) => inScope(row) && !left.has(keyOfRow(row)))
+    const inVersion = new Set(read.rows.map((r) => r.propertyTypeId))
+    for (const { propertyTypeId } of read.reread) inVersion.add(propertyTypeId)
+    if (!scope.exact && !picked) {
+      const added = await this.#addedSince(
+        contentTypeNodeId,
+        current
+          .filter((row) => !inVersion.has(row.propertyTypeId) && holdsValue(row))
+          .map((row) => row.propertyTypeId),
+        targetId,
+      )
+      notes.kept = current
+        .filter((row) => added.has(row.propertyTypeId) && holdsValue(row) && plain(row))
+        .map(note)
+      current = current.filter((row) => !added.has(row.propertyTypeId))
+    }
+    for (const row of current) {
+      if (!plain(row) || !holdsValue(row) || this.#otherWay(row, properties)) continue
+      const then = target.find((t) => sameKey(t, row))
+      if (!then || !holdsValue(then)) notes.emptied.push(note(row))
+    }
     // A shared block list whose blocks vary by language: one language's part of it.
     if (cultures && !picked)
       for (const now of allCurrent) {
-        if (now.languageId !== null || now.segment !== null || now.environment !== null) continue
+        if (now.languageId !== null || !plain(now)) continue
         const raw = now.raw as Record<string, unknown>
         const column = typeof raw.text_value === 'string' ? 'text_value' : 'varchar_value'
         if (!blocksVaryByLanguage(raw[column])) continue
         const then = allTarget.find(
-          (t) =>
-            t.propertyTypeId === now.propertyTypeId &&
-            t.languageId === null &&
-            t.segment === null &&
-            t.environment === null,
+          (t) => t.propertyTypeId === now.propertyTypeId && t.languageId === null && plain(t),
         )
         let value: unknown = raw[column]
         for (const id of cultures) {
@@ -3153,9 +3484,11 @@ export class DocumentRepository {
       const key = keyOf(row.propertyTypeId, row.languageId, row.segment, row.environment)
       seen.add(key)
       const now = currentByKey.get(key)
-      if (!now || sameness(now.raw) !== sameness(row.raw)) touched.add(row.languageId)
+      if (!now || !sameStored(now, row)) touched.add(row.languageId)
     }
-    for (const [key, row] of currentByKey) if (!seen.has(key)) touched.add(row.languageId)
+    // One written before its property varied as it does now shows nowhere, so clearing it is no change.
+    for (const [key, row] of currentByKey)
+      if (!seen.has(key) && !this.#otherWay(row, properties)) touched.add(row.languageId)
     // Names: each language's, and the page's own name, as the scope takes them.
     const head = await this.#headEvent(nodeId)
     const namesAt = async (eventId: number | undefined) =>
@@ -3192,7 +3525,31 @@ export class DocumentRepository {
     const invariantName =
       (picked ? picked.has('@name\u0000') : !cultures) && thenName !== (head?.name ?? '')
     if (invariantName) touched.add(null)
-    return { target, current, names, invariantName, thenName, touched }
+    return { target, current, names, invariantName, thenName, touched, notes }
+  }
+
+  /** Whether a row was written while its property varied by language otherwise. */
+  #otherWay(row: ValueRow, properties: ReadonlyMap<number, PropertyTypeRow>): boolean {
+    const varies = properties.get(row.propertyTypeId)?.variesByCulture
+    return varies !== undefined && varies === (row.languageId === null)
+  }
+
+  /** The languages a page has now, or had at a version; every language when it names none. */
+  async #namedLanguages(nodeId: number, versionId: number): Promise<number[]> {
+    const ids = new Set<number>()
+    for (const row of await this.#db.q
+      .selectFrom('document_culture_variation')
+      .select('language_id')
+      .where('node_id', '=', nodeId)
+      .execute())
+      ids.add(Number(row.language_id))
+    for (const row of await this.#db.q
+      .selectFrom('content_version_culture_variation')
+      .select('language_id')
+      .where('version_id', '=', versionId)
+      .execute())
+      ids.add(Number(row.language_id))
+    return ids.size > 0 ? [...ids] : (await this.#languages()).map((l) => l.id)
   }
 
   /**
@@ -3285,7 +3642,14 @@ export class DocumentRepository {
 
       await repo.#appendRows(node.id, eventId, state, plan.target, plan.current)
       if (whole) {
-        await repo.#copyCultureVariations(targetId, eventId)
+        // A version from before the page varied names no language: each keeps its name now.
+        const named = await tx.q
+          .selectFrom('content_version_culture_variation')
+          .select('language_id')
+          .where('version_id', '=', targetId)
+          .limit(1)
+          .executeTakeFirst()
+        await repo.#copyCultureVariations(named || !head ? targetId : head.id, eventId)
         await repo.#restoreCultureNames(node.id, targetId)
       } else {
         // Each language's name as it is now, but for those the scope restores.
@@ -3755,9 +4119,14 @@ export class DocumentRepository {
   }
 
   /** A document as it stood at one of its versions: that version's name and values. */
-  async atVersion(
-    versionId: string,
-  ): Promise<{ versionId: string; document: DocumentAggregate } | undefined> {
+  async atVersion(versionId: string): Promise<
+    | {
+        versionId: string
+        document: DocumentAggregate
+        removed: Array<DocumentValue & { name: string }>
+      }
+    | undefined
+  > {
     const id = Number(versionId)
     if (!Number.isInteger(id)) return undefined
     const rows = await this.#db.q
@@ -3773,12 +4142,21 @@ export class DocumentRepository {
     const contentTypeNodeId = await this.#contentTypeNodeId(node.id)
     if (!current || !contentTypeNodeId) return undefined
     const propertyTypes = await this.#propertyTypes(contentTypeNodeId)
-    const values = await this.#readValues(node.id, propertyTypes, await this.#languages(), {
-      eventId: id,
-    })
+    const languages = await this.#languages()
+    const held = await this.#writtenRowsAsOf(node.id, id)
+    const values = this.#valuesFromRows(held, propertyTypes, languages, { defaultOnly: true })
+    // Story 599: what it held of properties no longer on the type.
+    const gone = (await this.#propertyTypes(contentTypeNodeId, { retired: true })).filter(
+      (p) => !propertyTypes.some((live) => live.id === p.id),
+    )
+    const removed = this.#valuesFromRows(held, gone, languages).map((v) => ({
+      ...v,
+      name: gone.find((p) => p.alias === v.alias)?.name ?? v.alias,
+    }))
     const name = String(row.text ?? node.text ?? '')
     return {
       versionId: String(id),
+      removed,
       document: {
         ...current,
         values,
@@ -4472,7 +4850,8 @@ export class DocumentRepository {
       .innerJoin('data_type as d', 'd.node_id', 'p.data_type_id')
       .leftJoin('schema_state as ss', 'ss.id', 'p.since_state_id')
       // A workspace's copy of a property reads and writes Shared's values while
-      // they are stored the same way; a changed storage reads empty (story 376).
+      // they are stored the same way; a changed storage reads empty (story 376). One that
+      // varies by language where Shared's does not is read across (story 599).
       .leftJoin('property_type as sp', 'sp.unique_id', 'p.origin_key')
       .leftJoin('data_type as sd', 'sd.node_id', 'sp.data_type_id')
       .select([
@@ -4506,7 +4885,7 @@ export class DocumentRepository {
         row.shared_id !== null &&
         row.shared_id !== undefined &&
         String(row.shared_db_type) === String(row.db_type) &&
-        Number(row.shared_variations) === Number(row.variations)
+        withoutCulture(row.shared_variations) === withoutCulture(row.variations)
           ? Number(row.shared_id)
           : Number(row.id),
       alias: String(row.alias),
@@ -4614,6 +4993,38 @@ export class DocumentRepository {
     return rows.map((row) => this.#toValueRow(row))
   }
 
+  /**
+   * Latest value per key at a version, as it was written: without what a later change of a
+   * property's language setting wrote again at it (story 599).
+   */
+  async #writtenRowsAsOf(nodeId: number, eventId: number): Promise<ValueRow[]> {
+    const rows = await this.#valueRowsAsOf(nodeId, { eventId })
+    const shared = new Set(rows.filter((r) => r.languageId === null).map((r) => r.propertyTypeId))
+    const both = [
+      ...new Set(
+        rows
+          .filter((r) => r.languageId !== null && shared.has(r.propertyTypeId))
+          .map((r) => r.propertyTypeId),
+      ),
+    ]
+    if (both.length === 0) return rows
+    const history = (
+      await this.#db.q
+        .selectFrom('property_value')
+        .selectAll()
+        .where('node_id', '=', nodeId)
+        .where('workspace_id', 'is', null)
+        .where('property_type_id', 'in', both)
+        .orderBy('id')
+        .execute()
+    ).map((row) => this.#toValueRow(row as unknown as Record<string, unknown>))
+    const latest = new Map<string, ValueRow>()
+    for (const row of writtenRows(history))
+      if (row.eventId <= eventId)
+        latest.set(keyOf(row.propertyTypeId, row.languageId, row.segment, row.environment), row)
+    return [...rows.filter((r) => !both.includes(r.propertyTypeId)), ...latest.values()]
+  }
+
   #toValueRow(row: Record<string, unknown>): ValueRow {
     return {
       id: Number(row.id),
@@ -4632,23 +5043,30 @@ export class DocumentRepository {
     propertyTypes: readonly PropertyTypeRow[],
     languages: readonly LanguageRow[],
     asOf: { eventId?: number; schemaStateId?: number },
+    options: { defaultOnly?: boolean } = {},
   ): Promise<DocumentValue[]> {
     if (propertyTypes.length === 0) return []
     const rows =
       asOf.eventId === undefined && asOf.schemaStateId === undefined
         ? await this.#visibleValueRows(nodeId)
         : await this.#valueRowsAsOf(nodeId, asOf)
-    return this.#valuesFromRows(rows, propertyTypes, languages)
+    return this.#valuesFromRows(rows, propertyTypes, languages, options)
   }
 
   #valuesFromRows(
-    rows: readonly ValueRow[],
+    stored: readonly ValueRow[],
     propertyTypes: readonly PropertyTypeRow[],
     languages: readonly LanguageRow[],
+    options: { defaultOnly?: boolean } = {},
   ): DocumentValue[] {
     const byId = new Map(propertyTypes.map((p) => [p.id, p]))
     const isoById = new Map(languages.map((l) => [l.id, l.isoCode]))
     const values: DocumentValue[] = []
+    // Story 599: rows written before the property varied, or stopped varying, by language.
+    const { rows } = rowsAsTypesAre(stored, (id) => byId.get(id)?.variesByCulture, {
+      ...languageOptions(languages),
+      ...options,
+    })
     for (const row of rows) {
       const propertyType = byId.get(row.propertyTypeId)
       if (!propertyType) continue

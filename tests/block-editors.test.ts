@@ -427,6 +427,18 @@ describe(`the block editors refuse what Umbraco's refuse (${dialectUnderTest})`,
     const fixed = list([card('One')], [theme('x')])
     expect((await h.put(`${V1}/document/${key}`, body([value('cards', fixed)]))).status).toBe(200)
     expect(await storedBlockProblems(h.server.db)).toEqual([])
+
+    // Story 599: the version with two cards is restored still, and what is wrong is said first.
+    const docs = new DocumentRepository(h.server.db, { nodeState: h.server.schema.nodeState })
+    const then = (await docs.history(key))?.versions[0]?.id as string
+    expect((await docs.rollbackPlan(then))?.refused).toEqual([
+      {
+        alias: 'cards',
+        name: expect.any(String),
+        culture: null,
+        problems: ['Maximum 1 entries, 1 too many.'],
+      },
+    ])
   })
 
   test('an import is held to the same rules before anything is written, naming page, property and path', async () => {

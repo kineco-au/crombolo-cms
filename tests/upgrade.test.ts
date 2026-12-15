@@ -443,6 +443,150 @@ describe(`upgrade: check, fix, cut over (${dialectUnderTest})`, () => {
     expect((await readLedger(db)).map((r) => r.kind).slice(-2)).toEqual(['value', 'upgrade'])
   })
 
+  test('what a page held before converts too: the live value behind a draft, and an old version (story 599)', async () => {
+    registerConverter({
+      from: 'Umbraco.TextBox',
+      to: 'Umbraco.RichText',
+      convert: (value) => {
+        if (String(value).includes('bad')) throw new Error('contains markup we cannot carry over')
+        return `<p>${String(value)}</p>`
+      },
+    })
+    const db = await prepared()
+    const v1 = schemaDir('1.0.0', {
+      [ARTICLE_FILE]: ARTICLE(`${SUMMARY}${TEASER('textstring')}`),
+    })
+    const v2 = schemaDir('1.1.0', {
+      [ARTICLE_FILE]: ARTICLE(`${INTRO}${TEASER('richtext')}`),
+      'schema/migrations/0001-summary-to-intro.ts': MIGRATION,
+    })
+    const options = { mode: 'production' as const, componentAliases: templates, by: 'cli' }
+    await runUpgrade(db, loadSchemaDirectory(v1), node(S1), {
+      ...options,
+      migrations: [],
+      policy: 'strict',
+    })
+    const [key] = (await createPages(db, [{ title: 'A', teaser: 'one', summary: 'first' }])) as [
+      string,
+    ]
+    const old = new DocumentRepository(db, { nodeState: S1 })
+    const contentTypeKey = (await new ContentTypeRepository(db).byAlias('article'))?.key as string
+    const save = (teaser: string, summary: string) =>
+      old.update({
+        key,
+        contentTypeKey,
+        parentKey: null,
+        componentKey: null,
+        variants: [{ culture: null, segment: null, name: 'Page 1' }],
+        values: Object.entries({ title: 'A', teaser, summary }).map(([alias, value]) => ({
+          alias,
+          culture: null,
+          segment: null,
+          value,
+        })),
+      })
+    await save('bad two', 'second')
+    await save('three', 'third')
+    const versions = (await old.history(key))?.versions.map((v) => v.id) as string[]
+    const migrations = await loadValueMigrations(v2)
+    await runFix(db, loadSchemaDirectory(v2), node(S2), { ...options, migrations })
+    // A second run writes nothing again.
+    const rows = async () => (await db.q.selectFrom('property_value').select('id').execute()).length
+    const written = await rows()
+    await runFix(db, loadSchemaDirectory(v2), node(S2), { ...options, migrations })
+    expect(await rows()).toBe(written)
+    const upgraded = await runUpgrade(db, loadSchemaDirectory(v2), node(S2), {
+      ...options,
+      migrations,
+      policy: 'strict',
+    })
+    expect(upgraded.action).toBe('upgraded')
+
+    const repo = new DocumentRepository(db, { nodeState: S2 })
+    const said = (values: ReadonlyArray<{ alias: string; value: unknown }> = []) =>
+      Object.fromEntries(
+        values.map((v) => [
+          v.alias,
+          typeof v.value === 'object' ? (v.value as { markup?: string })?.markup : v.value,
+        ]),
+      )
+    const first = { title: 'A', teaser: '<p>one</p>', intro: 'Intro: first' }
+    expect(said((await repo.byKeyPublished(key))?.values)).toEqual(first)
+    expect(said((await repo.byKey(key))?.values)).toEqual({
+      title: 'A',
+      teaser: '<p>three</p>',
+      intro: 'Intro: third',
+    })
+    expect(said((await repo.atVersion(versions[0] as string))?.document.values)).toEqual(first)
+    // One no converter takes is left as it was, so a restore keeps the value now.
+    const middle = versions.at(-2) as string
+    expect((await repo.rollbackPlan(middle))?.notRestored).toMatchObject([
+      { alias: 'teaser', reason: 'stored-differently' },
+    ])
+    await repo.rollback(versions[0] as string)
+    expect(said((await repo.byKey(key))?.values)).toEqual(first)
+  })
+
+  test('a property no longer varying by language: the check counts what loses text, and its values wait for the cut-over (story 599)', async () => {
+    const db = await prepared()
+    const files = (varies: boolean) => ({
+      [ARTICLE_FILE]: ARTICLE('')
+        .replace('  allowAtRoot: true,', '  allowAtRoot: true,\n  variesByCulture: true,')
+        .replace("name: 'Title'", `name: 'Title'${varies ? ', variesByCulture: true' : ''}`),
+      'schema/languages.ts': `import { language } from '@crombolo/crombolo/schema'
+
+export const enUS = language({ iso: 'en-US', name: 'English', default: true })
+
+export const frFR = language({ iso: 'fr-FR', name: 'French' })
+`,
+    })
+    const v1 = schemaDir('1.0.0', files(true))
+    const v2 = schemaDir('1.1.0', files(false))
+    const options = {
+      mode: 'production' as const,
+      componentAliases: templates,
+      migrations: [],
+      by: 'cli',
+    }
+    await runUpgrade(db, loadSchemaDirectory(v1), node(S1), { ...options, policy: 'strict' })
+    const old = new DocumentRepository(db, { nodeState: S1 })
+    const made = await old.create({
+      key: crypto.randomUUID(),
+      contentTypeKey: (await new ContentTypeRepository(db).byAlias('article'))?.key as string,
+      parentKey: null,
+      componentKey: null,
+      variants: ['en-US', 'fr-FR'].map((culture) => ({ culture, segment: null, name: culture })),
+      values: [
+        { alias: 'title', culture: 'en-US', segment: null, value: 'Home' },
+        { alias: 'title', culture: 'fr-FR', segment: null, value: 'Accueil' },
+      ],
+    })
+    const values = async (state: NodeSchemaState) =>
+      (await new DocumentRepository(db, { nodeState: state }).byKey(made.key))?.values.map((v) => [
+        v.culture,
+        v.value,
+      ])
+    const check = await runCheck(db, loadSchemaDirectory(v2), node(S2), options)
+    expect(check.findings.map((f) => f.code)).toContain('property-languages-dropped')
+    expect(check.findings.map((f) => f.message).join()).toContain(
+      "1 item loses another language's text",
+    )
+    expect(check.outstanding).toEqual([])
+    const fix = await runFix(db, loadSchemaDirectory(v2), node(S2), options)
+    expect(fix.sync.deferred).toContain('article.title (language)')
+    const both = [
+      ['en-US', 'Home'],
+      ['fr-FR', 'Accueil'],
+    ]
+    expect(await values(S1)).toEqual(both)
+    const upgraded = await runUpgrade(db, loadSchemaDirectory(v2), node(S2), {
+      ...options,
+      policy: 'strict',
+    })
+    expect(upgraded.action).toBe('upgraded')
+    expect(await values(S2)).toEqual([[null, 'Home']])
+  })
+
   test('the upgrade policy: pending-allowed proceeds over what needs a person; --force records why', async () => {
     const db = await prepared()
     const v1 = schemaDir('1.0.0', { [ARTICLE_FILE]: ARTICLE('') })

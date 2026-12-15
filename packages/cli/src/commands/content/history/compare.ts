@@ -58,6 +58,12 @@ export default class ContentHistoryCompare extends BaseCommand {
             { name: 'from', type: 'string', nullable: true, description: 'the value as shown' },
             { name: 'to', type: 'string', nullable: true, description: 'the value as shown' },
             { name: 'same', type: 'boolean' },
+            {
+              name: 'removed',
+              type: 'boolean',
+              nullable: true,
+              description: 'true for a property no longer on the page',
+            },
           ],
         },
       },
@@ -77,7 +83,10 @@ export default class ContentHistoryCompare extends BaseCommand {
       )
       const rows = flags.all ? compared.rows : compared.rows.filter((r) => !r.same)
       for (const row of rows) {
-        const label = `${row.name}${row.culture ? ` (${row.culture})` : ''}`.padEnd(24)
+        const label =
+          `${row.name}${row.culture ? ` (${row.culture})` : ''}${row.removed ? ', no longer on the page' : ''}`.padEnd(
+            24,
+          )
         this.say(
           row.same
             ? `  ${label} the same: ${shown(row.from)}`

@@ -186,6 +186,7 @@ export function compareGroups(compared, languages, { all = false } = {}) {
       culture: row.culture,
       name: row.name,
       same: row.same,
+      removed: row.removed === true,
       blocks: blockDiff(row.from, row.to),
       ...diff,
     }
@@ -210,6 +211,25 @@ export function restoreBody({ ticked = [], show = 'all' } = {}) {
     }
   if (show !== 'all' && show !== 'shared') return { cultures: [show] }
   return {}
+}
+
+/** What a restore would do beyond bringing values back (story 599), a line for each kind. */
+export function restoreNotes(plan, languages) {
+  const named = (list) =>
+    list
+      .map((e) => (e.culture ? `${e.name} (${languageName(languages, e.culture)})` : e.name))
+      .join(', ')
+  const left = (reason) => plan.notRestored.filter((e) => e.reason === reason)
+  return [
+    ['Emptied, as it was then', plan.emptied],
+    ['Replaced with the text all languages shared then', plan.replaced],
+    ['Kept, as it was added later', plan.kept],
+    ["Kept, as the old value can't be used now", left('stored-differently')],
+    ['Not brought back, as all languages now share one value', left('shared-now')],
+    ['Needs fixing before the next save', plan.refused],
+  ]
+    .filter(([, list]) => list.length > 0)
+    .map(([label, list]) => `${label}: ${named(list)}`)
 }
 
 /**

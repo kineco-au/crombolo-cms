@@ -122,7 +122,8 @@ What follows from it:
   wins that query for a node at the new state — while the `schema_state_id <=`
   filter hands an older node the original. A migration therefore versions
   *values*, not documents: no document event is written, `is_current` moves to
-  the twin for current rows, and history converts everywhere it exists. That is
+  the twin for current rows, and history converts everywhere it exists
+  (`convertHistory`, story 599), one no converter takes staying as it was. That is
   what makes rolling back a deployment safe without restoring a backup.
 - **Retirement needs nothing.** A retired property's versions sit untouched;
   revival reads the latest.
@@ -142,6 +143,56 @@ carrying `workspace_id`, null for Shared. A workspace's rows are never current,
 and every read of history above is filtered to Shared's, so a query that forgets
 the filter would show a workspace's work to everyone. [workspaces](workspaces.md)
 has the rest.
+
+## When a type changes
+
+Story 599. A type can change under the values its items hold. `language-carry.ts` has the one
+rule for reading values written while a property varied by language otherwise, and the restore,
+the comparison, the live page, site search and a workspace's copy of a type all use it:
+
+- **Shared then, by language now:** each language has the shared text.
+- **By language then, shared now:** the default language's value. A page or a draft falls back to
+  the first language with one, so it never goes blank; a restore or a comparison doesn't.
+
+**Changing the setting writes the values again**, in the transaction that saves the type
+(`repositories/language-setting.ts`): the draft's and what is live, under the events that wrote
+them. So nothing is published, unpublished or marked as edited by it, and the history lists no
+change. What was there before stays, no longer current: changing the setting back, with the value
+not edited since, gives each language its own text again.
+
+- A live row for a language published before the shared text was is filed under that
+  language's own publish, which is what it is read as of. An old version leaves such copies out
+  (`writtenRows`).
+- A draft that would go live with another language's later publish is filed under a version of its
+  own, of kind `migrate`, and the page is marked as edited.
+- `holdingItems` takes the content tree's lock for it, before the transaction as a page write
+  does, and only where a setting changes. A sync to a prepared state leaves the setting until the
+  cut-over, so older nodes go on reading and writing as they did.
+
+Saving a type whose property changes, with 10,000 pages published in three languages
+(`tests/load/language-setting.bench.ts`, 2026-12-15): starting to vary took 0.2 s on SQLite and
+1.7 s on Postgres, and becoming shared 0.1 s and 1.0 s.
+
+**Restoring a version** brings back its values as the type is now, and `rollbackPlan` says what
+else it does before it is done:
+
+| The property | What a restore does | Said as |
+| --- | --- | --- |
+| added to the type since | left as it is | `kept` |
+| there, and empty in the version | emptied | `emptied` |
+| shared then, by language now | the text goes to every language restored | `replaced`, where one had its own |
+| by language then, shared now | the default language's value; with none, the value now stays. Restoring one language leaves it alone | `notRestored`, `shared-now` |
+| its value is in a column its editor no longer reads | the value now stays | `notRestored`, `stored-differently` |
+| removed since | not written; the comparison shows it, marked | |
+| blocks the types now refuse | restored as they were | `refused` |
+
+`property_type.after_version_id` (migration 127) is the latest version there was when a property
+was made, which tells one added since from one that was there and empty. It is null for a property
+from before the column. For those, and for one a type takes from a composition, a property counts as
+having been there if any item of the type held a value for it by then.
+
+Undoing a change (`crombolo revert`) asks for the page exactly as it was, so it empties what
+was added since.
 
 ## Only a node at the current schema state may write
 

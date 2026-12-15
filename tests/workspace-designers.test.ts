@@ -397,6 +397,42 @@ describe(`removing what the site's data holds (${dialectUnderTest})`, () => {
     })
     expect(made.status, await made.clone().text()).toBe(201)
 
+    // Story 599: a property shared by all languages from now on says how many items lose text.
+    const both = await send('POST', `${V1}/document`, {
+      documentType: { id: news },
+      template: null,
+      parent: null,
+      values: [
+        { alias: 'title', culture: 'en-US', segment: null, value: 'News' },
+        { alias: 'title', culture: 'da-DK', segment: null, value: 'Nyt' },
+      ],
+      variants: ['en-US', 'da-DK'].map((culture) => ({ culture, segment: null, name: culture })),
+    })
+    expect(both.status, await both.clone().text()).toBe(201)
+    const one = await opened('One title')
+    const type = (await (
+      await send('GET', `${V1}/document-type/${news}`, undefined, one.key)
+    ).json()) as { properties: Array<Record<string, unknown>> }
+    const saved = await send(
+      'PUT',
+      `${V1}/document-type/${news}`,
+      { ...type, properties: type.properties.map((p) => ({ ...p, variesByCulture: false })) },
+      one.key,
+    )
+    expect(saved.status, await saved.clone().text()).toBe(200)
+    const asked = await send('POST', `${WORKSPACES}/${one.key}/merge`, {})
+    expect(asked.status).toBe(409)
+    expect(await asked.text()).toContain("1 item loses another language's text")
+    const merged = await send('POST', `${WORKSPACES}/${one.key}/merge`, {
+      accept: ['property-made-invariant:news.title'],
+    })
+    expect(merged.status, await merged.clone().text()).toBe(200)
+    const key = both.headers.get('umb-generated-resource')
+    const page = (await (await send('GET', `${V1}/document/${key}`)).json()) as {
+      values: Array<{ culture: string | null; value: unknown }>
+    }
+    expect(page.values.map((v) => [v.culture, v.value])).toEqual([[null, 'News']])
+
     const unused = await opened('No French')
     expect((await send('DELETE', `${V1}/language/fr-FR`, undefined, unused.key)).status).toBe(200)
     expect((await send('POST', `${WORKSPACES}/${unused.key}/merge`, {})).status).toBe(200)

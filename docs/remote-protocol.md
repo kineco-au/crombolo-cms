@@ -835,9 +835,10 @@ Library items as well as pages.
 | | |
 | --- | --- |
 | `GET <api>/environments/{id}/content/{key}/history[?show=all\|shared\|<culture>][&skip&take]` | `{ page: { key, name, kind }, varies, languages, versions, removed, events, total }`, each newest first |
-| `GET <api>/environments/{id}/content/{key}/compare?from={version}[&to={version}][&show]` | `{ page, from, to, rows: [{ property, name, culture, from, to, same }] }`; `to` left out is the draft |
+| `GET <api>/environments/{id}/content/{key}/compare?from={version}[&to={version}][&show]` | `{ page, from, to, rows: [{ property, name, culture, from, to, same, removed? }] }`; `to` left out is the draft |
 | `GET <api>/environments/{id}/content/versions/{version}[?diff=true]` | `{ id, page, name, values, diff? }` |
 | `POST <api>/environments/{id}/content/versions/{version}/rollback` `{ publish?, skipApproval?, cultures?, properties? }` | makes it the draft, whole, in `cultures`, or `properties` (`[{ alias, culture }]`, culture null for a shared one); then with `publish` publishes it; `{ page, version, published, cultures?, properties? }` |
+| `POST <api>/environments/{id}/content/versions/{version}/plan` `{ cultures?, properties? }` | what that rollback would do, writing nothing: `{ key, cultures, shared, kept, emptied, replaced, notRestored, refused }` |
 | `PUT <api>/environments/{id}/content/versions/{version}/keep` `{ keep }` | keeps it from cleanup, or with `keep: false` stops; `{ version, kept }` |
 | `GET <api>/environments/{id}/recycle-bin[?kind=content\|media][&olderThan=<days>]` | `{ items }`, newest first |
 | `POST <api>/environments/{id}/recycle-bin/{key}/restore` `{ target? }` | puts it back with what was below it; `target` a key, or null for the top level |
@@ -863,6 +864,13 @@ Library items as well as pages.
   `events` are what was done without a version (unpublished, scheduled, an approval's
   steps), listed under every language. `skip` and `take` page all three together; `total`
   counts them. A key names a page or a Library item.
+- **What a rollback would do (story 599):** each list holds `{ alias, name, culture }`.
+  `kept` were added to the type since the version; `emptied` were empty in it and hold
+  something now; `replaced` is one language's text giving way to what every language shared
+  then; `notRestored` carries a `reason`, `stored-differently` or `shared-now`; `refused`
+  carries the `problems` the next save would find in its blocks. It is refused as the
+  rollback itself would be, and needs no `content` level. A site from before it answers 404.
+  In a compare, `removed` marks a property no longer on the type.
 - **A partial rollback** refuses, 403 `forbidden`, a language the person may not edit,
   naming it.
 - **A version** is the whole page, in every language. `kind` is `save`,

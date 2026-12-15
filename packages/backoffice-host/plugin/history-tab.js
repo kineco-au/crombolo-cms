@@ -10,12 +10,13 @@ import { UMB_ELEMENT_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/element'
 import { UmbElementMixin } from '@umbraco-cms/backoffice/element-api'
 import { css, html, LitElement, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { ask } from './ask.js'
-import { compareVersions, itemHistory, restoreVersion } from './history-client.js'
+import { compareVersions, itemHistory, restorePlan, restoreVersion } from './history-client.js'
 import {
   compareGroups,
   languageName,
   pendingChanges,
   restoreBody,
+  restoreNotes,
   timeline,
 } from './history-model.js'
 
@@ -136,13 +137,25 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
       dateStyle: 'medium',
       timeStyle: 'short',
     })
+    this._busy = true
+    const plan = await restorePlan(version.id, body)
+    this._busy = false
+    if (!plan.ok) {
+      this._message = plan.message ?? plan.title
+      return
+    }
     const pending = pendingChanges(history, body)
-    if (pending.length > 0) {
+    const notes = restoreNotes(plan, history.languages)
+    if (pending.length > 0 || notes.length > 0) {
       const lines = pending.map((p) => `${p.names}, saved ${p.when} by ${p.who}`).join('. ')
       const go = await ask(this, {
         headline: `Restore ${what} from ${when} as draft?`,
-        content: `There are changes that aren't published: ${lines}. Restoring replaces them; they stay in the history. Nothing is published.`,
-        confirmLabel: 'Replace draft and restore',
+        content: html`${
+          pending.length > 0
+            ? html`<p>There are changes that aren't published: ${lines}. Restoring replaces them; they stay in the history. Nothing is published.</p>`
+            : nothing
+        }${notes.map((note) => html`<p>${note}</p>`)}`,
+        confirmLabel: pending.length > 0 ? 'Replace draft and restore' : 'Restore',
         color: 'positive',
       })
       if (!go) return
@@ -298,13 +311,17 @@ export default class CromboloHistoryTabElement extends UmbElementMixin(LitElemen
               ${g.rows.map(
                 (r) => html`<tr>
                   <th scope="row">
-                    <uui-checkbox
-                      label=${r.name}
-                      ?checked=${this._ticked.includes(r.id)}
-                      ?disabled=${Boolean(this._against)}
-                      @change=${(event) => this.#tick(r.id, event.target.checked)}
-                      >${r.name}</uui-checkbox
-                    >
+                    ${
+                      r.removed
+                        ? html`${r.name}<br /><small>No longer on the page</small>`
+                        : html`<uui-checkbox
+                            label=${r.name}
+                            ?checked=${this._ticked.includes(r.id)}
+                            ?disabled=${Boolean(this._against)}
+                            @change=${(event) => this.#tick(r.id, event.target.checked)}
+                            >${r.name}</uui-checkbox
+                          >`
+                    }
                   </th>
                   ${r.blocks ? html`<td></td><td></td>` : this.#sides(r)}
                 </tr>

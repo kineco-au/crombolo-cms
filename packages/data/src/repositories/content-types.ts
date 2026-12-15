@@ -35,9 +35,10 @@ import {
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
 import { pendingUntil } from '../pending.ts'
-import type { NodeSchemaState } from '../schema-state.ts'
+import { currentSchemaState, type NodeSchemaState } from '../schema-state.ts'
 import { queueContentTypesForSearch, queueEverythingForSearch } from '../search.ts'
 import { type WorkspaceScope, workspaceRowKey } from '../workspace-keys.ts'
+import { carryLanguageSetting, holdingItems } from './language-setting.ts'
 import { NodeRepository } from './nodes.ts'
 
 const SHOP_PAGE_TYPES = new Set<string>([COMMERCE_CART_TYPE_KEY, PRODUCT_CATALOGUE_TYPE_KEY])
@@ -825,6 +826,16 @@ export class ContentTypeRepository {
     options: SaveContentTypeOptions = {},
   ): Promise<ContentTypeAggregate> {
     if (this.#workspace) return this.#saveCopy(aggregate, options)
+    if (this.#copiesOf !== undefined) return this.#write(aggregate, options)
+    return holdingItems(this.#db, [{ type: aggregate, properties: aggregate.properties }], () =>
+      this.#write(aggregate, options),
+    )
+  }
+
+  #write(
+    aggregate: ContentTypeAggregate,
+    options: SaveContentTypeOptions,
+  ): Promise<ContentTypeAggregate> {
     return this.#db.transaction(async (tx) => {
       const repo = this.#within(tx)
       const bool = (value: boolean) => tx.dialect.boolValue(value)
@@ -963,6 +974,15 @@ export class ContentTypeRepository {
 
       // ---- properties: upsert by key; retire the absent; revive the returning
       const kept = new Set<string>()
+      const carried: Array<{ id: number; varies: boolean }> = []
+      const latestVersion = Number(
+        (
+          await tx.q
+            .selectFrom('content_version')
+            .select((eb) => eb.fn.max('id').as('id'))
+            .executeTakeFirst()
+        )?.id ?? 0,
+      )
       for (const property of aggregate.properties) {
         const dataTypeNode = await repo.nodes.byKey(property.dataTypeKey)
         if (!dataTypeNode)
@@ -1032,6 +1052,9 @@ export class ContentTypeRepository {
               .where('property_type_id', '=', id)
               .where('environment', 'is not', null)
               .execute()
+          const varied = variesByCulture(Number(found[0].variations))
+          if (varied !== property.variesByCulture && !this.#copiesOf)
+            carried.push({ id, varies: property.variesByCulture })
           // Only a schema sync says; a backoffice save leaves it as it was.
           if (property.searchable !== undefined)
             await tx.q
@@ -1053,11 +1076,18 @@ export class ContentTypeRepository {
               content_type_id: nodeId,
               ...columns,
               since_state_id: options.sinceStateId ?? null,
+              after_version_id: latestVersion,
               searchable: bool(property.searchable !== false),
               site_search: siteSearchColumn(property.siteSearch),
             })
             .execute()
         }
+      }
+      // Story 599: what pages hold of a property that now varies, or no longer does.
+      if (carried.length > 0) {
+        const stateId = options.sinceStateId ?? (await currentSchemaState(tx)).id
+        const events = new Map<number, number>()
+        for (const property of carried) await carryLanguageSetting(tx, property, stateId, events)
       }
       if (this.#kind === 'member') {
         const bool = (v: boolean) => tx.dialect.boolValue(v)

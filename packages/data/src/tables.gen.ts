@@ -734,6 +734,7 @@ export interface CoreTables {
     user_key: string
   }
   property_type: {
+    after_version_id: number | null
     alias: string
     content_type_id: number
     data_type_id: number
