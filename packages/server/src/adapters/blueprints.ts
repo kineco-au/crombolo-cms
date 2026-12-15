@@ -11,7 +11,9 @@ import {
   DocumentRepository,
   FolderRepository,
   LanguageRepository,
+  NOTHING_BEFORE,
   type NodeSchemaState,
+  type PageMarkers,
   type ValueIntake,
   WorkspaceRepository,
   WriteRejectedError,
@@ -77,9 +79,13 @@ export function createBlueprintPort(
   const defaultCulture = async (): Promise<string | undefined> =>
     (await new LanguageRepository(db).all()).find((l) => l.isDefault)?.isoCode
   /** A save in Shared, recorded in its maker's change as a page's is (story 392). */
-  const recorded = async (principal: Principal, key: string | undefined) => {
+  const recorded = async (
+    principal: Principal,
+    key: string | undefined,
+    stood: PageMarkers = NOTHING_BEFORE,
+  ) => {
     if (workspace !== undefined || !key) return
-    await new ChangeRepository(db).pageSavedBy(principal.id, { key, kind: 'blueprint' })
+    await new ChangeRepository(db).pageSavedBy(principal.id, { key, kind: 'blueprint' }, stood)
   }
   const failure = (error: unknown) => {
     if (error instanceof WriteRejectedError)
@@ -110,6 +116,7 @@ export function createBlueprintPort(
 
     async update(key, input, principal) {
       try {
+        const stood = await repo.eventMarkers(key)
         const updated = await repo.update({
           ...input,
           key,
@@ -118,7 +125,7 @@ export function createBlueprintPort(
         })
         if (!updated)
           return { ok: false as const, reason: 'The blueprint could not be found.', status: 404 }
-        await recorded(principal, key)
+        await recorded(principal, key, stood)
         return { ok: true as const }
       } catch (error) {
         return failure(error)

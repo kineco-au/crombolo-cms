@@ -91,7 +91,7 @@ bunx crombolo content publish &quot;/Campaigns/Autumn&quot; --at 2026-11-01T09:0
 <pre><code class="language-sh">bunx crombolo site runs
 bunx crombolo site revert 5192ca80-…
 </code></pre>
-<p>A revert puts the site back to what it served: values and published state are restored, and pages the import created are unpublished and moved to the recycle bin, never deleted. If someone has edited a page since, the revert asks first; <code>--resolve-all discard</code> goes ahead. A revert is a run too, so it can itself be reverted.</p>
+<p>A revert puts the site back to what it served: each page serves again what it served in each language, a draft it had comes back unpublished, and pages the import created are unpublished and moved to the recycle bin, never deleted. If someone has edited a page since, the revert asks first; <code>--resolve-all discard</code> goes ahead. A revert is a run too, so it can itself be reverted.</p>
 <h2 id="the-dictionary">The dictionary</h2>
 <p>The dictionary stays in each environment&#39;s database, because translators work on the live site. Move it on its own:</p>
 <pre><code class="language-sh">bunx crombolo dictionary export --out dictionary.udt

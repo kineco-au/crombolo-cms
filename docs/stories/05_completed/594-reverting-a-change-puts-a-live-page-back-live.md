@@ -87,14 +87,33 @@ Taken 2026-12-15, each asked on its own:
 
 ## Acceptance criteria
 
-- [ ] A change a person makes, a merge and an approval's change record the event each
+- [x] A change a person makes, a merge and an approval's change record the event each
       page was serving before it, where it was live
-- [ ] Reverting any of them, or an applied bundle, leaves each language live before the
+- [x] Reverting any of them, or an applied bundle, leaves each language live before the
       change live, serving what it served then, and one not live before not live
-- [ ] A draft the page had when the change came is back after the revert, unpublished,
+- [x] A draft the page had when the change came is back after the revert, unpublished,
       and none of it went live
-- [ ] `crombolo revert <change> --yes` leaves the page the same, with a test against a
+- [x] `crombolo revert <change> --yes` leaves the page the same, with a test against a
       running site; no new command
-- [ ] Unit tests on SQLite and Postgres, for an edit, a merge and an approval's change to a
+- [x] Unit tests on SQLite and Postgres, for an edit, a merge and an approval's change to a
       live page and a page never published
-- [ ] `docs/changes.md` says what a revert leaves live
+- [x] `docs/changes.md` says what a revert leaves live
+
+## Implementation
+
+- **Migration 123** (`change-published-before.ts`): `change_published_before`, a row per
+  language for each page of a change; a null event is a language not live. No rows means a
+  run from before it, reverted as it was then.
+- **Read before the write:** `eventMarkers` gives what each language serves (`PageMarkers`,
+  `served-before.ts`), and the operations read it before each write, so every event carries
+  `stood`. `#recordPage` takes a page's "before" from it, in place of a guess from the last
+  change. Merges, imports, replaces and reverts record the same.
+- **The revert** (`restoreServed`, `revert.ts`): brings back and publishes what each language
+  served, takes down the rest, then puts the draft back unpublished.
+- **The recycle bin** leaves `document.edited` as it was, as an unpublish does: a reverted
+  delete passed to another site was refused for unpublished changes that were not there.
+- **Cleanup** keeps the versions a change says were served.
+- **Correction to the context above:** a merge did record the page's live version. Its
+  revert's fault was an applied bundle's: it published the waiting draft, in every language.
+- **Tests:** `tests/revert-serves.test.ts`, an approval in `tests/approvals.test.ts`, and
+  `crombolo revert` against a running site in `tests/undo-cli.test.ts`.

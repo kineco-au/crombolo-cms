@@ -24,6 +24,7 @@ import {
   NodeRepository,
   type NodeRow,
   type PageAccess,
+  type PageMarkers,
   PublicAccessRepository,
   PublishBlockedError,
   pageAccess,
@@ -269,11 +270,21 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     actor: Actor,
     write: (tx: DocumentRepository, txDb: Db) => Promise<T>,
     announce: (result: T) => readonly DocumentEvent[],
+    /** The pages it writes, read first: what they served cannot be read after (story 594). */
+    writes: readonly string[] = [],
   ): Promise<T> => {
     const recorded: DocumentEvent[] = []
     const result = await repo.atomically(async (tx, txDb) => {
+      const stood = new Map<string, PageMarkers>()
+      if (workspace === undefined)
+        for (const key of writes) {
+          const markers = await tx.eventMarkers(key)
+          if (markers) stood.set(normaliseUuid(key), markers)
+        }
       const written = await write(tx, txDb)
-      for (const event of announce(written)) {
+      for (const said of announce(written)) {
+        const before = 'key' in said ? stood.get(normaliseUuid(said.key)) : undefined
+        const event = before ? { ...said, stood: before } : said
         await events.record(txDb, event, actor)
         recorded.push(event)
       }
@@ -547,6 +558,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
             const was = from.get(key)
             return was ? { type: 'moved', key, from: was } : { type: 'moved', key }
           }),
+        writes.map((node) => node.key),
       )
       changed()
       for (const before of befores) await options.redirects?.commit(before)
@@ -593,6 +605,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         return out
       },
       (done) => done.map((key): DocumentEvent => ({ type: 'trashed', key })),
+      writes.map((node) => node.key),
     )
     changed()
     return { ok: true, changed: changedKeys, unchanged }
@@ -718,6 +731,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
               expectedRevision: precondition.expectedRevision,
             }),
           (doc) => (doc ? [{ type: 'saved', key }] : []),
+          [key],
         )
         if (!updated) return refuse('notFound', 404, NOT_FOUND)
         changed()
@@ -824,6 +838,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
               cultures,
             ),
           (done) => (done?.ok ? [{ type: 'savedAndPublished', key, cultures }] : []),
+          [key],
         )
         if (!result) return refuse('notFound', 404, NOT_FOUND)
         if (!result.ok) return validationRefusal(result.errors)
@@ -908,6 +923,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
                     },
                   ]
                 : [],
+          [key],
         )
         if (published === 'scheduled') {
           changed()
@@ -939,6 +955,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           actor,
           (tx) => tx.unpublish(key, cultures),
           (done) => (done ? [{ type: 'unpublished', key, cultures }] : []),
+          [key],
         )
         if (!result) return refuse('notFound', 404, NOT_FOUND)
         changed()
@@ -1021,6 +1038,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
                   ? { type: 'published', key, cultures }
                   : { type: 'unpublished', key, cultures },
             ),
+          targets.map((node) => node.key),
         )
         changed()
         for (const key of done) {
@@ -1059,6 +1077,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           actor,
           (tx) => tx.setSchedule(key, entries),
           () => [{ type: 'scheduled', key }],
+          [key],
         )
         changed()
         if (!gate.skip) await options.approvals?.afterDirectPublish(gate.who, key, 'rescheduled it')
@@ -1100,6 +1119,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           actor,
           (tx) => tx.publishBranch(key, cultures, includeUnpublished),
           (done) => (done ? [{ type: 'branchPublished', key, published: done.published }] : []),
+          [key],
         )
         if (!result) return refuse('notFound', 404, NOT_FOUND)
         changed()
@@ -1191,6 +1211,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           actor,
           (tx) => tx.restore(key, targetKey),
           (done) => (done === 'notFound' || done === 'invalid' ? [] : [{ type: 'restored', key }]),
+          [key],
         )
         if (result === 'notFound')
           return refuse('notFound', 404, 'The document is not in the recycle bin.')
@@ -1415,6 +1436,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           return done !== undefined
         },
         (done) => (done ? [{ type: 'publicAccessChanged', key, change, before, after }] : []),
+        [key],
       )
       if (!saved) return 'content-not-found'
       changed()
@@ -1438,6 +1460,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           done
             ? [{ type: 'publicAccessChanged', key, change: 'removed', before, after: null }]
             : [],
+        [key],
       )
       if (!removed) return 'entry-not-found'
       changed()

@@ -7,6 +7,7 @@
  * Publish is an event and a pointer, not a copy; rollback appends the old
  * values under a new event. See docs/data-model.md.
  */
+
 import {
   BLOCK_EDITORS,
   blockTypeKeys,
@@ -57,6 +58,7 @@ import type { CoreTables } from '../tables.gen.ts'
 import { recordFiles } from './media-access.ts'
 import { NodeRepository, type NodeRow } from './nodes.ts'
 import { type PageAccess, PublicAccessRepository, storedAccess } from './public-access.ts'
+import type { PageMarkers, ServedLanguage } from './served-before.ts'
 import { WorkspaceRepository } from './workspaces.ts'
 
 export type EventKind = 'save' | 'publish' | 'rollback' | 'migrate'
@@ -2955,15 +2957,45 @@ export class DocumentRepository {
    * is serving. Together these are "the state this node was in", which is what
    * a content import records before touching it so a revert can put it back.
    */
-  async eventMarkers(
-    key: string,
-  ): Promise<{ head: number | undefined; published: number | undefined } | undefined> {
+  async eventMarkers(key: string): Promise<PageMarkers | undefined> {
     const node = await this.#nodes.byKey(key)
     if (!node) return undefined
+    const published = await this.#publishedEventId(node.id)
     return {
       head: (await this.#headEvent(node.id))?.id,
-      published: await this.#publishedEventId(node.id),
+      published,
+      served: await this.#servedLanguages(node.id, published),
     }
+  }
+
+  /** What each language of a page serves now (story 594). */
+  async #servedLanguages(nodeId: number, published: number | undefined): Promise<ServedLanguage[]> {
+    // The recycle bin clears the page's own flag and leaves each language's, so it decides.
+    const page = await this.#db.q
+      .selectFrom('document')
+      .select('published')
+      .where('node_id', '=', nodeId)
+      .executeTakeFirst()
+    const live = page !== undefined && fromDbBool(page.published)
+    const rows = (await this.#variesByCulture(nodeId))
+      ? await this.#db.q
+          .selectFrom('document_culture_variation as v')
+          .innerJoin('language as l', 'l.id', 'v.language_id')
+          .select(['v.language_id', 'v.published', 'v.published_event_id', 'l.iso_code'])
+          .where('v.node_id', '=', nodeId)
+          .orderBy('v.language_id')
+          .execute()
+      : []
+    if (rows.length === 0)
+      return [{ languageId: null, culture: null, eventId: live ? (published ?? null) : null }]
+    return rows.map((row) => ({
+      languageId: Number(row.language_id),
+      culture: String(row.iso_code),
+      eventId:
+        live && fromDbBool(row.published)
+          ? Number(row.published_event_id ?? published ?? 0) || null
+          : null,
+    }))
   }
 
   /** Rollback appends the target version's values under a new event. History is never rewritten. */
@@ -3308,7 +3340,8 @@ export class DocumentRepository {
           })
           .where('node_id', '=', node.id)
           .execute()
-        // The whole branch goes with it, and stays unpublished while trashed.
+        // The whole branch goes with it, and stays unpublished while trashed. `edited` is left
+        // as it was, as an unpublish leaves it.
         await tx.q
           .updateTable('node')
           .set({ trashed: t })
@@ -3316,7 +3349,7 @@ export class DocumentRepository {
           .execute()
         await tx.q
           .updateTable('document')
-          .set({ published: f, edited: t })
+          .set({ published: f })
           .where('node_id', 'in', (eb) =>
             eb
               .selectFrom('node')
@@ -4018,6 +4051,14 @@ export class DocumentRepository {
         .execute())
         for (const id of [row.event_id, row.before_event_id, row.before_published_event_id])
           if (id !== null) bases.add(Number(id))
+      for (const row of await this.#db.q
+        .selectFrom('change_published_before as b')
+        .innerJoin('content_transfer_change as c', 'c.id', 'b.change_id')
+        .select('b.event_id')
+        .where('c.node_key', '=', nodeKey)
+        .where('b.event_id', 'is not', null)
+        .execute())
+        bases.add(Number(row.event_id))
     }
     for (const event of events) if (bases.has(event.id)) event.pinned = true
     const kept = new Set<number>()

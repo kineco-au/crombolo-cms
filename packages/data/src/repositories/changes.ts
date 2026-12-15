@@ -11,6 +11,7 @@ import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import { readKeyValue } from '../migrations.ts'
 import { currentSchemaState } from '../schema-state.ts'
+import { keepServed, type PageMarkers } from './served-before.ts'
 import { isListedSiteFile, isSettingsFile, SiteFileRepository } from './site-files.ts'
 import { fileHash } from './workspace-files.ts'
 
@@ -614,9 +615,14 @@ export class ChangeRepository {
    * A page a person saved straight in Shared (story 388): in their open change, as it
    * stood before their first save there and as it is now.
    */
-  async pageSavedBy(madeBy: string, page: { key: string; kind: string }, now = new Date()) {
+  async pageSavedBy(
+    madeBy: string,
+    page: { key: string; kind: string },
+    stood: PageMarkers,
+    now = new Date(),
+  ) {
     const id = await this.#openEdit(madeBy, now)
-    await this.#recordPage(id, page)
+    await this.#recordPage(id, page, stood)
     await this.#touch(id, now)
   }
 
@@ -628,10 +634,11 @@ export class ChangeRepository {
     madeBy: string,
     page: { key: string; kind: string },
     entries: readonly unknown[],
+    stood: PageMarkers,
     now = new Date(),
   ): Promise<void> {
     const id = await this.#openEdit(madeBy, now)
-    if (!(await this.#recordPage(id, page))) return
+    if (!(await this.#recordPage(id, page, stood))) return
     const path = `${SCHEDULE_PREFIX}${normaliseUuid(page.key)}`
     const after = JSON.stringify(entries)
     const found = await this.#db.q
@@ -659,10 +666,11 @@ export class ChangeRepository {
     page: { key: string; kind: string },
     before: PagePlace,
     after: PagePlace,
+    stood: PageMarkers,
     now = new Date(),
   ): Promise<boolean> {
     const id = await this.#openEdit(madeBy, now)
-    if (!(await this.#recordPage(id, page))) return false
+    if (!(await this.#recordPage(id, page, stood))) return false
     await this.#keepItem(id, `${PLACE_PREFIX}${normaliseUuid(page.key)}`, before, after)
     await this.#touch(id, now)
     return true
@@ -677,10 +685,11 @@ export class ChangeRepository {
     page: { key: string; kind: string },
     before: unknown,
     after: unknown,
+    stood: PageMarkers,
     now = new Date(),
   ): Promise<boolean> {
     const id = await this.#openEdit(madeBy, now)
-    if (!(await this.#recordPage(id, page, true))) return false
+    if (!(await this.#recordPage(id, page, stood))) return false
     await this.#keepItem(id, `${ACCESS_PREFIX}${normaliseUuid(page.key)}`, before, after)
     await this.#touch(id, now)
     return true
@@ -722,6 +731,7 @@ export class ChangeRepository {
     madeBy: string,
     page: { key: string; kind: string },
     was: object,
+    stood?: PageMarkers,
     now = new Date(),
   ): Promise<void> {
     const id = await this.#openEdit(madeBy, now)
@@ -733,7 +743,7 @@ export class ChangeRepository {
       .where('node_key', '=', nodeKey)
       .execute()
     // Gone for good, it cannot be read back: one the change already holds keeps its row.
-    if (recorded.length === 0 && !(await this.#recordPage(id, page)))
+    if (recorded.length === 0 && !(stood && (await this.#recordPage(id, page, stood))))
       await this.#db.q
         .insertInto('content_transfer_change')
         .values({
@@ -814,6 +824,7 @@ export class ChangeRepository {
       page: { key: string; kind: string; name: string | null }
       place?: { before: PagePlace; after: PagePlace }
       schedule?: readonly unknown[]
+      stood: PageMarkers
     },
     now = new Date(),
   ): Promise<{ id: string; key: string; name: string | null } | undefined> {
@@ -824,7 +835,7 @@ export class ChangeRepository {
       madeBy: approval.editor,
       appliedBy: approval.approver,
     })
-    if (!(await this.#recordPage(id, page))) return undefined
+    if (!(await this.#recordPage(id, page, approval.stood))) return undefined
     const key = normaliseUuid(page.key)
     if (approval.place)
       await this.#keepItem(id, `${PLACE_PREFIX}${key}`, approval.place.before, approval.place.after)
@@ -881,10 +892,11 @@ export class ChangeRepository {
   async publishedBy(
     madeBy: string,
     page: { key: string; kind: string },
+    stood: PageMarkers,
     now = new Date(),
   ): Promise<{ key: string; name: string | null } | undefined> {
     const id = await this.#openEdit(madeBy, now)
-    if (!(await this.#recordPage(id, page))) return undefined
+    if (!(await this.#recordPage(id, page, stood))) return undefined
     return this.#close(id, now)
   }
 
@@ -905,13 +917,12 @@ export class ChangeRepository {
 
   /**
    * A page in a change: its event now, and, the first time, the event it stood at
-   * before: the one before its latest write, or where the last change left it.
+   * before, read before the write, and what each language served then (story 594).
    */
   async #recordPage(
     id: string,
     page: { key: string; kind: string },
-    /** Story 460: not saved by what is recorded, so it stood at its latest event before too. */
-    unsaved = false,
+    stood: PageMarkers,
   ): Promise<boolean> {
     const nodeKey = normaliseUuid(page.key)
     const node = await this.#db.q
@@ -927,7 +938,7 @@ export class ChangeRepository {
       .where('node_id', '=', Number(node.id))
       .where('workspace_id', 'is', null)
       .orderBy('id', 'desc')
-      .limit(2)
+      .limit(1)
       .execute()
     const head = versions[0] ? Number(versions[0].id) : null
     const recorded = await this.#db.q
@@ -944,24 +955,8 @@ export class ChangeRepository {
         .execute()
       return true
     }
-    const left = await this.#db.q
-      .selectFrom('content_transfer_change')
-      .select('event_id')
-      .where('node_key', '=', nodeKey)
-      .where('run_id', '!=', id)
-      .where('event_id', 'is not', null)
-      .orderBy('event_id', 'desc')
-      .limit(1)
-      .execute()
-    const before =
-      left[0]?.event_id !== undefined && left[0]?.event_id !== null
-        ? Number(left[0].event_id)
-        : unsaved
-          ? head
-          : versions[1]
-            ? Number(versions[1].id)
-            : null
-    await this.#db.q
+    const before = stood.head ?? null
+    const row = await this.#db.q
       .insertInto('content_transfer_change')
       .values({
         run_id: id,
@@ -969,10 +964,12 @@ export class ChangeRepository {
         kind: page.kind,
         action: before === null ? 'create' : 'update',
         before_event_id: before,
-        before_published_event_id: null,
+        before_published_event_id: stood.published ?? null,
         event_id: head,
       })
-      .execute()
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    await keepServed(this.#db, Number(row.id), stood.served)
     return true
   }
 

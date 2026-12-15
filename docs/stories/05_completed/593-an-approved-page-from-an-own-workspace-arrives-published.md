@@ -108,15 +108,17 @@ more.
 
 ## Acceptance criteria
 
-- [ ] An editor's publish in their own workspace of a page under a workflow, once approved,
+- [x] An editor's publish in their own workspace of a page under a workflow, once approved,
       raises `Crombolo.ChangePublished` naming a change whose bundle, applied on a second
       site, leaves the page published there
-- [ ] The same for an approved take-down (the page unpublished there) and a timed approval
+- [x] The same for an approved take-down (the page unpublished there) and a timed approval
       (the schedule set there)
-- [ ] The same for a direct edit in Shared approved, which holds a draft today too
-- [ ] Each approval announces the editor's change then the approval's own, in order; a
+- [x] The same for a direct edit in Shared approved, which holds a draft today too
+- [x] Each approval announces the editor's change then the approval's own, in order; a
       host that took the editor's change earlier takes the approval's alone
-- [ ] `crombolo changes` and the changes screen list an approval's change; reverting it
+- [x] `crombolo changes` lists an approval's change, and the page's History tab shows the
+      approval (the back office has no screen of every change: its Merged list is of merges
+      only); reverting it
       undoes the approval and leaves the editor's change
-- [ ] `docs/workflows.md` and `docs/changes.md` say which changes an approval announces and
+- [x] `docs/workflows.md` and `docs/changes.md` say which changes an approval announces and
       what each holds

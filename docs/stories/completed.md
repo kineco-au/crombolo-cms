@@ -523,6 +523,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `562` | A workspace link's holder reads its Delivery API on a closed site | must | S | done | 379, 446 |
 | `563` | A bundle installs the values of the types it brings | must | S | done | 558 |
 | `564` | Two workspaces merged into one Shared | should | M | done | — |
+| `593` | An approved page from a person's own workspace arrives published | must | M | done | 397, 413 |
+| `594` | Reverting a change puts a live page back live | must | M | done | 592 |
 
 ### Epic T — Types and templates
 

@@ -16,7 +16,9 @@ change's pages are recorded the way a bundle's are, and reverted the same way.
   files. A file's versions are the changes that touched it, oldest first; nobody numbers
   anything.
 - **Each page it touched,** as the run's `content_transfer_change` rows: the event the
-  page was at before, the one it was serving, and the one the change wrote.
+  page was at before, the one it was serving, and the one the change wrote. What each
+  language served is kept beside it in `change_published_before` (story 594), read before
+  the write, as a publish moves it; a row with no event is a language not live.
 
 ## The site's files, listed by hash (story 493)
 
@@ -257,6 +259,13 @@ them; a later change since reverted no longer stands in the way. With `toWorkspa
 work is reopened as a workspace holding the change's files and pages as it left them,
 to carry on with and merge again. An applied bundle is reverted with `crombolo content
 revert`.
+
+A revert leaves each page served as it was before the change (story 594): each language
+live then serves the version it served, and one not live then is taken down. A draft the
+page had when the change came is put back on top, unpublished, and none of it goes live.
+Every step is a new version, so what the change wrote stays in the page's history. A
+change from before migration 123 says only whether the page was live: its revert
+publishes or unpublishes every language, with the content the change found.
 
 ## Between sites
 

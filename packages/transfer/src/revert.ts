@@ -25,7 +25,9 @@ import {
   FolderRepository,
   Locks,
   type NodeRow,
+  type PageMarkers,
   PublishBlockedError,
+  type ServedLanguage,
   type TransferChange,
   type TransferRun,
   TransferRunRepository,
@@ -327,6 +329,65 @@ function repoFor(
   })
 }
 
+/** Whether a change says what each language of the page served before it (story 594). */
+const servesAgain = (
+  change: TransferChange,
+): change is TransferChange & { servedBefore: ServedLanguage[] } =>
+  change.servedBefore !== undefined &&
+  (change.kind === 'document' || change.kind === 'element') &&
+  change.action !== 'create' &&
+  change.action !== 'unrecycle'
+
+/**
+ * Story 594: a page as it stood before a change. Each language live then serves what it
+ * served, one that was not is taken down, and the draft it had comes back on top, unpublished.
+ */
+async function restoreServed(
+  pages: DocumentRepository,
+  change: TransferChange & { servedBefore: ServedLanguage[] },
+): Promise<void> {
+  const key = change.nodeKey
+  const bring = async (eventId: number, cultures?: string[]) => {
+    const scope = cultures ? { cultures } : {}
+    const plan = await pages.rollbackPlan(String(eventId), scope)
+    if (plan && (plan.shared || plan.cultures.length > 0))
+      await pages.rollback(String(eventId), { scope })
+  }
+  const live = change.servedBefore.filter((s) => s.eventId !== null)
+  const now = ((await pages.eventMarkers(key))?.served ?? []).filter((s) => s.eventId !== null)
+  const says = (list: readonly ServedLanguage[]) =>
+    list
+      .map((s) => `${s.languageId}:${s.eventId}`)
+      .sort()
+      .join()
+  if (says(live) !== says(now)) {
+    const extra = now.filter((s) => !live.some((l) => l.languageId === s.languageId))
+    if (live.length === 0) await pages.unpublish(key, null)
+    else if (extra.length > 0)
+      await pages.unpublish(
+        key,
+        extra.flatMap((s) => (s.culture ? [s.culture] : [])),
+      )
+    if (live.length > 0) {
+      // The page's own live version holds the shared values; a language may have served an older.
+      const whole =
+        change.beforePublishedEventId ?? Math.max(...live.map((s) => s.eventId as number))
+      await bring(whole)
+      for (const s of live)
+        if (s.culture && s.eventId !== whole) await bring(s.eventId as number, [s.culture])
+      const cultures = live.flatMap((s) => (s.culture ? [s.culture] : []))
+      try {
+        await pages.publish(key, cultures.length > 0 ? cultures : null)
+      } catch (error) {
+        // An ancestor this same revert is about to recycle can make a publish
+        // impossible, and the node is going away regardless.
+        if (!(error instanceof PublishBlockedError)) throw error
+      }
+    }
+  }
+  if (change.beforeEventId !== null) await bring(change.beforeEventId)
+}
+
 export async function revertRun(
   db: Db,
   runId: string,
@@ -403,7 +464,7 @@ export async function revertRun(
 
       // Where each node stands *now*, before this revert touches it, so the
       // revert records its own "before" and can itself be reverted.
-      const before = new Map<string, { head: number | undefined; published: number | undefined }>()
+      const before = new Map<string, PageMarkers>()
       for (const change of todo) {
         const markers = await repo(change.kind).eventMarkers(change.nodeKey)
         if (markers) before.set(change.nodeKey, markers)
@@ -436,6 +497,7 @@ export async function revertRun(
       // Values, for everything the run changed rather than created.
       for (const change of todo) {
         if (change.action === 'create' || change.beforeEventId === null) continue
+        if (servesAgain(change)) continue
         await repo(change.kind).rollback(String(change.beforeEventId))
         if (!restored.includes(change.nodeKey)) restored.push(change.nodeKey)
       }
@@ -446,6 +508,12 @@ export async function revertRun(
         if (change.action === 'create' || change.action === 'unrecycle' || change.kind === 'media')
           continue
         const documents = repo(change.kind)
+        if (servesAgain(change)) {
+          await restoreServed(documents, change)
+          if (!restored.includes(change.nodeKey)) restored.push(change.nodeKey)
+          continue
+        }
+        // A run from before story 594 says only whether the page was live.
         try {
           if (change.beforePublishedEventId !== null) {
             // It was live before, so put it back in front of visitors. The
@@ -495,6 +563,7 @@ export async function revertRun(
           action: recycled.includes(change.nodeKey) ? 'recycle' : 'update',
           beforeEventId: was?.head ?? null,
           beforePublishedEventId: was?.published ?? null,
+          servedBefore: was?.served,
           eventId: markers?.head ?? null,
         })
       }

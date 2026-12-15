@@ -106,6 +106,9 @@ What follows from it:
   Cleanup keeps every version once live in any language, approved or named by a
   change, and leaves a `content_version_record` with its
   `content_version_record_change` rows for each save it removes.
+- **What a page served before a change** (story 594): `change_published_before` holds a
+  row per language for each `content_transfer_change`, its event null where the
+  language was not live. Cleanup keeps those versions.
 - **A value migration appends a converted twin of each value under the *same*
   event, tagged with the new schema state.** This is the detail that makes
   as-of reads work: the published read is "latest per key with `event_id <=`

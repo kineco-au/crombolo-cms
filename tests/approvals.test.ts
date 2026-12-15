@@ -1247,6 +1247,36 @@ describe(`an approved page arrives as the approval left it (${dialectUnderTest},
     expect((await changes.byId(await runOf(people.admin, edit as string)))?.status).toBe('applied')
   })
 
+  test('reverting an approval’s change to a live page serves what it served (story 594)', async () => {
+    const { people, page, send, act, published } = await site(TIMED)
+    const key = await page('Policy')
+    await act((await send(key)).key, 'approve', people.legal)
+    const docs = new DocumentRepository(people.admin.server.db)
+    const live = async () => (await docs.byKeyPublished(key))?.values[0]?.value
+    expect(await live()).toBe('Policy text')
+    const saved = await people.writer.put(`${V1}/document/${key}`, {
+      template: null,
+      values: [{ alias: 'body', culture: null, segment: null, value: 'Changed' }],
+      variants: [{ culture: null, segment: null, name: 'Policy' }],
+    })
+    expect(saved.status, await saved.clone().text()).toBe(200)
+    await act((await send(key)).key, 'approve', people.legal)
+    expect(await live()).toBe('Changed')
+    const approval = (await allAnnounced(people.admin)).at(-1) as string
+    const reverted = await people.admin.post(
+      `${BACKOFFICE}/crombolo/api/changes/${await runOf(people.admin, approval)}/revert`,
+      {},
+    )
+    expect(reverted.status, await reverted.clone().text()).toBe(200)
+    expect(await live()).toBe('Policy text')
+    // The writer's change stands, so their text is the draft again.
+    const shown = await people.admin.json<{ values: Array<{ value: unknown }> }>(
+      `${V1}/document/${key}`,
+    )
+    expect(shown.values[0]?.value).toBe('Changed')
+    expect(await published(key)).toBe('PublishedPendingChanges')
+  })
+
   test('from a person’s own workspace it arrives published', async () => {
     const { people, page, send, act } = await site(TIMED)
     people.admin.server.config.workspaces = true

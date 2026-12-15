@@ -5,10 +5,13 @@
  * notifications — and the server adds live backoffice refresh. The mappings here
  * are pure, so every transport turns one event into the same entries.
  */
-import type { Db, PageAccess } from '@crombolo/data'
+import type { Db, PageAccess, PageMarkers } from '@crombolo/data'
 import { type Actor, actorName, actorNote, actorUserKey } from './actor.ts'
 
-export type DocumentEvent =
+/** `stood`: where the page stood before the write, for its change to keep (story 594). */
+export type DocumentEvent = DocumentWrite & { stood?: PageMarkers }
+
+type DocumentWrite =
   | { type: 'created'; key: string }
   | { type: 'saved'; key: string }
   | { type: 'createdAndPublished'; key: string; cultures: readonly string[] | null }

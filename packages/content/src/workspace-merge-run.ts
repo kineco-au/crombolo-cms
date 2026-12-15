@@ -20,6 +20,7 @@ import {
   type PageAccess,
   PublicAccessRepository,
   type ScheduleEntryAt,
+  type ServedLanguage,
   SystemNodes,
   siblingsPath,
   TransferRunRepository,
@@ -227,6 +228,7 @@ async function recordChange(
       action: page.action,
       beforeEventId: page.beforeEventId,
       beforePublishedEventId: page.beforePublishedEventId,
+      servedBefore: page.servedBefore,
       eventId: page.eventId,
     })
   await runs.finish(id, pages.length)
@@ -240,6 +242,7 @@ interface PageChange {
   action: 'create' | 'update' | 'recycle'
   beforeEventId: number | null
   beforePublishedEventId: number | null
+  servedBefore?: ServedLanguage[]
   eventId: number | null
 }
 
@@ -642,6 +645,7 @@ export async function runWorkspaceMerge(
               action: 'update',
               beforeEventId: at?.head ?? null,
               beforePublishedEventId: at?.published ?? null,
+              servedBefore: at?.served,
               eventId: at?.head ?? null,
             })
           }
@@ -914,6 +918,7 @@ async function apply(
       action: page.made ? 'create' : 'update',
       beforeEventId: before?.head ?? null,
       beforePublishedEventId: before?.published ?? null,
+      servedBefore: before?.served,
       eventId: after?.head ?? null,
     })
   }
@@ -1032,6 +1037,7 @@ async function apply(
         action: gone ? 'recycle' : 'update',
         beforeEventId: before?.head ?? null,
         beforePublishedEventId: before?.published ?? null,
+        servedBefore: before?.served,
         eventId: after?.head ?? null,
       })
   }

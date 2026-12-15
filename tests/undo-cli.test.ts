@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { RemotePermissions } from '@crombolo/core'
-import { ContentTypeRepository, RemoteTrustRepository } from '@crombolo/data'
+import { ContentTypeRepository, DocumentRepository, RemoteTrustRepository } from '@crombolo/data'
 import {
   bootstrapDatabase,
   JWT_TOKEN_TYPE,
@@ -317,6 +317,32 @@ describe('on a hosted site, with --profile', () => {
     }
     return { site, run }
   }
+
+  test('revert leaves a live page live, serving what it served (story 594)', async () => {
+    const { site, run } = await hosted()
+    const home = await createPage(site, 'Home')
+    const docs = new DocumentRepository(site.h.server.db, {
+      nodeState: site.h.server.schema.nodeState,
+    })
+    const write = async (title: string) => {
+      const saved = await site.h.put(`${V1}/document/${home}`, {
+        template: null,
+        values: [{ alias: 'title', culture: null, segment: null, value: title }],
+        variants: [{ culture: null, segment: null, name: 'Home' }],
+      })
+      expect(saved.status, await saved.clone().text()).toBe(200)
+      const live = await site.h.put(`${V1}/document/${home}/publish`, {
+        publishSchedules: [{ culture: null }],
+      })
+      expect(live.status, await live.clone().text()).toBe(200)
+    }
+    await write('First')
+    await write('Second')
+    const { items } = json<{ items: Array<{ id: string }> }>(await run('changes', '-o', 'json'))
+    expect((await run('revert', items[0]?.id as string, '--yes')).code).toBe(0)
+    const served = await docs.byKeyPublished(home)
+    expect(served?.values.find((v) => v.alias === 'title')?.value).toBe('First')
+  })
 
   test('history, show, keep and rollback, then the bin listed and restored, media included', async () => {
     const { site, run } = await hosted()

@@ -35,6 +35,8 @@ import {
   currentAuditContext,
   type Db,
   DocumentRepository,
+  NOTHING_BEFORE,
+  type PageMarkers,
   ReferenceRepository,
 } from '@crombolo/data'
 import type { ContentNotifier } from './content-notifications.ts'
@@ -126,6 +128,18 @@ async function needsOf(tx: Db, key: string) {
 /** Story 411: what a change did, as `Change.Kind` says; a publish or a schedule says none. */
 export type ChangeKind = 'unpublish' | 'move' | 'reorder' | 'delete' | 'schedule' | 'access'
 
+/**
+ * Story 594: where a page stood before the write an event tells of: as the event says, as
+ * nothing for one just made, or as it stands, when what wrote it moved nothing live.
+ */
+const stoodBefore = async (
+  docs: DocumentRepository,
+  event: { type: DocumentEvent['type']; key: string; stood?: PageMarkers },
+): Promise<PageMarkers> =>
+  event.type === 'created' || event.type === 'createdAndPublished'
+    ? NOTHING_BEFORE
+    : (event.stood ?? (await docs.eventMarkers(event.key)) ?? NOTHING_BEFORE)
+
 /** A schedule's times as the event carries them (story 417). */
 type ScheduleTimes = ReturnType<typeof scheduleEntries>
 
@@ -148,6 +162,7 @@ async function placeInChange(
 > {
   const docs = new DocumentRepository(tx)
   const page = (key: string) => ({ key, kind: 'document' })
+  const stood = 'key' in event ? await stoodBefore(docs, event) : NOTHING_BEFORE
   switch (event.type) {
     case 'sorted': {
       if (!event.before) return undefined
@@ -162,7 +177,7 @@ async function placeInChange(
       const doc = await docs.byKey(event.key)
       if (!doc) return undefined
       const at = { parentKey: doc.parentKey, published: doc.published }
-      if (!(await changes.placed(userKey, page(event.key), { ...at, published: true }, at)))
+      if (!(await changes.placed(userKey, page(event.key), { ...at, published: true }, at, stood)))
         return undefined
       return { key: event.key, says: { kind: 'unpublish' } }
     }
@@ -180,14 +195,14 @@ async function placeInChange(
         ...(from.trashed ? { trashed: true } : {}),
       }
       const after = { parentKey: doc.parentKey, published: doc.published }
-      if (!(await changes.placed(userKey, page(event.key), before, after))) return undefined
+      if (!(await changes.placed(userKey, page(event.key), before, after, stood))) return undefined
       await changes.amongSiblings(userKey, doc.parentKey, await childKeys(docs, doc.parentKey))
       return { key: event.key, says: { kind: 'move' } }
     }
     case 'trashed': {
       const doc = await docs.byKey(event.key)
       if (!doc) return undefined
-      await changes.removedBy(userKey, page(event.key), doc)
+      await changes.removedBy(userKey, page(event.key), doc, stood)
       const name = (doc.variants.find((v) => v.culture === null) ?? doc.variants[0])?.name ?? null
       return { key: event.key, says: { kind: 'delete', page: { key: event.key, name } } }
     }
@@ -223,6 +238,7 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
       return
     }
     if (!key) return
+    const stood = await stoodBefore(new DocumentRepository(tx), { ...event, key })
     // Story 460: who may see the page is part of it, and live once set: passed on as a publish is.
     if (event.type === 'publicAccessChanged' && event.after !== undefined) {
       if (
@@ -231,6 +247,7 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
           { key, kind: 'document' },
           event.before ?? null,
           event.after,
+          stood,
         ))
       )
         return
@@ -238,7 +255,7 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
       if (closed) await announceChange(tx, key, { ...closed, kind: 'access' }, actor)
       return
     }
-    if (SAVES.has(event.type)) await changes.pageSavedBy(userKey, { key, kind: 'document' })
+    if (SAVES.has(event.type)) await changes.pageSavedBy(userKey, { key, kind: 'document' }, stood)
     // Story 425: one just made is kept with its place among its parent's children.
     if (event.type === 'created' || event.type === 'createdAndPublished') {
       const docs = new DocumentRepository(tx)
@@ -254,8 +271,8 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
     // Story 417: a publish that cleared a time carries the clearing too.
     const setTimes =
       scheduled || schedule.length > 0 || ('scheduled' in event && event.scheduled === true)
-    if (setTimes) await changes.scheduleOf(userKey, { key, kind: 'document' }, times)
-    const closed = await changes.publishedBy(userKey, { key, kind: 'document' })
+    if (setTimes) await changes.scheduleOf(userKey, { key, kind: 'document' }, times, stood)
+    const closed = await changes.publishedBy(userKey, { key, kind: 'document' }, stood)
     // Story 414: the schedule names the change that set it, for when it fires.
     if (closed && setTimes) await new DocumentRepository(tx).scheduleSetBy(key, closed.key)
     // Story 417: one that only scheduled says so; a publish that also set a time carries it.
@@ -350,6 +367,7 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
           }
         : {}),
       ...(times ? { schedule: times } : {}),
+      stood: await stoodBefore(docs, event),
     })
     if (!approved) return
     if (times) await docs.scheduleSetBy(event.key, approved.key)

@@ -116,7 +116,7 @@ bunx crombolo site runs
 bunx crombolo site revert 5192ca80-…
 ```
 
-A revert puts the site back to what it served: values and published state are restored, and pages the import created are unpublished and moved to the recycle bin, never deleted. If someone has edited a page since, the revert asks first; `--resolve-all discard` goes ahead. A revert is a run too, so it can itself be reverted.
+A revert puts the site back to what it served: each page serves again what it served in each language, a draft it had comes back unpublished, and pages the import created are unpublished and moved to the recycle bin, never deleted. If someone has edited a page since, the revert asks first; `--resolve-all discard` goes ahead. A revert is a run too, so it can itself be reverted.
 
 ## The dictionary
 

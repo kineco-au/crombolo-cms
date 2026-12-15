@@ -15,6 +15,7 @@ import {
   type Db,
   DocumentRepository,
   ObjectTypes,
+  type ServedLanguage,
   TransferRunRepository,
 } from '@crombolo/data'
 import { loadSchemaDirectory, syncSchema } from '@crombolo/schema'
@@ -58,6 +59,7 @@ export interface PrunedNode {
   kind: (typeof PRUNED_KINDS)[number]['kind']
   head: number | undefined
   published: number | undefined
+  served?: ServedLanguage[]
 }
 
 /**
@@ -95,7 +97,13 @@ export async function pruneSite(
       }
       const markers = await repo.eventMarkers(key)
       await repo.moveToRecycleBin(key)
-      pruned.push({ key, kind, head: markers?.head, published: markers?.published })
+      pruned.push({
+        key,
+        kind,
+        head: markers?.head,
+        published: markers?.published,
+        served: markers?.served,
+      })
     }
   }
   return pruned
@@ -112,6 +120,7 @@ export async function recordPruned(tx: Db, runId: string, pruned: PrunedNode[]):
       action: 'recycle',
       beforeEventId: node.head ?? null,
       beforePublishedEventId: node.published ?? null,
+      servedBefore: node.served,
       eventId: null,
     })
 }

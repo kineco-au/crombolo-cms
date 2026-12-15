@@ -49,6 +49,7 @@ import {
   insideTransaction,
   Locks,
   MediaAccessRepository,
+  type PageMarkers,
   PublicAccessRepository,
   PublishBlockedError,
   RedirectRepository,
@@ -284,7 +285,7 @@ async function applyBundle(tx: Db, set: ContentSet, options: ImportOptions): Pro
 
     // What each node was before this run, read before anything is written:
     // the two numbers a revert needs to put the site back.
-    const before = new Map<string, { head: number | undefined; published: number | undefined }>()
+    const before = new Map<string, PageMarkers>()
     for (const node of ordered) {
       const markers = await repoFor(node.kind).eventMarkers(node.key)
       if (markers) before.set(node.key, markers)
@@ -559,6 +560,7 @@ async function applyBundle(tx: Db, set: ContentSet, options: ImportOptions): Pro
         action,
         beforeEventId: was?.head ?? null,
         beforePublishedEventId: was?.published ?? null,
+        servedBefore: was?.served,
         eventId: markers?.head ?? null,
       })
     }

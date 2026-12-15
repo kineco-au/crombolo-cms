@@ -5,9 +5,11 @@
  * remembers the event its node was at beforehand and the published event it was
  * serving, which together *are* the previously-live state.
  */
+
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import { sql } from '../query.ts'
+import { keepServed, keptServed, type ServedLanguage } from './served-before.ts'
 
 export type TransferDirection = 'import' | 'revert'
 export type TransferRunStatus = 'applied' | 'reverted' | 'failed'
@@ -59,6 +61,8 @@ export interface TransferChange {
   beforeEventId: number | null
   /** The event it was serving before this run, or null if it was not published. */
   beforePublishedEventId: number | null
+  /** What each language served before this run (story 594); absent on one from before it was kept. */
+  servedBefore?: ServedLanguage[]
   /** The event this run appended, when it appended one. */
   eventId: number | null
 }
@@ -112,7 +116,7 @@ export class TransferRunRepository {
   }
 
   async record(change: Omit<TransferChange, 'id'>): Promise<void> {
-    await this.#db.q
+    const row = await this.#db.q
       .insertInto('content_transfer_change')
       .values({
         run_id: change.runId,
@@ -123,7 +127,9 @@ export class TransferRunRepository {
         before_published_event_id: change.beforePublishedEventId,
         event_id: change.eventId,
       })
-      .execute()
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    if (change.servedBefore) await keepServed(this.#db, Number(row.id), change.servedBefore)
   }
 
   async byId(id: string): Promise<TransferRun | undefined> {
@@ -239,7 +245,15 @@ export class TransferRunRepository {
       .where('run_id', '=', runId)
       .orderBy('id')
       .execute()
-    return rows.map(mapChange)
+    const changes = rows.map(mapChange)
+    const kept = await keptServed(
+      this.#db,
+      changes.map((c) => c.id),
+    )
+    return changes.map((c) => {
+      const servedBefore = kept.get(c.id)
+      return servedBefore ? { ...c, servedBefore } : c
+    })
   }
 
   /**

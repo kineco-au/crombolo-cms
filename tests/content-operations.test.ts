@@ -187,7 +187,19 @@ describe('the command line follows approvals', () => {
     const { operations, heard } = recorded()
     const result = await operations.publish(systemActor('The schedule'), policy, { cultures: null })
     expect(result.ok).toBe(true)
-    expect(heard.map((h) => h.event)).toEqual([{ type: 'published', key: policy, cultures: null }])
+    expect(heard.map((h) => h.event)).toEqual([
+      {
+        type: 'published',
+        key: policy,
+        cultures: null,
+        // Story 594: where it stood before, for its change to keep.
+        stood: {
+          head: expect.any(Number),
+          published: undefined,
+          served: [{ languageId: null, culture: null, eventId: null }],
+        },
+      },
+    ])
   })
 })
 

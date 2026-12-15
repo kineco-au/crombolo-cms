@@ -27,6 +27,7 @@ import { bundleSchemaPicksMigration } from './bundle-schema-picks.ts'
 import { bundlesDisabledMigration } from './bundles-disabled.ts'
 import { bundlesInSettingsMigration } from './bundles-in-settings.ts'
 import { bundlesRenameMigration } from './bundles-rename.ts'
+import { changePublishedBeforeMigration } from './change-published-before.ts'
 import { changeReportMigration } from './change-report.ts'
 import { changeSourcesMigration } from './change-sources.ts'
 import { changeTransferMigration } from './change-transfer.ts'
@@ -259,4 +260,5 @@ export const cromboloPlan = new MigrationPlan([
   commerceHandlesMigration,
   commerceCustomerSignInsMigration,
   versionHistoryMigration,
+  changePublishedBeforeMigration,
 ])

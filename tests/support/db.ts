@@ -170,8 +170,15 @@ export const PAGE_TEMPLATES_DROPPED_UNDO = [
 ]
 
 /** Undoes 120 (story 570): the shop's handles, a table of its own. */
+/** Undoes 123 (story 594): what each language served before a change. */
+export async function undoChangePublishedBefore(db: Db): Promise<void> {
+  await db.exec('DROP TABLE IF EXISTS change_published_before')
+  await db.exec("DELETE FROM migration_history WHERE name = 'AddChangePublishedBefore'")
+}
+
 /** Undoes 122 (story 592): a publish's languages and cleanup's records. */
 export async function undoVersionHistory(db: Db): Promise<void> {
+  await undoChangePublishedBefore(db)
   for (const table of [
     'content_version_record_change',
     'content_version_record',

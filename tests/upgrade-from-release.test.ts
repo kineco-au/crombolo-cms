@@ -13,8 +13,8 @@ import {
   migrate,
   readLedger,
   readState,
+  STATE_CHANGE_PUBLISHED_BEFORE,
   STATE_CONTENT_APPLIED,
-  STATE_VERSION_HISTORY,
   seedIdentity,
 } from '@crombolo/data'
 import { summariseUpgrades, VERSION } from '@crombolo/server'
@@ -190,10 +190,11 @@ describe('upgrading from the previous release', () => {
       'AddCommerceHandles',
       'AddCommerceCustomerSignIns',
       'AddVersionHistory',
+      'AddChangePublishedBefore',
     ])
-    expect(await readState(db)).toBe(STATE_VERSION_HISTORY)
+    expect(await readState(db)).toBe(STATE_CHANGE_PUBLISHED_BEFORE)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.100.0', steps: 73 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.100.0', steps: 74 })
   })
 
   test('the Changes dashboard reports the version, the install and the last upgrade', async () => {

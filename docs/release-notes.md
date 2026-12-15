@@ -6,6 +6,12 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.100.0 — 2026-12-15
+
+A page's history in a tab of its own, by language, with any version compared and restored
+whole or in part; approvals that reach other sites as they were given; and a revert that
+leaves the site serving what it served.
+
 ### Back office
 
 - **A History tab on each page and Library item (story 592).** It lists every version with
@@ -50,11 +56,19 @@ point at `docs/stories/`.
 - **A page named like a type is no longer refused** when a change brings it to another
   site: "was made here too" compared it with the type of the same name.
 - `crombolo workspace pull` brings an approval's change with the others.
+- **Reverting an edit keeps a live page live (story 594).** Reverting a change made
+  straight in Shared took its pages off the site. Each language now serves again what it
+  served before the change, and one that was not live is taken down.
+- **A revert no longer publishes a waiting draft (story 594).** Reverting a merge or an
+  applied bundle put a page's unpublished edits live, and in every language. They come back
+  as the draft they were. This holds in the back office, for `crombolo revert` and for
+  `crombolo site revert`.
 
 ### Migrations
 
 - `AddVersionHistory` (122): `content_version_language`, `content_version_record` and
   `content_version_record_change`.
+- `AddChangePublishedBefore` (123): `change_published_before`.
 
 ### Upgrade notes
 
@@ -64,6 +78,12 @@ point at `docs/stories/`.
 - A host listening for `Crombolo.ChangePublished` gets two per approved page: the
   editor's change, then the approval's. One that takes each change it is told of, in
   order, needs nothing more. Approvals made before the upgrade are not passed on again.
+- The two migrations only add tables, and run with the upgrade.
+- Cleanup now keeps every version that was ever live, so a site that publishes often holds
+  more versions than before.
+- Changes made before the upgrade did not record what each language served, and are reverted
+  as before: an edit's revert takes a live page down, and a merge's or a bundle's publishes
+  the draft it found, in every language. Check those pages after reverting one.
 
 ## v0.99.3 — 2026-12-14
 

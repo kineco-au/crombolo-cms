@@ -160,6 +160,11 @@ export interface CoreTables {
     path: string
     run_id: string
   }
+  change_published_before: {
+    change_id: number
+    event_id: number | null
+    language_id: number | null
+  }
   change_report: {
     code: string
     culture: string | null

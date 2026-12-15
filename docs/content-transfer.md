@@ -549,6 +549,7 @@ That is precisely "the previously-live state", and it is recorded as the run
 happens because it cannot be recovered afterwards: nothing distinguishes one
 run's `save` events from an editor's concurrent save in the same second, and
 once a node exists there is no way to tell that the import created it.
+`change_published_before` (migration 123, story 594) holds the same for each language.
 
 `site runs` lists them, newest first. Every import ends by naming the command
 that would put it back.
@@ -571,8 +572,9 @@ undone.
 `site revert <run-id>` is the existing rollback path driven in bulk.
 `DocumentRepository.rollback` already appends the values as of a given event
 under a *new* event — history is never rewritten — so putting a run back is:
-for each node it touched, roll back to the event it was at beforehand, then
-restore the published state it was serving.
+for each node it touched, bring back and publish what each language was serving, then
+roll back to the event it was at beforehand, left unpublished where the two differ
+(story 594).
 
 The promise is **the site serves what it served**, not merely that the drafts
 match. So a node that was live is republished with the restored values, and a
