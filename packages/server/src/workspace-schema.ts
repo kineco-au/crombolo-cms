@@ -27,6 +27,7 @@ import { costlier, isMemberTypeBefore, oldLayoutFolder } from '@crombolo/core'
 import {
   appendCacheInstruction,
   type ChangeItemInput,
+  ContentTypeRepository,
   compareStates,
   currentSchemaState,
   type Db,
@@ -125,6 +126,8 @@ export interface FileMergePlan {
   items: Array<ChangeItem & { pages?: number }>
   /** Shared's text of each written file before the merge, for the change it records (story 381). */
   befores: Record<string, string | null>
+  /** Story 604: the pages the merge deletes, by key. */
+  leaving?: string[]
 }
 
 /** An area of files a workspace holds, besides its definitions (story 377). */
@@ -486,17 +489,31 @@ export function createWorkspaceSchema(
   }
 
   /** The names of the pages, media or members of a Shared type, wherever they are. */
-  async function itemsOfType(handle: Db, alias: string): Promise<string[]> {
-    const rows = await handle.q
-      .selectFrom('content as c')
-      .innerJoin('node as n', 'n.id', 'c.node_id')
-      .innerJoin('content_type as ct', 'ct.node_id', 'c.content_type_id')
-      .select('n.text')
+  async function itemsOfType(
+    handle: Db,
+    alias: string,
+    leaving: ReadonlySet<string>,
+  ): Promise<string[]> {
+    const types = await handle.q
+      .selectFrom('content_type as ct')
+      .innerJoin('node as n', 'n.id', 'ct.node_id')
+      .select('n.unique_id')
       .where('ct.alias', '=', alias)
       .where('ct.workspace_id', 'is', null)
-      .orderBy('n.id')
       .execute()
-    return rows.map((r) => String(r.text ?? ''))
+    const repo = new ContentTypeRepository(handle)
+    const names: string[] = []
+    for (const type of types)
+      names.push(...(await repo.itemsStaying(String(type.unique_id), leaving)))
+    return names
+  }
+
+  /** Story 604: the pages the workspace's merge deletes, which do not keep a type it removes. */
+  async function leavingWith(handle: Db, workspaceId: number): Promise<Set<string>> {
+    const pending = await new WorkspaceRepository(handle).pending(workspaceId)
+    return new Set(
+      pending.flatMap((p) => ((p.kind === 'trash' || p.kind === 'delete') && p.key ? [p.key] : [])),
+    )
   }
 
   /**
@@ -514,8 +531,16 @@ export function createWorkspaceSchema(
     return aliases
   }
 
-  /** Writes the workspace's rows from its files, as a sync of its own. */
-  async function build(workspace: WorkspaceScope, handle: Db = db): Promise<void> {
+  /**
+   * Writes the workspace's rows from its files, as a sync of its own. `deleting`: pages about
+   * to be deleted in it, besides those it deletes already.
+   */
+  async function build(
+    workspace: WorkspaceScope,
+    handle: Db = db,
+    deleting: readonly string[] = [],
+  ): Promise<void> {
+    const leaving = new Set([...(await leavingWith(handle, workspace.id)), ...deleting])
     const all = await new WorkspaceFileRepository(handle).files(workspace.id)
     const definitions = withSharedMemberTypes(
       new Map([...all].filter(([key]) => isDefinitionKey(key))),
@@ -534,6 +559,7 @@ export function createWorkspaceSchema(
           ...syncOptionsFor(config),
           componentAliases: aliasesWith([...all].filter(([key]) => key.startsWith('components/'))),
           workspace,
+          leaving,
         },
       )
       if (report.action !== 'refused') return undefined
@@ -873,9 +899,10 @@ export function createWorkspaceSchema(
           refusals.push(
             `The definition ${shown(key)} is being changed in another workspace, so it cannot be removed until that work is merged or discarded.`,
           )
+      const leaving = await leavingWith(handle, workspaceId)
       for (const found of costed)
         if (found.kind === 'type-retired' && found.type) {
-          const names = await itemsOfType(handle, found.type)
+          const names = await itemsOfType(handle, found.type, leaving)
           if (names.length > 0)
             refusals.push(
               `The type "${found.type}" is removed, but ${names.length} item(s) are made of it: ${shownNames(names)}. Change or delete them first, or keep the type.`,
@@ -906,6 +933,7 @@ export function createWorkspaceSchema(
         change,
         items: costed,
         befores,
+        leaving: [...leaving],
       }
     },
 
@@ -956,6 +984,7 @@ export function createWorkspaceSchema(
             {
               ...syncOptionsFor(config),
               componentAliases: aliasesWith(Object.entries(plan.writes)),
+              leaving: new Set(plan.leaving ?? []),
             },
           )
         })

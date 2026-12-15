@@ -43,6 +43,17 @@ point at `docs/stories/`.
 
 ### Fixes
 
+- **A page only members may see stays that way when an imported site's change is moved to another
+  site (story 604).** The change carried no rule and gave no warning, so the page was open to
+  everyone where it was merged. The same is fixed for a whole site staged with
+  `crombolo changes stage`, and for edits since a date. See the upgrade notes.
+- **A change may remove a page type together with its last pages (story 604).** It was refused,
+  though a direct import allowed it. A page of the type that the change doesn't delete still stops
+  it, and is named.
+- **Undoing an import or a merge puts back who could see each page (story 604).**
+- **What a merge says you should know is shown (story 604):** on the merge screen, and by
+  `crombolo workspace status`, `push` and `pull` and `crombolo changes stage`. The server said it,
+  and nothing showed it.
 - **Changing whether a property varies by language keeps its text (story 599).** The text
   vanished from every page, and the next save of a page cleared it. Now each language starts
   with the shared text, or the default language's text becomes the shared one, in drafts and on
@@ -62,6 +73,13 @@ point at `docs/stories/`.
 
 ### Upgrade notes
 
+- **Check your members-only pages if you have moved an import to another site as a change**
+  (story 604), staged a whole site with `crombolo changes stage`, or moved edits since a date. On
+  the site that received it, make sure those pages are still closed, and set who may see them
+  where they are not.
+- **Upgrade the site a change is made on before moving one.** An import made before the upgrade
+  still lacks its rules: moving it names each page to close by hand. A site on 0.100.1 or earlier
+  sends neither the rules nor the warning.
 - **Going back to 0.100.1 or earlier after this upgrade needs the backup taken before it**
   (story 601), where the site has page types of its own: those servers refuse the upgraded
   database, as they have since rolling back was added in 0.88.0. Nodes of an older release that

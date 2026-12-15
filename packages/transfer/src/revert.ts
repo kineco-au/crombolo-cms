@@ -14,9 +14,11 @@
  * edited a page after the import, and discarding that without asking would be
  * the worst thing this command could do.
  */
-import { ObjectTypes, SystemNodes } from '@crombolo/core'
+import { normaliseUuid, ObjectTypes, SystemNodes } from '@crombolo/core'
 import {
+  ACCESS_PREFIX,
   appendCacheInstruction,
+  ChangeRepository,
   ContentAppliedRepository,
   currentSchemaState,
   type Db,
@@ -25,7 +27,9 @@ import {
   FolderRepository,
   Locks,
   type NodeRow,
+  type PageAccess,
   type PageMarkers,
+  PublicAccessRepository,
   PublishBlockedError,
   type ServedLanguage,
   type TransferChange,
@@ -530,6 +534,28 @@ export async function revertRun(
           // impossible, and the node is going away regardless.
           if (!(error instanceof PublishBlockedError)) throw error
         }
+      }
+
+      // Story 604: who may see each page it leaves in place, as the run found it.
+      const changesOf = new ChangeRepository(tx)
+      const access = new PublicAccessRepository(tx)
+      const kept = new Set(
+        todo.filter((c) => c.action !== 'create').map((c) => normaliseUuid(c.nodeKey)),
+      )
+      for (const item of await changesOf.itemsOf(runId, { pages: true })) {
+        if (!item.path.startsWith(ACCESS_PREFIX) || item.before === item.after) continue
+        const key = normaliseUuid(item.path.slice(ACCESS_PREFIX.length))
+        if (!kept.has(key)) continue
+        if (JSON.stringify(await access.ruleOf(key)) !== (item.after ?? 'null')) continue
+        if (!(await access.put(key, JSON.parse(item.before ?? 'null') as PageAccess | null)))
+          continue
+        await changesOf.item(newRunId, {
+          path: item.path,
+          kind: 'page',
+          class: 'none',
+          before: item.after,
+          after: item.before,
+        })
       }
 
       // Finally what the run created or took out of the bin, shallowest first: the

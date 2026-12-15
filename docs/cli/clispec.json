@@ -1172,6 +1172,13 @@
           "items": {
             "type": "string"
           }
+        },
+        {
+          "name": "notes",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
         }
       ],
       "args": [
@@ -22389,6 +22396,13 @@
         {
           "name": "findings",
           "type": "integer"
+        },
+        {
+          "name": "notes",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       ],
       "args": [

@@ -68,6 +68,8 @@ export interface SyncOptions {
   componentAliases?: ReadonlySet<string>
   /** Retire a type even though documents of it exist. */
   forceRetireTypes?: boolean
+  /** Story 604: pages the same change deletes, by key: they do not keep their type. */
+  leaving?: ReadonlySet<string>
   /**
    * A replace (story 424): the files are what the site is to be, so they are applied
    * though the database is at a newer version, or at the same one with other definitions.
@@ -705,10 +707,10 @@ export async function syncSchema(
                 if (SYSTEM_MEDIA_TYPES.some((t) => t.key === key)) continue
                 if (key === SYSTEM_MEMBER_TYPE.key) continue
                 if (SYSTEM_CONTENT_TYPES.some((t) => t.key === key)) continue
-                const count = await kind.repo.contentCount(key)
-                if (count > 0 && !options.forceRetireTypes)
+                const staying = await itemsStaying(kind.repo, key, options.leaving)
+                if (staying.count > 0 && !options.forceRetireTypes)
                   throw new SchemaSyncRefused(
-                    `${kind.noun} "${listed.alias}" was removed but ${count} ${kind.items} of it exist; keep it, or retire it once they have gone`,
+                    `${kind.noun} "${listed.alias}" was removed but ${staying.count} ${kind.items} of it exist${staying.named}; keep it, or retire it once they have gone`,
                   )
                 await kind.repo.delete(key)
                 report.retiredTypes.push(listed.alias)
@@ -735,10 +737,10 @@ export async function syncSchema(
                 report.deferred.push(`${row.alias} (retire type)`)
                 continue
               }
-              const count = await kind.repo.contentCount(key)
-              if (count > 0 && !options.forceRetireTypes) {
+              const staying = await itemsStaying(kind.repo, key, options.leaving)
+              if (staying.count > 0 && !options.forceRetireTypes) {
                 throw new SchemaSyncRefused(
-                  `${kind.noun} "${row.alias}" was removed from schema/ but ${count} ${kind.items} of it exist; restore the file, or retire it deliberately with --force-retire-types`,
+                  `${kind.noun} "${row.alias}" was removed from schema/ but ${staying.count} ${kind.items} of it exist${staying.named}; restore the file, or retire it deliberately with --force-retire-types`,
                 )
               }
               await tx.q
@@ -784,6 +786,22 @@ export async function syncSchema(
 }
 
 export class SchemaSyncRefused extends Error {}
+
+/** How many items keep a type, and the first few of them by name when some are leaving. */
+async function itemsStaying(
+  repo: ContentTypeRepository,
+  key: string,
+  leaving: ReadonlySet<string> | undefined,
+): Promise<{ count: number; named: string }> {
+  if (!leaving || leaving.size === 0) return { count: await repo.contentCount(key), named: '' }
+  const names = await repo.itemsStaying(key, leaving)
+  const few = names.slice(0, 5).map((name) => JSON.stringify(name))
+  const more = names.length - few.length
+  return {
+    count: names.length,
+    named: names.length > 0 ? ` (${few.join(', ')}${more > 0 ? ` and ${more} more` : ''})` : '',
+  }
+}
 
 /**
  * A type's key (story 161): the file's, else the row that has its alias, else

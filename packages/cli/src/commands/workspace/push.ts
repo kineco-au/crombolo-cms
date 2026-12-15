@@ -55,9 +55,11 @@ export default class WorkspacePush extends BaseCommand {
           ).json()) as {
             pages?: Array<{ name: string; action: string }>
             files?: Array<{ path: string; class: string }>
+            notes?: Array<{ says: string }>
           }
           for (const p of checked.pages ?? []) this.say(`  page  ${p.action.padEnd(7)} ${p.name}`)
           for (const f of checked.files ?? []) this.say(`  file  ${f.path} (${f.class})`)
+          for (const n of checked.notes ?? []) this.say(`  note  ${n.says}`)
           this.say('  Nothing was sent: --yes sends it.')
           this.changedNothing = true
           return { to: there.where(), workspace: null, conflicts: [] }
@@ -70,9 +72,11 @@ export default class WorkspacePush extends BaseCommand {
           workspace: string | null
           conflicts: Array<{ says: string }>
           waiting?: Array<{ says: string }>
+          notes?: Array<{ says: string }>
         }
         for (const c of body.conflicts ?? []) this.say(`  conflict  ${c.says}`)
         for (const w of body.waiting ?? []) this.say(`  waiting  ${w.says}`)
+        for (const n of body.notes ?? []) this.say(`  note  ${n.says}`)
         if ((body.conflicts ?? []).length > 0) this.outcome = 'conflicts_found'
         this.say(
           `  sent: a workspace there holds it${body.workspace ? ` (${body.workspace})` : ''}`,

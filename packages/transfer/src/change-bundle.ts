@@ -134,6 +134,11 @@ export interface ChangeBundle {
    * paths. They move with the site's files, not with this. Absent when there are none.
    */
   leftOut?: string[]
+  /**
+   * Story 604: pages only members see where it was made, whose rule it does not carry, as an
+   * import before 0.101.0 recorded none. Absent when there are none.
+   */
+  openPages?: Array<{ key: string; name: string }>
   files: ChangeBundleFile[]
   pages: ChangeBundlePage[]
   /** Media files it carries, by their address. */

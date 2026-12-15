@@ -16,13 +16,16 @@ import {
   DocumentRepository,
   LEFT_OUT_PREFIX,
   LEVELLED,
+  NodeRepository,
   type NodeSchemaState,
+  PublicAccessRepository,
   TransferRunRepository,
   WorkspaceFileRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
 import { revertRun } from '@crombolo/transfer'
 import { recordAudit } from './adapters/audit.ts'
+import { openPageSaid } from './members-remote.ts'
 import { type Gate, read, routeTable, write } from './route-table.ts'
 import type { SharedCheck } from './shared-check.ts'
 import type { WorkspaceSchema } from './workspace-schema.ts'
@@ -30,6 +33,27 @@ import type { WorkspaceSchema } from './workspace-schema.ts'
 const json = (body: unknown, status = 200) => Response.json(body, { status })
 const refused = (message: string, status: number, extra: Record<string, unknown> = {}) =>
   json({ message, ...extra }, status)
+
+/**
+ * Story 604: the pages an import's change leaves that only members see here, where neither
+ * it nor a change since recorded the rule, as none did before 0.101.0.
+ */
+export async function openPagesOf(
+  db: Db,
+  change: { id: string; kind: string },
+): Promise<Array<{ key: string; name: string }>> {
+  if (change.kind !== 'bundle' && change.kind !== 'replace') return []
+  const closed = new Set((await new PublicAccessRepository(db).allRules()).map((r) => r.nodeId))
+  if (closed.size === 0) return []
+  const recorded = await new ChangeRepository(db).rulesRecorded({ change: change.id })
+  const touched = (await new TransferRunRepository(db).changes(change.id))
+    .filter((row) => row.kind === 'document' && row.action !== 'recycle')
+    .map((row) => normaliseUuid(row.nodeKey))
+    .filter((key) => !recorded.has(key))
+  return (await new NodeRepository(db).byKeys(touched))
+    .filter((row) => closed.has(row.id))
+    .map((row) => ({ key: normaliseUuid(row.key), name: row.text ?? row.key }))
+}
 
 type Client = { ipAddress: string | null; forwardedFor: string | null }
 
@@ -54,6 +78,7 @@ export function createChangesApi(
     if (!change) return undefined
     const items = await changes.itemsOf(id)
     const pages = await new TransferRunRepository(db).changes(id)
+    const open = await openPagesOf(db, change)
     return {
       ...change,
       pageEdits:
@@ -78,6 +103,9 @@ export function createChangesApi(
         .filter((i) => i.path.startsWith(LEFT_OUT_PREFIX))
         .map((i) => i.path.slice(LEFT_OUT_PREFIX.length))
         .sort(),
+      ...(open.length > 0
+        ? { notes: open.map((p) => ({ key: p.key, says: openPageSaid(p.name) })) }
+        : {}),
     }
   }
 

@@ -48,7 +48,7 @@ import { vouchedWorkspaceOf } from './bundle-api.ts'
 import type { ChangeTransfer } from './change-transfer.ts'
 import { lockedWrite } from './locked-writes.ts'
 import { GROUPS_DEFINED_OUTSIDE } from './managed-users.ts'
-import { groupLackingAt, groupsNotLookedUp } from './members-remote.ts'
+import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
 import { packChange } from './remote-changes.ts'
 import { any, type Gate, type Params, read, routeTable, write, writes } from './route-table.ts'
@@ -1945,7 +1945,12 @@ export function createWorkspacesApi(
             ? await options.changes?.()?.lastChanges(found)
             : undefined
           const view = planView(plan)
-          const notes = await groupNotes(plan, options.memberGroups, options.membersHeldAt?.())
+          const notes: Array<{ key: string; name: string; group?: string; says: string }> = [
+            ...(await groupNotes(plan, options.memberGroups, options.membersHeldAt?.())),
+            ...(found.stagedChanges ?? []).flatMap((change) =>
+              (change.openPages ?? []).map((page) => ({ ...page, says: openPageSaid(page.name) })),
+            ),
+          ]
           // Story 462: a staged change waiting for this site to run the extension version it names.
           const waiting = found.stagedChanges ? ((await merging.waiting?.(found)) ?? []) : []
           return answer({

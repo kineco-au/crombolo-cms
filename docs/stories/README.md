@@ -134,8 +134,7 @@ requests, only server-side and build-time front ends can call it.
 
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
-| `604` | An imported site's change can be staged on another site | must | M | ready | 460, 476, 492 |
-| `605` | A change names its media without carrying it | should | M | backlog | 381, 604 |
+| `605` | A change names its media without carrying it | should | M | ready | 381, 604 |
 | `082` | Version cleanup at scale | could | S | ready | — |
 | `084` | Problem-details parity | should | M | ready | — |
 | `303` | A bundle's code lands only in code folders | could | S | abandoned | superseded by 306, 312 |

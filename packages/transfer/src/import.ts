@@ -34,11 +34,13 @@
  * follow the bundle under the same rule.
  */
 import type { DocumentValue } from '@crombolo/core'
-import { ObjectTypes } from '@crombolo/core'
+import { normaliseUuid, ObjectTypes, SystemNodes } from '@crombolo/core'
 import {
+  ACCESS_PREFIX,
   type AppliedState,
   appendCacheInstruction,
   appliedValueKey,
+  ChangeRepository,
   ContentAppliedRepository,
   type ContentKind,
   ContentTypeRepository,
@@ -46,13 +48,18 @@ import {
   type Db,
   DocumentRepository,
   FolderRepository,
+  fromDbBool,
   insideTransaction,
+  LEFT_OUT_PREFIX,
   Locks,
   MediaAccessRepository,
   type PageMarkers,
+  type PagePlace,
+  PLACE_PREFIX,
   PublicAccessRepository,
   PublishBlockedError,
   RedirectRepository,
+  SCHEDULE_PREFIX,
   systemContentTypeAggregate,
   type TransferAction,
   TransferRunRepository,
@@ -67,6 +74,37 @@ import {
   underOf,
 } from './check.ts'
 import type { BundleKind, BundleNode, ContentSet } from './model.ts'
+
+/** A page's earlier addresses, as what a change leaves out is named. */
+export const earlierAddressesOf = (node: BundleNode): string =>
+  `earlier addresses of ${JSON.stringify(node.variants[0]?.name ?? node.key)}`
+
+/** Where each page stands and whether it is published, by key. */
+async function placesOf(tx: Db, keys: readonly string[]): Promise<Map<string, PagePlace>> {
+  const out = new Map<string, PagePlace>()
+  for (let at = 0; at < keys.length; at += 500) {
+    const rows = await tx.q
+      .selectFrom('node as n')
+      .innerJoin('document as d', 'd.node_id', 'n.id')
+      .leftJoin('node as p', 'p.id', 'n.parent_id')
+      .select(['n.unique_id', 'n.trashed', 'd.published', 'n.parent_id', 'p.unique_id as parent'])
+      .where('n.workspace_id', 'is', null)
+      .where('n.unique_id', 'in', keys.slice(at, at + 500).map(normaliseUuid))
+      .execute()
+    for (const row of rows) {
+      const trashed = fromDbBool(row.trashed)
+      out.set(normaliseUuid(String(row.unique_id)), {
+        parentKey:
+          trashed || Number(row.parent_id) === SystemNodes.Root || !row.parent
+            ? null
+            : normaliseUuid(String(row.parent)),
+        published: fromDbBool(row.published),
+        ...(trashed ? { trashed: true } : {}),
+      })
+    }
+  }
+  return out
+}
 
 const CONTENT_KIND: Record<BundleKind, ContentKind> = {
   document: 'document',
@@ -290,6 +328,7 @@ async function applyBundle(tx: Db, set: ContentSet, options: ImportOptions): Pro
       const markers = await repoFor(node.kind).eventMarkers(node.key)
       if (markers) before.set(node.key, markers)
     }
+    const placesBefore = await placesOf(tx, [...before.keys()])
 
     // Pass one: every node exists, with its name, and nothing else. A value
     // written in pass two can therefore refer to any node in the bundle.
@@ -467,7 +506,17 @@ async function applyBundle(tx: Db, set: ContentSet, options: ImportOptions): Pro
     const mediaAccess = new MediaAccessRepository(tx)
     const redirects = new RedirectRepository(tx)
     const nodesHere = repoFor('document').nodes
+    const changes = new ChangeRepository(tx)
+    const keep = (path: string, was: unknown, now: unknown) =>
+      changes.item(runId, {
+        path,
+        kind: 'page',
+        class: 'none',
+        before: JSON.stringify(was),
+        after: JSON.stringify(now),
+      })
     for (const node of ordered) {
+      const ruleBefore = node.kind === 'document' ? await access.ruleOf(node.key) : null
       if (node.access) {
         const saved = await access.save({
           nodeKey: node.key,
@@ -477,6 +526,12 @@ async function applyBundle(tx: Db, set: ContentSet, options: ImportOptions): Pro
           memberUserNames: node.access.memberUserNames ?? [],
         })
         if (saved) rules.access += 1
+      }
+      // Story 604: who may see it, as its change carries it, changed by the import or not.
+      if (node.kind === 'document') {
+        const rule = await access.ruleOf(node.key)
+        if (ruleBefore || rule)
+          await keep(`${ACCESS_PREFIX}${normaliseUuid(node.key)}`, ruleBefore, rule)
       }
       // A media node's permissions as they were there; its creator is kept as a
       // member key, and is that member wherever one has it.
@@ -506,8 +561,27 @@ async function applyBundle(tx: Db, set: ContentSet, options: ImportOptions): Pro
           node.key,
           [...byCulture].map(([culture, times]) => ({ culture, ...times })),
         )
+        await keep(
+          `${SCHEDULE_PREFIX}${normaliseUuid(node.key)}`,
+          null,
+          await repoFor('document').scheduleEntries(node.key),
+        )
         rules.schedules += node.schedule.length
       }
+      const answered = new Set(
+        node.redirects?.length
+          ? (await redirects.byDocument(node.key, { take: 1000 })).items.map((r) => r.pattern)
+          : [],
+      )
+      // Story 604: no change carries the addresses a page had, so its change says so.
+      if (node.redirects?.some((r) => !answered.has(r.path)))
+        await changes.item(runId, {
+          path: `${LEFT_OUT_PREFIX}${earlierAddressesOf(node)}`,
+          kind: 'page',
+          class: 'none',
+          before: null,
+          after: 'added',
+        })
       for (const redirect of node.redirects ?? []) {
         const root = redirect.root && (await nodesHere.byKey(redirect.root)) ? redirect.root : null
         await redirects.save({
@@ -599,6 +673,13 @@ async function applyBundle(tx: Db, set: ContentSet, options: ImportOptions): Pro
           : row.sortOrder,
       }
       await appliedRecords.record(node.key, runId, state)
+    }
+
+    // Story 604: where each page it moved, restored or published stood, and stands.
+    for (const [key, now] of await placesOf(tx, [...placesBefore.keys()])) {
+      const was = placesBefore.get(key)
+      if (was && JSON.stringify(was) !== JSON.stringify(now))
+        await keep(`${PLACE_PREFIX}${normaliseUuid(key)}`, was, now)
     }
 
     await runs.finish(runId, ordered.length + madeFolders.length)

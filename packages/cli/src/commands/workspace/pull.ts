@@ -69,9 +69,11 @@ export default class WorkspacePull extends BaseCommand {
             workspace: string | null
             conflicts: Array<{ says: string }>
             waiting?: Array<{ says: string }>
+            notes?: Array<{ says: string }>
           }
           for (const c of staged.conflicts ?? []) this.say(`  conflict  ${c.says}`)
           for (const w of staged.waiting ?? []) this.say(`  waiting  ${w.says}`)
+          for (const n of staged.notes ?? []) this.say(`  note  ${n.says}`)
           if ((staged.conflicts ?? []).length > 0) this.outcome = 'conflicts_found'
           this.say(`  brought "${chosen.name}" into a workspace here`)
           return {
@@ -110,7 +112,13 @@ export default class WorkspacePull extends BaseCommand {
               new Uint8Array(await taken.arrayBuffer()),
               gz(taken.headers.get('crombolo-sha256') ?? ''),
             )
-          ).json()) as { ok: boolean; conflicts?: Array<{ says: string }>; workspace?: string }
+          ).json()) as {
+            ok: boolean
+            conflicts?: Array<{ says: string }>
+            workspace?: string
+            notes?: Array<{ says: string }>
+          }
+          for (const n of answer.notes ?? []) this.say(`  note  ${n.says}`)
           if (!answer.ok) {
             // Left in a workspace here to resolve; nothing after it is brought.
             for (const x of answer.conflicts ?? []) this.say(`  conflict  ${x.says}`)

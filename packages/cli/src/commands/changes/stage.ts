@@ -54,6 +54,7 @@ export default class ChangesStage extends BaseCommand {
       { name: 'files', type: 'array', items: { type: 'object' } },
       { name: 'conflicts', type: 'array', items: { type: 'object' } },
       { name: 'leftOut', type: 'array', items: { type: 'string' } },
+      { name: 'notes', type: 'array', items: { type: 'object' } },
     ],
     outcomes: ['conflicts_found'],
     errors: ['usage', 'auth', 'not_found', 'refused'],
@@ -89,6 +90,7 @@ export default class ChangesStage extends BaseCommand {
         conflicts?: Array<{ says: string; file?: string }>
         refused?: boolean
         leftOut?: string[]
+        notes?: Array<{ says: string }>
         title?: string
         message?: string
         detail?: string
@@ -111,6 +113,7 @@ export default class ChangesStage extends BaseCommand {
       for (const p of body.pages ?? []) this.say(`  page  ${p.action.padEnd(7)} ${p.name}`)
       for (const f of body.files ?? []) this.say(`  file  ${f.path} (${f.class})`)
       for (const c of body.conflicts ?? []) this.say(`  conflict  ${c.says}`)
+      for (const n of body.notes ?? []) this.say(`  note  ${n.says}`)
       if ((body.leftOut ?? []).length > 0)
         this.say(`  left out: ${(body.leftOut ?? []).join(', ')}`)
       if ((body.conflicts ?? []).length > 0) this.outcome = 'conflicts_found'
@@ -125,6 +128,7 @@ export default class ChangesStage extends BaseCommand {
         files: body.files ?? [],
         conflicts: body.conflicts ?? [],
         leftOut: body.leftOut ?? [],
+        notes: body.notes ?? [],
       }
     })
   }

@@ -860,6 +860,39 @@ export class ChangeRepository {
     return open ? this.#close(String(open.id), now) : undefined
   }
 
+  /**
+   * Story 604: the pages whose rule a change recorded, with the rule before the first of
+   * them: changes since a time, or a change and those after it.
+   */
+  async rulesRecorded(
+    since: { at: Date } | { change: string },
+  ): Promise<Map<string, string | null>> {
+    const from =
+      'at' in since ? since.at : ((await this.byId(since.change))?.startedAt ?? new Date(0))
+    const rows = await this.#db.q
+      .selectFrom('change_item as i')
+      .innerJoin('content_transfer_run as r', 'r.id', 'i.run_id')
+      .select('i.run_id')
+      .where('i.path', 'like', `${ACCESS_PREFIX}%`)
+      .where((eb) =>
+        eb.or([
+          eb('r.started_at', '>=', DbDate.toDb(from) as never),
+          eb('r.finished_at', '>=', DbDate.toDb(from) as never),
+        ]),
+      )
+      .orderBy('r.started_at')
+      .orderBy('i.id')
+      .execute()
+    const out = new Map<string, string | null>()
+    for (const run of new Set(rows.map((row) => String(row.run_id))))
+      for (const item of await this.itemsOf(run, { pages: true })) {
+        if (!item.path.startsWith(ACCESS_PREFIX)) continue
+        const key = normaliseUuid(item.path.slice(ACCESS_PREFIX.length))
+        if (!out.has(key)) out.set(key, item.before)
+      }
+    return out
+  }
+
   /** An item that keeps its first "before" and takes the latest "after". */
   async #keepItem(id: string, path: string, before: unknown, after: unknown) {
     const found = await this.#db.q

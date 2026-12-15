@@ -12,7 +12,12 @@ import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SYSTEM_MEDIA_TYPE_KEYS, typeTemplateKey } from '@crombolo/core'
-import { ContentTypeRepository, DataTypeRepository, NodeRepository } from '@crombolo/data'
+import {
+  ContentTypeRepository,
+  DataTypeRepository,
+  NodeRepository,
+  PublicAccessRepository,
+} from '@crombolo/data'
 import {
   checkBundleContent,
   encodePng,
@@ -21,6 +26,7 @@ import {
   installBundleContent,
   REMOTE_API_PATH,
 } from '@crombolo/server'
+import { revertRun } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -129,7 +135,10 @@ async function site(
   }
   const h = await signedInServer({
     config: {
-      ...(options.styles !== undefined ? { stylesheetsDir: join(root, 'css') } : {}),
+      // Every folder a replace may clear is the test's own: the defaults are this repository's.
+      stylesheetsDir: join(root, 'css'),
+      scriptsDir: join(root, 'scripts'),
+      publicDir: join(root, 'public'),
       siteDir: root,
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -2452,5 +2461,268 @@ export const note = pageType({ key: '${NOTE}', name: 'Note', allowAtRoot: true }
       bundle: allowed,
     })
     expect(none.check.findings.filter((f) => f.code === 'misplaced')).toEqual([])
+  }, 60_000)
+})
+
+describe(`story 604: an imported site's change carries all the import did (${dialectUnderTest})`, () => {
+  const NOTE = '6b2f1f0e-3c1d-4a8e-9f00-000000006040'
+  const FIRST = '6b2f1f0e-3c1d-4a8e-9f00-000000006041'
+  const SECOND = '6b2f1f0e-3c1d-4a8e-9f00-000000006042'
+  const LATER = '6b2f1f0e-3c1d-4a8e-9f00-000000006043'
+  const ABOUT = '6b2f1f0e-3c1d-4a8e-9f00-000000006044'
+  const WITH_NOTES = {
+    files: {
+      'components/content-types/note.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+
+export const note = pageType({ key: '${NOTE}', name: 'Note', allowAtRoot: true })
+`,
+      'components/content-types/note.tsx': 'export default () => <article>A note</article>\n',
+    },
+  }
+  const GOLD = { loginNode: LOGIN, errorNode: DENIED, memberGroups: ['Gold'], memberUserNames: [] }
+
+  const note = async (s: Site, key: string, name: string) => {
+    const made = await s.send('POST', `${V1}/document`, {
+      id: key,
+      documentType: { id: NOTE },
+      parent: null,
+      values: [],
+      variants: [{ culture: null, segment: null, name }],
+    })
+    expect(made.status, await made.clone().text()).toBe(201)
+  }
+  /** A site file whose Home is for members, with a page that goes live later. */
+  const closedSiteFile = async () => {
+    const source = await site()
+    await membersArea(source, ['Gold'])
+    await source.page('Later', {}, { key: LATER })
+    const set = await source.send('PUT', `${V1}/document/${LATER}/publish`, {
+      publishSchedules: [
+        { culture: null, schedule: { publishTime: null, unpublishTime: '2031-05-01T09:00:00Z' } },
+      ],
+    })
+    expect(set.status, await set.clone().text()).toBe(200)
+    expect(await protect(source, ['Gold'])).toBe(201)
+    const out = mkdtempSync(join(process.cwd(), 'output', 'change-transfer-'))
+    const dir = mkdtempSync(join(process.cwd(), 'output', 'change-transfer-'))
+    dirs.push(out, dir)
+    const result = await exportSite(source.h.server.db, source.h.server.config, {
+      out: join(out, 'site.tgz'),
+    })
+    await extractTarball(result.out, dir)
+    await source.close()
+    return dir
+  }
+  const replaced = async (s: Site, dir: string) => {
+    const result = await installBundleContent(s.h.server.db, s.h.server.config, {
+      bundle: dir,
+      publish: true,
+      installTemplates: true,
+      replaceFiles: true,
+      replace: 'replace',
+      backupTaken: true,
+    })
+    expect(result.runId, JSON.stringify(result).slice(0, 2000)).toBeDefined()
+    return result.runId as string
+  }
+  const changeIn = (bundle: Bytes) =>
+    JSON.parse(
+      new TextDecoder().decode(untar(bundle.bytes as Uint8Array<ArrayBuffer>).get('change.json')),
+    ) as {
+      pages: Array<{
+        key: string
+        action: string
+        parentKey: string | null
+        beforeParentKey?: string | null
+        after: Record<string, unknown> | null
+      }>
+    }
+  const signedOut = async (s: Site) =>
+    (await s.h.server.fetch(new Request(`${ORIGIN}/`))).headers.get('cache-control')
+
+  test('a page closed by the import is closed where its change is merged, and a type goes with its last pages', async () => {
+    const dir = await closedSiteFile()
+    const middle = await site(WITH_NOTES)
+    await note(middle, FIRST, 'First note')
+    expect((await middle.send('POST', `${V1}/member-group`, { name: 'Gold' })).status).toBe(201)
+    await replaced(middle, dir)
+    expect(await homeGroups(middle)).toEqual(['Gold'])
+    const made = (await middle.changes())[0] as { id: string }
+    const bundle = await middle.take(`changes/${made.id}/bundle`)
+    await middle.close()
+    expect(accessCarried(bundle, HOME)).toEqual({ before: null, after: GOLD })
+    expect(changeIn(bundle).pages.find((p) => p.key === LATER)?.after?.schedule).toEqual([
+      { culture: null, publishTime: null, unpublishTime: expect.stringMatching(/^2031-05-01T09/) },
+    ])
+
+    const target = await site(WITH_NOTES)
+    await giveAdminsInstallCode(target.h)
+    await note(target, FIRST, 'First note')
+    expect((await target.send('POST', `${V1}/member-group`, { name: 'Gold' })).status).toBe(201)
+    const staged = await target.put(bundle, '?stage=true')
+    expect(staged.status, await staged.clone().text()).toBe(200)
+    const { workspace } = (await staged.json()) as { workspace: string }
+    const view = (await (await target.send('GET', `${WORKSPACES}/${workspace}/merge`)).json()) as {
+      findings: Array<{ id: string; name: string }>
+      files: {
+        problems: string[]
+        items: Array<{ kind: string; subject: string; accept: boolean }>
+      }
+    }
+    expect(view.files.problems).toEqual([])
+    expect(view.files.items.filter((i) => i.accept).map((i) => [i.kind, i.subject])).toContainEqual(
+      ['type-retired', 'note'],
+    )
+    expect(JSON.stringify(view.findings)).toContain('First note')
+    await target.merge(workspace, [
+      ...view.findings.map((f) => f.id),
+      ...view.files.items.filter((i) => i.accept).map((i) => i.kind),
+    ])
+    expect(await homeGroups(target)).toEqual(['Gold'])
+    expect(await signedOut(target)).toContain('no-store')
+    const nodes = new NodeRepository(target.h.server.db)
+    expect((await nodes.byKey(FIRST))?.trashed).toBe(true)
+    expect(
+      (await new ContentTypeRepository(target.h.server.db).all()).map((t) => t.alias),
+    ).not.toContain('note')
+
+    // Put back: the page, its rule and the type.
+    const merged = (await target.changes())[0] as { id: string }
+    const back = await target.send(
+      'POST',
+      `${BACKOFFICE}/crombolo/api/changes/${merged.id}/revert`,
+      {},
+    )
+    expect(back.status, await back.clone().text()).toBe(200)
+    expect((await nodes.byKey(FIRST))?.trashed).toBe(false)
+    expect(await homeGroups(target)).toBeNull()
+    expect((await target.h.call(`${V1}/document-type/${NOTE}`)).status).toBe(200)
+  }, 120_000)
+
+  test('a type with a page the change does not delete is refused, naming the page', async () => {
+    const dir = await closedSiteFile()
+    const middle = await site(WITH_NOTES)
+    await note(middle, FIRST, 'First note')
+    const runId = await replaced(middle, dir)
+    const bundle = await middle.take(`changes/${runId}/bundle`)
+    await middle.close()
+    const target = await site(WITH_NOTES)
+    await giveAdminsInstallCode(target.h)
+    await note(target, FIRST, 'First note')
+    await note(target, SECOND, 'Kept here')
+    const refused = await target.put(bundle, '?stage=true')
+    expect(refused.status).toBe(409)
+    const said = JSON.stringify(await refused.json())
+    expect(said).toContain('Kept here')
+    expect(said).not.toContain('First note')
+  }, 120_000)
+
+  test('a page made of the type after staging stops the merge', async () => {
+    const dir = await closedSiteFile()
+    const middle = await site(WITH_NOTES)
+    await note(middle, FIRST, 'First note')
+    const runId = await replaced(middle, dir)
+    const bundle = await middle.take(`changes/${runId}/bundle`)
+    await middle.close()
+    const target = await site(WITH_NOTES)
+    await giveAdminsInstallCode(target.h)
+    await note(target, FIRST, 'First note')
+    const staged = await target.put(bundle, '?stage=true')
+    const { workspace } = (await staged.json()) as { workspace: string }
+    await note(target, SECOND, 'Made meanwhile')
+    const view = (await (await target.send('GET', `${WORKSPACES}/${workspace}/merge`)).json()) as {
+      findings: Array<{ id: string }>
+    }
+    const merged = await target.send('POST', `${WORKSPACES}/${workspace}/merge`, {
+      accept: [...view.findings.map((f) => f.id), 'type-retired', 'file-removed'],
+    })
+    expect(merged.status).toBe(409)
+    expect(JSON.stringify(await merged.json())).toContain('Made meanwhile')
+    const nodes = new NodeRepository(target.h.server.db)
+    expect((await nodes.byKey(FIRST))?.trashed).toBe(false)
+  }, 120_000)
+
+  test('undoing an import puts back who could see a page', async () => {
+    const dir = await closedSiteFile()
+    const middle = await site()
+    const runId = await replaced(middle, dir)
+    const access = new PublicAccessRepository(middle.h.server.db)
+    expect(await access.ruleOf(HOME)).toEqual(GOLD)
+    const undone = await revertRun(middle.h.server.db, runId)
+    expect(undone.check.outstanding).toEqual([])
+    expect(await access.ruleOf(HOME)).toBeNull()
+    await revertRun(middle.h.server.db, undone.runId as string)
+    expect(await access.ruleOf(HOME)).toEqual(GOLD)
+  }, 60_000)
+
+  test('a page an import moves is carried with where it stood', async () => {
+    const source = await site()
+    await source.page('About', {}, { key: ABOUT })
+    const dirsOf = async () => {
+      const out = mkdtempSync(join(process.cwd(), 'output', 'change-transfer-'))
+      const dir = mkdtempSync(join(process.cwd(), 'output', 'change-transfer-'))
+      dirs.push(out, dir)
+      const result = await exportSite(source.h.server.db, source.h.server.config, {
+        out: join(out, 'site.tgz'),
+      })
+      await extractTarball(result.out, dir)
+      return dir
+    }
+    const first = await dirsOf()
+    const moved = await source.send('PUT', `${V1}/document/${ABOUT}/move`, { target: { id: HOME } })
+    expect(moved.status).toBe(200)
+    const second = await dirsOf()
+    await source.close()
+
+    const middle = await site()
+    await replaced(middle, first)
+    const bundle = await middle.take(`changes/${await replaced(middle, second)}/bundle`)
+    expect(changeIn(bundle).pages.find((p) => p.key === ABOUT)).toMatchObject({
+      parentKey: HOME,
+      beforeParentKey: null,
+    })
+  }, 120_000)
+
+  test('an import made before rules were recorded is exported with a warning, shown to the merge', async () => {
+    const dir = await closedSiteFile()
+    const middle = await site()
+    const runId = await replaced(middle, dir)
+    await middle.h.server.db.q
+      .deleteFrom('change_item')
+      .where('run_id', '=', runId)
+      .where('path', 'like', 'access/%')
+      .execute()
+    const detail = (await (await middle.remote(`changes/${runId}`)).json()) as {
+      notes?: Array<{ says: string }>
+    }
+    expect(detail.notes?.map((n) => n.says).join()).toContain('"Home"')
+    const bundle = await middle.take(`changes/${runId}/bundle`)
+    await middle.close()
+    expect(accessCarried(bundle, HOME).after).toBeUndefined()
+
+    const target = await site()
+    const checked = (await (await target.put(bundle, '?check=true')).json()) as {
+      notes?: Array<{ item: string; says: string }>
+    }
+    expect(checked.notes?.filter((n) => n.item === HOME)).toHaveLength(1)
+    const staged = await target.put(bundle, '?stage=true')
+    expect(staged.status, await staged.clone().text()).toBe(200)
+    const { workspace } = (await staged.json()) as { workspace: string }
+    const view = (await (await target.send('GET', `${WORKSPACES}/${workspace}/merge`)).json()) as {
+      notes?: Array<{ key: string; says: string }>
+    }
+    expect(view.notes?.map((n) => n.key)).toEqual([HOME])
+    expect(view.notes?.[0]?.says).toContain('"Home"')
+  }, 120_000)
+
+  test('edits since a date carry the rule of a page made or closed since', async () => {
+    const source = await site()
+    await Bun.sleep(1100)
+    const at = new Date().toISOString()
+    await Bun.sleep(1100)
+    await membersArea(source, ['Gold'])
+    expect(await protect(source, ['Gold'])).toBe(201)
+    const bundle = await source.take(`changes/since?at=${encodeURIComponent(at)}`)
+    expect(accessCarried(bundle, HOME)).toEqual({ before: null, after: GOLD })
   }, 60_000)
 })

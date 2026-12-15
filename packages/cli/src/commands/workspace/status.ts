@@ -16,6 +16,7 @@ export default class WorkspaceStatus extends BaseCommand {
       { name: 'changes', type: 'array', items: { type: 'object' } },
       { name: 'conflicts', type: 'integer' },
       { name: 'findings', type: 'integer' },
+      { name: 'notes', type: 'array', items: { type: 'string' } },
     ],
     errors: ['usage', 'auth', 'not_found', 'refused'],
   } as const
@@ -27,14 +28,22 @@ export default class WorkspaceStatus extends BaseCommand {
       const { items } = await site.json<{
         items: Array<{ key: string; name: string; kind: string }>
       }>('GET', `workspaces/${key}/changes`)
-      const plan = await site.json<{ conflicts: unknown[]; findings: unknown[] }>(
-        'GET',
-        `workspaces/${key}/merge`,
-      )
+      const plan = await site.json<{
+        conflicts: unknown[]
+        findings: unknown[]
+        notes?: Array<{ says: string }>
+      }>('GET', `workspaces/${key}/merge`)
+      const notes = (plan.notes ?? []).map((n) => n.says)
       for (const c of items) this.say(`  ${c.kind.padEnd(8)} ${c.name}`)
       this.say(`  ${plan.conflicts.length} conflict(s), ${plan.findings.length} to accept`)
+      for (const says of notes) this.say(`  note  ${says}`)
       if (plan.conflicts.length > 0) this.outcome = 'conflicts_found'
-      return { changes: items, conflicts: plan.conflicts.length, findings: plan.findings.length }
+      return {
+        changes: items,
+        conflicts: plan.conflicts.length,
+        findings: plan.findings.length,
+        notes,
+      }
     })
   }
 }

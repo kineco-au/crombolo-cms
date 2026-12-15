@@ -52,6 +52,7 @@ import {
   type ChangePageState,
   type ChangeValue,
   type CoveredPages,
+  earlierAddressesOf,
   loadBundle,
   type PageSchedule,
 } from '@crombolo/transfer'
@@ -62,6 +63,7 @@ import {
   WORKSPACE_DICTIONARY,
   writeDictionaryLines,
 } from './adapters/workspace-dictionary.ts'
+import { openPagesOf } from './changes-api.ts'
 import { DefinitionsRefused, isDefinitionKey } from './definition-tree.ts'
 import {
   checkVersions,
@@ -73,7 +75,7 @@ import {
 import { GROUPS_NEED_ADMINISTRATOR, mayChangeGroups } from './group-files.ts'
 import { logger } from './logging.ts'
 import type { MediaFileStore } from './media-files.ts'
-import { groupLackingAt, groupsNotLookedUp } from './members-remote.ts'
+import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
 import { readUdt, type UdtItem } from './udt.ts'
 
@@ -242,14 +244,40 @@ export function siteStateOf(node: BundleNode): ChangePageState {
     })),
     ...(Object.keys(names).length > 0 ? { names } : {}),
     published: node.variants.some((v) => v.published),
+    ...(node.access ? { access: pageAccess(node.access) } : {}),
+    ...(node.schedule && node.schedule.length > 0 ? { schedule: scheduleOf(node.schedule) } : {}),
   }
+}
+
+/** A site file's schedule as a change carries one: each language's times together. Pure. */
+function scheduleOf(entries: NonNullable<BundleNode['schedule']>): PageSchedule {
+  const byCulture = new Map<string | null, PageSchedule[number]>()
+  for (const { culture, action, date } of entries) {
+    const at = byCulture.get(culture) ?? { culture, publishTime: null, unpublishTime: null }
+    if (action === 'publish') at.publishTime = date
+    else at.unpublishTime = date
+    byCulture.set(culture, at)
+  }
+  return [...byCulture.values()]
 }
 
 /** Whether two page states are the same, field by field, with the same place. Pure. */
 const samePage = (a: SitePage, b: SitePage) =>
   a.parentKey === b.parentKey &&
   a.state.published === b.state.published &&
-  JSON.stringify([...fieldsOf(a.state)].sort()) === JSON.stringify([...fieldsOf(b.state)].sort())
+  JSON.stringify([...fieldsOf(a.state)].sort()) === JSON.stringify([...fieldsOf(b.state)].sort()) &&
+  JSON.stringify(timesOf(a.state)) === JSON.stringify(timesOf(b.state))
+
+/** A page's times that are set, in order, so one schedule reads as another says it. */
+const timesOf = (state: ChangePageState) =>
+  (state.schedule ?? [])
+    .flatMap((s) => [
+      ...(s.publishTime ? [`${s.culture} publish ${new Date(s.publishTime).toISOString()}`] : []),
+      ...(s.unpublishTime
+        ? [`${s.culture} unpublish ${new Date(s.unpublishTime).toISOString()}`]
+        : []),
+    ])
+    .sort()
 
 /** Story 458: the kind of a change bundle sent back to where a staged change was made. */
 export const SENT_BACK = 'send-back'
@@ -281,7 +309,13 @@ export interface StageOutcome {
 }
 
 export type ApplyOutcome =
-  | { ok: true; skipped: string[]; changeId: string | null }
+  | {
+      ok: true
+      skipped: string[]
+      changeId: string | null
+      /** What it applied as it came but should be known. */
+      notes?: ChangeConflict[]
+    }
   | {
       ok: false
       skipped: string[]
@@ -299,7 +333,7 @@ export interface ChangeTransferOptions {
   schema: () =>
     | {
         snapshot(workspaceId: number): Promise<void>
-        build(workspace: WorkspaceScope): Promise<void>
+        build(workspace: WorkspaceScope, handle?: Db, deleting?: readonly string[]): Promise<void>
         /** Story 399: a file as Shared has it now, and every file it has. */
         textNow?(key: string): Promise<string | null>
         copiedNow?(): Promise<Map<string, string>>
@@ -503,6 +537,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     /** Story 462: absent only for a site bundle, which names none. */
     extensions?: ChangeExtension[]
     leftOut?: readonly string[]
+    openPages?: ReadonlyArray<{ key: string; name: string }>
   }): ChangeBundle {
     const added = new Set<string>()
     for (const page of input.pages) {
@@ -523,6 +558,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         : {}),
       ...(input.extensions ? { extensions: input.extensions } : {}),
       ...(input.leftOut && input.leftOut.length > 0 ? { leftOut: [...input.leftOut] } : {}),
+      ...(input.openPages && input.openPages.length > 0 ? { openPages: [...input.openPages] } : {}),
       files: input.files,
       pages: input.pages,
       media: [...added].sort(),
@@ -731,6 +767,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       includes: await changes.includedIn(change.id, change.key),
       extensions: await namedFor({ pages, files }, change.startedAt),
       leftOut,
+      openPages: await openPagesOf(db, change),
     })
     return { change: bundle, media: await mediaBytes(bundle.media) }
   }
@@ -792,6 +829,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       files,
       pages,
       extensions: await namedFor({ pages, files }),
+      openPages: (workspace.stagedChanges ?? []).flatMap((c) => c.openPages ?? []),
     })
     return { change: bundle, media: await mediaBytes(bundle.media) }
   }
@@ -809,8 +847,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       .groupBy(['n.unique_id', 'n.node_object_type'])
       .execute()
     const pages: ChangeBundlePage[] = []
-    for (const row of rows) {
-      const key = normaliseUuid(String(row.key))
+    // Story 604: a rule set since is the page's change too, though it makes no version of it.
+    const recorded = await new ChangeRepository(db).rulesRecorded({ at })
+    const access = new PublicAccessRepository(db)
+    for (const key of new Set([
+      ...rows.map((row) => normaliseUuid(String(row.key))),
+      ...recorded.keys(),
+    ])) {
       for (const kind of PAGE_KINDS) {
         const r = repo(kind)
         const now = await r.byKey(key)
@@ -820,7 +863,14 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           .filter((v) => new Date(v.versionDate) <= at)
           .sort((a, b) => new Date(b.versionDate).getTime() - new Date(a.versionDate).getTime())[0]
         const before = then ? await stateAt(kind, Number(then.id)) : null
-        pages.push(pageOf(key, kind, before ? 'update' : 'create', now, before, now, null))
+        const page = pageOf(key, kind, before ? 'update' : 'create', now, before, now, null)
+        if (page.after && kind === 'document' && (!before || recorded.has(key))) {
+          const rule = await access.ruleOf(key)
+          if (before || rule) page.after.access = rule
+          if (page.before)
+            page.before.access = JSON.parse(recorded.get(key) ?? 'null') as PageAccess | null
+        }
+        pages.push(page)
         break
       }
     }
@@ -1055,7 +1105,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       // Story 434: the types a change makes are there before its pages, which may be of them.
       if (typesChanged)
         try {
-          await options.schema()?.build({ id: workspace.id, key: workspace.key })
+          await options.schema()?.build(
+            { id: workspace.id, key: workspace.key },
+            db,
+            change.pages.filter((p) => p.action === 'delete').map((p) => p.key),
+          )
         } catch (error) {
           if (!(error instanceof DefinitionsRefused)) throw error
           // Story 550: definitions that do not hold together here are refused, naming why.
@@ -1160,6 +1214,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           ...(change.covered ? { covered: change.covered } : {}),
           ...(schedules.length > 0 ? { schedules } : {}),
           ...(Object.keys(bases).length > 0 ? { bases } : {}),
+          ...(change.openPages && change.openPages.length > 0
+            ? { openPages: change.openPages }
+            : {}),
           ...(change.includes && change.includes.length > 0 ? { includes: change.includes } : {}),
           ...(change.extensions && change.extensions.length > 0
             ? { extensions: change.extensions }
@@ -1185,6 +1242,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     await workspaces.setStaged(workspace.id, staged, !todo.some((b) => b.change.kind === SENT_BACK))
     const notes = [
       ...(await groupsLacking(todo)),
+      ...todo.flatMap(({ change }) =>
+        (change.openPages ?? []).map((page) => ({
+          change: change.key,
+          item: page.key,
+          says: `"${change.name ?? change.key}": ${openPageSaid(page.name)}`,
+        })),
+      ),
       // Story 492: what a site file wrote that its change does not carry.
       ...todo.flatMap(({ change }) =>
         (change.leftOut ?? []).map((item) => ({
@@ -1760,7 +1824,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         conflicts: staged.conflicts,
         workspace: workspace.key,
       }
-    return mergeStaged(workspace, principal, run, staged.skipped)
+    const merged = await mergeStaged(workspace, principal, run, staged.skipped)
+    return merged.ok && staged.notes ? { ...merged, notes: staged.notes } : merged
   }
 
   /** A staged workspace's merge, recording each change it applies. */
@@ -2056,10 +2121,21 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           parentKey: doc.parentKey,
           contentTypeKey: doc.contentTypeKey,
           contentTypeAlias: doc.contentTypeAlias,
-          state: stateOf(doc),
+          state: kind === 'document' ? await withRules(doc) : stateOf(doc),
         }
     }
     return null
+  }
+
+  /** Story 604: a page's state in Shared with who may see it and when it goes live or down. */
+  async function withRules(doc: DocumentAggregate): Promise<ChangePageState> {
+    const access = await new PublicAccessRepository(db).ruleOf(doc.key)
+    const schedule = await repo('document').scheduleEntries(doc.key)
+    return {
+      ...stateOf(doc),
+      ...(access ? { access } : {}),
+      ...(schedule.length > 0 ? { schedule } : {}),
+    }
   }
 
   /** A page as it stood at `at`: its latest version then, or none when it came later. */
@@ -2170,6 +2246,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         leftOut.push(`nodes/${node.key}.json`)
         continue
       }
+      // Story 604: what a page's or a media item's file says that no change carries.
+      if (node.redirects?.length) leftOut.push(earlierAddressesOf(node))
+      if (node.mediaAccess)
+        leftOut.push(`who may see the media ${JSON.stringify(node.variants[0]?.name ?? node.key)}`)
       after.pages[normaliseUuid(node.key)] = {
         kind: node.kind,
         parentKey: node.parent ? normaliseUuid(node.parent) : null,
@@ -2263,8 +2343,29 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     }
     const pages: ChangeBundlePage[] = []
     for (const key of new Set([...Object.keys(after.pages), ...Object.keys(base.pages)])) {
-      const before = base.pages[key] ?? null
-      const now = after.pages[key] ?? null
+      let before = base.pages[key] ?? null
+      let now = after.pages[key] ?? null
+      // Story 604: a rule or a schedule one side has and the other lacks is said on both.
+      if (before && now) {
+        if (before.state.access || now.state.access)
+          [before, now] = [before, now].map((page) => ({
+            ...page,
+            state: { ...page.state, access: page.state.access ?? null },
+          })) as [SitePage, SitePage]
+        const went = timesOf(before.state).length > 0 && timesOf(now.state).length === 0
+        if (went)
+          now = {
+            ...now,
+            state: {
+              ...now.state,
+              schedule: (before.state.schedule ?? []).map(({ culture }) => ({
+                culture,
+                publishTime: null,
+                unpublishTime: null,
+              })),
+            },
+          }
+      }
       if (before && now && samePage(before, now)) continue
       if (!now && !input.prune) continue
       const shape = (now ?? before) as SitePage

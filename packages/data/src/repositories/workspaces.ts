@@ -46,6 +46,8 @@ export interface StagedChange {
    * found, by page key and merge field: the merge reads it as the field's base, so it asks.
    */
   bases?: Record<string, Record<string, unknown>>
+  /** Story 604: pages only members see where it was made, whose rule it does not carry. */
+  openPages?: Array<{ key: string; name: string }>
   schedules?: Array<{
     key: string
     kind: string

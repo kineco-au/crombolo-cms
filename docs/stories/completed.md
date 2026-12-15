@@ -256,6 +256,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `490` | A bundle's media lands only once it is checked | should | M | done | — |
 | `491` | The command line checks an address a remote gives it | should | S | done | — |
 | `601` | A release is tried against the one before it | should | M | done | — |
+| `604` | An imported site's change can be staged on another site | must | M | done | 460, 476, 492 |
 
 ### Epic J — Forms
 

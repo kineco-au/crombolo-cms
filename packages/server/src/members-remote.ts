@@ -99,6 +99,10 @@ export class MembersSourceDown extends MembersSourceError {
 export const notAnswering = (source: string) =>
   `Members are kept at ${source}, which isn't answering.`
 
+/** Story 604: what is said of a page whose rule a change should have carried and does not. */
+export const openPageSaid = (name: string) =>
+  `"${name}" is only for members where this change was made, and the change does not say so. Set who may see it here, or anyone can.`
+
 /** Story 494: a group a rule names that the site holding the members has not got. Pure. */
 export const groupLackingAt = (source: string, page: string, group: string) =>
   `"${page}" is for members of "${group}", a group there is none of at ${source}, where this site's members are kept: nobody is in it until it is added there.`

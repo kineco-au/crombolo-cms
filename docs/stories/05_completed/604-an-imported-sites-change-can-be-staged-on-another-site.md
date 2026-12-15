@@ -82,23 +82,33 @@ Taken 2026-12-15, each asked on its own:
 - **Only the rule on the page itself** is carried. A page closed by one above it, not in the
   change, is closed on the other site only if that page is closed there.
 
-**Left out:** undoing an import does not put back the rules it replaced (`revert.ts` touches none).
-With them recorded it could, as a story of its own.
-
 ## Acceptance criteria
 
-- [ ] An import's change records who may see each page it wrote, before and after, and its
+- [x] An import's change records who may see each page it wrote, before and after, and its
       exported bundle carries it; staged and merged elsewhere, the page is closed to the same
       groups.
-- [ ] Schedules, places and redirects an import sets are checked the same way: each is carried,
+- [x] Schedules, places and redirects an import sets are checked the same way: each is carried,
       or the change says what it leaves out.
-- [ ] The same holds for a whole site staged as a change, and for every edit since a date.
-- [ ] A change made before this, whose import wrote rules it did not record, is exported with a
+- [x] The same holds for a whole site staged as a change, and for every edit since a date.
+- [x] A change made before this, whose import wrote rules it did not record, is exported with a
       warning naming each page protected here, shown at the export, when staged and in the merge
       preview, in the back office and by the command line.
-- [ ] A staged change may remove a type whose every remaining page it also deletes; the merge
+- [x] A staged change may remove a type whose every remaining page it also deletes; the merge
       preview still names the type and each page to be accepted. A page of that type the change
       does not delete is still refused, as now.
-- [ ] Reverting the merge brings back the pages, their rules and the type.
-- [ ] A test with two sites covers it end to end: import with `--replace` into one, export,
+- [x] Reverting the merge brings back the pages, their rules and the type.
+- [x] A test with two sites covers it end to end: import with `--replace` into one, export,
       stage, merge on the other, then a signed-out visitor asks for the protected page.
+
+## As built (2026-12-15)
+
+- **An import keeps the rule of every page it wrote that has one,** changed or not, so a page the
+  other site lacks arrives closed too. `openPagesOf` (`changes-api.ts`) finds those an older
+  import did not keep; the bundle names them in `openPages`.
+- **Undoing a run puts rules back** (`revert.ts`), an import's included, which the plan had left
+  out: the merge's revert needed it, and the two share the code.
+- **Notes were answered and shown nowhere,** so the merge screen and the workspace commands now
+  show them.
+- **Media rules and redirects added by hand** already travel in an import's change as settings
+  files. A whole site staged names the media whose rules it leaves out.
+- **Tests:** `tests/change-transfer.test.ts` ("story 604") and `tests/site-staging.test.ts`.

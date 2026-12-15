@@ -949,6 +949,14 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
             </div>`
           : nothing
       }
+      ${
+        !readOnly && plan.notes?.length > 0
+          ? html`<div class="field wide">
+              <h3>To know</h3>
+              ${plan.notes.map((note) => html`<div class="card"><span>${note.says}</span></div>`)}
+            </div>`
+          : nothing
+      }
       <div class="field wide">
         <h3>What it changes <span class="hint">open one to see it before and after</span></h3>
         ${

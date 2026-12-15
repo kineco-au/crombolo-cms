@@ -6591,6 +6591,7 @@ crombolo workspace status <workspace> [--profile <profile>] [--env <env>] [--inc
 - `changes` (array of object)
 - `conflicts` (integer)
 - `findings` (integer)
+- `notes` (array of string)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`.
 
@@ -6768,6 +6769,7 @@ crombolo changes stage <path> [--profile <profile>] [--env <env>] [--include-pri
 - `files` (array of object)
 - `conflicts` (array of object)
 - `leftOut` (array of string)
+- `notes` (array of object)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`.
 

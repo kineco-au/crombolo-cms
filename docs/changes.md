@@ -356,6 +356,20 @@ Management API's (above, "Moving a change without the remote").
   before anything is staged (409), naming the page by key. A group the target lacks is no
   refusal: the rule names it, nobody is in it there until someone is, and the stage and
   `check` answers say so in `notes`, as the merge view does.
+- **An import's change carries it too** (story `604`). An import keeps who may see each page it
+  wrote, changed or not, as `access/<page key>`; its schedules; and where a page it moved stood.
+  A whole site staged (`changes/from-site`) carries each page's rule and schedule, and edits since
+  a date (`changes/since`) the rule of each page made or closed since. Undoing a change puts back
+  the rules it found.
+- **An import made before 0.101.0 kept no rules.** Its change is exported with `openPages`: the
+  pages only members see there, whose rule neither it nor a later change recorded. They are named
+  in `notes` by the change itself, the stage and `check` answers and the merge, and by the
+  commands. Nothing is closed for you.
+- **What no change carries is named as left out:** a page's earlier addresses, and, when a whole
+  site is staged, who may see a media item.
+- **A type goes with its last pages** (story `604`). A change that removes a type and deletes its
+  pages is staged and merged, each accepted; a page of the type it does not delete refuses it, by
+  name, and the merge looks again as it runs.
 - **A page carries no template** (stories `498`, `505`): it is drawn by its type's. A
   change is format 2; one of format 1, made by 0.92 or earlier, whose pages carried
   their template, is refused, naming 0.92 as the release to apply it with.
